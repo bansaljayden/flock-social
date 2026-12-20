@@ -1,41 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// THE CEILING WAS A LIVE NUMBER, AND A LIVE MINIMUM NAMES A PERSON
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// Reported by review, confirmed against the code before this file was written.
-// It needs no collusion, no second account and no arithmetic beyond one
-// subtraction. You watch the screen.
-//
-//   Four people. Three submit. The count reads "3 of 4" and a banded ceiling
-//   appears, which is what the three-amount support gate is for and that part
-//   worked. THE FOURTH PERSON SUBMITS AND THE NUMBER DROPS. Every member sees
-//   the count go 3 to 4 and the ceiling move in the same instant, so the new
-//   band belongs to exactly one person, and the two members who had not even
-//   answered yet learn it too.
-//
-// The person exposed is always the one with the least money, because a MIN only
-// moves when a new minimum arrives. The feature exists so that nobody has to
-// say "that is too expensive" in front of six people, and it was saying it for
-// them, by name. Banding limits the precision of each number; it does nothing
-// about the difference between two of them.
-//
-// WHAT IS PINNED HERE: a ceiling is published once, at the moment the budget
-// settles, and never moves after that, so there is no before-and-after pair
-// left to subtract. Both doors are covered, because closing one moves the leak
-// rather than removing it:
-//
-//   - the socket fan-out, budget_updated, which every member receives; and
-//   - GET /api/budget/:flockId, which a client can poll on a timer and
-//     reconstruct exactly the same sequence from.
-//
-// Every case therefore records EVERY ceiling every member could have observed,
-// on both doors, and asserts on the set of distinct values rather than on a
-// single response. One distinct number is the property. Two is the bug.
-//
-// No database. pool.query is a stateful semantic fixture; an unmodelled
-// statement throws rather than answering with an empty result.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -81,9 +44,6 @@ const minNonSkipped = () => {
   return amounts.length ? Math.min(...amounts) : null;
 };
 
-// The fixture answers only statements that carry the membership JOIN, so an
-// aggregate that stops reading through flock_members becomes unscripted and
-// fails loudly instead of quietly counting a departed account again.
 const MEMBER_JOIN = "JOIN flock_members bm ON bm.flock_id = bs.flock_id AND bm.user_id = bs.user_id AND bm.status = 'accepted'";
 
 async function dispatch(sql, params) {
@@ -129,9 +89,6 @@ async function dispatch(sql, params) {
   if (/^SELECT COUNT\(\*\)::int AS n FROM budget_submissions bs /.test(flat) && flat.includes(MEMBER_JOIN)) {
     return { rows: [{ n: present().filter((s) => !s.skipped).length }], rowCount: 1 };
   }
-  // routes/budget.js settledCrowdHolds: a SETTLED budget is gated on the
-  // crowd it settled over, every member row that shared an amount, present or
-  // not, so this one deliberately has no membership JOIN.
   if (/^SELECT COUNT\(\*\)::int AS n FROM budget_submissions bs WHERE bs\.flock_id = \$1 AND bs\.skipped = false AND bs\.user_id IS NOT NULL$/.test(flat)) {
     return { rows: [{ n: world.submissions.filter((s) => s.user_id != null && !s.skipped).length }], rowCount: 1 };
   }
@@ -158,9 +115,7 @@ async function dispatch(sql, params) {
     return { rows, rowCount: rows.length };
   }
 
-  // routes/budget.js answeringPopulation: the guest half of "who has to
-  // answer". Nobody in these worlds answered from a link; modelled so the
-  // statement is understood, not so it is exercised.
+  // routes/budget.js answeringPopulation: the guest half of "who has to answer".
   if (/^SELECT COUNT\(\*\) AS total FROM guest_rsvps WHERE flock_id = \$1 AND status = 'in' AND COALESCE\(is_hidden, false\) = false$/.test(flat)) {
     return { rows: [{ total: '0' }], rowCount: 1 };
   }
@@ -220,14 +175,8 @@ async function ceilingEachMemberReads() {
 
 const distinctNumbers = (values) => [...new Set(values.filter((v) => v !== null && v !== undefined))];
 
-// ═════════════════════════════════════════════════════════════════════════════
-// The report, executed
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('the fourth submission is below the minimum and NO member receives a changed ceiling', async () => {
-  // Three answers first. Under the old code this published band($60) = $60 to
-  // everyone, and it is the existence of that first number, not its value,
-  // that made the next one attributable.
   const seenOnSocket = [];
   const seenOnRead = [];
 
@@ -253,9 +202,7 @@ test('the fourth submission is below the minimum and NO member receives a change
   seenOnSocket.push(...broadcastCeilings());
   seenOnRead.push(...(await ceilingEachMemberReads()));
 
-  // ONE number, on both doors, for every member. There is nothing to subtract
-  // it from, so it says only "the group's cap is $20", never "the fourth
-  // person is the reason".
+  // ONE number, on both doors, for every member.
   assert.deepStrictEqual(distinctNumbers(seenOnSocket), [bandCeiling(20)],
     'more than one ceiling reached the socket');
   assert.deepStrictEqual(distinctNumbers(seenOnRead), [bandCeiling(20)],
@@ -266,9 +213,7 @@ test('the fourth submission is below the minimum and NO member receives a change
 });
 
 test('the same run, read only by polling: the socket can go quiet and nothing changes', async () => {
-  // The read path carries the whole attack on its own. A client that never
-  // opens a socket and calls GET /api/budget on a timer sees exactly one
-  // transition, from "no number" to "the number", and never two numbers.
+  // The read path carries the whole attack on its own.
   const timeline = [];
   for (const [user, amount] of [[1, 60], [2, 75], [3, 80], [4, 20]]) {
     as(user);
@@ -285,8 +230,7 @@ test('the same run, read only by polling: the socket can go quiet and nothing ch
 });
 
 test('the group number does not move when the LAST answer is a high one either', async () => {
-  // The mirror case, so the fix is not read as "we hid the drop". Whatever the
-  // last answer is, exactly one number is published, and it is the MIN over
+  // Whatever the last answer is, exactly one number is published, and it is the MIN over
   // everybody, banded.
   for (const [user, amount] of [[1, 40], [2, 75], [3, 80], [4, 9000]]) {
     as(user);
@@ -298,12 +242,7 @@ test('the group number does not move when the LAST answer is a high one either',
 });
 
 test('a late submission BELOW the published cap is refused, and the number does not move', async () => {
-  // The other half of publishing once. A late low amount has to be refused or
-  // silently dropped, and it is refused: silently dropping it would leave the
-  // group holding a cap that a member present in the flock cannot afford,
-  // which is the one guarantee the ceiling exists to keep. The refusal is
-  // something the person can act on out loud, which is the fallback the
-  // feature always had.
+  // The other half of publishing once.
   for (const [user, amount] of [[1, 60], [2, 75], [3, 80], [4, 90]]) {
     as(user);
     await submit(amount);
@@ -332,10 +271,8 @@ test('a late submission BELOW the published cap is refused, and the number does 
 });
 
 test('the creator locking early publishes once too, and cannot publish a second, different number', async () => {
-  // The other route to a settled budget: three amounts exist, a fourth member
-  // is never going to answer, and the creator sets it. Same rule, because a
-  // second lock recomputing over whoever is left is the same subtraction with
-  // a departure in place of a submission.
+  // The other route to a settled budget: three amounts exist, a fourth member is never
+  // going to answer, and the creator sets it.
   for (const [user, amount] of [[1, 60], [2, 75], [3, 80]]) { as(user); await submit(amount); }
   assert.deepStrictEqual(distinctNumbers(broadcastCeilings()), [], 'a number went out before the lock');
 
@@ -361,9 +298,7 @@ test('the creator locking early publishes once too, and cannot publish a second,
 });
 
 test('the announcement is sent once, and only when there is a number to announce', async () => {
-  // The push carries the ceiling in its body text, so it is a publication like
-  // any other. It used to fire on the three-submission crossing, which is the
-  // exact moment this bug says a number must NOT go out.
+  // The push carries the ceiling in its body text, so it is a publication like any other.
   for (const [user, amount] of [[1, 60], [2, 75], [3, 80]]) { as(user); await submit(amount); }
   assert.deepStrictEqual(pushes, [], 'the group was notified of a number that had not been published');
 
@@ -378,10 +313,8 @@ test('the announcement is sent once, and only when there is a number to announce
 });
 
 test('the support gate still comes first: everyone answering is not enough on its own', async () => {
-  // Everybody has answered and only two of them shared an amount, so nothing
-  // is published and nothing is frozen. The flock can still reach three by
-  // somebody turning a skip into an amount, and locking it here would take
-  // that away in exchange for a number nobody is allowed to see.
+  // Everybody has answered and only two of them shared an amount, so nothing is published
+  // and nothing is frozen.
   as(1); await submit(60);
   as(2); await submit(75);
   as(3); await call('POST', `/api/budget/${FLOCK}/submit`, { amount: 0, skipped: true });
@@ -404,9 +337,7 @@ test('the support gate still comes first: everyone answering is not enough on it
 });
 
 test('the aggregate a member DOES get is unchanged, because coordination is not the private part', async () => {
-  // The fix withholds a number, not the progress. "2 of 4 answered" is what
-  // makes chasing the last person possible, and it says nothing about what
-  // anybody answered.
+  // The fix withholds a number, not the progress.
   as(1); await submit(60);
   emitted.length = 0;
   as(2); const res = await submit(75);
@@ -430,10 +361,7 @@ test('the aggregate a member DOES get is unchanged, because coordination is not 
 });
 
 test('nothing writes flocks.budget_ceiling until the budget settles', async () => {
-  // The structural half of the fix. The cached column means THE PUBLISHED
-  // NUMBER, so an open flock has nothing in it, and a reader that forgets the
-  // gate has nothing to leak. This route has twice been the subject of a
-  // finding whose shape was "one of the five readers forgot".
+  // The structural half of the fix.
   for (const [user, amount] of [[1, 60], [2, 75], [3, 80]]) {
     as(user);
     await submit(amount);
@@ -446,32 +374,7 @@ test('nothing writes flocks.budget_ceiling until the budget settles', async () =
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// THE CEILING WAS NOT THE ONLY NUMBER THAT MOVED.
-// ═════════════════════════════════════════════════════════════════════════════
-//
-// The fix above closes the ceiling by publishing it once. The skip/share split
-// was left publishing live, on both doors, on every submission, and the same
-// sentence applies to it word for word: what leaks is not the value, it is the
-// difference between two of them, and the difference ranges over exactly one
-// person.
-//
-// SKIP_COUNT_MIN_OTHERS bounds a single read. It requires three or more
-// co-members so that "one of them skipped" names nobody, and against a single
-// read that works. It does nothing at all about a sequence, because the delta
-// between two consecutive reads is a fact about the one row written between
-// them however large the flock is.
-//
-// The version that needs nothing at all from the observer is the DEPARTURE.
-// Every aggregate on this router reads only rows whose author is still an
-// accepted member, and a member leaving is an event with a name on it, on the
-// roster, on the screen. Watch the number fall as they go and you know the
-// answer they gave: skipCount down one, they skipped; submissionCount down one
-// while skipCount holds, they shared an amount. No collusion, no second
-// account, nothing known out of band.
-//
-// Five members, so the >= 3 co-members gate is satisfied and the number is
-// publishable at all. Anything the gate withholds proves nothing here.
+// The fix above closes the ceiling by publishing it once.
 const FIVE = [1, 2, 3, 4, 5];
 const skip = () => call('POST', `/api/budget/${FLOCK}/submit`, { amount: 0, skipped: true });
 
@@ -493,9 +396,7 @@ test('the skip/share split does not move while the flock is answering, on either
   const seenOnSocket = [];
   const seenOnRead = [];
 
-  // Four answers, two of them skips. Under the old code the split went
-  // 0, 0, 1, 1 on both doors, and every step of that says what the person who
-  // just answered chose.
+  // Four answers, two of them skips.
   const answers = [[1, 60], [2, 'skip'], [3, 80], [4, 'skip']];
   for (const [user, amount] of answers) {
     as(user);
@@ -550,10 +451,6 @@ test('a member leaving a settled flock does not publish the answer they gave', a
 
   const before = await skipCountEachMemberReads();
 
-  // Member 2 leaves. Their submission row stays and goes inert (it is behind
-  // the membership JOIN), so every aggregate on this router moves, and the
-  // roster says who caused it. Under the old code skipCount went 2 to 1 here,
-  // which is a signed statement that member 2 declined to share a number.
   world.members = world.members.filter((id) => id !== 2);
   const after = await skipCountEachMemberReads();
 
@@ -569,13 +466,6 @@ test('a member leaving a settled flock does not publish the answer they gave', a
 });
 
 test('a SHARER leaving a flock that settled on exactly three amounts moves neither the number nor isReady', async () => {
-  // The split was withheld on reads so a departure could not say what the
-  // person who left had answered. isReady and the ceiling were still
-  // recomputed over the members present, so with exactly three sharers the
-  // departure of one of them flipped isReady to false and the number off
-  // every screen, which said the same thing: the person who just left had
-  // shared an amount. Leave a skipper instead and nothing moved, so the two
-  // departures were told apart by the screen alone.
   world.members = [...FIVE];
   for (const [user, amount] of [[1, 60], [2, 'skip'], [3, 80], [4, 'skip'], [5, 90]]) {
     as(user);
@@ -613,8 +503,6 @@ test('a SHARER leaving a flock that settled on exactly three amounts moves neith
 });
 
 test('a flock locked without three shared amounts at all publishes nothing, however it got locked', async () => {
-  // The one job the settled gate keeps: the first lock route had no floor, so
-  // a legacy row can be locked over one or two amounts with the MIN cached.
   // Counting every member row, present or not, it still has fewer than three.
   world.members = [1, 2, 3];
   world.submissions = [
@@ -633,9 +521,7 @@ test('a flock locked without three shared amounts at all publishes nothing, howe
 });
 
 test('withholding the split costs the coordination numbers nothing', async () => {
-  // The whole argument for withholding is that nothing renders this. What DOES
-  // render is "3 of 5 answered", and it must be untouched, or a privacy fix has
-  // been paid for with the feature.
+  // The whole argument for withholding is that nothing renders this.
   world.members = [...FIVE];
   as(1); await submit(60);
   as(2); await skip();

@@ -1,63 +1,5 @@
-// TABLE MONITORING ON THE OWNER DASHBOARD: THE WORDS AND THE ARITHMETIC.
-//
-// A venue's Flux sensor can be set up with table zones. It counts the people
-// in each zone and keeps a state for every table: free, seated, waiting (seated
-// past the five-minute limit with nobody stopping by yet) or needs_clearing
-// (the party has left and the table has not been cleared). Two routes hand
-// that to the venue's verified owner and to nobody else:
-//
-//   GET /api/sensors/:placeId/tables
-//     { tables: [{ number, people, state, since, seats, party_max, updated_at, stale }],
-//     updated_at, stale, next_free }
-//     `since` is when the state began, and for seated and waiting it is when
-//     the party sat down. `seats` is the unit's own count of the table's
-//     seats, null when the unit does not know it; `party_max` is the largest
-//     party the box has seen at the table lately, null when none, and is not
-//     a seat count. Each table has its own freshness timestamp and flag;
-//     the floor's flag means every unit is stale. `next_free` is the live
-//     seated or waiting table seated longest, or null.
-//
-//   GET /api/sensors/:placeId/tables/hours
-//     { hours: [{ hour, occupied, total }], timeZone } for the last 7 days,
-//     oldest first.
-//
-//   GET /api/sensors/:placeId/tables/waits
-//     { updated_at, stale, by_party: [{ party, open_now, minutes, table }] }
-//     for a party of 2, 4, 6 and 8. `open_now` is true when an open table is
-//     known to fit (then `table` names it), false when none does (then
-//     `minutes` and `table` are the server's estimate of the next, or null
-//     with no estimate yet), and null when tables are open but no open
-//     table's seat count is known for that party (then `table` is the lowest
-//     open table and `minutes` is null). The answer may carry how many
-//     tables are open, `open`, on the row or beside the list.
-//
-//   GET /api/sensors/:placeId/tables/incoming
-//     { flocks: [{ id, event_time, status, party, suggestion }] }, where
-//     `suggestion` is { table, free_now, likely_free_at } or null. Party sizes
-//     and times, never names. The window is the last 12 hours to 7 days
-//     ahead, so a plan can be on another day, or already past.
-//
-//   GET /api/sensors/:placeId/tables/stats?days=28
-//     { days, seatings, turn_minutes: { median, by_hour: [{ dow, hour, median,
-//     seatings }] }, waited_share, clear_minutes_median, full_hours: [{ dow,
-//     hour, share }], timeZone }. `dow` 0 to 6 from Sunday and `hour` 0 to
-//     23, on the venue's clock when `timeZone` is a zone and in UTC when it
-//     is null (an older server said 'UTC', read the same way). A cell's
-//     median is null under 20 seatings in the cell, the overall median null
-//     under 20 in the window; a cell's `seatings` is sent whatever the count.
-//
-// A table that is seated or waiting may also carry `likely_free_at` (an ISO
-// time, or null), the server's estimate from its history of when the party
-// will be up.
-//
-// This file turns those answers into the sentences and bar heights that the
-// dashboard's Tables tab draws (components/venue/tables/). Nothing here
-// estimates: every figure is one the sensor sent, an average of them, or an
-// estimate the server made, and the words say which ("likely", "about").
+// A venue's Flux sensor can be set up with table zones.
 
-// The reading itself (when, how often, what a failure becomes) is
-// lib/venueTablesReading.js, kept apart because App.js imports it and this
-// file is only ever needed by the dashboard's own chunk.
 
 // A number, or a numeric string, or null.
 const num = (v) => {
@@ -83,9 +25,7 @@ export const TABLE_STATE_WORDS = Object.freeze({
 
 const knownState = (s) => typeof s === 'string' && Object.prototype.hasOwnProperty.call(TABLE_STATE_WORDS, s);
 
-// The tables the panel can draw, in table-number order. A row with no usable
-// number, or with a state this build does not know, is left out rather than
-// drawn as something it is not.
+// The tables the panel can draw, in table-number order.
 export function tablesFrom(data) {
   const list = data && Array.isArray(data.tables) ? data.tables : [];
   return list
@@ -94,9 +34,8 @@ export function tablesFrom(data) {
     .sort((a, b) => a.number - b.number);
 }
 
-// Time from `since` to `nowMs`, never below zero (a phone clock running a
-// little behind the server's would otherwise count down), or null when either
-// end is missing.
+// Time from `since` to `nowMs`, never below zero (a phone clock running a little behind
+// the server's would otherwise count down), or null when either end is missing.
 export function msSince(since, nowMs) {
   const t = timeMs(since);
   if (t === null || !Number.isFinite(nowMs)) return null;
@@ -111,12 +50,7 @@ export function clockText(ms) {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-// A length of time in the words a manager reads at a glance: under an hour in
-// minutes ("14 min"), under a day in hours and minutes ("2 h 10 min", or "2 h"
-// on the hour), and from a day on in days ("1 day", "2 days"). Under a minute
-// is "under 1 min". A table free since last night's close used to read "Free
-// for 960 min". Every duration the panel prints goes through this; the seated
-// tile's ticking clock (clockText) is the one timer and stays a timer.
+// Under a minute is "under 1 min".
 export function durationText(ms) {
   const minutes = Math.floor(Math.max(0, ms) / 60000);
   if (minutes < 1) return 'under 1 min';
@@ -130,8 +64,6 @@ export function durationText(ms) {
   return `${days} ${days === 1 ? 'day' : 'days'}`;
 }
 
-// The time line on a tile. Seated and waiting count up in minutes and seconds
-// from when the party sat down; free and needs clearing say how long in words.
 // Null when there is no time to show.
 export function tileTimeText(table, nowMs) {
   const ms = msSince(table.since, nowMs);
@@ -209,27 +141,6 @@ export function tableAlerts(tables, nowMs) {
 }
 
 // The table likely to free up next, or null.
-//
-// THE RULE. The seated table whose party has sat longest: a party that has
-// been served is the one furthest along its stay. A table nobody has stopped
-// by for (waiting) has not ordered yet, however long it has sat, so it is the
-// party least likely to leave next; waiting tables are picked from only when
-// no table is plainly seated, longest first. Among equals the lower number.
-// A table with no usable time ranks last. The server sends its own pick
-// (next_free, the seated or waiting table seated longest); it is kept as a
-// hint only where it agrees with the rule, that is, when it names a table in
-// the class the rule chose, where it may settle a tie this side cannot see.
-// Otherwise the pick is made here. So the line never names the table the
-// alerts above it say needs a server while a served table is on the floor.
-//
-// THE ESTIMATE. A table may carry `likely_free_at`, the server's estimate
-// from its history of when the party will be up. Inside the class the rule
-// chose, a table with an estimate ranks ahead of one without, and the
-// soonest estimate ranks first; the hint settles only a tie between equal
-// estimates. The class comes first for the same reason as above: the server
-// estimates from how long a party has sat, not from whether anyone has
-// served it, so its soonest table can be the one the alerts say needs a
-// server, and the line would contradict them.
 export function nextFreePick(data, tables, nowMs) {
   const seated = tables.filter((t) => t.state === 'seated');
   const pool = seated.length ? seated : tables.filter((t) => t.state === 'waiting');
@@ -253,13 +164,6 @@ export function nextFreePick(data, tables, nowMs) {
   return ranked.find((t) => t.number === hint && age(t) === age(ranked[0])) || ranked[0];
 }
 
-// The one line under the alerts that names that table, or null: with the
-// server's estimate when the table has one that is still ahead at `nowMs`
-// ("likely free around 8:10 PM", on `clock`), else how long its party has
-// sat. `timed` says a time of day was printed, so the board can say whose
-// clock it is on. An estimate already behind the clock is left unsaid: the
-// party is still there, and "likely free around 7:50" at 8:05 is a line
-// that has been wrong for a quarter of an hour.
 export function nextFreeLine(data, tables, nowMs, clock = clockIn(null)) {
   const table = nextFreePick(data, tables, nowMs);
   if (!table) return null;
@@ -288,14 +192,8 @@ export function freeSummary(tables) {
   return `${free} of ${tables.length} free`;
 }
 
-// The two sentences that replace the summary while the server marks the
-// tables stale (no table reading for over 3 minutes). `lead` says how long,
-// `detail` what the last reading saw. The server's flag covers a box that is
-// off, one that is offline, and one that is on and sending readings with no
-// tables in them (zones removed, the thermal frames gone stale), and the
-// board cannot tell those apart, so the words claim only what the data shows:
-// no table readings, for this long. "Sensor offline." used to be the lead,
-// and it contradicted the Live Sensor card calling the same box online.
+// The two sentences that replace the summary while the server marks the tables stale (no
+// table reading for over 3 minutes).
 export function staleLines(tables, updatedAtMs, nowMs) {
   const free = tables.filter((t) => t.state === 'free').length;
   const ms = updatedAtMs === null ? null : msSince(new Date(updatedAtMs), nowMs);
@@ -305,11 +203,8 @@ export function staleLines(tables, updatedAtMs, nowMs) {
   };
 }
 
-// The two sentences that replace the summary while the last read failed and
-// the board is showing the reading before it (nextTablesState in
-// lib/venueTablesReading.js). `readAtMs` is when that reading arrived.
-// `what` names what is being shown: the board's reading, or the incoming
-// list's "the last list".
+// The two sentences that replace the summary while the last read failed and the board is
+// showing the reading before it (nextTablesState in lib/venueTablesReading.js).
 export function refreshLines(readAtMs, nowMs, what = 'the last reading') {
   const ms = msSince(new Date(readAtMs), nowMs);
   return {
@@ -339,22 +234,8 @@ const CLOCKS = new Map();
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// The clock a time of day is printed on: the venue's when its zone is known
-// and this device can keep it, the Analytics charts' clock and the hours
-// chart's (hourOfIn), else this device's, which the section says (clockWords).
-//   venue       whether it is the venue's
-//   time(iso)   "8:10 PM", or null for a time that does not parse
-//   day(t)      the calendar day `t` (an ISO time or milliseconds) falls on,
-//               on this clock, as a key two times are compared by; null for
-//               one that does not parse
-//   when(iso, nowMs)  the time with its day in front, judged on this clock
-//               at `nowMs`: "Today 8:00 PM"; "Earlier today 7:00 PM" once
-//               the time has passed; "Yesterday 11:00 PM"; "Sat 8:00 PM" on
-//               another day; and with the date, "Fri 10/30 7:00 PM", from
-//               six days out, where the weekday alone is this week's or
-//               next's. A list of plans a week wide must say which day each
-//               is on, and a bare "Fri 7:00 PM" on a Friday reads as
-//               tonight. With no `nowMs` to judge by, the weekday.
+// A list of plans a week wide must say which day each is on, and a bare "Fri 7:00 PM" on
+// a Friday reads as tonight.
 export function clockIn(timeZone) {
   const key = typeof timeZone === 'string' ? timeZone : '';
   if (CLOCKS.has(key)) return CLOCKS.get(key);
@@ -405,9 +286,7 @@ export const clockWords = (venue) => (venue ? "your venue's clock" : "this devic
 
 // ── Walk-in waits ──────────────────────────────────────────────────────────
 
-// One row per party size, smallest first, each in words. A row with no
-// usable party size is left out. `open` marks a party a table is open for
-// now, the one line a host acts on at once.
+// One row per party size, smallest first, each in words.
 export function waitRows(waits) {
   const list = waits && Array.isArray(waits.by_party) ? waits.by_party : [];
   return list
@@ -417,9 +296,8 @@ export function waitRows(waits) {
     .map((r) => ({ party: r.party, open: r.open_now === true, text: waitText(r, waits) }));
 }
 
-// How many tables are open, when the waits answer says: on the row, else
-// beside the list (the key the public summary uses for the same count).
-// Null when it does not.
+// How many tables are open, when the waits answer says: on the row, else beside the list
+// (the key the public summary uses for the same count).
 function openTables(row, waits) {
   for (const v of [row && row.open, waits && waits.open]) {
     const n = num(v);
@@ -428,10 +306,6 @@ function openTables(row, waits) {
   return null;
 }
 
-// One row in words, each state of `open_now` kept apart, since "no table
-// that fits" is a claim about the room and "no estimate yet" is not:
-//   true    "Party of 4: table 1 is open now" (or "a table is open now"
-//           when the server sent no number)
 //   null    "Party of 6: 3 tables open, seats unknown", or "tables open,
 //           seats unknown" with no count: tables are open and none is known
 //           to seat the party, which is not the same as none does
@@ -472,9 +346,8 @@ export function waitsStaleLines(updatedAtMs, nowMs) {
 
 // ── Coming up ──────────────────────────────────────────────────────────────
 
-// The incoming flocks in time order (one with no usable time last), each as
-// its line and the table that could seat it. The server sends party sizes
-// and times and never names, and nothing here adds one.
+// The incoming flocks in time order (one with no usable time last), each as its line and
+// the table that could seat it.
 export function incomingRows(incoming, clock, nowMs) {
   const list = incoming && Array.isArray(incoming.flocks) ? incoming.flocks : [];
   return list
@@ -508,23 +381,7 @@ export function incomingText(flock, clock, nowMs) {
   return `${when}: ${who}, ${status}`;
 }
 
-// The table that could seat a plan, in words. "Table 6 is free now" when the
-// server says so, and "No table that fits yet" with no table at all. With
-// the server's estimate of when a table will be up, judged at `nowMs`
-// against the plan's time:
-//   "Table 6 likely free by 7:50 PM"       ahead of the clock, before the plan
-//   "Table 6 should be free now"           the clock has passed it; the party
-//                                          may still be there, and "likely
-//                                          free by 7:50" at 8:05 is a line
-//                                          that has been wrong for a quarter
-//                                          of an hour (the board's own rule)
-//   "Table 6 may not be free in time (likely around 8:40 PM)"
-//                                          after the plan's time
-// A time of day is printed only when it falls on the plan's day on this
-// clock: today's 7:50 PM under a plan for Saturday reads as Saturday's. An
-// estimate is about today's room, so for a plan on another day it says
-// nothing and the table simply fits, "Table 6 fits them", which is also all
-// that can be said with no estimate, or no clock to judge one by.
+// The table that could seat a plan, in words.
 export function suggestionText(suggestion, clock, nowMs, eventTime) {
   const table = suggestion && typeof suggestion === 'object' ? num(suggestion.table) : null;
   if (table === null) return 'No table that fits yet';
@@ -545,28 +402,12 @@ export function suggestionText(suggestion, clock, nowMs, eventTime) {
 // ── Tables in use by hour ──────────────────────────────────────────────────
 
 // The hour of the day, on the viewer's own clock, that an hour row starts in.
-// The server sends each hour as an ISO time; read in local time, 7 PM on the
-// chart is 7 PM where the viewer is. The fallback clock: hourOfIn below reads
-// the venue's own when its zone is known.
 export const localHourOf = (iso) => {
   const t = timeMs(iso);
   return t === null ? null : new Date(t).getHours();
 };
 
 // The hour of the day on the VENUE's clock, when its zone is known.
-//
-// The Analytics chart one card over ("Today, Hour by Hour") is labelled on
-// the venue's clock: the server builds it in the IANA zone Google lists for
-// the place. This chart read the same instants on the viewer's clock, so an
-// owner reading a New York venue from Los Angeles saw the dinner rush at 4 PM
-// here and at 7 PM there, and staffing planned off this chart was three hours
-// out. So the hours are folded in the venue's zone, the same Google listing
-// field, which reaches the dashboard with the venue's own listing when it is
-// read this visit (App.js, ownerVenueTimeZone) or on the hours answer when
-// the server sends one. With no zone, or one this device cannot keep time in,
-// the viewer's clock is the fallback, and the card says which clock it used,
-// so an owner away from the venue is not shown the venue's hours as theirs.
-// Returns localHourOf itself for the fallback, so a caller can tell.
 export const hourOfIn = (timeZone) => {
   if (typeof timeZone !== 'string' || !timeZone) return localHourOf;
   let format;
@@ -585,11 +426,8 @@ export const hourOfIn = (timeZone) => {
   };
 };
 
-// Average tables in use for each hour of the day across the window the server
-// sent (the last 7 days): every row that starts in that local hour, averaged.
-// An hour of the day with no row at all is null rather than zero, because the
-// sensor said nothing about it, which is not the same as nobody sitting down.
-// `tables` is the most tables any row counted, the top of the chart's scale.
+// Average tables in use for each hour of the day across the window the server sent (the
+// last 7 days): every row that starts in that local hour, averaged.
 export function tablesByLocalHour(hours, hourOf = localHourOf) {
   const sums = new Array(24).fill(0);
   const counts = new Array(24).fill(0);
@@ -612,9 +450,8 @@ export function tablesByLocalHour(hours, hourOf = localHourOf) {
   return { slots, tables };
 }
 
-// The first hour of the longest run of `flag` hours around the clock, or null
-// when no run has a first hour (no hour is flagged, or every hour is). Equal
-// runs go to the one earlier in clock order from midnight.
+// The first hour of the longest run of `flag` hours around the clock, or null when no run
+// has a first hour (no hour is flagged, or every hour is).
 function longestRunStart(flag) {
   let start = null;
   let longest = 0;
@@ -632,21 +469,6 @@ function longestRunStart(flag) {
 }
 
 // The hours to draw, in clock order, and where the day starts.
-//
-// A venue with hours that have no row at all (a box switched off overnight,
-// the first days of a new unit) starts after the longest run of such hours,
-// which for a venue is the hours it is shut: a place open 11 AM to 11 PM gets
-// 13 bars instead of 24 with 11 empty. A gap inside the open hours stays in,
-// drawn empty.
-//
-// A box that stays on has a row for every hour, the closed hours at zero, so
-// there is no gap to trim, and drawn from midnight a bar open until 2 AM had
-// its 10 PM to 1 AM rush split across both ends of the chart. So with a row in
-// every hour the day starts at the quietest hour: the first hour of the
-// longest run of hours at the day's lowest average, read at the one-decimal
-// resolution the chart prints so one reading in a week does not break the
-// run. All 24 bars are drawn, and an evening that runs past midnight is one
-// continuous run. A day with every hour at the same level starts at midnight.
 export function hoursToDraw(slots) {
   const has = slots.map((s) => s.avg !== null);
   if (!has.some(Boolean)) return [];
@@ -660,11 +482,7 @@ export function hoursToDraw(slots) {
   return hoursInClockOrder(has).map((h) => slots[h]);
 }
 
-// The hours of the day with something in them (`has[hour]`), in clock order
-// from the end of the longest run of hours with nothing: the closed hours of
-// a venue, left off. All 24 from midnight when every hour has something, and
-// none when none has. The trim the hours chart uses, shared with the
-// turn-time grid.
+// All 24 from midnight when every hour has something, and none when none has.
 export function hoursInClockOrder(has) {
   if (!has.some(Boolean)) return [];
   if (has.every(Boolean)) return Array.from({ length: 24 }, (_, h) => h);
@@ -673,9 +491,6 @@ export function hoursInClockOrder(has) {
   return Array.from({ length: 24 - gap.length }, (_, k) => (first + k) % 24);
 }
 
-// An hour reaching this share of the busiest hour is drawn as busy, so the
-// highlight marks the stretch that is near the peak rather than an arbitrary
-// top few whose order is within noise of each other.
 export const BUSY_SHARE = 0.8;
 
 // Everything the chart draws, or null when there is nothing to draw.
@@ -732,21 +547,6 @@ const nonNegative = (v) => {
 };
 
 // The day-by-hour grid of median turn minutes, or null with nothing to draw.
-//   hours   the columns, in clock order, the closed hours left off
-//           (hoursInClockOrder)
-//   rows    one per day from Monday: { dow, label, cells }, a cell being
-//           { dow, hour, median, seatings, shade, busy } or null where the
-//           day has no row at that hour. `median` is null where the server
-//           had too few seatings in the cell to say (its floor is 20); such
-//           a cell is drawn empty and keeps its column, and says nothing
-//           else: `shade`, the median against the longest in the grid, 0 to
-//           1, and `busy`, the cells with the most seatings (within
-//           BUSY_SHARE of the most among the measured cells, the rule the
-//           hours chart uses), are read from the cells with a median only,
-//           since the server sends a count for every cell, two seatings
-//           included, and "Busiest" off two seatings is a planning claim
-//           built on less than the server will put a median on. With no
-//           measured cell there is nothing to shade or ring, and no grid.
 export function turnGrid(byHour) {
   const cells = new Map();
   const has = new Array(24).fill(false);
@@ -786,22 +586,17 @@ export function turnGrid(byHour) {
   return { hours, rows, maxMedian, maxSeatings };
 }
 
-// What a screen reader hears for one measured cell of the grid, which is
-// otherwise shading and a ring: "Fri 8 PM: typical turn 1 h 5 min", and
-// ", most seatings" on a ringed cell. Null for a cell with no median.
+// Null for a cell with no median.
 export function turnCellLabel(dayLabel, cell) {
   if (!cell || cell.median === null) return null;
   return `${dayLabel} ${hourLabel(cell.hour)}: typical turn ${durationText(cell.median * 60000)}${cell.busy ? ', most seatings' : ''}`;
 }
 
-// The one line under the grid that says what its marks mean. "Stronger"
-// rather than "darker": after dark the card is the dark surface and a fuller
-// cell is the lighter one.
+// The one line under the grid that says what its marks mean.
 export const TURN_GRID_KEY = 'A stronger blue means a longer typical turn. The amber ring marks the hours with the most seatings.';
 
-// "8 to 10 PM", "11 AM to 1 PM", "11 PM to 2 AM": the hours from `start` to
-// `end`, the end exclusive and allowed past 24 for a run over midnight. One
-// period word when both ends share it and the run is under twelve hours.
+// "8 to 10 PM", "11 AM to 1 PM", "11 PM to 2 AM": the hours from `start` to `end`, the
+// end exclusive and allowed past 24 for a run over midnight.
 export function hourRangeText(start, end) {
   const h12 = (h) => ((h % 24) + 11) % 12 + 1;
   const period = (h) => ((h % 24) < 12 ? 'AM' : 'PM');
@@ -809,11 +604,6 @@ export function hourRangeText(start, end) {
   return `${h12(start)} ${period(start)} to ${h12(end)} ${period(end)}`;
 }
 
-// Cells ({ dow, hour }) as "Fri 8 to 10 PM, Sat 7 to 11 PM": consecutive
-// hours on one day are one range, days run from Monday, and a range that
-// reaches midnight joins the next day's range from midnight, so a Friday that
-// is full until 2 AM reads "Fri 11 PM to 2 AM" and not as two ranges. Null
-// for no cells.
 export function dayHourRanges(cells) {
   const byDow = new Map();
   for (const c of cells) {
@@ -869,10 +659,6 @@ export function turnTimes(stats) {
   return out;
 }
 
-// Whether a zone name is UTC itself, which no listing carries: the server
-// folds a venue without a zone in UTC and says so with null today and with
-// the string 'UTC' before, and both must read as "no zone", never as the
-// venue's clock.
 export const isUtcZone = (zone) => typeof zone === 'string' && /^(utc|etc\/utc)$/i.test(zone.trim());
 
 // The venue's zone off a stats answer, or null for none, UTC included.
@@ -905,19 +691,14 @@ export function longestTurnText(grid) {
   return null;
 }
 
-// The line under the section. The server folds the hours in the venue's
-// zone when the listing has one and in UTC when it does not, and this side
-// cannot refold a day-by-hour grid, so the words say which it was.
+// The line under the section.
 export const turnTimesFooter = (days, timeZone) => (timeZone
   ? `Last ${days} days, on your venue's clock.`
   : `Last ${days} days. Hours in UTC, since your listing has no time zone.`);
 
 // ── Camera looks ───────────────────────────────────────────────────────────
 
-// GET .../tables/camera-looks answers { day, timeZone, count, looks: [{ at,
-// received_at, look, table, result, found }] }, newest first: each time the
-// unit's table camera opened its shutter that day, failures included. Never
-// a picture. The words for each result, so no screen carries the box's codes.
+// The words for each result, so no screen carries the box's codes.
 export function cameraLookResultText(look) {
   if (!look) return null;
   switch (look.result) {
@@ -939,10 +720,6 @@ export const cameraLookTargetText = (look) => (
   look && look.look === 'table' && Number.isInteger(look.table) ? `Table ${look.table}` : 'Whole room'
 );
 
-// The rows the section draws, in the server's order (newest first): the time
-// on `clock` (the look's own, or when it arrived with "about" in front for a
-// look taken while the unit's clock was unsynced), what it looked at, and how
-// it ended. A row whose result has no words is left out.
 export function cameraLookRows(data, clock) {
   const looks = data && Array.isArray(data.looks) ? data.looks : [];
   const rows = [];

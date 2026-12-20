@@ -1,9 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { BASE_URL } from '../services/api';
 
-// The rating used to be a bare "*" character. Emoji and stray Unicode glyphs
-// standing in for icons are a named tell (DESIGN-STANDARD.md H14); this is the
-// product's own star, same path the app uses.
 import Icons from '../components/ui/Icons';
 import { GoogleMapsMark, PhotoCredit } from '../components/ui/GoogleCredit';
 import { demoNoteLead } from '../lib/crowd';
@@ -11,56 +8,17 @@ import { buildFlockStyle } from '../components/map/flockStyle';
 import { keylessBasemapStyle } from '../components/map/keylessBasemap';
 import { VENUE_PHOTO_PLACEHOLDER } from '../lib/venuePhoto';
 
-// A PHOTO HREF THAT LEAVES THE SERVER'S ENCODING ALONE. The photo proxy path
-// arrives already percent-encoded (`/api/venues/photo?ref=places%2F...`), and
-// encodeURI, which both photo sites below used to go through, encodes the `%`
-// itself: `%2F` became `%252F`, the proxy decoded it once, saw `places%2F...`
-// and answered 400 "Photo ref is not a valid photo name" for every venue. Every
-// pin fell back to its initial and every card to the placeholder bird, which
-// read from the outside as "the site does not load Places". What the CSS
-// `url("...")` and the img src actually need protecting against is a quote, a
-// backslash, whitespace, an angle bracket or a control character leaving the
-// string; those are encoded, and nothing else in the URL is touched.
 export const photoHrefFor = (path) => Array.from(`${BASE_URL}${path}`, (c) => (
   (c.charCodeAt(0) < 33 || '"\'\\<>'.includes(c)) ? encodeURIComponent(c) : c
 )).join('');
 
-// WHERE THE DEMO ASKS: the API's own address, then this site's /relay when a
-// network will not let the browser reach it.
-//
-// Who is asking has to be the visitor. The backend gives each address three
-// venues' crowd levels a day and twenty searches an hour, and everything that
-// comes through /relay reaches it from Cloudflare's one address unless the
-// relay signs the visitor's own (api/demo-relay.js). It did not from the move
-// to Cloudflare until 2026-12-19, and the demo only asked through /relay: three
-// crowd levels a day for the whole site, then "Sign up" on every pin for
-// everyone else.
-//
-// /relay stays as the second try. School and work filters block *.railway.app
-// and allow this site's own domain (a school laptop, 2026-08-27), which
-// api.flockcorp.com is part of, but a filter can still allow only the host in
-// the address bar. Dev has no relay in front of it.
+// The API's own address, then this site's /relay when a network will not let the browser
+// reach it.
 const DEMO_BASES = process.env.NODE_ENV === 'production'
   ? [`${BASE_URL}/api/public`, '/relay/public']
   : [`${BASE_URL}/api/public`];
 
-// ---------------------------------------------------------------------------
-// Live crowd demo for the marketing site. A real slice of the app's Discover
-// screen: same basemap, same photo pins, the same canvas dial, scored by the
-// same model through the public /api/public/demo endpoints. No account needed.
-//
-// maplibre-gl is ~230KB gzipped and this section sits well below the fold, so
-// the library is code-split and only fetched when the section approaches the
-// viewport. Nothing about the demo runs while a visitor is still reading the
-// hero.
-//
-// That was true of the engine and not of its stylesheet, which was a static
-// import at the top of this file. 69,505 bytes of `.maplibregl-` selectors
-// therefore sat in this module's chunk group, so a visitor who scrolled far
-// enough to load the demo waited on the whole sheet before the section could
-// draw even its ruled-list fallback. It is fetched beside the engine in
-// initMap now, which is the only place a map can exist.
-// ---------------------------------------------------------------------------
+// Live crowd demo for the marketing site.
 
 // The demo draws the product's own map: "Flock Paper", the light Flock style,
 // built as an object (components/map/flockStyle), so the landing page and the
@@ -68,13 +26,6 @@ const DEMO_BASES = process.env.NODE_ENV === 'production'
 // is the same #f1ede0 as the map's land, which is why only the light theme is
 // used here. Tiles, glyphs and the icon sprite still load straight from
 // https://api.maptiler.com, as the terms require.
-//
-// The demo stays on plain maplibre-gl, billed per tile request, and not on the
-// MapTiler SDK the app uses for session billing: a landing visitor loads a
-// handful of tiles and rarely pans, which costs less than a session would, and
-// it keeps the SDK out of the landing page's chunks. Without a key, a
-// development build (contributors, e2e) uses CARTO's Positron style, and a
-// release has no map style at all and shows the list (keylessBasemap.js).
 const MAPTILER_KEY = process.env.REACT_APP_MAPTILER_KEY;
 const MAP_STYLE = buildFlockStyle({ dark: false, key: MAPTILER_KEY }) || keylessBasemapStyle(false);
 
@@ -84,38 +35,18 @@ const REFRESH_MS = 60_000; // live loop: re-score the open card every minute
 const REQUEST_TIMEOUT_MS = 15_000; // a request that hangs must not skeleton forever
 const MAP_BOOT_TIMEOUT_MS = 15_000; // no style by then and the basemap is not coming
 
-// The colour has to break where the WORD breaks. It used to cut at 70 while the
-// backend's getLabel cuts at 60, so a venue at 65 printed "Busy" in amber and
-// one at 75 printed "Busy" in red: the same word, two colours, on the same card
-// component. Bands here mirror crowdEngine.getLevel exactly.
-//   green 0-39 (Quiet, Not Busy) | amber 40-84 (Steady, Busy) | red 85+ (Packed)
-// Re-cut 2026-08-28 with the qmap arming: under the calibrated
-// venue-relative scale, Busy is a normal good evening and wears amber; only
-// Packed alarms. Same reasoning as crowdEngine.js getLabel.
-// The site's own three (2026-11-06), not Tailwind's green-500, amber-500 and
-// red-500: those are every generated dashboard's, and green and amber measured
-// 2.2:1 and 2.1:1 on the card, under WCAG 1.4.11's 3:1 for a bar or a ring.
-// These hold 3.9, 3.5 and 4.4 on the card (--plate) and 5.2, 5.9 and 4.7 under
-// the pin badge's black type. The app keeps its own colours.
+// The colour has to break where the WORD breaks.
 const CROWD_GREEN = '#2F8F5B';
 const CROWD_AMBER = '#B97A12';
 const CROWD_RED = '#CF4A33';
 // Shut. Slate rather than a crowd colour, because a closed venue is not quiet,
 // it is unavailable.
 const CROWD_CLOSED = '#64748B';
-// The same slate one step lighter, for the pin badge only, where it is the
-// ground under 11px black type ("Closed", "Sign up"). #64748B measures 4.41:1
-// with black, under AA's 4.5 (site audit 2026-10-03); this is 4.86:1, and the
-// ring keeps the base slate.
+// The same slate one step lighter, for the pin badge only, where it is the ground under
+// 11px black type ("Closed", "Sign up").
 const CROWD_CLOSED_BADGE = '#6B7B90';
 
-// The same four bands again, dark enough to be READ. The hues above are
-// pigment: they work as a 10px ring, an 18px bar and a pin ring, and none
-// reaches 4.5:1 as type on the white card (the Tailwind hues they replaced
-// measured green 2.28:1, amber 2.15:1, red 3.76:1 there, and the dial number
-// and the crowd label were painted with all three). Text uses a darker sibling
-// (green 5.02:1, amber 5.02:1, red 6.47:1, slate 7.58:1) while the ring, the
-// glow, the bars and the pins keep the hue.
+// The same four bands again, dark enough to be READ.
 const CROWD_GREEN_TEXT = '#15803D';
 const CROWD_AMBER_TEXT = '#B45309';
 const CROWD_RED_TEXT = '#B91C1C';
@@ -131,9 +62,7 @@ const pct = (n) => {
 // Back into [-180, 180]. The map counts longitude forever; the API does not.
 const wrapLng = (lng) => (((lng + 180) % 360) + 360) % 360 - 180;
 
-// Google's displayName is optional, so the backend can legitimately send an
-// empty name. A card headed by nothing, and a pin whose label starts with a
-// comma, are worse than a plain stand-in.
+// Google's displayName is optional, so the backend can legitimately send an empty name.
 const venueName = (v) => (v && typeof v.name === 'string' && v.name.trim()) || 'This spot';
 
 const crowdColor = (score) => (score > 84 ? CROWD_RED : score > 39 ? CROWD_AMBER : CROWD_GREEN);
@@ -150,14 +79,8 @@ const clockParams = () => {
 const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// Resolves once the page has stopped scrolling for `quietMs` (or after `maxMs`
-// at most, so the map is always built), then waits for an idle slice. Building
-// the map is three long tasks back to back (WebGL setup, style parse, first
-// frame): about 245 ms of main thread at a 6x CPU slowdown, measured on the
-// live page 2026-10-02. WhenNear mounts this section 700px early, which is
-// exactly while a visitor is still scrolling towards it, so those tasks landed
-// mid-scroll as dropped frames. The engine still downloads at mount; only the
-// construction waits for the scroll to pause.
+// The engine still downloads at mount; only the construction waits for the scroll to
+// pause.
 function whenScrollSettles(quietMs = 150, maxMs = 1500) {
   return new Promise((resolve) => {
     if (typeof window === 'undefined') { resolve(); return; }
@@ -185,11 +108,7 @@ function whenScrollSettles(quietMs = 150, maxMs = 1500) {
   });
 }
 
-// --- honest failures -------------------------------------------------------
-// Every one of these used to reach the page as `e.message`, which is how a
-// visitor with flaky wifi read "Failed to fetch" and a visitor past the demo's
-// hourly cap read "Unexpected token < in JSON at position 0". Each state now
-// says what happened, in words, and says whether trying again is worth it.
+// Each state now says what happened, in words, and says whether trying again is worth it.
 const OFFLINE_MSG = 'You are offline. The demo needs a connection to score anything.';
 
 function demoError(message, { retry = true } = {}) {
@@ -209,28 +128,8 @@ function httpError(status, data) {
   return demoError('The demo hit a snag on our side. Try again in a minute.');
 }
 
-// One more try: when our own clock runs out, and when the API's address cannot
-// be reached from here at all.
-//
-// MEASURED against production on 2026-08-26, from a cold service:
-//   /api/public/demo/venues, first call after idle   23.1 s
-//   same call, a location the response cache had not seen    8.0 s
-//   same call again, warm                                    0.15 s
-// REQUEST_TIMEOUT_MS is 15 s, so the FIRST request after the backend has been
-// sitting idle aborts and the demo tells the visitor it took too long. That is
-// the exact moment this section is being shown to someone: the site is opened
-// in front of a judge or a bar owner, minutes after nobody has touched it, and
-// the one thing on the page that proves the model is real fails at its only
-// chance. Warming up is a one-shot condition that fixes itself, so the second
-// attempt lands in a fraction of a second.
-//
-// Narrow on purpose. A caller that aborted (the component moved on, the visitor
-// picked another pin), an offline device, a 429 and a 404 all still fail on the
-// first answer, because none of them gets better by being asked twice. A 429
-// above all: asking again through /relay would be a way round the limit.
-//
-// The second try goes through /relay in both cases, since a filter that drops
-// packets looks the same from here as a server that is slow to wake.
+// One more try: when our own clock runs out, and when the API's address cannot be reached
+// from here at all.
 export async function fetchDemo(path, signal, [direct, relay = direct] = DEMO_BASES) {
   try {
     return await fetchOnce(direct + path, signal);
@@ -251,10 +150,7 @@ async function fetchOnce(url, signal) {
     if (signal.aborted) ctrl.abort();
     else signal.addEventListener('abort', onAbort);
   }
-  // The clock covers the body read too. A response whose headers arrive and
-  // whose body then stalls is the exact shape of a dead connection, and
-  // clearing the timer at the header would have left the skeleton spinning on
-  // it for as long as the visitor stayed on the page.
+  // The clock covers the body read too.
   const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
   try {
     let res;
@@ -283,46 +179,18 @@ async function fetchOnce(url, signal) {
   }
 }
 
-// --- the product boundary --------------------------------------------------
-// The demo deliberately serves the FREE tier in full and stops where the paid
-// product starts: live score, label, confidence and open/closed on every venue,
-// no account needed, and the forecast half withheld once PAYWALL_ENABLED is on.
-// backend/routes/publicCrowd.js gateDemoCard() marks that with `forecast_locked`
-// and empties best_time, peak_hours and hourly.
-//
-// Without a line of copy for it the section just silently loses its chart, and
-// a visitor reads a card with a hole in it as a thin or broken product, which
-// is the exact opposite of what a demo is for. THE LINE IS NOT AN ERROR STATE:
-// nothing failed, and the retry button and the failure styling stay well away
-// from it.
-//
-// Guarded on the card really being without those parts, not on the flag alone.
-// Saying the hour by hour forecast is in the app while drawing an hour by hour
-// chart underneath would be the same dishonesty pointed the other way.
+// backend/routes/publicCrowd.js gateDemoCard() marks that with `forecast_locked` and
+// empties best_time, peak_hours and hourly.
 const forecastIsLocked = (card) => !!card
   && card.forecast_locked === true
   && !(Array.isArray(card.hourly) && card.hourly.length > 0)
   && !(typeof card.best_time === 'string' && card.best_time.trim());
 
-// Said to a screen reader when a card lands (cardSentence). On screen the
-// card's own button, "See the hour-by-hour forecast in Flock", says it; the
-// printed line under the best time went with the fine print on 2026-11-28.
-// Every noun in it is a real, shipping part of the venue sheet in the app:
-// the 12-hour chart, the best-time line, the Busiest Hours tile. No price, no
-// trial, no feature that does not exist.
+// Said to a screen reader when a card lands (cardSentence).
 const LOCKED_FORECAST_COPY = 'The hour by hour forecast, the best time to go and when it peaks are in the app.';
 
-// PAST THE THREE A DAY. With the paywall on, the demo shows a visitor the crowd
-// level for three venues a day and covers the rest (backend/routes/publicCrowd.js,
-// THE LIVE LEVEL, THREE VENUES A DAY). A covered card or pin arrives with
-// `crowd_locked` and no score, and must say so: pct(null) is 0, so without this
-// check a covered pin would print "0%" in green, a reading nobody made.
-//
-// The second sentence is the first-week rule as the server applies it
-// (backend/services/entitlements.js, NEW_ACCOUNT_GRACE_DAYS): only an account
-// with a confirmed email, only once per person. The venue limit is lifted, and
-// Birdie gets Pro's daily cap rather than none, so the sentence says "no venue
-// limit" and never "no limits".
+// The venue limit is lifted, and Birdie gets Pro's daily cap rather than none, so the
+// sentence says "no venue limit" and never "no limits".
 const crowdCovered = (v) => !!v && v.crowd_locked === true;
 const COVERED_COPY = 'Make a free account to see crowd levels. A new account with a confirmed email has no venue limit for its first week.';
 // Sorting key for the pins: a covered venue has no number to rank on, so it
@@ -339,9 +207,8 @@ function cardSentence(card) {
       : `${venueName(card)}. ${COVERED_COPY}`;
   }
   const s = pct(card.score);
-  // Said out loud too. A visitor using a screen reader hears the score and
-  // would otherwise never learn that the rest of the card is a boundary and
-  // not an omission.
+  // A visitor using a screen reader hears the score and would otherwise never learn that
+  // the rest of the card is a boundary and not an omission.
   const tail = forecastIsLocked(card) ? ` ${LOCKED_FORECAST_COPY}` : '';
   if (card.is_open === false) return `${venueName(card)} is closed right now.${tail}`;
   // "Good Dog Bar, 35 percent busy, Not Busy" is what reading the two fields in
@@ -354,14 +221,7 @@ function cardSentence(card) {
 function DemoDial({ score, color, textColor, label }) {
   const textRef = useRef(null);
   const canvasRef = useRef(null);
-  // The value the ring last drew. A new reading on a dial that is still on
-  // screen sweeps from the old value to the new one in 450ms. Picking another
-  // venue is NOT that case: the card drops to its loading skeleton first, so
-  // the dial mounts fresh and fills from empty, in 700ms rather than the 1.2s
-  // it used to take on every pick (measured on the live demo, 2026-10-02).
-  // Carrying the last venue's number across that remount would show one
-  // place's reading on another place's card for half a second, so it stays
-  // per mount on purpose.
+  // The value the ring last drew.
   const shownRef = useRef(null);
 
   useEffect(() => {
@@ -434,10 +294,7 @@ function DemoDial({ score, color, textColor, label }) {
     return () => cancelAnimationFrame(raf);
   }, [score, color]);
 
-  // A number counting up from zero inside a canvas ring is a picture, not a
-  // reading. The whole assembly gets one name and the animating digits are
-  // hidden, so a screen reader hears the final answer once instead of a stream
-  // of percentages.
+  // A number counting up from zero inside a canvas ring is a picture, not a reading.
   return (
     <div className="lpd-dial" role="img" aria-label={label}>
       <div aria-hidden className="lpd-dial-glow" style={{ boxShadow: `0 4px 12px rgba(0,0,0,0.18), 0 0 8px ${color}30` }} />
@@ -481,10 +338,6 @@ function buildDemoPin(venue, onClick) {
     photo.textContent = venueName(venue)[0];
   };
   if (venue.photo_url) {
-    // The photo proxy can rate limit, 404 a stale reference, or be blocked on a
-    // locked-down network. `background-image` fails silently, which left a
-    // matte navy disc with nothing in it. Load it first, keep the venue's
-    // initial if it never arrives.
     // ESCAPED ONCE, USED TWICE. `venue.photo_url` is a server string, and it
     // used to be interpolated raw into a CSS `url("...")` value. A `"` in it
     // closes the CSS string, and everything after it is parsed as more of the
@@ -520,9 +373,8 @@ function buildDemoPin(venue, onClick) {
   return { el, photo, ring };
 }
 
-// The pin under the open card gets an ink collar so the card and the map are
-// visibly about the same venue. Restyled in place rather than by rebuilding the
-// markers, which would re-run fitBounds and fly the map on every tap.
+// The pin under the open card gets an ink collar so the card and the map are visibly
+// about the same venue.
 function paintPin(entry, selected) {
   entry.photo.style.boxShadow = selected
     ? `0 0 0 3px ${entry.ring}, 0 0 0 6px var(--ink), 0 6px 18px rgba(0,0,0,0.4)`
@@ -563,10 +415,6 @@ export default function LiveDemo() {
   const [errorMsg, setErrorMsg] = useState('');
   const [canRetry, setCanRetry] = useState(true);
   const [notice, setNotice] = useState(''); // location troubles, told next to the button that caused them
-  // Spoken, not derived. Deriving it from `selected` meant the silent 60-second
-  // re-score announced "Good Dog Bar, 36 percent busy" into a screen reader
-  // every minute, unprompted. It changes only when the visitor asked for
-  // something and it arrived.
   const [announce, setAnnounce] = useState('Scoring venues.');
   const [locating, setLocating] = useState(false);
   const [mapState, setMapState] = useState('idle'); // idle | booting | ready | failed
@@ -579,9 +427,7 @@ export default function LiveDemo() {
     setSelected({ ...card, fetched_at: Date.now() });
   }, []);
 
-  // One in-flight user-visible request at a time. Without this, a visitor who
-  // taps three pins in two seconds gets whichever response happens to land
-  // last, which is not necessarily the pin they left highlighted.
+  // One in-flight user-visible request at a time.
   const beginRequest = useCallback(() => {
     abortRef.current?.abort();
     const ctrl = new AbortController();
@@ -665,11 +511,7 @@ export default function LiveDemo() {
     }
   }, [applyCard, beginRequest, loadCard, showError, venuesPath]);
 
-  // The card re-scores itself every minute but the pins were scored once, at
-  // load. Leave the page open past the top of the hour and the pins were still
-  // showing last hour's numbers while the dial had moved on: the same venue,
-  // two different percentages, in one screenshot. Pins are re-scored quietly
-  // when the hour rolls; nothing else about the view changes.
+  // Pins are re-scored quietly when the hour rolls; nothing else about the view changes.
   const refreshPins = useCallback(async () => {
     const last = lastSearchRef.current;
     if (!last) return;
@@ -677,20 +519,13 @@ export default function LiveDemo() {
       const data = await fetchDemo(venuesPath(last.center, last.q));
       if (Array.isArray(data.venues)) {
         setVenues(data.venues);
-        // Google can hand back a different set an hour later. Keep the venue
-        // that is actually on the card pinned, or the card and the map drift
-        // apart again on the hour, quietly.
+        // Google can hand back a different set an hour later.
         if (selectedIdRef.current) setFeaturedId(selectedIdRef.current);
         lastSearchRef.current = { ...last, hour: new Date().getHours() };
       }
     } catch { /* the next tick tries again */ }
   }, [venuesPath]);
 
-  // --- map ------------------------------------------------------------------
-  // Built only once the section is close to the viewport, and only ever as an
-  // enhancement: if the chunk, the WebGL context or the style sheet fails, the
-  // section drops to a ruled list of the same venues instead of leaving a
-  // 460px hole where a map was supposed to be.
   const initMap = useCallback(async () => {
     if (mapRef.current) return;
     // No style this build may draw: the list at once, with no engine chunk
@@ -701,10 +536,8 @@ export default function LiveDemo() {
     }
     setMapState('booting');
     let ml;
-    // Engine and stylesheet requested together, awaited before the map is
-    // constructed so the controls are never painted bare. The sheet's own
-    // failure is swallowed: unstyled controls beat the ruled-list fallback,
-    // and the attribution is legible either way.
+    // Engine and stylesheet requested together, awaited before the map is constructed so
+    // the controls are never painted bare.
     const styleSheetReady = import('maplibre-gl/dist/maplibre-gl.css').catch(() => {});
     try {
       const mod = await import('maplibre-gl');
@@ -746,9 +579,7 @@ export default function LiveDemo() {
       clearTimeout(bootTimerRef.current);
       setMapState('ready');
     };
-    // A basemap that never came up still holds a live WebGL context and keeps
-    // retrying tiles behind a hidden element. Torn down on the next tick rather
-    // than inside maplibre's own event dispatch.
+    // Torn down on the next tick rather than inside maplibre's own event dispatch.
     const giveUp = () => {
       if (styleUp) return;
       clearTimeout(bootTimerRef.current);
@@ -758,14 +589,9 @@ export default function LiveDemo() {
       }, 0);
     };
     // `style.load` is the honest signal: the sheet parsed and the map can draw.
-    // Waiting for `load` instead means waiting for every tile of the first
-    // frame, and a single 404 tile arriving in that window used to be read as a
-    // dead basemap and blanked the whole map for a section that was fine.
     map.on('style.load', markReady);
     map.on('load', markReady);
-    // maplibre reports a missing tile and a dead style sheet through the same
-    // event. Tiles cannot load before the style does, so anything that arrives
-    // while the style is still missing is the style.
+    // maplibre reports a missing tile and a dead style sheet through the same event.
     map.on('error', giveUp);
     bootTimerRef.current = setTimeout(giveUp, MAP_BOOT_TIMEOUT_MS);
 
@@ -780,12 +606,6 @@ export default function LiveDemo() {
   // scored and drawn before it reaches the screen. Location is only ever
   // requested by the explicit "Use my location" button, because scrolling a
   // section into view is not consent to hand a marketing page your coordinates.
-  //
-  // Start and teardown are deliberately the same effect. A "have I started
-  // already" ref that survives unmount looks like it saves a duplicate request,
-  // and under StrictMode's mount / unmount / remount it means the second mount
-  // skips the start while the first mount's teardown has already destroyed the
-  // map: a blank section for the whole of local development.
   useEffect(() => {
     aliveRef.current = true;
     initMap();
@@ -802,10 +622,6 @@ export default function LiveDemo() {
     };
   }, [initMap, loadVenues]);
 
-  // Visibility is tracked separately, and only to decide whether the minute
-  // loop is worth spending: the demo has a per-visitor hourly budget, and
-  // burning it on a section 3000px up the page is how a real visitor ends up
-  // reading the demo-busy message.
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage || typeof IntersectionObserver === 'undefined') {
@@ -819,16 +635,8 @@ export default function LiveDemo() {
     return () => obs.disconnect();
   }, []);
 
-  // Busiest first, and never two pins crowding each other: any venue within
-  // ~500m of an already-placed (busier) pin is skipped. 5 max, because the demo
-  // is a taste, not an inventory, and five photo pins read clean at city zoom.
-  //
-  // The venue on the card takes the first slot no matter what it scored. The
-  // server picks the featured venue by open-first-then-busiest while this list
-  // sorted on score alone, so downtown Philadelphia opened with a card for Good
-  // Dog Bar and a map with no Good Dog Bar on it: the headline venue thinned
-  // out as a neighbour of a busier pin, nothing highlighted, and "tap another
-  // pin to compare" pointing at four strangers.
+  // Busiest first, and never two pins crowding each other: any venue within ~500m of an
+  // already-placed (busier) pin is skipped.
   const ranked = useMemo(() => {
     const sorted = [...venues].sort((a, b) => pinRank(b) - pinRank(a));
     const feature = featuredId ? sorted.find(v => v.place_id === featuredId) : null;
@@ -846,11 +654,7 @@ export default function LiveDemo() {
     return shown;
   }, [ranked]);
 
-  // What the section lists when there is no map. It does NOT inherit the pin
-  // thinning: two venues a block apart crowd each other on a map and do not
-  // crowd each other in a list, and dropping half of downtown Philadelphia out
-  // of a text list costs the visitor real information for a reason that only
-  // existed while there was a map.
+  // What the section lists when there is no map.
   const listVenues = useMemo(() => ranked.slice(0, 5), [ranked]);
 
   // Pins
@@ -871,10 +675,7 @@ export default function LiveDemo() {
       markersRef.current.push(entry);
       bounds.extend([v.lng, v.lat]);
     });
-    // Tight zoom so downtown venues don't stack on each other. Only when the
-    // set of pins actually changed: the hourly re-score returns the same five
-    // venues with new numbers, and re-framing on that flew the map out from
-    // under whoever was reading it, once an hour, for no new information.
+    // Tight zoom so downtown venues don't stack on each other.
     const signature = shownVenues.map(v => v.place_id).sort().join('|');
     if (signature !== fittedRef.current) {
       fittedRef.current = signature;
@@ -888,12 +689,8 @@ export default function LiveDemo() {
     markersRef.current.forEach(entry => paintPin(entry, entry.id === selected?.place_id));
   }, [selected]);
 
-  // Live loop: quietly re-score the open card every minute, and tick the
-  // freshness label every 5s. Scores move when the model's inputs move
-  // (hour, weather); nothing is invented between real updates. Off-screen and
-  // background tabs are skipped: the demo has a per-visitor hourly budget and
-  // spending it on a section nobody is looking at is how a real visitor gets
-  // the demo-busy message.
+  // Live loop: quietly re-score the open card every minute, and tick the freshness label
+  // every 5s.
   useEffect(() => {
     const refresh = setInterval(() => {
       if (document.visibilityState !== 'visible' || !inViewRef.current) return;
@@ -901,14 +698,8 @@ export default function LiveDemo() {
       const last = lastSearchRef.current;
       if (last && last.hour !== new Date().getHours()) refreshPins();
     }, REFRESH_MS);
-    /* THE SAME TWO GUARDS THE REFRESH INTERVAL ABOVE CARRIES, and for the
-       same reason. This tick only exists to re-render the relative "updated
-       13s ago" line, which is drawn solely when a venue is selected. Without
-       the guards it re-rendered the whole demo twelve times a minute for the
-       life of the page, including while the tab sat in the background and
-       while the section was several screens out of view on the landing page.
-       The label also drops to minute resolution after the first minute, so
-       most of those renders could not change a character. */
+    /* This tick only exists to re-render the relative "updated 13s ago" line, which is
+       drawn solely when a venue is selected. */
     const age = setInterval(() => {
       if (document.visibilityState !== 'visible' || !inViewRef.current) return;
       if (!selectedIdRef.current) return;
@@ -917,18 +708,11 @@ export default function LiveDemo() {
     return () => { clearInterval(refresh); clearInterval(age); };
   }, [loadCard, refreshPins]);
 
-  // Where a search looks. Once the visitor has dragged the map somewhere, that
-  // is the neighborhood they mean; the ref is only the fallback for a map that
-  // never came up.
   const searchCenter = useCallback(() => {
     const map = mapRef.current;
     if (map && mapState === 'ready') {
       try {
         const c = map.getCenter();
-        // maplibre keeps counting longitude past the antimeridian: drag east
-        // across the Pacific twice and getCenter() reads 284, which the API
-        // rejects as out of range and the page reported as "that search did not
-        // come through". Wrapping is what the visitor meant either way.
         if (Number.isFinite(c.lat) && Number.isFinite(c.lng)) {
           return { lat: Math.max(-90, Math.min(90, c.lat)), lng: wrapLng(c.lng) };
         }
@@ -944,12 +728,7 @@ export default function LiveDemo() {
   };
 
   const useMyLocation = () => {
-    // A button that silently does nothing is a rejection reason on its own
-    // (DESIGN-STANDARD K1). Every branch here ends in either a map move or a
-    // sentence next to the button.
-    // The real double-press gate. The button below says aria-disabled while
-    // locating instead of the disabled attribute, so this guard is what
-    // actually stops a second request.
+    // Every branch here ends in either a map move or a sentence next to the button.
     if (locating) return;
     if (!navigator.geolocation) {
       setNotice('This browser will not share a location. Search a city or a kind of place instead.');
@@ -977,35 +756,21 @@ export default function LiveDemo() {
     );
   };
 
-  // Checked as an array, not for truthiness. This section has no error boundary
-  // above it, so one malformed field would take the whole marketing page down
-  // with a render throw rather than just dropping the chart.
+  // Checked as an array, not for truthiness.
   const hourly = Array.isArray(selected?.hourly) ? selected.hourly : [];
   // The chart runs forward from the venue's current hour, so say so out loud
   // for anyone reading it with a screen reader.
   const chartSummary = hourly.length
     ? `Crowd forecast for the next ${hourly.length} hours, starting now: ${hourly.map(h => (h.open === false ? `${h.hour} closed` : `${h.hour} ${pct(h.score)} percent`)).join(', ')}`
     : 'Hour by hour crowd forecast';
-  // What made the numbers the note under the chart describes. The bars drawn
-  // as a crowd come first (a closed hour is a stub with no crowd in it), then
-  // the headline when no chart is drawn. lib/crowd demoNoteLead words it: a
-  // strip the rule engine made alone is said to be a category estimate. Null
-  // on a covered card, which shows no number for a note to describe.
+  // What made the numbers the note under the chart describes.
   const crowdBars = hourly.filter((h) => h && h.open !== false);
   const note = demoNoteLead(crowdBars, selected);
   const shut = isShut(selected);
   // A failed photo is per venue, so the flag resets when the card changes.
-  // Without the reset one venue with a dead ref would suppress the photo for
-  // every venue selected afterwards.
   const [photoFailed, setPhotoFailed] = useState(false);
   const selectedPhoto = selected?.photo_url || null;
   useEffect(() => { setPhotoFailed(false); }, [selectedPhoto]);
-  // A DROPPED REQUEST IS NOT A VENUE WITH NO PHOTO, and this used to treat them
-  // as the same thing: `photoFailed` removed the frame outright, so a rate
-  // limited proxy or a single flaky load turned a card that has a picture into
-  // a card that looks like it never had one. The frame is now kept and filled
-  // with the same cream placeholder the app uses, and it is only absent when
-  // Google genuinely has no photo of the place.
   const photoSrc = !selectedPhoto
     ? null
     : (photoFailed ? VENUE_PHOTO_PLACEHOLDER : photoHrefFor(selectedPhoto));
@@ -1018,10 +783,8 @@ export default function LiveDemo() {
       ? `${venueName(selected)} is closed right now`
       : `Crowd this hour: ${score} percent, ${selected.label || crowdWord(score)}`)
     : '';
-  // Age is measured from the server's own stamp for the part that happened
-  // before the response left, plus the time since it landed here. Subtracting a
-  // server epoch from Date.now() made a phone whose clock is four minutes fast
-  // read a card built one second ago as "4m ago".
+  // Subtracting a server epoch from Date.now() made a phone whose clock is four minutes
+  // fast read a card built one second ago as "4m ago".
   const ageMs = selected
     ? (selected.age_ms ?? 0) + Math.max(0, Date.now() - (selected.fetched_at || Date.now()))
     : null;
@@ -1061,10 +824,7 @@ export default function LiveDemo() {
           placeholder="Try “pizza” or a bar’s name"
           aria-label="What kind of place"
           enterKeyHint="search"
-          // type=search buys the phone keyboard a Search key and an inline
-          // clear button. Safari also repaints the field as a native
-          // searchfield unless appearance is dropped, which would throw away
-          // the radius and padding the stylesheet sets.
+          // type=search buys the phone keyboard a Search key and an inline clear button.
           style={{ WebkitAppearance: 'none', appearance: 'none' }}
         />
         <button className="lp-btn lp-btn-navy lpd-go" type="submit">Check it</button>
@@ -1072,10 +832,6 @@ export default function LiveDemo() {
           className="lpd-locate"
           type="button"
           onClick={useMyLocation}
-          // aria-disabled, not disabled, same rule as the waitlist submit and
-          // the guest invite buttons: the disabled attribute on the control
-          // you just pressed hands browser focus to <body>, so a keyboard user
-          // waiting on the geolocation permission prompt lost their place.
           // useMyLocation returns early while locating, and the stylesheet's
           // [aria-disabled='true'] rule carries cursor and pointer-events.
           aria-disabled={locating || undefined}
@@ -1095,9 +851,7 @@ export default function LiveDemo() {
         <div
           className="lpd-map"
           role="region"
-          // Named for what is actually in it. Calling the fallback panel a map
-          // is the same lie in the accessibility tree that the empty frame used
-          // to be on screen. Not "live": a pin the rule engine scored is not.
+          // Named for what is actually in it.
           aria-label={mapState === 'failed' ? 'Nearby venues' : 'Crowd map'}
           style={{ position: 'relative' }}
         >
@@ -1150,11 +904,7 @@ export default function LiveDemo() {
         </div>
 
         <div className="lpd-card" aria-busy={busy}>
-          {/* One live region for the whole widget, mounted for the life of the
-              section. A status node that appears at the same moment its text
-              does is announced by some screen readers and missed by others,
-              and a keyboard user who just activated a pin has no other signal
-              that the card changed under them. */}
+          {/* One live region for the whole widget, mounted for the life of the section. */}
           <p className="sr-only" role="status">{announce}</p>
 
           {/* The map's own text equivalent, off screen: the same venues, the
@@ -1205,11 +955,8 @@ export default function LiveDemo() {
           {phase === 'ready' && selected && (
             <>
               {photoSrc && (
-                // Google does not have a photo of every place, and that is the
-                // only reason this frame is ever absent. A ref that 404s or a
-                // proxy that refuses gets the placeholder instead, so the card
-                // never silently changes shape between two loads of the same
-                // venue.
+                // Google does not have a photo of every place, and that is the only
+                // reason this frame is ever absent.
                 <div className="lpd-photo" style={{ position: 'relative' }}>
                   <img
                     src={photoSrc}
@@ -1226,10 +973,8 @@ export default function LiveDemo() {
                 </div>
               )}
               <div className="lpd-card-head">
-                {/* Closed means nobody is inside, so the dial reads zero in
-                    slate rather than showing the model's guess at a crowd that
-                    cannot exist. A red 74% over the word "Closed" was the worst
-                    card this demo could draw. */}
+                {/* Closed means nobody is inside, so the dial reads zero in slate rather
+                    than showing the model's guess at a crowd that cannot exist. */}
                 {/* No dial on a covered card: an empty ring, or a ring at 0,
                     would be a reading this visitor was not given. */}
                 {!covered && (
@@ -1247,10 +992,7 @@ export default function LiveDemo() {
                       {shut ? 'Closed right now' : (selected.label || crowdWord(score))}
                     </p>
                   )}
-                  {/* Built by joining the parts that exist. Interpolating them
-                      straight left a rating star, an empty gap and "Open now"
-                      on a venue Google has no address for, and a leading
-                      separator when the rating was missing too. */}
+                  {/* Built by joining the parts that exist. */}
                   {metaParts.length > 0 && (
                     <p className="lpd-addr">
                       {metaParts.map((part, i) => (
@@ -1293,9 +1035,8 @@ export default function LiveDemo() {
 
               {bestTime && (
                 selected.best_is_now
-                  // "Best time to go: Packed now, and it stays that way" is not
-                  // a sentence. When the answer is "now" the copy is already a
-                  // whole thought, so it stands on its own line.
+                  // "Best time to go: Packed now, and it stays that way" is not a
+                  // sentence.
                   ? <p className="lpd-best"><strong>{bestTime}</strong></p>
                   : <p className="lpd-best">Best time to go: <strong>{bestTime}</strong></p>
               )}
@@ -1303,17 +1044,10 @@ export default function LiveDemo() {
               {hourly.length > 0 && (
                 <div className="lpd-chart" role="img" aria-label={chartSummary}>
                   {hourly.map((h, i) => {
-                    // The card's own hour is bar 0 and the backend names WHICH
-                    // ENTRY it recommended, so the ring sits on the hour the
-                    // sentence above named. Matching on the label instead would
-                    // silently mark nothing when the recommendation lands past
-                    // the twelfth bar.
+                    // The card's own hour is bar 0 and the backend names WHICH ENTRY it
+                    // recommended, so the ring sits on the hour the sentence above named.
                     const isNow = i === 0;
                     const isBest = selected.best_index === i;
-                    // The best hour's label is always shown, so on an
-                    // every-other column it sat between two shown neighbours
-                    // and the three ran together ("10PM11PM12AM" at 390). Its
-                    // neighbours go quiet instead; Now never does.
                     const besideBest = !isNow && Number.isInteger(selected.best_index)
                       && Math.abs(selected.best_index - i) === 1;
                     // An hour the doors are shut has no crowd to draw. A stub
@@ -1325,9 +1059,8 @@ export default function LiveDemo() {
                         <div
                           className="lpd-bar"
                           style={{
-                            // Height is the percentage itself, the same number
-                            // the dial counts to. Scaling to the tallest bar
-                            // made a quiet 30% night look packed.
+                            // Height is the percentage itself, the same number the dial
+                            // counts to.
                             height: closed ? '6%' : `${Math.max(6, hs)}%`,
                             backgroundColor: closed ? CROWD_CLOSED : crowdColor(hs),
                             opacity: closed ? 0.45 : 1,
@@ -1339,9 +1072,8 @@ export default function LiveDemo() {
                         />
                         <span
                           className="lpd-bar-hour"
-                          // Every other label is hidden by the stylesheet to
-                          // stop them colliding. Now and the recommended hour
-                          // are the two that have to be readable.
+                          // Every other label is hidden by the stylesheet to stop them
+                          // colliding.
                           style={isNow || isBest
                             ? { visibility: 'visible', fontWeight: 700, color: 'var(--ink)' }
                             : undefined}
@@ -1356,16 +1088,7 @@ export default function LiveDemo() {
 
               {note && (
                 <p className="lpd-note">
-                  {/* The note sits under the chart, so it is read off the bars
-                      drawn when there are any: while a serving switch is on,
-                      each bar carries its own source, and the next hour can be
-                      a carried reading while the evening is the venue's
-                      pattern. The headline answers only when no chart is
-                      drawn. It says what made the number and how old it is,
-                      in words, with no pulsing dot and no "Live" in front
-                      (2026-11-06). A covered card has no number, so it gets
-                      neither the note nor the "updated" age of a reading it
-                      hides. */}
+                  {/* The headline answers only when no chart is drawn. */}
                   {note.text}{ageMs != null ? ` · updated ${agoLabel(ageMs)}` : ''}.
                 </p>
               )}
@@ -1390,9 +1113,7 @@ function emptySentence(q) {
     : 'No venues came back for this spot. Move the map or search a kind of place.';
 }
 
-// The server sends the word with the score. This is only the stand-in for a
-// response that arrived without one, and it uses the same cut points as
-// crowdEngine.getLabel so the word can never disagree with the colour.
+// The server sends the word with the score.
 function crowdWord(s) {
   if (s <= 20) return 'Quiet';
   if (s <= 39) return 'Not Busy';

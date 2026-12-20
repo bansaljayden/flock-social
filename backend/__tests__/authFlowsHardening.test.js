@@ -1,35 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Hardening sweep 2026-08-14: recheck of routes/auth.js
-// and the password-reset flow. Most of what this sweep examined was already
-// correct and already pinned elsewhere (passwordReset.test.js,
-// emailVerification.test.js, minorsCompliance.test.js, authReaudit.test.js);
-// this file pins the angles those suites measure with a wall clock or a single
-// request, using counting mocks and orchestrated races instead:
-//
-//   1. ENUMERATION BY WORK DONE. /login must cost exactly one bcrypt compare on
-//      every failure branch (unknown address, OAuth row, wrong password), and
-//      the per-account throttle must answer identically for addresses that do
-//      not exist. /forgot-password must run the same number of in-request
-//      queries whether or not the account exists. Counted, not timed: a counter
-//      cannot be flaky and cannot pass by accident on a fast machine.
-//   2. RESET TOKEN RACE. Two concurrent submissions of the SAME token must
-//      produce exactly one completed reset and exactly one token_version bump.
-//      The sequential replay is pinned in passwordReset.test.js; the race is
-//      what the guarded UPDATE actually exists for.
-//   3. THE DOB RACE (the fix this round ships). Two concurrent sign-ins on a
-//      NULL-DOB account, one supplying an under-13 date and one a passing date,
-//      could end with the passing date OVERWRITING the just-persisted child
-//      date — erasing the COPPA actual knowledge the persist exists to record,
-//      and signing the account in. The write is now guarded.
-//   4. FREEZE BLAST RADIUS (the other fix). Learning an account is under 13
-//      now bumps token_version and drops live sockets, so the freeze applies
-//      to the sessions the account already holds, not only to future sign-ins.
-//   5. The OAuth linking rule, route-level: an unvouched provider email can
-//      neither claim nor evict a password row, and a vouched one only claims
-//      the row that PROVED this address.
-//   6. No reset link is ever printed by a production process, and bcrypt use
-//      is pinned at cost >= 10 with the equal-cost dummy compare in place.
+// Run: node --test (from backend/)
 
 // Env must be set before ANY require.
 process.env.JWT_SECRET = 'test-secret-for-auth-flows-hardening';
@@ -48,9 +17,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 
-// ---------------------------------------------------------------------------
 // Module stubs, installed in the require cache BEFORE routes/auth.js loads.
-// ---------------------------------------------------------------------------
 const { publicKey: APPLE_PUB } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -90,14 +57,8 @@ require.cache[appleAuthPath] = {
   },
 };
 
-// The counting mock for finding 1: every bcrypt.compare that routes/auth.js
-// runs is recorded here. Wall-clock timing tests pass by accident on a fast
-// machine and flake on a slow one; a call counter does neither.
-//
-// routes/auth.js now requires the NATIVE `bcrypt` rather than
-// pure-JS `bcryptjs`, so this interposer follows it. Stubbing `bcryptjs` here
-// would still load and still pass its own assertions while counting nothing the
-// route does — the counter would silently stop being a counter.
+// Wall-clock timing tests pass by accident on a fast machine and flake on a slow one; a
+// call counter does neither.
 const bcryptPath = require.resolve('bcrypt');
 const realBcrypt = require('bcrypt');
 let compareLog = [];
@@ -118,11 +79,6 @@ const {
   RESET_NEUTRAL_MESSAGE,
 } = authRouter.__testing;
 
-// ---------------------------------------------------------------------------
-// In-memory tables, with clause-honouring guards (the round-19 rule: a WHERE
-// guard deleted from routes/auth.js must stop being enforced HERE too, or the
-// assertion about it tests this file).
-// ---------------------------------------------------------------------------
 let users = [];
 let resets = [];
 let requests = [];
@@ -191,9 +147,6 @@ pool.query = async (text, params = []) => {
     });
     return { rows: [], rowCount: 1 };
   }
-  // Superseded links are DELETED now (so 'a newer one replaced it' can be told
-  // apart from 'this one was spent'), and both credential-change paths delete
-  // them too.
   if (sql.startsWith('DELETE FROM password_resets WHERE user_id')) {
     const before = resets.length;
     for (let i = resets.length - 1; i >= 0; i -= 1) {
@@ -256,9 +209,8 @@ pool.query = async (text, params = []) => {
   throw new Error(`unstubbed query: ${sql.slice(0, 140)}`);
 };
 
-// The reset budget is CLAIMED in a transaction on a checked-out client
-// (routes/auth.js claimResetRequest). Same fake, looked up at call time;
-// the transaction and lock statements are no-ops in this file.
+// The reset budget is CLAIMED in a transaction on a checked-out client (routes/auth.js
+// claimResetRequest).
 const realConnect = pool.connect;
 pool.connect = async () => ({
   query: (text, params) => {
@@ -271,9 +223,6 @@ pool.connect = async () => ({
   release() {},
 });
 
-// ---------------------------------------------------------------------------
-// App
-// ---------------------------------------------------------------------------
 let disconnectedRooms = [];
 const fakeIo = { in: (room) => ({ disconnectSockets: (c) => disconnectedRooms.push(`${room}|${c}`) }) };
 
@@ -355,9 +304,7 @@ async function withGoogle(profile, fn) {
   try { return await fn(); } finally { globalThis.fetch = saved; }
 }
 
-// ===========================================================================
-// 1. ENUMERATION BY WORK DONE — counted, not timed.
-// ===========================================================================
+// Enumeration by work done — counted, not timed.
 test('every /login failure branch costs exactly one bcrypt compare and says the same sentence', async () => {
   reset();
   addUser({ email: 'haspassword@example.com' });
@@ -393,13 +340,6 @@ test('the login throttle answers identically for an address that has no account'
   const ghost = await post('/api/auth/login', { email: 'throttled-ghost@example.com', password: 'WrongPass1' });
   assert.strictEqual(real.status, 429);
   assert.strictEqual(ghost.status, 429);
-  // The refusal now says when the lock lifts, which LOGIN_FAIL_WINDOW_MS made
-  // knowable all along and this route used to throw away for "a few minutes".
-  // That window cannot be an oracle: the throttle is keyed on the canonical
-  // ADDRESS and is filled by failed attempts, which both of these had, so the
-  // number is a fact about the attempts and never about the mailbox. What it IS
-  // is clock-sensitive to the millisecond, so the instant is normalised out and
-  // everything a reader can see is compared exactly.
   const scrub = (t) => t.replace(/"resetsAt":"[^"]+"/, '"resetsAt":"<instant>"')
     .replace(/"retryAfterSeconds":\d+/, '"retryAfterSeconds":<n>');
   const realBody = JSON.parse(await real.text());
@@ -430,9 +370,8 @@ test('/forgot-password does the same number of in-request queries for hit and mi
   let releaseBackground;
   const backgroundGate = new Promise((r) => { releaseBackground = r; });
   testHook = async (sql) => {
-    // Background-only statements (token issue) are held; everything that the
-    // RESPONSE waits on is counted. If the reply ever starts waiting on the
-    // token write, this test hangs instead of passing.
+    // Background-only statements (token issue) are held; everything that the RESPONSE
+    // waits on is counted.
     if (sql.includes('password_resets') && !sql.includes('password_reset_requests')) {
       await backgroundGate;
       return;
@@ -465,10 +404,8 @@ test('/forgot-password does the same number of in-request queries for hit and mi
 test('signup reveals existence on purpose, and only with the pinned sentence', async () => {
   reset();
   addUser({ email: 'taken@example.com' });
-  // DELIBERATE REVEAL, pinned rather than "fixed": signup has to tell the
-  // person the address is taken or they cannot act, and the product accepts
-  // that. What is NOT accepted is the sentence drifting into something that
-  // names the sign-in method, which is the oracle /login closed in an earlier change.
+  // Deliberate reveal, pinned rather than "fixed": signup has to tell the person the
+  // address is taken or they cannot act, and the product accepts that.
   const res = await post('/api/auth/signup', {
     email: 'taken@example.com', password: 'Password1', name: 'Someone',
     date_of_birth: ADULT_DOB,
@@ -479,9 +416,7 @@ test('signup reveals existence on purpose, and only with the pinned sentence', a
   assert.ok(!/google|apple|oauth/i.test(JSON.stringify(body)), 'never the provider');
 });
 
-// ===========================================================================
-// 2. RESET TOKEN RACE — the guarded UPDATE under actual concurrency.
-// ===========================================================================
+// Reset token race — the guarded UPDATE under actual concurrency.
 test('two concurrent submissions of one reset token: one winner, one bump, replay reads used', async () => {
   reset();
   const user = addUser({ email: 'raced-reset@example.com', token_version: 4 });
@@ -526,12 +461,7 @@ test('two concurrent submissions of one reset token: one winner, one bump, repla
   assert.strictEqual(users[0].token_version, 5, 'a replay bumps nothing');
 });
 
-// ===========================================================================
-// 3. THE DOB RACE (fixed this round). Reproduction: account with NULL DOB, two
-//    concurrent sign-ins, the under-13 date persists FIRST and the passing
-//    date lands second. Before the guard, the second write erased the child
-//    date and walked in.
-// ===========================================================================
+// The DOB race (fixed this round).
 test('a concurrent adult-DOB login cannot erase the under-13 date the other request just recorded', async () => {
   reset();
   const user = addUser({ email: 'raced-dob@example.com', date_of_birth: null });
@@ -629,9 +559,7 @@ test('the losing writer keeps the winning ADULT date too: the guard is first-wri
     'learning the account is under 13 must kill the sessions it already holds');
 });
 
-// ===========================================================================
-// 4. FREEZE BLAST RADIUS — learning "under 13" revokes what is already live.
-// ===========================================================================
+// Freeze blast radius — learning "under 13" revokes what is already live.
 test('an under-13 reveal at login bumps token_version and drops the live sockets', async () => {
   reset();
   addUser({ email: 'frozen-now@example.com', date_of_birth: null, token_version: 3 });
@@ -648,13 +576,8 @@ test('an under-13 reveal at login bumps token_version and drops the live sockets
   assert.strictEqual(users[0].date_of_birth, CHILD_DOB);
 });
 
-// ===========================================================================
-// 5. OAUTH LINKING RULE, route-level. The rule (claimDecision): a provider
-//    sign-in may take over an existing password row ONLY when the provider
-//    vouched for the address AND the row previously PROVED that same address.
-//    Unvouched: refused outright. Vouched but the row never proved anything:
-//    the row is evicted (keeps its data, loses the address), never handed over.
-// ===========================================================================
+// Vouched but the row never proved anything: the row is evicted (keeps its data, loses
+// the address), never handed over.
 test('a Google token whose email is not vouched for can neither claim nor evict a password row', async () => {
   reset();
   const victim = addUser({
@@ -703,10 +626,8 @@ test('claimDecision states the rule: claim only what proved THIS address', () =>
   assert.strictEqual(claimDecision(switched, 'me@gmail.com'), 'refuse');
 });
 
-// ===========================================================================
-// 6. SECRETS AND THE LOG. The dev-only escape hatch that prints a link when no
-//    mail can be sent must be exactly that: dev-only.
-// ===========================================================================
+// The dev-only escape hatch that prints a link when no mail can be sent must be exactly
+// that: dev-only.
 test('a production process never prints a reset link, a dev process does when mail is skipped', async () => {
   reset();
   // No Resend key -> the send is SKIPPED, which is the one condition under

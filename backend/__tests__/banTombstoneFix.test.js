@@ -1,61 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Security RE-AUDIT of the account-deletion and profile paths. The email
-// verification, account-claim and ban-tombstone systems interact, and each round
-// of fixes to one of them has opened something in another — HIGH 1b below is a
-// hole created by HIGH 1's own fix. Every finding this file pins:
-//
-//   HIGH 1  The ban tombstone branded emails the account never proved it owned.
-//           deleteAccount selected the row but not email_verified/verified_email,
-//           and recordBannedIdentity hashed user.email unconditionally. A
-//           password account's email is UNVERIFIED, so an attacker could squat a
-//           victim's address, get the squat banned, delete it, and write
-//           HMAC(victim's address) with a 365-day expiry — a year-long,
-//           unrecoverable, targeted block on a stranger's mailbox. Fix: only
-//           tombstone an address the deleted account actually PROVED.
-//   HIGH 1b The first cut of HIGH 1 branded `email` and only when
-//           verified_email matched it, so the tombstone was shed by CHANGING
-//           ADDRESS before the ban landed: the row then proved nothing about the
-//           address it held, the deletion recorded no email at all, and the
-//           banned person signed up again on the original address. Fix: brand
-//           `verified_email`, the address the account provably owned, and fall
-//           back to `email` only for a grandfathered row (verified TRUE, no
-//           recorded address). The poison-pill guarantee is unchanged, because
-//           verified_email is only ever written by a clicked verification link or
-//           a provider that vouched for the address. See the long note on the
-//           'MOVED onto a victim address' test for why its expectation flipped.
-//   HIGH 4  banned_identities.email_hash was consulted on the three
-//           ACCOUNT CREATION paths and nowhere else, so a banned user could sign
-//           up on a throwaway address and then move that fresh row onto their
-//           tombstoned address with PUT /api/users/profile — recovering the
-//           identity the ban was attached to. Fix: consult the tombstone in the
-//           changingEmail branch too, exactly as MEDIUM 3 does for phone.
-//   HIGH 2  The "unverified accounts cannot accumulate" gate omitted PUT
-//           /api/users/profile, where phone is set. An unverified squatter could
-//           claim a victim's unregistered number and redirect contact-sync
-//           discovery at themselves. Fix: reject a phone change from an
-//           unverified account in the changingPhone branch.
-//   MEDIUM 3 banned_identities.phone_hash was written on deletion but never read.
-//           Fix: consult the phone tombstone where a phone is actually set.
-//   HIGH 5  The ban decision was made on the row fetched at the top of
-//           deleteAccount, with a bcrypt compare and an Apple network round trip
-//           between that read and the transaction. A ban committing in that
-//           window was invisible, so the account deleted clean and the ban died
-//           with it. Fix: re-read the row FOR UPDATE inside the transaction.
-//   MEDIUM 6 The "Email is already in use" answer on PUT /profile is
-//           the same account-enumeration oracle POST /api/auth/signup is behind
-//           the 10/min auth limiter for, and it sat behind the general API
-//           limiter at ~200/min — the cheap way around the throttled endpoint.
-//           The phone branch beside it was already metered. Fix: meter email
-//           changes too, both outcomes counted.
-//
-// Not pinned here because it needs a socket harness: deleteAccount now calls
-// revokeUserSessions() after the COMMIT. Without it a deleted account's live
-// Socket.io connection stayed subscribed to `user:{id}` until the
-// SESSION_RECHECK_MS sweep in sockets/handlers.js caught up.
-//
-// No database is touched: pool.query / pool.connect are stubbed exactly the way
-// banEvasion.test.js and the rest of the suite do it.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -88,38 +31,29 @@ let tombstones;      // rows "written" to banned_identities
 let sql;             // every statement the routes ran, in order
 let unknown;         // statements the fixture did not model
 let deletedUserIds;
-// Ids whose ban "commits" between deleteAccount's first row fetch and the
-// locked re-read inside the transaction. Models a moderator clicking ban while
-// the account holder is mid-deletion.
+// Ids whose ban "commits" between deleteAccount's first row fetch and the locked re-read
+// inside the transaction.
 let lateBan;
 
 function reset() {
   USERS = {
-    // VERIFIED banned password account. verified_email matches email, so its
-    // address WAS proved and must be tombstoned on deletion (the legitimate
-    // HIGH 1 case). Also carries a phone so MEDIUM 3 has a number to tombstone.
+    // verified_email matches email, so its address WAS proved and must be tombstoned on
+    // deletion (the legitimate HIGH 1 case).
     10: {
       id: 10, email: 'proved@example.com', name: 'Proved', role: 'user',
       email_verified: true, verified_email: 'proved@example.com', is_banned: true,
       banned_at: new Date('2026-08-01T00:00:00Z'), token_version: 0, password: PASSWORD_HASH,
       phone: '(202) 555-0170', oauth_provider: null, oauth_id: null, apple_refresh_token: null, interests: [],
     },
-    // UNVERIFIED banned password account squatting a victim's address. It never
-    // proved the mailbox, so deleting it must tombstone NOTHING about that
-    // address — the real owner has to stay able to sign up (HIGH 1).
+    // UNVERIFIED banned password account squatting a victim's address.
     11: {
       id: 11, email: 'victim-squat@gmail.com', name: 'Squatter', role: 'user',
       email_verified: false, verified_email: null, is_banned: true,
       banned_at: new Date('2026-08-03T00:00:00Z'), token_version: 0, password: PASSWORD_HASH,
       phone: null, oauth_provider: null, oauth_id: null, apple_refresh_token: null, interests: [],
     },
-    // VERIFIED banned account that proved its OWN mailbox and then moved onto a
-    // victim's address. Rows in this exact shape predate the round-18 change
-    // that un-verifies a row when PUT /profile moves its address, so they are
-    // live in production: email_verified TRUE, verified_email = the address the
-    // account really proved, email = an address it merely typed in.
-    // verified_email is the proof, so THAT is what a ban must brand; the current
-    // address is not proved and must stay clean (HIGH 1 / an earlier change).
+    // VERIFIED banned account that proved its OWN mailbox and then moved onto a victim's
+    // address.
     12: {
       id: 12, email: 'moved-onto-victim@gmail.com', name: 'Mover', role: 'user',
       email_verified: true, verified_email: 'attacker-own@gmail.com', is_banned: true,
@@ -169,9 +103,6 @@ function handle(text, params = []) {
     return { rows: u ? [u] : [], rowCount: u ? 1 : 0 };
   }
   // deleteAccount's account fetch (now trailing email_verified, verified_email).
-  // The same statement runs twice: once up front on the pool, then again inside
-  // the deletion transaction with FOR UPDATE. `lateBan` flips is_banned only on
-  // the second one, which is how a ban committing mid-deletion is simulated.
   if (has('apple_refresh_token, is_banned, banned_at')) {
     const u = USERS[params[0]];
     if (u && has('FOR UPDATE') && lateBan.has(u.id)) {
@@ -198,11 +129,7 @@ function handle(text, params = []) {
     return { rows: hit ? [{ id: hit.id }] : [], rowCount: hit ? 1 : 0 };
   }
   if (has('UPDATE users')) {
-    // Recognised by its SET list rather than by parameter count. Counting broke
-    // the moment migration 051 appended the contact-discovery parameters, and a
-    // fixture that stops recognising its own statement writes nothing and reads
-    // as "the edit did not happen". The id stays at params[5] on purpose (see
-    // routes/users.js); other UPDATEs here key on their last parameter.
+    // Recognised by its SET list rather than by parameter count.
     const isProfile = has('SET name = COALESCE');
     const idParam = isProfile ? params[5] : params[params.length - 1];
     const u = USERS[idParam] || USERS[14];
@@ -238,10 +165,8 @@ function handle(text, params = []) {
     return { rows: [], rowCount: before - tombstones.length };
   }
 
-  // The flocks this deletion cancels, read BEFORE the transaction so the
-  // members can be told (see the cancellation fan-out in deleteAccount). This
-  // fixture is about tombstones, so it models the query and owns no flocks;
-  // __tests__/accountDeletionSurface.test.js is where the fan-out is driven.
+  // The flocks this deletion cancels, read BEFORE the transaction so the members can be
+  // told (see the cancellation fan-out in deleteAccount).
   if (has('FROM flocks f') && has('WHERE f.creator_id = $1')) return { rows: [], rowCount: 0 };
   // Whether the account ever bought Pro on the web; nobody here has.
   if (has('SELECT stripe_customer_id FROM users WHERE id = $1')) return { rows: [{ stripe_customer_id: null }], rowCount: 1 };
@@ -275,9 +200,8 @@ function handle(text, params = []) {
 
   if (/DELETE FROM device_tokens WHERE user_id = \$1/.test(String(text))) return { rows: [], rowCount: 0 };
 
-  // The first week once per identity (migration 076): signup asks and every
-  // deletion records, after the COMMIT. Not a ban decision, so it is modelled
-  // here and keeps nothing.
+  // The first week once per identity (migration 076): signup asks and every deletion
+  // records, after the COMMIT.
   if (has('grace_spent_identities')) return { rows: [], rowCount: 0 };
 
   unknown.push(text);
@@ -333,9 +257,6 @@ async function call(method, path, token, body) {
 const ranSql = (fragment) => sql.some((s) => s.includes(fragment));
 const assertModelled = () => assert.deepStrictEqual(unknown, [], 'fixture did not model a query the route ran');
 
-// ===========================================================================
-// HIGH 1 — the tombstone only brands PROVED addresses
-// ===========================================================================
 
 test('deleting a VERIFIED banned account tombstones its proven email', async () => {
   const res = await call('DELETE', '/api/users/me', tokenFor(10), { password: PASSWORD });
@@ -348,11 +269,7 @@ test('deleting a VERIFIED banned account tombstones its proven email', async () 
 });
 
 test('deleting an UNVERIFIED banned squat does NOT tombstone the victim email', async () => {
-  // The whole HIGH 1 finding: an attacker squats victim-squat@gmail.com with a
-  // password (unverified), provokes a ban, deletes the squat, and before this
-  // fix that wrote HMAC(victim's address) for 365 days — the real owner could
-  // then never sign up on any path. The squat proved nothing, so nothing about
-  // that address may survive it.
+  // The squat proved nothing, so nothing about that address may survive it.
   const res = await call('DELETE', '/api/users/me', tokenFor(11), { password: PASSWORD });
   assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(deletedUserIds, [11], 'the banned squat itself is still deleted');
@@ -366,25 +283,7 @@ test('deleting an UNVERIFIED banned squat does NOT tombstone the victim email', 
 });
 
 test('a verified account that MOVED onto a victim address tombstones the PROVED one, not the held one', async () => {
-  // WHY THIS EXPECTATION CHANGED — read this before filing it as a
-  // regression. The first version of this test asserted that NEITHER address was
-  // hashed: the fix it pinned required verified_email to MATCH the current email
-  // and then branded `email`. That was half right. Refusing to brand the address
-  // the row merely HOLDS is correct and still asserted below — it is the poison
-  // pill, an attacker permanently locking a stranger out of a mailbox they can
-  // prove nothing about. But letting the attacker's OWN proved address go
-  // unbranded made the ban shakeable on purpose: move your address off the one
-  // you proved, wait for the ban, delete, and the deletion recorded nothing about
-  // an email at all — then sign up again on the original address with a clean
-  // row. The ban blocks PUT /profile, so the move has to be made before the ban
-  // lands; that narrows the window, it does not close it.
-  //
-  // So the rule is not "tombstone nothing when the two disagree". It is
-  // "tombstone the address this account PROVED". verified_email is written only
-  // by a clicked verification link or a provider that vouched for the address,
-  // never by anything an attacker types, so branding it can never reach a
-  // stranger's mailbox — which is the property the older assertion was really
-  // protecting, and it is preserved here in the second assertion.
+  // So the rule is not "tombstone nothing when the two disagree".
   const res = await call('DELETE', '/api/users/me', tokenFor(12), { password: PASSWORD });
   assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(deletedUserIds, [12]);
@@ -403,14 +302,7 @@ test('a verified account that MOVED onto a victim address tombstones the PROVED 
 });
 
 test('a ban that commits mid-deletion is still tombstoned', async () => {
-  // The ban decision used to be made on the row fetched at the top of
-  // deleteAccount, and between that fetch and the transaction sit a bcrypt
-  // compare and (for Apple accounts) a network round trip to the revocation
-  // endpoint. A ban committing in that window was invisible: the account deleted
-  // clean, no tombstone was written, and the ban died with the row — the same
-  // one-tap ban reset the tombstone exists to prevent, reachable by losing a
-  // race instead of by design. The decision now reads the row again inside the
-  // transaction, FOR UPDATE.
+  // The decision now reads the row again inside the transaction, FOR UPDATE.
   lateBan.add(14);
   const res = await call('DELETE', '/api/users/me', tokenFor(14), { password: PASSWORD });
   assert.strictEqual(res.status, 200, res.text);
@@ -431,15 +323,10 @@ test('a deletion with no ban in sight still records nothing', async () => {
   assertModelled();
 });
 
-// ===========================================================================
-// HIGH 2 — an unverified account cannot set a phone
-// ===========================================================================
 
 test('an unverified account cannot claim a phone number', async () => {
-  // The reopened hole: PUT /profile is not on UNVERIFIED_DENY, so an unverified
-  // squatter could set a victim's unregistered number and hijack their
-  // contact-sync discovery. The number is free (nobody holds it), so the
-  // uniqueness check would have waved it through.
+  // The number is free (nobody holds it), so the uniqueness check would have waved it
+  // through.
   const res = await call('PUT', '/api/users/profile', tokenFor(13), {
     phone: '+12025550150', current_password: PASSWORD,
   });
@@ -474,16 +361,10 @@ test('a VERIFIED account can still set a fresh phone number', async () => {
   assertModelled();
 });
 
-// ===========================================================================
-// MEDIUM 3 — the phone tombstone is actually consulted
-// ===========================================================================
 
 test('a phone number tombstoned by a ban is refused at the profile route', async () => {
   // Deleting the verified banned account (id 10) writes a phone tombstone for
-  // 202-555-0170. Before this fix nothing ever read phone_hash, so a banned
-  // user could re-attach the same number under a fresh email. Now a verified
-  // account trying to set that number is refused with the generic banned
-  // identity message — even reformatted, matching find-by-phone's last-10 rule.
+  // 202-555-0170.
   const del = await call('DELETE', '/api/users/me', tokenFor(10), { password: PASSWORD });
   assert.strictEqual(del.status, 200, del.text);
   assert.ok(tombstones[0].phone_hash, 'the deletion must have left a phone tombstone');
@@ -498,19 +379,8 @@ test('a phone number tombstoned by a ban is refused at the profile route', async
   assertModelled();
 });
 
-// ===========================================================================
-// HIGH 4 — the email tombstone is consulted where an address is CLAIMED, not
-// only where an account is created
-// ===========================================================================
 
 test('a tombstoned email cannot be re-claimed through the profile route', async () => {
-  // The evasion this closes: get banned, delete (which brands the address you
-  // proved), sign up again on a throwaway address — nothing about THAT is
-  // tombstoned, so it succeeds — and then simply move the new row onto the old
-  // address with PUT /profile. Every other guard on that branch passes: the
-  // address is free because the banned row was deleted, the row has no
-  // oauth_provider, and the current-password proof is your own. Only the
-  // tombstone knows, and until an earlier change nothing asked it here.
   const del = await call('DELETE', '/api/users/me', tokenFor(10), { password: PASSWORD });
   assert.strictEqual(del.status, 200, del.text);
   assert.ok(tombstones[0].email_hash, 'the deletion must have left an email tombstone');
@@ -526,9 +396,6 @@ test('a tombstoned email cannot be re-claimed through the profile route', async 
 });
 
 test('an un-tombstoned address is still accepted at the profile route', async () => {
-  // The tombstone check must not become a blanket refusal on email edits: a
-  // free address that was never banned still goes through, and the round-18
-  // un-verification still happens.
   const del = await call('DELETE', '/api/users/me', tokenFor(10), { password: PASSWORD });
   assert.strictEqual(del.status, 200, del.text);
 
@@ -542,12 +409,7 @@ test('an un-tombstoned address is still accepted at the profile route', async ()
 });
 
 test('email changes are metered, so the uniqueness check is not an address-book oracle', async () => {
-  // the "Email is already in use" 400 answers "does an account exist
-  // at this address?" — the same question POST /api/auth/signup is behind the
-  // 10/min auth limiter for. PUT /profile sits behind the general API limiter at
-  // roughly 200/min, so it was the cheap way around the throttled endpoint. The
-  // phone branch beside it was metered for exactly this reason; this one was not.
-  // Both outcomes count, because both are answers.
+  // — the same question POST /api/auth/signup is behind the 10/min auth limiter for.
   for (let i = 0; i < 10; i += 1) {
     const res = await call('PUT', '/api/users/profile', tokenFor(14), {
       email: `probe-${i}@example.com`, current_password: PASSWORD,

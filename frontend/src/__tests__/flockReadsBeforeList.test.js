@@ -1,30 +1,4 @@
-/**
- * A PLAN OPENED FROM A NOTIFICATION ON A COLD START KEEPS WHAT ITS READS SAID.
- *
- * The app is closed and Sam taps "Jo: we're at the bar" from the Friday plan.
- * The push router opens the chat at once, while GET /api/flocks is still in
- * flight, so `flocks` is empty. The chat's own three reads (history, roster,
- * tally) go out beside the list read, and each writes into the plan's row
- * with a map over the rows held. A map over an empty list does nothing, so any
- * of them that answered before the list was thrown away; the row then arrived
- * from the list with no messages, members or votes, and nothing read again.
- * The chat said "Nothing here yet" over a live conversation, the nudge said
- * nobody had picked a place, and the plan screen said "Loading members..."
- * for good.
- *
- * Each read that finds no row now says so (noteRowlessRead), and the ones that
- * did are run again as soon as the list brings the row (rereadRowlessFlock,
- * from a layout effect on the list), for the plan still on screen only: the
- * history skeleton and the plan screen's retry count belong to the screen, so
- * a plan left before its row landed is read by whatever opens it next.
- * App.js cannot be imported, so the screen
- * entry effect, the plan screen's effect, the three real loaders and the new
- * pieces are lifted out by source and run against one state, the way
- * chatEchoOrderAndRetraction.test.js runs the loaders.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern flockReadsBeforeList
- */
+/** The app is closed and Sam taps "Jo: we're at the bar" from the Friday plan. */
 
 const fs = require('fs');
 const path = require('path');
@@ -117,15 +91,9 @@ const PLAN = 7;
    the chat reads on entry. */
 const listRow = () => ({ id: PLAN, name: 'Friday', messages: [], members: [], votes: [], pins: [] });
 
-/**
- * One FlockAppInner, as far as these reads go: `flocks` and a setter that
- * behaves like useState's, the refs the loaders close over, and every request
- * held open until the test answers it (requests.<kind>[n]).
- */
 function app({ flocks = [], screen = 'chatDetail' } = {}) {
-  // `screen` and `selected` are what is on screen now; a test moves them to
-  // walk away before the list lands. `spinner` is every write of the chat's
-  // history skeleton flag, which is the chat screen's, whatever plan it shows.
+  // `screen` and `selected` are what is on screen now; a test moves them to walk away
+  // before the list lands.
   const state = { flocks, rosterAttempt: 0, rosterError: false, screen, selected: PLAN, spinner: [] };
   const requests = { messages: [], roster: [], votes: [] };
   const hold = (kind) => () => new Promise((resolve, reject) => { requests[kind].push({ resolve, reject }); });
@@ -359,10 +327,8 @@ describe('the plan screen opened before the list has the plan', () => {
 });
 
 describe('a row that lands after the person has moved on', () => {
-  // The notes are the plan's, but the history skeleton and the plan screen's
-  // retry count belong to whatever screen is up. A late row used to re-read
-  // with both, so it flashed a skeleton over another chat, or re-ran the plan
-  // screen's read for another plan.
+  // The notes are the plan's, but the history skeleton and the plan screen's retry count
+  // belong to whatever screen is up.
   test('another chat opened meanwhile gets no skeleton, and the plan left is not read', async () => {
     const a = app();
     a.open();
@@ -440,10 +406,6 @@ describe('a row that lands after the person has moved on', () => {
 });
 
 // The plan screen's "Going (3 of 5)" counts everyone asked (lib/planAsked.js).
-// The chat's loader, refreshFlockRoster, keeps the accepted members only, and
-// the plan screen's own read keeps every status. Each keeps askedIds from the
-// same answer, so the count is one number whichever ran last; counted off
-// flock.members it was 3 after the chat's read and 5 after the plan's.
 describe('both roster loaders, one answer', () => {
   const ASKED = {
     ...ROSTER,

@@ -1,21 +1,7 @@
 import React from 'react';
 
-// WHAT /terms, /privacy AND /about ARE IN A BUILD THAT DOES NOT SELL ON THE WEB.
-//
-// The App Store build is made with REACT_APP_PURCHASES=iap, which sells Flock
-// Pro through Apple only, and a build made with off sells nothing
-// (lib/purchasesBuild.js). Neither may carry a web price or a way to buy
-// outside the App Store. The Terms price Roost and set out how Flock Pro is
-// sold on flockcorp.com, and the Privacy Policy names where each plan is bought
-// and who takes the payment. Those are disclosures, so they are not cut; those
-// builds do not carry a copy of either document and send the reader to the
-// published one instead, in the browser. That is where every legal link in
-// the app already goes (the You tab, sign-in and sign-up and the Pro sheet's
-// Terms and Privacy all open flockcorp.com), so there is one text and it is
-// always complete. The About page is handled the same way: it explains why
-// venues pay, describes Roost and Flock Pro and invites venues to write in for
-// early access, and the published page is the whole of it. index.js decides
-// when this page stands in for the full one.
+// What the App Store build shows where the website has prices: it may not offer a way to
+// buy outside the App Store.
 export const LEGAL_URLS = {
   terms: 'https://www.flockcorp.com/terms',
   privacy: 'https://www.flockcorp.com/privacy',

@@ -1,11 +1,4 @@
 // When a free limit comes back, in the reader's own clock.
-//
-// Both meters count in UTC: Birdie's messages by UTC day
-// (backend/services/birdieUsage.js) and crowd levels by UTC calendar month
-// (backend/services/forecastUsage.js). So the true reset is the next UTC
-// midnight, or the next first of the month at UTC midnight, which is the
-// evening before across the US. Saying "tomorrow" or "on the 1st" would be
-// wrong by several hours for most readers, so these name the local time.
 
 // "at 8:00 PM" when that is still today here, else "tomorrow at 8:00 PM".
 // resetsAt, when the server sent one (the 429 that closed Birdie's box), wins.

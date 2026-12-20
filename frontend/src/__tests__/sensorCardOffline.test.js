@@ -1,25 +1,3 @@
-/**
- * Five things the seventh flow trace found, each a place where the screen
- * said something that was not so.
- *
- *   1. The owner's sensor card stopped being drawn when the unit went quiet.
- *      The current reading is empty for a venue with no hardware and for one
- *      whose unit has not reported inside the server's window, and the
- *      dashboard drew the no-hardware card for both. It reads GET /status now
- *      and keeps the card, marked Offline, with when the unit was last seen.
- *   2. With the dashboard left open through an outage, the last figure kept
- *      the word "now".
- *   3. "Today's door count" is the beam's crossings, about two per visitor.
- *   4. A photo sent while replying left without its quote, and the bar stayed
- *      up for whatever was typed next. Plan chat and DM.
- *   5. A message longer than the server takes left the box, was refused, and
- *      could only be retried into the same refusal.
- *   6. A review that had posted was reported as not posted when the list read
- *      after it failed.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern=sensorCardOffline
- */
 import { sensorUnitOf, sinceWords } from '../lib/sensorUnit';
 import { MESSAGE_MAX_CHARS } from '../lib/messageLimits';
 

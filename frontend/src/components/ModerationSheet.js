@@ -3,23 +3,7 @@ import { reportContent, blockUser } from '../services/api';
 import Icons from './ui/Icons';
 import useSheetDrag from '../hooks/useSheetDrag';
 
-// UGC moderation sheet (Apple Guideline 1.2). Opened from a message action, a
-// user/profile menu, or a guest's card in a flock roster. Lets a user REPORT
-// objectionable content and BLOCK an abusive user — the two mechanisms Apple
-// requires and that our CommunityGuidelines / TermsOfService pages promise
-// ("long-press a message or open a profile to Report content or Block a user").
-//
-// `target` shape (null = closed):
-//   { userId, userName, contentType, contentId }
-//     contentType ∈ 'flock_message' | 'dm' | 'profile' | 'story' | 'venue_review'
-//                 | 'venue_promotion' | 'guest_rsvp' | 'venue_event'
-//                   (backend contract: VALID_CONTENT_TYPES in
-//                   backend/routes/moderation.js)
-//     contentId   — the row id when reporting one piece of content, else undefined
-//     userId      — omit for a guest RSVP: there is no Flock account behind a
-//                   guest, so the Block control correctly does not render.
-//
-// Reasons mirror VALID_REASONS in backend/routes/moderation.js exactly.
+// UGC moderation sheet (Apple Guideline 1.2).
 const REASONS = [
   { value: 'harassment', label: 'Harassment or bullying' },
   { value: 'spam', label: 'Spam' },
@@ -30,15 +14,7 @@ const REASONS = [
   { value: 'other', label: 'Something else' },
 ];
 
-// What the user is actually looking at, so the button does not say "Report this
-// message" over a venue review or a guest's name. The old label was a single
-// `contentId ? 'this message' : 'user'` ternary, which was wrong for four of the
-// seven types the backend accepts.
-//
-// One entry per value in VALID_CONTENT_TYPES. venue_event was added to the
-// backend list and missed here, so a reported venue event said "Report this
-// content" — the same route-widened-and-the-thing-behind-it-did-not bug that
-// migrations 003, 016 and 017 each exist to undo, in its mildest form.
+// One entry per value in VALID_CONTENT_TYPES.
 const NOUNS = {
   flock_message: 'this message',
   dm: 'this message',
@@ -53,22 +29,8 @@ const NOUNS = {
 
 const FONT = "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif";
 
-// Emoji are not UI icons in this app (DESIGN-STANDARD H14). Both glyphs here used to
-// be characters — a U+2691 flag and a 🚫 — and the flag had already been
-// silently double-encoded once, rendering as garbage in the exact screen a
-// reviewer opens to verify Guideline 1.2.
-//
-// They then spent a while as hand-rolled SVG in this file: round caps, cubic
-// curves, a 20-unit-diameter circle. Every rule in components/ui/Icons.js says
-// butt caps, miter joins, 0/45/90 only, so beside any other glyph in the app
-// they read as a different product. Both are now the system's own:
-// Icons.flag (drawn expressly to retire the U+2691) and Icons.ban (added with
-// this change — the set had no honest block mark, and shield/lock/x/minus each
-// say something the control does not).
-//
-// Decorative, no accessible label: each sits beside its own text. The wrapper
-// keeps the flexShrink: 0 the old hand-rolled <svg> carried, so a long display
-// name in a right-to-left or heavily translated string cannot squash the glyph.
+// They then spent a while as hand-rolled SVG in this file: round caps, cubic curves, a
+// 20-unit-diameter circle.
 const ROW_ICON = 17;
 const RowIcon = ({ glyph, color }) => (
   <span aria-hidden="true" style={{ display: 'inline-flex', flexShrink: 0 }}>{glyph(color, ROW_ICON)}</span>
@@ -82,10 +44,8 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
   const [details, setDetails] = useState('');
   const [busy, setBusy] = useState(false);
   const sheetRef = useRef(null);
-  // Held in refs so the dialog effect below can read the current values without
-  // listing them as dependencies. The note on that effect says why listing them
-  // was the bug: an inline `onClose` from the mount site made its dep array
-  // change on every render of the host, not once per open.
+  // Held in refs so the dialog effect below can read the current values without listing
+  // them as dependencies.
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const busyRef = useRef(busy);
@@ -96,39 +56,12 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
     if (target) { setMode('menu'); setReason(''); setDetails(''); setBusy(false); }
   }, [target]);
 
-  // Escape closes, and the sheet announces itself as a dialog. App.js has a
-  // DialogBehavior helper that does this for its own modals, but it is defined
-  // inside App.js and not exported, so the two components that live in
-  // components/ had neither. A keyboard user could open this sheet and have no
-  // way out of it, on the one screen an accessibility pass is most likely to
-  // land on. Never closes mid-request — see the backdrop handler.
-  //
-  // IT KEYS ON `target` ALONE, AND THAT IS DELIBERATE. The deps used to read
-  // [target, busy, onClose]. The sheet is mounted with an inline arrow
-  // (onClose={() => setModerationTarget(null)}), so that array changed identity
-  // on every render of the component hosting the sheet rather than once per
-  // open: each host render tore the capture-phase keydown listener off
-  // `document`, added it back, and re-armed the 0 ms timer below, which then
-  // pulled focus back to the sheet's first button out from under whatever the
-  // user had reached. `busy` made the same theft certain rather than incidental,
-  // because pressing Submit flips it, so focus left the button that had just
-  // been pressed in the middle of filing a report. Reading onClose and busy
-  // through refs keeps the handler on today's values while the effect itself
-  // runs once per open, which is what a focus trap has always meant here. The
-  // two hardened copies of this block do exactly this: useSheetDialog in
-  // components/chat/sheets/FlockProfileSheet.js ("Mount and unmount only. Re-
-  // running the trap on every prop change is how DialogBehavior once grabbed
-  // focus back on each render") and components/safety/EmergencySheet.js, whose
-  // already-inside-the-sheet guard is copied onto the timer below.
+  // Escape closes, and the sheet announces itself as a dialog.
   useEffect(() => {
     if (!target) return undefined;
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
-      // stopImmediatePropagation, not stopPropagation: App.js's DialogBehavior
-      // binds its own capture-phase keydown to `document` too, and same-target
-      // listeners are not stopped by stopPropagation alone. Without this,
-      // Escape over this sheet would also dismiss whatever dialog opened it.
       e.stopImmediatePropagation();
       if (!busyRef.current) onCloseRef.current?.();
     };
@@ -136,11 +69,7 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
     const t = setTimeout(() => {
       const node = sheetRef.current;
       if (!node) return;
-      // Focus the first control only when focus is not already inside the
-      // sheet. With the deps above this timer fires once per open, so the guard
-      // is belt and braces, and it is what keeps any future re-run (a second
-      // target arriving while the sheet is up, a remount under double-invoke)
-      // from being a focus theft again.
+      // Focus the first control only when focus is not already inside the sheet.
       if (node.contains(document.activeElement) && document.activeElement !== document.body) return;
       const first = node.querySelector('button');
       try { first?.focus({ preventScroll: true }); } catch { /* detached */ }
@@ -164,15 +93,8 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
     setBusy(true);
     try {
       await reportContent({ contentType, contentId, reportedUserId: userId, reason, details });
-      // The sheet used to close here. Report and Block are the two halves of
-      // Guideline 1.2 and somebody reporting harassment almost always wants the
-      // person gone as well — closing the sheet made them find their way back
-      // through the same menu to do it. The confirmation now carries the block
-      // as its primary action, so the whole journey is one flow. If they only
-      // wanted to report, Done is right there.
-      // The thing just reported leaves this person's own screen now, the way
-      // a takedown would remove it, rather than sitting there until a
-      // moderator acts. Local only: nothing is hidden for anybody else.
+      // The confirmation now carries the block as its primary action, so the whole
+      // journey is one flow.
       if (contentId) onReported?.({ contentType, contentId, flockId: target.flockId ?? null });
       if (userId) {
         setMode('reported');
@@ -221,9 +143,6 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
 
   return (
     <div
-      // A tap outside dismisses, except while a report or block is in flight:
-      // losing the sheet mid-request left the user with no idea whether it went
-      // through, on the one action where that matters most.
       onClick={() => { if (!busy) onClose?.(); }}
       // `kb-lift` (index.css): the details box and Submit report are at the
       // bottom of this sheet, and with the WebView's resize off the keyboard
@@ -240,10 +159,7 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
         ref={sheetRef}
         role="dialog"
         aria-modal="true"
-        // Announces only what the sheet actually offers. Without a userId there
-        // is no account to block and the Block control does not render, so
-        // saying "report or block" would promise a screen reader an action that
-        // is not there. That is the guest RSVP case.
+        // Announces only what the sheet actually offers.
         aria-label={userId ? `Report or block ${who}` : `Report ${who}`}
         onClick={(e) => e.stopPropagation()}
         style={{ width: '100%', maxWidth: '440px', backgroundColor: 'var(--bg-card-solid)', borderTopLeftRadius: '20px', borderTopRightRadius: '20px', overflow: 'hidden', boxShadow: '0 -8px 30px rgba(0,0,0,0.25)', animation: 'sheetRise 280ms cubic-bezier(0.2, 0.8, 0.2, 1)', fontFamily: FONT, paddingBottom: 'var(--safe-bottom)' }}
@@ -271,29 +187,14 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
 
         {mode === 'report' && (
           <div style={{ padding: '4px 16px 20px' }}>
-            {/* No line under the question. Calling a report anonymous was
-                never true here: content_reports stores reporter_id and the
-                admin queue shows it, so nothing on this step may say so. */}
+            {/* No line under the question. */}
             <h3 style={{ fontSize: 'var(--t-body)', fontWeight: '700', color: 'var(--text-primary)', margin: '6px 0 14px' }}>Why are you reporting this?</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
               {REASONS.map(r => (
                 <button key={r.value} aria-pressed={reason === r.value} onClick={() => setReason(r.value)} style={{ width: '100%', padding: '12px 14px', textAlign: 'left', borderRadius: 'var(--r-md)', border: reason === r.value ? '2px solid var(--text-primary)' : '1px solid var(--border-default)', backgroundColor: reason === r.value ? 'var(--bg-hover)' : 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer', fontFamily: FONT }}>{r.label}</button>
               ))}
             </div>
-            {/* fontSize 16px, and it is not a style preference.
-                iOS Safari and every iOS WebView (this app ships as a Capacitor
-                shell, so that is the launch target) zoom the whole viewport in
-                when the user focuses an input, select or textarea whose
-                computed font-size is under 16px. It was 13px here, so tapping
-                "Add details" on an iPhone scaled the page up and left the sheet
-                cropped and horizontally scrollable, mid-report, on the screen
-                Guideline 1.2 is judged on. The fix has to be on the focusable
-                control itself: a transform does not count, and the viewport
-                answer (maximum-scale / user-scalable=no) is ignored by modern
-                iOS and fails WCAG 1.4.4 on the browsers that still honour it.
-                See public/index.html, which is deliberately free of both.
-                maxLength matches the server's own cap on `details`
-                (backend/routes/moderation.js: isLength({ max: 1000 })). */}
+            {/* fontSize 16px, and it is not a style preference. */}
             <textarea value={details} onChange={(e) => setDetails(e.target.value)} maxLength={1000} aria-label="Add details (optional)" placeholder="Add details (optional)" rows={3} style={{ width: '100%', boxSizing: 'border-box', padding: '12px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-hover)', color: 'var(--text-primary)', fontSize: '16px', resize: 'none', outline: 'none', marginBottom: '14px', fontFamily: 'inherit' }} />
             <div style={{ display: 'flex', gap: '10px' }}>
               <button onClick={() => setMode('menu')} disabled={busy} style={ghostBtn}>Back</button>

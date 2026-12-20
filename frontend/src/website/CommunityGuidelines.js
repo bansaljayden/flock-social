@@ -4,19 +4,10 @@ import SiteFooter from './SiteFooter';
 
 const EFFECTIVE_DATE = 'October 18, 2026';
 const SUPPORT_EMAIL = 'social@flockcorp.com';
-// Deliberately the same mailbox as SUPPORT_EMAIL. A designated child-safety
-// contact is a real commitment, and safety@ was named here before it existed,
-// so a report about a child's safety would have bounced. Point it at an address
-// that is actually monitored (Cloudflare forwards social@ to a real inbox).
-// Split it out again only after the dedicated mailbox exists and is watched.
+// Deliberately the same mailbox as SUPPORT_EMAIL.
 const CHILD_SAFETY_EMAIL = SUPPORT_EMAIL;
 
-// PER-ROUTE <meta name="description">. CRA has no server rendering, so
-// public/index.html is the response for every route and its one static
-// description was the description this page shipped with. There is no head
-// manager in this app and adding one is a dependency, so the mechanism is the
-// one LandingPage.js already uses: rewrite the tag index.html ships, from this
-// route's own effect. Googlebot renders JS and reads the rewritten value.
+// Googlebot renders JS and reads the rewritten value.
 const DESCRIPTION = 'What you may not post on Flock, the zero-tolerance child safety policy, how to report or block, and what happens after a report.';
 
 export default function CommunityGuidelines() {
@@ -28,9 +19,8 @@ export default function CommunityGuidelines() {
 
   return (
     <main className="pp">
-      {/* First focusable element on the page (DESIGN-STANDARD Q1), off-screen
-          until focused. The header carries tabIndex -1 so activating this
-          moves focus with the scroll instead of leaving it behind here. */}
+      {/* The header carries tabIndex -1 so activating this moves focus with the scroll
+          instead of leaving it behind here. */}
       <a className="pp-skip" href="#pp-content">Skip to the guidelines</a>
 
       {/* The arrow is decoration and must stay out of the link's accessible
@@ -104,12 +94,7 @@ export default function CommunityGuidelines() {
         <p>
           Press and hold a message in a flock chat or a direct message and choose{' '}
           <strong>Report</strong>. The{' '}
-          {/* ⋯ (U+22EF) is an icon rendered as a character. Screen readers at
-              their default punctuation level say nothing for it, so this
-              sentence lost its subject and became "The menu at the top of a
-              direct message". The hidden text is the exact aria-label the
-              button carries in App.js, so what is read here is what is read
-              when the user gets there. */}
+          {/* ⋯ (U+22EF) is an icon rendered as a character. */}
           <strong>
             <span aria-hidden="true">⋯</span>
             <span className="pp-sr-only">More options</span>
@@ -127,22 +112,12 @@ export default function CommunityGuidelines() {
         </p>
       </section>
 
-      {/* "Our team reviews reports" was the one sentence on these pages that
-          named people who do not exist: Flock is built by one person and
-          /about says so. It is also a moderation commitment App Review reads
-          for Guideline 1.2, so it could not just be deleted. What it promises
-          (every report is read, and acted on promptly) is unchanged; only the
-          invented headcount is gone. */}
       <section>
         <h2>What happens after a report</h2>
         <p>
           Every report is reviewed and acted on promptly, typically by removing the violating
           content and ejecting the responsible user. Serious or repeated violations result in a permanent
           ban. If you think a ban was a mistake, email{' '}
-          {/* The only unlinked address on the site, and it sat in the ban-appeal
-              sentence, which is the moment somebody most needs to tap it. It was
-              also hardcoded past this file's own SUPPORT_EMAIL, four lines below
-              a correct mailto that uses it. */}
           <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> and a person will read it. Deleting a banned account does not lift the ban. Illegal content may be reported
           to the authorities.
         </p>

@@ -1,24 +1,12 @@
-// ---------------------------------------------------------------------------
-// EXIF / XMP / IPTC stripping: utils/imageMetadata.js
-// ---------------------------------------------------------------------------
-// Every user image in this app is stored inline as a base64 data: URL and
-// re-served to other people. A photo off a phone carries a GPS block accurate to
-// a few metres, so the question these tests ask is the blunt one: does a byte
-// string that says "40.0193 N, 75.2952 W" survive the write path?
-//
-// The second question is the one that makes the fix safe to ship: does the
-// stripper ever produce something that is NOT the same picture? Its contract is
-// that an unparseable container comes back byte-identical, and that stripping
-// only ever removes whole metadata segments: never image data, never a header a
-// decoder needs.
+// EXIF / XMP / IPTC stripping: utils/imageMetadata.js Every user image in this app is
+// stored inline as a base64 data: URL and re-served to other people.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { stripImageMetadata, stripDataUrlMetadata } = require('../utils/imageMetadata');
 
-// --- fixture builders -------------------------------------------------------
-// Real containers, built byte by byte, because a fixture that is not actually a
-// JPEG proves nothing about a JPEG.
+// fixture builders Real containers, built byte by byte, because a fixture that is not
+// actually a JPEG proves nothing about a JPEG.
 
 // A recognisable needle. If this string survives, the GPS block survived.
 const GPS_NEEDLE = Buffer.from('GPSLatitudeRef=N;40.0193,-75.2952', 'latin1');
@@ -100,9 +88,6 @@ const VP8L = riffChunk('VP8L', Buffer.from([0x2F, 0x00, 0x00, 0x00, 0x00]));
 
 const holdsNeedle = (buf) => buf.includes(GPS_NEEDLE);
 
-// ---------------------------------------------------------------------------
-// 1. The GPS block does not survive
-// ---------------------------------------------------------------------------
 
 test('JPEG: EXIF, XMP, IPTC and COM all come out, and the GPS bytes go with them', () => {
   const original = buildJpeg([JFIF, EXIF, XMP, IPTC, COMMENT, SOF0]);
@@ -161,9 +146,6 @@ test('a WebP whose only metadata is the VP8X flag bits still gets the bits clear
   assert.strictEqual(stripped[20] & 0x0C, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 2. What the stripper must NOT do
-// ---------------------------------------------------------------------------
 
 test('the segments a decoder needs are kept: JFIF, ICC and Adobe', () => {
   const original = buildJpeg([JFIF, ICC, ADOBE, EXIF, SOF0]);
@@ -225,9 +207,6 @@ test('non-buffers do not throw', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 3. The data: URL wrapper, which is the form every column actually stores
-// ---------------------------------------------------------------------------
 
 test('stripDataUrlMetadata removes the GPS block and keeps the declared prefix', () => {
   const original = buildJpeg([JFIF, EXIF, SOF0]);
@@ -252,9 +231,6 @@ test('stripDataUrlMetadata passes through everything it cannot decode, exactly',
 });
 
 test('whitespace-padded payloads are decoded the way a browser decodes them', () => {
-  // restampImageMime strips whitespace before sniffing for exactly this reason:
-  // the WHATWG data: URL decoder ignores it anywhere in the payload, so a padded
-  // payload still renders and still has to be stripped.
   const original = buildJpeg([JFIF, EXIF, SOF0]);
   const padded = `data:image/jpeg;base64,${' '.repeat(80)}${original.toString('base64')}`;
   const out = stripDataUrlMetadata(padded);
@@ -262,9 +238,6 @@ test('whitespace-padded payloads are decoded the way a browser decodes them', ()
   assert.ok(!holdsNeedle(bytes), 'a padded payload skipped the strip');
 });
 
-// ---------------------------------------------------------------------------
-// 4. The write paths compose it
-// ---------------------------------------------------------------------------
 
 test('sanitizeStoredImage re-types the MIME AND strips the metadata', () => {
   const { sanitizeStoredImage, restampImageMime } = require('../sockets/handlers');
@@ -283,9 +256,7 @@ test('sanitizeStoredImage re-types the MIME AND strips the metadata', () => {
 });
 
 test('every stored-image write path calls sanitizeStoredImage, not the bare re-typer', () => {
-  // The four columns that hold a user image as a data: URL. A new write path
-  // that reaches for restampImageMime alone stores the GPS block, and nothing
-  // else in the suite would notice.
+  // The four columns that hold a user image as a data: URL.
   const fs = require('fs');
   const path = require('path');
   const files = [

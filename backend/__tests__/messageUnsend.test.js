@@ -1,22 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// UNSEND IS A SENDER-OWNED TOMBSTONE, NEVER A DELETE.
-//
-// A sent message could never be taken back; migration 055 adds
-// sender_deleted_at to both chat tables and the two DELETE routes retire the
-// row instead of destroying it, because a reported message is evidence and
-// the one person with a motive to destroy it must not be able to (the
-// owner-deleted promotions rule applied to chat). Pinned here:
-//   1. Authorization lives in the UPDATE's own predicate (sender_id = the
-//      verified caller), so a non-sender learns only 404 and there is no
-//      check-then-act window.
-//   2. The statement is an UPDATE. No route in messages.js deletes a row.
-//   3. Every hidden-row filter in the file pairs with the tombstone filter,
-//      counted, so an unsent message cannot leak through any read this file
-//      serves, previews and full-size photos included.
-//   4. The fan-outs carry exactly ids, and the DM one goes to exactly the
-//      two participants, or to the sender alone when the pair is blocked or
-//      the counterpart banned. The tombstone lands either way.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -145,11 +127,8 @@ test('the DM unsend goes to exactly the two participants', async () => {
   assert.deepStrictEqual(audienceAsks, [['block', 5, 8], ['ban', 8]]);
 });
 
-// A block does not stop a sender retracting their own words, so the tombstone
-// is written regardless. What it ends is one of them reaching the other's
-// screen: the counterpart copy used to go out unconditionally, so a blocked
-// sender could push one event per message ever sent into the blocker's open
-// socket. The flock twin already skipped them (emitToFlockExcludingBlocked).
+// A block does not stop a sender retracting their own words, so the tombstone is written
+// regardless.
 test('a blocked pair: the tombstone lands and only the sender\'s own devices hear it', async () => {
   updates = []; emits.length = 0;
   blockedPair = true;
@@ -173,9 +152,7 @@ test('a banned counterpart is not told either, the same audience as the flock tw
 });
 
 test('an audience that cannot be read fails closed and never costs the unsend', async () => {
-  // The tombstone is already written when this is asked. A 500 here would
-  // tell the client the unsend failed, and its retry would then get a 404 for
-  // a message that is gone: two wrong answers about one thing that worked.
+  // The tombstone is already written when this is asked.
   updates = []; emits.length = 0;
   audienceUnreadable = true;
   updateResult = { rows: [{ id: 77, receiver_id: 8 }], rowCount: 1 };
@@ -185,15 +162,11 @@ test('an audience that cannot be read fails closed and never costs the unsend', 
   assert.deepStrictEqual(emits.map((e) => e.room), ['user:5'], 'when in doubt the counterpart hears nothing');
 });
 
-// ---------------------------------------------------------------------------
-// Source pins.
-// ---------------------------------------------------------------------------
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'messages.js'), 'utf8');
 
 test('unsend is an UPDATE; nothing in messages.js deletes a CONTENT row', () => {
-  // Reactions and DM venue votes are legitimately deleted when taken back; a
-  // removed reaction is not evidence of anything. The MESSAGE tables are:
-  // content rows retire by tombstone, never by DELETE.
+  // Reactions and DM venue votes are legitimately deleted when taken back; a removed
+  // reaction is not evidence of anything.
   const DELETE_MESSAGES = /DELETE FROM\s+messages\b/i;
   assert.ok(DELETE_MESSAGES.test('DELETE FROM messages WHERE id = 1'), 'the pattern itself must catch a delete');
   assert.ok(!DELETE_MESSAGES.test(SRC), 'flock messages retire, never delete');
@@ -203,9 +176,7 @@ test('unsend is an UPDATE; nothing in messages.js deletes a CONTENT row', () => 
 });
 
 test('every hidden-row filter pairs with the tombstone filter', () => {
-  // The two filter spellings this file uses. Each occurrence must ride with
-  // its sender_deleted_at twin, so an unsent message cannot leak through any
-  // read: history, previews, reactions, or the full-size photo endpoints.
+  // The two filter spellings this file uses.
   const hiddenCount = (SRC.match(/is_hidden IS NOT TRUE|COALESCE\((?:\w+\.)?is_hidden, false\) = false/g) || []).length;
   const pairCount = (SRC.match(/sender_deleted_at IS NULL/g) || []).length;
   // The two unsend UPDATEs also carry the predicate (idempotence), so the
@@ -215,15 +186,7 @@ test('every hidden-row filter pairs with the tombstone filter', () => {
 });
 
 test('the tombstone filter rides beyond routes/messages.js', () => {
-  // 2026-08-28 review: the pair count above scans only
-  // routes/messages.js, and three reads live elsewhere.
-  //   1. pushHelper.unreadBadge counts unread DMs for the app icon badge. A
-  //      tombstoned row can never be opened or marked read, so counting one
-  //      inflates the recipient's badge permanently, on every future push.
-  //   2. The socket send_dm reply lookup SELECTs message_text and fans the
-  //      row out verbatim; without the twin, replying to an unsent message
-  //      re-broadcasts the unsent words into the live thread.
-  //   3. Socket dm_react accepted reactions on rows the REST twin 404s.
+  // pushHelper.unreadBadge counts unread DMs for the app icon badge.
   const PUSH = fs.readFileSync(path.join(__dirname, '..', 'services', 'pushHelper.js'), 'utf8');
   const badgeFn = PUSH.slice(PUSH.indexOf('async function unreadBadge'), PUSH.indexOf('async function deliver'));
   assert.match(badgeFn, /sender_deleted_at IS NULL/,

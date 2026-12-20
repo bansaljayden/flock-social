@@ -1,35 +1,4 @@
-/**
- * The website's display face is Fraunces, from the app's own file.
- *
- * The marketing pages were set in Literata Display from 2026-10-21 to
- * 2026-11-06 and are back on Fraunces. These checks hold the pieces that have
- * to agree for that to be one face and one download, and for the pages to
- * hold still when it arrives:
- *
- * 1. src/index.css declares Fraunces from src/fonts/Fraunces-var.woff2, and the
- *    landing page preloads that same file, so the preload is a hit for the
- *    @font-face and not a second font.
- * 2. The Pages build's preload pattern matches the name webpack gives it.
- * 3. Each optical size the site sets waits in its own metric-matched local
- *    fallback (LandingPage.css's note has the measurements): the display cut
- *    (opsz 144, the h1s), the reading cut (opsz auto, the h2s, with a narrow
- *    face under 480px), the paper title's 36 and the labels' 9 (one face per
- *    weight). Each chain puts Fraunces first and its face second, each face's
- *    overrides are Fraunces' own 0.98 / 0.26 em over its size-adjust, /tap's
- *    copy of the display cut's face is the landing page's, and no website
- *    stylesheet declares a face file of its own.
- * 4. Every rule that fixes an optical size names the chain solved for it. One
- *    face for all of them, matched to opsz 100 by canvas, set the h1s 1.4 to
- *    3.0% wider than Fraunces and the h2s and labels 14 to 21% narrower, and
- *    /research's first screen jumped when the face arrived (layout shift 0.17
- *    at 340 to 350px wide, 0.07 to 0.08 at 430 to 470). The browser check is
- *    tools/e2e/website-face-swap.spec.js.
- * 5. The h1, on the home page and on /tap, is the display cut, opsz 144.
- * 6. The home hero's h1 runs its own ramp, 32px at 320, so its two lines are
- *    two lines in both faces there.
- *
- * This is a FRONTEND test (jest via react-scripts).
- */
+/** The website's display face is Fraunces, from the app's own file. */
 
 const fs = require('fs');
 const path = require('path');
@@ -192,10 +161,6 @@ describe('the website sets its display type in Fraunces', () => {
   });
 
   test('the home hero h1 runs its own ramp, 32px at 320 to 72px from 1280, so it holds two lines at 320 in both faces', () => {
-    // On the shared ramp (34px at 320) "Nurturing friendship," is 283px in
-    // Fraunces against the 280px a 320px screen leaves it, so the headline
-    // took three lines once the face arrived where the fallback held two, and
-    // everything under it dropped 35px.
     const css = read('src/website/LandingPage.css');
     const hero = /\n\.lp-hero-copy h1 \{([^}]*)\}/.exec(css);
     expect(hero).not.toBeNull();
@@ -208,9 +173,6 @@ describe('the website sets its display type in Fraunces', () => {
     const mid = (w) => rem * 16 + (vw * w) / 100;
     expect(mid(320)).toBeCloseTo(32, 1);
     expect(mid(1280)).toBeCloseTo(72, 1);
-    // Scoped to the hero: the shared rule keeps its own ramp for every other
-    // page's h1, and the hero's rule comes after it at the same specificity,
-    // so it is the one that holds on the home page.
     const shared = /\n\.lp h1 \{([^}]*)\}/.exec(css);
     expect(shared[1]).toContain('font-size: clamp(34px, 1.33rem + 3.96vw, 72px);');
     expect(css.indexOf('\n.lp-hero-copy h1 {')).toBeGreaterThan(css.indexOf('\n.lp h1 {'));

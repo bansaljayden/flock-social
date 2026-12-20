@@ -1,15 +1,3 @@
-/**
- * ONE WORD FOR A LOCKED-IN PLAN, IN SENTENCE CASE.
- *
- * The Nest said Locked in, the plan screen's badge Locked In, the Messages
- * list's chip Confirmed, and the guest page's tag LOCKED IN (its stylesheet
- * set the tag in capitals). Every place a plan's status shows now says
- * Locked in: the Nest's hero and chips, the plan screen, the Messages list,
- * the chat's header and the guest page's venue row.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test lockedInWording --watchAll=false
- */
 const fs = require('fs');
 const path = require('path');
 

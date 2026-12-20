@@ -1,9 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// The other three helpers in backend/utils that a client's ordinary input
-// flows through, audited with the same question that turned up the stripHtml
-// corruption: does this do something surprising to input that is perfectly
-// valid?  (utils/sanitize.js has its own file, sanitizeText.test.js.)
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const { ageFromDob, MIN_AGE } = require('../utils/age');
@@ -13,9 +8,6 @@ const { sanitizeVenueData, safeVenuePhotoUrl } = require('../utils/venuePayload'
 const NUL = String.fromCharCode(0);
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
-// ===========================================================================
-// utils/age.js — the age gate must not depend on where the server runs
-// ===========================================================================
 
 function inTimezone(tz, fn) {
   const previous = process.env.TZ;
@@ -29,10 +21,6 @@ function inTimezone(tz, fn) {
 }
 
 test('a date of birth is read as a calendar date, not as a UTC instant', () => {
-  // `new Date('2013-06-16')` is UTC midnight and the getters are local, so
-  // west of UTC the stored birthday used to land on the 15th and the account
-  // turned 13 a day early. Railway runs UTC, which is the only reason this
-  // was invisible; a TZ variable is all it takes to move the age gate.
   for (const tz of ['America/Los_Angeles', 'UTC', 'Asia/Tokyo', 'Pacific/Kiritimati']) {
     inTimezone(tz, () => {
       assert.strictEqual(ageFromDob('2013-06-16', new Date('2026-06-15T12:00:00Z')), 12, `${tz}: the day before the 13th birthday`);
@@ -49,11 +37,7 @@ test('the under-13 boundary is the same in every timezone', () => {
 });
 
 test('today is the UTC date of the instant, so one instant is one age in every timezone', () => {
-  // "Today" was read with the local getters. Half an hour after UTC midnight
-  // it is still the 15th in Los Angeles, so a child whose 13th birthday is the
-  // 16th was 12 on a Los Angeles server and 13 on Railway at the same instant;
-  // half an hour before UTC midnight it is already the 16th in Tokyo and the
-  // same child was 13 a day early. Each pair below is one instant.
+  // Each pair below is one instant.
   const zones = ['America/Los_Angeles', 'UTC', 'Asia/Tokyo', 'Pacific/Kiritimati'];
   const agesAt = (iso) => zones.map((tz) => inTimezone(tz, () => ageFromDob('2013-06-16', new Date(iso))));
   assert.deepStrictEqual(agesAt('2026-06-16T00:30:00Z'), [13, 13, 13, 13], 'just after UTC midnight on the birthday');
@@ -83,10 +67,7 @@ test('a Date object still works, which is how the existing gate tests call it', 
 });
 
 test('a shape that a DATE column would reject is null here, not an age', () => {
-  // isISO8601 (the /signup validator) accepts '2000' and '2000-W01-1'. Those
-  // used to parse with `new Date`, clear the gate, and then reach pg — which
-  // is a 500 on signing up, the exact class routes/auth.js has fixed twice.
-  // Every caller treats null as "no usable date of birth" and answers 400/403.
+  // isISO8601 (the /signup validator) accepts '2000' and '2000-W01-1'.
   const NOW = new Date(Date.UTC(2026, 5, 16, 12));
   for (const junk of ['2000', '2000-W01-1', '2000-001', '01/01/2000', 'yesterday', 'not-a-date',
     946684800000, ['2000-01-01'], { y: 2000 }, true, null, undefined, '']) {
@@ -104,15 +85,9 @@ test('a date that does not exist is refused instead of rolling forward', () => {
   assert.strictEqual(ageFromDob('2012-02-29', NOW), 14, 'but 2012 is');
 });
 
-// ===========================================================================
-// utils/disposableEmail.js
-// ===========================================================================
 
 test('a non-string address is answered, never thrown at', () => {
-  // It measured String(email) and then sliced `email` itself. An array reaches
-  // Array.prototype.slice and the .toLowerCase() after it is a TypeError —
-  // a 500 out of a signup handler instead of true or false. The OAuth paths
-  // pass the provider's value straight in.
+  // It measured String(email) and then sliced `email` itself.
   for (const v of [['a@mailinator.com'], { a: 1 }, 42, true, null, undefined, '']) {
     assert.strictEqual(typeof isDisposableEmail(v), 'boolean', `threw or returned junk for ${JSON.stringify(v)}`);
   }
@@ -138,14 +113,9 @@ test('real mailboxes are not blocked', () => {
   }
 });
 
-// ===========================================================================
-// utils/venuePayload.js
-// ===========================================================================
 
 test('venue text that jsonb refuses is cleaned instead of 500ing the send', () => {
   // venue_data is JSONB, which rejects a null byte (22P05) and unpaired surrogates.
-  // Both used to travel from the client, through here, to pg as an error on
-  // sending a message rather than as a bad venue card.
   const { data } = sanitizeVenueData({ name: `Bar${NUL}None`, addr: `12${NUL} Main St` });
   assert.strictEqual(data.name, 'BarNone');
   assert.strictEqual(data.addr, '12 Main St');
@@ -165,9 +135,6 @@ test('an emoji sitting exactly on the length clamp is not cut in half', () => {
 });
 
 test('the fields the venue card actually renders survive the sanitizer', () => {
-  // category, crowd and the lat/lng spelling the flock-create card sends were
-  // all dropped, so a card looked right on the sender's screen (local copy)
-  // and came back uncoloured, crowd-less and unpinnable for everybody else.
   const { ok, data } = sanitizeVenueData({
     name: 'The Rooftop', addr: '12 Main St', place_id: 'abc',
     category: 'Nightlife', crowd: 55, type: 'Bar',

@@ -1,14 +1,5 @@
-/* Local end-to-end harness — proves the compliance backend actually RUNS, not
- * just parses. Boots a throwaway embedded Postgres, applies the real migrations
- * by booting server.js, then exercises the endpoints over HTTP + checks rows.
- *
- * Adversarial scenario: Alice (moderator), Bob (reporter), Carol (bad actor).
- * Covers: age gate, content filter, report, mutual block + UNBLOCK, admin
- * HIDE (content actually disappears), admin BAN (lockout on next request),
- * the banned-user-can-still-DELETE edge case, and deletion cascade.
- *
- * Run: node scripts/e2e-local.js   (no Docker, no admin, no prod DB)
- */
+/* Local end-to-end harness — proves the compliance backend actually RUNS, not just
+   parses. */
 const path = require('path');
 const os = require('os');
 
@@ -53,20 +44,14 @@ const signup = (name, email, dob, headers) =>
   const pg = new EmbeddedPostgres({
     databaseDir: path.join(os.tmpdir(), 'flock-e2e-pg-' + Date.now()),
     user: 'postgres', password: 'postgres', port: 59595, persistent: false,
-    // io_method=sync, for the reason spelled out in __tests__/helpers/embeddedPgPort.js:
-    // PostgreSQL 18's default `worker` method starts io_worker children that
-    // outlive a killed run forever, because nothing they do ever notices the
-    // parent is gone. `sync` starts none, so a Ctrl-C here cannot leave one behind.
+    // `sync` starts none, so a Ctrl-C here cannot leave one behind.
     postgresFlags: ['-c', 'io_method=sync'],
   });
 
   console.log('Starting embedded Postgres (first run downloads binaries)...');
   await pg.initialise();
   await pg.start();
-  // Encoding forced to UTF8 (template0 + C locale), not pg.createDatabase():
-  // Windows initdb defaults the cluster to WIN1252, in which no emoji can be
-  // stored, so any check that writes one fails on the harness rather than the
-  // app. Railway is UTF8. Found by the browser suite in tools/e2e, same class.
+  // Found by the browser suite in tools/e2e, same class.
   {
     const { Client } = require('pg');
     const admin = new Client({ connectionString: 'postgresql://postgres:postgres@localhost:59595/postgres' });
@@ -76,30 +61,17 @@ const signup = (name, email, dob, headers) =>
   }
 
   process.env.DATABASE_URL = 'postgresql://postgres:postgres@localhost:59595/flock_e2e';
-  // backend/.env carries PGHOST pointing at the PRODUCTION Railway proxy, and
-  // server.js's dotenv loads it into any process that has not set it already.
-  // The pool never uses it here (DATABASE_URL wins), but the production-
-  // database quarantine guard in server.js checks PGHOST FIRST and refuses to
-  // boot on a Railway host. Pre-setting it empty keeps dotenv from filling it
-  // in (dotenv never overrides an existing value), so the guard sees the
-  // embedded localhost database this harness actually uses.
+  // backend/.env carries PGHOST pointing at the PRODUCTION Railway proxy, and server.js's
+  // dotenv loads it into any process that has not set it already.
   process.env.PGHOST = '';
-  // Same dotenv leak, different variable: .env sets PGSSLMODE=require for the
-  // Railway proxy, and config/database.js honors an explicit PGSSLMODE above
-  // everything else — but the embedded Postgres speaks no TLS, so the pool
-  // died at the handshake ("The server does not support SSL connections").
   process.env.PGSSLMODE = 'disable';
   process.env.NODE_ENV = 'development';
   process.env.PORT = String(PORT);
   process.env.JWT_SECRET = 'e2e-test-secret';
   process.env.IMAGE_MODERATION_REQUIRED = 'true'; // exercise the fail-closed image path (no provider configured)
 
-  // the harness used to apply database/schema.sql by hand before
-  // boot, which hid the fact that a REBUILT DATABASE COULD NOT BOOT — the core
-  // tables existed in no migration, so against an empty Postgres 001 (tolerant)
-  // skipped everything and 002 threw on a nonexistent device_tokens. Nothing is
-  // pre-applied now: the database below is empty and migrations alone have to
-  // build it. Assert the emptiness so this can never silently regress.
+  // Nothing is pre-applied now: the database below is empty and migrations alone have to
+  // build it.
   const { Client } = require('pg');
   {
     const sc = new Client({ connectionString: process.env.DATABASE_URL });
@@ -148,14 +120,6 @@ const signup = (name, email, dob, headers) =>
   const mig = await pool.query('SELECT COUNT(*)::int n FROM schema_migrations');
   check('every migration recorded as applied', mig.rows[0].n === migFiles, { recorded: mig.rows[0].n, files: migFiles });
 
-  // --- Age gate (server-side) ---
-  // The under-13 refusal now RECORDS the attempt (routes/auth.js underage
-  // retry lockout): the same IP cannot sign up again for 15 minutes, so every
-  // adult signup below from 127.0.0.1 would be refused with the same neutral
-  // sentence. The server trusts one proxy hop (`app.set('trust proxy', 1)`),
-  // so giving the kid signup its own X-Forwarded-For source address keeps the
-  // lockout scoped to it — which also exercises that the lockout keys on
-  // req.ip rather than the raw socket.
   let r = await signup('Kid', 'kid@e2e.test', '2015-01-01', { 'X-Forwarded-For': '203.0.113.66' });
   check('under-13 signup rejected (403)', r.status === 403, r);
   r = await signup('Kid Retry', 'kid@e2e.test', '2000-01-01', { 'X-Forwarded-For': '203.0.113.66' });
@@ -178,17 +142,13 @@ const signup = (name, email, dob, headers) =>
   check('DOB persisted on row', !!meta.rows[0]?.date_of_birth, meta.rows[0]);
   check('terms_accepted_at recorded on signup', !!meta.rows[0]?.terms_accepted_at, meta.rows[0]);
 
-  // --- Email verification ---
-  // A password signup starts UNVERIFIED and cannot accumulate the things that
-  // make squatting a victim's address profitable: payment handles, accepted
-  // friendships, flock membership. This is the one place that runs against a
-  // real Postgres, so it is also the check that migration 011 actually applied.
+  // This is the one place that runs against a real Postgres, so it is also the check that
+  // migration 011 actually applied.
   check('signup account starts unverified', meta.rows[0]?.email_verified === false, meta.rows[0]);
   const evTable = await pool.query("SELECT to_regclass('public.email_verifications') t");
   check('email_verifications table created', !!evTable.rows[0].t, evTable.rows[0]);
-  // The accounts above sign up on .test, a reserved name that can never
-  // receive mail, and signup issues no link to an address like that. The
-  // link is checked on an address that could receive one.
+  // The accounts above sign up on .test, a reserved name that can never receive mail, and
+  // signup issues no link to an address like that.
   r = await signup('Vera', 'vera@flock-e2e.com', '2000-01-01');
   check('a mailable signup succeeds (201)', r.status === 201, r);
   const evRow = await pool.query(
@@ -211,8 +171,6 @@ const signup = (name, email, dob, headers) =>
 
   // The link itself only exists inside the email, which is not sent here (no
   // RESEND_API_KEY), so the rest of the run verifies these accounts directly.
-  // The single-use/expiry/constant-time behaviour of the link is covered in
-  // backend/__tests__/emailVerification.test.js.
   await pool.query("UPDATE users SET email_verified = TRUE, verified_email = email WHERE email LIKE '%@e2e.test'");
 
   r = await req('POST', '/api/friends/request', { token: tA, body: { user_id: idB } });
@@ -241,9 +199,8 @@ const signup = (name, email, dob, headers) =>
   const msgC = r.data?.message?.id;
   check('clean flock message accepted (201)', r.status === 201 && !!msgC, r);
 
-  // Image moderation INTEGRATION: with IMAGE_MODERATION_REQUIRED + no provider,
-  // the upload route must FAIL-CLOSED. Proves moderateImage is wired into the
-  // upload path (a valid 1x1 PNG clears the magic-byte check, then is rejected).
+  // Image moderation INTEGRATION: with IMAGE_MODERATION_REQUIRED + no provider, the
+  // upload route must FAIL-CLOSED.
   {
     const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex');
     const fd = new FormData();
@@ -257,14 +214,7 @@ const signup = (name, email, dob, headers) =>
   const report1 = r.data?.report?.id;
   check('report accepted (201)', r.status === 201 && !!report1, r);
 
-  // --- Guest RSVP report ---
-  // guest_rsvps.name is unauthenticated UGC broadcast to every member of a
-  // flock, and reporting one was a 500 for two rounds: routes/moderation.js
-  // accepted the type, routes/admin.js could take it down, and the CHECK
-  // constraint on content_reports.content_type had never been widened, so the
-  // INSERT died with 23514 and the route's catch turned it into "Failed to
-  // submit report". A unit test cannot catch that — the constraint only exists
-  // in the database. This is the check that migration 016 actually applied.
+  // A unit test cannot catch that — the constraint only exists in the database.
   {
     const g = await pool.query(
       "INSERT INTO guest_rsvps (flock_id, name) VALUES ($1, 'Rude Guest Name') RETURNING id",
@@ -276,16 +226,8 @@ const signup = (name, email, dob, headers) =>
     check('guest RSVP report reaches the queue (was a CHECK-violation 500)', gr.status === 201, gr);
   }
 
-  // --- Mutual block + UNBLOCK ---
-  // Bob and Carol are made friends FIRST, and their DM is proven to
-  // work BEFORE anyone blocks anyone. Without that this whole section was a
-  // FALSE PASS: routes/messages.js grew a relationship gate
-  // (utils/relationships.js) that refuses a DM between two accounts with no
-  // friendship and no DM history, so "blocked user DM rejected (403)" passed
-  // for a reason that has nothing to do with blocking — it would have kept
-  // passing on a build where blocking did not work at all. Only the unblock
-  // check noticed, by failing. The reason is asserted too, so a future reorder
-  // of those two gates cannot quietly hollow this out again.
+  // The reason is asserted too, so a future reorder of those two gates cannot quietly
+  // hollow this out again.
   await pool.query(
     `INSERT INTO friendships (requester_id, addressee_id, status) VALUES ($1,$2,'accepted')
      ON CONFLICT (requester_id, addressee_id) DO UPDATE SET status = 'accepted'`,
@@ -342,12 +284,6 @@ const signup = (name, email, dob, headers) =>
     const rows0 = await pool.query('SELECT COUNT(*)::int n FROM venue_checkins');
     check('no venue_checkins rows written by rejected taps', rows0.rows[0].n === 0, rows0.rows[0]);
 
-    // naming a place id on a flock no longer makes it "known".
-    // utils/places.js dropped that clause because creating a flock is free and
-    // its venue_id is a client-supplied string, so any account could promote an
-    // arbitrary place id and start writing venue_checkins rows — the table the
-    // public occupancy figure sums and the ML pipeline exports. Pin the closed
-    // hole here, because the harness's own fixture used to depend on it.
     await pool.query('UPDATE flocks SET venue_id = $1 WHERE id = $2', ['ChIJe2eFlockOnly00001', flockId]);
     cr = await req('GET', '/api/checkin/ChIJe2eFlockOnly00001');
     check('a flock naming a venue does NOT make it known (404)', cr.status === 404, cr);
@@ -366,14 +302,8 @@ const signup = (name, email, dob, headers) =>
     check('known venue tap recorded', rows1.rows[0].n === 1, rows1.rows[0]);
   }
 
-  // --- Venue tier gate (services/venueEntitlements.js) ---
-  // A PAID boundary whose dashboard-side lock is explicitly cosmetic, so the
-  // server side is the only real one. It ships behind a kill switch, which
-  // means "correctly a no-op until billing launches" and "silently broken"
-  // look identical from the outside — both states are exercised here, over
-  // HTTP, against a real venue_profiles row. venueBillingEnabled() reads
-  // process.env per request and the server runs in this process, so the switch
-  // can be flipped mid-run.
+  // venueBillingEnabled() reads process.env per request and the server runs in this
+  // process, so the switch can be flipped mid-run.
   {
     await pool.query(
       `INSERT INTO venue_profiles (user_id, business_name, google_place_id, tier, verified)
@@ -406,9 +336,7 @@ const signup = (name, email, dob, headers) =>
     vr = await req('GET', roostRoute, { token: tD });
     check('a stored premium is served as Roost (200)', vr.status === 200, vr);
 
-    // A tier string nobody recognises must fail closed. 'constructor' is the
-    // specific one: TIER_ORDER is a null-prototype object precisely so this
-    // cannot resolve to a truthy rank and walk through the gate.
+    // A tier string nobody recognises must fail closed.
     await pool.query("UPDATE venue_profiles SET tier = 'constructor' WHERE user_id = $1", [idD]);
     vr = await req('GET', roostRoute, { token: tD });
     check('an unrecognised tier is refused, never treated as paid (403)', vr.status === 403, vr);
@@ -418,14 +346,6 @@ const signup = (name, email, dob, headers) =>
     check('the free-tier deal was written', promos.rows[0].n === 1, promos.rows[0]);
   }
 
-  // --- Banned user must STILL be able to delete their account (deletion right) ---
-  // An earlier change put re-authentication in front of this route: a bearer token
-  // lifted off an unlocked phone can no longer irreversibly destroy an account.
-  // Both halves are asserted, because a harness that only checked the happy
-  // path would pass just as well if the proof were never demanded. The
-  // no-password probe is free by construction — routes/users.js only spends a
-  // rate-limit attempt on a password that was supplied and wrong — so this
-  // cannot lock the account out of its own deletion.
   r = await req('DELETE', '/api/users/me', { token: tC });
   check('deletion demands re-authentication (401 + reauthRequired)',
     r.status === 401 && r.data?.reauthRequired === 'password', r);
@@ -436,10 +356,6 @@ const signup = (name, email, dob, headers) =>
   r = await req('DELETE', '/api/users/me', { token: tC, body: { password: 'Passw0rd' } });
   check('banned user can still delete account (200)', r.status === 200, r);
 
-  // --- Ban tombstone ---
-  // Deleting a banned account used to be a one-tap ban reset. The tombstone is
-  // written inside the deletion transaction, so this also proves the deletion
-  // above did not silently skip it.
   const tomb = await pool.query('SELECT email_hash, phone_hash, oauth_hash, expires_at FROM banned_identities');
   check('deleting a BANNED account leaves a tombstone', tomb.rows.length === 1, tomb.rows);
   check('the tombstone holds a keyed digest, never the address',
@@ -463,10 +379,6 @@ const signup = (name, email, dob, headers) =>
   const bobMsgs = await pool.query('SELECT COUNT(*)::int n FROM direct_messages WHERE sender_id = $1', [idB]);
   check('deleted user content cascade-cleared', bobMsgs.rows[0].n === 0, bobMsgs.rows[0]);
 
-  // deletion de-attributes moderation evidence inside ONE transaction
-  // instead of three swallowed UPDATEs. Both the reporter (Bob) and the
-  // reported abuser (Carol) are gone; the reports and the ban action must not
-  // be — that is the whole point of the code path.
   const evid = await pool.query(`SELECT
       (SELECT COUNT(*)::int FROM content_reports) reports,
       (SELECT COUNT(*)::int FROM content_reports WHERE reporter_id IS NOT NULL OR reported_user_id IS NOT NULL) attributed,
@@ -481,10 +393,6 @@ const signup = (name, email, dob, headers) =>
     const seeded = await pool.query("SELECT COUNT(*)::int n FROM users WHERE email IN ('review@flockcorp.com','buddy@flockcorp.com')");
     check('reviewer seed script runs + creates accounts', seeded.rows[0].n === 2, seeded.rows[0]);
 
-    // "The rows exist" was the whole assertion, and rows existing is not what
-    // App Review needs — it needs to LOG IN and use the app. Since an earlier change an
-    // account can exist and still be refused at every screen that matters, so
-    // the seeded state is exercised over HTTP the way a reviewer would.
     let sr = await req('POST', '/api/auth/login', { body: { email: 'review@flockcorp.com', password: 'ReviewPass123' } });
     const tR = sr.data?.token;
     check('the seeded reviewer account can log in', sr.status === 200 && !!tR, sr);
@@ -493,9 +401,6 @@ const signup = (name, email, dob, headers) =>
     sr = await req('POST', '/api/flocks', { token: tR, body: { name: 'Reviewer Smoke Flock' } });
     check('the seeded reviewer can create a flock (not 403 unverified)', sr.status === 201, sr);
 
-    // Re-seeding must recover a reviewer account that got BANNED while
-    // demonstrating the moderation flow, which is exactly what the seeded
-    // reportable content invites a reviewer to do.
     await pool.query("UPDATE users SET is_banned = TRUE, banned_at = NOW() WHERE email = 'review@flockcorp.com'");
     require('child_process').execSync('node scripts/seed-review-account.js', { cwd: path.join(__dirname, '..'), env: process.env, stdio: 'ignore' });
     sr = await req('POST', '/api/auth/login', { body: { email: 'review@flockcorp.com', password: 'ReviewPass123' } });
@@ -507,12 +412,7 @@ const signup = (name, email, dob, headers) =>
 
   console.log(`\nE2E: ${passed} passed, ${failed} failed`);
 
-  // Teardown must never decide the exit code. On Windows, pg.stop() removes the
-  // temp data directory and intermittently throws EBUSY because the postgres
-  // process has not finished releasing its files yet — which threw out of here,
-  // hit the catch below, and turned a run that printed "79 passed, 0 failed"
-  // into exit 1. A harness that reports red on a green run gets ignored, which
-  // is the same failure as not having one.
+  // Teardown must never decide the exit code.
   await stopQuietly(pg);
   process.exit(failed === 0 ? 0 : 1);
 })().catch(async (e) => {

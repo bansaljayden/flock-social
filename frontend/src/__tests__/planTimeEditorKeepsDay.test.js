@@ -1,8 +1,4 @@
-// Changing a plan's HOUR must not move its DAY. The editor's day chips are
-// relative words, and opening it used to set 'Tonight' unconditionally, so
-// a host who changed a Saturday plan from 9 PM to 10 PM moved it to today
-// for everybody. When no chip lands on the plan's own day, the day itself
-// is the chip and resolves to that date at the chosen hour.
+// Changing a plan's HOUR must not move its DAY.
 const { localeTime, localeDate, localeDateTime } = require('../lib/localeFormat');
 const fs = require('fs');
 const path = require('path');
@@ -47,9 +43,6 @@ test('the helpers behave', () => {
   expect(api.dayChipLabel('Tonight')).toBe('Tonight');
   expect(api.dayChipLabel('2026-09-19')).toMatch(/Sep 19/);
 
-  // A PLAN'S OWN TIME IS A CHOICE. The chips are 7 PM to 11 PM on the hour;
-  // a 6:30 PM plan opened on '9 PM' and a 7:30 PM one on '7 PM', so saving
-  // with only the day changed moved the hour for everybody.
   expect(api.timeChoiceOf(new Date(2026, 8, 4, 18, 30))).toBe('6:30 PM');
   expect(api.timeChoiceOf(new Date(2026, 8, 4, 21, 0))).toBe('9 PM');
   expect(api.timeChoiceOf(new Date(2026, 8, 4, 0, 5))).toBe('12:05 AM');

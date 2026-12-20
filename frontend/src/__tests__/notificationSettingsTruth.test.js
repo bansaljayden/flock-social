@@ -34,10 +34,6 @@ test('the night-mode switch announces what it does, and an unsupported browser i
   expect(profile).toMatch(/<Toggle label="Smart night mode" on=\{themeMode === 'auto'\}/);
   expect(profile).not.toMatch(/Match device appearance/);
   expect(profile).toMatch(/\) : notifStatus === 'denied' \|\| notifStatus === 'unsupported' \? \(/);
-  // Until 2026-11-04 this said "The iPhone app can, once it is out.", because
-  // telling a web user to install something that was not on the App Store was
-  // a false availability claim. Apple released 1.0 that day, so it says the
-  // app is there, in Apple's naming ("Flock for iPhone").
   expect(profile).toMatch(/This browser cannot show notifications\. Flock for iPhone can, and it is on the App Store\./);
   expect(profile).not.toMatch(/once it is out/);
 });

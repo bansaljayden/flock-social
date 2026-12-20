@@ -1,26 +1,10 @@
-/**
- * THE BOTTOM OF THE YOU SCREEN IS GROUPED LIKE THE TOP (2026-11-06).
- *
- * A tester's You screen ended in four unlabelled rows (Sign out everywhere,
- * Sign out, Get a copy of my data, Delete account) that read as part of
- * Device above them, then a centred uppercase "LEGAL" eyebrow unlike every
- * other label on the screen, with Support filed under it as if it were a
- * legal document. The four rows are labelled "Sign out and your data",
- * Support is its own row under "Help", and "Legal" is a group label like
- * Account, Safety and privacy, and Device, over Terms of service, Privacy
- * policy and Community guidelines in sentence case.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=youScreenBottomGroups
- */
 const React = require('react');
 const fs = require('fs');
 const path = require('path');
 const { render, screen, within } = require('@testing-library/react');
 
-// Plain functions, not jest.fn: the suite resets mock implementations before
-// each test, which would leave the reads the screen makes on mount answering
-// undefined.
+// Plain functions, not jest.fn: the suite resets mock implementations before each test,
+// which would leave the reads the screen makes on mount answering undefined.
 jest.mock('../services/api', () => ({
   deleteAccount: () => Promise.resolve(),
   trackNotificationPermission: () => {},
@@ -57,9 +41,6 @@ const ProfileSettings = require('../screens/ProfileSettings').default;
 const PROFILE_SRC = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ProfileSettings.js'), 'utf8');
 const APP_SRC = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 
-// Every parameter the screen takes, read off its signature, each with a
-// neutral value of the kind its name says (accountReconfirmInPlace.test.js
-// builds its harness the same way).
 const PARAMS = (() => {
   const start = PROFILE_SRC.indexOf('export default function ProfileSettings({');
   const block = PROFILE_SRC.slice(start, PROFILE_SRC.indexOf('}) {', start));

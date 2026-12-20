@@ -7,40 +7,7 @@ import { perMonthLabel, planSavingsPercent } from '../lib/proPricing';
 import { rememberReturnAfterSignIn } from '../lib/returnAfterSignIn';
 import { isNativeShell } from '../lib/nativeShell';
 
-/* /pro: Flock Pro on the web.
-
-   WEB ONLY. index.js never routes here inside the native shell, and the check
-   below repeats that in case it ever does: Apple does not allow an app to
-   point a buyer at a web price outside the US, and storefront gating does not
-   exist yet, so inside the app this page renders nothing. Both ask
-   lib/nativeShell.js, so they cannot disagree about which is which.
-
-   EVERY PRICE ON THIS PAGE COMES FROM THE SERVER, which reads it from Stripe
-   (backend/services/proBilling.js describePrice): GET /api/pro/status when
-   signed in, and signed out the public GET /api/pro-offer, the same numbers
-   the homepage's Pro card shows. There is no price literal in this file, and
-   the tests fail the build on one. With checkout switched off neither route
-   sends plans, and the page says so in one plain sentence instead of showing
-   a button that cannot work.
-
-   THE TABLE LISTS ONLY WHAT THE SERVER ENFORCES. Birdie: FREE_DAILY_LIMIT and
-   PREMIUM_DAILY_LIMIT in backend/services/birdieUsage.js. Forecasts:
-   FREE_MONTHLY_FORECASTS in backend/services/forecastUsage.js, with no meter
-   at all for Pro. Crowd alerts: backend/services/crowdAlerts.js sends them
-   only to subscribers while the paywall is on. If any of these moves there,
-   it moves here, and nothing else goes in the table until the code enforces
-   it (DESIGN-STANDARD C1).
-
-   AND IT IS SHOWN ONLY WHILE PRO IS ON SALE. The free column is a limit the
-   server applies only with the paywall on; with it off every account already
-   gets 150 Birdie messages a day and crowd levels for every venue, so a table
-   saying "Free: 10 and 30" would describe limits nobody meets. Web checkout
-   is ready only when the paywall is on (backend/services/proBilling.js
-   webCheckout), so the table follows the same answer the buy button does:
-   the public offer signed out, the account's own status signed in. That is
-   the rule the homepage's Pro card already follows (LandingPage.js
-   useProOffer). Hiding it rather than captioning it keeps one set of
-   sentences on the page, each true whenever it shows. */
+/* /pro: Flock Pro on the web. */
 
 const CONTACT_EMAIL = 'social@flockcorp.com';
 const API = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
@@ -48,9 +15,8 @@ const BIRDIE_FREE_DAILY = 10;
 const BIRDIE_PRO_DAILY = 150;
 const FORECASTS_FREE_MONTHLY = 30;
 
-// Static, so it says what is true whatever the offer read returns: on sale
-// since 2026-11-13 (PAYWALL_ENABLED=true). The page's own "not on sale yet"
-// line stays, for the moment the offer is ever switched off again.
+// The page's own "not on sale yet" line stays, for the moment the offer is ever switched
+// off again.
 const DESCRIPTION = 'Flock Pro: more Birdie and more crowd forecasts for whoever plans, monthly or yearly. How to buy it, manage it or cancel it.';
 
 const READABLE = { color: 'var(--pp-ink-2)' };
@@ -70,9 +36,7 @@ function planName(plan) {
   return plan?.id === 'yearly' ? 'yearly' : 'monthly';
 }
 
-// A promotion code from a shared link (/pro?code=FLOCKFRIENDS). Letters and
-// digits only; the server looks it up and applies it only if it is live.
-// Kept for half an hour in this tab, so signing in on the way does not lose it.
+// A promotion code from a shared link (/pro?code=FLOCKFRIENDS).
 const CODE_RE = /^[A-Za-z0-9]{3,32}$/;
 const CODE_KEY = 'flock_pro_code';
 const CODE_TTL_MS = 30 * 60 * 1000;
@@ -116,9 +80,7 @@ export default function ProPage() {
   const [status, setStatus] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [selected, setSelected] = useState('monthly');
-  // Which action is in flight: 'checkout' | 'portal' | 'renewal'. One at a
-  // time, and only the button doing it says so ("Opening billing" under a
-  // cancel that is still running was a false statement).
+  // Which action is in flight: 'checkout' | 'portal' | 'renewal'.
   const [pending, setPending] = useState(null);
   const busy = pending !== null;
   const [actionError, setActionError] = useState('');
@@ -155,9 +117,8 @@ export default function ProPage() {
       })
       .catch((err) => {
         if (!live) return;
-        // A session that has ended (the read's 401 clears it): the signed-out
-        // page, with its Sign in to continue. "Try again" could only repeat a
-        // read that no longer has a session to send.
+        // A session that has ended (the read's 401 clears it): the signed-out page, with
+        // its Sign in to continue.
         if (!getToken()) { setSignedIn(false); setPhase('ready'); return; }
         setLoadError(err?.message || 'Could not load Flock Pro just now.');
         setPhase('error');
@@ -261,12 +222,8 @@ export default function ProPage() {
     // flash up and vanish for a visitor the answer turns out to be "off" for.
     purchase = null;
   } else if (!signedIn && offerStatus === 'off') {
-    // Signing in cannot put Pro on sale: /api/pro-offer and the signed-in
-    // status read the same switch (webCheckout().ready). This page used to
-    // show "Before you pay" and "Sign in to continue" anyway, and the reward
-    // for signing in was this same sentence. The sign-in stays for the one
-    // person it does serve, somebody with a subscription to manage, which is
-    // where the Terms send a subscriber to cancel.
+    // Signing in cannot put Pro on sale: /api/pro-offer and the signed-in status read the
+    // same switch (webCheckout().ready).
     purchase = (
       <>
         <p className="pro-note">Flock Pro is not on sale on the web yet.</p>
@@ -310,9 +267,6 @@ export default function ProPage() {
     purchase = (
       <>
         <p className="pro-note">You already have Flock Pro on this account.</p>
-        {/* null is "the billing provider could not be asked": Cancel and the
-            billing button are behind that answer, so it is said, with a way
-            to ask again, and not left looking like there is nothing to manage. */}
         {status.hasWebSubscription === null && (
           <div role="alert">
             <p className="pro-note">Could not load your subscription just now.</p>
@@ -336,9 +290,6 @@ export default function ProPage() {
             {pending === 'portal' ? 'Opening billing' : 'Payment method and invoices'}
           </button>
         )}
-        {/* Shown either way: an account can be Pro through Apple and still
-            carry an old web purchase, and the Apple half is managed in Apple's
-            settings, never in Stripe's portal. */}
         <p className="pro-note">If you pay for Flock Pro through Apple, manage it in your iPhone&apos;s Settings, under your Apple ID and Subscriptions.</p>
       </>
     );
@@ -371,12 +322,8 @@ export default function ProPage() {
             ))}
           </fieldset>
         )}
-        {/* "Before you pay" names the full price; a code lowers it on Stripe's
-            page, which is the price actually charged. Only when the code is
-            still live and open to this buyer, though: the server applies it
-            after asking Stripe, and a code that has ended or is refused leaves
-            the full price and the ordinary code field (proBilling.js
-            activePromotionCode). So the page never says it already did. */}
+        {/* "Before you pay" names the full price; a code lowers it on Stripe's page,
+            which is the price actually charged. */}
         {code && <p className="pro-note">Code {code} is applied at checkout if it is still active. When it applies, the checkout page shows the lower price.</p>}
         <BeforeYouPay plan={plan} trialDays={trialDays} tax={tax} />
         {/* The button says what it charges (the research notes: a CTA that
@@ -442,13 +389,6 @@ export default function ProPage() {
       <section aria-labelledby="pro-buy">
         <h2 id="pro-buy">Get Pro</h2>
         {purchase}
-        {/* A WEB SUBSCRIPTION THAT IS NOT PRO RIGHT NOW STILL HAS A DOOR. A
-            payment that failed, a card that needs a 3-D Secure step, or a
-            subscription RevenueCat has not reported yet all leave the account
-            not Pro while Stripe is still billing it, and checkout answers
-            "already subscribed". Without this the Terms' own cancel path had
-            nowhere to go. It also serves somebody whose old subscription ended
-            and who wants their invoices. */}
         {signedIn && status && !status.isPremium && status.hasWebSubscription && (
           <RenewalControls
             status={status}
@@ -502,9 +442,7 @@ export default function ProPage() {
   );
 }
 
-// Cancel, or take a cancel back. With the subscription set to end, the page
-// says when and offers Keep Pro; otherwise Cancel subscription, which asks
-// once before it acts.
+// Cancel, or take a cancel back.
 function RenewalControls({ status, busy, working, confirming, onAskCancel, onNever, onCancel, onResume }) {
   const until = longDate(status.periodEnd);
   if (status.cancelAtPeriodEnd) {

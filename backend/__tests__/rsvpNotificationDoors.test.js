@@ -1,49 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE TWO DOORS THAT WERE BUILT AND NEVER CONNECTED TO THE DOORBELL
-// ---------------------------------------------------------------------------
-//
-// This file pins the WIRING of two notification paths, not the helpers behind
-// them. Both helpers were already correct and already tested; both had a caller
-// that skipped them, and a helper with a missing caller is a feature that does
-// not exist.
-//
-// PART A. POST /api/flocks with `invited_user_ids`.
-//   The Create Flock screen sends the friends you picked on the create request
-//   itself, so for most plans this is the ONLY invite call that ever runs. It
-//   emitted the `flock_invite_received` socket event and stopped there.
-//   `pushIfOffline` only fires for someone with no live socket, which is
-//   precisely the friend who is not looking at the app, so the people this
-//   product exists to reach were the exact people it did not reach. The two
-//   other invite doors (POST /:id/invite and POST /:id/rerun) have always
-//   called pushInvitesToOffline. This one did not, and it is the busiest.
-//
-// PART B. POST /api/guest/:token/rsvp.
-//   routes/flocks.js has a 60-second RSVP digest so a plan filling up is one
-//   notification instead of nine, and the header on claimRsvpPush says it is
-//   shared by two doors: accepting an invite and joining through a share link.
-//   A GUEST answering the same share link is the same event to the host and
-//   pushed straight past the window. That is the likeliest burst in the whole
-//   product, because "no account needed" is what the link is FOR: several
-//   people answer within a minute, every push carries the same collapse id, and
-//   all but the last are destroyed on the lock screen after interrupting the
-//   host once each.
-//
-// WHAT MAKES THESE REAL TESTS RATHER THAN SOURCE GREPS. Both drive the actual
-// express routers over HTTP against a fixture-backed pool, with the REAL
-// pushHelper, the REAL debounce and the REAL digest window. The only thing
-// replaced below Firebase's front door is firebaseService.sendPushToUser, so a
-// recorded push is one that survived the online check, the ban and block gate,
-// the debounce and the digest. Both were written RED against the code as it
-// stood: Part A recorded zero pushes, Part B recorded two.
-//
-// House rule inherited from the other fixture files: an unrecognised statement
-// is RECORDED and reported, never answered with an empty result. A fake that
-// answers everything with `{ rows: [] }` cannot tell a query on the right thing
-// from a query on the wrong thing, and a push test whose debounce claim silently
-// answers rowCount 0 reads as "another instance already sent it" and suppresses
-// every push in the file for the wrong reason.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -66,9 +21,7 @@ function dispatch(sql, params) {
   if (/END AS url FROM users WHERE id = \$1/.test(String(sql).replace(/\s+/g, ' '))) {
     return Promise.resolve({ rows: [{ url: JOINER_PHOTO }], rowCount: 1 });
   }
-  // The join and update routes read the plan's status first, and the update and
-  // delete fan-outs reach invitees (lifecycle audit, 2026-09-05). Every plan in
-  // this file is open and nobody holds an invite, so both default quietly.
+  // Every plan in this file is open and nobody holds an invite, so both default quietly.
   if (/^SELECT status FROM flocks WHERE id = \$1$/.test(String(sql).trim())) return Promise.resolve({ rows: [{ status: 'planning' }], rowCount: 1 });
   // The invite push asks the plan once more before it reaches a lock screen.
   if (/^SELECT id, name, status FROM flocks WHERE id = \$1$/.test(String(sql).trim())) {
@@ -78,9 +31,6 @@ function dispatch(sql, params) {
   // The accept asks whether anybody on the roster has a block with the joiner
   // (utils/blocks.js). Nobody in this file has one.
   if (sql === ROSTER_BLOCK_SQL) return Promise.resolve({ rows: [], rowCount: 0 });
-  // Matched against the COLLAPSED sql: these statements are written across
-  // several lines in the routers, so a pattern spanning two of them would
-  // otherwise depend on where the source happens to wrap.
   const flat = String(sql).replace(/\s+/g, ' ').trim();
   log.push({ sql: flat, params });
   for (const [re, fn] of handlers) {
@@ -175,9 +125,8 @@ test.beforeEach(() => {
   unknownSql = [];
   SENT = [];
   emits = [];
-  // Both the invite debounce and the RSVP digest windows are process-wide
-  // in-memory state, so one test's suppression would otherwise decide the next
-  // test's answer.
+  // Both the invite debounce and the RSVP digest windows are process-wide in-memory
+  // state, so one test's suppression would otherwise decide the next test's answer.
   flocksRouter.__resetBudgets();
   guestRouter.newGuestLog.clear();
   guestRouter.guestActionLog?.clear();
@@ -201,9 +150,6 @@ function assertQueriesUnderstood() {
     `the fixture did not model these statements, so their empty answer decided the test:\n${unknownSql.join('\n')}`);
 }
 
-// ===========================================================================
-// PART A. Creating a flock with friends on it has to reach those friends
-// ===========================================================================
 
 function scriptCreate({ realUsers = [2, 3, 4], blocked = [] } = {}) {
   on(/INSERT INTO flocks \(name, creator_id/, (params) => ({
@@ -249,9 +195,7 @@ test('creating a flock with friends on it pushes to every friend who is not look
 });
 
 test('the create push follows the rows that were written, not the ids that were asked for', async () => {
-  // 4 does not exist and 3 is on the other side of a block, so neither gets a
-  // membership row. Pushing either would ring a stranger's phone and would also
-  // answer "does user 4 exist?" for free by watching whose phone buzzed.
+  // for free by watching whose phone buzzed.
   scriptCreate({ realUsers: [2, 3], blocked: [3] });
   const res = await call('POST', '/api/flocks', { name: 'Small One', invited_user_ids: [2, 3, 4] });
 
@@ -270,9 +214,6 @@ test('a flock created with nobody on it sends no invite push at all', async () =
   assertQueriesUnderstood();
 });
 
-// ===========================================================================
-// PART B. Guests answering one share link share the host's RSVP digest
-// ===========================================================================
 
 const LINK_TOKEN = 'ABCDEFGHJKLM';
 

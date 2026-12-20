@@ -1,56 +1,10 @@
-/**
- * GROUP ADMISSION READS THE VENUE'S CLOCK, AND THE HOUR ON SCREEN.
- *
- * `getGroupAdmission` is the party-size verdict on the venue sheet: pick 1-7+,
- * get "Walk right in" / "Should be fine" / "Might wait briefly" / "Expect a
- * wait" / "Call ahead recommended". It is time-aware — weekend evenings, the
- * dinner rush, and the late-bar window all raise the pressure on a group.
- *
- * It used to read that time off `new Date()`: THE PHONE. That is the exact bug
- * class the rest of this codebase spent three passes killing (migration 023,
- * crowdEngine.venueLocalNow, the ML_BASELINE_AXIS_VERIFIED work, and the
- * decision that a bar in LA shows LA's night). A user in California opening a
- * Philadelphia bar at 10 PM Friday is asking about 1 AM Saturday there; the old
- * code answered for Friday evening and charged the group weekend-peak pressure
- * on a room that had already emptied.
- *
- * What this suite pins:
- *   1. THE VENUE'S CLOCK DECIDES. Across a real timezone gap the verdict
- *      follows the venue's hour and weekday, and the device clock cannot move
- *      it — the same inputs give the same answer whatever the phone says.
- *   2. THE HOUR ON SCREEN DECIDES. The verdict is computed for the hour whose
- *      score was handed in, not for "now", so a forecast strip showing a
- *      different bar gets that bar's answer.
- *   3. NO CLOCK, NO VERDICT. There is no device-clock fallback to regress to.
- *   4. BRANCH ORDER. A venue typed both `bar` and `night_club` is read as a
- *      bar, which is what the same card's score curve and wait estimate already
- *      read it as. A room typed `night_club` alone is unchanged.
- *   5. SOURCE PIN: the function body never touches the device clock again.
- *
- * Source-scanning, like every other App.js suite here.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test groupAdmissionVenueClock --watchAll=false
- */
-
 const fs = require('fs');
 const path = require('path');
 
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
-// getGroupAdmission itself left App.js on 2026-09-13 with the venue card a
-// map pin opens, the only thing that ever called it
-// (components/venue/ConsumerVenueCard.js), so the declaration is lifted from
-// there. App.js is still read beside it: the call-site pin below counts every
-// call in BOTH files, so a second call site appearing back in App.js with the
-// phone clock in its arguments still fails.
 const CARD = fs.readFileSync(path.join(__dirname, '..', 'components', 'venue', 'ConsumerVenueCard.js'), 'utf8');
 
-// ───────────────────────────────────────────────────────────────────────────
 // Pull the function declaration out of App.js and evaluate it on its own.
-// App.js cannot be imported (it is the whole app), and the point of the suite
-// is the function's arithmetic, so we lift just the declaration. Brace matching
-// skips strings and comments so a `{` inside either cannot end the body early.
-// ───────────────────────────────────────────────────────────────────────────
 function extractFunction(source, name) {
   const start = source.search(new RegExp(`^function ${name}\\(`, 'm'));
   if (start === -1) throw new Error(`extractFunction: no module-scope \`function ${name}(\` in source`);
@@ -99,17 +53,14 @@ const stripComments = (src) => src
   .filter((line) => !/^\s*\/\//.test(line))
   .join('\n');
 
-// ───────────────────────────────────────────────────────────────────────────
-// Fixtures. Review counts are pinned because sizeFactor is derived from them.
-// ───────────────────────────────────────────────────────────────────────────
+// Review counts are pinned because sizeFactor is derived from them.
 const BAR = { types: ['bar'], user_ratings_total: 0 };
 const BAR_AND_CLUB = { types: ['bar', 'night_club'], user_ratings_total: 0 };
 const CLUB_ONLY = { types: ['night_club'], user_ratings_total: 0 };
 const RESTAURANT = { types: ['restaurant'], user_ratings_total: 0 };
 
 // The venueLocalNow arithmetic the server ships as `venueClock` (crowdEngine.js
-// venueLocalNow → routes/crowd.js `venueClock`). Reproduced here only to build
-// the scenario honestly; the client is handed the result, it does not compute it.
+// venueLocalNow → routes/crowd.js `venueClock`).
 const venueClockFor = (utcOffsetMinutes, instant) => {
   const shifted = new Date(instant.getTime() + utcOffsetMinutes * 60000);
   return { hour: shifted.getUTCHours(), day: shifted.getUTCDay() };
@@ -209,10 +160,6 @@ describe('4. branch order: bar beats nightclub', () => {
   const CLOCK = { hour: 20, day: 2 }; // Tuesday 8 PM — no weekend or late-bar multiplier
 
   test('a venue typed both bar and night_club is read as a bar', () => {
-    // perPersonImpact 1.5 (bar) vs 1.2 (entertainment) lands these in different
-    // bands at the same score, which is the whole point: the old order gave this
-    // venue a nightclub reading while the same card's genHourly curve and
-    // getWait estimate both read it as a bar.
     expect(getGroupAdmission(55, 6, BAR_AND_CLUB, CLOCK).text).toBe('Expect a wait');
     expect(getGroupAdmission(55, 6, BAR, CLOCK).text).toBe('Expect a wait');
   });
@@ -261,10 +208,7 @@ describe('5. source pins', () => {
 
   test('nowHour and nowDay are the venue clock, not the device clock', () => {
     const code = stripComments(APP + CARD);
-    // The chart already resolved this: cd.venueClock when the server could
-    // resolve the venue's offset, the caller's clock only where the server
-    // itself fell back. If this ever stops being true the verdict silently
-    // goes back on the phone.
+    // If this ever stops being true the verdict silently goes back on the phone.
     expect(code).toMatch(/const vClock = cd\?\.venueClock\?\.local \? cd\.venueClock : null;/);
     expect(code).toMatch(/const nowHour = vClock \? vClock\.hour : deviceHour;/);
     expect(code).toMatch(/const nowDay = vClock \? vClock\.day : new Date\(\)\.getDay\(\);/);

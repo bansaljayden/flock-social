@@ -3,9 +3,6 @@
 const fs = require('fs');
 const path = require('path');
 
-// THE PANEL LEFT App.js ON 2026-09-13 for components/birdie/BirdiePanel.js, so
-// the chirp meter line and the vote card this file reads are in that file now.
-// Both are read, App.js first, and nothing asserted below changed.
 const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n')
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'birdie', 'BirdiePanel.js'), 'utf8').replace(/\r\n/g, '\n');
 const api = fs.readFileSync(path.join(__dirname, '..', 'services', 'api.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -20,9 +17,6 @@ test('"this flock" is a flock the person is looking at', () => {
 test('error bubbles never go back to the model as its own words', () => {
   expect(app).toMatch(/const toAiWireMessages = \(messages\) => \(Array\.isArray\(messages\) \? messages : \[\]\)\.filter\(\(m\) => !m\?\.error\)\.map/);
   expect((app.match(/\{ role: 'assistant', error: true, text:/g) || []).length).toBe(3);
-  // The catch-all bubble reads the server only through birdieRefusalText
-  // (run below), which replaced a guard that dropped one generic sentence
-  // and let every other error's text through.
   expect(app).toContain("const serverSaid = birdieRefusalText(err);");
   expect(app).toContain("text: serverSaid || 'hmm gimme a sec, hit me again' }");
 });

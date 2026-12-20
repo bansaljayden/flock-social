@@ -1,12 +1,4 @@
-// ---------------------------------------------------------------------------
-// THE ALERT FOR A ROUTE THAT KEEPS FAILING, OR A JOB THAT HAS STOPPED
-// ---------------------------------------------------------------------------
-// utils/serverFault.js counts; this decides when the count is worth a person's
-// attention and says it in words they can act on. Run from the money watch in
-// server.js every fifteen minutes, and sent through services/opsAlert.js, so
-// it is one email and one push to the admins per condition per day. The
-// threshold and its reason live beside the counter in utils/serverFault.js.
-// ---------------------------------------------------------------------------
+// The threshold and its reason live beside the counter in utils/serverFault.js.
 const {
   serverFaultStatus,
   jobStatus,
@@ -81,10 +73,7 @@ function jobBody(stalled, now) {
   return lines.join('\n');
 }
 
-/**
- * Read the fault window and the job table, and alert on either. Never throws.
- * @param {object} [inputs] { status, jobs, now } injectable for tests.
- */
+/** Read the fault window and the job table, and alert on either. */
 async function runServerFaultAlert(inputs = {}) {
   const out = { faults: null, jobs: null };
   try {

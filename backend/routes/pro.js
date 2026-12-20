@@ -1,30 +1,9 @@
 'use strict';
-// ---------------------------------------------------------------------------
 // /api/pro: Flock Pro bought on the web.
-//
-//   GET  /status    what the web can sell this account right now, and whether
-//                   it has a web subscription to manage. Always answers, even
-//                   with checkout switched off, so the page can say so.
-//   POST /checkout  { plan: 'monthly' | 'yearly', from?, place?, code? }
-//                   -> { url } of a Stripe Checkout Session tied to this
-//                   account. `from` (a fixed list) and `place` send the buyer
-//                   back to what they were blocked from; `code` applies an
-//                   active promotion code from a shared link.
-//   POST /cancel    ends this account's web subscription at the end of the paid
-//                   period. POST /resume takes that back before it arrives.
-//                   Flock's own buttons, because Stripe's portal is for people
-//                   18 and over and much of the audience is younger.
-//   POST /portal    -> { url } of the Stripe customer portal, for the card and
-//                   the invoices.
-//   POST /confirm   { sessionId } after the redirect back: checks the session
-//                   is this account's, tells RevenueCat, re-reads Pro.
-//   POST /sync      after an App Store purchase or restore in the app: asks
-//                   RevenueCat for this account's state and writes it.
 //
 // Nothing here writes users.is_premium. See services/proBilling.js for why the
 // one record of who is Pro lives in RevenueCat, and routes/revenuecat.js for
 // the one writer.
-// ---------------------------------------------------------------------------
 const express = require('express');
 const { body, validationResult } = require('express-validator');
 const pool = require('../config/database');
@@ -59,9 +38,7 @@ function sendError(res, err, fallback) {
   if (status >= 500) console.error(`[pro] ${fallback}:`, err?.message || err);
   res.status(status).json({
     error: status >= 500 ? fallback : err.message,
-    // Only our own codes reach the client. A 500 carries whatever threw it,
-    // which can be a Stripe or a Node error code, and neither is the
-    // caller's business.
+    // Only our own codes reach the client.
     ...(status < 500 && err && err.code ? { code: err.code } : {}),
   });
 }
@@ -216,9 +193,8 @@ router.post('/confirm', [
     }
     const result = await billing.confirmCheckout(req.user.id, req.body.sessionId);
     if (!result.complete) return res.json({ complete: false, isPremium: false });
-    // Ask RevenueCat now rather than waiting for its webhook, so the buyer
-    // lands in the app already Pro. A failure here is not a failed purchase:
-    // the webhook still arrives, and the client keeps polling /status.
+    // Ask RevenueCat now rather than waiting for its webhook, so the buyer lands in the
+    // app already Pro.
     let isPremium = false;
     try {
       isPremium = await syncPremiumFromRevenueCat(req.user.id);

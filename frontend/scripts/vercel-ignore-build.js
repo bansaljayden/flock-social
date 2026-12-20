@@ -1,16 +1,4 @@
-// vercel.json "ignoreCommand": Vercel's Ignored Build Step. Exit 0 cancels
-// the deployment, exit 1 lets it build.
-//
-// Every push to main rebuilt the website, also when only backend/,
-// flock-sensor/ or research files changed, and Vercel keeps each deployment
-// its retention policy deletes for another 30 days. Those copies (13 MB each,
-// about 27 a day) filled the Hobby plan's 10 GB of deployment storage by
-// 2026-10-20 with only five deployments live.
-//
-// So it builds main only, and only when something the site is built from
-// changed since the last deployment that built. When it cannot tell (no
-// previous SHA, or that commit is outside Vercel's shallow clone, which makes
-// git exit 128) it builds.
+// vercel.json "ignoreCommand": Vercel's Ignored Build Step.
 'use strict';
 const { spawnSync } = require('child_process');
 

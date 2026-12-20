@@ -1,17 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// REGISTERED HOT STATEMENTS GO OUT NAMED, AND FALL BACK WHEN A MIGRATION
-// CHANGES THEIR RESULT ROW.
-//
-// db/prepared.js registers a statement's text under a name; config/database.js
-// turns a registered (text, values) call on the real pool into
-// { name, text, values }. Pinned here, against the pool wrapper itself (the
-// pg-pool query underneath is replaced before the pool module loads):
-//   1. Registered text goes out named with the same text and values; every
-//      other call reaches pg exactly as it was made.
-//   2. A name is one text: a second text under it throws at registration.
-//   3. On 0A000 the same call answers unnamed, and later calls skip the name.
-//   4. Any other database error still rejects, once, and the name stays.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

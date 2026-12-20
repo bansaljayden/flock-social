@@ -1,37 +1,6 @@
 'use strict';
 
-// ---------------------------------------------------------------------------
 // /relay/public/* - the website demo's same-origin path to the backend.
-//
-// THE SECOND TRY, since 2026-12-19. The demo (src/website/LiveDemo.js) asks
-// api.flockcorp.com first, where the backend sees the visitor's own address,
-// and comes here only when the browser cannot reach that host: some school and
-// work filters allow nothing but the site in the address bar.
-//
-// WHY A FUNCTION AND NOT A REWRITE. A bare rewrite reaches Railway from the
-// host's egress address: the backend's per-visitor limits (20 demo requests an
-// hour, and three venues' crowd levels a day while the paywall is on) were
-// metering the edge, not people, so everyone behind one edge shared one
-// allowance. On Cloudflare that is one address for every visitor there is.
-//
-// This function forwards the same two requests and adds who is asking, in a
-// form the backend can check and a direct caller cannot forge:
-//   x-flock-relay-ip   the visitor's address as Vercel's edge reports it
-//   x-flock-relay-ts   unix seconds
-//   x-flock-relay-sig  HMAC-SHA256 over `${ip}.${ts}` under RELAY_SIGNING_SECRET
-// backend/routes/publicCrowd.js visitorKey believes the address only when the
-// signature matches and the timestamp is within two minutes, and falls back to
-// the source address for everything else. With RELAY_SIGNING_SECRET unset here
-// the function forwards without the headers, which is exactly the old rewrite.
-//
-// WHAT IT FORWARDS, AND NOTHING ELSE. GET only, and only the two demo paths
-// LiveDemo.js calls: demo/venues and demo/venue/<place id>. The rewrite passed
-// every /api/public/* path through; a function that proxies anything is an
-// open relay with a signature attached, so the allowlist is the point.
-//
-// The address is never logged, and neither is the query (it carries a map
-// position). Errors log their name only.
-// ---------------------------------------------------------------------------
 
 const crypto = require('crypto');
 const net = require('net');
@@ -39,9 +8,6 @@ const net = require('net');
 // The same backend host the rewrite targeted.
 const UPSTREAM = 'https://flock-app-production.up.railway.app';
 
-// A cold backend has taken 23 s to answer the first area search after idle
-// (LiveDemo.js keeps the measurement), so the bound sits above that and below
-// the function's own maxDuration in vercel.json.
 const UPSTREAM_TIMEOUT_MS = 25000;
 
 const MIN_SECRET = 16;
@@ -65,10 +31,7 @@ function firstHeader(req, name) {
   return typeof v === 'string' ? v : null;
 }
 
-// The visitor's address as Vercel's edge wrote it. Vercel overwrites
-// x-real-ip and x-forwarded-for at the edge rather than appending to a value
-// the browser sent, so the first entry is the client it saw. Anything that
-// does not parse as an address is no address at all.
+// The visitor's address as Vercel's edge wrote it.
 function clientAddress(req) {
   const candidates = [
     firstHeader(req, 'x-real-ip'),
@@ -90,9 +53,8 @@ function signatureHeaders(ip, nowMs) {
   return { 'x-flock-relay-ip': ip, 'x-flock-relay-ts': ts, 'x-flock-relay-sig': sig };
 }
 
-// The demo path this request is for, from the rewrite's `path` parameter or,
-// failing that, from the original URL. Returns null for anything that is not
-// one of the two demo endpoints.
+// The demo path this request is for, from the rewrite's `path` parameter or, failing
+// that, from the original URL.
 function demoPath(req, url) {
   let raw = url.searchParams.get('path');
   if (raw === null && req && req.query && typeof req.query.path === 'string') raw = req.query.path;
@@ -168,9 +130,8 @@ async function handler(req, res) {
     res.statusCode = upstream.status;
     const type = upstream.headers.get('content-type');
     if (type) res.setHeader('Content-Type', type);
-    // Every answer from this path is metered per visitor, so one visitor's
-    // response must never be cached at Vercel's edge and served to another. The
-    // backend's own Cache-Control passes through when it sends one.
+    // Every answer from this path is metered per visitor, so one visitor's response must
+    // never be cached at Vercel's edge and served to another.
     res.setHeader('Cache-Control', upstream.headers.get('cache-control') || 'private, no-store');
     const retryAfter = upstream.headers.get('retry-after');
     if (retryAfter) res.setHeader('Retry-After', retryAfter);

@@ -1,14 +1,6 @@
 /**
  * @jest-environment node
  */
-/*
- * The website demo's relay (api/demo-relay.js): it forwards the two demo
- * requests to the backend and signs who is asking, so the backend's
- * per-visitor demo limits count people instead of Vercel's edge. What is
- * pinned here: the signature the backend checks (routes/publicCrowd.js
- * visitorKey), that nothing is signed without the secret, that only the two
- * demo paths go through, and that the backend's answer comes back unchanged.
- */
 const crypto = require('crypto');
 
 const relay = require('../../api/demo-relay.js');

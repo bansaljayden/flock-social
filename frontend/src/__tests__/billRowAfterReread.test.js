@@ -1,25 +1,5 @@
-// ---------------------------------------------------------------------------
-// A BILL RE-READ THAT LANDS WHILE MARK AS PAID OR THE UNDO IS ON THE WIRE.
-//
-// Both actions flip the viewer's own row on the tap and put it back if the
-// server refuses (setMyShare in ChatDetail.js). When the answer came back
-// they applied the server's tallies and nothing else, on the reasoning that
-// the row was already flipped. It was not always: App.js reads the bill again
-// on its own (loadMoneyState, after another member's commit or a budget
-// reset), and a read that lands mid-request replaces the whole bill with the
-// server's copy from before the write. So the row read unpaid while the pill
-// counted it paid, and stayed that way until the share_settled echo arrived,
-// or never, on a socket that had dropped. Each answer now puts its own flip
-// back on together with the tallies, as the code before the instant flip did.
-//
-// The screen is mounted the way billSheetOwedFigures.test.js mounts it, with a
-// copy of its hand-built props object (chatComposerAndInviteSheet.test.js
-// proves that list complete against the screen's parameters), and with the
-// bill held in real state so the screen's own updaters run.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test billRowAfterReread --watchAll=false
-// ---------------------------------------------------------------------------
+// Both actions flip the viewer's own row on the tap and put it back if the server refuses
+// (setMyShare in ChatDetail.js).
 
 const React = require('react');
 const { render, screen, fireEvent, act } = require('@testing-library/react');
@@ -255,9 +235,8 @@ const bill = (shares, over = {}) => ({
   ...over,
 });
 
-// The bill in real state, as App.js holds it, so setMyShare's updaters and a
-// re-read's plain replacement both land on the same object. `held.current`
-// is the bill as last drawn and the setter a re-read would call.
+// The bill in real state, as App.js holds it, so setMyShare's updaters and a re-read's
+// plain replacement both land on the same object.
 function mountHeld(initial) {
   const held = { current: null };
   function Holder() {

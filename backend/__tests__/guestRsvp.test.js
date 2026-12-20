@@ -1,14 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// guests could RSVP through a share link and the host never saw it.
-// routes/flocks.js did not read guest_rsvps at all, so guest answers were
-// absent from the flock detail payload, the roster and every count, and the
-// `guest_rsvp` socket event went to a room the host is usually not in.
-//
-// These cover the pure pieces of that fix — the shape guests are returned in,
-// the count arithmetic, and where the realtime event is addressed. The SQL
-// itself is verified by reading it against migrations/001_baseline.sql and
-// 005_guest_rsvp_takedown.sql (see the is_hidden assertions below).
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -38,9 +28,7 @@ test('guest entry is tagged and can never pass as a member', () => {
   assert.strictEqual(g.name, 'Sam');
   assert.strictEqual(g.guest_id, 12);
 
-  // The id must not be usable as a user id. Member-only paths (attendance
-  // marking) put it in `WHERE user_id = $1` against an INTEGER column: a bare
-  // 12 would silently hit whichever real account owns id 12.
+  // The id must not be usable as a user id.
   assert.strictEqual(g.id, 'guest:12');
   assert.strictEqual(Number.isInteger(Number(g.id)), false);
   assert.notStrictEqual(g.id, g.guest_id);

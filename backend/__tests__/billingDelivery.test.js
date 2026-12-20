@@ -1,20 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// An earlier change — delivery and disclosure on the money + venue routes.
-//
-//   1. `bill_created` is the highest-value payload on any realtime surface:
-//      every member's name paired with the exact amount they owe. It went to
-//      `flock:{id}`, which is not a membership list — sockets/handlers.js
-//      checks membership once at join_flock and then trusts the room for the
-//      life of the connection.
-//   2. Post-commit work (socket fan-out, push notifications) ran inside the
-//      transaction's try block, so a push failure ran ROLLBACK on a committed
-//      connection and answered 500 for a bill that exists.
-//   3. Payment handles were interpolated raw into Venmo/Cash App deep links.
-//   4. Venue vote tallies grouped by (venue_name, venue_id), which split one
-//      venue across rows AND double counted guest votes, because the guest
-//      counts are keyed by name.
-//   5. A failed check-in insert burned the caller's 30-minute dedupe window.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -122,10 +106,8 @@ const THREE = [{ id: 1, name: 'Ava' }, { id: 2, name: 'Ben' }, { id: 3, name: 'C
 function scriptBillCreate({ members = THREE, acceptedAtEmit = members } = {}) {
   handlers = [
     [/SELECT user_id FROM flock_members WHERE flock_id = \$1 AND status/, () => ({ rows: acceptedAtEmit.map((m) => ({ user_id: m.id })) })],
-    // bill_created is now built per recipient (2026-08-14 block audit), so the
-    // fan-out reads the block table for the member set. Nobody blocks anybody
-    // in this default world; takedownLeaks.test.js is where the filtering is
-    // exercised.
+    // Nobody blocks anybody in this default world; takedownLeaks.test.js is where the
+    // filtering is exercised.
     [/FROM user_blocks/, () => ({ rows: [] })],
     [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, () => ({ rows: [{ id: 1 }] })],
     [/SELECT u\.id, u\.name FROM flock_members/, () => ({ rows: members })],
@@ -139,9 +121,6 @@ function scriptBillCreate({ members = THREE, acceptedAtEmit = members } = {}) {
   ];
 }
 
-// ---------------------------------------------------------------------------
-// 1. Who can receive a share amount
-// ---------------------------------------------------------------------------
 
 test('bill_created goes to each member personally, never to the flock room', async () => {
   scriptBillCreate();
@@ -222,9 +201,6 @@ test('the fully-settled check counts a NULL settled flag as unsettled', async ()
 
   const res = await call('POST', '/api/billing/42/settle');
 
-  // The tally counts a row as settled only when the flag IS TRUE, so a NULL
-  // flag (the column has no NOT NULL constraint) is an open row, exactly as
-  // the old `IS NOT TRUE` count treated it.
   const countQuery = log.find((q) => /COUNT\(\*\) FILTER/.test(q.sql));
   assert.ok(countQuery, 'the tally query was not issued');
   assert.match(countQuery.sql, /FILTER \(WHERE settled IS TRUE\)/, `a NULL flag must not count as settled: ${countQuery.sql}`);
@@ -233,9 +209,6 @@ test('the fully-settled check counts a NULL settled flag as unsettled', async ()
     'a NULL flag is an open row, so the bill is not announced as closed');
 });
 
-// ---------------------------------------------------------------------------
-// 2. A committed bill stays committed
-// ---------------------------------------------------------------------------
 
 test('a push notification that throws cannot turn a created bill into a 500', async () => {
   scriptBillCreate();
@@ -286,16 +259,10 @@ test('the created bill reports money as numbers, like the GET route does', async
   assert.strictEqual(res.body.bill.totalWithTip, 99);
 });
 
-// ---------------------------------------------------------------------------
-// 2b. A bill that does not add up
-// ---------------------------------------------------------------------------
 
 test('a custom split always sums to the bill, to the cent', async () => {
   scriptBillCreate();
 
-  // The classic third-of-a-hundred. The raw sum is 99.999999, which the old
-  // plus-or-minus-two-cents check accepted; each share was only rounded to
-  // cents afterwards, storing 33.33 three times and quietly losing a cent.
   const res = await call('POST', '/api/billing/42/create', {
     totalAmount: 100,
     splitType: 'custom',
@@ -395,9 +362,6 @@ test('customShares has a maximum length', async () => {
   assert.ok(!log.some((q) => /INSERT INTO bill_split/.test(q.sql)));
 });
 
-// ---------------------------------------------------------------------------
-// 3. Payment handles cannot rewrite the link they sit in
-// ---------------------------------------------------------------------------
 
 function scriptPaymentLinks(payer) {
   handlers = [
@@ -454,9 +418,6 @@ test('the same rule covers every method on /payment-links', async () => {
   assert.strictEqual(res.body.methods.find((m) => m.method === 'venmo').handle, '@ben&amount=500');
 });
 
-// ---------------------------------------------------------------------------
-// 4. Vote tallies
-// ---------------------------------------------------------------------------
 
 test('one venue is one row even when members voted for it with different place ids', async () => {
   handlers = [
@@ -486,9 +447,6 @@ test('one venue is one row even when members voted for it with different place i
   assert.strictEqual(res.body.votes[0].guest_count, 2);
 });
 
-// ---------------------------------------------------------------------------
-// 5. A failed check-in does not cost the caller their window
-// ---------------------------------------------------------------------------
 
 test('a check-in whose insert fails can be retried immediately', async () => {
   let attempt = 0;
@@ -521,10 +479,6 @@ test('crossing the dedupe bound evicts a handful, not the whole cache', async ()
   for (let i = 0; i < 10000; i++) tapIsDuplicate(i + 1, 'ChIJvenue', '1.1.1.1');
   assert.strictEqual(tapCache.size, 10000);
 
-  // Five more. `clear()` collapsed the cache to a single entry here, which
-  // re-opened the 30-minute window for every one of the other ten thousand
-  // people at the same instant — and someone spraying fabricated place ids
-  // could choose that instant.
   for (let i = 0; i < 5; i++) tapIsDuplicate(null, `ChIJspam${i}`, `10.0.0.${i}`);
 
   assert.strictEqual(tapCache.size, 10000, 'still bounded, and still full');

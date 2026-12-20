@@ -1,57 +1,6 @@
 /**
- * THE VENUE DETAIL SHEET.
- *
- * Moved out of `FlockAppInner` in App.js, where it was inline JSX inside a
- * 16,300 line component and therefore rode the blocking boot chunk that every
- * account downloads before the Nest paints. App.js is 515,117 of the 605,663
- * raw bytes in that chunk; this sheet is 38,471 of them, about 33,300 once the
- * comments are stripped, which makes it the largest single overlay on that
- * path. Nobody sees it until they tap a venue, a map pin, a venue card in a
- * chat or a venue deep link, so it has no business being fetched on the way to
- * first paint. It is its own chunk now, pulled the first time
- * `venueDetailModal` turns truthy. Since 2026-11-06 it imports the crowd
- * forecast from components/venue/ConsumerVenueCard.js, so loading it loads
- * the card's chunk and framer-motion's with it, about 100 KB minified where
- * this chunk alone is about 33 KB; App.js warmScreenChunks has the numbers.
- *
- * Everything it reads arrives as a prop, which is what AttendanceModal,
- * NewDmModal and the nine extracted screens already do. Four of those props
- * deserve a note.
- *
- * `colors` is a prop and MUST stay one. FlockAppInner builds its own `colors`
- * with `useMemo(() => isDark ? colorsDark : colorsLight, [isDark])`, which
- * SHADOWS the module scope `const colors = colorsLight` in App.js. Importing a
- * palette here instead would compile clean, pass every test, and silently
- * paint the light navy, steel and amber over dark mode across 52 reads.
- *
- * `DialogBehavior` and `SearchInputLocal` are props because they live at module
- * scope in App.js and are not exported. Same reason ChatDetail takes both.
- *
- * `httpUrl` is a prop for the same reason. It is the gate that decides whether
- * an external link opens at all, so it is reached rather than copied: a second
- * copy here is the shape that lets one of them be tightened and the other left
- * behind, and there is a suite pinning that gate by its source text.
- *
- * `venueDetailPlaceId` is `venueDetailModal?.place_id` in App.js and could be
- * derived here. It is passed instead so the reviews retry button reads the same
- * value the reviews loader was keyed on, from one definition rather than two.
- *
- * THE GATE STAYS IN App.js. `{venueDetailModal && <VenueDetailSheet ... />}` is
- * what makes this lazy at all. Mounting it unconditionally and letting it
- * return null would fetch the chunk during boot and cost a request for nothing.
- * The early return below is a seatbelt for a future caller, not a licence to
- * drop that gate.
- *
- * Bound at module scope, not inside a render, so React sees one component type
- * for the life of the page and reconciles the sheet instead of remounting it.
- * A rebuilt type would throw the half-written review away on every unrelated
- * state change, which is the defect NewDmModal records in its own header: it
- * cleared a debounce timer and yanked focus mid word.
- *
- * The body below is the old block verbatim, including its original eight space
- * indentation, so the move is provable line for line against the deleted
- * source. One sentence of the footer comment changed: it named the person who
- * reported the button inversion, and a tracked comment carries the reason.
+ * Nobody sees it until they tap a venue, a map pin, a venue card in a chat or a venue
+ * deep link, so it has no business being fetched on the way to first paint.
  */
 import React from 'react';
 import Icons from '../ui/Icons';
@@ -74,12 +23,8 @@ import { displayVenueTypes, placeTypeLabel } from '../../lib/venueTypes';
 import UsualNightStrip from '../venue/UsualNightStrip';
 import { isLaterDay } from '../../lib/usualNight';
 
-// The header photo and Google's credit for it, as one piece, keyed by photo
-// so each photo starts clean. A photo that fails to load becomes the
-// placeholder bird, and the credit goes with it: the bird is not the
-// photographer's. Out here, not inside the sheet, because the sheet returns
-// early and may not call a hook. A function declaration, not an arrow: the
-// sheet's tests read its prop list up to the first arrow head in this file.
+// The header photo and Google's credit for it, as one piece, keyed by photo so each photo
+// starts clean.
 function CreditedPhoto({ src, credit }) {
   const [failed, setFailed] = React.useState(false);
   return (
@@ -106,9 +51,6 @@ function CreditedPhoto({ src, credit }) {
 // `fallback` (the header map) holds the place instead, and keeps it if the
 // photo never draws. The same hold covers
 // the arrows: the next photo appears when it can be drawn, not before.
-// A function declaration with no destructured arrow parameter in it: the
-// sheet's tests find the end of its prop list by the first such arrow in this
-// file.
 function SteadyPhoto(props) {
   const { src, credit, fallback } = props;
   // usableCredit builds a fresh object on every render, so the credit is
@@ -186,10 +128,6 @@ const VenueDetailSheet = ({
   setSelectedFlockId,
   setCurrentTab,
   setCurrentScreen,
-  // `flocks` gates the review form at render time. The footer tap reads
-  // `flocksRef` and `meRef` instead, because that handler has to see the
-  // current flock list and the current account rather than the ones that
-  // existed when the sheet opened.
   flocks,
   flocksRef,
   meRef,
@@ -198,17 +136,10 @@ const VenueDetailSheet = ({
   // why it is not the map card's crowdData). Drawn as the forecast and
   // carried onto the plan the footer creates.
   venueDetailCrowd,
-  // The forecast, drawn by the map card's own CrowdForecastPanel: the Group
-  // chips' party, the paywall opener that takes a place, and the four App.js
-  // helpers the panel shares with the card rather than re-deriving.
   partySize,
   setPartySize,
   setPaywallTrigger,
-  // A venue account looking (venue mode, or its dashboard): the forecast is
-  // drawn as the dashboard's map card draws it, with no "There now? Rate the
-  // crowd" (it posts /api/feedback, a user-shaped crowd signal a venue must
-  // never write) and no See Pro. The dashboard map's basemap places open
-  // this sheet, a competitor's included.
+  // The dashboard map's basemap places open this sheet, a competitor's included.
   venueOwnerView,
   HOUR_ORDERING_MIN_GAP,
   crowdColorFor,
@@ -238,7 +169,6 @@ const VenueDetailSheet = ({
             if (ret.dmId) setSelectedDmId(ret.dmId);
           }
         };
-        // THE FOOTER'S FILL BELONGS TO WHATEVER THE ROW ACTUALLY DOES.
         // The bottom row is [Get Directions][primary], and the primary's label
         // is a four-way ternary: "Pin to DM", "Back to chat", "Suggest to
         // flock", "Add to Flock". Three of those four are things that happen to
@@ -246,33 +176,6 @@ const VenueDetailSheet = ({
         // fourth is not an action at all. It appears when you reached this card
         // by tapping a venue in a chat, and all it does is put you back in that
         // chat, which is the one thing in the row nobody needs help finding.
-        // The map sheet had the identical inversion and was corrected there
-        // first, so this is the same fix applied before the same row has to be
-        // reported twice: when the primary slot is only carrying a way out,
-        // Get Directions takes the fill and the way out takes the outline that
-        // Get Directions was already wearing. Both treatments are the ones this
-        // footer already ships, so the row swaps paint and not geometry.
-        //
-        // The directions link is conditional, and that is the whole reason for
-        // the second flag. The card opens on a seed object while Places is
-        // still answering, and one caller (a push deep link) has no seed at
-        // all, so there is a real moment with no google_maps_url and no
-        // place_id and therefore no left-hand button. Demoting the primary in
-        // that moment would leave a row of one outlined control and nothing
-        // filled anywhere. A lone button is not competing with anything, so it
-        // keeps the fill. The rule is that the loudest control is the most
-        // consequential one present, not that back buttons are always quiet.
-        //
-        // One mechanical note for whoever edits the row next: the demoted state
-        // has to drop the glass-primary CLASS as well as the inline colors.
-        // That class sets background, border and color with !important, so
-        // leaving it on paints a solid navy slab straight over every outlined
-        // value in the style object and the change looks like it silently did
-        // not apply. Plain glass-btn keeps the press-scale, which carries no
-        // color of its own, and .hit44 keeps the 44pt target in both states.
-        // The two paints also keep the same 2px border box rather than
-        // swapping one side to `border: none`, so promoting or demoting never
-        // moves the row by four pixels.
         const footerReturnsToChat = !pickingVenueForDm && !!venueDetailReturnTo;
         const footerHasDirections = !!(httpUrl(venueDetailModal.google_maps_url) || venueDetailModal.place_id);
         const directionsIsPrimary = footerReturnsToChat && footerHasDirections;
@@ -291,7 +194,6 @@ const VenueDetailSheet = ({
         // from a pin or a search row; a chat card, a pinned venue, a plan or
         // a failed details read brings none, and then the header is the block
         // the venue is on until Place Details answers with credited photos.
-        // The same goes for the events drawn over it.
         const seedCredit = venueDetailModal.photo_url ? usableCredit(venueDetailModal.photo_attribution) : null;
         // THE CROWD FORECAST ON THE FIRST TAP. A search row, a chat card and
         // Birdie's Details all open this sheet first, and the forecast used to
@@ -305,12 +207,6 @@ const VenueDetailSheet = ({
         // failed, so it says there is none instead of pulsing skeletons for
         // ever.
         const sheetCrowd = venueDetailCrowd && venueDetailModal.place_id && venueDetailCrowd.placeId === venueDetailModal.place_id ? venueDetailCrowd : null;
-        // THE OPEN TILE SAYS UNTIL WHEN. It said Open Now or Closed and no
-        // more, so a place closing in twenty minutes read like one that just
-        // opened, and Closed at 3:44 PM gave no hint of the five o'clock
-        // opening. Google's openNow decides open or closed (it knows a
-        // holiday's hours); the week's periods, read on the venue's own
-        // clock, add when that changes, only while the two agree.
         const hours = venueDetailModal.opening_hours || null;
         const openNow = hours && typeof hours.openNow === 'boolean' ? hours.openNow : null;
         const fromPeriods = hours ? openStatus(hours, { utcOffsetMinutes: venueDetailModal.utcOffsetMinutes }) : null;
@@ -318,20 +214,14 @@ const VenueDetailSheet = ({
           ? fromPeriods
           : { open: openNow === true, text: openNow === true ? 'Open now' : 'Closed' };
         const typeChips = displayVenueTypes(venueDetailModal.types);
-        // A menu link only when the venue has one. Places sends none, so the
-        // row was always "View Menu" over a Google search for the name; it
-        // says that is what it is now.
+        // A menu link only when the venue has one.
         const menuUrl = httpUrl(venueDetailModal.menu_url);
         const sheetCrowdData = sheetCrowd ? sheetCrowd.read : null;
         const sheetCrowdLoading = !!sheetCrowd && sheetCrowd.loading;
-        // The paywall sheet is drawn inside the app frame, under this
-        // full-screen sheet, so a See Pro tap here closes the sheet first.
-        // The place still rides along, for the trip back from checkout.
+        // The paywall sheet is drawn inside the app frame, under this full-screen sheet,
+        // so a See Pro tap here closes the sheet first.
         const openPaywallFromSheet = (trigger, place) => { closeVenueDetail(); setPaywallTrigger(trigger, place); };
         // Get Directions and a tap on the header map both open the chooser.
-        // The Google link needs a url or a place id; a card holding neither
-        // (a seed the header map can still draw from coordinates) offers
-        // Apple Maps alone rather than a Google link to "place_id:undefined".
         const openVenueDirections = () => openMapsChooser({
           place: {
             name: venueDetailModal.name,
@@ -347,15 +237,8 @@ const VenueDetailSheet = ({
         const heroIdx = detailPhotos && venueDetailModal.photos[venueDetailPhotoIdx] ? venueDetailPhotoIdx : 0;
         const heroSrc = detailPhotos ? venueDetailModal.photos[heroIdx] : (seedCredit ? venueDetailModal.photo_url : null);
         const heroCredit = detailPhotos ? creditAt(venueDetailModal.photo_attributions, heroIdx) : seedCredit;
-        /* No photo, which is every venue Places has none for and every venue
-           once the photo spend cap is reached, and a seed photo with no
-           credit in hand (seedCredit, above): the block it is on, in the app
-           theme, with its credit top left where the name and the close button
-           leave room. A real photo beats a map in a header, so this is the
-           no-photo branch, and what holds the header while a first photo
-           decodes. With no key, no coordinates or a failed image it is the
-           navy box with a pin it always was. A tap opens the same chooser as
-           Get Directions. */
+        /* A real photo beats a map in a header, so this is the no-photo branch, and what
+           holds the header while a first photo decodes. */
         const heroMap = (
           <StaticVenueMap
             lat={venueMapAt.lat}
@@ -370,29 +253,13 @@ const VenueDetailSheet = ({
           />
         );
         return (
-        // CLEAR OF THE STATUS BAR AND THE HOME INDICATOR. The backdrop covers
-        // the whole screen, and the sheet was centred in it at up to 92vh, so
-        // on an iPhone a tall sheet's photo sat behind the clock and the
-        // battery, the close button just under the battery icon: 4% of the
-        // screen is less than the status bar and the Dynamic Island. The
-        // backdrop is padded by the safe areas (index.css --safe-top and
-        // --safe-bottom, 0px off the phone) and the sheet's height stops 16px
-        // short of what is left (index.css .venue-sheet).
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.85)', zIndex: 9998, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)', boxSizing: 'border-box' }}
           onClick={(e) => { if (e.target === e.currentTarget) closeVenueDetail(); }}
         >
-          {/* The busiest overlay in the product had no dialog behaviour at
-              all: focus stayed on whatever opened it, Escape did nothing,
-              and Tab walked straight out of the card into the Discover map
-              underneath while the card covered the screen. */}
           <DialogBehavior onClose={closeVenueDetail} label={venueDetailModal.name || 'Venue'} />
           <div className="venue-sheet" style={{ width: '100%', maxWidth: '420px', backgroundColor: 'var(--bg-primary)', borderRadius: 'var(--r-xl)', overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.5)' }}>
             {/* Photo area */}
             <div style={{ position: 'relative', height: '220px', flexShrink: 0, overflow: 'hidden' }}>
-              {/* One photo slot for the map, the seed photo and the details'
-                  list alike, so the answer landing does not remount it and
-                  the picture showing holds until the next can be drawn
-                  (SteadyPhoto, above). */}
               <SteadyPhoto src={heroSrc} credit={heroCredit} fallback={heroMap} />
               {heroSrc && (
                 <>
@@ -416,17 +283,16 @@ const VenueDetailSheet = ({
               {/* Name overlay */}
               <div style={{ position: 'absolute', bottom: '12px', left: '14px', right: '14px' }}>
                 {/* A card opened with no venue in hand (a notification tap, the
-                    forecast's way back) has no name until the details answer.
-                    It used to print "Loading..." here as if that were the
-                    venue's name; the name's line is drawn instead. */}
+                    forecast's way back) has no name until the details answer. */}
                 <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', color: 'white', fontSize: 'var(--t-title)', fontWeight: '600', margin: 0, textShadow: '0 2px 8px rgba(0,0,0,0.5)' }}>{venueDetailModal.name || (venueDetailModal.loading ? <SkeletonBar dark width="60%" height={18} radius="var(--r-xs)" style={{ margin: '3px 0 2px' }} /> : null)}</h2>
                 {venueDetailModal.formatted_address && <p className="selectable" style={{ color: 'rgba(255,255,255,0.85)', fontSize: 'var(--t-meta)', margin: '3px 0 0', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>{venueDetailModal.formatted_address}</p>}
               </div>
             </div>
 
             {/* Content */}
-            {/* THE ONE SCROLLING REGION, and it has to contain everything
-                between the photo and the buttons.
+            {/*
+               The one scrolling region, and it has to contain everything between the
+               photo and the buttons.
 
                 Only the details block used to scroll. Promotions and reviews
                 were written as SIBLINGS of it, so the sheet's column was
@@ -439,10 +305,7 @@ const VenueDetailSheet = ({
                 cut in half; at 320 the whole row was 321px past the bottom
                 edge, so the sheet's primary action could not be reached at
                 all on a small phone.
-
-                minHeight: 0 is load-bearing. A column flex item will not
-                shrink below its content without it, so the region would hold
-                its full height and push the footer straight back out. */}
+            */}
             <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
             {/* Google's attribution for the place itself: the name, address,
                 photos, rating and hours on this card are Google Maps data
@@ -534,14 +397,8 @@ const VenueDetailSheet = ({
                     )}
                   </div>
 
-                  {/* The crowd forecast, the map card's own panel (see
-                      sheetCrowd above), high on the sheet so the first tap
-                      shows it. Every rule the card keeps comes with it: the
-                      paywall cover, where the number came from, the owner's
-                      number, a closed room, a read that failed.
-                      The card's nearby list and its way back stay on the card
-                      (it alone passes their data): they move the map, and
-                      this sheet has its own way out. */}
+                  {/* The crowd forecast, the map card's own panel (see sheetCrowd above),
+                      high on the sheet so the first tap shows it. */}
                   {venueDetailModal.place_id && (
                     <div style={{ marginBottom: '8px' }}>
                       {/* A LATER DAY. Opened from a Birdie card about another
@@ -572,12 +429,8 @@ const VenueDetailSheet = ({
                     </div>
                   )}
 
-                  {/* Happening here: the venue's own upcoming events, high on
-                      the card because a dated event is the most time-bound
-                      thing on it. Renders nothing when there are none, so a
-                      venue with no events looks exactly as it did. Each
-                      event is over a different one of this card's photos,
-                      starting after the one at the top. */}
+                  {/* Happening here: the venue's own upcoming events, high on the card
+                      because a dated event is the most time-bound thing on it. */}
                   <VenueEventsSection
                     // Keyed by place, so "Show all" and a failed photo belong
                     // to one venue and start over when the sheet moves on.
@@ -652,23 +505,12 @@ const VenueDetailSheet = ({
                   <div key={p.id} style={{ padding: '10px', backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--r-sm)', marginBottom: '6px', border: `1px solid ${colors.steel}33` }}>
                     <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
                       <p style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-primary)', margin: 0 }}>{p.title}</p>
-                      {/* A promotion is owner-typed UGC served to every user who
-                          opens this card, it is a reportable content type the
-                          queue can already action (routes/moderation.js
-                          VALID_CONTENT_TYPES, routes/admin.js TAKEDOWN_TARGETS),
-                          and ModerationSheet has carried the noun for it all
-                          along. The only missing piece was the control, so the
-                          one public surface that shows a promotion had no way
-                          to report one. No userId: /public-promotions does not
-                          serve the owner's id and does not need to, because the
-                          report route reads venue_user_id off the row itself.
-                          The sheet then offers report without block, exactly as
-                          it already does for a guest RSVP. */}
+                      {/* No userId: /public-promotions does not serve the owner's id and
+                          does not need to, because the report route reads venue_user_id
+                          off the row itself. */}
                       <button aria-label="Report promotion" className="hit44" onClick={() => setModerationTarget({ userName: 'this venue', contentType: 'venue_promotion', contentId: p.id })} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px 4px', flexShrink: 0, fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }} title="Report promotion">{Icons.flag('currentColor', 13)}</button>
                     </div>
-                    {/* Not when it only repeats the title. The Post a Deal card
-                        used to send its one line as both, so the deals it
-                        posted before it stopped read the same sentence twice. */}
+                    {/* Not when it only repeats the title. */}
                     {p.description && p.description !== p.title && <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{p.description}</p>}
                     <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '2px 0 0' }}>{p.time_slot}{p.days ? ` · ${p.days}` : ''}</p>
                   </div>
@@ -686,11 +528,8 @@ const VenueDetailSheet = ({
                   </button>
                 )}
               </div>
-              {/* The server refuses a review from anyone who has not been here
-                  with a flock (or checked in by tag), and it used to say so only
-                  AFTER the review was written. If no plan of yours at this place
-                  had two people, the sentence comes first. A tag check-in this
-                  client cannot see still gets through: the form stays. */}
+              {/* A tag check-in this client cannot see still gets through: the form
+                  stays. */}
               {showReviewForm && !flocks.some(f => String(f.venueId) === String(venueDetailModal.place_id) && (f.memberCount || 0) >= 2) && (
                 <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 8px', lineHeight: 1.5 }}>You can review a venue after you have been there with a flock. Reviews from a flock with at least two people are the ones that count.</p>
               )}
@@ -702,17 +541,6 @@ const VenueDetailSheet = ({
                 <div style={{ padding: '12px', backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--r-sm)', marginBottom: '8px' }}>
                   <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-primary)', margin: '0 0 6px' }}>Your Rating</p>
                   <div style={{ display: 'flex', gap: '4px', marginBottom: '8px' }}>
-                    {/* Two things were wrong here, and this is the rating INPUT,
-                        so both cost more than they do on a display row.
-                        Unselected stars were colors.disabled (#e5e7eb) on
-                        --bg-tertiary (#e8e0d5): 1.1:1, invisible, so before you
-                        tapped anything there was no visible five-star scale to
-                        aim at — the control looked empty. --star-empty is barely
-                        better on this particular surface, so the unselected
-                        state uses --text-tertiary, which is a real outline.
-                        And all five buttons were labelled "Rate", so a screen
-                        reader offered five identical buttons and no way to pick
-                        a number. */}
                     {[1, 2, 3, 4, 5].map(s => (
                       <button aria-label={`Rate ${s} star${s === 1 ? '' : 's'}`} aria-pressed={reviewRating === s} className="hit44" key={s} onClick={() => setReviewRating(s)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px' }}>
                         {s <= reviewRating ? Icons.starFilled(colors.amber, 22) : Icons.star('var(--text-tertiary)', 22)}
@@ -735,12 +563,6 @@ const VenueDetailSheet = ({
                         setShowReviewForm(false);
                         loadVenueDetailReviews(placeId);
                       } catch (e) {
-                        // The server refuses this for reasons the reviewer can
-                        // act on — no verified visit to this venue, one review
-                        // per person, the text failed the profanity screen —
-                        // and every one of them used to be a console line. The
-                        // button spun, said "Submitting...", and then sat back
-                        // down with the review still in the box and no reason.
                         showToast(e?.message || "That review didn't post. Try again.", 'error');
                       }
                       setReviewSubmitting(false);
@@ -763,11 +585,6 @@ const VenueDetailSheet = ({
                       <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-primary)' }}>{r.name || 'Anonymous'}</span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      {/* Same invisible-empty-star defect as the venue
-                          dashboard's own review list: colors.disabled is
-                          #e5e7eb, 1.2:1 on this card, so a 2-star review read
-                          as a 2-star scale. --star-empty, 12px floor, and one
-                          label for the row rather than five silent glyphs. */}
                       <div role="img" aria-label={`${r.rating} out of 5 stars`} style={{ display: 'flex', gap: '1px' }}>
                         {[1, 2, 3, 4, 5].map(s => <React.Fragment key={s}>{s <= r.rating ? Icons.starFilled(colors.amber, 12) : Icons.star('var(--star-empty)', 12)}</React.Fragment>)}
                       </div>
@@ -775,16 +592,10 @@ const VenueDetailSheet = ({
                     </div>
                   </div>
                   {r.text && <p className="selectable" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '4px 0 0', lineHeight: '1.4' }}>{r.text}</p>}
-                  {/* Owner reply. No 2px side stripe — banned pattern
-                      (DESIGN-STANDARD.md). The reply is set apart
-                      by its own surface and an indent instead. */}
+                  {/* The reply is set apart by its own surface and an indent instead. */}
                   {r.venue_reply && (
                     <div style={{ marginTop: '6px', marginLeft: '10px', padding: '8px 10px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-subtle)' }}>
-                      {/* Its own Report (migration 114). The review's flag
-                          reports the reviewer; this one reaches the owner who
-                          wrote the reply, and a takedown removes the reply
-                          alone. The server finds the author from the row, so
-                          no account id leaves this card. */}
+                      {/* Its own Report (migration 114). */}
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.steel, margin: '0 0 1px' }}>Owner Reply</p>
                         <button aria-label="Report owner reply" className="hit44" onClick={() => setModerationTarget({ userName: 'this venue', contentType: 'venue_reply', contentId: r.id })} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px 4px', flexShrink: 0, fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }} title="Report owner reply">{Icons.flag('currentColor', 13)}</button>
@@ -794,9 +605,7 @@ const VenueDetailSheet = ({
                   )}
                 </div>
               )) : venueDetailReviewsError ? (
-                /* A read that failed, never an empty venue. "Be the first!" is
-                   a claim about everyone who has been here, and it is not this
-                   card's to make when the request did not come back. */
+                /* A read that failed, never an empty venue. */
                 <BirdNote
                   layout="row"
                   size={48}
@@ -859,9 +668,7 @@ const VenueDetailSheet = ({
                   setCurrentTab('chat');
                   setCurrentScreen('dmDetail');
                 } else if (pickingVenueForFlockId) {
-                  // Only the creator may set the venue (the route is creator-only,
-                  // and a member used to get a 403 toast and a revert). A member
-                  // puts it on the table instead: a venue card in the chat, with
+                  // A member puts it on the table instead: a venue card in the chat, with
                   // their vote on it.
                   const picked = flocksRef.current.find(f => f.id === pickingVenueForFlockId);
                   const pickerIsCreator = !picked || String(picked.creatorId) === String(meRef.current?.id);
@@ -891,13 +698,6 @@ const VenueDetailSheet = ({
                   setCurrentScreen('create');
                 }
               }} className={directionsIsPrimary ? 'hit44 glass-btn' : 'hit44 glass-btn glass-primary'} style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-md)', border: `2px solid ${directionsIsPrimary ? colors.navy : colors.navyBg}`, background: directionsIsPrimary ? 'var(--bg-card-solid)' : colors.navyBg, color: directionsIsPrimary ? colors.navy : 'white', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', boxShadow: directionsIsPrimary ? 'none' : '0 4px 12px rgba(13,40,71,0.10)', position: 'relative', overflow: 'hidden' }}>
-                {/* THE GLYPH FOLLOWS THE SAME TEST AS THE WORDS. It used to key on
-                    venueDetailReturnTo alone while the label below checks
-                    pickingVenueForDm first, so a card opened from a chat WHILE
-                    picking a venue for a DM drew a back arrow next to the words
-                    "Pin to DM": the icon said leave and the label said pin, on the
-                    same button. Both read the branches in the same order now, so
-                    they cannot disagree. */}
                 {pickingVenueForDm ? Icons.pin(directionsIsPrimary ? colors.navy : 'white', 16) : venueDetailReturnTo ? Icons.arrowLeft(directionsIsPrimary ? colors.navy : 'white', 16) : Icons.plus('white', 16)} {pickingVenueForDm ? 'Pin to DM' : venueDetailReturnTo ? 'Back to chat' : (pickingVenueForFlockId && String(flocksRef.current.find(f => f.id === pickingVenueForFlockId)?.creatorId) !== String(meRef.current?.id)) ? 'Suggest to flock' : 'Add to Flock'}
               </button>
             </div>

@@ -1,28 +1,4 @@
-/* The notice bar makes room for itself, in a real browser.
- *
- * The app says one sentence in a bar fixed across the top of the window:
- * what a confirmation link did, why a session ended, what a venue tap or an
- * invitation link needs first. Nothing under it made room, so it lay over
- * the bird mark on the sign-in screen, the Nest's "Hey, <name>" heading and
- * the profile button beside it, and the top of a toast. The bar now publishes
- * its height on <html> as --notice-h and --safe-top takes the larger of that
- * and the device inset (components/NoticeBar.js, index.css), which is what
- * every screen already pads its top by.
- *
- * jsdom has no layout, so frontend/src/__tests__/noticeBarTakesRoom.test.js
- * can pin the wiring but not the geometry. This file measures the geometry:
- * the bar's bottom edge against the top of what used to be under it, at the
- * harness's phone size (390 x 664, where "That confirmation link has
- * expired..." is two lines), and that Dismiss gives the room back. The same
- * checks run again at a desktop window, 1280 x 800, where the bar spans the
- * window but its words keep to the app's column, so the expired notice is
- * still two lines (66 px measured on 2026-11-12) and every check holds as
- * written.
- *
- * Every page here is pinned to the local API (helpers.pinToLocalApi), and
- * signups carry an X-Forwarded-For address of their own, for the reason
- * signup.spec.js gives at its top.
- */
+/* The notice bar makes room for itself, in a real browser. */
 'use strict';
 
 const { test, expect } = require('@playwright/test');

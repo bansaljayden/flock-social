@@ -1,16 +1,4 @@
-/**
- * "1 RESULT", NOT "ALL 1 RESULTS", AND THE CHIP CLEAR OF THE ZOOM BUTTONS
- * (2026-11-06).
- *
- * A tester's search for "torre" read "See All Results (1)" in the list and
- * "All 1 results" on the map; an earlier "All 12 re..." chip was cut off under
- * the zoom + button. The words are singular and plural now ("1 result" /
- * "All 12 results", "See 1 result" / "See all 12"), and the chip sits top left
- * and is not drawn while the list is open: with the list and the keyboard up
- * the map is a short strip and the zoom stack rises into the top right.
- *
- * FRONTEND test (jest via react-scripts).
- */
+/** FRONTEND test (jest via react-scripts). */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import ExploreScreen, { resultsChipLabel, seeAllLabel } from '../screens/ExploreScreen';

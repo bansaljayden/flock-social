@@ -1,9 +1,5 @@
-// loadDmConversations keeps an empty dependency list on purpose: its identity
-// is what the recovery and reconnect effects key on. That made a closure over
-// deletedDmUserIds freeze the hidden list at its mount-time value, so a
-// conversation deleted during the session came back on the next list refetch.
-// With the reconnect catch-up, a refetch happens on every return from the
-// background, so the loader has to read the CURRENT list through a ref.
+// loadDmConversations keeps an empty dependency list on purpose: its identity is what the
+// recovery and reconnect effects key on.
 const fs = require('fs');
 const path = require('path');
 

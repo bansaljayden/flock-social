@@ -1,17 +1,6 @@
 /**
- * The four people searches (invite, connect, Add Friends, New Message) each
- * debounce a call to searchUsers. Two defects, both fixed 2026-10-03:
- *
- * 1. Emptying the box cancelled the pending timer but never cleared the
- *    spinner flag, so New Message and Add Friends sat on "Searching..." with
- *    their suggestions hidden until the next search.
- * 2. Nothing tied an answer to its query, so a slow answer for "jo" could land
- *    after, and overwrite, the answer for "jordan".
- *
- * Each handler now numbers its queries; only the latest one's answer, error or
- * spinner change is applied. This is a FRONTEND test (jest via react-scripts),
- * reading App.js as source, because the handlers live inside the App
- * component.
+ * The four people searches (invite, connect, Add Friends, New Message) each debounce a
+ * call to searchUsers.
  */
 const fs = require('fs');
 const path = require('path');

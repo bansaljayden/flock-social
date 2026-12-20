@@ -1,12 +1,4 @@
-/**
- * The app has no blanket smooth scroll (app audit 2026-10-03). App.js carried
- * `* { scroll-behavior: smooth }` and `[style*="overflow"] { scroll-behavior:
- * smooth }`, which turned every programmatic scroll into an animation: a chat
- * opening glided through its history, the keep-your-place correction when
- * older messages load slid, the keyboard lift lagged, and jump-to-message
- * animated despite its own "No smooth scroll" comment. A scroll that should
- * glide asks for it explicitly. FRONTEND test (jest via react-scripts).
- */
+/** A scroll that should glide asks for it explicitly. */
 const fs = require('fs');
 const path = require('path');
 

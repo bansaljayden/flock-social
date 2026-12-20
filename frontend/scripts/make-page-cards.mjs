@@ -1,26 +1,4 @@
 #!/usr/bin/env node
-/**
- * make-page-cards.mjs: regenerates the link-preview image for each page the
- * Cloudflare build prerenders (public/cards/*.png) and src/website/shareCards.json,
- * which names each one with its ?v= hash.
- *
- * Until 2026-11-29 every page shared og-image.png, the homepage's tagline card,
- * so a link to /research on LinkedIn showed the tagline and an app screen, not
- * the research. Each page now has its own card: the page's name, one plain
- * line, its address, and a picture from the page itself, on the same off-white
- * and navy as og-image.png (make-og-image.mjs). The homepage keeps og-image.png.
- *
- * Pictures: the first page of each paper (scripts/card-art/*-paper-p1.png,
- * rendered from public/papers/*.pdf with PyMuPDF at 640 px wide; re-render
- * them when a paper's first page changes), the /ai page's four-models figure,
- * the Flux render, the maintainer's and Asad's portraits and the site's own -v4 captures, whose venue
- * pictures are Flock's own generated photographs (no Google Maps photo).
- *
- * Run:  node scripts/make-page-cards.mjs        (from frontend/)
- *
- * Needs no network. Refuses to write a card in fallback type, with a title of
- * more than two lines, or with anything spilling off the card.
- */
 
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';

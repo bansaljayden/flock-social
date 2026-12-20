@@ -1,10 +1,4 @@
-// Run: node --test __tests__/removeTempDir.test.js   (from backend/)
-//
-// helpers/removeTempDir.js decides which failures at the end of an
-// embedded-Postgres suite are a warning and which still fail the file. A
-// directory another process holds cannot be produced on demand, so the codes
-// that mean "still held" are thrown here by a stubbed fs.rmSync, and so are
-// errors that mean something else.
+// Run: node --test __tests__/removeTempDir.test.js (from backend/)
 'use strict';
 
 const test = require('node:test');

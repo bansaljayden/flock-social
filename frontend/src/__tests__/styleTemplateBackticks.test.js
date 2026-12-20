@@ -1,26 +1,4 @@
-/**
- * A BACKTICK INSIDE AN INLINE STYLESHEET ENDS IT, AND NOTHING ELSE NOTICES.
- *
- * Several files build a stylesheet as a template literal and hand it to a
- * style element. A backtick anywhere inside that literal closes the string
- * early. What follows is still valid JavaScript, so the file compiles, the
- * production build succeeds, and the whole unit suite stays green, because no
- * unit test renders the screen that carries the stylesheet.
- *
- * The app then dies on its first render. This happened: a CSS comment naming a
- * class quoted it in backticks, and the signed-in shell threw with several
- * thousand characters of stylesheet as the error message, which is an error
- * nobody would read as "there is a backtick in a comment". Three thousand
- * passing tests and a clean build said the app was fine while it could not
- * boot at all.
- *
- * So the guard is on the source, where the mistake is visible and cheap to
- * name: inside a style element written this way, the only backticks allowed are
- * the two that open and close it.
- *
- * This does not replace rendering the app. It catches the one failure that a
- * compiler cannot, and it names the file, the line and the character.
- */
+/** Several files build a stylesheet as a template literal and hand it to a style element. */
 
 const fs = require('fs');
 const path = require('path');
@@ -47,15 +25,7 @@ const sourceFiles = () => {
 
 const OPEN = '<style>{`';
 
-/**
- * Every inline stylesheet in one file, as { line, body }.
- *
- * The scan is deliberately literal rather than a parse: it looks for the open
- * marker and then for the first backtick after it, which IS the bug when that
- * backtick is not the closing one. A parser would resolve the ambiguity the
- * way the compiler does and report nothing, which is exactly the outcome this
- * file exists to prevent.
- */
+/** Every inline stylesheet in one file, as { line, body }. */
 const sheetsIn = (text) => {
   const sheets = [];
   let at = text.indexOf(OPEN);
@@ -75,11 +45,8 @@ const sheetsIn = (text) => {
   return sheets;
 };
 
-/* THE SCAN, CHECKED AGAINST THE BUG IT IS FOR. A sweep over real files that
-   finds nothing is indistinguishable from a sweep that cannot find anything,
-   and this one would be the second kind if the marker or the search drifted.
-   The samples are built rather than written so this file carries no literal
-   backtick of its own inside a string. */
+/* The samples are built rather than written so this file carries no literal backtick of
+   its own inside a string. */
 const TICK = String.fromCharCode(96);
 
 describe('the scan itself', () => {

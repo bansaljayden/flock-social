@@ -1,13 +1,7 @@
 import React, { useState } from 'react';
 import { crashReportPayload, sendCrashReport } from '../services/crashReport';
 
-// "Send this to Flock", on every crash screen that has a person looking at
-// it: the app-wide fallback in components/ErrorBoundary.js and the two
-// screen-level ones in App.js. What it sends, and why nothing goes without the
-// press, is in services/crashReport.js.
-//
-// Four states and one button. It says "Sent" only when the server answered
-// that it kept the report, and a failed send can be tried again.
+// Four states and one button.
 const WORDS = {
   idle: 'Send this to Flock',
   sending: 'Sending',
@@ -40,9 +34,8 @@ export default function CrashReportButton({ error, componentStack, label, classN
   );
 }
 
-// A failed chunk download is the network, not a bug, and there is nothing in
-// it to fix, so the crash screens leave the button off for it. One definition,
-// shared by ErrorBoundary and App.js's screen fallbacks.
+// A failed chunk download is the network, not a bug, and there is nothing in it to fix,
+// so the crash screens leave the button off for it.
 export function worthReporting(error) {
   if (!error) return false;
   return !(error.name === 'ChunkLoadError' || /Loading (CSS )?chunk/i.test(error.message || ''));

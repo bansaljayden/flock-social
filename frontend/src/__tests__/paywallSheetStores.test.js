@@ -1,12 +1,6 @@
 /**
- * The Pro sheet sells in whichever store the reader is in, or says plainly
- * that it cannot.
- *
- * Found by a screenshot pass with the paywall switched on (2026-09-24): on the
- * web the sheet said "Flock Pro is available in the iOS app" under App Store
- * fine print and a 7-day trial promise, so both web limits (a locked forecast
- * and Birdie's daily cap) ended at a sheet with nothing to buy. Inside the app
- * with no App Store product it said the same thing, in the iOS app.
+ * The Pro sheet sells in whichever store the reader is in, or says plainly that it
+ * cannot.
  */
 import React from 'react';
 import { render, screen, waitFor, act } from '@testing-library/react';
@@ -158,10 +152,7 @@ describe('inside the app', () => {
     expect(onUpgraded).toHaveBeenCalledWith('restore');
   });
 
-  // Monthly is the plan the sheet opens on. When the store loads the yearly
-  // product alone, that left a selection with no product behind it: the button
-  // read "Get Pro, /month" and was disabled. The web half already picked a plan
-  // that loaded; the App Store half does the same now.
+  // Monthly is the plan the sheet opens on.
   test('with only the yearly product loaded, yearly is selected and the button charges it', async () => {
     isPurchasesAvailable.mockReturnValue(true);
     getProOffering.mockResolvedValue([
@@ -186,9 +177,7 @@ describe('inside the app', () => {
     expect(screen.queryByRole('button', { name: /Yearly/ })).toBeNull();
   });
 
-  // The app's own copy of Pro can be half a minute behind, so somebody who
-  // had just subscribed on the web and switched back was shown the App Store
-  // plans and could pay twice. The sheet asks the server as it opens.
+  // The sheet asks the server as it opens.
   describe('an account the server already counts as Pro', () => {
     const bothPlans = () => [
       { packageType: 'MONTHLY', product: { identifier: 'pro_monthly', priceString: '$3.99', price: 3.99, introPrice: null } },
@@ -258,11 +247,6 @@ describe('inside the app', () => {
   });
 });
 
-// THE APP STORE BUILD (REACT_APP_PURCHASES=iap). It sells Flock Pro through
-// Apple and nothing through Stripe, and it is the app whatever its bridge
-// says: the sheet's `native` is the constant true there, so the Stripe half is
-// compiled out of it (lib/purchasesBuild.js). These run with no bridge at all,
-// the case where only the build keeps the Stripe half away.
 describe('in the App Store build, with or without a bridge', () => {
   const FLAG_BEFORE = process.env.REACT_APP_PURCHASES;
   beforeEach(() => { process.env.REACT_APP_PURCHASES = 'iap'; });

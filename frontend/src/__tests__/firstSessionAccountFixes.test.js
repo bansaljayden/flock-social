@@ -1,34 +1,6 @@
 /**
- * FIRST-SESSION ACCOUNT DEFECTS, traced 2026-09-04.
- *
- * Five things a reviewer could hit in their first session, each pinned to the
- * screen that carried it:
- *
- *   1. EditProfileForm demanded a current password from every account, while
- *      the server compares one only when the row has one. An Apple or Google
- *      account could not save a name or a bio. The form now reads
- *      authUser.sign_in_method, the field the export and delete sheets already
- *      read, and the three sign-in responses now carry it (pinned in
- *      backend/__tests__/signInMethodAndSignupRace.test.js).
- *   2. AppleSignInButton forgot the name Apple delivers exactly once. A first
- *      tap the server refused (needsDob) spent that delivery, and the retry
- *      created the account from the email's local part, which for a private
- *      relay address is a random string. The button now remembers the last
- *      delivered name for the same Apple user and resends it. SignupScreen
- *      used to stop the sheet opening with no date of birth for the same
- *      reason; it now holds the refused sheet's credentials, name and all,
- *      and sends them again with the year (AppleYearStep.js), so the first
- *      tap's name still reaches the account.
- *   3. LoginScreen and the venue sign-in half create accounts through their
- *      Google and Apple buttons and stamped terms_accepted_at without ever
- *      showing the Terms. Both now render SignupScreen's consent paragraph,
- *      word for word, from the moment the server asks for a date of birth.
- *   4. ProfileSettings wrote "fifteen minutes" over a lockout sentence that
- *      the server now words from the real window.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
+ * EditProfileForm demanded a current password from every account, while the server
+ * compares one only when the row has one.
  */
 
 const fs = require('fs');
@@ -96,9 +68,6 @@ afterEach(() => {
   asWeb();
 });
 
-// ---------------------------------------------------------------------------
-// 1. Edit profile on an Apple or Google account
-// ---------------------------------------------------------------------------
 
 const openEditProfile = (authUser) => {
   const props = {
@@ -164,9 +133,6 @@ describe('editing a profile on an account that has no password', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 2. Apple's one-time name delivery
-// ---------------------------------------------------------------------------
 
 describe('the name Apple sends once', () => {
   const tapApple = (utils) => fireEvent.click(utils.getByRole('button', { name: /continue with apple/i }));
@@ -201,9 +167,7 @@ describe('the name Apple sends once', () => {
   });
 
   it('is not remembered when the plugin hands over no Apple user id', async () => {
-    // The plugin's contract allows a null `user`. A name with no id cannot be
-    // keyed to anyone, so it is not kept, and a later sheet with no id
-    // matches nothing (audit, 2026-09-05).
+    // The plugin's contract allows a null `user`.
     asNativeIos();
     const onError = jest.fn();
     const utils = render(React.createElement(AppleSignInButton, { onSuccess: jest.fn(), onError }));
@@ -253,11 +217,6 @@ describe('the name Apple sends once', () => {
   });
 
   it('from the signup screen with no year yet, is carried by the held sheet into the account', async () => {
-    // This used to pin that the sheet never opened without a year, because
-    // the refused first tap spent the name. The sign-up screen now holds that
-    // sheet's credentials, name included, and sends them again with the year
-    // (components/auth/AppleYearStep.js), so the one delivery reaches the
-    // account and no second sheet is ever needed.
     asNativeIos();
     const onSignupSuccess = jest.fn();
     const utils = render(React.createElement(SignupScreen, { onSignupSuccess, onSwitchToLogin: jest.fn() }));
@@ -280,9 +239,7 @@ describe('the name Apple sends once', () => {
   });
 
   it('opens the sheet from the signup screen straight away, with no year to wait for', async () => {
-    // The iPhone app asks for no date of birth (App Review, 2026-10-18,
-    // guideline 5.1.1(v)), so the sign-up screen there has no year field and the
-    // first post carries none. The server creates the account without one; see
+    // The server creates the account without one; see
     // backend/__tests__/iosAppNoDateOfBirth.test.js.
     asNativeIos();
     const utils = render(React.createElement(SignupScreen, { onSignupSuccess: jest.fn(), onSwitchToLogin: jest.fn() }));
@@ -296,9 +253,6 @@ describe('the name Apple sends once', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3. Consent on the sign-in screens
-// ---------------------------------------------------------------------------
 
 // SignupScreen's paragraph, lifted from its source so the two sign-in screens
 // are held to the same words rather than to a copy typed here.
@@ -342,9 +296,6 @@ describe('the Terms are on screen before a sign-in screen creates an account', (
   });
 
   it('the venue sign-in half reveals the date field when Apple answers needsDob', async () => {
-    // The Apple callback read only the message, so a brand-new Apple account
-    // on the sign-in half was told to try again with no field to fill
-    // (audit, 2026-09-05). Same transition as Google.
     asNativeIos();
     const utils = render(React.createElement(VenueLoginScreen, {
       onLoginSuccess: jest.fn(), onSwitchToUserLogin: jest.fn(),
@@ -378,9 +329,6 @@ describe('the Terms are on screen before a sign-in screen creates an account', (
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4. The lockout sentence is the server's
-// ---------------------------------------------------------------------------
 
 test('ProfileSettings no longer writes its own window over a 429', () => {
   expect(PROFILE_SRC).not.toMatch(/fifteen minutes/);

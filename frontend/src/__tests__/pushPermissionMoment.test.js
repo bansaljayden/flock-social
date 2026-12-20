@@ -1,28 +1,4 @@
-/**
- * WHEN THE NOTIFICATION PROMPT IS ALLOWED TO FIRE.
- *
- * iOS gives an app one notification prompt per install and a denial is
- * permanent. `startPushSessionWatcher` in services/firebase.js polls the auth
- * token every two seconds and, on the first session it saw, called
- * requestNotificationPermission: so a brand new account met the OS prompt about
- * two seconds after signup, over an empty home screen, before it had seen
- * anything that says what a Flock notification is. The one ask the app will
- * ever get was spent where it could explain itself least, and it usually bought
- * a no, which cannot be re-asked.
- *
- * This is the same defect the location prompt had, fixed the same way in
- * 70df506: startup no longer asks, it only registers a device whose OS has
- * already answered yes, and the ask moves to a place where its reason is on
- * screen.
- *
- * These are SOURCE assertions on purpose. The failure mode is a future caller
- * putting requestNotificationPermission back on a startup path, and no
- * behavioural test of the happy path would catch that.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- */
+/** iOS gives an app one notification prompt per install and a denial is permanent. */
 
 const fs = require('fs');
 const path = require('path');
@@ -31,22 +7,9 @@ const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8');
 
 const FIREBASE = read('services', 'firebase.js');
-// The flock chat screen left App.js on 2026-08-26: it lives in
-// screens/ChatDetail.js now, and the message list, the composer, the reaction
-// row and the report entry went with it. Nothing asserted below changed. The
-// app source is simply in two files, so both are read, in the order they used
-// to be one.
-// The profile and settings screen (the You tab) left App.js on 2026-08-27 for
-// screens/ProfileSettings.js, and the Enable-notifications button in Settings,
-// one of the two taps that may prompt, went with it, so that file is read too.
-// Add Friends asks too since 2026-12-09: a sent request is the first thing
-// most accounts wait on, and the two places above are ones a new account
-// rarely reaches. Its file is read last, so nothing sliced out of the three
-// before it moves.
 const FRIENDS = read('screens', 'AddFriends.js');
-// And a direct message thread, once this person has sent a message in it:
-// somebody who accepted a request never sent one, so Add Friends never asks
-// them.
+// And a direct message thread, once this person has sent a message in it: somebody who
+// accepted a request never sent one, so Add Friends never asks them.
 const DM = read('screens', 'DmDetail.js');
 const APP = read('App.js') + read('screens', 'ChatDetail.js') + read('screens', 'ProfileSettings.js') + FRIENDS + DM;
 
@@ -65,9 +28,8 @@ describe('startup registers, and never asks', () => {
       FIREBASE.indexOf('async function syncNativeRegistration'),
       FIREBASE.indexOf('let tokenRotationSubscribed')
     );
-    // checkPermissions reports. requestPermissions draws the prompt. On a
-    // device that has never been asked the first answers 'prompt' and the
-    // second is the thing being avoided.
+    // On a device that has never been asked the first answers 'prompt' and the second is
+    // the thing being avoided.
     expect(sync).toMatch(/FirebaseMessaging\.checkPermissions\(\)/);
     expect(sync).not.toMatch(/requestPermissions/);
 
@@ -91,11 +53,8 @@ describe('startup registers, and never asks', () => {
 
 describe('the ask lives where its reason is on screen', () => {
   it('every caller of the prompting function is something the user tapped', () => {
-    // Four, and all are onClick handlers: the Enable button in Settings, the
-    // notifications row inside a flock chat, and the same row on Add Friends
-    // and in a direct message thread.
-    // If this count moves, the new caller has to be a tap on a surface that
-    // has already said why.
+    // If this count moves, the new caller has to be a tap on a surface that has already
+    // said why.
     const callers = APP.match(/requestNotificationPermission\(\)/g) || [];
     expect(callers.length).toBe(4);
     APP.split('\n').forEach((line, i) => {
@@ -112,10 +71,6 @@ describe('the ask lives where its reason is on screen', () => {
     );
     expect(row).toMatch(/Flock can tell you when someone replies here, or this plan changes\./);
     // Named because they are what the backend sends to EVERY member.
-    // flock_rsvp goes to the creator alone, so the group line does not
-    // promise it, and the one line that does is the creator's own, drawn
-    // only while nobody else is on the plan yet (hostPlanControls.test.js
-    // renders both).
     expect(row).not.toMatch(/RSVP/);
     expect(row).toMatch(/isCreator && \(flock\.memberCount \|\| 1\) <= 1\s*\n\s*\? "Flock can tell you when someone says they're in\."/);
     // A dismiss that is not remembered is not a dismiss, and a row that comes
@@ -154,17 +109,13 @@ describe('the ask lives where its reason is on screen', () => {
   });
 
   it('it is not offered to a device that has already answered', () => {
-    // A second member, or the creator of a plan still running: the host of a
-    // brand-new flock is the one person whose first push (a friend answering
-    // the link) arrives before anybody else is on it.
     const start = APP.indexOf("{((flock.memberCount || 1) > 1 || (isCreator && !planClosed)) && notifStatus !== 'granted'");
     expect(start).toBeGreaterThan(-1);
     const guard = APP.slice(start, APP.indexOf('Know when they answer'));
     expect(guard).toMatch(/notifStatus !== 'denied'/);
     expect(guard).toMatch(/!notifAskDismissed/);
-    // Inside the iOS shell there is no window.Notification, so the synchronous
-    // initial value of notifStatus is 'default' for every native user whatever
-    // the OS thinks. The plugin is asked once, without prompting.
+    // Inside the iOS shell there is no window.Notification, so the synchronous initial
+    // value of notifStatus is 'default' for every native user whatever the OS thinks.
     expect(APP).toMatch(/readNotificationPermission\(\)\s*\n\s*\.then/);
   });
 });

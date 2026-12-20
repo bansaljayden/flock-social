@@ -1,58 +1,4 @@
-/**
- * PAST FLOCKS SCREEN
- *
- * Completed and cancelled plans, each one tap from happening again. Reached
- * from the Nest's footer and from its empty state, in both only once there
- * is history to see (a brand-new account has none).
- *
- * It was 108 lines of App.js, declared as an arrow function inside
- * FlockAppInner and CALLED rather than mounted, which is the same shape the
- * venue dashboard, the flock chat, the DM thread, Add Friends, the profile
- * and settings screen, the flock detail screen and the create screen were in
- * before they moved out. App.js is 85% of the boot chunk, and every byte of
- * this screen was downloaded by people who never open it.
- *
- * WHY THIS ONE IS LAZY
- *
- * currentScreen starts at 'main' (or 'nfcCheckin' on a tag), never at
- * 'pastFlocks', and nothing routes here from a URL, so this screen cannot be
- * on screen at first paint. It is reached by a deliberate tap on Home, two
- * taps deep, and the idle prefetch in App.js warms the chunk once the Nest
- * has painted, so that tap resolves from the module cache and renders in the
- * same commit. The boot path gets the saving and the screen still opens
- * instantly.
- *
- * WHY EVERYTHING ARRIVES AS A PROP
- *
- * The old arrow function closed over 14 names. Eleven are declared in
- * FlockAppInner or at App.js module scope: the three pieces of past-flocks
- * state, the loader, the rerun handler and the in-flight id behind it, the
- * navigation setter, the themed colors and styles objects, and the two
- * shared components App.js keeps for screens other than this one. Those are
- * the parameters below, built at the call site with object shorthand so the
- * name there and the parameter here cannot drift apart. The other three
- * (BirdNote, WARM_BIRD, Icons) are module imports App.js already pulls from
- * '../components/ui/BirdieBird' and '../components/ui/Icons', so this file
- * imports them straight from the source rather than taking them as props.
- * The list came from a Babel scope walk of the block, every referenced
- * identifier whose binding resolves outside it, not from reading the page.
- * One of the two shared components has gone since: the loading state draws
- * FlockListSkeleton from '../components/ui/Skeleton', so ListSkeleton no
- * longer travels and DialogBehavior is the one that does.
- *
- * No hook is called anywhere in the block, so nothing about the move changes
- * hook order in FlockAppInner.
- *
- * The state and the effects behind these props deliberately did NOT move.
- * They live in FlockAppInner, which does not unmount when the user leaves
- * this screen, so a loaded history and a rerun already in flight survive a
- * trip elsewhere exactly as they did before.
- *
- * The body below is the old block verbatim, including its original
- * four-space indentation, so it can be diffed against the deleted lines
- * character for character. Nothing was renamed, reformatted or improved on
- * the way across, and no defect was fixed in transit: this is a move.
- */
+// Completed and cancelled plans, each one tap from happening again.
 import React from 'react';
 import { BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
@@ -60,10 +6,8 @@ import { FlockListSkeleton } from '../components/ui/Skeleton';
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 
 export default function PastFlocksScreen({
-  // Declared at App.js module scope and shared with screens other than this
-  // one, so it stays declared there and arrives here. ListSkeleton used to
-  // arrive beside it; the loading cards are FlockListSkeleton now, imported
-  // above, because a past flock row has no thumbnail.
+  // Declared at App.js module scope and shared with screens other than this one, so it
+  // stays declared there and arrives here.
   DialogBehavior,
   // Everything else is declared in FlockAppInner and stays declared there.
   colors,
@@ -102,9 +46,7 @@ export default function PastFlocksScreen({
 
           {!pastFlocksLoading && pastFlocksError && (
             <div style={{ ...styles.card, marginBottom: '10px' }}>
-              {/* A bird beside a failure, not instead of one. The title still
-                  says the read failed and the retry is still the action; the
-                  bird is company. */}
+              {/* A bird beside a failure, not instead of one. */}
               <BirdNote
                 layout="row"
                 size={48}
@@ -149,9 +91,9 @@ export default function PastFlocksScreen({
                         {cancelled ? Icons.x('var(--text-secondary)', 12) : Icons.check('var(--text-secondary)', 12)} {cancelled ? 'Cancelled' : 'Happened'}
                       </span>
                     </div>
-                    {/* flexWrap: at 320px a full avatar stack + date + button
-                        cannot share one line; the button wraps under instead
-                        of pushing the card into horizontal overflow. */}
+                    {/* flexWrap: at 320px a full avatar stack + date + button cannot
+                        share one line; the button wraps under instead of pushing the card
+                        into horizontal overflow. */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
                         <div style={{ display: 'flex', flexShrink: 0 }}>

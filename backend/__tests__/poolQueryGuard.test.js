@@ -1,55 +1,12 @@
 'use strict';
 
-// ---------------------------------------------------------------------------
-// The pool's DROP/TRUNCATE guard, and the route it silently killed
-// ---------------------------------------------------------------------------
-//
-// config/database.js wraps pool.query and refuses a statement that drops or
-// truncates a table. The refusal used to be `/TRUNCATE/i.test(queryText)` — an
-// unanchored substring match over the WHOLE statement text, SQL comments
-// included.
-//
-// routes/venueProfile.js's UPDATE carries a `--` comment that ends
-// "...reaches Postgres truncated at that point." `truncat` is a substring of
-// `truncated`, so from the commit that added that comment (7c696ed,
-// 2026-08-14) every `PUT /api/venue-profile` was rejected by this guard and
-// answered `500 Failed to update venue profile`. That is the venue settings
-// save and the eighteen-field intake form behind it: the venue owner's entire
-// write path, dead for six days, with the only evidence a
-// `🛡️ BLOCKED dangerous query` line that reads like an attack being stopped.
-//
-// IT HAD ALREADY BENT THE SCHEMA ONCE, AND NOBODY JOINED THE TWO UP.
-// routes/admin.js carries this note above the moderation queue's SELECT:
-//
-//   "NB: config/database.js rejects any query whose TEXT matches the word
-//    starting "TRUNC...", alias names and comments included, which is why the
-//    clipped flag is named content_excerpt_clipped."
-//
-// So a column alias was renamed to get around this guard, the behaviour was
-// written down as a fact of life, and the route it was silently killing three
-// files away went unnoticed for six days. That comment is now describing a
-// guard that no longer works that way; the alias is fine as it is and is left
-// alone.
-//
-// So this file tests three things, in the order they matter:
-//
-//   1. THE REGRESSION. Every SQL statement in routes/, services/, sockets/,
-//      utils/, middleware/ and migrations/ is passed through the predicate.
-//      Nothing the app legitimately runs may be refused. This is the test that
-//      would have caught it, and it is source-driven so the NEXT comment
-//      containing the word "truncated" cannot do it again.
-//   2. THE GUARD STILL GUARDS. A real DROP TABLE / TRUNCATE is still refused,
-//      including when it is hiding behind a comment or a newline.
-//   3. THE COMMENT STRIPPER. Comments go, quoted text stays — a `--` inside a
-//      string literal must not blind the guard to the statement after it.
+// config/database.js wraps pool.query and refuses a statement that drops or truncates a
+// table.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
-// Requiring the pool does NOT connect: config/database.js only pings when the
-// process entry point is server.js (or PG_STARTUP_PING=true), and neither is
-// true under node --test.
 delete process.env.PG_STARTUP_PING;
 delete process.env.ALLOW_DROP_TABLES;
 const pool = require('../config/database');
@@ -62,19 +19,11 @@ test('the guard exposes its predicate, so this file does not restate it', () => 
   assert.equal(typeof strip, 'function', 'config/database.js must export __stripSqlComments');
 });
 
-// ---------------------------------------------------------------------------
-// 1. THE REGRESSION — nothing the app runs may be refused
-// ---------------------------------------------------------------------------
 
 const SOURCE_DIRS = ['routes', 'services', 'sockets', 'utils', 'middleware', 'db', 'config'];
 
-// config/database.js is the guard itself, and it is the one file in the repo
-// whose text is SUPPOSED to contain the statements it refuses: its refusal
-// messages quote them ("ALTER TABLE ... DROP COLUMN is BLOCKED"), and its
-// header spells out the examples each rule was written for. Scanning it finds
-// the documentation, not a statement the app runs, and every rule added to
-// SQL_DANGER would fail this test purely for describing itself. The guard's
-// behaviour is pinned by the explicit cases further down instead.
+// Scanning it finds the documentation, not a statement the app runs, and every rule added
+// to SQL_DANGER would fail this test purely for describing itself.
 const SELF = path.join('config', 'database.js');
 
 function jsFiles() {
@@ -90,8 +39,6 @@ function jsFiles() {
 }
 
 // Every template literal and every ordinary quoted string that looks like SQL.
-// Deliberately over-inclusive: a false positive here only means one more string
-// gets checked, and the cost of a false NEGATIVE is the outage above.
 const SQL_START = /^\s*(?:--|\/\*|WITH|SELECT|INSERT|UPDATE|DELETE|ALTER|CREATE|SET|BEGIN|COMMIT|ROLLBACK)\b/i;
 
 function sqlStringsIn(src) {
@@ -128,11 +75,7 @@ test('the venue-profile UPDATE — the statement the guard actually killed — p
 });
 
 test('no migration is refused either — the runner would fail the boot', () => {
-  // db/migrate.js checks out a client, so these do not pass through the guard
-  // today. They are checked anyway: migration 025's header says "a typo'd or
-  // truncated label", which is the same word that broke the route, and if the
-  // guard is ever extended to pooled clients a boot must not be what discovers
-  // that.
+  // db/migrate.js checks out a client, so these do not pass through the guard today.
   const dir = path.join(BACKEND, 'migrations');
   const refused = [];
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.sql'))) {
@@ -142,9 +85,6 @@ test('no migration is refused either — the runner would fail the boot', () => 
   assert.deepEqual(refused, [], 'a migration is refused by the pool guard');
 });
 
-// ---------------------------------------------------------------------------
-// 2. THE GUARD STILL GUARDS
-// ---------------------------------------------------------------------------
 
 test('a real DROP TABLE or TRUNCATE is still refused', () => {
   for (const sql of [
@@ -185,24 +125,16 @@ test('words that merely CONTAIN the verb are not the verb', () => {
   ]) {
     assert.equal(dangerous(sql), null, `must be allowed: ${JSON.stringify(sql)}`);
   }
-  // `DROP TABLES` (plural) is not a Postgres statement, but the sixth case
-  // above is inside a comment, so it is stripped before the word boundary ever
-  // matters. Outside a comment it would be refused, and that is the safe
-  // direction.
+  // `DROP TABLES` (plural) is not a Postgres statement, but the sixth case above is
+  // inside a comment, so it is stripped before the word boundary ever matters.
   assert.ok(dangerous('SELECT * FROM t WHERE note = 1; DROP TABLE x'));
 });
 
-// ---------------------------------------------------------------------------
-// 3. THE COMMENT STRIPPER
-// ---------------------------------------------------------------------------
 
 test('comments go and quoted text stays', () => {
   assert.equal(strip('SELECT 1 -- TRUNCATE users\nFROM t').includes('TRUNCATE'), false);
   assert.equal(strip('SELECT 1 /* TRUNCATE users */ FROM t').includes('TRUNCATE'), false);
   assert.equal(strip('SELECT 1 /* a /* nested */ comment */ FROM t').includes('comment'), false);
-  // A `--` inside a string literal does NOT start a comment in Postgres, so it
-  // must not start one here: otherwise a statement could be hidden from the
-  // guard by putting one in a literal ahead of it.
   assert.match(strip("SELECT '-- not a comment' FROM t"), /not a comment/);
   assert.ok(dangerous("SELECT '-- x' AS a; TRUNCATE users"),
     'a `--` inside a string literal must not blind the guard to what follows');
@@ -216,20 +148,6 @@ test('a non-string query text is not a statement', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 4. THE OTHER HALF OF THE PROSE PROBLEM — string literals
-// ---------------------------------------------------------------------------
-//
-// Stripping comments fixed the statement that shipped the outage and left the
-// identical mistake reachable one quote character away: `stripSqlComments`
-// preserves quoted text (correctly — a `--` inside a literal does not start a
-// comment in Postgres), so the WORDS inside that literal were still handed to
-// the verb match. Migration 030 added three free-text venue columns whose whole
-// purpose is an owner describing their own room in their own words, so this
-// stopped being hypothetical the moment the intake form shipped.
-//
-// The fix blanks literal CONTENTS for the danger match only, AFTER the comment
-// strip, so nothing can be hidden inside a literal that a `--` used to protect.
 
 test('a verb inside a string literal is a word, not a statement', () => {
   for (const sql of [
@@ -256,12 +174,8 @@ test('blanking literals cannot be used to hide a statement', () => {
   assert.ok(dangerous('DROP TABLE "users"'));
 });
 
-// ---------------------------------------------------------------------------
-// 5. THE STATEMENTS THE LIST DID NOT HAVE
-// ---------------------------------------------------------------------------
-//
-// The guard blocked DROP TABLE and TRUNCATE and waved through four things that
-// are strictly worse, plus the one that is TRUNCATE spelled differently.
+// The guard blocked DROP TABLE and TRUNCATE and waved through four things that are
+// strictly worse, plus the one that is TRUNCATE spelled differently.
 
 test('the statements that are worse than DROP TABLE are refused too', () => {
   for (const sql of [

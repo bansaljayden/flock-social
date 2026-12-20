@@ -1,26 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// TRUST SWEEP OF THE PAYMENTS PLUMBING (audit 2026-08-14).
-//
-// routes/revenuecat.js is the ONLY writer of users.is_premium anywhere in this
-// repo. There is no subscription table, no expiry column and no admin grant
-// path: whatever this one handler decides is the entirety of "who has paid".
-// REVENUECAT_WEBHOOK_SECRET is set on Railway, so this route is live: it answers
-// RevenueCat's deliveries today, and every property below is already in use.
-// The consumer paywall (PAYWALL_ENABLED) is still off, and switching it on is a
-// config change made by one person on one evening, not a code review, so
-// nothing here may wait for that evening to become true.
-//
-// The central question, asserted first and with a reproduction: with the secret
-// UNSET, does an unsigned POST get anywhere? An open webhook is a one-curl
-// premium grant for anyone who finds the URL.
-//
-// Everything is driven through the REAL Express router with a scripted pg fake,
-// so each assertion is about the request the route actually issues, not about a
-// helper it might stop calling. Where a property cannot be observed from
-// outside (the compare being constant time; an accepted limit staying
-// documented) it is pinned against the source, because the alternative is
-// pinning it against nothing.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -35,22 +13,10 @@ delete process.env.REVENUECAT_WEBHOOK_SECRET;
 const BACKEND = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(BACKEND, rel), 'utf8');
 
-// Comments are allowed to NAME the thing that was removed; code is not allowed
-// to be it. Same `codeOnly` idea __tests__/fieldBounds.test.js uses on this
-// same file's constant-time pin.
 const codeOnly = (src) => src.split('\n')
   .map((line) => { const at = line.indexOf('//'); return at === -1 ? line : line.slice(0, at); })
   .join('\n');
 
-// ---------------------------------------------------------------------------
-// Scripted pg fake.
-//
-// Unmatched queries answer empty rather than throwing, on purpose: almost every
-// assertion below is "which statements were issued, with which parameters", and
-// a test that dies on an unscripted SELECT tells you about the script instead of
-// about the route. The status code is asserted alongside every one of them, so
-// a route that genuinely needed a row it did not get still fails.
-// ---------------------------------------------------------------------------
 const pool = require('../config/database');
 let handlers = [];
 let log = [];
@@ -117,9 +83,7 @@ test.beforeEach(() => {
   delete process.env.REVENUECAT_WEBHOOK_SECRET;
 });
 
-// A secret of a realistic shape. The floor asserted in section 3 is well below
-// what `openssl rand -hex 32` produces, which is what PAYWALL.md step 3 tells
-// the operator to paste.
+// A secret of a realistic shape.
 const SECRET = 'trust-sweep-revenuecat-shared-secret-0123456789';
 
 // Raw header control: every auth test below needs to send something other than
@@ -143,15 +107,6 @@ const signed = (body, secret = SECRET) => post(body, { Authorization: `Bearer ${
 const writes = () => log.filter((q) => /^(UPDATE|INSERT|DELETE)/i.test(q.sql));
 const premiumWrites = () => log.filter((q) => /UPDATE users SET is_premium/i.test(q.sql));
 
-// ===========================================================================
-// 1. THE CENTRAL QUESTION — an unsigned request with the secret unset
-// ===========================================================================
-//
-// This was the production state until the secret was set, and it is the state
-// of any deployment that loses the variable: a cleared Railway value, a new
-// environment, a service restored without it. If the answer were "accepted",
-// the URL itself would be the credential and anyone who read a HAR file, a
-// proxy log or this repo's own PAYWALL.md could POST themselves Flock Pro.
 
 test('with the secret UNSET an unsigned request is refused and touches nothing', async () => {
   delete process.env.REVENUECAT_WEBHOOK_SECRET;
@@ -185,10 +140,7 @@ test('with the secret UNSET no invented credential opens it either', async () =>
 });
 
 test('an empty or blank secret counts as unset, not as a secret equal to ""', async () => {
-  // `if (!secret)` is true for '' and FALSE for ' '. A Railway variable someone
-  // cleared by typing a space therefore read as configured, and the credential
-  // it accepted was `Bearer ` plus that space: a webhook that looks locked in
-  // the dashboard and is open to anyone who tries the obvious thing.
+  // `if (!secret)` is true for '' and FALSE for ' '.
   const realError = console.error;
   console.error = () => {};
   try {
@@ -208,9 +160,6 @@ test('an empty or blank secret counts as unset, not as a secret equal to ""', as
   }
 });
 
-// ===========================================================================
-// 2. Authentication once a secret IS configured
-// ===========================================================================
 
 test('a configured secret refuses every wrong credential and accepts the right one', async () => {
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
@@ -220,9 +169,7 @@ test('a configured secret refuses every wrong credential and accepts the right o
     undefined,                                  // no header at all
     { Authorization: '' },
     { Authorization: 'Bearer not-the-secret' },
-    // Same LENGTH as the real one, one byte different. timingSafeEqual throws
-    // on unequal lengths, so the equal-length case is the one that proves the
-    // guard is ordered correctly rather than accidentally never reached.
+    // Same LENGTH as the real one, one byte different.
     { Authorization: `Bearer ${SECRET.slice(0, -1)}X` },
     { Authorization: `Bearer ${SECRET}extra` },  // a correct prefix is not a match
     { Authorization: `Bearer ${SECRET.slice(0, 10)}` },
@@ -242,13 +189,8 @@ test('a configured secret refuses every wrong credential and accepts the right o
 });
 
 test('the header spellings an operator can actually produce all authenticate', async () => {
-  // RevenueCat's dashboard field is free text: it sends whatever string you
-  // typed, with no "Bearer" of its own. PAYWALL.md step 3 says to paste
-  // `Bearer <secret>` there and the bare secret into Railway, and the two
-  // fields are filled minutes apart by hand. Every combination of "did the
-  // Bearer end up on the header, on the env var, on both, or on neither" has to
-  // land on the same yes, or the failure mode is a webhook that 401s silently
-  // while purchases succeed in the App Store and nobody gets what they paid for.
+  // RevenueCat's dashboard field is free text: it sends whatever string you typed, with
+  // no "Bearer" of its own.
   const cases = [
     [SECRET, `Bearer ${SECRET}`],          // documented spelling
     [SECRET, SECRET],                      // bare secret in the dashboard field
@@ -280,9 +222,6 @@ test('the header spellings an operator can actually produce all authenticate', a
 });
 
 test('the compare is constant time and length-guarded, pinned against the source', () => {
-  // Not observable from outside, and /api/revenuecat is deliberately mounted
-  // with NO rate limiter (webhook retries must never be throttled), so there is
-  // nothing at all slowing down somebody timing this compare byte by byte.
   const src = codeOnly(read('routes/revenuecat.js'));
   assert.match(src, /crypto\.timingSafeEqual\(/,
     'the secret compare must be constant time');
@@ -296,9 +235,6 @@ test('the compare is constant time and length-guarded, pinned against the source
     'the env var must be read in exactly one place, or two answers to "is this configured" will drift');
 });
 
-// ===========================================================================
-// 3. A secret weak enough to guess is not a secret
-// ===========================================================================
 
 test('a trivially short secret is refused as unconfigured, loudly', async () => {
   const errs = [];
@@ -332,15 +268,8 @@ test('a secret of a realistic length is accepted', async () => {
   assert.equal(premiumWrites().length, 1);
 });
 
-// ===========================================================================
-// 3b. A refusal is said aloud, briefly, and never repeats what it was sent
-// ===========================================================================
-//
-// The 401 and the 503 used to be silent, and utils/serverFault.js counts only
-// 5xx. A rolled secret or a dashboard value that drifted refused every purchase
-// event with nothing in the log, while RevenueCat gave up on each one after five
-// retries. The route is reachable by anyone, so the answer is a count by reason
-// and at most one line every ten minutes, not a line per request.
+// A rolled secret or a dashboard value that drifted refused every purchase event with
+// nothing in the log, while RevenueCat gave up on each one after five retries.
 
 function captureErrors() {
   const lines = [];
@@ -418,9 +347,6 @@ test('the refusal summary goes out at most once every ten minutes and keeps ever
   }
 });
 
-// ===========================================================================
-// 4. The event mapping table
-// ===========================================================================
 
 const GRANTS = ['INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION', 'PRODUCT_CHANGE'];
 const REVOKES = ['EXPIRATION', 'SUBSCRIPTION_PAUSED'];
@@ -466,16 +392,8 @@ test('is_premium moves on exactly the events it should, and on no others', async
 });
 
 test('CANCELLATION does not revoke, because it is not a loss of access', async () => {
-  // An earlier pass, re-pinned here because it is the single most
-  // tempting line in the table to "fix": the word says cancelled, so surely the
-  // subscriber loses Pro. They do not. CANCELLATION means auto-renew was
-  // switched off and the customer keeps what they paid for until the period
-  // ends, at which point EXPIRATION arrives and IS honoured above. Revoking on
-  // CANCELLATION takes access away from someone who is still paid up, on the
-  // day they were most annoyed at the product.
-  //
-  // Refunds are not the exception they look like: RevenueCat sends EXPIRATION
-  // with expiration_reason CUSTOMER_SUPPORT for those, and EXPIRATION revokes.
+  // Refunds are not the exception they look like: RevenueCat sends EXPIRATION with
+  // expiration_reason CUSTOMER_SUPPORT for those, and EXPIRATION revokes.
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
   const res = await signed({
     event: { type: 'CANCELLATION', app_user_id: '4242', entitlement_ids: ['pro'], cancel_reason: 'UNSUBSCRIBE' },
@@ -492,11 +410,8 @@ test('an unknown event type is ignored, never defaulted', async () => {
     'initial_purchase',        // the table is case sensitive; RevenueCat shouts
     ' INITIAL_PURCHASE',
     'INITIAL_PURCHASE ',
-    // A lookup table written as a plain object answers Object.prototype for
-    // these, and `EFFECT[type]` would be a truthy function. The type is a
-    // caller-supplied string on a route with no field validation, so this is
-    // reachable, and "constructor" granting Pro is not a hypothetical shape of
-    // bug.
+    // A lookup table written as a plain object answers Object.prototype for these, and
+    // `EFFECT[type]` would be a truthy function.
     'constructor',
     '__proto__',
     'toString',
@@ -522,12 +437,8 @@ test('a type that is not a string cannot be coerced into a match', async () => {
 });
 
 test("RevenueCat's own dashboard test event is answered, not 400'd", async () => {
-  // Step 3 of PAYWALL.md ends with the operator clicking "Send test webhook" in
-  // the RevenueCat dashboard. That event's app_user_id is not a Flock user id,
-  // so it fell through to the generic 400 and the dashboard showed the brand new
-  // webhook as FAILING — at the exact moment somebody is deciding whether the
-  // integration works. It is a no-op event either way; the only question is
-  // whether the operator is told the truth about it.
+  // Step 3 of PAYWALL.md ends with the operator clicking "Send test webhook" in the
+  // RevenueCat dashboard.
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
   for (const id of ['test_app_user_id', undefined, '$RCAnonymousID:abcdef0123456789']) {
     log = [];
@@ -537,9 +448,6 @@ test("RevenueCat's own dashboard test event is answered, not 400'd", async () =>
   }
 });
 
-// ===========================================================================
-// 5. One event, one user
-// ===========================================================================
 
 test('an event for user A can never reach user B', async () => {
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
@@ -548,9 +456,6 @@ test('an event for user A can never reach user B', async () => {
 
   const w = premiumWrites();
   assert.equal(w.length, 1);
-  // Parameterized, single-row, and the id is a NUMBER — an id that arrives as a
-  // string and is handed to Postgres as one is a 22P02 on an int4 column, which
-  // the outer catch turns into a 500 and RevenueCat retries forever.
   assert.match(w[0].sql, /WHERE id = \$2/, 'the target must be a bound parameter, not interpolated');
   assert.doesNotMatch(w[0].sql, /4242/, 'the id must never appear in the SQL text');
   assert.equal(typeof w[0].params[1], 'number');
@@ -603,9 +508,6 @@ test('the largest id the column can hold is still accepted', async () => {
   assert.deepEqual(premiumWrites()[0].params, [true, 2147483647], 'this is a range check, not a narrowing');
 });
 
-// ===========================================================================
-// 6. Only the Pro entitlement moves Pro
-// ===========================================================================
 
 test('an event for somebody else’s entitlement is ignored', async () => {
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
@@ -623,9 +525,6 @@ test('an event for somebody else’s entitlement is ignored', async () => {
       'the first non-Pro product added to the project would otherwise have sold Flock Pro at its price');
   }
 
-  // Pro among others still counts, and an event carrying no identifiers at all
-  // still acts (RevenueCat omits them on some payloads, and dropping a real
-  // entitlement event is a paying subscriber who silently gets nothing).
   for (const event of [
     { type: 'INITIAL_PURCHASE', app_user_id: '4242', entitlement_ids: ['basic', 'pro'] },
     { type: 'INITIAL_PURCHASE', app_user_id: '4242' },
@@ -638,9 +537,6 @@ test('an event for somebody else’s entitlement is ignored', async () => {
   }
 });
 
-// ===========================================================================
-// 7. TRANSFER
-// ===========================================================================
 
 test('TRANSFER moves the entitlement between the ids it names and no others', async () => {
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
@@ -662,11 +558,6 @@ test('TRANSFER moves the entitlement between the ids it names and no others', as
 });
 
 test('a two-sided TRANSFER cannot commit the revoke without the grant', async () => {
-  // The interleaving window (an id on both sides) was closed earlier by
-  // excluding overlapping ids from the revoke set. The FAILURE window was not:
-  // two autocommits meant a revoke that landed followed by a grant that threw
-  // left the receiving ids non-premium until RevenueCat retried, and every
-  // entitlement check is a fresh read. One statement, or nothing.
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
   const res = await signed({
     event: { type: 'TRANSFER', transferred_from: ['21'], transferred_to: ['22'] },
@@ -709,13 +600,8 @@ test('unusable ids inside a TRANSFER are dropped before the int[] parameter', as
 });
 
 test('an id on BOTH sides of a TRANSFER is never briefly revoked', async () => {
-  // A subscriber's alias set is "every app_user_id this SDK has been logged in
-  // as", so an id appearing on both sides is ordinary rather than exotic. The
-  // two UPDATEs are separate statements in separate transactions: between them
-  // that account reads is_premium = false, and every entitlement check in
-  // services/entitlements.js is a fresh read with no cache. A request landing in
-  // that window shows a paying subscriber the upgrade sheet. The net result was
-  // always right; the window is the bug.
+  // A subscriber's alias set is "every app_user_id this SDK has been logged in as", so an
+  // id appearing on both sides is ordinary rather than exotic.
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
   const res = await signed({
     event: { type: 'TRANSFER', transferred_from: ['11', '12'], transferred_to: ['12', '13'] },
@@ -733,12 +619,7 @@ test('an id on BOTH sides of a TRANSFER is never briefly revoked', async () => {
 });
 
 test('a TRANSFER of somebody else’s entitlement does not move Flock Pro', async () => {
-  // The safe direction of a gap that cannot be closed from here. RevenueCat's
-  // TRANSFER payload normally carries no entitlement identifiers at all, so this
-  // route cannot tell which entitlement moved and moves Pro on every transfer —
-  // fine while `pro` is the only entitlement in the project, wrong the day it is
-  // not. When identifiers ARE present they are honoured, which is at least the
-  // half of it that can be honoured.
+  // The safe direction of a gap that cannot be closed from here.
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
   const res = await signed({
     event: {
@@ -752,12 +633,6 @@ test('a TRANSFER of somebody else’s entitlement does not move Flock Pro', asyn
 });
 
 test('a SANDBOX TRANSFER on the fallback path moves nothing unless the account is allowlisted', async () => {
-  // THE BUG THIS PINS. With no REVENUECAT_SECRET_API_KEY the route writes from
-  // the event, and TRANSFER granted is_premium to every transferred_to id
-  // before any sandbox rule ran. INITIAL_PURCHASE has refused a sandbox
-  // purchase for a non-listed account since the sandbox rule went in, so a
-  // TestFlight restore on a second login was the way round it: it cost
-  // nothing and left production Pro on the receiving account.
   delete process.env.REVENUECAT_SECRET_API_KEY;
   const savedList = process.env.REVENUECAT_SANDBOX_USER_IDS;
   delete process.env.REVENUECAT_SANDBOX_USER_IDS;
@@ -770,9 +645,6 @@ test('a SANDBOX TRANSFER on the fallback path moves nothing unless the account i
     assert.equal(res.body.ignored, 'sandbox');
     assert.deepEqual(writes(), [], 'a sandbox restore granted or revoked production Pro');
 
-    // An allowlisted account (App Review, the operator's test account) still
-    // moves, and it is the only one that does: the non-listed account on the
-    // giving side keeps the Pro a real purchase gave it.
     process.env.REVENUECAT_SANDBOX_USER_IDS = '13';
     log = [];
     const listed = await signed({
@@ -803,9 +675,6 @@ test('a PRODUCTION TRANSFER on the fallback path still moves both sides in one s
   assert.deepEqual(w[0].params, [[11], [13]]);
 });
 
-// ===========================================================================
-// 7b. Payload shapes that are not the shape the route expects
-// ===========================================================================
 
 test('a body that is not the expected shape writes nothing and never 500s', async () => {
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
@@ -820,10 +689,8 @@ test('a body that is not the expected shape writes nothing and never 500s', asyn
     [{ event: { type: 'INITIAL_PURCHASE', app_user_id: '4242' } }],
     'INITIAL_PURCHASE',
     null,
-    // JSON.parse puts `__proto__` on the object as an OWN property rather than
-    // walking the prototype, so this cannot smuggle a type in. Asserted rather
-    // than assumed, because "it cannot" is exactly the claim that changes when a
-    // parser is swapped.
+    // JSON.parse puts `__proto__` on the object as an OWN property rather than walking
+    // the prototype, so this cannot smuggle a type in.
     { event: { __proto__: { type: 'INITIAL_PURCHASE', app_user_id: '4242' } } },
     { event: { type: 'INITIAL_PURCHASE', app_user_id: { valueOf: () => 4242 } } },
   ];
@@ -859,16 +726,10 @@ test('the webhook is POST only', async () => {
   }
 });
 
-// ===========================================================================
-// 8. Idempotence — RevenueCat retries deliveries
-// ===========================================================================
 
 test('a duplicate delivery cannot double-apply', async () => {
-  // The property that makes this safe is structural, not defensive: the write is
-  // an ABSOLUTE assignment of a boolean, never a toggle and never a delta, so
-  // applying it twice lands on the same state as applying it once. Asserted as
-  // the shape of the statement, because "we happened not to see a double" is not
-  // the same claim.
+  // Asserted as the shape of the statement, because "we happened not to see a double" is
+  // not the same claim.
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
   const body = { event: { id: 'evt_dup_1', type: 'INITIAL_PURCHASE', app_user_id: '4242', entitlement_ids: ['pro'] } };
 
@@ -888,12 +749,7 @@ test('a duplicate delivery cannot double-apply', async () => {
 });
 
 test('a redelivery that changes nothing updates no row', async () => {
-  // The row is only rewritten when the value actually differs. RevenueCat
-  // retries at 5, 10, 20, 40 and 80 minutes, and a monthly RENEWAL for every
-  // subscriber is the highest-volume event this route will ever see: rewriting
-  // a row to the value it already holds is pure dead-tuple churn on the users
-  // table. It is also the assertion that makes idempotence observable — the
-  // second delivery reports rowCount 0.
+  // The row is only rewritten when the value actually differs.
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
   const res = await signed({ event: { type: 'RENEWAL', app_user_id: '4242', entitlement_ids: ['pro'] } });
   assert.equal(res.status, 200, res.text);
@@ -902,30 +758,17 @@ test('a redelivery that changes nothing updates no row', async () => {
 });
 
 test('a failed write is a 500, so RevenueCat retries it', async () => {
-  // The other half of idempotence. Answering 200 on a failed write marks the
-  // event delivered and it is never sent again, which leaves the entitlement
-  // permanently stale — a customer who paid and never got Pro, with no event
-  // left in the world to fix it.
+  // The other half of idempotence.
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
   handlers = [[/UPDATE users SET is_premium/i, () => new Error('deadlock detected')]];
   const res = await signed({ event: { type: 'INITIAL_PURCHASE', app_user_id: '4242', entitlement_ids: ['pro'] } });
   assert.equal(res.status, 500, 'a swallowed write error is a permanently stale entitlement');
 });
 
-// ===========================================================================
-// 9. Replay and ordering — the accepted limit
-// ===========================================================================
 
 test('without the RevenueCat API key, a stale delivery replayed after a newer one wins, and that is documented', async () => {
-  // REPRODUCTION OF AN ACCEPTED LIMIT OF THE FALLBACK PATH, not of a fixed bug.
-  //
-  // This file runs with no REVENUECAT_SECRET_API_KEY, so the route writes from
-  // each event's type, in ARRIVAL order. There is nowhere to record an event
-  // timestamp: users.is_premium is a bare boolean. So an INITIAL_PURCHASE whose
-  // delivery was retried for 80 minutes can land after the EXPIRATION that
-  // superseded it, and the account is left premium. With the key set, as in
-  // production, every event re-reads the subscriber instead and order does not
-  // matter: __tests__/proWebCheckout.test.js pins that half.
+  // This file runs with no REVENUECAT_SECRET_API_KEY, so the route writes from each
+  // event's type, in ARRIVAL order.
   delete process.env.REVENUECAT_SECRET_API_KEY;
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
   const purchase = {
@@ -962,28 +805,15 @@ test('without the RevenueCat API key, a stale delivery replayed after a newer on
 });
 
 test('replaying a captured request is not a separate hole from holding the secret', () => {
-  // Worth stating because it is the intuition this route most often gets
-  // audited against: RevenueCat authenticates with a STATIC shared secret in an
-  // Authorization header, not with a signature over the body. There is no body
-  // integrity to break. Anyone able to replay a captured request necessarily
-  // captured the header too, and with the header they can forge any body they
-  // like — so a nonce cache or a timestamp window would bound nothing that the
-  // secret does not already bound. The secret staying secret IS the boundary.
+  // The secret staying secret IS the boundary.
   const src = read('routes/revenuecat.js');
   assert.match(src, /static shared secret/i,
     'the auth model has to be stated, or the next reader adds a replay window that protects nothing');
 });
 
-// ===========================================================================
-// 10. routes/billing.js — no client claim of premium, anywhere
-// ===========================================================================
 
 test('routes/billing.js reads no premium claim off the request', () => {
-  // This file is the BILL SPLIT (who owes whom for dinner), not the paywall. It
-  // holds no premium gate at all today, which is why the rule is worth pinning
-  // rather than checking: the moment somebody adds a Pro-only bill feature, the
-  // cheapest way to write it is `if (req.body.isPremium)`, and frontend gating
-  // is cosmetic. users.is_premium is the only answer to that question.
+  // This file is the BILL SPLIT (who owes whom for dinner), not the paywall.
   const src = codeOnly(read('routes/billing.js'));
   assert.doesNotMatch(src, /req\.(body|query|params|headers|user)\s*(\.|\[)\s*['"`]?(is_?premium|premium|isPro|entitlement|tier|plan|subscription)/i,
     'a premium claim must never be read off the request');
@@ -1035,19 +865,6 @@ test('every statement routes/billing.js issues is parameterized', () => {
   assert.ok(queries.length > 10, 'the scan found no queries, so it is not scanning anything');
 
   // ONE narrow exception, and it is narrowed by proof rather than by name.
-  //
-  // routes/budget.js exports MEMBER_SUBMISSIONS, a fixed FROM fragment that
-  // joins budget_submissions to flock_members, so the reveal threshold is
-  // counted over people who are still in the room. routes/billing.js asks the
-  // same threshold in two places and has to ask it the same way, or the two
-  // routes disagree about when a budget ceiling may be published (they did,
-  // until 2026-08-26). Retyping the join here to satisfy a scanner would put a
-  // second copy of the rule in the codebase, which is the failure the shared
-  // constant exists to prevent.
-  //
-  // What makes it safe is not that it is a constant, it is that its VALUE is
-  // checked below: the fragment itself is scanned for interpolation and for a
-  // placeholder, so it cannot become a channel for anything a request carries.
   const { MEMBER_SUBMISSIONS } = require('../routes/budget');
   assert.strictEqual(typeof MEMBER_SUBMISSIONS, 'string', 'the exception has to name something real');
   assert.doesNotMatch(MEMBER_SUBMISSIONS, /\$\{|\$\d/, 'the shared fragment is a fixed FROM clause, nothing else');

@@ -1,46 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE CACHED CEILING IS BANDED ON EVERY READER, NOT JUST THE ONE THAT WROTE IT
-// ---------------------------------------------------------------------------
-//
-// SECURITY-AUDIT-injection-idor.md I-1. Commit 1fdea72 banded the
-// published budget ceiling ($10 steps at $50+, $5 at $5-49.99, $1 at $1-4.99,
-// a cent below a dollar, always DOWN) so the number a flock sees is an interval
-// and never one member's exact figure. It banded on the way INTO
-// flocks.budget_ceiling and reasoned that the readers of that column therefore
-// need no change. That holds for a row written since the deploy. It does not
-// hold for a row written BEFORE it, and three of the five readers took the
-// column verbatim:
-//
-//   GET  /api/flocks                  routes/flocks.js — the home list
-//   GET  /api/flocks/:id              routes/flocks.js — the detail screen
-//   PUT  /api/flocks/:id              routes/flocks.js — RETURNING *
-//   POST /api/billing/:id/ghost-commit routes/billing.js — estimatedShare
-//
-// Migration 027 backfills the column, and __tests__/budgetCeilingBackfill.test.js
-// proves that. This file proves the other half: that the ROUTES band on the way
-// out, so the property survives a restore from an old dump, a row written by
-// code that predates all of this, or any future writer that forgets.
-//
-// The fixture therefore does the one thing the migration cannot do for a test:
-// it serves a LEGACY row. flocks.budget_ceiling holds the raw MIN — $47.13,
-// the victim's exact amount from the audit's own exploit — and three non-skip
-// submissions exist, so every reader is past the reveal threshold and the only
-// thing standing between that number and the wire is the banding.
-//
-// All five readers are mounted on ONE app over ONE fixture and compared to each
-// other, not only to the literal 45: agreement between them is the property
-// that actually matters, since the audit's proof of the bug was that
-// GET /api/flocks/:id and GET /api/budget/:id disagreed about the same flock in
-// the same second.
-//
-// No database. `pool.query`/`pool.connect` are replaced by a dispatcher that
-// matches on the CLAUSE under test (the projection or predicate that identifies
-// the statement), never a bare prefix — a fake that answers "starts with
-// SELECT" pins itself instead of the code. Anything it does not recognise lands
-// in `unknown` and fails the test rather than silently returning zero rows.
-// ---------------------------------------------------------------------------
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -69,11 +27,8 @@ const MEMBERS = [1, 2, 3];
 
 let flock;         // the one flock row, as the column actually holds it
 let nonSkipCount;  // non-skipped submissions whose author is STILL a member
-// Non-skipped submission rows left behind by authors who have LEFT the flock.
-// An OPEN budget's threshold counts through MEMBER_SUBMISSIONS and never sees
-// these; a SETTLED budget's crowd is the one it settled over and does. The two
-// counts are what this fixture used to answer from one variable, which is why
-// it once could not see two routes counting different rows (2026-08-26).
+// An OPEN budget's threshold counts through MEMBER_SUBMISSIONS and never sees these; a
+// SETTLED budget's crowd is the one it settled over and does.
 let departedNonSkip;
 let bills;         // [{ id, flock_id, paid_by, total_amount }]
 let shares;        // [{ bill_id, user_id, amount, committed }]
@@ -111,13 +66,8 @@ function reset() {
   unknown = [];
 }
 
-// What the SQL CASE in routes/flocks.js publishes: the cached column once the
-// budget is locked over a crowd of three, NULL otherwise. The crowd of a
-// settled budget is the one it settled over (routes/budget.js
-// settledSharersOf), every member row that shared an amount, present or not,
-// so departed rows count here. The gate is SQL-side and is modelled here so
-// the fixture cannot accidentally test the band by testing the threshold
-// instead.
+// What the SQL CASE in routes/flocks.js publishes: the cached column once the budget is
+// locked over a crowd of three, NULL otherwise.
 const gatedCeiling = () => ((flock.budget_locked && nonSkipCount + departedNonSkip >= 3) ? flock.budget_ceiling : null);
 
 // ── The fixture-backed database ─────────────────────────────────────────────
@@ -193,26 +143,16 @@ async function dispatch(text, params = []) {
     const keys = ['name', 'venue_name', 'venue_address', 'venue_id', 'venue_latitude',
       'venue_longitude', 'venue_rating', 'venue_photo_url', 'event_time', 'status'];
     keys.forEach((k, i) => { if (params[i] !== null && params[i] !== undefined) flock[k] = params[i]; });
-    // RETURNING * — and the * includes the cached, unbanded budget_ceiling.
-    // This is exactly the shape the audit found: the UPDATE never touches the
-    // column, so whatever was cached comes straight back out.
     return { rows: [{ ...flock }], rowCount: 1 };
   }
 
-  // ── budget_submissions: three statements, three different projections ──
-  // non_skip_count is the CROWD (member sharers, `bm.id IS NOT NULL`) since
-  // migration 071; the totals around it range over everyone present.
   if (has('COUNT(*) FILTER (WHERE skipped = false AND bm.id IS NOT NULL) AS non_skip_count')) {
     return {
       rows: [{ total_submissions: String(nonSkipCount), non_skip_count: String(nonSkipCount), skip_count: '0' }],
       rowCount: 1,
     };
   }
-  // The crowd a SETTLED budget is gated on (routes/budget.js
-  // settledCrowdHolds, asked by GET /api/budget, the flock update and the
-  // ghost commit): every member row that shared an amount, present or not,
-  // so it is the one count here with no membership JOIN. A present-members
-  // count is still answered, from a different number, so a reader that
+  // A present-members count is still answered, from a different number, so a reader that
   // regresses to it is visibly reading something else.
   if (has('COUNT(*)::int AS n FROM budget_submissions')) {
     const joined = has('JOIN flock_members');
@@ -265,11 +205,7 @@ async function dispatch(text, params = []) {
   if (has('FROM venue_votes WHERE flock_id = $1') || has('AS voters FROM venue_votes vv')) return { rows: [{ voters: 0 }], rowCount: 1 };
   if (has('FROM guest_votes gv')) return { rows: [{ voters: 0 }], rowCount: 1 };
 
-  // ── bill_splits / bill_split_shares (ghost commit) ──
-  // had_payer (migration 086) and quarantined (089) ride on the read: a
-  // payerless bill somebody posted, whose payer then deleted their account,
-  // is refused like any other real bill, and so is a quarantined one. Every
-  // bill in this fixture is a ghost-commit shell made today.
+  // Every bill in this fixture is a ghost-commit shell made today.
   if (has('SELECT id, paid_by, had_payer, quarantined FROM bill_splits WHERE flock_id = $1')) {
     const b = bills.find((x) => x.flock_id === Number(params[0]));
     return { rows: b ? [{ id: b.id, paid_by: b.paid_by, had_payer: b.had_payer, quarantined: b.quarantined }] : [], rowCount: b ? 1 : 0 };
@@ -284,12 +220,6 @@ async function dispatch(text, params = []) {
     return { rows: [], rowCount: 1 };
   }
 
-  // Both ghost-commit and settle now take the same flock-row lock POST /create
-  // holds, so a check-then-write across a transaction boundary cannot be raced:
-  // ghost-commit read paid_by NULL, /create ran a custom split to completion,
-  // and the INSERT landed anyway - a share row on somebody else's real bill,
-  // which also passes the empty-share gate in /payment-links and hands out the
-  // payer's Venmo, Cash App and Zelle identifiers.
   if (has('FROM flocks WHERE id = $1 FOR UPDATE')) return { rows: [{ id: params[0] }] };
   unknown.push(sql);
   return { rows: [], rowCount: 0 };
@@ -345,9 +275,6 @@ function assertNoRawMin(res, where) {
   assert.ok(!res.text.includes(LEGACY_RAW_MIN), `${where} put the raw MIN on the wire: ${res.text}`);
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// The four readers that did not re-band
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('GET /api/flocks bands a legacy raw MIN out of the home list', async () => {
   const res = await call('GET', '/api/flocks', 1);
@@ -382,23 +309,15 @@ test('POST /api/billing/:id/ghost-commit derives the estimated share from the BA
   assert.strictEqual(res.body.estimatedShare, BAND);
   assertNoRawMin(res, 'the ghost commit response');
 
-  // And the number it WROTE, not merely the one it answered: the share row and
-  // the placeholder bill are both derived from the ceiling, and the share is
-  // served back later by GET /api/billing/:flockId.
   assert.strictEqual(Number(shares[0].amount), BAND, 'the committed share row holds the raw MIN');
   assert.strictEqual(Number(bills[0].total_amount), BAND * MEMBERS.length,
     'the placeholder bill total was computed from the raw MIN');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Agreement, thresholds, and the general rule
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('all five readers answer the SAME number for the same flock in the same second', async () => {
-  // This is the shape of the bug the audit reported: GET /api/flocks/:id said
-  // 47.13 while GET /api/budget/:id said 45. Comparing the readers to each
-  // other (not just to a literal) is what makes a future fifth reader that
-  // forgets to band fail here.
+  // Comparing the readers to each other (not just to a literal) is what makes a future
+  // fifth reader that forgets to band fail here.
   const list = await call('GET', '/api/flocks', 1);
   const detail = await call('GET', `/api/flocks/${FLOCK_ID}`, 1);
   const updated = await call('PUT', `/api/flocks/${FLOCK_ID}`, 1, { venue_name: 'The Fig' });
@@ -439,19 +358,6 @@ test('the band is applied on TOP of the reveal threshold, not instead of it', as
 });
 
 test('submitters who LEAVE after the settle move no reader, so the departure names nobody', async () => {
-  // Three people submitted, the budget settled on those three and published
-  // its band to everyone present, and then two of them left the flock.
-  //
-  // Every reader used to re-count the members still present and withdraw the
-  // number here. That withdrew nothing (everyone the number could be about
-  // had been shown it at the settle) and it said something new: with the
-  // roster naming who left, the number vanishing told the room that the
-  // people who left had shared an amount rather than skipped, which is the
-  // fact the skip/share split is withheld to protect. So a settled number is
-  // gated on the crowd it settled over, and all five readers go on answering
-  // the one number. They also still agree with each other, which is the
-  // property this file exists for: before 2026-08-26 the ghost commit and the
-  // budget route counted different rows and disagreed in exactly this state.
   nonSkipCount = 1;
   departedNonSkip = 2;
 
@@ -485,9 +391,6 @@ test('a NULL cached ceiling stays null rather than becoming a band', async () =>
 });
 
 test('the rule holds across the bands, not just at $47.13', async () => {
-  // Swept through the routes rather than through bandCeiling() directly: the
-  // point is that the ROUTE applies it, and a sweep catches a fix that special
-  // cases one value or one band.
   for (const raw of ['0.40', '1.99', '4.99', '5.00', '12.75', '49.99', '50.00', '99.99', '9999.99']) {
     reset();
     flock.budget_ceiling = raw;
@@ -505,15 +408,10 @@ test('the rule holds across the bands, not just at $47.13', async () => {
   }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// One implementation, not two
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('flocks.js and billing.js import the ceiling rules rather than reimplementing them', () => {
-  // A second copy of either rule is how the two sides drift: one gets a new
-  // band, or a new answer to WHEN a number may be published, and the other
-  // keeps doing what it did. Source-level, because the behavioural tests above
-  // would pass just as happily against a duplicate.
+  // Source-level, because the behavioural tests above would pass just as happily against
+  // a duplicate.
   const fs = require('node:fs');
   const path = require('node:path');
   for (const file of ['flocks.js', 'billing.js']) {
@@ -532,10 +430,6 @@ test('flocks.js and billing.js import the ceiling rules rather than reimplementi
     );
   }
 
-  // The list and detail routes withhold in SQL as well, and the fixture above
-  // models that CASE rather than executing it, so the settle gate inside it is
-  // pinned here instead. Two gates on purpose: this column has twice been
-  // published by a reader that remembered one of them.
   const flocksSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'flocks.js'), 'utf8');
   const cases = flocksSrc.match(/CASE WHEN[\s\S]*?AS budget_ceiling/g) || [];
   assert.strictEqual(cases.length, 2, 'expected the list and detail budget_ceiling CASEs');
@@ -545,21 +439,8 @@ test('flocks.js and billing.js import the ceiling rules rather than reimplementi
   }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// The WHEN gate, on all five readers at once
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// Banding was the answer to "the published number is somebody's exact figure".
-// It is not an answer to "the published number MOVES", which is a fact about
-// two numbers and not about either of them. A ceiling recomputed on every
-// submission dropped the instant the member with the least money answered, and
-// every member watching the count go 3 to 4 could attribute the new band to
-// that one person. So the number is published once, when the budget settles,
-// and flocks.budget_ceiling means THE PUBLISHED NUMBER rather than the running
-// minimum.
-//
-// The same five readers, because the same mistake is available to all of them:
-// serving a live column that happens to be sitting there.
+// The same five readers, because the same mistake is available to all of them: serving a
+// live column that happens to be sitting there.
 
 test('an OPEN budget publishes no ceiling on any of the five readers', async () => {
   // Everything a reveal needs exists except the settle: three shared amounts,
@@ -580,9 +461,6 @@ test('an OPEN budget publishes no ceiling on any of the five readers', async () 
   assert.strictEqual(budget.body.isReady, true,
     'isReady still says the group CAN settle, which is what the lock button is gated on');
 
-  // The ghost commit derives an estimated share from the ceiling and WRITES it
-  // into a bill_split_shares row, so an open budget has to refuse rather than
-  // persist a snapshot of a number that is still moving.
   const ghost = await call('POST', `/api/billing/${FLOCK_ID}/ghost-commit`, 1);
   assert.strictEqual(ghost.status, 400, ghost.text);
   assert.strictEqual(shares.length, 0, 'a ghost commit wrote a share from an unpublished ceiling');

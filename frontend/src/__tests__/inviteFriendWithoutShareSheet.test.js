@@ -1,17 +1,4 @@
-// "INVITE A FRIEND" DOES SOMETHING ON A COMPUTER, AND CARRIES THE LINK.
-//
-// The button on Add friends shared the invite through the share sheet and,
-// where there was none, sent it to an sms: link. A desktop browser has no app
-// for sms:, so on the website the button did nothing at all (the 2026-10-20
-// button sweep: "no visible effect", plus a failed navigation). It falls to the
-// clipboard, like the plan invite in ChatDetail.js and CreateScreen.js.
-//
-// Since 2026-11-23 it shares the friend's link (/add/<code>) as the share
-// sheet's own url, with the code in the sentence, instead of an App Store link
-// and a code to retype: the link's page offers the App Store and the web app,
-// and keeps the code through the sign-up. The QR card's Share button sends the
-// same. Both go through lib/friendCode.js shareFriendCode, which runs here
-// against stand-ins, so this fails when the shipped branch regresses.
+// The QR card's Share button sends the same.
 
 import fs from 'fs';
 import path from 'path';

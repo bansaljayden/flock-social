@@ -1,13 +1,4 @@
-/**
- * The "on my way" vocabulary and arithmetic in lib/travel.js.
- *
- * Three things are worth pinning. The wire fields are validated before they
- * leave the device, so the emitter can never send a shape the server drops
- * (and seats never travel without a car). The ETA is an ESTIMATE that runs
- * slow on purpose and says "about"; a change to the road factor or a speed
- * shows up here as a number, which is the point. And a position with no mode
- * gets a distance and no minutes, because a time with no speed is invented.
- */
+/** The "on my way" vocabulary and arithmetic in lib/travel.js. */
 const {
   travelFields, etaMinutes, formatEta,
   isTravelIntent, isTravelMode, TRAVEL_MODES, TRAVEL_INTENTS, MAX_SEATS,
@@ -75,9 +66,6 @@ describe('the estimate', () => {
     expect(formatEta(-3)).toBeNull();
   });
 
-  // The unit follows the reader's region through lib/distance.js (review,
-  // 2026-11-06): it printed kilometres on every phone, so a US reader saw
-  // "needs a ride · 2.1 km away" in the chat beside "1.3 mi" on Discover.
   it('a distance reads in the unit a person would use', () => {
     const fr = { locale: 'fr-FR' };
     expect(formatDistance(0.02, fr)).toBe('20 m away');

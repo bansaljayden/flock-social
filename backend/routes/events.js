@@ -27,48 +27,13 @@ const CACHE_TTL = 60 * 60 * 1000;
 // upstream had recovered, and nothing in the response said so. A rate limit
 // lasts seconds; remembering it for an hour turns a blip into an outage we
 // inflicted on ourselves.
-//
-// Ninety seconds is the same trade services/weatherService.js makes with
-// WX_NEGATIVE_TTL (sixty): long enough that a sustained outage does not
-// re-charge the paid budget on every request, short enough that a recovering
-// upstream is picked up while the user is still on the screen.
 const NEGATIVE_TTL = 90 * 1000;
 
 function ttlOf(entry) {
   return entry.negative ? NEGATIVE_TTL : CACHE_TTL;
 }
 
-// ---------------------------------------------------------------------------
-// A DEAD UPSTREAM IS REMEMBERED FOR A MOMENT (§O round: "connection lost").
-//
-// The cache above only remembers ANSWERS, keyed by what was asked. A network
-// failure is not an answer to a question — it is a fact about Ticketmaster —
-// and it was not remembered at all. So while the upstream was unreachable,
-// every request paid the budget for a fetch, waited out the full deadline in
-// utils/upstream.js, and failed; the slower the upstream got, the more of the
-// day's allowance went into requests that returned nothing, on the three
-// endpoints at once because they all key their caches differently and none of
-// them would ever hit.
-//
-// Charging the budget for a call that timed out is correct and deliberate — an
-// aborted paid request still bills at the vendor. What was wrong is making the
-// call at all when we learned a second ago that nobody is answering.
-//
-// One breaker for the whole router, because there is one upstream. It is
-// checked BEFORE the budget is charged, so a refusal here costs nothing.
-//
-// IT TAKES TWO FAILURES IN A ROW TO OPEN IT, and any response at all closes it.
-// That threshold is the whole design and it was added on the second read of
-// this patch: the Ticketmaster deadline is 6 seconds, which one slow response
-// on a bad connection can exceed, and a breaker that opens on a single timeout
-// would take event search away from EVERY user for ninety seconds because ONE
-// request was slow. That is a worse outage than the one being prevented, and we
-// would have caused it. Two consecutive failures is the difference between "one
-// request was unlucky" and "nobody is home".
-//
-// An HTTP error is not a failure here. A 429 or a 500 means Ticketmaster
-// answered — that is a different problem, handled by the negative cache above,
-// and it must not be confused with the host being unreachable.
+// A dead upstream is remembered for a moment (§o round: "connection lost").
 const TM_FAILURES_TO_OPEN = 2;
 let tmDownUntil = 0;
 let tmConsecutiveFailures = 0;
@@ -109,7 +74,6 @@ function setCache(key, data, negative = false) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // In-flight coalescing — routes/venueSearch.js an earlier change, which this router had
 // been left out of. The cache above only helps requests that arrive AFTER the
 // first one has finished; N concurrent requests for the same uncached key were
@@ -118,29 +82,8 @@ function setCache(key, data, negative = false) {
 // here than in venueSearch: N concurrent TIMEOUTS were counted as N breaker
 // failures, so a single slow moment could trip the two-failure breaker that
 // exists precisely to not open on a single slow moment.
-//
-// The first request to find neither a cache entry nor a flight (the leader)
-// passes the breaker check, pays the budget and makes the call; everyone else
-// awaits the same promise. Sound because the route code from cache check to
-// flight registration is synchronous — Node runs one turn at a time, so a
-// second request cannot interleave into that window. The workers NEVER reject:
-// they resolve to a { status, body } descriptor, so awaiting a flight cannot
-// throw into a follower and the cleanup .then() cannot leak an unhandled
-// rejection. Entries are deleted the moment they settle, so a failure is never
-// pinned — the next request after a failed flight goes back upstream (the
-// negative cache and the breaker are what remember failures, on their own
-// short clocks).
 const inflight = new Map(); // cacheKey -> Promise<{ status, body }>
 
-// ---------------------------------------------------------------------------
-// Upstream budget: per-user 20 fresh searches/hour and 200/day, global
-// 2000/day. The documented Ticketmaster ceiling is 5K/day.
-//
-// This was a hand-rolled counter, and it carried the exact defect
-// utils/probeBudget.js was extracted to stop:
-//
-//     if (tmUserHits.size > 5000) tmUserHits.clear();
-//
 // A wholesale clear hands EVERY tracked caller a fresh allowance, including
 // whoever pushed the map over the threshold — so anyone who had spent their
 // twenty searches could recover them by making the map big, which on a
@@ -148,33 +91,13 @@ const inflight = new Map(); // cacheKey -> Promise<{ status, body }>
 // same line and was already fixed by moving to the shared module; this file was
 // the last copy. probeBudget evicts LEAST CONSUMED first for precisely this
 // reason, and never clears.
-//
-// COST IS COUNTED IN CALLS, NOT REQUESTS. /search fires a second, location-free
-// query whenever the caller typed a keyword — utils/upstream.js calls that "the
-// only deliberate second charge in the codebase" — and the old counter recorded
-// it as one. The global ceiling therefore said 2000 and permitted up to 4000,
-// which is most of the way to the vendor's 5K on a route that is one of several
-// spending it.
-// ---------------------------------------------------------------------------
-// The daily figure is new — the hand-rolled counter had an hourly limit and no
-// daily one, so a single account could take 20 an hour around the clock and
-// spend a quarter of the global ceiling on its own. 200 is ten times the hourly
-// burst, which is far more browsing than anyone does in a day, and one tenth of
-// the global budget, which is the property that matters: no one account can
-// deny event search to everybody else.
 const TM_GLOBAL_DAILY = 2000;
 const tmUserBudget = createUserBudget({ name: 'ticketmaster', hourly: 20, daily: 200 });
 let tmDayKey = new Date().toISOString().slice(0, 10);
 let tmDayCount = 0;
 
-// The day rollover, in ONE place — and it must run BEFORE any read of
-// tmDayCount, not only inside the charge. The previous shape had the rollover
-// inside chargeGlobal while allowUpstream pre-checked the STALE count, and the
-// failed pre-check never reached chargeGlobal. So one day that hit the
-// 2000-call cap left tmDayKey pointing at yesterday forever: every later day
-// started with the ledger already "full", event search answered 429 to every
-// user, and only a process restart cleared it. A spending cap that outlives
-// its own day is an outage, not a control.
+// The day rollover, in ONE place — and it must run BEFORE any read of tmDayCount, not
+// only inside the charge.
 function rollGlobalDay() {
   const today = new Date().toISOString().slice(0, 10);
   if (today !== tmDayKey) { tmDayKey = today; tmDayCount = 0; }
@@ -187,26 +110,7 @@ function chargeGlobal(cost) {
   return true;
 }
 
-// `cost` is how many upstream calls the caller is about to make. Charged BEFORE
-// the fetch, never after: an aborted paid request still bills at the vendor
-// (utils/upstream.js).
-//
-// The per-user unit is taken only once the global budget has agreed to pay, so
-// a caller refused by the global ceiling does not also lose one of their own
-// twenty — they were never going to get the call either way.
-// ---------------------------------------------------------------------------
-// WHICH CEILING REFUSED, AND WHEN IT LIFTS.
-//
 // All three refusals on this router said "busy right now. Try again in a bit."
-// Two things were wrong with that. "Busy" attributes the refusal to load, and
-// two of the three legs are the CALLER'S OWN allowance, which no amount of
-// other people's traffic affects. And "in a bit" describes seconds or minutes,
-// while the global leg runs until the next UTC midnight and the per-user daily
-// leg until 24 hours after that account's first event search of the day.
-//
-// Non-consuming, and only meaningful after allowUpstream has already refused.
-// The legs are read in the order allowUpstream checks them.
-// ---------------------------------------------------------------------------
 function upstreamRetry(userId, cost = 1) {
   rollGlobalDay();
   if (tmDayCount + cost > TM_GLOBAL_DAILY) {
@@ -217,10 +121,8 @@ function upstreamRetry(userId, cost = 1) {
   return { leg: left.daily <= 0 ? 'user-day' : 'user-hour', ms };
 }
 
-// The sentence, per leg. Only the SHARED-day leg names what the caller was
-// after, because that is the one where the subject is the thing that came back
-// rather than the person who asked. The two per-account legs are about the
-// account, and read identically wherever they fire.
+// The two per-account legs are about the account, and read identically wherever they
+// fire.
 function upstreamRefusal(res, userId, subject, cost = 1) {
   const { leg, ms } = upstreamRetry(userId, cost);
   if (leg === 'global-day') {
@@ -243,32 +145,6 @@ function allowUpstream(userId, cost = 1) {
 }
 
 // The OPTIONAL second call inside a request whose first unit is already spent.
-// Refusing here skips a top-up; it never fails a request that has already
-// produced an answer, which is what makes charging the caller's own leg safe.
-//
-// IT USED TO CHARGE THE GLOBAL LEG ONLY, and the argument for that was that
-// "the caller's own hourly allowance was already spent on this request and
-// charging it twice would refuse them a search they only made once". That
-// reads well, and it is the bug utils/placesBudget.js opens with: "a request
-// that makes N paid Google calls must charge N. Gating N calls behind one unit
-// lets a caller spend N times its budget." A caller who picks a narrow
-// interest in a quiet area takes this branch on every request, so their real
-// Ticketmaster consumption ran at up to twice the 20/hour and 200/day they are
-// metered at. The global ledger stayed accurate; the per-account one, which is
-// the whole reason no single account can deny event search to everybody else,
-// quietly did not. GET /search in this same file already charges 2 up front for
-// the identical "a second call may happen" shape, and two branches of one file
-// cannot answer the same question two ways.
-//
-// Why the old objection does not survive contact with the code: this call is
-// not the search. The interest-matched events are already in hand, and every
-// other way this top-up can fail (a refused global charge, a timeout, a non-ok
-// response, an unparseable body) is already handled as "skip it, serve what we
-// have". A spent per-account allowance is one more of those, and it costs the
-// caller nothing they were promised.
-//
-// Global first, so a top-up the global ceiling was going to refuse never eats
-// one of the caller's own units. That is allowUpstream's own rule, above.
 function chargeUpstreamExtra(userId, cost = 1) {
   rollGlobalDay();
   if (tmDayCount + cost > TM_GLOBAL_DAILY) return false;
@@ -276,12 +152,6 @@ function chargeUpstreamExtra(userId, cost = 1) {
   return chargeGlobal(cost);
 }
 
-// ---------------------------------------------------------------------------
-// A COORDINATE, NOT A THREE-CHARACTER STRING (§O round: "wrong thing").
-//
-// Both search endpoints took `location` as `.trim().isLength({ min: 3 })`, so
-// every one of these passed validation:
-//
 //   location=abc          -> latlong=NaN,NaN sent to Ticketmaster, and paid for
 //   location=91,0         -> a latitude that does not exist, paid for
 //   location=1,           -> latlong=1,NaN, paid for
@@ -293,11 +163,6 @@ function chargeUpstreamExtra(userId, cost = 1) {
 //                            malformed request into `200 {events: [], total: 0}`
 //                            — "there is nothing happening near you". On
 //                            /featured the same request was a 500.
-//
-// Every one of those spent a call from a metered budget on a question that
-// could not be answered, and told the user a lie about the answer. The
-// coordinate is settled here, once, before anything else looks at it.
-// ---------------------------------------------------------------------------
 function parseLocation(value) {
   if (typeof value !== 'string') return null;
   const parts = value.split(',');
@@ -316,36 +181,16 @@ const locationParam = () =>
     .custom((v) => parseLocation(v) !== null)
     .withMessage('A location is required, as "latitude,longitude"');
 
-// ---------------------------------------------------------------------------
-// A USER-SUPPLIED STRING IS NOT AN OBJECT KEY (§O round: "wrong thing").
-//
-// Both search endpoints look their filter up in a plain object literal —
-// `segMap[category]`, `interestToTM[interest]` — and test the result for
-// truthiness. Plain object literals inherit from Object.prototype, so:
-//
 //   ?category=constructor  ->  segMap.constructor is the Object FUNCTION,
 //                              which is truthy, so the branch was taken and
 //                              `classificationName=function Object() { [native
 //                              code] }` went into the Ticketmaster URL
 //   ?category=toString     ->  the same, with Object.prototype.toString
 //   ?category=__proto__    ->  "[object Object]"
-//
-// Nothing is polluted — these are reads — but a caller could choose a garbage
-// upstream parameter and spend a metered call on a query that could not return
-// anything, and on /featured the junk value reached `classificationName`
-// through a list the interest filter had already "validated". A lookup table
-// keyed by user input has to answer only for keys it actually declares.
-// ---------------------------------------------------------------------------
 const ownLookup = (table, key) =>
   (typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key)) ? table[key] : undefined;
 
 // Ticketmaster discovery ids are short base62-ish strings (`G5vYZ9j3fV4Ay`).
-// The id used to be interpolated raw into the upstream URL PATH, so a caller
-// could put a `/`, a `..`, a `?` or a `#` into it and choose which endpoint on
-// that host we called and which query string it carried — and every attempt
-// spent a call from the daily budget on a request that could never return an
-// event. It is a format, it is checked as one, and it is encoded at the call
-// site as well.
 const TM_EVENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 // Map Ticketmaster segment to simple category
@@ -430,28 +275,16 @@ function mapEvent(e) {
     seatmap_url: e.seatmap?.staticUrl || null,
     info: e.info || null,
     please_note: e.pleaseNote || null,
-    // The venue's own zone. `date` and `time` above are the wall clock at the
-    // venue, and the app needs the zone to say so when that is not the clock
-    // the viewer is on.
+    // `date` and `time` above are the wall clock at the venue, and the app needs the zone
+    // to say so when that is not the clock the viewer is on.
     timezone: e.dates?.timezone || null,
-    // No distance (2026-10-06). Ticketmaster measures its `distance` from the
-    // point it was asked about, and an answer here is cached for everyone in a
-    // cell (see THE CELL, NOT THE CALLER in /search), so it was nobody's
-    // distance. It used to be the first caller's, which showed everyone else
-    // in the cell, for an hour, how far that person stood from every venue.
-    // The app measures from where the viewer is, on the list card and on the
-    // detail screen alike. A build that still reads distance_miles finds none
-    // and leaves the line out.
+    // The app measures from where the viewer is, on the list card and on the detail
+    // screen alike.
   };
 }
 
-// DRINK EVENTS GO ONLY TO PEOPLE WE KNOW ARE 21 (utils/over21.js, App Store
-// Guideline 1.4.3). Every answer below is cached for everyone in a cell, so
-// this runs on the way out, per viewer, and never on what is cached. A list
-// loses its drink events and a drink event's own page answers as not found,
-// for every account we do not know is 21, which includes every account made
-// in the iPhone app. The birthday is read only when an answer holds a drink
-// event at all, so most requests cost no extra query.
+// Drink events go only to people we know are 21 (utils/over21.js, App Store Guideline
+// 1.4.3).
 async function forViewer(req, out) {
   const body = out && out.body;
   if (!body || out.status !== 200) return out;
@@ -475,11 +308,8 @@ router.get('/search',
   [
     locationParam(),
     scalarOnly(query('query').optional(), 'query').trim(),
-    // `checkFalsy`, for the same reason as the story feed's page size: `?radius=`
-    // is what a client that builds its query string from unset state sends,
-    // `.optional()` skips only `undefined`, and the search then failed outright
-    // over a parameter the caller did not choose. `'0'` is a non-empty string,
-    // so an explicit zero is still refused as the out-of-range value it is.
+    // `'0'` is a non-empty string, so an explicit zero is still refused as the
+    // out-of-range value it is.
     scalarOnly(query('radius').optional({ checkFalsy: true }), 'radius').isInt({ min: 1, max: 100 })
       .withMessage('Search within 1 to 100 miles'),
     scalarOnly(query('category').optional(), 'category').trim(),
@@ -495,15 +325,7 @@ router.get('/search',
         return res.status(503).json({ error: 'Events are not set up on this server yet.' });
       }
 
-      // Already proved to be a real coordinate by locationParam() above, so
-      // there is no second, differently-written parse here — the two copies of
-      // `location.split(',').map(Number)` this route used to carry (one for the
-      // cache key, one for the request) were the same expression twice with no
-      // guarantee they agreed.
       const { lat, lng } = parseLocation(req.query.location);
-      // Normalized + capped: raw keywords made every request a cache miss, and
-      // the general API limiter alone let one client burn the whole 5k/day
-      // Ticketmaster quota.
       const searchQuery = (req.query.query || '').toLowerCase().trim().slice(0, 40);
       const radiusMiles = parseInt(req.query.radius) || 50;
       const categoryFilter = (req.query.category || '').slice(0, 40);
@@ -527,10 +349,8 @@ router.get('/search',
       if (!flight) {
         if (upstreamIsDown()) return res.status(503).json(UPSTREAM_DOWN);
 
-        // A keyword search fires a second, location-free query in the worker,
-        // so it is charged for two. See allowUpstream. Only the LEADER
-        // charges: one paid call is one budget unit, however many concurrent
-        // requests share its answer.
+        // A keyword search fires a second, location-free query in the worker, so it is
+        // charged for two.
         if (!allowUpstream(req.user.id, searchQuery ? 2 : 1)) {
           return upstreamRefusal(res, req.user.id,
             { plural: 'Event search comes back' }, searchQuery ? 2 : 1);
@@ -548,9 +368,7 @@ router.get('/search',
   }
 );
 
-// The worker behind GET /search. NEVER rejects — it resolves to
-// { status, body }, so a failure reaches every coalesced waiter as the same
-// clean response (see the inflight note above).
+// The worker behind GET /search.
 async function runSearch({ latlong, searchQuery, radiusMiles, categoryFilter, cacheKey }) {
   try {
     // Search with location bias, at the cell's centre (THE CELL, NOT THE
@@ -600,9 +418,6 @@ async function runSearch({ latlong, searchQuery, radiusMiles, categoryFilter, ca
     noteUpstreamAnswered();
     const responses = settled.map((s) => (s.status === 'fulfilled' ? s.value : null));
 
-    // Handle Ticketmaster rate limits and outages gracefully — return empty
-    // instead of 500, but remember the FAILURE under the short negative TTL,
-    // not the hour-long success TTL. A 429 lasts seconds.
     if (!responses[0].ok) {
       console.warn('[Events] Ticketmaster search returned', responses[0].status, '— returning empty');
       // `degraded`: the client renders this as the events list failing, not as
@@ -612,17 +427,7 @@ async function runSearch({ latlong, searchQuery, radiusMiles, categoryFilter, ca
       return { status: 200, body: empty };
     }
 
-    // responses[0].ok is guaranteed by the guard above. The wide search is
-    // still optional in every direction — rejected, not-ok, or absent.
-    //
-    // A BODY THAT WILL NOT PARSE IS AN UPSTREAM FAILURE, not a search with no
-    // results. `await response.json()` on a truncated or hung body throws —
-    // the deadline covers the body stream too — and that throw used to land
-    // in the blanket catch at the bottom, which answers `200 {events: []}`.
-    // So a broken upstream read to the user as "nothing is happening near
-    // you", and because nothing was cached it re-charged the paid budget on
-    // every retry. services/weatherService.js draws exactly this distinction
-    // and for exactly this reason.
+    // responses[0].ok is guaranteed by the guard above.
     const localData = await responses[0].json().catch((e) => {
       console.warn('[Events] Malformed search body:', e.message);
       return null;
@@ -646,9 +451,8 @@ async function runSearch({ latlong, searchQuery, radiusMiles, categoryFilter, ca
     setCache(cacheKey, result);
     return { status: 200, body: result };
   } catch (err) {
-    // Same graceful degradation the route's blanket catch has always given
-    // /search — but produced HERE so every coalesced waiter gets it. Not
-    // cached: an unexpected error is not an answer.
+    // Same graceful degradation the route's blanket catch has always given /search — but
+    // produced HERE so every coalesced waiter gets it.
     console.error('[Events] Search error:', err);
     return { status: 200, body: { events: [], total: 0, degraded: true } };
   }
@@ -678,21 +482,6 @@ router.get('/featured',
       // once"). /search rounds the coordinate to 0.1 degrees precisely so that
       // two phones a block apart share one paid Ticketmaster call. /featured
       // keyed on the RAW location string and the RAW interests string, so:
-      //
-      //   * every metre of GPS jitter was a fresh upstream call for a list that
-      //     covers a 30-mile radius and could not possibly have differed; and
-      //   * `sports,live music` and `live music,sports` were two entries for
-      //     one question, as was any difference in case or spacing.
-      //
-      // The result was a cache that almost never hit on the endpoint the app
-      // calls on open — the worst place in this router to be paying per user
-      // rather than per area. Coarsen and normalise, exactly as /search does.
-      //
-      // The length cap is not decoration either: an unbounded key is an
-      // unbounded Map entry, and the eviction below counts entries, not bytes.
-      //
-      // And the call is made at the cell's centre, not at the caller's point,
-      // for the reason /search gives (THE CELL, NOT THE CALLER).
       const coarseLoc = `${lat.toFixed(1)},${lng.toFixed(1)}`;
       const normalizedInterests = [...new Set(
         interests.toLowerCase().split(',').map((i) => i.trim()).filter(Boolean)
@@ -711,9 +500,8 @@ router.get('/featured',
         if (!allowUpstream(req.user.id)) {
           return upstreamRefusal(res, req.user.id, { plural: 'Events come back' });
         }
-        // The leader's id rides into the flight so the optional top-up inside it
-        // charges the same account that paid for the first call. Joiners are
-        // charged nothing, because no second upstream call happens for them.
+        // The leader's id rides into the flight so the optional top-up inside it charges
+        // the same account that paid for the first call.
         flight = runFeatured({ latlong: coarseLoc, normalizedInterests, cacheKey, userId: req.user.id });
         inflight.set(cacheKey, flight);
         flight.then(() => inflight.delete(cacheKey));
@@ -732,10 +520,6 @@ router.get('/featured',
 async function runFeatured({ latlong, normalizedInterests, cacheKey, userId }) {
   try {
     // Map user interests to Ticketmaster classification keywords.
-    // (Indented one level deeper than its surroundings on purpose:
-    // fieldBounds.test.js reads this literal out of the source to prove the
-    // profile's interest ceilings fit the vocabulary, and its regex expects
-    // the closing brace at this exact depth.)
       const interestToTM = {
         'live music': 'Music',
         'cocktails': '',
@@ -782,21 +566,15 @@ async function runFeatured({ latlong, normalizedInterests, cacheKey, userId }) {
       params.set('classificationName', tmClassifications.join(','));
     }
 
-    // An unreachable upstream is a 503, not a 500. It used to throw straight
-    // into the outer catch, which answers "Failed to get featured events"
-    // with a 500 — our fault, retry-hostile, and indistinguishable in the
-    // logs from a bug in this file. /search already drew that line; these two
-    // did not. An earlier change gave every one of these calls a deadline; a deadline
-    // that fires is precisely this path.
+    // An unreachable upstream is a 503, not a 500.
     const response = await fetch(`https://app.ticketmaster.com/discovery/v2/events.json?${params}`, { signal: upstreamSignal('ticketmaster') }) // an earlier change
       .catch((e) => { noteUpstreamDown('featured', e); return null; });
     if (!response) return { status: 503, body: UPSTREAM_DOWN };
     noteUpstreamAnswered();
 
     if (!response.ok) {
-      // Rate limited or failed — gracefully return empty, and remember the
-      // FAILURE under the short negative TTL rather than the hour-long
-      // success TTL. See NEGATIVE_TTL.
+      // Rate limited or failed — gracefully return empty, and remember the FAILURE under
+      // the short negative TTL rather than the hour-long success TTL.
       console.warn('[Events] Featured: Ticketmaster', response.status, '— returning empty');
       const empty = { events: [], total: 0, degraded: true };
       setCache(cacheKey, empty, true);
@@ -816,13 +594,6 @@ async function runFeatured({ latlong, normalizedInterests, cacheKey, userId }) {
     }
     let rawEvents = data._embedded?.events || [];
 
-    // If we filtered by classification and got few results, fetch more
-    // without the filter. This is a SECOND paid call, and it was not charged
-    // at all — the global ledger was one call short on every request that
-    // took this branch. It is charged before it is made (utils/upstream.js:
-    // an aborted paid request still bills), against the global ceiling only:
-    // the caller's own hourly allowance was already spent on this request and
-    // charging it twice would refuse them a search they only made once.
     if (tmClassifications.length > 0 && rawEvents.length < 5 && chargeUpstreamExtra(userId, 1)) {
       params.delete('classificationName');
       // The unfiltered top-up is optional — a timeout here must not lose the
@@ -830,11 +601,7 @@ async function runFeatured({ latlong, normalizedInterests, cacheKey, userId }) {
       const fallbackRes = await fetch(`https://app.ticketmaster.com/discovery/v2/events.json?${params}`, { signal: upstreamSignal('ticketmaster') })
         .catch((e) => { console.warn('[Events] Featured top-up failed:', e.message); return null; });
       if (fallbackRes?.ok) {
-        // This .json() was the ONE unguarded body parse in the file, and it
-        // sat on the only path that already HOLDS good events. A truncated
-        // top-up body threw into the outer catch and turned a request whose
-        // interest-matched results were sitting in rawEvents into a 500. The
-        // top-up is optional in every direction — rejected, not-ok, and now
+        // The top-up is optional in every direction — rejected, not-ok, and now
         // unparseable too.
         const fallbackData = await fallbackRes.json().catch((e) => {
           console.warn('[Events] Malformed featured top-up body:', e.message);
@@ -905,9 +672,7 @@ router.get('/details',
 // { status, body } for every coalesced waiter (see the inflight note).
 async function runDetails(eventId, cacheKey) {
   try {
-    // encodeURIComponent as well as the format check in the route. The
-    // allowlist is what stops the path being chosen by the caller; the
-    // encoding is what keeps that true if the allowlist is ever widened.
+    // encodeURIComponent as well as the format check in the route.
     const response = await fetch(
       `https://app.ticketmaster.com/discovery/v2/events/${encodeURIComponent(eventId)}?apikey=${TM_API_KEY}`,
       { signal: upstreamSignal('ticketmaster') }
@@ -920,10 +685,6 @@ async function runDetails(eventId, cacheKey) {
       return { status: response.status === 404 ? 404 : 502, body: { error: 'Event not found' } };
     }
 
-    // Same rule as the two search endpoints: an unreadable body is the
-    // upstream failing, and it must not be reported as an event made
-    // entirely of nulls (which is what mapEvent produces from `{}`, and what
-    // the blanket catch would have turned into a 500 anyway).
     const e = await response.json().catch((err) => {
       console.warn('[Events] Malformed details body:', err.message);
       return null;
@@ -993,16 +754,12 @@ async function runDetails(eventId, cacheKey) {
 
 module.exports = router;
 
-// Test hooks only. The cache and the budget are process-wide in-memory state,
-// so a test suite needs a clean start per case and a way to move the clock the
-// cache reads without moving the process clock. Nothing in the server calls it.
+// Nothing in the server calls it.
 module.exports.__test = {
   reset() {
     eventCache.clear();
-    // Iterate-delete rather than .clear(): edgeCaseSweep.test.js pins that the
-    // only wholesale clear in this file is the result cache's, so that a
-    // budget map can never grow one. The inflight map self-empties as flights
-    // settle; this only covers a test that gave up on one mid-flight.
+    // The inflight map self-empties as flights settle; this only covers a test that gave
+    // up on one mid-flight.
     for (const k of [...inflight.keys()]) inflight.delete(k);
     lastCacheKey = null;
     tmUserBudget.reset();
@@ -1030,11 +787,7 @@ module.exports.__test = {
 };
 
 // Non-consuming read of the Ticketmaster day ledger, for the admin cost panel
-// (services/costModel.js). Never gate on this and then call Ticketmaster:
-// read-then-act is not the same as the single synchronous charge the route
-// makes. Same idiom as placesBudgetStatus and visionBudgetStatus, and the same
-// caveat as both: this counter lives in one container's memory, so it reads
-// zero after every deploy and divides by the instance count.
+// (services/costModel.js).
 module.exports.budgetStatus = () => ({
   day: tmDayKey,
   globalUsed: tmDayCount,

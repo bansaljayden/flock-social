@@ -1,23 +1,6 @@
 /**
- * ROOST, THE ADVISOR'S T0 SURFACE — VenueInsightCards.js
- *
- * Fixtures mirror what routes/advisor.js actually serves (verified against
- * services/advisorFacts.js 2026-08-19): facts are { id, value, source, asOf,
- * label, note? }, refusals are { id, status: 'refused', reason,
- * whatWouldUnlock } living INSIDE the facts array, and the envelope is
- * { available, cards, generatedAt }.
- *
- * What this suite pins:
- *   1. NOTHING INVENTED. Labels print verbatim; every fact row carries its
- *      source in plain words and its date; non-date asOf strings (the frozen
- *      corpus line, "owner-set ...") render verbatim rather than being
- *      squeezed through Date.parse into a precision they do not have.
- *   2. REFUSAL IS A FIRST-CLASS STATE with no upsell and no button.
- *   3. The week scrubber, the daypart-aware lead card, and the optimistic
- *      slider reflection actually respond to input.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test venueInsightCards --watchAll=false
+ * }, refusals are { id, status: 'refused', reason, whatWouldUnlock } living INSIDE the
+ * facts array, and the envelope is { available, cards, generatedAt }.
  */
 
 const fs = require('fs');
@@ -148,9 +131,8 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-// The source and date line and the note under each fact went with the
-// dashboard's fine print (2026-11-28). The server's label is printed verbatim
-// and carries its own qualifier ("This is an estimate", "you told us").
+// The server's label is printed verbatim and carries its own qualifier ("This is an
+// estimate", "you told us").
 describe('Roost: served facts render verbatim, with nothing printed under them', () => {
   test('labels come through untouched, and no source, date or note line follows them', async () => {
     mount();
@@ -217,19 +199,7 @@ describe('Roost: the week scrubber', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// A VENUE WITH NO CROWD HISTORY OF ITS OWN (2026-11-03). Its Week ahead card
-// holds the dashboard's Week Ahead (backend routes/advisor.js GET /cards):
-// six days from tomorrow, each a category_pattern fact whose label says it is
-// Flock's forecast for places like this one. The card used to refuse under the
-// dashboard card's numbers.
-//
-// SAID ONCE (2026-11-04). Each day said it three times: its label, a note
-// under it, and the sources line. The note is gone (backend
-// advisorFacts.projectionFacts), and since 2026-11-28 the sources line and
-// every note under a fact are too: the label says it, once, where the owner
-// reads first.
-// ---------------------------------------------------------------------------
+// Each day said it three times: its label, a note under it, and the sources line.
 describe('Roost: a no-history venue\'s Week ahead is the dashboard\'s, said whose it is', () => {
   const OLD_NOTE = /This is Flock's forecast for places like this one|not this venue's own forecast/;
   const kindFact = (n, hour, score, extra = {}) => ({
@@ -288,25 +258,16 @@ describe('Roost: a no-history venue\'s Week ahead is the dashboard\'s, said whos
   });
 });
 
-// ---------------------------------------------------------------------------
-// ONE FACT, ONE PLACE ON THE SCREEN.
-//
-// Events and weather are dated, and three things used to join them by date at
-// once: the lead card, the week scrubber, and the standalone Around-you card
-// listing all seven days underneath both. One listed event printed twice on
-// one screen, word for word, and the lead card repeated the scrubber's forecast
-// sentence on top of that. The scrubber reaches every day the week card holds,
-// so it owns the dated lines and nothing below reprints them.
-// ---------------------------------------------------------------------------
+// The scrubber reaches every day the week card holds, so it owns the dated lines and
+// nothing below reprints them.
 describe('Roost: nothing prints twice on one screen', () => {
   test("the selected day's event appears once, not once per card", async () => {
     mount();
     await screen.findByText('Week ahead');
     // Today is the lead card's day AND the scrubber's default day.
     expect(screen.getAllByText(/a listed event about 0.4 km away/).length).toBe(1);
-    // The forecast sentence for that same day is printed once too: the
-    // scrubber leaves those lines to the lead card, and says nothing in their
-    // place.
+    // The forecast sentence for that same day is printed once too: the scrubber leaves
+    // those lines to the lead card, and says nothing in their place.
     expect(screen.getAllByText(peakFact(19, 21, 64).label).length).toBe(1);
     expect(screen.queryByText('Shown in the card above.')).toBeNull();
   });
@@ -358,14 +319,7 @@ describe('Roost: nothing prints twice on one screen', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// A REFUSAL THAT NAMES A DESTINATION OFFERS THE DOOR TO IT.
-//
-// Three refusals say the missing value goes in venue settings. The Settings
-// tab is in the strip above this screen, which the owner has to already know
-// to act on the sentence. The affordance is one plain button, and it exists
-// only when the screen mounting this component handed it somewhere to go.
-// ---------------------------------------------------------------------------
+// Three refusals say the missing value goes in venue settings.
 describe('Roost: the venue-settings affordance', () => {
   test('a card whose refusal names venue settings offers one way to get there', async () => {
     const calls = [];
@@ -503,18 +457,16 @@ describe('Roost: envelope and failure states', () => {
   });
 });
 
-describe('Roost: design-standard pins on the source itself', () => {
+describe('Roost: copy pins on the source itself', () => {
   test('no em dash anywhere in the file, and no literal en dash either', () => {
-    // DESIGN-STANDARD A2/H18. The dash-normalizing regex uses escape sequences so
+    // house rules A2/H18. The dash-normalizing regex uses escape sequences so
     // even the character class carries no literal dash.
     expect(SRC).not.toContain(String.fromCharCode(0x2014));
     expect(SRC).not.toContain(String.fromCharCode(0x2013));
   });
 
   test('the component ships no digits of its own copy', () => {
-    // Every number on screen must come from a fact object or a prop. JSX
-    // text segments (what can reach the screen outside an expression) may
-    // not contain digits.
+    // Every number on screen must come from a fact object or a prop.
     const segments = (SRC.match(/>(?:[^<>{}]*)</g) || [])
       .map((s) => s.slice(1, -1))
       // A ">" also ends comparison operators in plain JS, so drop anything
@@ -543,15 +495,6 @@ describe('Roost: design-standard pins on the source itself', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// THE VERDICT LEADS THE STACK.
-//
-// "How did we just do" is the most asked question in the operator category and
-// explicit forecasting is the least asked (Toast prompt telemetry across
-// 125,000+ locations, ROOST-OWNER-INPUT.md), so the verdict on yesterday
-// renders above the week-ahead forecast rather than falling through to the
-// generic tail this file keeps for cards it has never met.
-// ---------------------------------------------------------------------------
 describe('Roost: the verdict card leads', () => {
   const verdictCard = {
     id: 'last_night_verdict',
@@ -595,14 +538,7 @@ describe('Roost: the verdict card leads', () => {
   });
 });
 
-// The caption under the strip went with the fine print (2026-11-28). Its one
-// qualifier, whether the bars are this venue's or what is typical for its
-// category, is in the strip's title, still read off the bars drawn first.
 describe('the hourly title comes from the bars drawn, before the current score', () => {
-  // With the venue's pattern served (CROWD_SERVE_MODE=curve_offset) the
-  // current hour can lack a baseline, so the rule engine answers it and
-  // /intelligence carries no model version, while every later bar is the
-  // pattern's. The caption used to branch on the model version first.
   const bar = (hour, extra) => ({ hour, score: 40, label: 'Steady', ...extra });
   const patternDay = [
     bar('9 PM', { predictionMethod: 'rule_engine_no_baseline', liveReadings: false }),

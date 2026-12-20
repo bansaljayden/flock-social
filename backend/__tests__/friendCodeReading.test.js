@@ -1,26 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// A FRIEND CODE READS BACK FROM EVERY SHAPE IT IS HANDED OVER IN.
-// ---------------------------------------------------------------------------
-// On a phone the code box took FLOCK-XXXXXXXX exactly and nothing else: the
-// eight characters typed without the prefix, a space after FLOCK-, a full stop
-// from the end of a sentence, a pasted invite, the QR code's link and its old
-// JSON were all 'Invalid friend code format' (Add Friends audit, 2026-11-23).
-// utils/friendCode.js reads all of them, for POST /add-by-code and GET
-// /by-code/:code, and these are the lines it has to hold:
-//
-//   1. Every spelling of a code a person can be handed reads back as that
-//      code, for every code the issuer can draw.
-//   2. The one shape the route always took, FLOCK- and letters and digits,
-//      still passes whatever follows the hyphen, so an old id-shaped code
-//      reaches the lookup and misses like a code nobody holds
-//      (friendCodeAgreement.test.js holds the miss itself).
-//   3. Nothing that is not a code turns into one: a sentence without a code,
-//      a link on somebody else's host (even with a code in its path), JSON
-//      that is not the QR's, a wrong length.
-//   4. A link this deployment mints reads back on this deployment, whatever
-//      host GET /my-code put it on.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -87,9 +65,6 @@ test('every code the issuer can draw reads back from every spelling', () => {
 });
 
 test('the shape the route always took still passes, whatever follows the hyphen', () => {
-  // An id-shaped code from before migration 079, the guesses spamBudgets.test.js
-  // sends, and one longer than any issued code: each has to reach the lookup
-  // and miss there, not be refused here as a different answer.
   for (const code of ['FLOCK-0016', 'FLOCK-0002', 'FLOCK-GUESS100', 'FLOCK-ZZZZZZZZZZ', 'FLOCK-7HNPQ3RWX']) {
     assert.strictEqual(read(code), code);
     assert.strictEqual(read(code.toLowerCase()), code);

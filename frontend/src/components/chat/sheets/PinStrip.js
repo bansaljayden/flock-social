@@ -1,56 +1,4 @@
-/**
- * THE PIN STRIP. The one 36pt strip under the chat header.
- *
- * WHAT THIS REPLACES
- * The stack that used to sit between the header and the first message: the
- * 40pt plan bar and the 72pt pinned-venue banner in screens/ChatDetail.js, and
- * the pinned-venue block in screens/DmDetail.js. That stack cost a flock chat
- * about 112pt before a single message; the reference app spends zero. This
- * strip is the whole of what survives, and it is 36.
- *
- * EXACTLY ONE STRIP EVER RENDERS, AND THIS COMPONENT DOES NOT CHOOSE
- * It takes ONE already-decided model. The parent decides which of the three
- * states a chat is in and passes that one, or passes nothing. That is
- * deliberate: the old screens each held three separate booleans for three
- * separate bars, and two of them could be true at once, which is how a chat
- * ended up with a venue banner above a vote banner above a plan bar. A single
- * model makes the impossible state unrepresentable rather than merely
- * unlikely.
- *
- *   model = null                                   nothing renders at all
- *   { kind: 'venue', name, thumbUrl, caption,      a DM's pinned venue, or a
- *     placeId }                                    flock's locked one
- *   { kind: 'vote', votedCount, memberCount }      "Vote open, 5 of 8"
- *
- * GOOGLE'S ATTRIBUTION. A venue model with a placeId is a Google place: its
- * name and its thumbnail are Google Maps data off a Google map, so the strip
- * carries the "Google Maps" mark beside its caption
- * (components/ui/GoogleCredit.js). The 20px thumbnail goes uncredited because
- * a tap on the strip opens the venue sheet, which credits the photo in full;
- * the parent draws no thumbnail for a venue with no place id.
- *
- * MEASUREMENTS
- *   Strip 36 tall, hairline underneath. Thumbnail 20 square, radius 5, at the
- *   left inset. Name 15 semibold. Caption 12, secondary. Chevron 14 at the
- *   right. Content inset 14 each side, which lines the thumbnail up with the
- *   message stream's 18pt content edge once the stream's 4pt bar gutter is
- *   accounted for.
- *   The vote state has no thumbnail, so the vote glyph stands in the
- *   thumbnail's place and the rhythm does not change when a vote locks and the
- *   strip becomes a venue.
- *
- * LONG PRESS, AND THE ONE CONTROL THE CAPTURE DOES NOT HAVE
- * Press and hold the venue strip for 500ms and a small menu scales in over a
- * blur with Change place and Unpin. That is the only motion this component
- * has, and it is the one the spec allows. A long press is invisible to
- * VoiceOver and unreachable from a keyboard, so the same menu also has a real
- * button, which is in the DOM at all times and visually hidden until it takes
- * focus. Sighted touch users get the strip exactly as measured; everybody else
- * gets a control. Right click opens the menu too, for the browser build.
- *
- * PRESENTATIONAL ONLY. The only state here is whether the menu is open and
- * where it was opened from, which is view state that dies with the strip.
- */
+// The strip under the chat header: a DM's pinned venue or a pinned message.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icons from '../../ui/Icons';
 import { GoogleMapsMark } from '../../ui/GoogleCredit';
@@ -100,23 +48,13 @@ export default function PinStrip({
     };
     const onDown = (e) => {
       if (menuRef.current && menuRef.current.contains(e.target)) return;
-      // The toggle owns its own open and close. Without this, pressing it a
-      // second time ran pointerdown (close) and then click (open again), so
-      // the button could open the menu and never shut it.
+      // The toggle owns its own open and close.
       if (moreRef.current && moreRef.current.contains(e.target)) return;
       setMenuOpen(false);
     };
     window.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('pointerdown', onDown, true);
-    // Where focus came from, so it can go back. Every close path here unmounts
-    // the focused menu item (Escape, an outside press, choosing an item), and
-    // without this the keyboard user lands on <body> at the top of the
-    // document. Worse than usual on this strip: the control they came from is
-    // clipped to 1x1 unless it holds focus, so it is invisible again the
-    // moment it loses it.
-    // Captured while the menu is still mounted. The cleanup below asks
-    // whether focus is inside the menu it is tearing down, and by then
-    // React may have already nulled the ref, so the live ref cannot answer.
+    // Captured while the menu is still mounted.
     const menuNode = menuRef.current;
     const returnTo = document.activeElement;
     const t = setTimeout(() => {
@@ -130,17 +68,11 @@ export default function PinStrip({
       // A hold that opened the menu set this and nothing on the release-outside
       // path ever clears it, so the next honest tap on the strip was swallowed.
       suppressClick.current = false;
-      // Only if the close actually orphaned focus. A menu item that opens
-      // something else and focuses it has already answered the question, and
-      // pulling focus back here would undo it.
+      // Only if the close actually orphaned focus.
       const focused = document.activeElement;
       const orphaned = !focused
         || focused === document.body
         || (menuNode && menuNode.contains(focused));
-      // Back where it came from, and nowhere else. A long press opens the menu
-      // with focus still on <body>, so preferring the options button here sent
-      // focus to a control the user never touched, and :focus unclips that
-      // button from 1x1 into 32 square inside the 36pt strip.
       if (orphaned && returnTo && document.contains(returnTo) && typeof returnTo.focus === 'function') {
         try { returnTo.focus({ preventScroll: true }); } catch { /* detached */ }
       }
@@ -188,17 +120,8 @@ export default function PinStrip({
     if (dx > LONG_PRESS_SLOP_PX || dy > LONG_PRESS_SLOP_PX) clearHold();
   };
 
-  /* A gesture the system took away. pointercancel means there is no pointerup
-     and no click, so the strip's own onClick never runs and never clears the
-     flag the hold set, and the next honest tap was swallowed. clearHold cannot
-     carry this, because the hold timer calls it one line after setting the
-     flag.
-     NOT on pointerleave. A device with no hover fires pointerout, which is
-     what React synthesizes onPointerLeave from, immediately after pointerup
-     and BEFORE the compatibility click, so clearing there hands every long
-     press its click as well and the strip navigates under the menu it just
-     opened. Releasing outside is already covered by the menu-close cleanup
-     above. */
+  /* clearHold cannot carry this, because the hold timer calls it one line after setting
+     the flag. */
   const endWithoutClick = () => {
     clearHold();
     suppressClick.current = false;
@@ -222,16 +145,8 @@ export default function PinStrip({
         }}
       >
         <span className="cs-strip-thumb" aria-hidden="true">
-          {/* A THUMBNAIL THAT 404s FALLS BACK TO THE GLYPH, not to the browser's
-              broken-image mark. The banner this strip replaced passed the app's
-              own onVenuePhotoError and swapped to a placeholder; the strip is
-              20px, far too small for that placeholder to read as anything, so
-              the honest fallback is the same map pin drawn when there is no
-              photo at all. Without this a dead URL puts a torn-page icon inside
-              a 20px square, which reads as the strip being broken rather than
-              the picture being gone, and venue photo URLs do die: two of the
-              four write sites for a DM's pinned venue hand over a relative
-              /api/ path that only resolves against the API host. */}
+          {/* A thumbnail that 404s FALLS BACK TO THE GLYPH, not to the browser's
+              broken-image mark. */}
           {isVenue && model.thumbUrl && brokenUrl !== model.thumbUrl
             ? (
               <img

@@ -6,36 +6,8 @@
 .rs-hero.pp-head { padding-top: clamp(36px, 5vw, 60px); padding-bottom: clamp(36px, 5vw, 56px); }
 .lp-sec.pp-abstract { padding-top: clamp(36px, 5vw, 56px); }
 
-/* THE TITLE. A paper's title is a long line, so it is set at the size of a
-   section heading in the 36-point cut, not at the display size a five-word
-   headline takes.
-
-   Its lines are held where they are, and its size is a fraction of the column.
-   Left to wrap, fourteen words break in different places in Fraunces and in
-   the fallback the headline waits in: at 435px wide the title was four lines
-   in one and three in the other, and at 740 to 760px two and three, so
-   everything under it jumped about 30px when the face arrived.
-
-   OwlPaperPage.js sets the title as two blocks, so the break between them is
-   in the markup. With the size tied to the column, each block is the same
-   share of it at every width, and the figures below say how far a face may
-   run from Fraunces before a line changes (widths in em, Fraunces then the
-   fallback, the same at 21, 30 and 40px; measured 2026-12-15):
-
-     wide, a line a block     "Owl: ... Counting" 24.89, 25.04 of a 27em column
-     narrow, two lines each   first block, 13.5em: "Owl: A Real-Time Thermal"
-                              12.45, 12.46 fits, and with "Vision" 15.59, 15.68
-                              does not
-                              second block, 11em: "People in Restaurants"
-                              10.24, 9.83 fits, and with "and" 12.21, 11.75
-                              does not
-
-   The cap is where the size stops growing and the lines only get shorter than
-   the column. cqw is the column itself; 100vw would count a desktop scrollbar.
-   A browser without container units keeps the first size and wraps as it
-   can. No element starts in the middle of a line: tools/e2e/
-   website-face-swap.spec.js compares where every box starts, and a line's
-   end is a few pixels apart in the two faces. */
+/* A paper's title is a long line, so it is set at the size of a section heading in the
+   36-point cut, not at the display size a five-word headline takes. */
 .pp-head .lp-wrap { container-type: inline-size; }
 .lp .pp-head h1 {
   font-family: var(--font-display-36);
@@ -48,9 +20,6 @@
   text-wrap: wrap;
   margin: 0 0 16px;
 }
-/* font-family: inherit, because the site sets the text face on every element
-   (`*` in index.css), so a span in a heading is in Hanken Grotesk unless it
-   asks for the heading's face. */
 .pp-title-a, .pp-title-b { display: block; font-family: inherit; }
 .pp-title-a { max-width: 13.5em; }
 .pp-title-b { max-width: 11em; }

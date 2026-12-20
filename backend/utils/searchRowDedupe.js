@@ -1,19 +1,3 @@
-// ONE ROW PER PLACE IN A SEARCH ANSWER (2026-11-06).
-//
-// Typing "tor" in Discover listed "Tor Chimney & Fireplace" twice, as rows 1
-// and 3 of one answer, the second with its address cut off: Google's Text
-// Search can hand back the same place twice, or two listings of one business
-// a few doors apart. The list read as broken, and the repeat took a row from a
-// place the person had not seen. Each answer is cleaned here, before
-// routes/venueSearch.js caches it, so the cache holds the clean list too:
-//   * a place id already listed is dropped;
-//   * a row whose name matches a row above it, once case, punctuation and
-//     "&"/"and" are set aside, and that stands within 150 m of it, is dropped.
-// The first row is kept, which is the one Google ranked higher. Nothing is
-// merged across rows: a dropped listing's photo or rating is its own and is
-// never carried onto the one kept. Rows without coordinates are matched on
-// the place id alone.
-
 const SAME_PLACE_METRES = 150;
 
 function normalizedName(name) {

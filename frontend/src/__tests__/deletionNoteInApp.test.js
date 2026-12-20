@@ -1,33 +1,3 @@
-/**
- * THE DELETION SHEET'S SUBSCRIPTION WARNING, INSIDE THE APP THAT SELLS PRO.
- *
- * Deleting a Flock account cancels a Flock Pro subscription bought on the web
- * (the server closes the Stripe customer) and cannot cancel one bought in the
- * App Store, so the sheet has to say the second, and Apple expects it to.
- *
- * In a build with purchases on, the native app showed the web's sentence:
- * "Flock Pro bought on flockcorp.com is cancelled when you delete your
- * account", which names the website as a place Pro is bought, inside the app.
- * And it showed it only with the paywall on or to a known subscriber, so an
- * account whose Pro status could not be read lost the warning, while the build
- * that sells nothing already warned that account.
- *
- * Now, inside the app with purchases on, the sheet says both halves without
- * naming where the second is bought: Pro from the App Store keeps renewing
- * until it is cancelled in Apple ID settings, and a subscription Flock bills
- * directly is cancelled with the account. Both are true of whoever reads them.
- * It goes to a subscriber and to an account whose status is unknown, and not
- * to everyone merely because Pro is on sale (paywallEnabled is a global
- * switch, not a fact about this account). The website keeps its sentence and
- * its rule, and the build that sells nothing keeps its neutral one.
- *
- * The real ProfileSettings is rendered with the sheet open, every prop given a
- * neutral value read off the screen's own signature (accountReconfirmInPlace
- * does the same).
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test deletionNoteInApp --watchAll=false
- */
 const React = require('react');
 const fs = require('fs');
 const path = require('path');

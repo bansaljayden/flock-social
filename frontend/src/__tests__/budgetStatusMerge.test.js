@@ -1,20 +1,5 @@
-// ---------------------------------------------------------------------------
-// TWO BUDGET ANSWERS THAT CROSS ON THE WAY BACK (lib/budgetStatus.js)
-//
-// The server commits a non-settling answer and then looks up who to tell; the
-// settling answer can commit behind it, find its recipients first and go out
-// first with the group number. The earlier answer's budget_updated then
-// arrives after it with `ceiling: null`, and so can that answer's own HTTP
-// reply. budgetBillIntegrity.test.js (backend, on a real Postgres) shows the
-// event arriving in that order. This pins what the app does with it: the
-// socket handler assigned `ceiling: data.ceiling` straight into the status,
-// kept the lock flag, and the open sheet then said "The group number is not
-// being shown" over a settled budget; the answer buttons spread their own
-// reply over the status and could unlock it outright.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test budgetStatusMerge --watchAll=false
-// ---------------------------------------------------------------------------
+// The earlier answer's budget_updated then arrives after it with `ceiling: null`, and so
+// can that answer's own HTTP reply.
 
 const fs = require('fs');
 const path = require('path');
@@ -86,9 +71,8 @@ describe('budgetCrowdSize', () => {
   });
 });
 
-// Both readers of an answer go through it: the socket handler in App.js and
-// the answer buttons in the chat sheet. Source contracts, because App.js does
-// not mount on its own.
+// Both readers of an answer go through it: the socket handler in App.js and the answer
+// buttons in the chat sheet.
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
 test('the budget_updated handler merges through the rule and re-reads the bill on a reset', () => {

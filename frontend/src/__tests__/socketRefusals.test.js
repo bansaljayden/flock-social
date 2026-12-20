@@ -1,19 +1,6 @@
 /**
- * A SOCKET REFUSAL WITH WORDS FOR A PERSON IS SAID; A LOG LINE IS NOT.
- *
- * The socket's generic 'error' channel carries both, and App.js toasted every
- * one of them as an error toast, which stays until it is closed. "Failed to
- * vote" and "Not a member of this flock" sat on screen until dismissed, and a
- * refused join_flock, which App.js sends again on every reconnect, came back
- * each time the connection did. lib/socketRefusals.js lists the sentences the
- * server writes for people, App.js shows only those, and the rest go to the
- * console.
- *
- * The list is held to the server's own source here, so a reworded refusal on
- * the backend fails this suite instead of silently going quiet on the phone.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test socketRefusals --watchAll=false
+ * The socket's generic 'error' channel carries both, and App.js toasted every one of them
+ * as an error toast, which stays until it is closed.
  */
 import { SOCKET_REFUSALS_FOR_PEOPLE, JOIN_FLOCK_REFUSALS, socketRefusalToShow } from '../lib/socketRefusals';
 

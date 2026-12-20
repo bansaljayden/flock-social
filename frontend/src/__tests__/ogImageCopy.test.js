@@ -1,22 +1,6 @@
 /**
- * The social card's headline is BAKED PIXELS, so nothing at runtime can catch
- * it going stale. This is the thing that does.
- *
- * On 2026-09-05 the hero headline changed and og-image.png did not, because
- * the card had been made by hand once in August and no script recorded how.
- * For the length of that gap every link preview showed a retired sentence
- * while og:image:alt in three separate files announced the new one, which is
- * the worse half of the bug: a screen reader reads alt text aloud as though it
- * were the image, so the card was actively lying to the people who most depend
- * on it being true.
- *
- * scripts/make-og-image.mjs regenerates the PNG. This asserts the copy it
- * would bake still equals the copy everything else claims. When it fails, the
- * fix is to run the script and commit the PNG, NOT to edit the expectation.
- *
- * Every file is read with CRLF normalised: the pre-commit hook stashes and
- * restores, which leaves CRLF working copies on Windows, and a source-reading
- * pin that forgets this fails for reasons that have nothing to do with copy.
+ * The social card's headline is BAKED PIXELS, so nothing at runtime can catch it going
+ * stale.
  */
 
 const crypto = require('crypto');
@@ -59,9 +43,6 @@ describe('the social card says what the page says', () => {
 
   test('every og:image:alt quotes that same headline', () => {
     const headline = bakedHeadline();
-    // "Flock. " prefixes the alt text so a screen reader names the brand
-    // before reading the line off the card, unless the line already opens
-    // with the name, as "Flock is how a group decides where to go out." does.
     const expected = headline.startsWith('Flock ') ? headline : `Flock. ${headline}`;
 
     expect(indexHtml).toContain(`<meta property="og:image:alt" content="${expected}" />`);
@@ -90,12 +71,7 @@ describe('the social card says what the page says', () => {
   });
 
   test('every og:image names the PNG by its hash, so a new card is a new URL', () => {
-    /* Cloudflare's edge keeps /og-image.png for a day (cloudflare/_headers)
-       and preview sites keep an image by its URL for longer, so a card
-       regenerated under the same name went on showing the old one after a
-       publish. Each og:image ends in ?v= and the first 8 hex digits of the
-       PNG's sha256. When this fails after a regeneration, put the hash it
-       names into all three files. */
+    /* Each og:image ends in ?v= and the first 8 hex digits of the PNG's sha256. */
     const png = fs.readFileSync(path.join(FRONTEND, 'public', 'og-image.png'));
     const v = crypto.createHash('sha256').update(png).digest('hex').slice(0, 8);
     const url = `https://www.flockcorp.com/og-image.png?v=${v}`;
@@ -112,10 +88,7 @@ describe('the social card says what the page says', () => {
   });
 
   test('the card is newer than the headline that is baked into it', () => {
-    /* A stale PNG is exactly the bug this file exists for, and the copy checks
-       above cannot see it: they compare source to source, and the image is
-       neither. Compare mtimes instead. Regenerating is one command, and the
-       generator names it in its own header. */
+    /* Regenerating is one command, and the generator names it in its own header. */
     const pngAt = fs.statSync(path.join(FRONTEND, 'public', 'og-image.png')).mtimeMs;
     const generatorAt = fs.statSync(path.join(FRONTEND, 'scripts', 'make-og-image.mjs')).mtimeMs;
 

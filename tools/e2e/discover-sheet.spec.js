@@ -1,26 +1,12 @@
 'use strict';
-/*
- * Reproduction of the crash the demonstration recording found (build 52):
- * Discover -> "All N results" -> tap a row -> the venue sheet opens -> Close
- * -> the Discover tab falls into its error boundary, "The map stopped
- * working", with "null is not an object (evaluating 'H[e]')". This drives the
- * same taps against the local stack and prints every error with its stack,
- * so the throw has a line number instead of a minified name.
- */
+/* This drives the same taps against the local stack and prints every error with its
+   stack, so the throw has a line number instead of a minified name. */
 const { test, expect } = require('@playwright/test');
 const { signUp } = require('./helpers');
 
 test.setTimeout(180_000);
-/* NO PLACES KEY, NO RESULTS LIST. stack.js sets no GOOGLE_PLACES_API_KEY on
-   purpose (venue.spec.js says why: a run that presses buttons hundreds of
-   times must not be able to spend money), so on the local stack every venue
-   request is refused and "All N results" can never appear. Both specs here
-   were red on every local run for that reason alone, and a suite that is
-   always a little red teaches everyone to read red as noise. So they SKIP,
-   saying why, when the server answers that search is turned off, and run in
-   full against any stack that has a key. The listener starts at the first
-   navigation because Discover is mounted with the shell and may ask for
-   venues before its tab is ever opened. */
+/* The listener starts at the first navigation because Discover is mounted with the shell
+   and may ask for venues before its tab is ever opened. */
 const SEARCH_OFF = /turned off right now/i;
 function searchIsOff(page) {
   return page.waitForResponse(

@@ -1,40 +1,5 @@
 'use strict';
-// Run: node --test  (from backend/)
-//
-// Migration 027 — the flocks.budget_ceiling band backfill, against a REAL
-// Postgres.
-//
-// SECURITY-AUDIT-injection-idor.md I-1. Commit 1fdea72 made the
-// published ceiling a BAND instead of the raw MIN, but banded only on the way
-// INTO flocks.budget_ceiling. Rows cached before that deploy still hold one
-// member's exact budget, and no migration ever moved them. 027 is that
-// migration, and this file is its proof.
-//
-// Why a real database and not a scripted pg fake: the whole content of 027 is
-// numeric arithmetic (FLOOR on DECIMAL(8,2), and Postgres's scale-insensitive
-// numeric equality inside `IS DISTINCT FROM`). A fake would be asserting what
-// this file was written to find out.
-//
-// What is pinned, and why each row exists:
-//   * one row per band and per band EDGE — 50 and 5 and 1 are the thresholds,
-//     and a value sitting exactly on one must stay put rather than drop a band.
-//   * the audit's own number, $47.13, which must land on $45.
-//   * sub-dollar values, whose band is a flat cent (never 0 — the app reads
-//     this field for truthiness and would render a 0 as "no ceiling yet").
-//   * NULL — nothing to leak, must not be written.
-//   * 0 and a negative, which bandCeiling() answers null for; the migration
-//     must agree rather than invent a band for them.
-//   * a large value at the column's ceiling (DECIMAL(8,2) tops out at
-//     999999.99), so the arithmetic is exercised where overflow would bite.
-//   * every already-banded value, which must be left UNTOUCHED — proven by
-//     xmin, not by value, because "rewrote it to the same number" is not
-//     idempotent, it is churn.
-//   * the whole file run twice: the second run must write nothing at all.
-//
-// Every expectation is DERIVED from routes/budget.js's bandCeiling(), not
-// copied as a literal, because the thing that must not drift is the agreement
-// between the SQL and that function. A handful of hard literals sit alongside
-// the derivation so a broken derivation cannot silently agree with broken SQL.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -55,18 +20,7 @@ const MIGRATION_FILE = '027_backfill_banded_budget_ceilings.sql';
 const MIGRATION_PATH = path.join(__dirname, '..', 'migrations', MIGRATION_FILE);
 
 // This suite boots its own embedded Postgres, so its port must be distinct from
-// e2e-local.js's 59595 and from every sibling suite that does the same. It used
-// to be the hardcoded 59787, which held right up until a run was killed: the
-// orphaned postgres kept the port and broke every LATER run of this file
-// permanently, reported only as `hookFailed: undefined`.
-//
-// pickEmbeddedPgPort keeps the distinctness, by giving each suite a disjoint
-// range of its own, and adds orphan-immunity on top of it. The candidate port
-// starts from a process.pid-derived offset, so a fresh run never starts where an
-// orphan of some dead process sits, and it is then confirmed free by an actual
-// bind. See __tests__/helpers/embeddedPgPort.js.
-// It resolves SYNCHRONOUSLY, so it is usable at module scope like the constant
-// it replaces.
+// e2e-local.js's 59595 and from every sibling suite that does the same.
 const PG_PORT = pickEmbeddedPgPort('budgetCeilingBackfill');
 
 // tag -> the value the pre-fix code cached. `null` means the column was never
@@ -95,9 +49,7 @@ let pg;
 let pool;
 let dataDir;
 const ids = {};       // tag -> flocks.id
-// tag -> the xmin the seeding INSERT stamped. Captured per row and not assumed
-// equal across rows: each seed is its own autocommitted statement, so they do
-// NOT share a transaction id.
+// tag -> the xmin the seeding INSERT stamped.
 const seedXmin = {};
 
 async function fetchRows() {
@@ -237,9 +189,8 @@ test('band edges stay on their edge, and a NULL/0/negative ceiling is not invent
 
 test('rows already on their band were not touched at all — not even rewritten (xmin proof)', async () => {
   const rows = byTag(await fetchRows());
-  // Every seed that was already its own band, plus the NULL row. If the
-  // predicate ever loses its `IS DISTINCT FROM` half, these rewrite themselves
-  // to the same number and this goes red.
+  // If the predicate ever loses its `IS DISTINCT FROM` half, these rewrite themselves to
+  // the same number and this goes red.
   const untouched = Object.entries(SEEDS)
     .filter(([, seeded]) => seeded === null || Number(seeded) === bandCeiling(seeded))
     .map(([tag]) => tag);
@@ -256,16 +207,11 @@ test('running the migration twice writes nothing the second time (fixed point, p
   const before = await fetchRows();
   await runMigrationSql();
   const after = await fetchRows();
-  // xmin included: identical xmin per row means the second run performed ZERO
-  // writes — not "wrote the same values again", which would churn dead tuples
-  // and defeat "idempotent by construction".
   assert.deepStrictEqual(after, before, 'the second run changed or rewrote rows');
 });
 
 test('the backfill did not bump updated_at, which is the flock list ORDER BY', async () => {
-  // routes/flocks.js GET / orders on f.updated_at DESC. A privacy repair that
-  // reshuffled every user's home screen would be a visible side effect of an
-  // invisible fix.
+  // routes/flocks.js GET / orders on f.updated_at DESC.
   const rows = await pool.query(
     `SELECT COUNT(*)::int AS n FROM flocks WHERE updated_at > created_at + INTERVAL '1 second'`
   );
@@ -273,10 +219,6 @@ test('the backfill did not bump updated_at, which is the flock list ORDER BY', a
 });
 
 test('the migration itself agrees with bandCeiling() across a sweep, not just at the fixture values', async () => {
-  // The fixture names the interesting values; this sweeps the space between
-  // them through the REAL migration file (not a retyped copy of its CASE, which
-  // is the version of this test that would pass while the migration is wrong),
-  // so a threshold typo that misses every hand-picked row still fails here.
   const probes = [];
   for (let cents = 1; cents <= 200000; cents += 379) probes.push((cents / 100).toFixed(2));
 

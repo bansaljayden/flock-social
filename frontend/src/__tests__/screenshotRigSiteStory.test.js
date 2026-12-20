@@ -1,20 +1,4 @@
-/**
- * THE SCREENSHOT RIG'S SITE STORY (--story=site), the parts that decide a run.
- *
- * scripts/capture-screenshots.mjs --story=site --suffix=-v3 shoots the frames
- * the website ships. The run boots a whole local stack, so, as
- * screenshotRigNotes.test.js does with writeManifest, this lifts the pure
- * functions out of the rig's source and runs them: siteClock, which puts the
- * browser at 7 PM by moving its time zone (tools/e2e/clock.js) and turns the
- * story's wall-clock times into instants; siteRefusal, which stops a run
- * on a Friday (Friday Night Crew would be a week out, past the venue
- * dashboard's seven days) or late in the hour; siteCrowdCard, the crowd card
- * the browser is given, whose hours come from the server's crowd engine; and
- * sheetRowOf, where a plate is cut down to its sheet. Then the source, for
- * what a run may spend, where it may write, which pictures a pool may hand
- * out and what the map's key changes.
- * FRONTEND test (jest via react-scripts).
- */
+/** The screenshot rig's site story (--story=site), the parts that decide a run. */
 const fs = require('fs');
 const path = require('path');
 const { zoneForLocalHour } = require('../../../tools/e2e/clock');
@@ -60,11 +44,6 @@ test('a run is refused on a Friday there, and in the last ten minutes of the hou
   expect(siteRefusal(late)).toMatch(/first fifty minutes/);
 });
 
-/* THE CROWD CARD the site story serves, run as the rig runs it: its figures
-   are the rig's, its quiet hour and busiest hours the server's crowd engine's
-   (backend/services/crowdEngine.js, which the rig requires). The first -v3
-   crowd frame said "Least crowded: 11 PM" over a chart whose midnight bar was
-   lower, because a rule written in the rig looked only four hours ahead. */
 function liftConst(name) {
   const line = new RegExp(`^const ${name} = .*;$`, 'm').exec(RIG);
   if (line) return line[0];
@@ -107,10 +86,7 @@ test('the crowd card names the hour its own chart shows is quietest, as the serv
   }
 });
 
-/* A sheet's first whole row, for the cut a plate down to its sheet takes. The
-   page put the bill's sheet at 374.5 CSS px, and row 749 is that edge blended
-   with the chat behind: a crop at 44.37% (749 of 1688) leaves a seam, and the
-   cut script refuses it. */
+/* A sheet's first whole row, for the cut a plate down to its sheet takes. */
 test('a sheet is cut at its first whole row, not at the half pixel its edge falls on', () => {
   const start = RIG.indexOf('function sheetRowOf(');
   // eslint-disable-next-line no-new-func
@@ -128,17 +104,10 @@ test('a sheet is cut at its first whole row, not at the half pixel its edge fall
   expect(sheetRowOf(bill, 374.5, 844)).toMatchObject({ row: 750, crop: 44.43 });
   const budget = frame((y) => (y >= 610 ? [31, 42, 61] : [8, 12, 20]));
   expect(sheetRowOf(budget, 305, 844)).toMatchObject({ row: 610, crop: 36.14 });
-  // The fill moves by a point or two from row to row (the bill's capture:
-  // 32,43,60 on its first row, 31,41,59 eight rows down), and that is still
-  // the sheet; a test of three points took row 751.
   const noisy = frame((y) => (y > 750 ? (y % 2 ? [31, 41, 59] : [30, 42, 60]) : y === 750 ? [32, 43, 60] : y === 749 ? [20, 25, 34] : [18, 23, 33]));
   expect(sheetRowOf(noisy, 374.5, 844)).toMatchObject({ row: 750, crop: 44.43 });
 });
 
-/* THE COPPER FINCH'S PICTURES ARE ITS OWN. It drew the burger until the site
-   story gave it the dining room; the dining room stayed in the pool and in two
-   screens' themes, so another venue in an App Store or web frame could carry
-   the same picture. */
 test('no pool or theme hands another venue one of The Copper Finch\'s pictures', () => {
   const ART = fs.readFileSync(path.resolve(__dirname, '..', '..', 'scripts', 'shot-art.mjs'), 'utf8').replace(/\r\n/g, '\n');
   const pinned = /const PINNED = \{([\s\S]*?)\};/.exec(ART)[1];
@@ -153,11 +122,7 @@ test('no pool or theme hands another venue one of The Copper Finch\'s pictures',
   expect(themes.filter((id) => finchArt.includes(id))).toEqual([]);
 });
 
-/* THE MAP'S KEY, the one key a site run can be given. With it the build draws
-   still maps on any screen (the plan card's strip, the venue sheet's header
-   while its first photo decodes), so the audit takes MapTiler's pictures on
-   any frame of such a run and on none without the key, and the plans keep
-   their places' coordinates, which the strip is drawn from. */
+/* The map's key, the one key a site run can be given. */
 test('a run with the map key can shoot the plan card\'s map, and a run without it cannot show one', () => {
   expect(RIG).toContain("if (SITE_MAP_KEY && u.startsWith('https://api.maptiler.com/')) return { u, ok: true, kind: 'map' };");
   expect(RIG).not.toMatch(/shot\.map && u\.startsWith/);

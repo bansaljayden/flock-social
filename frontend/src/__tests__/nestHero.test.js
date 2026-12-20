@@ -1,15 +1,4 @@
-/**
- * THE NEST'S HERO CARD: which plan leads, and what it says (lib/nestTime.js
- * pickHero and whenLine, lib/nestHero.js), run on the cases the design turns
- * on: a plan the same night against one the next, a locked-in plan against a
- * sooner one still voting, the 4 AM hold after midnight, the one button's
- * order, the reader as "You", and no note when the host's name is unknown.
- *
- * Dates are built from local fields, so the cases hold in any time zone.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test nestHero --watchAll=false
- */
+/** Dates are built from local fields, so the cases hold in any time zone. */
 import { pickHero, whenLine, alsoLine } from '../lib/nestTime';
 import { heroNames, heroAction, heroStatus, placeLine, planChip, heroFaces } from '../lib/nestHero';
 import { nestAsks } from '../lib/nestAsks';
@@ -20,9 +9,6 @@ import NestHero from '../components/nest/NestHero';
 // 2026-11-06 is a Friday.
 const at = (day, h, m = 0) => new Date(2026, 10, day, h, m);
 const FRI_712 = at(6, 19, 12);
-// lib/nestTime.js joins a time to its AM/PM with a narrow no-break space and a
-// month to its day with a no-break space; the words are what matter here
-// (nestTime.test.js holds the spaces).
 const plain = (s) => String(s).replace(/[\u202f\u00a0]/g, ' ');
 
 const plan = (id, when, extra = {}) => ({ id, name: `Plan ${id}`, status: 'voting', eventTime: when ? when.toISOString() : null, timePassed: false, ...extra });
@@ -303,9 +289,7 @@ describe('the card', () => {
     const p = props();
     const { container } = render(<NestHero {...p} />);
     const open = screen.getByRole('button', { name: 'Trivia Night' });
-    // WCAG 2.5.3: the spoken name is the visible one. The label used to start
-    // with the name while the card starts with the time, and it hid the
-    // names line from VoiceOver.
+    // WCAG 2.5.3: the spoken name is the visible one.
     expect(open).not.toHaveAttribute('aria-label');
     expect(open).toHaveAccessibleDescription('Tonight at 8:33 PM Locked in The Copper Finch You, Jordan and 1 more');
     expect(container.querySelector('[aria-label]')).toBeNull();
@@ -327,11 +311,8 @@ describe('the card', () => {
   });
 
   test('a press never moves the button: the layer would shrink to the name and the tap would land on the heading', () => {
-    // The app presses every button in (index.css PRESS, scale(var(--press-scale))),
-    // and a transformed element becomes the box its absolutely placed
-    // children are laid out in. In the browser suite every tap on a plan's
-    // heading away from its letters opened nothing. The shared press leaves
-    // .nest-stretch out by name, and its own rule says none as well.
+    // In the browser suite every tap on a plan's heading away from its letters opened
+    // nothing.
     const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.css'), 'utf8');
     expect(css).toMatch(/:where\(button, \[role="button"\]\):where\(:active:not\(:disabled\):not\(\[aria-disabled="true"\]\):not\([^)]*\.nest-stretch[^)]*\)\) \{\s*transform: scale\(var\(--press-scale\)\);/);
     expect(css).toMatch(/\.nest-stretch:active \{ transform: none; \}/);
@@ -350,12 +331,6 @@ describe('the card', () => {
   });
 
   test("the plan's name is drawn in the display face down to its letters, never the body face", () => {
-    // index.css sets the body face on every element with a `*` rule, not by
-    // inheritance, so the span the lock-in settle moves, inside the button
-    // inside the h2, drew the name in Hanken Grotesk under a Fraunces
-    // heading. jsdom applies the real stylesheet here but does not inherit,
-    // so faceOf walks up past every element that says inherit (or nothing)
-    // to the face the cascade actually names.
     const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.css'), 'utf8').replace(/\r\n/g, '\n');
     expect(css).toMatch(/\n\*,\n\*::before,\n\*::after \{\n  font-family: var\(--font-body\);\n\}/);
     expect(css).toMatch(/\.nest-stretch \{[^}]*font: inherit;/);
@@ -379,9 +354,8 @@ describe('the card', () => {
       expect(letters).not.toBe(open);
       expect(faceOf(screen.getByRole('heading', { level: 2 }))).toBe('var(--font-display)');
       expect(faceOf(letters)).toBe('var(--font-display)');
-      // The check tells the two apart: the place line under the name gets
-      // the body face, and so does a same-night row's name, a body-face
-      // title by design.
+      // The check tells the two apart: the place line under the name gets the body face,
+      // and so does a same-night row's name, a body-face title by design.
       expect(faceOf(screen.getByText('The Copper Finch'))).toBe('var(--font-body)');
       expect(faceOf(screen.getByRole('button', { name: 'Friday Night Crew' }))).toBe('var(--font-body)');
     } finally {

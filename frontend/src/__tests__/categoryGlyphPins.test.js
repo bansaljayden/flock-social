@@ -1,15 +1,6 @@
 /**
- * A PLACE WITH NO PHOTO SHOWS WHAT KIND OF PLACE IT IS (2026-11-06).
- *
- * On the Discover map a venue with no photo was a dark disc with an "F" in it
- * (Food's initial), the same for a Mexican restaurant, a cafe and a bakery,
- * and in the search list a row with no photo was an empty square with its
- * text indented beside the gap. Pins and rows now draw the category's glyph
- * (lib/categoryGlyph.js): a fork and knife, a glass, a note, a ball, or a
- * place mark. The row draws it under the photo, so the slot is never empty
- * while a photo is on its way either.
- *
- * FRONTEND test (jest via react-scripts).
+ * Pins and rows now draw the category's glyph (lib/categoryGlyph.js): a fork and knife, a
+ * glass, a note, a ball, or a place mark.
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
@@ -98,10 +89,6 @@ test('a search row with no photo draws the glyph in its thumbnail; one with a ph
   expect(chimney.querySelector('svg').innerHTML).toBe(place.container.querySelector('svg').innerHTML);
 });
 
-// Review, 2026-11-06: the glyph drew the filters' category, whose fallback is
-// Food, so the places in the "tor" recording (a fireplace shop, a state park)
-// and a museum got a fork and knife, and the substring test on "bar" made a
-// barber shop a cocktail glass.
 test('the glyph is the place mark for anything that is not food, drink, music or sport', () => {
   expect(glyphCategoryFor(['store', 'point_of_interest', 'establishment'])).toBe('Place');
   expect(glyphCategoryFor(['park', 'tourist_attraction', 'point_of_interest'])).toBe('Place');

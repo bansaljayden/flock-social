@@ -1,10 +1,4 @@
-// Run: node --test __tests__/canonicalEmailIndex.test.js  (from backend/)
-//
-// Migration 062 turns the canonical-email check in routes/auth.js into a
-// unique index. The two are one alphabet or they are a disagreement about who
-// owns a mailbox: an index over a different expression would let a row in
-// that the check refuses, or refuse one the check allows. So the expression
-// in the migration is pinned equal to EMAIL_CANONICAL_SQL, whitespace aside.
+// Run: node --test __tests__/canonicalEmailIndex.test.js (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');

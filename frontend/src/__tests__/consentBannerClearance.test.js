@@ -1,12 +1,6 @@
 /**
- * The analytics consent bar never covers the app's tab bar, and never covers
- * the sign-in footer either.
- *
- * It is fixed to the bottom of the viewport and above everything by z-index,
- * so inside the app it sat on top of the five tabs until answered: a tap on
- * Discover landed on the bar, and the screenshot rig timed out on the first
- * tab. The bar now measures the visible main navigation and sits above it.
- * On pages with no tab bar (the marketing site) the clearance is zero.
+ * The analytics consent bar never covers the app's tab bar, and never covers the sign-in
+ * footer either.
  */
 import React from 'react';
 import { act, render } from '@testing-library/react';
@@ -63,11 +57,8 @@ test('the bottom offset is built from the clearance variable', () => {
   expect(src).toMatch(/nav\[aria-label="Main"\]/);
 });
 
-// Before sign-in there is no tab bar, so the clearance above is zero and the
-// bar sat flat on the bottom of the auth card, over "New here? Create an
-// account". Walking the reviewer's path against production found the click
-// intercepted by this dialog. The bar now publishes its own footprint on the
-// document while open, and the auth column pads by it.
+// Walking the reviewer's path against production found the click intercepted by this
+// dialog.
 test('while the bar is open the document carries its footprint, and it is gone once answered', async () => {
   const { container, getByText } = render(<ConsentBanner />);
   const wrap = container.querySelector('.cb-wrap');
@@ -87,19 +78,12 @@ test('the auth column pads its bottom by that footprint, so the footer links sta
   const fs = require('fs');
   const path = require('path');
   const src = fs.readFileSync(path.join(__dirname, '..', 'components', 'auth', 'AuthShell.js'), 'utf8');
-  // The banner's footprint is now one term in a sum: the keyboard's own
-  // quantized footprint (--kb-pad) is the other, added when the WebView stopped
-  // resizing for the keyboard. What this test guards is that --cb-height is
-  // still what the column clears, not that it is the only thing it clears.
   expect(src).toMatch(/\.auth-col \{[\s\S]*?padding-bottom: calc\(var\(--cb-height, 0px\)[^;]*\);/);
   const bar = fs.readFileSync(require.resolve('../components/ConsentBanner.js'), 'utf8');
   expect(bar).toMatch(/style\.setProperty\(HEIGHT_VAR/);
   expect(bar).toMatch(/style\.removeProperty\(HEIGHT_VAR\)/);
 });
 
-// Site pages keep focus clear of the bar (site audit 2026-10-03). A keyboard
-// walk at 375px used to put focus fully under it on every page, a WCAG 2.2
-// 2.4.11 failure, and the bar sat two Tab stops ahead of every skip link.
 // Re-walked in Chromium at 375 and 1440 over eleven pages: zero stops covered.
 describe('the page keeps clear of the bar while it is open', () => {
   test('the rules ship inside the bar, so they last exactly as long as it does', () => {

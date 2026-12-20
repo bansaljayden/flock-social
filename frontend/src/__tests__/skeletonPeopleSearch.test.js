@@ -1,21 +1,4 @@
-/**
- * PEOPLE SEARCH, THE FLOCK CODE AND TWO BUTTONS, WHILE THEY WAIT.
- *
- * Add Friends' name search and the New Message sheet waited behind a ring and
- * "Searching..."; the QR tab turned a ring in the code's square; Add (by code)
- * and Look up (by number) swapped their word for a bare "...". The searches
- * draw rows in their rows' shapes now (New Message's bare, like its list), the
- * code draws its square and the place of the code's row under it, and the two
- * buttons show the small inline ring an action in progress gets, with the
- * word held so the button keeps its width.
- *
- * The shapes follow the screen. Since the Add Friends rebuild of 2026-11-23 a
- * person is a 40pt face in a grouped row, the code's tile is 208pt and white,
- * and under it sits one row: the 40pt code chip and the Share button.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false skeletonPeopleSearch
- */
+/** The shapes follow the screen. */
 const React = require('react');
 const { render, screen, within } = require('@testing-library/react');
 

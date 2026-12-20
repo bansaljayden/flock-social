@@ -1,32 +1,3 @@
-/**
- * THE IPHONE APP ASKS NOBODY FOR A DATE OF BIRTH.
- *
- * App Review rejected version 1.0 (build 47) on 2026-10-18 under guideline
- * 5.1.1(v): "Update the app to not require users to provide the following
- * personal information: Date of Birth". The reviewer's screen was Create
- * account, whose year field was required. Inside the iPhone app that field is
- * gone, nothing is sent, and the server creates the account without a date
- * (backend/utils/clientShell.js, pinned in backend/__tests__/
- * iosAppNoDateOfBirth.test.js); the App Store's 13+ age rating stands in its
- * place. The website keeps its neutral age screen exactly as it was.
- *
- * What is pinned here:
- *   - lib/nativeShell.js isIOSAppShell(): the capacitor: and ionic: protocols
- *     and the Capacitor iOS platform are the iPhone app; Android and the web
- *     are not;
- *   - consumer sign-up in the app: no year field, and the email form, the
- *     Apple button and the Google button all go without a date;
- *   - venue sign-up in the app: the same;
- *   - the website: the year field, its checks and the date sent are unchanged;
- *   - the consent line is on screen before any provider button that can now
- *     create an account in one tap (the sign-in screens), in the app only;
- *   - "confirm it's you" reads the server's new noAccount refusal, and every
- *     OAuth call made with opts.reconfirm says so to the server.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=iosAppAsksNoBirthYear
- */
-
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
@@ -99,9 +70,6 @@ afterEach(() => {
 
 const type = (el, value) => fireEvent.change(el, { target: { value } });
 
-// ---------------------------------------------------------------------------
-// How the app is recognised
-// ---------------------------------------------------------------------------
 describe('isIOSAppShell', () => {
   const fakeWin = (protocol, Capacitor) => ({ location: { protocol }, Capacitor });
 
@@ -129,9 +97,6 @@ describe('isIOSAppShell', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Consumer sign-up
-// ---------------------------------------------------------------------------
 describe('consumer sign-up in the iPhone app', () => {
   beforeEach(asNativeIos);
 
@@ -202,9 +167,6 @@ describe('consumer sign-up on the website is unchanged', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Venue portal
-// ---------------------------------------------------------------------------
 describe('venue sign-up in the iPhone app', () => {
   beforeEach(asNativeIos);
 
@@ -238,9 +200,6 @@ describe('the venue portal on the website is unchanged', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Consumer sign-in: the consent line
-// ---------------------------------------------------------------------------
 describe('the sign-in screen', () => {
   it('in the iPhone app carries the consent line from the start, above the provider buttons', () => {
     asNativeIos();
@@ -263,9 +222,6 @@ describe('the sign-in screen', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// "Confirm it's you"
-// ---------------------------------------------------------------------------
 describe('"confirm it\'s you" never creates an account', () => {
   it('reads the server\'s noAccount refusal as the wrong Apple ID', async () => {
     asNativeIos();

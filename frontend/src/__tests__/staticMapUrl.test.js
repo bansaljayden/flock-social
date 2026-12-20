@@ -1,37 +1,5 @@
-// ---------------------------------------------------------------------------
-// STATIC MAP PREVIEWS OF A VENUE.
-//
-// lib/staticMapUrl.js builds a MapTiler Static Maps URL for one venue and
-// components/map/StaticVenueMap.js draws it on a plan's venue card and in the
-// venue sheet when there is no photo. What these tests hold:
-//
-//   THE URL IS DETERMINISTIC. Rounded coordinates, a fixed set of sizes, and
-//   a memo, so the same card on the same device is one URL, which the device
-//   cache serves after the first time. Every image is 15 requests of the
-//   monthly pool.
-//
-//   NO KEY, NO MAP, AND NO BAD COORDINATE. A contributor's build has no key
-//   (a local e2e build takes frontend/.env's, if it has one); a venue with no
-//   position must not become a map of 0,0.
-//
-//   THE CREDIT IS ALWAYS DRAWN. The image is requested with attribution=false,
-//   so the visible line is the licence condition. A render with the picture
-//   and no credit fails here.
-//
-//   THE PIN IS OUR OWN ART, small, with explicit width and height, which is
-//   what the API requires of a custom marker.
-//
-//   THE SCREENS USE IT WHERE THE PLAN SAYS: the plan card always when it has
-//   coordinates, heading the card with a venue photo or without one (the
-//   photo is a 72px thumbnail beside the name since 2026-11-06), and the
-//   venue sheet only when there is no photo.
-//
-//   ITS KEYBOARD RING CAN BE SEEN. The plan card clips, and the map is flush
-//   with its top and sides, so the map draws its ring inside itself.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test staticMapUrl --watchAll=false
-// ---------------------------------------------------------------------------
+// Rounded coordinates, a fixed set of sizes, and a memo, so the same card on the same
+// device is one URL, which the device cache serves after the first time.
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
@@ -268,10 +236,8 @@ describe('StaticVenueMap', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // The two screens, rendered for real from their own parameter lists, the way
 // endedPlanAsks.test.js renders the plan screen.
-// ---------------------------------------------------------------------------
 const paramsOf = (src, start, end) => {
   const from = src.indexOf(start);
   const to = src.indexOf(end, from);
@@ -381,9 +347,6 @@ describe("a plan's venue card", () => {
       expect(map.classList.contains('plan-venue-map')).toBe(true);
       unmount();
     }
-    // jsdom has no :focus-visible, so the rule itself is pinned: the ring 3px
-    // inside, and top corners on the card's inner curve (its radius less its
-    // 1px border) so the corners of the ring are not cut either.
     const css = readSrc('index.css');
     const rule = css.match(/\.plan-venue-map:focus-visible\s*\{([^}]*)\}/);
     expect(rule).not.toBeNull();

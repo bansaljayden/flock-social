@@ -1,14 +1,6 @@
 /**
- * ROOST'S CARD AND THE PRO SHEET'S PLANS, WHILE THEY LOAD.
- *
- * Roost's card waited behind two flat grey bars in --border-light that never
- * moved and that no screen reader heard as a wait. The Pro sheet said "Loading
- * plans..." alone where the two plan cards and the button go, on the web and
- * in the app. Both draw the global skeleton now, the sheet in planCard's and
- * the button's own sizes and with no price in them.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false skeletonRoostAndPlans
+ * Roost's card waited behind two flat grey bars in --border-light that never moved and
+ * that no screen reader heard as a wait.
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
@@ -38,9 +30,6 @@ import VenueAdvisorChat, { clearAdvisorThread } from '../components/VenueAdvisor
 
 afterEach(() => { delete window.Capacitor; });
 
-// aria-busy on the shapes alone, and the spoken line beside them: a line
-// inside a busy subtree may be held back, and these subtrees are unmounted
-// rather than turned not-busy (components/ui/Skeleton.js SkeletonStatus).
 const expectLineBesideBusyShapes = (container) => {
   const status = screen.getByRole('status');
   expect(status.closest('[aria-busy="true"]')).toBeNull();

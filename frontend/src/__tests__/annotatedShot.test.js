@@ -1,15 +1,5 @@
-/*
- * The annotated captures on the home page (website/AnnotatedShot.js, with
- * their notes and measured boxes in website/landingAnnotations.js).
- *
- * A note's leader has to end on the thing it names at every width, and its
- * marker must never cover what it names (2026-10-21: rings and numbers sat
- * on "5 of 5 voted", the $20 chip and "Pinned"). Both hold only while the
- * geometry below holds, so it is pinned here: the stage keeps the phone's own
- * ratio, every marker sits outside its target's text box, every phone number
- * clears the characters around it at the narrowest phone, and notes on one
- * side neither collide nor cross.
- */
+/* The annotated captures on the home page (website/AnnotatedShot.js, with their notes and
+   measured boxes in website/landingAnnotations.js). */
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
@@ -133,9 +123,6 @@ describe.each(entries)('%s', (id, a) => {
 });
 
 test('a capture cut down to its sheet names nothing above the cut, and its files are that cut', () => {
-  // The budget and the bill were full phones of the app's blurred chat with
-  // the sheet in their lower half (2026-11-06). Their files are cut where
-  // the crop says, and every note lands below the cut.
   const cut = entries.filter(([, a]) => a.shot.crop);
   expect(cut.map(([id]) => id)).toEqual(['budget', 'bill']);
   for (const [id, a] of cut) {
@@ -155,10 +142,6 @@ test('a capture cut down to its sheet names nothing above the cut, and its files
       expect(hgt / w).toBeCloseTo(((844 / 390) * (100 - crop)) / 100, 2);
     }
   }
-  // A cut capture is drawn as the sheet on a dark plate, with no phone frame
-  // left to run up into nothing above it: no border or padding on the plate,
-  // the sheet's own rounded top corners, and the stage's room for the plate's
-  // strip above it and none below.
   expect(CSS).toMatch(/\.lp-anno\.is-cropped \.lp-anno-device \{[^}]*padding: 0;[^}]*border: 0;[^}]*background: var\(--phone-glass\);/);
   expect(CSS).toMatch(/\.lp-anno\.is-cropped \.lp-anno-phone \.lp-shot \{ border-radius: 5\.1cqw 5\.1cqw 7cqw 7cqw; \}/);
   expect(CSS).toMatch(/\.lp-anno\.is-cropped \.lp-anno-stage \{ margin: calc\(16\.8 \/ var\(--anno-w\) \* 100%\) 0 0; \}/);

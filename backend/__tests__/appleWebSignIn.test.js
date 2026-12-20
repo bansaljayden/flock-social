@@ -1,28 +1,4 @@
-// Run: node --test __tests__/appleWebSignIn.test.js  (from backend/)
-//
-// SIGN IN WITH APPLE ON THE WEBSITE.
-//
-// flockcorp.com signs in with Apple through Apple's JS popup, under the
-// Services ID com.flockcorp.flock.web, which the Apple Developer portal groups
-// with the iPhone app's bundle id com.flockcorp.flock. Grouped clients share one
-// Apple user identifier (`sub`), so an Apple ID is one Flock account wherever it
-// signs in. What is pinned here, all on POST /api/auth/apple:
-//
-//   - an identity token is accepted for either audience and for nothing else;
-//   - an Apple ID first used in the iPhone app signs in on the website as the
-//     SAME account, row and id;
-//   - a website token must carry a nonce this server issued (the app's flow is
-//     unchanged: it sends none and is not asked for one until
-//     APPLE_REQUIRE_NONCE is on);
-//   - a new account from the website meets the website's age question, the year,
-//     exactly as Google does there, and finishes from the same popup;
-//   - the authorization code is exchanged as the client it was issued to, and
-//     the refresh token is stored with that client id
-//     (users.apple_refresh_client_id, migration 128), so account deletion can
-//     revoke it as the right client (appleRevocationClient.test.js).
-//
-// No database is touched: pool.query is a dispatcher over in-memory tables, the
-// technique iosAppNoDateOfBirth.test.js uses.
+// Run: node --test __tests__/appleWebSignIn.test.js (from backend/)
 
 process.env.JWT_SECRET = 'test-secret-for-apple-web-tests';
 process.env.PUBLIC_WEB_URL = 'http://localhost:3000';
@@ -47,9 +23,7 @@ test.after(() => pinnedClock.restore());
 const APP_CLIENT = 'com.flockcorp.flock';
 const WEB_CLIENT = 'com.flockcorp.flock.web';
 
-// ---------------------------------------------------------------------------
 // Module stubs, installed before routes/auth.js loads.
-// ---------------------------------------------------------------------------
 const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -78,9 +52,8 @@ require.cache[appleAuthPath] = {
   },
 };
 
-// The clock is pinned and RS256 signatures are deterministic, so two tokens
-// with the same claims would be byte-identical and the second one a replay.
-// Every popup Apple completes is a different token; the jti makes these so.
+// The clock is pinned and RS256 signatures are deterministic, so two tokens with the same
+// claims would be byte-identical and the second one a replay.
 const appleIdentityToken = (claims) => jwt.sign(
   { iss: 'https://appleid.apple.com', aud: APP_CLIENT, email_verified: true, jti: crypto.randomUUID(), ...claims },
   APPLE_PRIV,
@@ -91,9 +64,6 @@ const pool = require('../config/database');
 const authRouter = require('../routes/auth');
 const { UNDERAGE_MSG, clearUnderageAttempts } = authRouter.__testing;
 
-// ---------------------------------------------------------------------------
-// In-memory tables
-// ---------------------------------------------------------------------------
 let users = [];
 let nextUserId = 1;
 const canonical = authRouter.__testing.canonicalEmail;
@@ -122,9 +92,6 @@ pool.query = async (text, params = []) => {
       verified_email: null, email_verified: false,
       apple_refresh_token: null, apple_refresh_client_id: null,
     };
-    // Walks the column list and the VALUES list together, so the test reads
-    // the statement the route really sends and a column added at the end
-    // (apple_refresh_client_id, $7) is stored as written.
     const flat = sql.replace(/NOW\(\)/gi, 'NOW');
     const cols = flat.slice(flat.indexOf('(') + 1, flat.indexOf(')')).split(',').map((c) => c.trim());
     const valsStart = flat.indexOf('(', flat.indexOf('VALUES'));
@@ -171,15 +138,9 @@ pool.query = async (text, params = []) => {
   }
   if (sql.startsWith('SELECT 1 FROM banned_identities')) return { rows: [] };
   if (sql.startsWith('DELETE FROM banned_identities')) return { rows: [], rowCount: 0 };
-  // Everything else on this path (the waitlist link, the first-week record,
-  // refresh credentials, sign-in bookkeeping) is not what is under test, and
-  // every one of those writers tolerates an empty answer.
   return { rows: [], rowCount: 0 };
 };
 
-// ---------------------------------------------------------------------------
-// App
-// ---------------------------------------------------------------------------
 const fakeIo = { in: () => ({ disconnectSockets: () => {} }) };
 const app = express();
 app.use(express.json());
@@ -259,9 +220,6 @@ function seedAppleUser(over = {}) {
 
 const ADA = { sub: 'apple-ada', email: 'ada@icloud.com' };
 
-// ===========================================================================
-// The audience
-// ===========================================================================
 test('a token for the app or for the website is accepted, and one for any other client is not', async () => {
   reset();
   seedAppleUser();
@@ -294,9 +252,6 @@ test('the audience list is fixed in code, both entries with a fallback, so an un
   assert.match(src, /audience: \[APPLE_APP_AUDIENCE, APPLE_WEB_CLIENT_ID\],/);
 });
 
-// ===========================================================================
-// One Apple ID, one Flock account, on both
-// ===========================================================================
 test('an Apple ID first used in the iPhone app signs in on the website as the same account', async () => {
   reset();
   const made = await fromApp({
@@ -332,9 +287,6 @@ test('an app account that already has a date of birth signs in on the website st
   assert.strictEqual(users.length, 1);
 });
 
-// ===========================================================================
-// The nonce
-// ===========================================================================
 test('a website token with no nonce is refused, while the app still signs in without one', async () => {
   reset();
   seedAppleUser();
@@ -370,9 +322,6 @@ test('a website nonce has to be one this server issued, has to match the token, 
   assert.strictEqual(d.status, 401);
 });
 
-// ===========================================================================
-// A new account from the website
-// ===========================================================================
 test('a new Apple account from the website is asked for its year, then created from the same popup', async () => {
   reset();
   apple.configured = true;
@@ -423,12 +372,6 @@ test('a new account from the app keeps the app as its client: no year, and no cl
   assert.strictEqual(users[0].date_of_birth, null);
 });
 
-// ===========================================================================
-// Taking over a password account with the same address
-// ===========================================================================
-// The claim clears the password and ends every session, so nothing that can
-// still refuse the sign-in may run after it. The code exchange can: it answers
-// 503 when Apple's token endpoint fails (2026-11-19).
 test('a failed code exchange leaves the password account as it was, and a retry claims it once', async () => {
   reset();
   apple.configured = true;
@@ -494,9 +437,6 @@ test('a date sent with a takeover that then fails is not left on the row it did 
   assert.strictEqual(row.apple_refresh_client_id, WEB_CLIENT);
 });
 
-// ===========================================================================
-// The stored token and its client move together
-// ===========================================================================
 test('each sign-in that brings a code replaces the stored token and the client it belongs to', async () => {
   reset();
   apple.configured = true;

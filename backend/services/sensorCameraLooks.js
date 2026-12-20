@@ -1,39 +1,6 @@
 /**
- * THE TABLE CAMERA'S LOOKS: the `camera_looks` field a sensor reading may
- * carry, how it is checked, stored, and read back for the owner.
- *
- * THE CONTRACT (flock-sensor/main.py CameraLooks). A JSON array of at most 50
- * entries, oldest first, each sent once:
- *
- *   { at, look, table, result, found }
- *     at      ISO UTC string ("2026-10-27T21:04:05.123Z"), or null when the
- *             unit's clock was not synced at the look
- *     look    'room' (finding the tables in the empty room) or 'table'
- *     table   the table number 1-200 on a table look; null or absent on a
- *             room look
- *     result  'found' (room looks only: the tables were found), 'clear' or
- *             'dishes' (table looks only), 'person' (someone was in the
- *             frame and the look was dropped) or 'failed'
- *     found   on a room look that found tables, how many (0-200); absent or
- *             null otherwise
- *
- * One entry per shutter opening, failures included. Nothing in it is a
- * picture or says anything about a person, and an entry with any other key
- * is dropped, so nothing else can ride in under this field.
- *
- * NEVER A REFUSAL. Exactly the rule the `tables` field keeps
- * (services/sensorTables.js): the unit drops a whole reading on a 400, so a
- * bad camera_looks value is dropped and the reading is stored without it.
- * Two levels of drop:
- *   * The field itself: not an array, or more than 50 entries. Nothing of it
- *     is stored; a unit that sends more than its own ceiling is not sending
- *     the contract, and picking 50 of them would be a guess.
- *   * One entry: only that entry is dropped and the rest are stored. The
- *     entries are independent records, each sent once, so throwing away nine
- *     good looks over one bad one would lose them for good: the unit has
- *     already forgotten them.
- * Either drop is said in the log, at most once an hour per unit, with the
- * reason and never the value.
+ * The `camera_looks` field a sensor reading may carry, how it is checked, stored, and
+ * read back for the owner.
  */
 const pool = require('../config/database');
 
@@ -60,8 +27,8 @@ const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArr
 const absent = (v) => v === undefined || v === null;
 
 /**
- * One entry, strictly. Returns the stored shape { at: Date|null, look, table,
- * result, found } or null when the entry is dropped.
+ * Returns the stored shape { at: Date|null, look, table, result, found } or null when the
+ * entry is dropped.
  */
 function parseLook(entry, nowMs) {
   if (!isPlainObject(entry)) return null;
@@ -100,11 +67,7 @@ function parseLook(entry, nowMs) {
   return { at, look, table, result, found };
 }
 
-/**
- * What the ingest makes of the field. Returns { looks, ignored }: looks is
- * the list to store (possibly empty) or null when nothing was sent, and
- * ignored is null or the reason something sent is being dropped.
- */
+/** What the ingest makes of the field. */
 function readCameraLooks(value, nowMs = Date.now()) {
   if (absent(value)) return { looks: null, ignored: null };
   if (!Array.isArray(value)) return { looks: null, ignored: 'not an array' };
@@ -123,9 +86,6 @@ function readCameraLooks(value, nowMs = Date.now()) {
   };
 }
 
-// The log throttle, the same rule as noteIgnoredTables: once an hour per
-// device, oldest note evicted first past the bound, in process memory on
-// purpose (a deploy costs one extra line at most).
 const NOTE_INTERVAL_MS = 60 * 60 * 1000;
 const NOTE_MAX_KEYS = 1000;
 const notedAt = new Map();
@@ -159,9 +119,8 @@ const CAMERA_LOOKS_INSERT_SQL = `
 const inFlight = new Set();
 
 /**
- * Store a reading's looks. Called after the answer and not awaited there; it
- * never throws and never rejects, and a failure is logged. The looks of one
- * failed write are lost, which the unit's own 90-day record still holds.
+ * Called after the answer and not awaited there; it never throws and never rejects, and a
+ * failure is logged.
  */
 function storeCameraLooks(device, looks) {
   if (!looks || looks.length === 0) return Promise.resolve();
@@ -182,11 +141,8 @@ function storeCameraLooks(device, looks) {
   return run;
 }
 
-// One day of a venue's looks, the day on the venue's clock ($2, an IANA zone
-// or 'UTC'): $3 a YYYY-MM-DD or null for today there. A look with no time of
-// its own is placed by when it arrived. Newest first, at most $4 rows, each
-// carrying the whole day's count (the window counts before the limit). With
-// no looks, one row of nulls and a count of 0, so the day is still said.
+// One day of a venue's looks, the day on the venue's clock ($2, an IANA zone or 'UTC'):
+// $3 a YYYY-MM-DD or null for today there.
 const CAMERA_LOOKS_DAY_SQL = `
   WITH d AS (SELECT COALESCE($3::date, (NOW() AT TIME ZONE $2)::date) AS day),
   w AS (SELECT day, (day::timestamp AT TIME ZONE $2) AS lo, ((day + 1)::timestamp AT TIME ZONE $2) AS hi FROM d)
@@ -202,12 +158,7 @@ const CAMERA_LOOKS_DAY_SQL = `
 
 const iso = (v) => (v ? new Date(v).toISOString() : null);
 
-/**
- * { day, timeZone, count, looks: [{ at, received_at, look, table, result,
- * found }] }. timeZone is the zone the day was read on, null when that was
- * UTC for want of the venue's own. Never anything image-like: the table has
- * nothing of the kind to return.
- */
+/** { day, timeZone, count, looks: [{ at, received_at, look, table, result, found }] }. */
 async function cameraLooksDay(placeId, day, zone) {
   let usedZone = zone || null;
   let rows;

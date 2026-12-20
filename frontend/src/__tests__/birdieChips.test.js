@@ -1,16 +1,4 @@
-/**
- * WHAT THE NEST OFFERS TO ASK BIRDIE (lib/birdieChips.js): two suggestions,
- * the plans' own questions first; when the first asks how busy a booked
- * place will be, the second asks for a spot, so picking a place is one tap
- * for a person with a plan tonight too; never two "Pick a spot" rows; only
- * the bill question from midnight to 4 AM; and nothing while the day's
- * messages are spent. Every one is asked the way a person asks it: the
- * night, never the minute, and one voice in sentence case. The full chat's
- * own suggestions keep the same hour rule (fullChatChips).
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test birdieChips --watchAll=false
- */
+/** The full chat's own suggestions keep the same hour rule (fullChatChips). */
 import { birdieChips, fullChatChips } from '../lib/birdieChips';
 
 const at = (day, h, m = 0) => new Date(2026, 10, day, h, m);
@@ -18,9 +6,6 @@ const plain = (list) => list.map((s) => s.replace(/\u202f/g, ' '));
 const plan = (id, when, extra = {}) => ({ id, name: `Plan ${id}`, status: 'voting', eventTime: when ? when.toISOString() : null, venue: 'TBD', venueId: null, ...extra });
 
 test('a plan at a known place within 12 hours: how busy it will be that night, and a spot for tonight', () => {
-  // With a plan tonight there was one suggestion, the crowd question, and
-  // asking for a spot meant tapping the field and typing (it was two taps on
-  // the old disc's Pick a spot for tonight).
   const trivia = plan(1, at(6, 20, 33), { venue: 'The Copper Finch', venueId: 'p1', status: 'confirmed' });
   expect(plain(birdieChips({ liveFlocks: [trivia], now: at(6, 19, 12) }))).toEqual([
     'How busy is The Copper Finch tonight?',
@@ -37,9 +22,7 @@ test('after a crowd question, the spot asked for is a plan still choosing its pl
 });
 
 test('the crowd question names the night the way a person would, never the minute', () => {
-  // "How busy is The Copper Finch at 11:33 PM?" read as a template filled in
-  // by a machine (no one asks with the minute) and took two lines at 320 and
-  // 390. The night is the question; Birdie's answer carries the hours.
+  // The night is the question; Birdie's answer carries the hours.
   const late = plan(1, at(6, 23, 33), { venue: 'The Copper Finch', venueId: 'p1', status: 'confirmed' });
   const lunch = plan(2, at(6, 12, 30), { venue: 'Marigold Diner', venueId: 'p2', status: 'confirmed' });
   const breakfast = plan(3, at(7, 8, 30), { venue: 'Marigold Diner', venueId: 'p2', status: 'confirmed' });

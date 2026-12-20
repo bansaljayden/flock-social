@@ -1,9 +1,3 @@
-// The bill payload says whether it is settled over EVERY share, before the
-// per-viewer visibility filter, so a viewer who has blocked a member cannot
-// be told "All settled up" while that member still owes. Every share but a
-// banned account's: a bill posted before the ban keeps that row as the record
-// of what is owed, and a banned account can never sign in to settle it, so
-// counting it meant the bill could never read as settled at all.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');

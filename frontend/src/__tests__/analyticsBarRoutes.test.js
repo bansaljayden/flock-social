@@ -1,25 +1,4 @@
-/**
- * WHERE THE ANALYTICS BAR IS, AND WHERE IT IS NOT.
- *
- * The app asks no analytics question on screen. Signed-in product analytics is
- * part of the service agreed to at signup, and the account switches it off in
- * Settings (You, Share usage analytics), where the answer is kept on the
- * server. So the bar is not mounted on the app routes, on the web or in the
- * iOS shell, and the app routes hand analytics to the account's own setting
- * instead (services/analyticsConsent.js, followAccountForAnalytics).
- *
- * The website is unchanged: an anonymous visitor to the marketing site, a
- * legal page, a guest invite or a standalone page has agreed to nothing, so
- * the bar is mounted there and nothing runs without a yes.
- *
- * This drives the real index.js at each path, with react-dom's root stubbed
- * so the element tree it renders can be read, rather than scanning its text.
- * The bar component itself is in consentBannerNotInApp.test.js, which needs
- * the real react-dom this file stubs.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false analyticsBarRoutes
- */
+/** The app asks no analytics question on screen. */
 const mockRendered = [];
 jest.mock('react-dom/client', () => ({
   createRoot: () => ({ render: (element) => { mockRendered.push(element); } }),

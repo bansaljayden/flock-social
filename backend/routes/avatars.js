@@ -1,9 +1,6 @@
 'use strict';
 // GET /api/avatars/:style/svg?seed=<seed> — the cartoon avatars, drawn here
-// (services/avatarArt.js says why). PUBLIC: an <img> cannot send a token, and
-// the picture for a style and seed is the same for everybody, so there is
-// nothing to protect. Mounted before the /api catch-alls in server.js, behind
-// apiLimiter like every other public route.
+// (services/avatarArt.js says why).
 const express = require('express');
 const { isAvatarStyle, isAvatarSeed, renderAvatarSvg } = require('../services/avatarArt');
 

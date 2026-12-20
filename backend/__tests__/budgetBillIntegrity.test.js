@@ -1,112 +1,5 @@
 'use strict';
-// Run: node --test __tests__/budgetBillIntegrity.test.js  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE BUDGET AND THE BILL, ON A REAL POSTGRES
-// ---------------------------------------------------------------------------
-//
-// The budget and bill suites around this one script the database, and a
-// scripted database cannot say what a DELETE with a NOT EXISTS removes, what a
-// count over rows whose author left returns, or in what order two requests
-// that cross on the flock's row lock tell the room. So these run the real
-// routers against a migrated embedded Postgres:
-//
-//   1. A PAYER CANNOT HAND A BILL ON ONCE SOMEBODY HAS PAID THEM. The payments
-//      on record went to the current payer; rewriting the bill around a new
-//      one pointed them at the wrong person (the new payer's own payment was
-//      dropped and the old payer was billed for money they had received). With
-//      nothing paid the handoff still works.
-//   2. TWO MEMBERS AND A GUEST CANNOT SETTLE, however many of them answer: a
-//      guest's amount goes into the number and never counts toward the three.
-//      The member count is on the wire so the app can say so.
-//   3. A RESET TAKES THE GHOST-COMMIT SHELL WITH IT, so the next estimate is
-//      the next number rather than the old cap. A payerless bill that records
-//      a real payment is not an estimate and stays.
-//   4. AN ANSWER CAN REACH THE ROOM AFTER THE ANSWER THAT SETTLED THE BUDGET,
-//      carrying no number. The server cannot order two fan-outs that wait on
-//      different reads, so the client has to ignore it
-//      (frontend/src/lib/budgetStatus.js); this shows the event arrives.
-//   5. A VIEWER WITH A SHARE HIDDEN BY A BLOCK GETS NO TOTAL, because the total
-//      less the shares they can see is the hidden one. Nobody else loses it.
-//   6. A SETTLED NUMBER DOES NOT MOVE WHEN A SHARER LEAVES, on any of the
-//      readers that publish it. It used to vanish, which told the room the
-//      person who left had shared an amount. A flock locked without three
-//      shared amounts at all still publishes nothing.
-//   7. A REAL BILL WHOSE PAYER DELETED THEIR ACCOUNT IS NOT AN ESTIMATE. It
-//      reads paid_by NULL like a ghost-commit shell and can hold nothing but
-//      unpaid commitments. A reset used to delete it, GET withheld its total
-//      and every share, and a ghost commit could write the budget number into
-//      it. bill_splits.had_payer (migration 086) tells the two apart.
-//   8. MIGRATION 086 ON ROWS ALREADY THERE marks every bill a payer was
-//      stored on, leaves every shell an estimate, and moves nothing on replay.
-//   9. A BILL FROM BEFORE THE BUDGET SETTLED ONCE IS QUARANTINED WHOLE. The
-//      early ghost commit put the raw budget minimum, one person's exact
-//      answer, into any bill the flock had, and the figure travelled: into
-//      another member's share, a settled flag a payer could probe, a banked
-//      payment the rows subtract back to. Such a bill (migration 089) sends
-//      no figure, flag or count to anybody, its own members included, in GET,
-//      a payment link or the data export, refuses every write, and binds
-//      nobody to the plan. A reset takes a quarantined shell whatever its rows
-//      hold, so the reset cannot tell anybody which of them were settled. An
-//      estimate shows the published number, never a number a row stored.
-//  10. A BILL WHOSE PAYER DELETED THEIR ACCOUNT IS HANDED ON UNDER THE SAME
-//      RULE as a live payer's: refused once a payment is on record.
-//  11. MIGRATION 089 ON BILLS ALREADY THERE takes every bill from before the
-//      cut-off in a flock that could have had a budget, and nothing else,
-//      and moves nothing on replay.
-//  12. A RESTORE FROM A DUMP TAKEN BEFORE 089 loads those bills without the
-//      flag, after 089 was recorded against an empty database. The next boot
-//      puts them back in quarantine before anybody reads one, and
-//      scripts/verify-backup.js fails a restore that still has one out.
-//  13. A PUSH CARRYING A QUARANTINED BILL'S FIGURE is never sent: not from the
-//      outbox, where one queued before 089 kept its body, and not fresh. The
-//      boot deletes such a push a restore brings back.
-//  14. A CREATOR DELETING THEIR ACCOUNT DOES NOT TAKE A BILL OTHERS STILL OWE
-//      ON. flocks.creator_id cascades, so the plan, the bill and every share
-//      went with the account. A plan where one member still owes another is
-//      handed to the payer first and survives; every other plan the account
-//      created still goes, and its members are told.
-//  15. A GUEST WHO CHANGES THEIR ANSWER WHILE THE BUDGET SETTLES IS COUNTED
-//      BY ALL OF THE SETTLE OR BY NONE OF IT. The settle reads the minimum,
-//      then who answered, then who has to, each statement on a snapshot of
-//      its own, so a guest saying in or out between two of them used to be
-//      in one read and out of the next: "four of four answered" over a
-//      number that left the returning guest's $10 out. The change now takes
-//      the plan's row before it reads the answer it replaces, so it lands
-//      wholly before the settle or wholly after it, in either order.
-//  16. THE HOME LIST SAYS WHAT IS WAITING ON THE CALLER, and nothing about
-//      anybody else: i_budget_open while their own answer is missing from a
-//      budget that can still take one, i_owe while their own share of a bill
-//      somebody else paid is unsettled. Neither carries an amount, and a
-//      quarantined bill, a payerless shell, a settled budget and a closed plan
-//      ask nothing, because the routes would refuse the answer.
-//  17. THE PAYER CAN REMIND WHOEVER STILL OWES (POST /:flockId/remind), and
-//      nobody else can. No amount goes out, the count does not shrink for a
-//      block (it would tell the payer they had been blocked), a blocked pair
-//      gets neither the toast nor the push, one goes out per plan an hour
-//      (a push_debounce claim, taken only once every refusal has passed),
-//      and a shell, a quarantined bill and a settled one are refused.
-//  18. A REMINDER THAT WAITED (quiet hours, a retry) IS ASKED AGAIN AS IT GOES
-//      OUT, and is not sent to somebody who paid in the meantime, nor about a
-//      bill quarantined since. A budget reminder is not sent to somebody who
-//      answered in the meantime, nor once the budget is settled or the plan
-//      is over.
-//  19. A BANNED MEMBER IS NOT SPLIT, COUNTED OR WAITED ON. A ban leaves the
-//      membership accepted, so an equal split charged the banned account a
-//      share it could never settle, which hid the total from everyone, never
-//      read as settled, and held the payer and the creator in the plan; the
-//      budget waited on an answer that could never come, and the night-of
-//      count on a face the roster no longer shows. A bill posted before the
-//      ban keeps the banned account's row as the record of what it owes, and
-//      its total, which that row no longer hides from anybody without a block
-//      of their own with the banned account. The count the Create Split
-//      preview divides by leaves them out the same way /create does.
-//  20. A COMPLETED BUDGET PLAN TAKES ITS BILL WITH NOBODY'S ANSWER BEHIND IT,
-//      while the budget refuses every answer, Skip and the ghost commit
-//      included. The chat's bill sheet opens the bill form on a completed plan
-//      without waiting on an answer because of exactly this pair
-//      (frontend/src/screens/ChatDetail.js, billFormOffered).
-// ---------------------------------------------------------------------------
+// Run: node --test __tests__/budgetBillIntegrity.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -123,9 +16,6 @@ const {
 } = require('./helpers/embeddedPgPort');
 const { removeTempDir } = require('./helpers/removeTempDir');
 
-// Synchronous and before config/database is required anywhere: that module
-// builds its Pool from DATABASE_URL at require time, and backend/.env points at
-// the live database.
 const PG_PORT = pickEmbeddedPgPort('budgetBillIntegrity');
 const DB_NAME = 'flock_budget_bill_integrity';
 process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
@@ -252,9 +142,6 @@ const one = async (sql, params) => (await pool.query(sql, params)).rows[0];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (cond) => { for (let i = 0; i < 400 && !cond(); i += 1) await sleep(5); };
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. The payer handoff
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('a payer cannot hand the bill on once somebody has paid them, and the payment stays theirs', async () => {
   const alice = await mkUser('Alice');
@@ -314,9 +201,6 @@ test('with nothing paid yet, the payer can still hand the bill on, and owes the 
   assert.equal(links.body.payTo, 'Bob');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. Guests bind the number and never make three
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('two members and a guest who all answer do not settle, and the member count on the wire says why', async () => {
   const ann = await mkUser('Ann');
@@ -361,9 +245,6 @@ test('two members and a guest who all answer do not settle, and the member count
   assert.equal(settling.body.ceiling, 35, 'a guest\'s amount binds the number');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. The reset and the ghost-commit shell
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('a reset takes the ghost-commit shell with it, so the next estimate is the next number', async () => {
   const a = await mkUser('Ava');
@@ -397,9 +278,6 @@ test('a reset takes the ghost-commit shell with it, so the next estimate is the 
   assert.equal(bill.body.bill.estimate, true, 'a bill nobody ever posted is an estimate');
   assert.deepEqual(bill.body.bill.shares.map((s) => [s.userId, s.amount]), [[b.id, 30]],
     'an old commitment at the old cap is still on the bill');
-  // An estimate sends no total: the rows carry the published number, and the
-  // stored total is the number times a head count, which on an old shell was
-  // an unbanded minimum times the head count (section 9).
   assert.equal(bill.body.bill.totalAmount, null);
 });
 
@@ -426,9 +304,6 @@ test('a reset leaves a payerless bill that records a real payment', async () => 
     'a reset deleted a bill that records a payment');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. Two answers that cross on the wire
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('an earlier answer can reach the room after the answer that settled the budget, with no number', async () => {
   const a = await mkUser('Ava');
@@ -483,9 +358,6 @@ test('an earlier answer can reach the room after the answer that settled the bud
   assert.deepEqual([status.body.budgetLocked, status.body.ceiling], [true, 40], 'while the budget is settled at 40');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. The block rule on a bill's total
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('a viewer with a share hidden by a block gets no total, and nobody else loses theirs', async () => {
   const ann = await mkUser('Ann');
@@ -524,9 +396,6 @@ test('a viewer with a share hidden by a block gets no total, and nobody else los
   assert.equal(asAnn.body.bill.totalWithTip, 100);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 6. A settled number and the people who leave after it
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('a sharer leaving after the settle moves no reader of the number, exactly as a skipper leaving does not', async () => {
   const a = await mkUser('Ava');
@@ -578,9 +447,7 @@ test('a sharer leaving after the settle moves no reader of the number, exactly a
 });
 
 test('a flock locked over fewer than three shared amounts publishes nothing on any reader', async () => {
-  // The first version of the lock route had no floor, so a plan can be locked
-  // with a number cached over one person's amount. Counting every member row,
-  // present or not, it still has fewer than three.
+  // Counting every member row, present or not, it still has fewer than three.
   const a = await mkUser('Ava');
   const b = await mkUser('Bea');
   const c = await mkUser('Cal');
@@ -607,19 +474,11 @@ test('a flock locked over fewer than three shared amounts publishes nothing on a
   }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 7. A real bill whose payer deleted their account is not an estimate
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// bill_splits.paid_by is ON DELETE SET NULL, so a posted bill whose payer
-// deletes their account reads paid_by NULL exactly like a ghost-commit shell.
-// Posting over a shell copies `committed` onto the real rows, and the payer's
-// own settled row cascades away with their account, so what is left can be
-// nothing but unpaid commitments at real amounts.
+// bill_splits.paid_by is ON DELETE SET NULL, so a posted bill whose payer deletes their
+// account reads paid_by NULL exactly like a ghost-commit shell.
 
-// Ghost commitments from everyone, then the real bill posted over them by
-// Pat, then Pat's account deleted. The DELETE is the account deletion's
-// effect on these tables: the foreign keys do all of it.
+// Ghost commitments from everyone, then the real bill posted over them by Pat, then Pat's
+// account deleted.
 async function postedOverShellThenPayerGone() {
   const host = await mkUser('Hana');
   const pat = await mkUser('Pat');
@@ -703,13 +562,9 @@ test('a ghost commit cannot land on a posted bill whose payer deleted their acco
     'the budget number was written into a bill somebody rang up');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 8. Migration 086 on the rows that were already there
-// ═══════════════════════════════════════════════════════════════════════════
 
-// Applies a migration again, the way a deploy meets rows written before it:
-// its schema_migrations row goes and the real runner runs. Found by name
-// rather than number so a renumbering does not break it.
+// Applies a migration again, the way a deploy meets rows written before it: its
+// schema_migrations row goes and the real runner runs.
 async function reapplyMigration(nameRe, what) {
   const file = fs.readdirSync(path.join(__dirname, '..', 'migrations')).find((f) => nameRe.test(f));
   assert.ok(file, `the ${what} migration is missing`);
@@ -780,20 +635,8 @@ test('the had_payer backfill marks every bill a payer was stored on, and nothing
   assert.deepEqual(await everyRow(), before);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 9. A bill from before the budget settled once is quarantined whole
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// Until 2026-08-26 the ghost commit wrote the budget number into bills as it
-// then stood: the live minimum of the answers, unbanded, and before 2026-08-12
-// with no threshold, so one answer in, that person's exact amount. It went
-// into whatever bill the flock had, a posted one included, until 2026-08-13.
-// Each test below builds a bill the way the code of that time left it, dates
-// it inside that window, and applies migration 089, which quarantines every
-// bill made before 2026-08-27 (US Eastern) in a flock that could have had a
-// budget. The bill then sends no figure, flag or count to anybody, its own
-// members included, and every route that would read one or carry one forward
-// refuses it.
+// The bill then sends no figure, flag or count to anybody, its own members included, and
+// every route that would read one or carry one forward refuses it.
 
 // That handler's own statement, run against a bill somebody posted.
 const plantFirstGhostShare = (billId, user, amount) => pool.query(
@@ -816,11 +659,8 @@ const readBill = async (flockId, viewer) => {
   return res;
 };
 
-// Ann made the plan and answered the budget with 47.13, the only answer in,
-// which the early ghost commit copied as it stood. Pat posted $90 over Pat,
-// Ann and Bea. Eve joined after, so she had no row, and the ghost commit gave
-// her one: Ann's answer, as Eve's share. With `eveSettles`, Eve then marked it
-// paid, which /settle allowed while the bill had a payer.
+// Ann made the plan and answered the budget with 47.13, the only answer in, which the
+// early ghost commit copied as it stood.
 async function legacyBillWithAnnsAnswer({ eveSettles = false } = {}) {
   const pat = await mkUser('Pat');
   const ann = await mkUser('Ann');
@@ -866,10 +706,7 @@ test('a quarantined bill has no settled flag to probe, and no split to probe it 
     assert.equal(b.quarantined, true);
   }
 
-  // The probe: re-post with Eve in a custom split at a share of the payer's
-  // choosing and read whether her carried payment covers it off her settled
-  // flag, halving the gap each time. Every step is a write, and every write
-  // is refused before it is made.
+  // Every step is a write, and every write is refused before it is made.
   for (const eveShare of [40, 50]) {
     const r = await call('POST', `/api/billing/${flockId}/create`, {
       token: pat.token,
@@ -892,11 +729,6 @@ test('a quarantined bill has no settled flag to probe, and no split to probe it 
 });
 
 test('on a legacy split that banked a payment, neither half of the subtraction is sent', async () => {
-  // What POST /create left before migration 088: Eve paid on her ghost share
-  // and left the plan, the next edit of the $120 bill banked her 47.13 and
-  // split the other 72.87 three ways, and her kept row went with her account.
-  // The three rows left were written from a typed total, so 088 had to call
-  // them posted, and $120 less three times 24.29 is Ann's answer again.
   const pat = await mkUser('Pat');
   const ann = await mkUser('Ann');
   const bea = await mkUser('Bea');
@@ -1007,9 +839,7 @@ test('nobody is held to a quarantined bill: a member who owes on it and the paye
 });
 
 test('a reset takes a quarantined shell whatever its rows hold, so whether it is gone says nothing about them', async () => {
-  // A reset keeps a payerless bill with a settled row, as the record of a real
-  // payment. On a quarantined shell that decision was the settled flag itself,
-  // told to the creator by whether the bill was still there afterwards.
+  // A reset keeps a payerless bill with a settled row, as the record of a real payment.
   const replies = [];
   for (const settledRow of [false, true]) {
     const ava = await mkUser('Ava');
@@ -1065,10 +895,7 @@ test('a bill made since the cut-off, or before it in a flock that never had a bu
 });
 
 test('an estimate shows the number being published now, never a number a shell row stored', async () => {
-  // A shell row keeps the number that was published when its member
-  // committed, and a shell left from before the budget was started over can
-  // hold the old one beside a new number. Every row reads the number published
-  // now, and no total is sent.
+  // Every row reads the number published now, and no total is sent.
   const a = await mkUser('Ava');
   const b = await mkUser('Bea');
   const c = await mkUser('Cal');
@@ -1097,19 +924,10 @@ test('an estimate shows the number being published now, never a number a shell r
   assert.equal(res.body.bill.shares[0].amount, 40);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 10. A bill whose payer deleted their account is handed on under the same rule
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// A payerless bill takes first-bill rules, so a remaining member could post it
-// again naming themselves. The rewrite reads nothing on a payerless bill as a
-// payment, so it dropped the paid rows of people outside the new split and
-// billed everybody in it again, money already handed over included. Once a
-// payment is on record it is refused, exactly as the payer would refuse it.
+// A payerless bill takes first-bill rules, so a remaining member could post it again
+// naming themselves.
 
-// Cal made the plan; Pat paid, Bea paid Pat back, then Pat deleted their
-// account. With `credit`, Bea's payment rides on her row as a credit instead of
-// a settled flag, because the bill went up after she paid.
+// Cal made the plan; Pat paid, Bea paid Pat back, then Pat deleted their account.
 async function payerGoneAfterAPayment({ credit = false } = {}) {
   const cal = await mkUser('Cal');
   const pat = await mkUser('Pat');
@@ -1163,9 +981,6 @@ test('with nothing paid on it, a bill whose payer has gone posts again as a firs
   assert.deepEqual(byUser, { [cal.id]: [30, false], [bea.id]: [30, true] });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 11. Migration 089 on the bills that were already there
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('the quarantine takes every bill from before the cut-off in a flock that could have had a budget, and nothing else, and a second pass moves nothing', async () => {
   const ann = await mkUser('Ann');
@@ -1223,24 +1038,11 @@ test('the quarantine takes every bill from before the cut-off in a flock that co
   assert.deepEqual(await everyRow(), before);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 12. A restore from a dump taken before 089
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// The restore runbook (BACKUP-AND-VERIFICATION.md, "Bringing Flock back from
-// nothing") builds the schema with db/migrate.js on an empty database, which is
-// what test.before did here: 089 is recorded as applied and matched nothing.
-// Then it loads the dump, and scripts/dump-db.js writes every table as one
-// INSERT naming the columns the SOURCE had, ON CONFLICT DO NOTHING, in one
-// transaction in replica mode. A dump taken before 089 names no quarantined
-// column, so its legacy bill lands at the default, false. Then the app boots.
+// A dump taken before 089 names no quarantined column, so its legacy bill lands at the
+// default, false.
 
-// The rows the way the 2026-09-03 dump holds them: bill_splits from before 086
-// and 089, bill_split_shares from before 061 and 088, ids the source's own and
-// far above anything this suite's sequences reach. Pat posted $90 over Pat, Ann
-// and Bea; Eve's row is the early ghost commit's, Ann's only answer as her
-// share. Beside it, a bill from the same day in a plan with no budget, and one
-// from after the cut-off, which no boot may touch.
+// Pat posted $90 over Pat, Ann and Bea; Eve's row is the early ghost commit's, Ann's only
+// answer as her share.
 async function loadDumpFromBefore089(base) {
   const id = (n) => base + n;
   const at = (day) => `'${day}T20:00:00.000Z'`;
@@ -1284,9 +1086,6 @@ ON CONFLICT DO NOTHING;`,
   (${id(7301)}, ${id(6300)}, ${id(1)}, 45.00, false, true, ${at('2026-09-01')}),
   (${id(7302)}, ${id(6300)}, ${id(2)}, 45.00, false, false, NULL)
 ON CONFLICT DO NOTHING;`,
-      // Two pushes still waiting when the dump was taken, before 085 gave the
-      // table token_ids: Eve's settle on the legacy bill, telling Pat the
-      // figure on her ghost share, and Ann's on the bill from after the cut-off.
       `INSERT INTO "push_outbox" ("id", "user_id", "reason", "title", "body", "data", "attempts", "next_attempt_at", "expires_at", "created_at") VALUES
   (${id(8100)}, ${id(1)}, 'quiet', 'Marked as paid back', 'Eve says they paid you $47.13 for Dinner. Check your payment app.', '{"type": "bill_settled", "flockId": "${id(100)}", "fromUserId": "${id(4)}"}', 0, ${soon(-60)}, ${soon(3600)}, ${soon(-3600)}),
   (${id(8300)}, ${id(1)}, 'quiet', 'Marked as paid back', 'Ann says they paid you $45.00 for Brunch. Check your payment app.', '{"type": "bill_settled", "flockId": "${id(300)}", "fromUserId": "${id(2)}"}', 0, ${soon(-60)}, ${soon(3600)}, ${soon(-3600)})
@@ -1375,16 +1174,6 @@ test('verify-backup fails a restored database with a bill out of quarantine, and
   }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 13. A push that carries a quarantined bill's figure
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// bill_created ("You owe {payer} $X") and bill_settled ("{name} says they paid
-// you $X") carry an amount in their body, and a push held for quiet hours or
-// queued for a retry waits in push_outbox with that body verbatim. Delivery
-// re-checked membership, blocks and bans, and never the quarantine, so a settle
-// on a legacy bill before 089 ran could queue Eve's ghost share, which is Ann's
-// answer, for Pat, and the sweep sent it after the bill had been quarantined.
 
 const outboxRows = async (ids) => (await pool.query(
   'SELECT id FROM push_outbox WHERE id = ANY($1::bigint[]) ORDER BY id', [ids]
@@ -1403,9 +1192,6 @@ test('a push queued with a legacy bill\'s figure is never sent once the bill is 
   for (const u of [pat, cal]) {
     await pool.query('INSERT INTO device_tokens (user_id, token) VALUES ($1, $2)', [u.id, `fcm-bbi-${u.id}-${'x'.repeat(40)}`]);
   }
-  // The row a settle on the legacy bill queued before 089 ran and the purge
-  // did not see: an instance still on older code mid-deploy queues its failed
-  // send for a retry after the new boot has already cleared the outbox.
   const queue = async (userId, body, data) => (await one(
     `INSERT INTO push_outbox (user_id, reason, title, body, data, next_attempt_at, expires_at)
      VALUES ($1, 'retry', 'Marked as paid back', $2, $3::jsonb, NOW() - INTERVAL '1 second', NOW() + INTERVAL '1 hour')
@@ -1461,9 +1247,6 @@ test('a push a restore brings back for a quarantined bill is deleted by the boot
   assert.equal(Number((await one(sql)).n), 0);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 14. A creator deleting their account does not take a bill others still owe on
-// ═══════════════════════════════════════════════════════════════════════════
 
 const ACCOUNT_PASSWORD = 'delete-proof-9';
 // DELETE /api/users/me asks for the account password first.
@@ -1475,10 +1258,7 @@ const deleteAccount = (user) => call('DELETE', '/api/users/me', { token: user.to
 const planExists = async (flockId) => (await pool.query('SELECT 1 FROM flocks WHERE id = $1', [flockId])).rowCount === 1;
 
 test('a creator who deletes their account while others still owe hands the plan to the payer, and the bill survives', async () => {
-  // Carol creates the plan, Alice pays, Bob and Dave settle, Carol and Eve
-  // still owe. flocks.creator_id cascades, so the deletion took the plan, the
-  // bill and every share: Eve's debt to Alice and the record that Bob and
-  // Dave paid, all gone.
+  // Carol creates the plan, Alice pays, Bob and Dave settle, Carol and Eve still owe.
   const carol = await withPassword(await mkUser('Carol'));
   const alice = await mkUser('Alice');
   const bob = await mkUser('Bob');
@@ -1521,9 +1301,8 @@ test('a creator who deletes their account while others still owe hands the plan 
 });
 
 test('a banned payer is passed over for a member who can still sign in, and the debt to them survives', async () => {
-  // A banned account cannot sign in, so a plan handed to it had nobody who
-  // could confirm, invite or run the budget on it. The money it is owed is on
-  // the bill whoever hosts, so the plan goes to the first member who can.
+  // The money it is owed is on the bill whoever hosts, so the plan goes to the first
+  // member who can.
   const carol = await withPassword(await mkUser('Carol'));
   const alice = await mkUser('Alice');
   const bob = await mkUser('Bob');
@@ -1599,20 +1378,8 @@ test('a plan where nobody else is owed still goes with its creator, and its memb
   }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 15. A guest changing their answer while the budget settles
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// settleIfComplete reads the minimum, then the answers, then the population,
-// one statement each. Under Read Committed each statement takes a snapshot of
-// its own, so being in one transaction does not make them agree; holding the
-// plan's row does, for every writer that takes it. A returning guest's RSVP
-// change took nothing, so it could commit between two of those reads.
-//
-// Nothing a lock can do stops the settle BETWEEN two of its reads (they read
-// the same rows), so these stop it in JavaScript, on the connection its route
-// checks out, the way section 4 stops a fan-out. Everything else is real: the
-// routes, the locks and who waits for whom, read from pg_stat_activity.
+// settleIfComplete reads the minimum, then the answers, then the population, one
+// statement each.
 
 // Three members and a guest holding the link.
 async function planWithGuest() {
@@ -1634,10 +1401,8 @@ const guestAnswers = (ctx, amount) => call('POST', `/api/guest/${ctx.link}/budge
 // The settle's second read: who has answered, over the answers present.
 const SETTLE_COUNTS = /COUNT\(\*\) FILTER \(WHERE skipped = false AND bm\.id IS NOT NULL\) AS non_skip_count/;
 
-// Stop the first checked-out connection that sends a statement `match` picks
-// out, just before it is sent, until release(). Everything else goes straight
-// through. pool.query checks its connection out with a callback and is left
-// alone; the routes' transactions check theirs out as a promise.
+// Stop the first checked-out connection that sends a statement `match` picks out, just
+// before it is sent, until release().
 function holdStatement(match) {
   const realConnect = pool.connect;
   let open;
@@ -1718,12 +1483,7 @@ async function holder() {
 const settledAs = (reply) => [reply.body.budgetLocked, reply.body.submissionCount, reply.body.totalMembers, reply.body.ceiling];
 
 test('a guest coming back in while the last member\'s answer settles is not counted as answering and left out of the number', async () => {
-  // Gus answered $10 and said out. Ann and Ben have answered $100, so Cal's
-  // $100 is the last answer while Gus is out, and it settles the budget. Gus
-  // says in again between the settle's minimum (taken without him: $100) and
-  // its counts. The counts used to see him: four of four answered, $100
-  // published, and the budget locked against the one person it could not
-  // cover.
+  // Gus answered $10 and said out.
   const ctx = await planWithGuest();
   assert.equal((await guestAnswers(ctx, 10)).status, 200);
   assert.equal((await guestSays(ctx, 'out')).status, 200);
@@ -1756,11 +1516,7 @@ test('a guest coming back in while the last member\'s answer settles is not coun
 });
 
 test('a guest going out while the last member\'s answer settles is not left out of the count and kept in the number', async () => {
-  // The other flip. Gus is in with $10 and has answered; Cal's $100 is the
-  // fourth answer of four. Gus says out between the minimum (taken with him:
-  // $10) and the counts, which used to miss him: three of three answered,
-  // and the $10 published over the three members who had all said $100, a
-  // band of the answer of the one person who had just left.
+  // Gus is in with $10 and has answered; Cal's $100 is the fourth answer of four.
   const ctx = await planWithGuest();
   assert.equal((await guestAnswers(ctx, 10)).status, 200);
   for (const u of [ctx.ann, ctx.ben]) assert.equal((await submit(ctx.flockId, u, 100)).status, 200);
@@ -1791,10 +1547,8 @@ test('a guest going out while the last member\'s answer settles is not left out 
 });
 
 test('a settle arriving while a guest\'s change holds the plan\'s row waits for it, and counts him', async () => {
-  // The other order. Gus's change has taken the plan's row and is stopped at
-  // his own guest row, which the test holds. Cal's answer arrives and has to
-  // wait for the change to commit, so the settle reads Gus back in, $10 and
-  // all. It used to go straight through and settle over the three members.
+  // Cal's answer arrives and has to wait for the change to commit, so the settle reads
+  // Gus back in, $10 and all.
   const ctx = await planWithGuest();
   assert.equal((await guestAnswers(ctx, 10)).status, 200);
   assert.equal((await guestSays(ctx, 'out')).status, 200);
@@ -1821,11 +1575,8 @@ test('a settle arriving while a guest\'s change holds the plan\'s row waits for 
 });
 
 test('a change is announced against the answer it replaced, read under the lock, not the one read before it', async () => {
-  // Gus is in. Another of his requests saying out is part way through (the
-  // test's own uncommitted write). This one says in: it read "in" before
-  // that write committed, and used to take its word for it, so it announced
-  // nothing and the room was left showing him out. Read again once it holds
-  // his row, the answer it replaces is "out", so "in" is news.
+  // Another of his requests saying out is part way through (the test's own uncommitted
+  // write).
   const ctx = await planWithGuest();
   const hold = await holder();
   let returning;
@@ -1846,9 +1597,6 @@ test('a change is announced against the answer it replaced, read under the lock,
   assert.equal(told[0].payload.status, 'in');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 16. What the home list says is waiting on the caller
-// ═══════════════════════════════════════════════════════════════════════════
 
 // The caller's row for one flock off the real GET /api/flocks.
 async function listRow(user, flockId) {
@@ -1941,9 +1689,6 @@ test('an invite card carries neither flag', async () => {
   assert.equal(card.i_owe, undefined);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 17. The payer's reminder
-// ═══════════════════════════════════════════════════════════════════════════
 
 // Push switched on by replacing the provider (services/pushHelper.js holds
 // firebaseService as a module object), never by reaching one.
@@ -2093,16 +1838,8 @@ test('a shell, a quarantined bill, a settled bill and no bill at all are refused
   assert.equal(claimed.rowCount, 0, 'a refused reminder took the hour');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 18. A reminder that waited
-// ═══════════════════════════════════════════════════════════════════════════
-//
-// A bill_reminder held for quiet hours or queued for a retry keeps its words,
-// and the person it asks can pay before it goes out. "Ava is waiting on your
-// share" to somebody who has paid her is wrong, and the route's own checks ran
-// before the wait. services/pushHelper.js asks again at delivery, on every
-// path: the recipient's own share still unpaid, on a bill that still has a
-// payer and is not quarantined.
+// A bill_reminder held for quiet hours or queued for a retry keeps its words, and the
+// person it asks can pay before it goes out.
 
 test('a reminder that waited is not sent to somebody who paid meanwhile, nor about a bill quarantined since', async () => {
   const firebaseService = require('../services/firebaseService');
@@ -2158,10 +1895,8 @@ test('a reminder that waited is not sent to somebody who paid meanwhile, nor abo
   assert.equal(await pushHelper.canNotify(cam.id, data), false);
 });
 
-// The budget's "Submit your budget for Dinner" waits the same way, and the
-// person it asks can answer, or the budget settle, before it goes out. It is
-// asked again on the four conditions POST /submit refuses on: the budget on and
-// not settled, the plan not over, and no answer from the recipient yet.
+// The budget's "Submit your budget for Dinner" waits the same way, and the person it asks
+// can answer, or the budget settle, before it goes out.
 test('a budget reminder that waited is not sent to somebody who answered meanwhile, nor once the budget is settled or the plan over', async () => {
   const firebaseService = require('../services/firebaseService');
   const pushHelper = require('../services/pushHelper');
@@ -2218,9 +1953,6 @@ test('a budget reminder that waited is not sent to somebody who answered meanwhi
   assert.equal(await pushHelper.canNotify(cam.id, data), false, 'the budget was turned off');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 19. A banned member is not split, counted or waited on
-// ═══════════════════════════════════════════════════════════════════════════
 
 const ban = (user) => pool.query('UPDATE users SET is_banned = true, banned_at = NOW() WHERE id = $1', [user.id]);
 const shareHolders = async (flockId) => (await pool.query(
@@ -2263,9 +1995,8 @@ test('a bill posted after a member is banned splits across the people who can st
 });
 
 test('the count the Create Split preview divides by is the roster /create splits across', async () => {
-  // The preview read member_count, the headcount, which still counts a banned
-  // member: "~$33.00 each" on the sheet, and $44.00 each on the bill it posted.
-  // billable_count is sent on both reads the app takes the divisor from.
+  // The preview read member_count, the headcount, which still counts a banned member:
+  // "~$33.00 each" on the sheet, and $44.00 each on the bill it posted.
   const alice = await mkUser('Alice');
   const bob = await mkUser('Bob');
   const carol = await mkUser('Carol');
@@ -2342,9 +2073,6 @@ test('on a bill posted before the ban, the banned share frees the payer and the 
   const seen = await call('GET', `/api/billing/${flockId}`, { token: bob.token });
   assert.equal(seen.body.bill.fullySettled, true, 'everybody who can still settle has');
   assert.equal(seen.body.bill.shareCount, 3);
-  // The banned account's row leaves the list, and the total stays: what it
-  // owes was on this bill for everybody until the ban, and a ban does not make
-  // it a secret from the payer it is owed to.
   assert.deepEqual(seen.body.bill.shares.map((s) => s.userId).sort((a, b) => a - b),
     [alice.id, bob.id, carol.id].sort((a, b) => a - b));
   assert.equal(seen.body.bill.totalAmount, 120);
@@ -2377,9 +2105,6 @@ test('on a bill posted before the ban, the banned share frees the payer and the 
 });
 
 test('the settle that clears the last share anybody can settle closes the bill on the wire too', async () => {
-  // GET left the banned row out of the tally and the settle and unsettle
-  // tallies counted it, so the room read 3 of 4 over a bill GET called settled
-  // and bill_fully_settled never went out.
   const alice = await mkUser('Alice');
   const bob = await mkUser('Bob');
   const carol = await mkUser('Carol');
@@ -2472,9 +2197,6 @@ test('the night-of count leaves a banned member out of both sides', async () => 
   assert.deepEqual([state.count, state.total], [1, 2], 'Alice of Alice and Bob, not 2 of 3');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 20. A finished plan's budget takes no answer, and its bill needs none
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('a completed budget plan nobody answered refuses every budget answer and still takes its bill', async () => {
   const ann = await mkUser('Ann');

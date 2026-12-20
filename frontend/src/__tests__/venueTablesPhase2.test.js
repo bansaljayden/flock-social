@@ -1,67 +1,6 @@
 /**
- * THE TABLES TAB, PHASE 2: WAITS, WHO IS COMING, TURN TIMES, AND THE SWITCH
- * THAT SHOWS THE TABLES IN THE APP.
- *
- * Phase 1 (venueTablesPanel.test.js) gave the venue dashboard a Tables tab
- * with the live board and tables in use by hour. This phase adds, from four
- * more owner-only routes on the same sensor:
- *
- *   GET .../tables/waits     { updated_at, stale, by_party: [{ party, open_now, minutes, table }] }
- *   GET .../tables/incoming  { flocks: [{ id, event_time, status, party, suggestion }] }
- *   GET .../tables/stats     { days, seatings, turn_minutes: { median, by_hour }, waited_share,
- *                              clear_minutes_median, full_hours, timeZone }
- *   GET/PUT .../tables/settings  { show_in_app, alerts }
- *
- * and `likely_free_at` on a seated or waiting table. This file pins:
- *
- *   - the five api.js calls ask the paths the server serves, and the PUT
- *     writes only the key it is given;
- *   - the waits are read on the tables' cadence, the incoming flocks once a
- *     minute, both under the tables loop's rules (never two out at once, a
- *     refusal ends the reading, the plan check's 403 is asked again); the
- *     stats once with the hours' retry; the settings once with no retry;
- *   - what the dashboard keeps after a failed read, for each;
- *   - the words of every section in every state: loading, failed, stale,
- *     unrefreshed, empty, full, and every null the stats can carry;
- *   - the board's next-free line uses the server's estimate when there is
- *     one, inside the rule phase 1 set, and says whose clock the time is on;
- *   - the waits keep "no table that fits" apart from "no estimate yet" and
- *     from "tables open, seats unknown" (open_now true, false or null);
- *   - Coming up leads every row with its day on the venue's clock (today,
- *     earlier today, yesterday, the weekday, the date from six days out),
- *     and prints an estimate only while it is ahead of the clock and on the
- *     plan's own day, else says the table should be free now, or may not be
- *     free in time, or simply fits;
- *   - the turn-time grid carries a key and a label per measured cell, reads
- *     "Busiest" and "Longest turns" from the measured cells only, and never
- *     calls UTC the venue's clock (timeZone null or 'UTC');
- *   - a tile says "N seats" from the unit's own count only, and "seats N so
- *     far" from the largest party seen (party_max), in the muted style;
- *   - the Settings Tables card is never drawn without a place id;
- *   - the sections stack in the order a manager reads them;
- *   - the turn-time grid cannot push the page wider than the screen: fluid
- *     columns down to a floor, then a scroll inside its own card;
- *   - App.js starts the three reads only while the Tables tab is on screen
- *     with tables, stops them on the way out, reads the settings when
- *     Settings opens for a venue with tables, and hands everything down;
- *   - Settings carries a Tables card: the alerts switch as before, and the
- *     show-in-app switch for every venue with tables, plan or no plan;
- *   - nothing any of it renders holds an em dash.
- *
- * MUTATIONS RUN (each made by hand, watched fail here, then reverted):
- *   1. waits cadence 10 s instead of the tables' 15 s
- *   2. the incoming loop accepting an answer without a flocks list
- *   3. nextFreePick ignoring likely_free_at
- *   4. dayHourRanges not joining a run over midnight
- *   5. VenueTablesTab drawing Coming up above Walk-in waits
- *   6. the show-in-app switch gated by the plan
- *   7. updateSensorTableSettings sending both keys on a one-key save
- *   8. an em dash in a waits row
- *   9. the stats retry never turning
- *  10. the settings read without the ownerTablesSeen gate
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false venueTablesPhase2
+ * Phase 1 (venueTablesPanel.test.js) gave the venue dashboard a Tables tab with the live
+ * board and tables in use by hour.
  */
 import fs from 'fs';
 import path from 'path';
@@ -174,9 +113,6 @@ const LIVE = {
   next_free: 2,
 };
 
-// The same room with the server's estimates on the seated and waiting
-// tables: Table 2 up at 8:10 PM New York, Table 5 at 8:20, and the waiting
-// Table 3 earliest of all at 7:45, which the rule must not name.
 const ESTIMATED = {
   ...LIVE,
   tables: LIVE.tables.map((t) => {
@@ -187,10 +123,6 @@ const ESTIMATED = {
   }),
 };
 
-// One row in each state of open_now: a table open and named (true), the
-// server's estimate of the next (false, with minutes), tables open but none
-// known to seat the party (null, with the count of open tables the answer
-// carries), and no table that fits (false, nothing named).
 const WAITS = {
   updated_at: ago(5 * SEC),
   stale: false,
@@ -208,12 +140,6 @@ const WAIT_LINES = [
   'Party of 8: no table that fits right now',
 ];
 
-// Five plans, out of time order: 6:00 PM earlier tonight in New York (the
-// server's window reaches 12 hours back), 8:00 PM and 9:30 PM tonight, 8:00
-// PM tomorrow, and 7:00 PM next Friday (the window's far edge, where the
-// weekday alone reads as tonight). Table 4's estimate is behind the clock;
-// Table 2's 7:50 PM is today's and is offered for tonight's 9:30 and for next
-// Friday's plan alike, since the server bounds it by the plan's time only.
 const INCOMING = {
   flocks: [
     { id: 'f2', event_time: '2026-10-24T01:30:00.000Z', status: 'active', party: 3, suggestion: { table: 2, free_now: false, likely_free_at: '2026-10-23T23:50:00.000Z' } },
@@ -347,9 +273,8 @@ describe('the clock a time of day is printed on', () => {
     expect(clock.when('nope', NOW)).toBeNull();
     // With no now to judge by the weekday is always said.
     expect(clock.when('2026-10-24T00:00:00.000Z', null)).toBe('Fri 8:00 PM');
-    // The day a time falls on, on this clock, as a key: tonight's two plans
-    // share one, tomorrow's does not, and midnight New York is still Friday
-    // in Los Angeles.
+    // The day a time falls on, on this clock, as a key: tonight's two plans share one,
+    // tomorrow's does not, and midnight New York is still Friday in Los Angeles.
     expect(clock.day('2026-10-24T00:00:00.000Z')).toBe(clock.day(NOW));
     expect(clock.day('2026-10-24T01:30:00.000Z')).toBe(clock.day(NOW));
     expect(clock.day('2026-10-25T00:00:00.000Z')).not.toBe(clock.day(NOW));
@@ -473,9 +398,8 @@ describe('walk-in waits', () => {
     // Nothing named at all is the one case that says no table fits.
     expect(waitText({ party: 6, open_now: false, minutes: null, table: null })).toBe('Party of 6: no table that fits right now');
     expect(waitText({ party: '8', open_now: false, minutes: -3, table: null })).toBe('Party of 8: no table that fits right now');
-    // Tables open, none known to seat the party: the count from the row,
-    // else from beside the list, else the words alone. The lowest open
-    // table the server names is not printed, since it is not known to fit.
+    // Tables open, none known to seat the party: the count from the row, else from beside
+    // the list, else the words alone.
     expect(waitText({ party: 6, open_now: null, minutes: null, table: 3, open: 3 })).toBe('Party of 6: 3 tables open, seats unknown');
     expect(waitText({ party: 6, open_now: null, minutes: null, table: 3, open: 1 })).toBe('Party of 6: 1 table open, seats unknown');
     expect(waitText({ party: 6, open_now: null, minutes: null, table: 3 }, { open: 2 })).toBe('Party of 6: 2 tables open, seats unknown');
@@ -778,9 +702,8 @@ describe('turn times', () => {
     // Ten columns, labels on every other one: noon, 2, 4, 6 and 8 PM.
     const labels = [...grid.querySelectorAll('span')].map((s) => s.textContent).filter((t) => /M$/.test(t));
     expect(labels).toEqual(['12 PM', '2 PM', '4 PM', '6 PM', '8 PM']);
-    // The key, for the eye: what the blue and the ring mean, in words the
-    // dark theme does not turn backwards. Hidden from a screen reader, which
-    // gets the grid cell by cell instead.
+    // The key, for the eye: what the blue and the ring mean, in words the dark theme does
+    // not turn backwards.
     const key = screen.getByTestId('turn-grid-key');
     expect(key.textContent).toBe('A stronger blue means a longer typical turn. The amber ring marks the hours with the most seatings.');
     expect(key.textContent).toBe(TURN_GRID_KEY);
@@ -824,9 +747,7 @@ describe('turn times', () => {
     expect(screen.queryByText(/Busiest|Longest|Usually full|stronger blue/)).toBeNull();
     expect(screen.getByRole('heading', { name: 'Turn times (last 14 days)' })).toBeTruthy();
     unmount();
-    // Twenty-odd seatings spread thin: the server says the overall median
-    // and no cell's. The median line, the full hours and the title stand;
-    // nothing is drawn or said off the cells.
+    // Twenty-odd seatings spread thin: the server says the overall median and no cell's.
     const thin = { ...STATS, turn_minutes: { median: 52, by_hour: [{ dow: 5, hour: 20, median: null, seatings: 9 }, { dow: 6, hour: 19, median: null, seatings: 8 }] } };
     const r = renderTab({ stats: thin });
     expect(screen.getByText('Half the parties stay under 52 min, half stay longer.')).toBeTruthy();
@@ -1298,10 +1219,6 @@ describe('the Tables card on Settings', () => {
   });
 
   test('no card at all without a place id: not a heading over nothing, whatever the plan and the settings read say', async () => {
-    // The profile read failed, or has not answered yet, on a device that
-    // remembers the venue's tables: the tab is in the bar, the place is
-    // unknown, and the plan is unknown too (tierKnown false), so neither
-    // switch could be drawn. The card used to be drawn anyway, empty.
     for (const overrides of [
       { ownerVenuePlaceId: null, venueProfile: null, venueTierKnown: false, ownerTableSettings: undefined, ownerTables: undefined },
       { ownerVenuePlaceId: null, ownerTableSettings: undefined },

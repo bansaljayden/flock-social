@@ -1,26 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Safety audit 2026-08-14 — "the takedown that didn't take anything down, and
-// the blocks that leaked around it". Apple guideline 1.2 obligations on an app
-// whose users are 15-22, so each of these is pinned rather than trusted:
-//
-//   1. A moderator-hidden DM stays hidden on EVERY path. PUT /dm/:id/read ran
-//      `UPDATE ... RETURNING *` with no is_hidden predicate, so the recipient
-//      of a taken-down message could re-read its text, image and venue card
-//      whenever they liked, using an id their client already held. The REST
-//      reply-target lookup had the same gap, which let a hidden message be
-//      quoted back into the thread. Hidden content is also no longer reactable.
-//   2. Blocks hold on the flock surfaces that carry a NAME and a FACE: member
-//      previews, the roster, the members list and the activity feed.
-//   3. Events that name an actor (flock_updated, flock_deleted,
-//      flock_members_invited) fan out per member and skip blocked pairs
-//      instead of hitting the `flock:{id}` room, which is not a membership
-//      list. flock_deleted reads its recipients BEFORE the cascade.
-//   4. bill_created names every member and what they owe, so it is rebuilt per
-//      recipient — and GET /api/billing/:flockId applies the same rule, since a
-//      leak that survives one refresh is not closed.
-//   5. services/pushHelper.js canNotify FAILS CLOSED. It was the only block
-//      enforcement point in the codebase that failed open.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -36,9 +14,7 @@ let handlers = [];
 let log = [];
 
 function dispatch(sql, params) {
-  // The join and update routes read the plan's status first, and the update and
-  // delete fan-outs reach invitees (lifecycle audit, 2026-09-05). Every plan in
-  // this file is open and nobody holds an invite, so both default quietly.
+  // Every plan in this file is open and nobody holds an invite, so both default quietly.
   if (/^SELECT status FROM flocks WHERE id = \$1$/.test(String(sql).trim())) return Promise.resolve({ rows: [{ status: 'planning' }], rowCount: 1 });
   if (/status = 'invited' AND user_id != \$2/.test(String(sql))) return Promise.resolve({ rows: [], rowCount: 0 });
   // Every plan delete copies what an open report names before it cascades
@@ -138,9 +114,6 @@ const BLOCKED_BETWEEN = /SELECT 1 FROM user_blocks/;         // isBlockedBetween
 const INVISIBLE_IDS = /blocked_id AS id FROM user_blocks/;   // getInvisibleUserIds
 const BLOCK_PAIRS = /SELECT blocker_id, blocked_id FROM user_blocks/; // billing map
 
-// ---------------------------------------------------------------------------
-// 1. The takedown
-// ---------------------------------------------------------------------------
 
 test('marking a hidden DM read is a 404, not a copy of the message', async () => {
   // The row exists and belongs to the caller; the PREDICATE is what refuses it.
@@ -204,9 +177,6 @@ test('taken-down content is not reactable on either surface', async () => {
   assert.match(sqlOf(/SELECT sender_id, receiver_id FROM direct_messages/), /COALESCE\(is_hidden, false\) = false/);
 });
 
-// ---------------------------------------------------------------------------
-// 2. Blocks on the flock surfaces
-// ---------------------------------------------------------------------------
 
 const BLOCK_PREDICATE = /NOT EXISTS \(\s*SELECT 1 FROM user_blocks b/;
 
@@ -249,19 +219,13 @@ test('the flock roster withholds a blocked member without shrinking the head cou
   assert.strictEqual(res.status, 200);
   assert.deepStrictEqual(res.body.members.map((m) => m.name), ['Ava', 'Ben']);
   assert.ok(!res.text.includes('Mallory'), 'no name, no avatar, nothing');
-  // The head count is a fact about the plan, not about a person: if it moved,
-  // two people looking at the same flock would read a different "going" number
-  // and the list route's member_count would contradict this one on screen.
   assert.strictEqual(res.body.flock.member_count, 3);
   assert.strictEqual(res.body.momentum.accepted, 3);
 });
 
 test('the members list applies the same rule', async () => {
   on(/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, () => ({ rows: [{ id: 1 }] }));
-  // Matches the SHAPE, not the spelling. The avatar column is wrapped in the
-  // >12000 base64 guard now (the same one routes/messages.js has always
-  // carried), so a matcher pinned to the bare column name stopped matching
-  // and every roster read fell through to "unscripted query" and a 500.
+  // Matches the SHAPE, not the spelling.
   on(/SELECT u\.id, u\.name,[\s\S]*?profile_image_url[\s\S]*?fm\.status/, () => ({ rows: ROSTER }));
   on(/FROM guest_rsvps/, () => ({ rows: [] }));
   on(INVISIBLE_IDS, () => ({ rows: [{ id: 3 }] }));
@@ -273,9 +237,6 @@ test('the members list applies the same rule', async () => {
   assert.strictEqual(res.body.going_count, 3);
 });
 
-// ---------------------------------------------------------------------------
-// 3. Events that name an actor
-// ---------------------------------------------------------------------------
 
 test('flock_updated reaches members personally and skips the one who blocked the editor', async () => {
   on(/SELECT creator_id FROM flocks/, () => ({ rows: [{ creator_id: 1 }] }));
@@ -294,16 +255,10 @@ test('flock_updated reaches members personally and skips the one who blocked the
 
 test('flock_deleted names the deleter, so it is filtered — and its recipients are read before the cascade', async () => {
   on(/SELECT creator_id FROM flocks/, () => ({ rows: [{ creator_id: 1 }] }));
-  // Both delete paths refuse while anyone still owes money on the plan: the bill
-  // and every share row are ON DELETE CASCADE, so a delete used to take them
-  // with it and nothing could recreate any of it. Nothing is owed here.
   on(/FROM bill_split_shares bss/, () => ({ rows: [{ owed: false }] }));
   on(/SELECT name FROM flocks WHERE id/, () => ({ rows: [{ name: 'Dinner' }] }));
   on(/SELECT user_id FROM flock_members WHERE flock_id = \$1 AND status = 'accepted' AND user_id != \$2/, () => ({ rows: [{ user_id: 2 }, { user_id: 3 }] }));
   on(INVISIBLE_IDS, () => ({ rows: [{ id: 3 }] }));
-  // Both delete paths run under the flock row lock now, in one transaction
-  // with the outstanding-bill guard, so a /create cannot commit a bill into
-  // the gap between the guard and the DELETE.
   on(/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] }));
   on(/DELETE FROM flocks/, () => ({ rows: [], rowCount: 1 }));
 
@@ -325,11 +280,6 @@ test('flock_members_invited does not hand the inviter name to someone who blocke
   on(/SELECT id, name(?:, status)? FROM flocks WHERE id/,
     () => ({ rows: [{ id: 9, name: 'Dinner', status: 'planning' }] }));
   on(/COUNT\(\*\)::int AS n FROM flock_members/, () => ({ rows: [{ n: 2 }] }));
-  // The invite path's three reads are set-based now (2026-08-14). Same answers
-  // as the per-row branches they replace: 5 has no row here, 5 is a real user
-  // called Zed, and nobody has blocked the INVITER — the block this test is
-  // about is member 3 blocking Ava, which is a separate lookup
-  // (getInvisibleUserIds) driving the fan-out below.
   on(/SELECT user_id, status FROM flock_members WHERE flock_id = \$1 AND user_id = ANY\(\$2::int\[\]\)/, () => ({ rows: [] }));
   on(/SELECT id, name FROM users WHERE id = ANY\(\$1::int\[\]\)/, (p) => ({
     rows: (p[0] || []).map((id) => ({ id: Number(id), name: 'Zed' })),
@@ -350,12 +300,7 @@ test('flock_members_invited does not hand the inviter name to someone who blocke
 });
 
 test('flock_members_invited names only the people who really got a row', async () => {
-  // The payload is a list of user ids that every non-blocked member's client
-  // renders. Built from the SUBMITTED list rather than the written one, it
-  // announces to the whole flock which ids the inviter tried and failed on —
-  // people who blocked them, ids with no account behind them, ids the budget or
-  // the ceilings refused. None of that is the flock's business, and two of those
-  // three are facts about somebody else's account.
+  // The payload is a list of user ids that every non-blocked member's client renders.
   on(/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2 AND status/, () => ({ rows: [{ id: 1 }] }));
   on(/SELECT id, name(?:, status)? FROM flocks WHERE id/,
     () => ({ rows: [{ id: 9, name: 'Dinner', status: 'planning' }] }));
@@ -385,9 +330,8 @@ test('flock_members_invited names only the people who really got a row', async (
 });
 
 test('no route in the audited files broadcasts to the flock room any more', () => {
-  // The room is joined when a client opens the flock screen and is never
-  // re-checked, so it is neither a membership list nor block-aware. A grep is
-  // the only assertion that covers the routes this file does not exercise.
+  // The room is joined when a client opens the flock screen and is never re-checked, so
+  // it is neither a membership list nor block-aware.
   for (const file of ['routes/flocks.js', 'routes/messages.js', 'routes/billing.js']) {
     const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
     const hits = src.split('\n').filter((l) => /io\.to\(`flock:/.test(l));
@@ -395,9 +339,6 @@ test('no route in the audited files broadcasts to the flock room any more', () =
   }
 });
 
-// ---------------------------------------------------------------------------
-// 4. The bill
-// ---------------------------------------------------------------------------
 
 const MEMBERS = [{ id: 1, name: 'Ava' }, { id: 2, name: 'Ben' }, { id: 3, name: 'Mallory' }];
 
@@ -417,9 +358,7 @@ function scriptBillCreate(blockRows, invisibleToCreator = []) {
 }
 
 test('the 201 body the creator gets back is filtered like every other view', async () => {
-  // The creator picks share IDS; the server supplies the names. An unfiltered
-  // 201 would show a blocked member's name once and lose it on the next GET —
-  // and their own roster no longer contains that person at all.
+  // The creator picks share IDS; the server supplies the names.
   scriptBillCreate([], [3]);
 
   const res = await call('POST', '/api/billing/42/create', { totalAmount: 90 });
@@ -427,9 +366,7 @@ test('the 201 body the creator gets back is filtered like every other view', asy
   assert.strictEqual(res.status, 201);
   assert.deepStrictEqual(res.body.bill.shares.map((s) => s.name), ['Ava', 'Ben']);
   assert.ok(!res.text.includes('Mallory'));
-  // Still committed, still a whole bill. The total goes with the hidden row:
-  // the total less the rows on screen IS Mallory's share, so a copy that
-  // hides her row and keeps the total has hidden nothing.
+  // Still committed, still a whole bill.
   assert.strictEqual(res.body.bill.totalAmount, null);
   assert.strictEqual(res.body.bill.totalWithTip, null);
   assert.strictEqual(res.body.bill.shareCount, 3, 'and the count still says a row is hidden, as it always did');
@@ -452,11 +389,8 @@ test('bill_created is rebuilt per recipient — nobody is told what a blocked us
   assert.deepStrictEqual(byRoom['user:1'].shares.map((s) => s.name).sort(), ['Ava', 'Ben', 'Mallory']);
   assert.deepStrictEqual(byRoom['user:2'].shares.map((s) => s.name).sort(), ['Ava', 'Ben']);
   assert.deepStrictEqual(byRoom['user:3'].shares.map((s) => s.name).sort(), ['Ava', 'Mallory']);
-  // The total used to stay as "a fact about the table", and the total less
-  // the rows on screen was the hidden person's debt. Ben and Mallory each get
-  // no total, both ways round, so neither copy says which of them blocked.
-  // Ava, with nothing hidden, keeps it: a block between two other people is
-  // not visible in her copy.
+  // Ben and Mallory each get no total, both ways round, so neither copy says which of
+  // them blocked.
   assert.strictEqual(byRoom['user:2'].totalAmount, null);
   assert.strictEqual(byRoom['user:2'].totalWithTip, null);
   assert.strictEqual(byRoom['user:3'].totalAmount, null);
@@ -465,9 +399,6 @@ test('bill_created is rebuilt per recipient — nobody is told what a blocked us
 });
 
 test('a custom split with a hidden row cannot be solved for the hidden share', async () => {
-  // The finding, as numbers: $30 / $30 / $40 over Ava, Ben and Mallory, and
-  // Ben has blocked Mallory. With the total on Ben's copy, $100 less the two
-  // rows he can see is Mallory's $40.
   scriptBillCreate([{ blocker_id: 2, blocked_id: 3 }]);
   const res = await call('POST', '/api/billing/42/create', {
     totalAmount: 100,
@@ -526,9 +457,6 @@ test('the same rule survives a refresh — GET filters the bill too', async () =
   assert.strictEqual(res.body.bill.shareCount, 2);
 });
 
-// ---------------------------------------------------------------------------
-// 5. The push gate
-// ---------------------------------------------------------------------------
 
 test('canNotify fails CLOSED when the block lookup cannot answer', async () => {
   on(BLOCKED_BETWEEN, () => Promise.reject(new Error('connection terminated')));

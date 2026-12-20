@@ -1,23 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE SUBSCRIBER RE-READ, AND THE PATH TAKEN WITHOUT IT.
-//
-// routes/revenuecat.js has two ways to apply an event. With
-// REVENUECAT_SECRET_API_KEY configured, which production has, every event is
-// only a prompt to ask RevenueCat for the subscriber's whole state and write
-// that. Without it, the route writes users.is_premium from what the event
-// itself says. This file pins:
-//   * that the second path is announced, at boot in production and again on
-//     the first event applied that way;
-//   * which ids the first path asks RevenueCat about: Flock accounts only, and
-//     at most MAX_TRANSFER_REREADS of them for one TRANSFER;
-//   * that one account's re-reads go through a queue, so a burst of deliveries
-//     for it holds one pooled connection and makes at most two reads.
-//
-// A file of its own because "once per process" can only be asserted in a
-// process whose first event this file controls: billingWebhookTrust.test.js
-// has applied dozens of events from their bodies before any test there could
-// look. The first test below has to stay the first event this file sends.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -37,10 +18,8 @@ delete process.env.REVENUECAT_SECRET_API_KEY;
 delete process.env.REVENUECAT_SANDBOX_USER_IDS;
 process.env.REVENUECAT_WEBHOOK_SECRET = WEBHOOK_SECRET;
 
-// ---------------------------------------------------------------------------
-// Scripted pg fake, the same idea as billingWebhookTrust.test.js: every
-// statement is logged, and one nobody scripted answers empty.
-// ---------------------------------------------------------------------------
+// Scripted pg fake, the same idea as billingWebhookTrust.test.js: every statement is
+// logged, and one nobody scripted answers empty.
 const pool = require('../config/database');
 let handlers = [];
 let log = [];
@@ -60,11 +39,6 @@ function dispatch(sql, params) {
 
 pool.query = (sql, params) => dispatch(sql, params);
 
-// A checked-out client counts against the pool until it is released, and
-// pg_advisory_xact_lock blocks the way Postgres's does: a second holder of the
-// same key waits, connection in hand, until the first transaction ends. That
-// wait is the hazard the webhook's queue exists to avoid, so the fake has to
-// be able to show it.
 let connected = 0;
 let peakConnected = 0;
 const lockTails = new Map();
@@ -119,12 +93,8 @@ function accountsAre(ids) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Fake RevenueCat. Every subscriber read is recorded by the id it asked about,
-// and every subscriber is Pro. rcHold(id, n) can hand back a promise the n-th
-// read waits on, and rcFail(id, n) can make it answer 500. Anything else goes
-// to the real fetch, which is how the tests reach the router.
-// ---------------------------------------------------------------------------
+// Every subscriber read is recorded by the id it asked about, and every subscriber is
+// Pro.
 const realFetch = global.fetch;
 let rcReads = [];
 let rcHold = () => null;
@@ -150,12 +120,7 @@ app.use('/api/revenuecat', revenuecatRouter);
 
 let base;
 const server = http.createServer(app);
-// Idle connections never time out here. The boot test below blocks this
-// process with spawnSync, 6.6 and 10.3 s in a loaded pre-push run on
-// 2026-11-13; past the default 5 s keep-alive, the server's close and the next
-// test's fetch on the pooled connection race, and that fetch dies with
-// ECONNRESET (5 of 10 tries after a 7 s block, 0 of 10 with this). test.after
-// closes every connection, so none outlives the file.
+// Idle connections never time out here.
 server.keepAliveTimeout = 0;
 test.before(() => new Promise((resolve) => {
   server.listen(0, '127.0.0.1', () => {
@@ -202,9 +167,6 @@ function captureErrors() {
   return { lines, restore: () => { console.error = real; } };
 }
 
-// ===========================================================================
-// 1. Without the API key, the route says it is taking events at their word
-// ===========================================================================
 
 test('without the API key, the first event applied from its body says so, once', async () => {
   // FIRST in this file on purpose: see the header.
@@ -228,10 +190,8 @@ test('without the API key, the first event applied from its body says so, once',
   }
 });
 
-// Requires the route in a fresh node, the way server.js does at boot, and
-// returns what that wrote to stderr. The child inherits this process's
-// environment minus anything RevenueCat, the paywall or the test runner set,
-// plus `env`.
+// Requires the route in a fresh node, the way server.js does at boot, and returns what
+// that wrote to stderr.
 function bootStderr(env) {
   const childEnv = {};
   for (const [k, v] of Object.entries(process.env)) {
@@ -270,14 +230,7 @@ test('at boot in production, a live webhook without the API key is announced', (
   assert.match(short, /REVENUECAT_WEBHOOK_SECRET is 8 characters/);
 });
 
-// ===========================================================================
-// 2. Only Flock accounts are re-read, and a TRANSFER re-reads a handful
-// ===========================================================================
-//
-// RevenueCat's subscriber lookup is "get or create". The route used to ask it
-// about any id from 1 to 2147483647, and a TRANSFER asked about every distinct
-// id on both sides: up to a hundred reads one after another in one delivery,
-// each creating a RevenueCat customer when the id was new to it.
+// RevenueCat's subscriber lookup is "get or create".
 
 test('a delivery naming an id with no Flock account is answered without asking RevenueCat', async () => {
   process.env.REVENUECAT_SECRET_API_KEY = API_KEY;
@@ -364,14 +317,7 @@ test('a TRANSFER naming more Flock accounts than it may re-read is refused whole
   }
 });
 
-// ===========================================================================
-// 3. One account's re-reads queue, instead of parking on pooled connections
-// ===========================================================================
-//
-// syncPremiumFromRevenueCat checks out a connection and then waits on the
-// account's lock. Called straight from the handler, a burst of deliveries for
-// one account held one of the pool's twenty connections each while a single
-// RevenueCat read ran, and every other route's queries waited or failed.
+// syncPremiumFromRevenueCat checks out a connection and then waits on the account's lock.
 
 async function until(check, what, ms = 5000) {
   const deadline = Date.now() + ms;
@@ -386,11 +332,7 @@ const pause = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
 const existenceChecks = () => log.filter((q) => /^SELECT 1 FROM users WHERE id = \$1$/.test(q.sql)).length;
 const renewal = (id) => signed({ event: { type: 'RENEWAL', app_user_id: String(id), entitlement_ids: ['pro'] } });
 
-// Holds every RevenueCat read `which(id, n)` picks until the returned function
-// is called. Each test below calls it again in a finally and waits for its
-// requests to settle, so a failed assertion fails that test alone instead of
-// leaving requests parked on the server, holding the fake pool, until Node's
-// five-minute request timeout closes them.
+// Holds every RevenueCat read `which(id, n)` picks until the returned function is called.
 function holdReads(which) {
   let open;
   const gate = new Promise((resolve) => { open = resolve; });

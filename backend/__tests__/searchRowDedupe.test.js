@@ -1,10 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ONE ROW PER PLACE IN A SEARCH ANSWER (utils/searchRowDedupe.js, 2026-11-06).
-// Typing "tor" in Discover listed "Tor Chimney & Fireplace" twice in one
-// answer. Pinned here: a repeated place id is dropped, a same-named row within
-// 150 m of one above it is dropped, the first row is the one kept with its own
-// fields, and the route caches the clean list. The places are stand-ins.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

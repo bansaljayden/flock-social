@@ -1,15 +1,9 @@
 const router = require('express').Router();
 const { body, validationResult } = require('express-validator');
 const pool = require('../config/database');
-// The confirmation mail goes through the shared service, not a route-owned
-// Resend client. The service owns the settle contract (never throws), the
-// null-key skip, the abort signal, the recipient gate and the pinned
-// production logo host — the route owning a parallel copy of half of that is
-// exactly what services/emailService.js was extracted to end.
+// The confirmation mail goes through the shared service, not a route-owned Resend client.
 const { sendWaitlistConfirmation } = require('../services/emailService');
-// Shape before content — see validators/shape.js. Every field this route
-// accepts is a single scalar and nothing it takes is ever legitimately
-// structured, so the whole-body gate is the right one here.
+// Shape before content — see validators/shape.js.
 const { requireScalarBody } = require('../validators/shape');
 
 // An earlier change budget: 3 signups/hour per IP, 500 confirmation sends/day globally.
@@ -19,18 +13,8 @@ let dailySends = { count: 0, resetAt: 0 };
 const WAITLIST_IP_HOURLY = 3;
 const WAITLIST_GLOBAL_DAILY = 500;
 
-// Per-IP attempt budget. Charged on every request (that's the abuse signal),
-// unlike the global send budget below.
-//
-// §O round: this used to ALSO consult the global mail budget and refuse the
-// whole request once it was spent. Two different controls were wearing one
-// name, and the wrong one won. The mail budget bounds outbound EMAIL — that is
-// what its own comment says and what an earlier change changed it to be charged for — but
-// as an admission gate it threw the signup itself away: the 501st address of
-// the day was never recorded, and the person was told "too many signups from
-// this connection", which is not what happened, is not about their connection,
-// and is not something they can act on. A mail ceiling may cost the
-// confirmation email. It may not cost the signup.
+// Charged on every request (that's the abuse signal), unlike the global send budget
+// below.
 function allowWaitlistSignup(req) {
   const now = Date.now();
   const ip = req.ip || 'unknown';
@@ -47,13 +31,8 @@ function allowWaitlistSignup(req) {
   return true;
 }
 
-// The global budget exists to bound outbound MAIL, so it is spent only when an
-// email is actually sent. Charging it up front let malformed or duplicate
-// submissions exhaust the day's 500 and block real signups.
-//
-// Consumed here rather than checked-then-charged at the call site, so that the
-// check and the charge cannot drift apart. Returns false when the day's mail is
-// spent; the caller records the signup either way and skips only the email.
+// The global budget exists to bound outbound MAIL, so it is spent only when an email is
+// actually sent.
 function claimWaitlistSend() {
   const now = Date.now();
   if (now > dailySends.resetAt) {
@@ -64,11 +43,8 @@ function claimWaitlistSend() {
   return true;
 }
 
-// The one refund path for a claim: the service SKIPPED the send, meaning the
-// provider was never consulted (no RESEND_API_KEY), so the claim bought no
-// outbound mail. Handing it back keeps the budget's own rule — spent only when
-// an email is actually sent — true in keyless deployments too. Real failures
-// stay charged: they spent a provider attempt.
+// Handing it back keeps the budget's own rule — spent only when an email is actually sent
+// — true in keyless deployments too.
 function refundWaitlistSend() {
   if (dailySends.count > 0) dailySends.count -= 1;
 }
@@ -87,15 +63,9 @@ router.post('/',
   // (VARCHAR(255)) and came back a 500. On the one unauthenticated write
   // surface in the product, reachable by anyone with the marketing site open.
   requireScalarBody,
-  // `.trim()` before `.isEmail()`. A trailing space is what a paste and most
-  // autofills produce, isEmail refuses it, and the only thing the person is
-  // told is "Valid email is required" about an address they can see is valid.
   body('email').trim().isEmail().normalizeEmail().withMessage('Valid email is required'),
   async (req, res) => {
     try {
-    // this public route emails any address it is given — without its
-    // own throttle it is an outbound-mail relay under the generous global
-    // limiter. 3 signups/hour per IP, 500 confirmation emails/day globally.
     if (!allowWaitlistSignup(req)) {
       return res.status(429).json({ error: 'Too many signups from this connection. Try again later.' });
     }
@@ -115,21 +85,12 @@ router.post('/',
 
       const isNew = result.rows.length > 0;
 
-      // Send confirmation email for new signups. The row is already committed
-      // at this point, so a spent mail budget (or a provider failure inside
-      // the service) costs the confirmation and nothing else. No try of its
-      // own: sendWaitlistConfirmation settles, never rejects — that contract
-      // lives in services/emailService.js, along with the abort signal, the
-      // null-key skip and the pinned www logo host this route used to carry
-      // private copies of.
+      // Send confirmation email for new signups.
       if (isNew && claimWaitlistSend()) {
         const outcome = await sendWaitlistConfirmation({ to: email });
         if (outcome.skipped) refundWaitlistSend();
       }
 
-      // alreadyOnList is the machine-readable half of the message, so the
-      // homepage form can tell a repeat visitor they were already signed up
-      // without matching on the wording of a sentence.
       res.status(201).json({
         success: true,
         alreadyOnList: !isNew,
@@ -144,10 +105,7 @@ router.post('/',
 
 module.exports = router;
 
-// Test hook only. Both budgets above are process-wide in-memory state, so a
-// test suite needs a way to start each case from a clean allowance and to put
-// the mail budget in its exhausted state without sending 500 emails. Nothing in
-// the running server calls this.
+// Nothing in the running server calls this.
 module.exports.__test = {
   reset() {
     ipHourly.clear();

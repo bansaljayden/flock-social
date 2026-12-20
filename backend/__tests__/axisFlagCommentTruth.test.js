@@ -1,44 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// THE COMMENTS AROUND ML_BASELINE_AXIS_VERIFIED MUST DESCRIBE THE FLAG THAT
-// EXISTS, NOT THE ONE THAT USED TO.
-//
-// This flag decides whether an ML crowd answer is published as a measurement
-// (basis 'model_holdout', supported: true, confidenceMeans 'measured_accuracy')
-// or hedged. It flipped to true with v2.6.0-starling on 2026-08-18, once the
-// clock-axis correction reached the weights themselves — the collector, the
-// 023 backfill and the single baseline writer had already landed.
-//
-// Four comments did not flip with it:
-//   * services/mlPredictor.js said the flag "stays false" until the retrain,
-//     and its status header still called the retrain PENDING;
-//   * services/crowdEngine.js said the confidence figure sat on a corpus the
-//     flag "still refuses to vouch for";
-//   * services/mlPredictor.js's confidenceMeasurement note said
-//     describePredictionSupport "still returns supported:false for the ML path
-//     while ML_BASELINE_AXIS_VERIFIED is false";
-//   * routes/crowd.js said the same thing a third time, in the payload note
-//     beside confidenceMeans. Three of the four were named in the audit; the
-//     fourth was found by the flattened-prose scan below, which is the argument
-//     for scanning rather than fixing the three by hand and moving on.
-//
-// These are not decoration. They are what a future reader consults when
-// deciding what this system is allowed to assert to a user, and all three told
-// that reader the opposite of what the code does. A comment that has to be
-// checked against the code before it can be trusted is worse than no comment.
-//
-// WHAT THIS FILE DOES NOT DO: it does not require the flag to be true. If the
-// served artifact is rolled back to a pre-2026-08-18 model the flag SHOULD go
-// back to false, and then the old sentences become correct again. So the
-// assertions are conditional on the flag's live value, read out of the source.
-// Rolling the flag back and rolling the prose back together passes; moving one
-// without the other fails.
-//
-// The caution those comments carried is separately pinned below, because
-// re-aiming it must not mean losing it: the confidence integer is still the
-// served-population figure and still must not be swapped for the blended one.
-// ===========================================================================
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -47,9 +7,8 @@ const path = require('node:path');
 const BACKEND = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(BACKEND, rel), 'utf8').replace(/\r\n/g, '\n');
 
-// Comment prose, flattened: the `//` markers and the line breaks are stripped so
-// a claim that happens to wrap across two lines is still one sentence here.
-// That wrapping is exactly how the third stale comment hid.
+// Comment prose, flattened: the `//` markers and the line breaks are stripped so a claim
+// that happens to wrap across two lines is still one sentence here.
 function commentProse(source) {
   return source
     .split('\n')
@@ -128,15 +87,11 @@ test('the comments name the version that flipped the flag, so the claim is check
 // ── The caution that survives the flip ─────────────────────────────────────
 
 test('the served-accuracy warning is re-aimed, not deleted', () => {
-  // The flag flipping says the axis is trustworthy. It says nothing about WHICH
-  // metric may be published as the confidence integer, and the blended figure
-  // is still the wrong one: ~84% of its rows are weekly snapshots whose label
-  // equals the baseline by construction.
+  // The flag flipping says the axis is trustworthy.
   const metadata = require('../scripts/ml/models/model_metadata.json');
   const byPop = metadata.training_metrics_by_population || {};
-  // `all_rows` is the canonical home of the blended figure; older artifacts
-  // also duplicated it at the top level as `training_metrics`. Read the
-  // by-population block first so this does not depend on the duplicate.
+  // `all_rows` is the canonical home of the blended figure; older artifacts also
+  // duplicated it at the top level as `training_metrics`.
   const blended = (byPop.all_rows || metadata.training_metrics || {}).within_15;
   const served = (byPop.realtime_served || {}).within_15;
   assert.ok(Number.isFinite(blended) && Number.isFinite(served),

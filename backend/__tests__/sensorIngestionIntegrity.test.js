@@ -1,20 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Integrity sweep of the sensor ingestion path (routes/sensors.js), companion
-// to sensorIngest.test.js. That file pins the ingest contract broadly; this one
-// pins the specific ways a spoofed or compromised device could fabricate crowd
-// data that reaches the venue dashboard or the ML corpus:
-//
-//   * auth: a caller with no secret, a guessed secret, or the STORED digest
-//     lifted from a database dump never writes a row;
-//   * bounds: counts, loudness and timestamps outside physical reality are a
-//     400 and nothing is stored;
-//   * rate: forged live-window rows (the 61-seconds-old trick) are throttled;
-//   * dry_run: every spelling isBoolean() admits as truthy is honoured, so an
-//     installer self test can never write a fabricated zero-occupancy row;
-//   * privacy: no user identity ever enters a sensor row, the broadcast, or
-//     the ingest response — the only user reference in the file is the
-//     aggregate COUNT over venue_checkins on the read side.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -27,9 +11,6 @@ process.env.JWT_SECRET = 'sensor-integrity-test-secret';
 
 const pool = require('../config/database');
 
-// --- Fake database (the same model sensorIngest.test.js uses, kept in
-// helpers/sensorStoreModel.js: stateful, so the flood guard and dedupe are
-// actually enforced, not scripted) -------------------------------------------
 const { INGEST_STATEMENT, runIngest } = require('./helpers/sensorStoreModel');
 
 let devices = [];
@@ -276,9 +257,7 @@ test('replaying an already-stored stamp writes nothing and reports duplicate', a
 // --- dry_run: every truthy spelling isBoolean() admits ----------------------
 
 test('an installer self test sent as the string "true" is honoured as a dry run: nothing is stored, nothing is broadcast', async () => {
-  // isBoolean() passes 'true', '1', 1 and false-spellings as readily as real
-  // booleans. A strict `=== true` read the string spellings as "not a dry run"
-  // and wrote the fabricated zero-occupancy row this flag exists to keep out.
+  // isBoolean() passes 'true', '1', 1 and false-spellings as readily as real booleans.
   for (const spelling of [true, 'true', '1', 1]) {
     reset();
     const res = await call('/api/sensors/data', {
@@ -348,11 +327,7 @@ test('source pin: the ingest path touches no user table and no ML table; the onl
   const inAggregate = (checkinQuery.match(/user_id/g) || []).length
     + (source.match(/WHERE venue_place_id = \$1 AND user_id IS NOT NULL/g) || []).length
     + (source.match(/\/\/[^\n]*user_id/g) || []).length // comments explaining the aggregate
-    // The owner gate on GET /:placeId/status. This is the one other place a
-    // user may be named in this file, and it is an authorization lookup that
-    // decides whether the CALLER may see fleet health. It reads venue_profiles
-    // and nothing else, it is on the read side, and no part of its result is
-    // stored on a reading or returned with one. The assertion below pins that.
+    // The owner gate on GET /:placeId/status.
     + (source.match(/SELECT 1 FROM venue_profiles WHERE user_id = \$1 AND google_place_id = \$2/g) || []).length;
   assert.strictEqual(userIdMentions.length, inAggregate,
     'user_id appears outside the venue_checkins aggregate, its comment, and the status owner gate');

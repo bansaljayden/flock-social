@@ -1,41 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// Boot smoke test — the test the 2026-08-13 outage did not have.
-//
-// A refactor deleted `const pool = require('./config/database')` from
-// server.js while four call sites kept using `pool`. Nothing in the suite went
-// red, because server.js boots on require, so every other test covers it by
-// LIFTING blocks out of the source and running them with a supplied pool —
-// right for logic, structurally blind to the file's own imports. Production
-// crash-looped for 73 minutes on a ReferenceError the first time boot() ran.
-//
-// This test closes that class by actually EXECUTING server.js, in a child
-// process, under a controlled environment, and demanding one of exactly two
-// outcomes before a deadline:
-//
-//   1. the boot-progress line ("Flock API running on port ..."), or
-//   2. a nonzero exit that NAMES its cause (the FATAL + CAUSE lines boot()
-//      prints when migrations fail).
-//
-// A refused TCP connection is a perfectly acceptable named outcome — the child
-// is pointed at 127.0.0.1:1, where nothing listens, precisely so no database
-// is needed. What is NOT acceptable is the outage class: a ReferenceError or
-// SyntaxError anywhere in the output (a deleted require, a typo, a top-of-file
-// crash) fails this test naming it, even when boot()'s catch dresses it up in
-// a CAUSE line. Reaching either accepted outcome proves module-scope
-// evaluation completed — boot() only runs after the whole file evaluated.
-//
-// CRITICAL SAFETY: the child env is built EXPLICITLY, never copied from
-// process.env, so this test can never pick up the real DATABASE_URL from a
-// developer shell (backend/.env points at the production Railway proxy). The
-// child's cwd is an empty temp directory so dotenv finds no .env to load.
-// A dedicated test below asserts the allowlist holds.
-//
-// Mutation verification (do it against a COPY, never the real server.js):
-//   cp server.js server.mutant.tmp.js   # then delete the pool require in it
-//   BOOT_SMOKE_ENTRY=server.mutant.tmp.js node --test __tests__/bootSmoke.test.js
-//   # must FAIL naming the ReferenceError; delete the copy afterwards.
-// ---------------------------------------------------------------------------
+// Production crash-looped for 73 minutes on a ReferenceError the first time boot() ran.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -63,9 +27,6 @@ const CAUSE_LINE = /^CAUSE: .+/m;
 // its .message survives into the CAUSE line.
 const CRASH_CLASS = /\b(ReferenceError|SyntaxError)\b|\bis not defined\b/;
 
-// The complete allowlist. EXPLICIT_ENV is everything server.js needs to reach
-// a decision; PLUMBING_KEYS are OS process plumbing (compared lowercase —
-// Windows spells them inconsistently) that carry no credentials.
 const EXPLICIT_ENV = Object.freeze({
   NODE_ENV: 'production', // exercises the strictest path (JWT guard, TLS default)
   PORT: '0',
@@ -107,9 +68,6 @@ test('the child env is an explicit allowlist — it can never carry the real DAT
 test('server.js boots to its listen line or exits with a NAMED cause — never a bare crash', async () => {
   assert.ok(fs.existsSync(ENTRY), `entry file does not exist: ${ENTRY}`);
 
-  // An empty cwd so `require('dotenv').config()` in the child finds no .env —
-  // nothing in the boot path reads process.cwd() (checked), all file access is
-  // __dirname-relative.
   const tmpCwd = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-boot-smoke-'));
   let result;
   try {
@@ -157,9 +115,6 @@ test('server.js boots to its listen line or exits with a NAMED cause — never a
   const combined = `${result.stdout}\n${result.stderr}`;
   const tail = combined.trim().split('\n').slice(-15).join('\n');
 
-  // The outage class fails REGARDLESS of which outcome the process reached:
-  // boot()'s catch turns "pool is not defined" into a tidy CAUSE line, and a
-  // tidy CAUSE line does not make a deleted require acceptable.
   const crash = CRASH_CLASS.exec(combined);
   if (crash) {
     const line = combined.split('\n').find((l) => CRASH_CLASS.test(l)) || crash[0];
@@ -184,32 +139,12 @@ test('server.js boots to its listen line or exits with a NAMED cause — never a
     `crash is exactly what turned the last refactor into a 73-minute outage\n` +
     `--- child output (tail) ---\n${tail}`);
 
-  // Proof module-scope evaluation completed: this line prints at the very top
-  // of server.js, and the FATAL/CAUSE pair only prints from boot(), which runs
-  // after the entire module evaluated.
   assert.match(result.stdout, /DATABASE_URL: \[configured\]/,
     'the child never printed the top-of-file config line — module evaluation did not even start');
 });
 
-// ---------------------------------------------------------------------------
-// EVERY TIMER boot() STARTS, shutdown() STOPS
-// ---------------------------------------------------------------------------
-// boot() starts fourteen repeating jobs: crowd alerts, the venue digest, the
-// photo prune, the expired-story purge, the flock sweep, the money watch, the
-// night-context sweep and their staggered kickoffs. shutdown() has to clear
-// every one, or the process keeps a live handle after SIGTERM and Railway's
-// stop turns into a kill.
-//
-// THIS TEST IS A CLASS, AND IT EXISTS BECAUSE ITS INSTANCE WAS NOT. The story
-// purge was scheduled on 2026-08-26 with a guard written for exactly that one
-// timer, by name. That guard would not have noticed the next timer added
-// without a clear, which is the same fix-the-instance-miss-the-class shape that
-// has come up repeatedly. Naming a new timer is not a thing anybody should have
-// to remember to do twice.
-//
-// Comments and string literals are stripped before matching. A source scan that
-// cannot tell code from prose reports whatever the prose says, and server.js is
-// full of comments that name these handles while explaining them.
+// shutdown() has to clear every one, or the process keeps a live handle after SIGTERM and
+// Railway's stop turns into a kill.
 test('every interval and timeout boot() assigns is cleared in shutdown()', () => {
   const raw = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 
@@ -239,13 +174,8 @@ test('every interval and timeout boot() assigns is cleared in shutdown()', () =>
 
   const scheduled = new Map();   // handle -> 'Interval' | 'Timeout'
   for (const m of code.matchAll(/(\w+)\s*=\s*set(Interval|Timeout)\s*\(/g)) {
-    // Skip locals that are not module-level handles; every real one is
-    // declared as `let <name> = null;` at module scope.
-    //
-    // A plain includes(), not a RegExp built from a template literal. That
-    // construction ate its own backslashes twice in this codebase already
-    // (\s became s, \b became a backspace character) and produced a pattern
-    // that matched nothing while reading like a check.
+    // Skip locals that are not module-level handles; every real one is declared as `let
+    // <name> = null;` at module scope.
     if (code.includes('let ' + m[1] + ' = null')) scheduled.set(m[1], m[2]);
   }
 
@@ -268,9 +198,8 @@ test('the clears live in shutdown(), not somewhere that never runs', () => {
   const from = raw.indexOf('function shutdown(');
   assert.ok(from > -1, 'server.js no longer has a shutdown function');
   const body = raw.slice(from, from + 4000);
-  // A representative handful rather than all fourteen: this asserts the clears
-  // are INSIDE shutdown, which the test above cannot see. The class check is
-  // the one above; this pins where it happens.
+  // A representative handful rather than all fourteen: this asserts the clears are INSIDE
+  // shutdown, which the test above cannot see.
   for (const handle of ['crowdAlertsInterval', 'storyPurgeInterval', 'nightContextInterval']) {
     assert.ok(body.includes(`clearInterval(${handle})`),
       `${handle} is cleared somewhere other than shutdown(), so SIGTERM does not reach it`);

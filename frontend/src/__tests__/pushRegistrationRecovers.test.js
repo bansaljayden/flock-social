@@ -1,21 +1,8 @@
 /**
- * A PHONE THAT STOPS ANSWERING DOES NOT HOLD PUSH REGISTRATION FOR GOOD, AND
- * A SIGN-OUT DOES NOT TAKE THE NEXT PERSON'S TOKEN WITH IT.
- *
- *   1. A call across the Capacitor bridge has no time limit of its own, and
- *      registration runs one at a time. A permission check or a token request
- *      the phone never answered held that one place for the life of the page,
- *      so the phone registered for nobody until the app was reopened.
- *   2. Signing out deletes the device's token. Somebody who signed in before
- *      the deletion landed had registered the token it was about to delete.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false pushRegistrationRecovers
+ * A call across the Capacitor bridge has no time limit of its own, and registration runs
+ * one at a time.
  */
 
-// The same three mocks as pushSignOutAndStandDowns.test.js, for the same
-// reason: each of these loads @capacitor/core, which turns the native path
-// below into the web one in jsdom.
 jest.mock('@capacitor/app', () => ({
   App: {
     addListener: () => Promise.resolve({ remove: () => {} }),
@@ -102,9 +89,8 @@ afterEach(() => {
   delete window.Capacitor;
 });
 
-// Each require starts a watcher that keeps its window listeners, so an event
-// reaches every earlier test's instance too. The assertions below ask whether
-// the phone got registered, never how many times.
+// Each require starts a watcher that keeps its window listeners, so an event reaches
+// every earlier test's instance too.
 describe('a phone that never answers', () => {
   test.each([
     ['the permission check', 'checkPermissions', 'PERMISSION_WINDOW_MS', GRANTED],

@@ -1,24 +1,4 @@
-// Run: node --test __tests__/feedbackPlanWindow.test.js  (from backend/)
-//
-// THE PLAN WINDOW (2026-11-06): a report from somebody who had accepted a
-// plan by an hour after it began, the plan locked in and a second member
-// accepted by then too, counts from the plan's start until noon the day after
-// the plan's night on the VENUE's clock, never less than the old 12 hours
-// (utils/planReportWindow.js, routes/feedback.js PLAN_FACTS_SQL). Only a
-// report the window counts is filed under the plan's hour, and an answer that
-// does not count never erases one that does.
-//
-// Every clock here is pinned to a fixed instant, in three zones and across
-// both 2026-27 clock changes in New York, so no test depends on the hour the
-// suite runs at. Part 1 is the arithmetic; part 2 runs the route against a
-// fixture database the way __tests__/feedbackRoute.test.js does (no Postgres:
-// every statement the route issues is answered, and an unscripted one fails
-// the last test).
-//
-// Before this change every route case below that expects a morning report to
-// count failed: the route had only the 12 hours either side of the plan, and
-// the fixture's presence check answers no for a report past them, exactly as
-// the SQL does.
+// Run: node --test __tests__/feedbackPlanWindow.test.js (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -40,9 +20,6 @@ const {
 const at = (iso) => Date.parse(iso);
 const iso = (ms) => new Date(ms).toISOString();
 
-// ===========================================================================
-// PART 1: the window
-// ===========================================================================
 
 // Friday 2026-11-06, 9 PM in each zone, as instants.
 const NY_FRI_9PM = at('2026-11-07T02:00:00Z');      // EST, UTC-5
@@ -151,9 +128,7 @@ test('a device zone is the venue clock only when it fits the venue longitude', (
   assert.equal(deviceZoneForPlan('Asia/Riyadh', ny), null);
   assert.equal(deviceZoneForPlan('Europe/London', ny), null);
   assert.equal(deviceZoneForPlan('Asia/Kolkata', ny), null);
-  // A Los Angeles phone at a New York plan: PST is -8 in November, 3.1 hours
-  // from New York's solar time, so it falls back; in July PDT is -7, 2.1
-  // hours off, inside the tolerance. The offset is the one at the plan's time.
+  // The offset is the one at the plan's time.
   assert.equal(deviceZoneForPlan('America/Los_Angeles', ny), null);
   const julyNy = planRow({ event_ms: String(at('2026-07-11T01:00:00Z')) });
   assert.equal(deviceZoneForPlan('America/Los_Angeles', julyNy), 'America/Los_Angeles');
@@ -221,9 +196,6 @@ test('standing: every rule but time must hold, or the window is not this report\
   assert.equal(stand(planRow({ members_in_time: '2' }), now).counts, true);
 });
 
-// ===========================================================================
-// PART 2: the route, on a fixture database, with its clock pinned
-// ===========================================================================
 
 const pool = require('../config/database');
 
@@ -411,11 +383,8 @@ test('Los Angeles, zone from the reporter: 11:59 AM counts, 12:01 PM does not', 
 });
 
 test('a phone zone that does not fit the venue longitude is not the venue clock', async () => {
-  // The reviewer's case: a 9 PM plan in New York, a venue ml_venues has no
-  // zone for, and a phone set to Asia/Riyadh. Read in Riyadh, the plan began
-  // at 5 AM Saturday, so its noon was Sunday's, 4 AM Sunday in New York: a
-  // 4 PM Saturday answer counted, filed under Saturday 5 AM. Now the zone is
-  // refused and the window is the old 12 hours.
+  // The reviewer's case: a 9 PM plan in New York, a venue ml_venues has no zone for, and
+  // a phone set to Asia/Riyadh.
   state.timezone = null;
   const r = await report('2026-11-07T21:00:00Z', { time_zone: 'Asia/Riyadh', local_day: 6, local_hour: 16 });
   assert.equal(r.status, 201, r.text);
@@ -609,9 +578,6 @@ test('whether a report counts is settled before the dedupe that depends on it', 
 });
 
 test('a report that names no plan and does not count cannot erase a counted one either', async () => {
-  // The venue card's "There now? Rate the crowd" sends no flock_id. At 12:15
-  // the morning after, it does not count, and inside the 2 hours it used to
-  // delete the plan answer that counted at 11:30.
   await report('2026-11-07T17:15:00Z', { flock_id: null });
   assert.equal(inserted[VERIFIED], false);
   const del = queries.find((q) => /^DELETE FROM venue_feedback/i.test(q.text));

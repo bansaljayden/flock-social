@@ -1,25 +1,6 @@
 /**
- * THE VERSION LINE SAYS WHICH BUILD THIS IS (2026-11-06).
- *
- * The foot of the You screen read the literal "Flock v1.0.0" in the App
- * Store's 1.0, its 1.0.1 and the website alike, so a tester's screenshot said
- * nothing about which build they had. On the iPhone the line now reads the
- * version and build from iOS (@capacitor/app App.getInfo, a plugin the app
- * already ships, no new native dependency): "Flock 1.0.1 (50)". On the web it
- * names the short commit the build came from, which scripts/build.js sets as
- * REACT_APP_BUILD_ID, or the build date when there is no commit to read.
- *
- * THE ID IS ON THE PAGE, NOT IN A SCRIPT (2026-11-11). Compiled into
- * lib/appVersion.js it changed the bytes of the chunk that holds the You
- * screen on every commit, so that chunk and the main bundle (which lists
- * every chunk by name) were renamed on every deploy, and each rename took the
- * old file off the site under any tab still running it. The Cloudflare
- * deploys of 2026-11-10 and 11-11 show it: five in a row renamed exactly
- * those two files. The build now writes the id into index.html's
- * <meta name="flock-build"> and the screen reads it from there.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=youScreenVersionLine
+ * The build now writes the id into index.html's <meta name="flock-build"> and the screen
+ * reads it from there.
  */
 const { waitFor } = require('@testing-library/react');
 const { versionLine, readVersionLine, readWebBuildId, initialVersionLine } = require('../lib/appVersion');
@@ -29,9 +10,8 @@ const fs = require('fs');
 const path = require('path');
 const { render, screen, within } = require('@testing-library/react');
 
-// Plain functions, not jest.fn: the suite resets mock implementations before
-// each test, which would leave the reads the screen makes on mount answering
-// undefined.
+// Plain functions, not jest.fn: the suite resets mock implementations before each test,
+// which would leave the reads the screen makes on mount answering undefined.
 jest.mock('../services/api', () => ({
   deleteAccount: () => Promise.resolve(),
   trackNotificationPermission: () => {},
@@ -70,9 +50,6 @@ const APP_SRC = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 const APP_VERSION_SRC = fs.readFileSync(path.join(__dirname, '..', 'lib', 'appVersion.js'), 'utf8');
 const INDEX_HTML = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'index.html'), 'utf8');
 
-// Every parameter the screen takes, read off its signature, each with a
-// neutral value of the kind its name says (accountReconfirmInPlace.test.js
-// builds its harness the same way).
 const PARAMS = (() => {
   const start = PROFILE_SRC.indexOf('export default function ProfileSettings({');
   const block = PROFILE_SRC.slice(start, PROFILE_SRC.indexOf('}) {', start));
@@ -155,8 +132,7 @@ describe('the id is on the page, and no script holds it', () => {
 
   test('no file under src/ reads the variable, so the build leaves it out of every script', () => {
     // scripts/build.js defines for the bundler only what src/ reads
-    // (narrowClientEnvironment). A read here would compile the commit into a
-    // chunk again and rename it, and the main bundle, on every deploy.
+    // (narrowClientEnvironment).
     expect(envReadsIn(path.join(__dirname, '..')).has('REACT_APP_BUILD_ID')).toBe(false);
     expect(APP_VERSION_SRC).not.toMatch(/process\.env/);
   });

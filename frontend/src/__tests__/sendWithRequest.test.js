@@ -1,6 +1,5 @@
-// What the app does when the server refuses a message because the two are not
-// friends: the words go again on a friend request. sendWithRequest is lifted
-// out of App.js by source and run, the way dmNewThreadSurvivesRefresh does it.
+// What the app does when the server refuses a message because the two are not friends:
+// the words go again on a friend request.
 import { asWaiting, canGoWithRequest, firstMessageOutcome } from '../lib/firstMessage';
 
 const fs = require('fs');

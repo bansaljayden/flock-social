@@ -1,9 +1,4 @@
-// The You tab's Legal row holds three buttons. In one row they are wider than
-// a 375 px screen, which is the size App Review sees, because an iPad runs
-// this iPhone-only app in iPhone compatibility mode. A flex row's overflow
-// cannot be scrolled to, so the first and last buttons were cut off. The row
-// must wrap. Support left it on 2026-11-06 for its own Help row above it
-// (youScreenBottomGroups.test.js).
+// The You tab's Legal row holds three buttons.
 const fs = require('fs');
 const path = require('path');
 

@@ -1,20 +1,4 @@
-/**
- * The friend-code scanner's camera goes off whenever the scanner does (app
- * audit 2026-10-03, and the Add Friends rebuild of 2026-11-23). Starting it is
- * a fetched library and a camera prompt; Close, or leaving the screen, during
- * either used to find nothing to stop, and the camera came on afterwards
- * behind a closed screen. Each start and stop takes a session number, and a
- * start that lands late stops itself.
- *
- * The scanner is its own component now (components/QrScanner.js), mounted at
- * the app's root, so this runs the real component against a stand-in for
- * html5-qrcode and checks every way out: Close, unmount, Type the code
- * instead, a hidden page, a close made mid-start, and App.js closing it when
- * Add Friends is left. FRONTEND test (jest via react-scripts).
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false qrScannerCameraOff
- */
+/** Each start and stop takes a session number, and a start that lands late stops itself. */
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 

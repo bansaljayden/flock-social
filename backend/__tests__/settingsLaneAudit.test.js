@@ -1,10 +1,3 @@
-/**
- * SETTINGS LANE (audit 2026-09-05): a photo can be taken down, and an export
- * slot spent on a failure is handed back.
- *
- * HOW TO RUN
- *   cd backend && node --test __tests__/settingsLaneAudit.test.js
- */
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');

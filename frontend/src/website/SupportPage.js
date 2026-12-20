@@ -4,33 +4,14 @@ import SiteFooter from './SiteFooter';
 
 const SUPPORT_EMAIL = 'social@flockcorp.com';
 
-// See the same constant in AboutPage.js for the history. Short version: this
-// override predates the fix to --pp-ink-3 (once #6b7a8c at a failing 3.75:1,
-// now #586473 at 5.14:1 in PrivacyPolicy.css). It stays because
-// marketingSiteAccessibility.test.js pins it by source scan and --pp-ink-2
-// (8.14:1 light, 10.12:1 dark) reads better for these strings anyway.
+// See the same constant in AboutPage.js for the history.
 const READABLE = { color: 'var(--pp-ink-2)' };
 
 // PER-ROUTE <title> AND <meta name="description">.
-//
-// CRA has no server rendering, so public/index.html is the byte-for-byte
-// response for /, /about, /support, /privacy, /terms, /guidelines and
-// /delete-account alike, and its one static description was therefore the
-// description all six subpages shipped with: /privacy described itself to
-// searchers as "Vote on where to go, see how busy it is before you leave".
-// There is no head manager in this app and adding one is a dependency, so the
-// mechanism is the one LandingPage.js already uses: rewrite the tag that
-// index.html ships, from this route's own effect. Googlebot renders JS and
-// reads the rewritten value. Scrapers that do not run JS (iMessage, Slack,
-// Discord) keep the static og: block in index.html, which is why that block
-// has to stay generic and true.
 const DESCRIPTION = 'Answers on signing in, notifications, location, deleting your account, how budget matching stays private, and what happens when you tap SOS.';
 
-// The seven questions below are the ones rendered on this page, and the answers
-// are the paragraphs under them word for word. Structured data that describes
-// content the page does not carry is fabricated markup, so
-// __tests__/marketingRouteMetadata.test.js renders the page and compares every
-// question and answer here against the DOM rather than trusting this list.
+// The seven questions below are the ones rendered on this page, and the answers are the
+// paragraphs under them word for word.
 const FAQ = [
   {
     q: "Why can't I sign in to Flock?",
@@ -96,10 +77,8 @@ export default function SupportPage() {
     const meta = document.querySelector('meta[name="description"]');
     if (meta) meta.setAttribute('content', DESCRIPTION);
 
-    // FAQPage belongs on this route and NOT in public/index.html: that file is
-    // the response for every route, so a FAQPage in it would claim /privacy and
-    // /terms carry these questions too. index.html's own JSON-LD comment says
-    // the same thing and names this file as where it goes.
+    // index.html's own JSON-LD comment says the same thing and names this file as where
+    // it goes.
     const script = document.createElement('script');
     script.type = 'application/ld+json';
     script.text = JSON.stringify(FAQ_SCHEMA);
@@ -109,9 +88,8 @@ export default function SupportPage() {
 
   return (
     <main className="pp">
-      {/* First focusable element on the page (DESIGN-STANDARD Q1), off-screen
-          until focused. The header carries tabIndex -1 so activating this
-          moves focus with the scroll instead of leaving it behind here. */}
+      {/* The header carries tabIndex -1 so activating this moves focus with the scroll
+          instead of leaving it behind here. */}
       <a className="pp-skip" href="#pp-content">Skip to the main content</a>
 
       <a href="/" className="pp-back" style={READABLE}>

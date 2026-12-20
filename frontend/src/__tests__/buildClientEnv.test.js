@@ -1,14 +1,4 @@
-/**
- * `npm run build` hands the bundler only the variables the app reads
- * (scripts/build.js).
- *
- * Before it, every read of a variable the build environment did not set
- * (REACT_APP_PURCHASES on the web, REACT_APP_API_URL, the Firebase keys) made
- * webpack's DefinePlugin write the WHOLE process.env object in its place. The
- * web bundle carried that object 84 times, and on Vercel it held Vercel's own
- * REACT_APP_VERCEL_* variables: the commit message, its author, the
- * repository and the deployment URLs (2026-10-07).
- */
+/** `npm run build` hands the bundler only the variables the app reads (scripts/build.js). */
 const fs = require('fs');
 const path = require('path');
 const { envReadsIn, narrowClientEnvironment, vercelDefaults, DEPENDENCY_READS } = require('../../scripts/build');
@@ -91,10 +81,7 @@ describe('what the app reads', () => {
 });
 
 describe('source maps', () => {
-  // Vercel publishes build/ to everyone; the maps were the app's full source
-  // and most of each deployment's storage. Cloudflare Pages publishes build/
-  // the same way. Codemagic's purchase check reads the iOS build's maps, so
-  // only the two web hosts turn them off.
+  // Cloudflare Pages publishes build/ the same way.
   test('a Vercel build turns them off', () => {
     expect(vercelDefaults({ VERCEL: '1' })).toEqual({ GENERATE_SOURCEMAP: 'false' });
   });

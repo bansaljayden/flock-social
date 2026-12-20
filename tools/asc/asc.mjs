@@ -1,30 +1,5 @@
 #!/usr/bin/env node
-/**
- * tools/asc/asc.mjs: App Store Connect from the command line.
- *
- *   node tools/asc/asc.mjs status
- *   node tools/asc/asc.mjs metadata get --version 1.0.1
- *   node tools/asc/asc.mjs screenshots list --version 1.0.1
- *   node tools/asc/asc.mjs screenshots replace --dir <folder> --version 1.0.1 --dry-run
- *   node tools/asc/asc.mjs review cancel --version 1.0.1 --dry-run
- *   node tools/asc/asc.mjs review submit --version 1.0.1 --dry-run
- *   node tools/asc/asc.mjs builds list
- *
- * Plain Node 18 or later: the global fetch, and node:crypto for the ES256 token
- * (mintAscJwt in ../asc-upload/lib.mjs). No packages. README.md beside this
- * file has the rules; in short:
- *
- *  - Credentials come from ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID and
- *    ASC_APP_ID, or from a JSON file kept outside the repository (keyPath,
- *    keyId, issuerId, appId). No line this prints carries the key or those
- *    three ids: they are masked as {keyId}, {issuerId} and {appId}.
- *  - Every write takes --dry-run, which prints the exact calls and makes none.
- *    A write without --yes prints the same plan and stops: nothing is ever
- *    asked interactively, and nothing is written unless --yes is given.
- *  - Exit codes: 0 done, 1 an API call failed, 2 usage or configuration,
- *    3 refused before any write (a check failed, nothing changed), 4 a write
- *    that was not confirmed with --yes (nothing changed).
- */
+/** tools/asc/asc.mjs: App Store Connect from the command line. */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -48,20 +23,9 @@ const MAX_POLLS = 150;
 export const EDITABLE_STATES = new Set(['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED']);
 const SUBMITTABLE_STATES = new Set([...EDITABLE_STATES, 'READY_FOR_REVIEW']);
 const LIVE_STATES = new Set(['READY_FOR_SALE', 'READY_FOR_DISTRIBUTION', 'REPLACED_WITH_NEW_INFO']);
-// Apple's help: a submission can be removed from review while it waits, while
-// it is in review, and (as a submission with unresolved issues) after a
-// rejection. The version becomes DEVELOPER_REJECTED.
 export const CANCELABLE_STATES = ['WAITING_FOR_REVIEW', 'IN_REVIEW', 'UNRESOLVED_ISSUES'];
 const OPEN_SUBMISSION_STATES = ['READY_FOR_REVIEW', 'WAITING_FOR_REVIEW', 'IN_REVIEW', 'UNRESOLVED_ISSUES', 'CANCELING', 'COMPLETING'];
 
-/* Apple's accepted screenshot sizes per display type, from
-   developer.apple.com/help/app-store-connect/reference/screenshot-specifications
-   (read 2026-11-05), matched to the API's ScreenshotDisplayType names. The
-   numbers in those names are old: APP_IPHONE_67 is the 6.9-inch class
-   (1260x2736, 1290x2796, 1320x2868), APP_IPHONE_61 the 6.3-inch Dynamic
-   Island class and APP_IPHONE_58 the 6.1-inch Face ID class. Portrait and
-   landscape are both listed; the old "no status bar" sizes are not plain
-   transposes, so those types list each pair as Apple prints it. */
 const both = (...portrait) => portrait.flatMap(([w, h]) => [[w, h], [h, w]]);
 export const ACCEPTED_SIZES = Object.freeze({
   APP_IPHONE_67: both([1260, 2736], [1290, 2796], [1320, 2868]),
@@ -80,10 +44,7 @@ export const ACCEPTED_SIZES = Object.freeze({
 });
 export const DEFAULT_DISPLAY_TYPE = 'APP_IPHONE_67';
 
-/* The listing fields, and where Apple keeps each: name and subtitle on the
-   app info localization (one per app info, which follows the version being
-   prepared), the rest on the version's localization. Promotional text is the
-   one field Apple lets change on a version in any state. */
+/* Promotional text is the one field Apple lets change on a version in any state. */
 export const FIELDS = Object.freeze({
   name: { home: 'appInfo', max: APPLE_LIMITS.name },
   subtitle: { home: 'appInfo', max: APPLE_LIMITS.subtitle },
@@ -130,9 +91,6 @@ Credentials: ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID, ASC_APP_ID, or a JSON file
 Exit codes: 0 done, 1 an API call failed, 2 usage or configuration,
   3 refused before any write, 4 not confirmed (add --yes).`;
 
-// ---------------------------------------------------------------------------
-// Arguments
-// ---------------------------------------------------------------------------
 
 const VALUE_OPTIONS = new Set(['config', 'version', 'locale', 'dir', 'display-type', 'backup-dir', 'out', 'limit', 'wait', 'from-json']);
 const FLAG_OPTIONS = new Set(['dry-run', 'yes', 'make-room', 'json', 'help']);
@@ -256,9 +214,6 @@ export function parseLocales(value) {
   return value.split(',').map((s) => s.trim()).filter(Boolean);
 }
 
-// ---------------------------------------------------------------------------
-// Configuration and output
-// ---------------------------------------------------------------------------
 
 export function defaultConfigPath(home = os.homedir()) {
   return path.join(home, 'OneDrive', 'Documents', 'Flock', 'Apple-Review', 'asc-config.json');
@@ -267,9 +222,8 @@ export function defaultConfigPath(home = os.homedir()) {
 const stripBom = (s) => String(s).replace(/^﻿/, '');
 
 /**
- * Each value comes from its environment variable when set, else from the JSON
- * file (--config, else ASC_CONFIG, else the default path). The key is read
- * here and never printed; neither is its path, which carries the key id.
+ * Each value comes from its environment variable when set, else from the JSON file
+ * (--config, else ASC_CONFIG, else the default path).
  */
 export function loadConfig({ env = process.env, configPath, home, readFile = fs.readFileSync, exists = fs.existsSync } = {}) {
   const explicit = configPath || env.ASC_CONFIG;
@@ -380,9 +334,6 @@ export function makeClient({ fetchImpl, token, sleep, base = API_BASE }) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Images
-// ---------------------------------------------------------------------------
 
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const JPEG_SOF = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
@@ -453,10 +404,7 @@ export function inspectImage(buf) {
 
 export const sizesText = (displayType) => ACCEPTED_SIZES[displayType].map(([w, h]) => `${w}x${h}`).join(', ');
 
-/**
- * Every file against Apple's sizes for the display type, before any call.
- * files: [{ name, buf }]. Returns the per-file report and the problems.
- */
+/** Every file against Apple's sizes for the display type, before any call. */
 export function checkScreenshotFiles(files, displayType) {
   const problems = [];
   const accepted = ACCEPTED_SIZES[displayType];
@@ -495,9 +443,6 @@ export function readScreenshotDir(dir, { readdir = fs.readdirSync, readFile = fs
   return { files: files.map((name) => ({ name, buf: readFile(path.join(dir, name)) })), ignored: ignored.sort() };
 }
 
-// ---------------------------------------------------------------------------
-// Reading App Store Connect
-// ---------------------------------------------------------------------------
 
 export const stateOf = (v) => (v && v.attributes ? v.attributes.appStoreState || v.attributes.appVersionState || null : null);
 const infoState = (i) => i.attributes.appStoreState || i.attributes.state || null;
@@ -600,9 +545,7 @@ async function loadSubmissions(api, cfg, states) {
   return out;
 }
 
-// ---------------------------------------------------------------------------
 // Planning (pure: these build the exact calls, and the dry run prints them)
-// ---------------------------------------------------------------------------
 
 const pos2 = (i) => String(i + 1).padStart(2, '0');
 const short = (s, n = 70) => {
@@ -610,18 +553,7 @@ const short = (s, n = 70) => {
   return t.length > n ? `${t.slice(0, n - 1)}...` : t;
 };
 
-/**
- * The replace plan. Phase order, across every set, is the safety rule:
- *   1. create a missing set;
- *   2. with --make-room only: save every old screenshot first;
- *   3. upload each new file (reserve, send, commit, wait for COMPLETE), and
- *      with --make-room delete one old screenshot just before each upload
- *      that Apple's cap of ten would otherwise refuse;
- *   4. only then delete the other old screenshots, put each set in filename
- *      order, and read it back.
- * A file already in the set (same name and MD5, uploaded or processing) is
- * kept, so a run that stopped part way resumes.
- */
+/** Phase order, across every set, is the safety rule: 1. */
 export function planScreenshotReplace({ version, localizations, wantLocales = null, displayType, files, makeRoom = false, backupDir }) {
   const problems = [];
   const vs = version.attributes.versionString;
@@ -665,9 +597,6 @@ export function planScreenshotReplace({ version, localizations, wantLocales = nu
         if (!s.templateUrl || !s.width || !s.height) problems.push(`${loc.locale}: ${s.fileName} has no image to save, so --make-room cannot back it up`);
       }
     }
-    // Under the cap, one old screenshot goes just before each upload that
-    // would not fit, taken from the end of the live order, so a stop part way
-    // has cost no more old ones than new ones have landed.
     const spare = [...old];
     let slots = room;
     entry.uploadPlan = upload.map((file) => {
@@ -838,9 +767,6 @@ export function checkField(field, value) {
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// Commands
-// ---------------------------------------------------------------------------
 
 function finishPlan(ctx, args, problems) {
   if (problems.length) {
@@ -1104,9 +1030,8 @@ async function uploadScreenshot(api, ctx, setId, file) {
     const w = await waitForComplete(api, ctx, id, file.name);
     return { id, polls: w.polls };
   } catch (e) {
-    // A reservation that never finished (or that Apple marked FAILED) holds a
-    // slot in the set; it is this run's own, so it goes. One still processing
-    // is left, because it may finish and a re-run keeps it.
+    // A reservation that never finished (or that Apple marked FAILED) holds a slot in the
+    // set; it is this run's own, so it goes.
     if (!e.timedOut) {
       try {
         await api.del(`/v1/appScreenshots/${id}`);
@@ -1345,8 +1270,8 @@ const RUNNERS = {
 };
 
 /**
- * deps (tests): { env, fetch, stdout, stderr, sleep, pollMs, maxPolls, config, token, fs, now }.
- * Returns the exit code.
+ * deps (tests): { env, fetch, stdout, stderr, sleep, pollMs, maxPolls, config, token, fs,
+ * now }.
  */
 export async function main(argv, deps = {}) {
   const out = deps.stdout || ((s) => process.stdout.write(`${s}\n`));

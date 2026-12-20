@@ -3,110 +3,9 @@ import { startsInEdgeBand } from '../../hooks/useEdgeSwipeBack';
 import './chat.css';
 import { localeTime } from '../../lib/localeFormat';
 
-/**
- * MessageRow: one message. Text, or a photo, or a card the parent supplies.
- *
- * WHAT THIS REPLACES. The bubble in `screens/ChatDetail.js` and its twin in
- * `screens/DmDetail.js`: a 34px avatar, a name, a bullet, a timestamp and a
- * rounded rectangle with a shadow, per message, on both sides. The capture has
- * none of that. A message is a line of 14 / 19 text at the run's content edge,
- * and the only chrome it ever carries is a reply quote above it and reaction
- * pills hanging off its bottom edge.
- *
- * THE RESERVED SPACE UNDER EVERY ROW. Reactions are drawn out of flow,
- * `--chat-reaction-h` tall, bottom aligned to a row that always reserves
- * `--chat-reaction-overlap` below its content. Half of each pill sits over the
- * message and half sits in the reserved space, so the first reaction on a
- * message moves nothing: no reflow, no scroll jump, no other message stepping
- * down. That is why the reservation is unconditional, and it is also why the
- * overlap token has to stay exactly half the height token if either is ever
- * re-measured. They are 16 and 8 today.
- *
- * PHOTOS RESERVE THEIR SHAPE. A photo whose aspect ratio the row knows gets a
- * box of exactly that ratio before the bytes arrive. A photo whose ratio it
- * does not know gets a 4:5 box and is drawn `contain` inside it, so the box
- * never resizes on load. The alternative, measuring the image once it lands
- * and resizing to fit, is one jump per photo in a scrolling list, which is the
- * thing this is built to avoid. Put `image_width` and `image_height` (or
- * `image_aspect`) on the row and it gets the exact shape instead.
- *
- * THE TIME IS A TAP, NOT A LINE UNDER EVERY MESSAGE. The old screens drew a
- * clock time under every single bubble and the capture has none, so the time
- * did not come back as a line: a tap on a row toggles that row's own time and
- * nothing else. It is drawn in the reserved space the reactions already own,
- * out of flow and bottom aligned, so revealing it moves no other row, costs no
- * reflow and cannot jump the scroll. A row that already carries a control
- * underneath it (a failed send's Retry and Remove) is not offered the reveal:
- * that space is spoken for, and a tap there belongs to the control.
- *
- * GESTURES. Long press is 350ms, swipe right is a 48px threshold, and both are
- * REPORTED, not handled: this file builds no menu and inserts no quote bar. It
- * calls `onLongPress(message, detail)` and `onSwipeReply(message)` and stops.
- *
- *   The touch handlers are the real ones, because this ships inside a
- *   Capacitor WebView on a phone. The mouse pair exists so the gesture is
- *   reachable in the browser build and in a test, and it is locked out for
- *   700ms after any touch, because iOS synthesises a mouse sequence after a
- *   tap and without the lock every real long press would fire twice.
- *
- *   A LONG PRESS SWALLOWS THE CLICK BEHIND IT. The browser still dispatches a
- *   click on release, so without this a press held over a photo would open the
- *   full screen viewer underneath the menu the press just asked for, and a
- *   press held over a reaction pill would toggle the reaction. The flag is set
- *   when the press fires and cleared at the start of the next press, so a
- *   gesture that never produces a click cannot swallow a later real tap.
- *
- *   NO NESTED INTERACTIVES. An earlier draft made the whole message body a
- *   button and read the actions menu off a click with `detail === 0`, which is
- *   the keyboard-activation signature. It had to go: a row can hold a card the
- *   parent renders, cards hold buttons, and a button inside a button is
- *   invalid HTML that React will not lay out predictably. So the message body
- *   is plain markup, the photo is its own button that opens the viewer, and
- *   the actions menu has one dedicated door: `.chat-actions-key`, clipped out
- *   of sight until it takes focus. Every row gets the same door, sighted
- *   keyboard users can see it when they land on it, and nothing nests.
- *
- * PROPS
- *   message       one row in the shape mapFlockRow / mapDmRow already produce
- *   isMine        the viewer sent it
- *   colour        the sender's colour, for the reply quote rule and for the
- *                 outline on a reaction the viewer owns
- *   myId          the viewer's user id. Optional, and its absence is a real
- *                 state: a pill then says how many people reacted and claims
- *                 nothing about whether the viewer is one of them.
- *   renderCard    (message) => node. Venue cards, bills, polls, live location.
- *                 Anything this module does not own is drawn by the parent.
- *   onLongPress   (message, { source, rect }) => void
- *   onSwipeReply  (message) => void, and only for a row canQuote accepts
- *   onOpenImage   (message) => void, the full screen viewer. Without it the
- *                 photo is not a control at all, so it carries its own alt
- *                 text instead of a button name promising a viewer.
- *   onQuoteTap    (replyTo) => void, jump to the quoted message. Without it
- *                 the quote is plain markup, for the same reason.
- *   onReactionTap (emoji, message) => void
- *   status        optional node rendered under this row. MessageGroup passes
- *                 one for any row that is NOT last in its run, which in
- *                 practice is a failed send: the run's own status is drawn
- *                 under the whole run so the coloured bar can stop short of
- *                 it.
- *   gapBelow      space to the next row. MessageGroup passes 0 for the last
- *                 row in a run; see the note beside it.
- */
+/** Text, or a photo, or a card the parent supplies. */
 
-/**
- * One pill per emoji, counting people.
- *
- * Lifted from `screens/ChatDetail.js`, which is where the shape was worked out
- * and where the long comment explaining it lives. It is duplicated here rather
- * than imported because importing it would pull a 2,400 line screen into a
- * presentational module, and that screen is the thing this module replaces.
- * When the integration pass retires ChatDetail's own list, its copy goes and
- * this one is the survivor.
- *
- * Tolerant of a bare emoji string on purpose: an older cached payload that
- * still holds strings degrades to a pill with no owner rather than handing
- * React an object child, which it refuses outright.
- */
+/** One pill per emoji, counting people. */
 export function groupReactions(reactions) {
   const byEmoji = new Map();
   for (const r of reactions || []) {
@@ -127,8 +26,6 @@ export function imageOf(message) {
 }
 
 /**
- * The clock time this row was sent, or null.
- *
  * `time` is what both mappers already write ("9:41 PM", in the reader's own
  * locale), so the reveal below prints the same string the old screens printed
  * under every bubble. `sentAt` is the fallback for a row that carries the raw
@@ -155,17 +52,7 @@ export function aspectOf(message) {
   return null;
 }
 
-/**
- * Can somebody reply to this row? Only to one the server has stored: an id it
- * issued (message and DM keys are int4, and a bubble's placeholder is
- * Date.now() or 'temp-...', never inside that) on a row that is not still
- * sending and did not fail. A quote of a placeholder is refused by both
- * transports: the socket answers "That message is no longer there to reply
- * to." in a plan and drops a DM without a word, REST answers 400, and Retry
- * resends the same dead id every time, so the reply could only be discarded.
- * One rule for the swipe here and for the Reply in both screens' action
- * menus, which is the same test their Pin and Unsend already make.
- */
+/** Can somebody reply to this row? */
 export function canQuote(message) {
   // A row being unsent is on its way out, and a reply to it would be refused
   // the moment the unsend lands ("no longer there to reply to").
@@ -201,15 +88,10 @@ function MessageRow({
   const lastTouchRef = useRef(0);
   const suppressClickRef = useRef(false);
   const dragRef = useRef(0);
-  /* The touch began in the back swipe's band at the left edge of the screen
-     (hooks/useEdgeSwipeBack.js). That finger is going back, so this row does
-     not also start a reply under it. A long press from there still works. */
+  /* A long press from there still works. */
   const fromEdgeRef = useRef(false);
   const [dragging, setDragging] = useState(false);
   const [timeShown, setTimeShown] = useState(false);
-  // No swipe at all on a row nobody can reply to (canQuote): the row does not
-  // follow the finger and nothing is reported, the way the failed line under
-  // it already takes no swipe.
   const swipeReply = onSwipeReply && canQuote(message) ? onSwipeReply : null;
 
   const clearTimer = useCallback(() => {
@@ -221,10 +103,7 @@ function MessageRow({
 
   useEffect(() => clearTimer, [clearTimer]);
 
-  /* The click a finger gesture leaves behind. Spent by the first child control
-     it reaches, so a long press held over a photo, a quote or a reaction does
-     not also fire that control on release. The keyboard door is exempt: it is
-     activated BY a click and there is no second one behind it. */
+  /* The click a finger gesture leaves behind. */
   const consumeClick = () => {
     if (!suppressClickRef.current) return false;
     suppressClickRef.current = false;
@@ -256,14 +135,8 @@ function MessageRow({
     }, LONG_PRESS_MS);
   }, [clearTimer, fireLongPress, onLongPress]);
 
-  /* THE ROW FOLLOWS THE FINGER BY WRITING ITS OWN TRANSFORM, NOT THROUGH
-     STATE. A state update per touchmove re-rendered the row (bubble, quote,
-     photo, reactions) about sixty times a second for as long as a reply was
-     being dragged, and on a phone that was the stutter under the finger. The
-     style prop's `transform: 'none'` never changes, so React never writes over
-     what this puts there. The transition goes off while the finger is down, so
-     the row cannot trail the touch, and back to the stylesheet's on release,
-     which is the 120ms return (and nothing, under reduced motion). */
+  /* The style prop's `transform: 'none'` never changes, so React never writes over what
+     this puts there. */
   const setDrag = (px) => {
     dragRef.current = px;
     const node = hostRef.current;
@@ -314,9 +187,6 @@ function MessageRow({
     // The row starts following the finger SLOP px in, so the finger has
     // travelled SLOP further than the transform says.
     if (swipeReply && travelled + SLOP >= SWIPE_THRESHOLD) {
-      // A swipe is not a tap. Engines differ on whether a horizontal drag on a
-      // pan-y element still dispatches a click on release, and on the ones that
-      // do, quoting a message would also have revealed its time.
       suppressClickRef.current = true;
       swipeReply(message);
     }
@@ -357,9 +227,8 @@ function MessageRow({
 
   const onRowClick = (e) => {
     if (!canRevealTime) return;
-    /* A control inside the row owns its own tap: the keyboard actions door,
-       a card the parent rendered, the failed line's two buttons. Only a tap
-       on the message itself toggles the time. */
+    /* A control inside the row owns its own tap: the keyboard actions door, a card the
+       parent rendered, the failed line's two buttons. */
     const target = e.target;
     if (target && typeof target.closest === 'function'
       && target.closest('button, a, [role="button"], input, textarea, select')) return;
@@ -444,10 +313,9 @@ function MessageRow({
     <div
       ref={hostRef}
       data-message-id={message && message.id}
-      /* A row that can be replied to keeps a sideways swipe for the reply;
-         the back swipe takes it only from the screen's edge band
-         (hooks/useEdgeSwipeBack.js, decision 7). A row that cannot be quoted
-         has no swipe of its own, so a swipe on it goes back. */
+      /* A row that can be replied to keeps a sideways swipe for the reply; the back swipe
+         takes it only from the screen's edge band (hooks/useEdgeSwipeBack.js, decision
+         7). */
       data-edge-swipe={swipeReply ? 'band' : undefined}
       className={`chat-swipe${dragging ? ' is-dragging' : ''}`}
       style={{
@@ -455,9 +323,9 @@ function MessageRow({
         /* The unconditional 8. See the note at the top: this is what makes a
            first reaction cost zero layout. */
         paddingBottom: 'var(--chat-reaction-overlap)',
-        /* The last row in a run is handed 0 by MessageGroup: the gap to the
-           next name is measured from the last BASELINE, and the reserved 8
-           above already spends most of it. */
+        /* The last row in a run is handed 0 by MessageGroup: the gap to the next name is
+           measured from the last BASELINE, and the reserved 8 above already spends most
+           of it. */
         marginBottom: gapBelow,
         /* Fixed: the drag writes the live value straight onto the node
            (setDrag above). */
@@ -475,9 +343,7 @@ function MessageRow({
       onClick={onRowClick}
     >
       {reply && (
-        /* The quote. Name in the quoted person's colour, one line of what they
-           said, ellipsised. Tapping it jumps, and that jump is the parent's,
-           so with no parent to jump it this is text and not a control. */
+        /* Name in the quoted person's colour, one line of what they said, ellipsised. */
         onQuoteTap ? (
           <button
             type="button"
@@ -560,12 +426,8 @@ function MessageRow({
           }}
         >
           {reactions.map((r) => {
-            /* A tap toggles, so a viewer who cannot see that one of these is
-               already theirs taps it again and silently removes it. The pill
-               says so in three ways, and only when it can: `userIds` is empty
-               on an older cached payload that still holds bare emoji strings,
-               and with no owners and no viewer id there is nothing to claim.
-               Silence there is the honest answer, not a pressed of false. */
+            /* A tap toggles, so a viewer who cannot see that one of these is already
+               theirs taps it again and silently removes it. */
             const canTellMine = myId != null && r.userIds.length > 0;
             const mine = canTellMine && r.userIds.some((id) => String(id) === String(myId));
             const counted = r.count === 1 ? '1 reaction' : `${r.count} reactions`;
@@ -585,13 +447,7 @@ function MessageRow({
                   if (consumeClick()) return;
                   if (onReactionTap) onReactionTap(r.emoji, message);
                 }}
-                /* A real 44 tall target rather than index.css's `.hit44`
-                   overlay. That overlay is 44 WIDE, and these pills sit 3px
-                   apart on a pitch of about 27, so each pill's overlay lay
-                   over the pill beside it and the later one won the tap: a
-                   tap on the first reaction toggled the second. The button
-                   itself is the target here and flex gives each one its own
-                   column, so no pill can cover its neighbour. */
+                /* A real 44 tall target rather than index.css's `.hit44` overlay. */
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -600,18 +456,12 @@ function MessageRow({
                   border: 'none',
                   background: 'none',
                   cursor: 'pointer',
-                  // The 44px target is for the finger, not the eye. The global
-                  // focus-visible rule in index.css draws its ring on whatever
-                  // takes focus, which is this button, so a keyboard ring would
-                  // be 48 tall around a 16 tall pill and would overflow into the
-                  // message text above and the row below. The ring is drawn on
-                  // the pill itself instead, just below.
+                  // The 44px target is for the finger, not the eye.
                   outline: 'none',
                 }}
               >
-                {/* The pill as drawn: still 16 tall, still half over the
-                    message, so nothing about the layout moves. It carries the
-                    focus ring, because the button around it is finger sized. */}
+                {/* The pill as drawn: still 16 tall, still half over the message, so
+                    nothing about the layout moves. */}
                 <span
                   className="chat-reaction-pill"
                   style={{
@@ -637,27 +487,10 @@ function MessageRow({
         </div>
       )}
 
-      {/* THE TIME, FOR ANYONE NOT USING A POINTER.
-          Tap to reveal is a pointer gesture, and the row is a plain div: no
-          role, no tab stop, no key handler, because a message is content and
-          announcing every one of them as a button would be worse than the
-          problem. So the reveal below is the sighted pointer user's path and
-          this is everybody else's.
-
-          The old screens printed a time under every bubble, so a screen
-          reader user always had it. The rebuild took the visible time away
-          from the stream, which is right, and took it away from them too,
-          which was not: this is that half put back, at no visual cost. */}
       {time && <span className="chat-sr-only">{`Sent at ${time}`}</span>}
 
       {timeShown && time && (
-        /* The revealed time. Out of flow in the same reserved strip the
-           reactions hang in, at the opposite end of it, so showing it costs
-           the page nothing: no reflow, no scroll jump, no other row moving.
-           It sits on the stream's own ground with a little padding, because
-           out of flow it can land over the tail of a long last line and a
-           time printed through words is unreadable. Aligned to the same 16
-           the body text keeps clear of the right edge. */
+        /* Aligned to the same 16 the body text keeps clear of the right edge. */
         <span
           className="chat-row-time"
           style={{
@@ -692,16 +525,7 @@ function MessageRow({
       )}
 
       {status && (
-        /* Inside the row's box, outside the row's press gestures. The status node is
-           the parent's, and StatusLine's Retry and Remove do not spend the
-           click a long press leaves behind the way the photo, the quote and
-           the pills do. Without this, a slow tap over 350ms on Remove opens
-           the actions menu AND drops the message, and a rightward drag begun
-           on the failed line quotes a message that never reached the server.
-           Stopping the two press events here takes the status out of the
-           gesture and leaves every other control on the row untouched, and
-           the context menu goes with them so a right click on Retry raises
-           the browser's menu rather than the app's actions sheet. */
+        /* Inside the row's box, outside the row's press gestures. */
         <div
           onTouchStart={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
@@ -714,9 +538,6 @@ function MessageRow({
   );
 }
 
-/* Memoised for the same reason MessageGroup is: a chat screen re-renders on
-   every socket event it holds state for, and each of those otherwise
-   re-renders every row in the thread, six refs and two states apiece. The
-   shallow compare holds only while the callbacks above stay stable, which is
-   the caller's side of the bargain. */
+/* The shallow compare holds only while the callbacks above stay stable, which is the
+   caller's side of the bargain. */
 export default React.memo(MessageRow);

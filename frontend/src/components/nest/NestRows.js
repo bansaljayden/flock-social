@@ -1,50 +1,20 @@
 /**
- * NEEDS YOU: every other open loop on the Nest, one row each.
- *
- * An unfinished task pulls a person back to it, and a clear next step is what
- * lets them put it down, so each row says what to do ("Vote on Sam's
- * Birthday") and closes in one tap. Verb first, so the words that differ
- * between rows are the ones the eye lands on. Neutral facts only: no count of
- * what is "waiting on you", no word about anyone else.
+ * Every other open loop on the Nest, one row each.
  *
  * A vote's glyph is the place pin, never a ticked square: a check in a box
  * is a to-do list's sign for done, on a row that is still open, where a
  * list's checkbox would sit, so a tap on it read as ticking the row off. The
  * check is kept for what is settled (Locked in).
- *
- * The keyboard ring is drawn inside each row (index.css .nest-row-btn): the
- * fold's box and the group both clip, so the app's ring outside the button
- * never showed.
- *
- * Three rows show; a fourth or later waits behind "Show N more", which opens
- * in place and hands the keyboard and VoiceOver to the first row it revealed,
- * since the button itself goes (it used to drop focus to the top of the page,
- * on a button whose aria-expanded could only ever say false).
- *
- * When a loop closes while the Nest is on screen (a budget put in from the
- * money sheet over it, a bill settled on another device, an invite answered
- * from a push), its row folds away over 220 ms and goes, so the person sees
- * it leave the list; under Reduce Motion it goes at once. A vote is cast on
- * the plan screen, which the Nest is not drawn under, so that row is simply
- * gone when the person comes back.
- *
- * The rows, their words and their taps come from App.js (lib/nestAsks.js
- * nestRows). Nothing is drawn when nothing needs the reader.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import Icons from '../ui/Icons';
 import { NEST_ROWS_CAP } from '../../lib/nestAsks';
 import { BAND_HEAD, BAND_GAP } from './nestBand';
 
-// Each row wears the glyph the rest of the app gives its kind: a vote wears
-// Icons.vote, the vote sheet's own mark, and a budget or a debt wears nestEgg,
-// the README's glyph for a flock's budget or cash pool from 16px up (the rows
-// draw at 18). A vote row wore the place pin and money rows the plain dollar.
+// A vote row wore the place pin and money rows the plain dollar.
 const ICON = { owe: 'nestEgg', budget: 'nestEgg', vote: 'vote', invite: 'mail', how: 'star' };
-// An invite is someone asking you into a plan, so its envelope sits on a
-// blush disc (index.css --accent-blush, the second accent) with the envelope
-// in navy, 9.63:1. The disc's 7px is given back by the same negative margin,
-// so the row's words and height stay where they are.
+// An invite is someone asking you into a plan, so its envelope sits on a blush disc
+// (index.css --accent-blush, the second accent) with the envelope in navy, 9.63:1.
 const INVITE_DISC = { backgroundColor: 'var(--accent-blush)', borderRadius: 'var(--r-pill)', padding: '7px', margin: '-7px' };
 export const NEST_ROW_LEAVE_MS = 220;
 
@@ -57,9 +27,6 @@ const prefersReducedMotion = () => {
   }
 };
 
-// The time, then the place with its dot: the dot travels with the place, so
-// at 320 the line breaks before it ("Tomorrow 7:00 PM" / "· Juniper Bowl")
-// and never leaves it hanging at the end of the first line.
 function RowLine({ when, venue }) {
   if (!when && !venue) return null;
   return (

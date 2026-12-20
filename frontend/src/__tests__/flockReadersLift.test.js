@@ -1,14 +1,4 @@
-/**
- * THE HISTORY READ'S RECEIPT ROSTER, LIFTED RATHER THAN SWAPPED IN.
- *
- * The history read answers with the whole roster, and that answer decides who
- * is on it. A `flock_read` event can land while the answer is in flight, so
- * each member's two marks are taken as the higher of the answer's and the
- * app's, never lower. See services/flockReaders.js.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test flockReadersLift --watchAll=false
- */
+/** The history read answers with the whole roster, and that answer decides who is on it. */
 
 const fs = require('fs');
 const path = require('path');
@@ -72,9 +62,6 @@ test('marks are lifted only across the same seat: a missed leave and a rejoin st
   expect(liftReaders([seat(ana(0, 0), 92)], [seat(ana(40, 40), 41)])).toEqual([seat(ana(0, 0), 92)]);
   // The same membership is lifted as before.
   expect(liftReaders([seat(ana(12, 11), 41)], [seat(ana(12, 12), 41)])).toEqual([seat(ana(12, 12), 41)]);
-  // Seats are ordered: an answer about an OLDER seat than the one held (a
-  // live event about the new membership landed first) leaves the held row
-  // standing, with the answer's other fields.
   expect(liftReaders([seat({ ...ana(40, 40), name: 'Ana B.' }, 41)], [seat(ana(3, 0), 92)]))
     .toEqual([seat({ ...ana(3, 0), name: 'Ana B.' }, 92)]);
   // A seated answer for a row held without a seat: nothing proves they are
@@ -93,9 +80,8 @@ test('a live flock_read from a new seat replaces the old membership\'s marks ins
   expect(at).toBeGreaterThan(-1);
   const handler = src.slice(at, at + 4000);
   expect(handler).toMatch(/const seatId = Number\(ev\.seatId\) \|\| null;/);
-  // A different seat: a LOWER one is a late event about an ended membership
-  // and changes nothing; a higher one (or a seated event for an unseated row)
-  // replaces the marks.
+  // A different seat: a LOWER one is a late event about an ended membership and changes
+  // nothing; a higher one (or a seated event for an unseated row) replaces the marks.
   expect(handler).toMatch(/if \(seatId != null && seatId !== curSeat\) \{\s+if \(curSeat != null && seatId < curSeat\) return prev;\s+const readers = list\.slice\(\);\s+readers\[seat\] = \{ \.\.\.cur, name, seatId, lastDeliveredMessageId: delivered, lastOpenedMessageId: opened \};/);
   // A row the event adds keeps the seat it came with, unless that seat was
   // seen leaving: a late receipt does not put a leaver back.

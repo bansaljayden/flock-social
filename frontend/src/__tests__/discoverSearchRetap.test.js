@@ -1,13 +1,6 @@
 /**
- * TAPPING THE SEARCH BOX AGAIN BRINGS ITS RESULTS BACK (2026-11-06).
- *
- * A tester had "melt" in the Discover search box with the list closed, tapped
- * the box, and got the keyboard over no list; the only way back to the
- * results was to select the query and type it again. A tap on the box with
- * two or more letters in it reopens the list, and rows that answer an older
- * query send the search the box is owed instead of sitting dimmed.
- *
- * FRONTEND test (jest via react-scripts).
+ * A tap on the box with two or more letters in it reopens the list, and rows that answer
+ * an older query send the search the box is owed instead of sitting dimmed.
  */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';

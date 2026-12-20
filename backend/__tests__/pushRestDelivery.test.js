@@ -1,22 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// The REST side of the push-notification path, and the block-gate actor id.
-//
-// The socket client falls back to these REST endpoints precisely when its
-// socket is down — which is exactly when the recipient is offline and a push
-// matters most. What this file pins down:
-//
-//   1. POST /api/flocks/:id/messages and POST /api/dm/:userId now fire the same
-//      offline push the socket handlers do, with the SAME debounce key shape so
-//      a message that goes out on both transports collapses to one notification.
-//   2. The REST message push honours mutual blocks (invisible members skipped).
-//   3. A push failure cannot turn a stored message/bill into a 500.
-//   4. Every push that NAMES a user carries a `fromUserId` so the block-gate in
-//      services/pushHelper.js can suppress a notification naming a blocked user:
-//      flock_rsvp, attendance_marked, bill_created (the PAYER, who is the one
-//      named), and guest_rsvp (the namespaced guest id).
-//   5. The per-member push loops fan out with Promise.allSettled — one failed
-//      delivery neither aborts the rest nor rejects the response.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -32,8 +14,7 @@ let log = [];
 
 function dispatch(sql, params) {
   // The accept asks whether anybody on the roster has a block with the joiner
-  // (utils/blocks.js). Nobody in this file has one; the blocks these tests
-  // script are about who hears the join, which is asked separately.
+  // (utils/blocks.js).
   if (sql === ROSTER_BLOCK_SQL) return Promise.resolve({ rows: [], rowCount: 0 });
   log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
   for (const [re, fn] of handlers) {
@@ -112,14 +93,8 @@ test.beforeEach(() => {
   pushBehaviour = async () => ({ skipped: true, reason: 'disabled' });
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
   newGuestLog.clear();
-  // The RSVP digest window in routes/flocks.js is process-wide in-memory state
-  // keyed on the flock id, and every case in this file uses flock 42. Without
-  // this, the join case above leaves a window open and the guest RSVP case
-  // below is folded into it, so a test asserting an immediate push fails on
-  // leaked state rather than on the behaviour it names. It only became
-  // observable when the guest RSVP started sharing that window with the two
-  // member doors, which is the whole point of the window; the leak was always
-  // here.
+  // The RSVP digest window in routes/flocks.js is process-wide in-memory state keyed on
+  // the flock id, and every case in this file uses flock 42.
   flocksRouter.__resetBudgets();
 });
 
@@ -137,9 +112,6 @@ async function call(method, path, body) {
   return { status: res.status, body: json, text };
 }
 
-// ---------------------------------------------------------------------------
-// 1. REST flock message → offline push, mirroring the socket send path
-// ---------------------------------------------------------------------------
 test('a REST flock message pushes each offline member with the socket debounce key', async () => {
   on(/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2 AND status = 'accepted'/, () => ({ rows: [{ id: 1 }] }));
   on(/INSERT INTO messages/, () => ({ rows: [{ id: 5, flock_id: 42, sender_id: 1, message_text: 'hello' }] }));
@@ -157,8 +129,6 @@ test('a REST flock message pushes each offline member with the socket debounce k
     assert.strictEqual(p.title, 'Ava in Dinner');
     assert.strictEqual(p.body, 'hello');
     // Same key shape as sockets/handlers.js send_message: type + flockId string.
-    // senderId and messageId let a held push be re-checked at release
-    // (UGC-loop audit 2026-09-05); the id is whatever the INSERT returned.
     assert.strictEqual(p.data.type, 'flock_message');
     assert.strictEqual(p.data.flockId, '42');
     assert.strictEqual(p.data.senderId, '1');
@@ -191,9 +161,6 @@ test('a push failure never turns a stored flock message into a 500', async () =>
   assert.strictEqual(res.status, 201, 'the message was stored — the client must not be told otherwise');
 });
 
-// ---------------------------------------------------------------------------
-// 2. REST DM → offline push, mirroring socket send_dm
-// ---------------------------------------------------------------------------
 test('a REST DM pushes the receiver with the socket dm debounce key', async () => {
   on(/FROM user_blocks/, () => ({ rows: [] })); // not blocked
   on(/SELECT 1 WHERE EXISTS/, () => ({ rows: [{ '?column?': 1 }] })); // hasDmRelationship
@@ -214,9 +181,6 @@ test('a REST DM pushes the receiver with the socket dm debounce key', async () =
   assert.deepStrictEqual(Object.keys(p.data).sort(), ['dmId', 'senderId', 'type']);
 });
 
-// ---------------------------------------------------------------------------
-// 3. Actor id on user-naming pushes
-// ---------------------------------------------------------------------------
 test('flock_rsvp carries the joiner as fromUserId', async () => {
   on(/SELECT status FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, () => ({ rows: [{ status: 'invited' }] }));
   // The flock row lock the join takes before its UPDATE, the same one billing
@@ -241,9 +205,7 @@ test('attendance_marked carries the marker as fromUserId, and fans out with allS
   on(/UPDATE flock_members SET attendance/, () => ({ rows: [], rowCount: 1 }));
   on(/SELECT user_id FROM flock_members WHERE flock_id = \$1 AND status = 'accepted'/, () => ({ rows: [{ user_id: 2 }, { user_id: 3 }] }));
   on(/SELECT COUNT\(\*\) AS cnt FROM flock_members fm/, () => ({ rows: [{ cnt: '1' }] }));
-  // Batched reliability tally, replacing three queries per member. Returns the
-  // same counts the per-member branch above did, so the scores asserted here
-  // are unchanged.
+  // Batched reliability tally, replacing three queries per member.
   on(/FROM UNNEST\(\$1::int\[\]\) AS t\(uid\)/, (p) => ({
     rows: (p[0] || []).map((uid) => ({ uid, joined: 1, attended: 1 })),
   }));

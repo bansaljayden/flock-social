@@ -1,36 +1,8 @@
 import React from 'react';
 import { PhoneStatus } from './PhoneDevice';
 
-/* A capture of the app with its parts named, the way a field guide labels a
-   plate (2026-10-21: "put the screenshot in the middle and draw arrows to
-   explain").
-
-   From 768px the notes sit beside the phone and a hairline leads from each to
-   the thing it names. Everything is laid out on one fixed grid of design
-   units: notes N wide, a gap G for the leaders, the phone P wide and as tall
-   as the capture's own 390:844. The stage keeps that ratio as it scales (and
-   from 1100px is drawn 1.3 times larger, so the screen reads), the phone and
-   the notes are placed in percentages of it, and the SVG draws in the same
-   units, so a leader lands on the same pixel of the capture at every width.
-
-   A marker never covers what it names (landingAnnotations.js has the measured
-   boxes): text gets a small dot just past its edge, a button, field or list a
-   thin outline around it. A leader runs level from its note; where a note had
-   to move off its target's line it bends once, in the gap beside the phone.
-   Inside the phone the line is cream over a thin navy casing, which reads on
-   the dark capture and on its light buttons. Nothing moves.
-
-   Under 768px no line could cross the screen legibly: each note's number sits
-   beside its element on the phone, and the notes are a numbered list under
-   it.
-
-   A capture whose subject is a sheet over the app (the budget, the bill) is
-   cut down to the sheet: `shot.crop` is the share of the capture's height,
-   in percent, taken off its top, and the cut files start there. The notes
-   keep the boxes measured on the whole 780 x 1688 capture and cropNotes maps
-   each y into the cut. The cut is drawn as the sheet itself, its rounded top
-   corners on a dark plate (LandingPage.css .lp-anno.is-cropped), with no
-   phone frame and no status row around it. */
+/* From 768px the notes sit beside the phone and a hairline leads from each to the thing
+   it names. */
 export const N = 230;
 export const G = 56;
 export const P = 240;
@@ -112,10 +84,7 @@ export default function AnnotatedShot({ id, layout = 'center', shot, notes, clas
     <figure className={`lp-plate lp-anno lp-anno-${layout}${crop ? ' is-cropped' : ''}${className ? ` ${className}` : ''}`} style={style}>
       <div className="lp-anno-stage">
         <div className="lp-anno-phone">
-          {/* The site's drawn phone (PhoneDevice.js): its frame, glass and
-              status row sit outside the capture's box, so the capture keeps
-              the exact box every leader and number is measured on. A cut
-              capture has no top to its phone, so no status row either. */}
+          {/* A cut capture has no top to its phone, so no status row either. */}
           <div className="lp-anno-device" aria-hidden="true">
             <div className="lp-anno-glass">{crop ? null : <PhoneStatus />}</div>
           </div>
@@ -135,10 +104,6 @@ export default function AnnotatedShot({ id, layout = 'center', shot, notes, clas
         <svg className="lp-anno-lines" viewBox={`0 0 ${W} ${h.toFixed(2)}`} aria-hidden="true" focusable="false">
           <defs>
             <clipPath id={clip}>
-              {/* A cut capture is the sheet on its plate: the leaders run
-                  in over the sheet's sides, so the clip's top corners are
-                  drawn above the stage, out of sight, and its bottom ones
-                  follow the plate's 7% (16.8 units). */}
               <rect x={x0} y={crop ? -20 : 0} width={P} height={(h + (crop ? 20 : 0)).toFixed(2)} rx={crop ? '16.8' : '20'} />
             </clipPath>
           </defs>

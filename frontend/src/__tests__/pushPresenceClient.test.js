@@ -1,27 +1,3 @@
-/**
- * The client half of the push suppression fix (2026-08-25).
- *
- * The backend used to read "a socket exists in `user:{id}`" as "this person is
- * looking at this", and suppressed the push. Two things made that wrong, and
- * both of them are fixed on this side of the wire:
- *
- *   1. A LAPTOP TAB LEFT OPEN held that room forever, so the phone in the
- *      owner's pocket received nothing, indefinitely, with no symptom at all.
- *      services/socket.js now gives the connection up when the document is
- *      hidden, so a live socket means a foreground app.
- *
- *   2. A BACKGROUNDED PHONE still looked online for up to 85 seconds
- *      (server.js: pingTimeout 60000, pingInterval 25000). The native shell
- *      releases immediately rather than after the web grace, because a hidden
- *      WKWebView is unambiguously a backgrounded app.
- *
- * And the handshake now names WHICH device the connection speaks for, so the
- * server can suppress one device instead of the whole account.
- *
- * These are source assertions rather than a driven socket: the behaviour is
- * three browser event listeners registered at module scope, and standing up
- * jsdom plus a fake socket.io manager to observe them would test the fake.
- */
 const fs = require('fs');
 const path = require('path');
 
@@ -65,9 +41,7 @@ describe('a hidden client gives its socket up', () => {
   });
 
   test('the room and subscription registries survive a hidden release', () => {
-    // clearRooms() belongs to sign-out and account switch. Calling it here
-    // would silently drop the user out of the chat they had open, and the
-    // reconnect would come back to an app receiving nothing room-scoped.
+    // clearRooms() belongs to sign-out and account switch.
     const release = socketSrc.slice(
       socketSrc.indexOf('function releaseWhileHidden'),
       socketSrc.indexOf('function nudgeNow')
@@ -84,9 +58,6 @@ describe('a socket names the device it speaks for', () => {
   });
 
   test('the token is pushed in from firebase.js, not re-read from localStorage', () => {
-    // firebase.js owns PUSH_TOKEN_KEY. A second reader of that key is how a
-    // rename silently unsubscribes everybody, which is the mistake its own
-    // header records having already been made once with the auth token.
     expect(socketSrc).toMatch(/export function setDevicePushToken/);
     expect(socketSrc).not.toMatch(/flock_push_token/);
     expect(firebaseSrc).toMatch(/import \{ setDevicePushToken \} from '\.\/socket'/);

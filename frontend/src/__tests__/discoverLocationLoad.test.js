@@ -1,9 +1,3 @@
-// ---------------------------------------------------------------------------
-// TURNING LOCATION ON LOADS THE VENUES (2026-10-30). Discover's status row reads
-// "Finding venues near you." until mapVenuesLoaded, and the Continue buttons
-// there (and a settings pull) turn Location on through toggleLocation, which
-// used to set the location and load nothing: the row stayed up for good.
-// ---------------------------------------------------------------------------
 const fs = require('fs');
 const path = require('path');
 

@@ -1,42 +1,6 @@
 /**
- * THE HERO: TONIGHT'S PLAN, OR THE NEXT ONE.
- *
- * The one filled card on the Nest, so it is the first thing found and the
- * thing remembered. It holds four facts a person can take in at a glance,
- * when, what, where and who, because a plan with a time and a place is the
- * one that happens; and at most one button, the thing this plan needs from
- * the reader, so an open loop closes in one tap. No countdown: the time is
- * the real time.
- *
- * THE PLAN'S NAME IS A HEADING, AND THE CARD IS STILL ONE TAP. The card is a
- * <section> named by its <h2>, and the button that opens the plan sits inside
- * that heading and holds the name alone. Its tap area is stretched over the
- * whole card (index.css .nest-stretch), so a tap anywhere on the card opens
- * the plan, as before. The name had been a span inside one big button whose
- * aria-label read the card out: a button's children are presentational, so
- * VoiceOver's rotor found no heading to move between plans, the label hid the
- * names line, and it started with the name while the card starts with the
- * time. Now the button's name is the words it shows, and the time, the
- * status, the place and the names are its description, read in the card's
- * own order. The action is a second button above the stretched area, never a
- * button inside a button.
- *
- * The keyboard ring is drawn inside the card in near-white
- * (.nest-stretch--hero, .nest-on-navy): the app's steel ring measures 1.89:1
- * on this navy in light mode, under the 3:1 a focus indicator needs.
- *
- * THE SECOND ACCENT, BLUSH (index.css --accent-blush). A plan that is locked
- * in says so on a blush pill under navy words and check, where a plan still
- * voting says its status in plain words. The faces of the people in the plan
- * wear a blush ring wherever they have a ring at all, so the card shows who is
- * in as well as that it is on; the "+N" keeps the card's navy. Blush on this
- * navy and navy on blush both measure 9.63:1 (7.62:1 on the dark navy).
- *
- * The other plans on the same night sit in one white group under it, each a
- * row whose name is a heading too, with the reader's own state on its chip.
- *
- * Every word comes in as a prop: App.js picks the plan (lib/nestTime.js
- * pickHero) and the words (lib/nestHero.js), and owns every tap.
+ * The one filled card on the Nest, so it is the first thing found and the thing
+ * remembered.
  */
 import React, { useEffect, useState } from 'react';
 import Icons from '../ui/Icons';
@@ -77,11 +41,7 @@ export default function NestHero({
   sameNight = [],
   onLockMoment,
 }) {
-  // THE ONE DESIGNED MOMENT. The first time this device shows a plan locked
-  // in, while the lock is news, the status fades in, the name settles from a
-  // little below, and the phone gives one buzz: the peak of planning a night,
-  // marked once (lib/nestHero.js takeLockMoment, which reads the plan's own
-  // confirmedAt). Under Reduce Motion only the fade.
+  // Under Reduce Motion only the fade.
   const lockId = flock && status && status.key === 'locked' ? flock.id : null;
   const lockedAt = flock ? flock.confirmedAt || null : null;
   const [settle, setSettle] = useState(false);
@@ -145,10 +105,8 @@ export default function NestHero({
           }}
         >
           <button type="button" className="nest-stretch nest-stretch--hero" onClick={onOpen} aria-describedby={described}>
-            {/* The settle moves this span, never an ancestor of the button:
-                a transform on one would shrink the stretched tap area to it.
-                It takes the heading's face from index.css .nest-stretch *;
-                the app's * rule would set it in the body face. */}
+            {/* The settle moves this span, never an ancestor of the button: a transform
+                on one would shrink the stretched tap area to it. */}
             <span className={settle ? 'nest-lock-settle' : undefined} style={{ display: 'inline-block' }}>{flock.name}</span>
           </button>
         </h2>

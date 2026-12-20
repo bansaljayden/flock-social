@@ -1,40 +1,9 @@
-// ---------------------------------------------------------------------------
-// VENUE INTAKE — the fuller registration form, defined ONCE.
-//
-// routes/venueProfile.js has two write paths, POST (claim) and PUT (settings),
-// and its own comments already say the thing this file exists to enforce:
-// "Same shape rule as the create route — the two must not drift." Eighteen
-// fields duplicated across two validator arrays is eighteen chances to drift,
-// so the rules, the bounds, the enumerations and the column mapping live here
-// and both routes import them.
-//
-// The frontend imports nothing from here (it is a separate bundle), so the
-// enumerations are ALSO exported for a test to pin against the option lists in
-// frontend/src/App.js. A dropdown offering a value the server refuses is a form
-// that 400s on submit, which is the failure mode the maxLength mirroring in the
-// existing onboarding steps was added to prevent.
-//
-// SHAPE BEFORE CONTENT, everywhere — see validators/shape.js. Every scalar gets
-// scalarOnly or freeText; the two weekday arrays and the anchor array are
-// legitimately structured and get custom() rules, exactly like goals.
-//
-// WHAT IS NOT HERE, and why:
-//   * Nothing is REQUIRED. DESIGN-STANDARD §C: "never ask for a pile of personal
-//     fields". Every one of these is skippable, and a skipped field means the
-//     advisor stays quiet about that subject rather than guessing.
-//   * No wait times, no busiest-hour estimate, no "average covers". Owners do
-//     not know those to the accuracy that would make an answer better, and a
-//     field whose answer is a guess is worse than an empty one: it reads as
-//     measurement.
-// ---------------------------------------------------------------------------
+// Venue intake — the fuller registration form, defined ONCE.
 
 const { body } = require('express-validator');
 const { scalarOnly, freeText } = require('./shape');
 
-// int2 is the ceiling on four of these columns and int4 on capacity. The
-// venueDashboard.js lesson (`capacity: 3000000000` was a 22003 from Postgres,
-// i.e. a 500 for a plainly bad request) applies to every numeric here: bound
-// it in the validator or the column bounds it with an exception.
+// int2 is the ceiling on four of these columns and int4 on capacity.
 const BOUNDS = {
   capacity: { min: 1, max: 20000 },
   largestWalkinGroup: { min: 1, max: 200 },
@@ -66,10 +35,8 @@ const RESERVATION_POLICIES = [
 // starts; null there means it applies all day.
 const AGE_POLICIES = ['all_ages', 'eighteen_plus', 'twenty_one_plus'];
 
-// What is NEXT DOOR, in the only vocabulary that is useful: a kind of demand
-// event whose calendar somebody can go and look up. Deliberately a fixed list
-// rather than free text, because "arena" and "the stadium" and "Lincoln
-// Financial Field" are one fact and three strings.
+// What is NEXT DOOR, in the only vocabulary that is useful: a kind of demand event whose
+// calendar somebody can go and look up.
 const ANCHOR_TYPES = [
   'stadium_arena',
   'college_campus',
@@ -90,9 +57,8 @@ const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 // ─── Rule builders ───────────────────────────────────────────────────────────
 
-// '' means "leave it alone" on this router — every field below is spelled into
-// a COALESCE and a client that round-trips a blank must not 400. So every rule
-// accepts the empty string and the write path maps it to null.
+// '' means "leave it alone" on this router — every field below is spelled into a COALESCE
+// and a client that round-trips a blank must not 400.
 const optionalEnum = (field, label, allowed) =>
   scalarOnly(body(field).optional({ nullable: true }), label).trim()
     .custom((v) => v === '' || allowed.includes(v))
@@ -102,11 +68,8 @@ const optionalInt = (field, label, { min, max }) =>
   scalarOnly(body(field).optional({ nullable: true }), label)
     .custom((v) => {
       if (v === '' || v === null || v === undefined) return true;
-      // Hand-rolled rather than isInt(): isInt() coerces, so `true` passes as 1
-      // and "90.5" would silently truncate into a column the owner then reads
-      // back as a number they did not type. Bounded on BOTH ends for the
-      // venueDashboard.js reason — an unbounded max is a 22003 from Postgres,
-      // i.e. a 500 for a plainly bad request.
+      // Bounded on BOTH ends for the venueDashboard.js reason — an unbounded max is a
+      // 22003 from Postgres, i.e. a 500 for a plainly bad request.
       if (typeof v === 'boolean') return false;
       const n = Number(v);
       return Number.isInteger(n) && n >= min && n <= max;
@@ -123,9 +86,7 @@ const optionalBool = (field, label) =>
     .custom((v) => v === null || v === undefined || typeof v === 'boolean')
     .withMessage(`${label} must be yes or no`);
 
-// A set, stored as an array. Order is normalised to WEEKDAYS/ANCHOR_TYPES order
-// at the write, so ["friday","monday"] and ["monday","friday"] are one value and
-// the dashboard cannot render the owner's clicks back to them shuffled.
+// A set, stored as an array.
 const optionalSet = (field, label, allowed, max) =>
   body(field).optional({ nullable: true }).custom((v) => {
     if (!Array.isArray(v)) throw new Error(`${label} must be a list`);
@@ -138,10 +99,6 @@ const optionalSet = (field, label, allowed, max) =>
     return true;
   });
 
-// The three owner-typed strings. freeText settles the shape and strips markup;
-// what the WORDS say is a different question, answered by rejectIfProfane at
-// the handler, exactly as routes/venueDashboard.js does for the three strings
-// on a venue event. See screenIntakeText below.
 const optionalProse = (field, label, max) =>
   freeText(body(field).optional({ nullable: true }), label)
     .isLength({ max }).withMessage(`${label} is too long (max ${max} characters)`);
@@ -171,15 +128,7 @@ const intakeRules = [
 // The owner-typed strings, named once. The handler screens exactly these.
 const INTAKE_TEXT_FIELDS = ['eventNote', 'anchorNote', 'quirks'];
 
-// ─── Body -> columns ─────────────────────────────────────────────────────────
-//
-// body key -> [column, coerce]. A key ABSENT from the body leaves its column
-// alone; a key present but empty ('' / null) CLEARS it. That asymmetry is
-// deliberate and it is the difference between this and the fields above it on
-// the route: businessName is a COALESCE because there is no such thing as a
-// venue with no name, but "we do not serve food" has to be expressible, and the
-// only way an owner clears a field they filled in by mistake is if empty means
-// empty.
+// body key -> [column, coerce].
 const COLUMNS = {
   capacity: ['capacity', (v) => Number(v)],
   serviceStyle: ['service_style', (v) => v],
@@ -208,29 +157,13 @@ function orderedSet(list, order) {
 
 const isEmptyValue = (v) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
 
-/**
- * Turn a request body into SET fragments for an UPDATE on venue_profiles.
- *
- * Pushes onto `params` and returns the fragments; the caller decides the
- * statement around them and appends the WHERE parameter LAST, so the numbering
- * cannot go stale when a field is added to COLUMNS.
- *
- * A contradiction is made unrepresentable rather than merely refused: setting
- * agePolicy to 'all_ages' also clears age_restricted_after, because "everyone
- * is welcome, after 22:00" is a stored value an advisor would read out loud.
- *
- * @param {object} bodyIn  req.body, already validated
- * @param {Array} params   the parameter array being built (mutated)
- * @returns {string[]} SET fragments, possibly empty
- */
+/** Turn a request body into SET fragments for an UPDATE on venue_profiles. */
 function buildIntakeSet(bodyIn, params) {
   const sets = [];
   const src = { ...(bodyIn && typeof bodyIn === 'object' && !Array.isArray(bodyIn) ? bodyIn : {}) };
 
-  // The contradiction guard, applied to the INPUT rather than patched into the
-  // statement afterwards. Only fires when this request is the one setting the
-  // policy, so a PUT that never mentions agePolicy cannot silently wipe a time
-  // the owner set in an earlier save.
+  // The contradiction guard, applied to the INPUT rather than patched into the statement
+  // afterwards.
   if (src.agePolicy === 'all_ages') src.ageRestrictedAfter = null;
 
   for (const [key, [column, coerce]] of Object.entries(COLUMNS)) {

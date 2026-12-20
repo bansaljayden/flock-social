@@ -1,32 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// This file has now been rewritten twice for the same reason, which is the
-// point it exists to make.
-//
-// SECURITY-AUDIT-config.md finding #1 (MEDIUM): the CORS origin check used
-//   /^https:\/\/flock-app(-[a-z0-9]+)*\.vercel\.app$/
-// which matched ANY flock-app-<anything>.vercel.app. Anyone can register a
-// Vercel project named `flock-app-evil` and receive exactly the origin
-// `https://flock-app-evil.vercel.app`.
-//
-// SECURITY-AUDIT-auth.md R2-1 (MEDIUM): the replacement pinned the production
-// slug and the preview URL SHAPE —
-//   /^https:\/\/flock-app-w65m-(?:git-[a-z0-9-]+|[a-z0-9]+)-[a-z0-9-]+\.vercel\.app$/
-// — and this test asserted a "representative preview host" was ALLOWED. But the
-// shape is `<pinned-slug>-<label>-<label>` and a Vercel project name is free
-// text, so `flock-app-w65m-evil-x` is registrable and was admitted. The old
-// assertion was measuring the pattern against itself, not against an attacker.
-//
-// The policy is now EXACT HOSTS ONLY. There is no pattern to bypass: the
-// preview namespace `*.vercel.app` is self-service, so any pattern over it is a
-// pattern over hostnames an attacker can mint. Preview deploys are opt-in per
-// deploy via EXTRA_CORS_ORIGIN, which is unset in production.
-//
-// The test still drives the REAL allowlist logic lifted out of server.js — the
-// exact `allowedOrigins` array and the `isAllowedOrigin` predicate the running
-// server uses, both the REST cors() callback and the Socket.io handshake — so
-// it tracks the code rather than a copy of it, the same lift-from-source
-// discipline securityChecklist.test.js uses.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -35,8 +7,6 @@ const path = require('node:path');
 const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 
 // Lift the region that declares `allowedOrigins` and `isAllowedOrigin`.
-// Both anchors are asserted unique so a rename fails loudly here instead of
-// silently lifting the wrong bytes.
 function lift(startAnchor, endAnchor) {
   const start = serverSrc.indexOf(startAnchor);
   assert.notStrictEqual(start, -1, `server.js no longer contains: ${startAnchor}`);
@@ -51,9 +21,7 @@ function lift(startAnchor, endAnchor) {
 
 const region = lift('const allowedOrigins = [', 'app.use(cors(');
 
-// Reconstruct the predicate the origin callbacks consult, from server.js's own
-// source. A fake `process` supplies the env reads in the region, and a fake
-// `console` swallows the startup warning EXTRA_CORS_ORIGIN prints.
+// Reconstruct the predicate the origin callbacks consult, from server.js's own source.
 function buildAllowlist(env = {}) {
   const build = new Function(
     'process', 'console',
@@ -65,11 +33,7 @@ function buildAllowlist(env = {}) {
 const { allowedOrigins, isAllowedOrigin } = buildAllowlist({});
 
 test('no pattern is ever matched against the caller-supplied Origin', () => {
-  // The whole policy change is "exact hosts, no patterns". A regex may still
-  // appear in this region (EXTRA_CORS_ORIGIN shape-checks its OWN env value),
-  // but nothing may pattern-match the ORIGIN the caller sent. If a future edit
-  // reintroduces that, it is the third bypass waiting to happen and it fails
-  // here first.
+  // The whole policy change is "exact hosts, no patterns".
   assert.ok(
     !/\.test\(\s*origin\s*\)/.test(region),
     'a pattern is being matched against the caller-supplied origin again'
@@ -97,18 +61,12 @@ test('the retired Vercel copy of the site is REJECTED', () => {
 });
 
 test('R2-1: the attacker-registrable preview-shaped host is REJECTED', () => {
-  // This is the exact origin the round-2 audit re-derived against the old
-  // regex and found ALLOWED. It is `<pinned-slug>-<label>-<label>`, which is a
-  // Vercel project name anyone can register.
   assert.strictEqual(isAllowedOrigin('https://flock-app-w65m-evil-x.vercel.app'), false);
   assert.strictEqual(isAllowedOrigin('https://flock-app-w65m-a-b.vercel.app'), false);
   assert.strictEqual(isAllowedOrigin('https://flock-app-w65m-abc-def-ghi.vercel.app'), false);
 });
 
 test('preview-shaped hosts are no longer allowed by pattern', () => {
-  // These two were previously asserted ALLOWED by this very file. They are
-  // indistinguishable from the attacker origin above by shape alone, which is
-  // why pattern matching was abandoned rather than tightened again.
   assert.strictEqual(isAllowedOrigin('https://flock-app-w65m-abc123def-flock.vercel.app'), false);
   assert.strictEqual(isAllowedOrigin('https://flock-app-w65m-git-main-flock.vercel.app'), false);
 });
@@ -167,24 +125,10 @@ test('EXTRA_CORS_ORIGIN accepts a comma-separated list and drops junk entries', 
 
 test('every origin decision in server.js goes through the one predicate', () => {
   // R2-1 noted the paths share a constant and said to keep it that way.
-  // Anything less means one of them can be tightened and the other forgotten.
-  //
-  // This counted call sites and required exactly two, which made it fail the
-  // moment a THIRD place correctly used the predicate: the global backstop
-  // limiter's 429 handler, which echoes the origin so a browser will let the
-  // page read the refusal. That call site is the property this test wants, not
-  // a violation of it, and a count cannot tell those apart. What actually
-  // matters is that nobody re-derives the allowlist, so that is what is
-  // asserted: at least the two original readers still call it, and no second
-  // definition of "is this origin allowed" exists anywhere in the file.
   const uses = serverSrc.match(/isAllowedOrigin\(/g) || [];
   assert.ok(uses.length >= 3, `expected the REST callback, the socket handshake and the backstop refusal to call it, saw ${uses.length}`);
-  // A count alone is too weak, and I proved that on this very assertion: with
-  // only the count, replacing the backstop handler's check with a hand-rolled
-  // `origin.endsWith('flockcorp.com')` left the test green, because the skip
-  // predicate above it already supplied a third call. So the handler is pinned
-  // by name. This is the exact failure this file exists to prevent, one path
-  // deciding origins by its own rule while the others share the predicate.
+  // This is the exact failure this file exists to prevent, one path deciding origins by
+  // its own rule while the others share the predicate.
   const handlerAt = serverSrc.indexOf('handler: (req, res, _next, options)');
   assert.ok(handlerAt > 0, 'the backstop refusal handler is gone; retarget this test');
   const handlerBody = serverSrc.slice(handlerAt, handlerAt + 700);
@@ -199,33 +143,8 @@ test('every origin decision in server.js goes through the one predicate', () => 
   );
 });
 
-// ---------------------------------------------------------------------------
-// A REFUSED ORIGIN IS NOT A SERVER FAULT (2026-08-26).
-// ---------------------------------------------------------------------------
-// Check of 546a734, which moved globalBackstopLimiter above cors
-// because "one request header on any URL bought an unbounded stream of Sentry
-// events". Measured against the real server booted on embedded Postgres, the
-// header still bought them; it just bought 8,500 per key per fifteen minutes
-// instead of an unlimited number, because the mount order bounds the VOLUME and
-// leaves the KIND alone. Every refusal was still:
-//
-//   HTTP/1.1 500 Internal Server Error
-//   [unhandled-error] GET /nothing-here user=anon: Error: Not allowed by CORS
-//       at origin (server.js) ... plus the rest of the stack
-//
-// The cause is one missing property. Sentry's defaultShouldHandleError reads
-// `error.status || error.statusCode || error.status_code ||
-// error.output?.statusCode` and treats a MISSING one as 500, so a bare Error is
-// always captured; and server.js's own error handler falls through to its
-// "genuine server fault" branch for anything it does not recognise, which is
-// where the stack and the 500 come from. Naming the status at the throw site
-// takes the refusal out of both.
-//
-// This is measured through the REAL @sentry/node error handler rather than a
-// restatement of its rule, because that rule is what decides whether the alert
-// storm happens, and a copy of it in this file could go stale against a version
-// bump with nothing failing. No DSN is needed: the handler sets `res.sentry` to
-// an event id exactly when it decided to capture.
+// Check of 546a734, which moved globalBackstopLimiter above cors because
+// "one request header on any URL bought an unbounded stream of Sentry events".
 test('the refusal carries a 4xx status, so Sentry does not capture it and the handler does not log a stack', async () => {
   const express = require('express');
   const http = require('node:http');
@@ -321,14 +240,11 @@ test('the refusal carries a 4xx status, so Sentry does not capture it and the ha
 });
 
 test('the global error handler answers the refusal itself instead of falling through to the 500 branch', () => {
-  // The source half. The end-to-end test above builds a stand-in handler,
-  // because lifting the real one would drag in the body-parser table and the
-  // headersSent guard. This is what pins the real file to the same shape.
+  // The end-to-end test above builds a stand-in handler, because lifting the real one
+  // would drag in the body-parser table and the headersSent guard.
   const handler = serverSrc.slice(serverSrc.indexOf('const BODY_PARSER_CLIENT_ERRORS'));
   const corsBranch = handler.indexOf('err.type === CORS_REFUSED');
-  // Anchored on the LOG CALL, not on the tag. The tag now appears in a comment
-  // above the 4xx branch too (it quotes the measured output), and an anchor that
-  // matches a comment is an ordering assertion that stops measuring the code.
+  // Anchored on the LOG CALL, not on the tag.
   const faultBranch = handler.indexOf('`[unhandled-error] ${req.method}');
   assert.ok(corsBranch > 0, 'the global error handler no longer has a branch for a refused origin');
   assert.ok(faultBranch > 0, 'the unhandled-error branch has been renamed');
@@ -340,38 +256,7 @@ test('the global error handler answers the refusal itself instead of falling thr
     + 'how the branch stops matching');
 });
 
-// ---------------------------------------------------------------------------
-// AND NEITHER IS ANYTHING ELSE THAT NAMES A 4xx (2026-08-26).
-// ---------------------------------------------------------------------------
-// Check of ce3b14c, which is the commit directly above. That
-// change was right and it stopped one line short. It fixed ONE error that this
-// handler was reporting as a crash, and the argument it made ("an origin that
-// is not on the allowlist is exactly the case this allowlist exists to answer")
-// is not specific to CORS: any error carrying a 4xx status has already declared
-// itself a client fault, and the handler fell through all of them into the
-// branch that writes a stack and answers 500.
-//
-// The next one along needs no new code anywhere to be reachable, because
-// EXPRESS ITSELF raises it. Every router in this app mounts `:id` routes, and a
-// malformed percent-escape in one of those parameters makes Express's own
-// decode_param throw a URIError carrying status = statusCode = 400. Measured
-// against the real handler, before the branch this test pins existed:
-//
-//     GET /api/users/%ZZ  ->  HTTP/1.1 500 Internal Server Error
-//     [unhandled-error] GET /api/users/%ZZ user=anon: URIError: Failed to
-//         decode param '%ZZ' ... plus the rest of the stack
-//
-// Three characters, from any address, with no account. Sentry does NOT capture
-// it, because its rule reads the 400 and leaves it alone, and that is exactly
-// why it survived the previous pass: the half that got measured was the Sentry
-// half. The other two halves were still wrong. The caller is told the server
-// broke when the caller's own URL was malformed, and every one of these writes
-// a full stack into the production log.
-//
-// Driven END TO END through real Express rather than by calling the handler
-// with a hand-built error, because the point of the case is that Express is the
-// thing raising it. A synthetic `err.status = 400` would prove the branch
-// matches and would not prove the branch is REACHED.
+// Check of ce3b14c, which is the commit directly above.
 test('an error that declares a 4xx is answered as one, with one line and no stack', async () => {
   const express = require('express');
   const http = require('node:http');
@@ -399,15 +284,11 @@ test('an error that declares a 4xx is answered as one, with one line and no stac
   assert.equal(typeof handler, 'function');
 
   const app = express();
-  // The route SHAPE every router in this app uses. Nothing in the handler is
-  // route-specific; this is here so that EXPRESS raises the error rather than
-  // the test.
+  // The route SHAPE every router in this app uses.
   app.get('/api/users/:id', (req, res) => res.json({ id: req.params.id }));
   app.get('/boom', (_req, _res, next) => next(new Error('a genuine fault')));
   app.get('/refused-5xx', (_req, _res, next) => {
-    // A 502 is a SERVER fault that happens to carry a status, and it must keep
-    // its stack. Honouring every declared status rather than only 4xx would
-    // quietly take the debugging line off the errors that need it most.
+    // A 502 is a SERVER fault that happens to carry a status, and it must keep its stack.
     const e = new Error('upstream said no');
     e.status = 502;
     next(e);
@@ -462,17 +343,12 @@ test('an error that declares a 4xx is answered as one, with one line and no stac
 });
 
 test('the 4xx branch sits below the two that name their own status, and above the 500 fallback', () => {
-  // Order is the whole behaviour here. The body-parser table and the cors
-  // marker each answer with a SENTENCE of their own, and a general 4xx branch
-  // above either of them would swallow both and replace their wording with the
-  // generic one.
+  // Order is the whole behaviour here.
   const handler = serverSrc.slice(serverSrc.indexOf('const BODY_PARSER_CLIENT_ERRORS'));
   const bodyParser = handler.indexOf('BODY_PARSER_CLIENT_ERRORS.has(err.type)');
   const corsBranch = handler.indexOf('err.type === CORS_REFUSED');
   const declared = handler.indexOf('const declaredStatus');
-  // Anchored on the LOG CALL, not on the tag. The tag now appears in a comment
-  // above the 4xx branch too (it quotes the measured output), and an anchor that
-  // matches a comment is an ordering assertion that stops measuring the code.
+  // Anchored on the LOG CALL, not on the tag.
   const faultBranch = handler.indexOf('`[unhandled-error] ${req.method}');
   assert.ok(declared > 0, 'the global error handler no longer honours a declared 4xx status');
   assert.ok(bodyParser > 0 && corsBranch > 0 && faultBranch > 0);

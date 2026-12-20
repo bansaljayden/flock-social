@@ -7,50 +7,13 @@ import FluxViewer from './flux/FluxViewer';
 import { RENDER_QUERY } from './flux/fluxModel';
 import { shareThisPage } from './shareCard';
 
-// /flux: the people counter Flock is building for venues. What it measures,
-// how Owl counts, the case part by part (the labelled render, then the 3D
-// model on one slider), a mockup of the inside, and where it goes. Built on
-// the landing page's stylesheet like /how-it-works.
-//
-// What the page may say comes from the sensor work's own list (2026-10-21)
-// and the claims ledger (competitions/_shared/claims.md):
-//   Pi 5, Lepton 3.5, a doorway distance sensor, a microphone    C-111
-//   the doorway sensor has never counted real walkers; since the bench
-//     session of 2026-11-24 it is switched off on the Pi (DOOR_SENSOR=off)
-//     until shorter wires arrive, so the page no longer says it is reading
-//   noise is a relative level from the mic; the dB meter isn't fitted C-118
-//   Owl runs on the Pi; not yet run in a venue                  C-112 (out of date)
-//   Owl's training data: generated frames and 28 public sets       models/NOTICE.md
-//   counts every 30 s over Wi-Fi or Ethernet; no images, video or
-//   identities leave the box; the case is a design, not printed    sensor work
-// Tables (the tables work, 2026-10-23): one box over the door sees most of a
-// dining room, never every table; states free, seated (timer from sit-down),
-// needs a server (nobody by in 5 minutes), needs clearing; the venue's Tables
-// tab with alerts; worked out on the box, only table number, head count,
-// state and duration leave; table spots can be learned from where people sit.
-// The room picture is generated heat and the tab shots use demo data, and
-// their alt text says so (the captions under the pictures went 2026-11-28).
-// The table camera (2026-10-28: the privacy policy's "Table camera (optional,
-// off by default)" went live and the case gained its bay): a small color camera
-// in the pill beside the heat camera, behind a lens cover a spring holds shut.
-// Off unless the venue turns it on; it looks only where heat shows nobody, cuts
-// the picture to the table, blacks out anything warm and deletes it on the box;
-// what leaves is whether a table is clear and, from an empty-room check, how
-// many tables it found and how many chairs each has (the tables' outlines stay
-// in the unit's zones file); every look is logged for the
-// venue. It hasn't been fitted to a unit yet, and the page says so. Nothing
-// here may say more than the privacy policy's section does.
-// No accuracy figure appears here (they are on /research, with their
-// limits), nothing says the 4G board works, and nothing gives a battery life.
+// /flux: the people counter Flock is building for venues.
 
 // At most 155 characters, the length every other subpage keeps to
 // (marketingRouteMetadata.test.js): search results cut a longer one off.
 const DESCRIPTION = 'Flux is the people counter Flock is building for venues: what is inside, how its Owl model counts people from heat, how it reads tables, where it mounts.';
 
-// Every picture on the page, at the two widths each file was written at
-// (scripts/flux_assets.py, the tables pictures with --tables-src; the mockup and the figures from /ai by hand).
-// fluxPages.test.js checks each file exists at the width it claims. The CAD
-// renders carry RENDER_QUERY (fluxModel.js), since they change under the same names.
+// fluxPages.test.js checks each file exists at the width it claims.
 export const IMAGES = {
   hero: { base: '/sensor/flux-hero', q: RENDER_QUERY, one: 560, two: 1120, height: 419 },
   exploded: { base: '/sensor/flux-exploded', q: RENDER_QUERY, one: 1100, two: 2200, height: 733 },
@@ -191,9 +154,8 @@ export default function FluxPage() {
                   results are on the <a href="/research">research page</a>.
                 </p>
               </div>
-              {/* A painted barn owl on a tree whose twigs fork in layers with a
-                  berry at each fork: the network, drawn as a tree. Decoration,
-                  so it makes no claim; the figure below is Owl's real path. */}
+              {/* A painted barn owl on a tree whose twigs fork in layers with a berry at
+                  each fork: the network, drawn as a tree. */}
               <img
                 className="lp-art fx-owl-art"
                 src="/art/owl-tree-260.webp"

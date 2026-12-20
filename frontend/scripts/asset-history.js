@@ -1,41 +1,4 @@
-// The hashed files of the builds this checkout published before, kept on the
-// site for a while after a newer build replaces them.
-//
-// WHY. Cloudflare Pages serves one deployment at a time. Once a new one is
-// live, a file that only the last one had answers with the 404 page, unless
-// the Cloudflare data centre the request reaches served that same file within
-// the last week (Pages' preservation cache), and a screen nobody near the
-// visitor opened that week is not in it. A tab that was already open is still
-// running the last build's main bundle, which asks for its lazy chunks by
-// their hashed names, so the first screen that tab had not loaded yet came up
-// as "Part of the app didn't load" until the person reloaded. Measured over
-// the 25 deployments between 5 and 11 November 2026: a tab three days old had
-// lost between 34 and 50 of its 107 lazy files.
-//
-// HOW. A hashed name stands for one exact set of bytes (main.a7f2e0c7.js), so
-// an old file can sit beside the new ones and never be taken for one of them.
-// deploy-cloudflare.js keeps a copy of every hashed file it publishes in
-// .asset-history/ (untracked, beside build/), and before each upload puts back
-// into build/static/ the ones the new build no longer has. After the upload it
-// takes them out again, so build/ is left holding the build alone.
-//
-// A file stays for KEEP_DAYS after the build that had it was replaced. The
-// days count from the replacement, not from the first upload: a build that
-// was live for two months is still what yesterday's tab is running.
-//
-// TO TAKE A FILE OFF THE SITE AT ONCE (a bundle that carried something it
-// should not have): delete it from .asset-history/files/ and deploy, or deploy
-// with --drop-old, which carries nothing forward and starts the history again
-// from that build. Deleting the whole folder by hand is not enough while the
-// last build is still in build/: the next deploy reads it as the live one and
-// keeps it. Every deployment also stays reachable at its own
-// <id>.flockcorp.pages.dev address until it is deleted in the Pages dashboard,
-// and nothing here changes that.
-//
-// The folder is only ever a copy. Losing it costs the tabs that are open
-// across that one deploy, and one publish that could have been skipped:
-// publish-skip.js keeps its record of the last upload here too
-// (published.json).
+// Cloudflare Pages serves one deployment at a time.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -47,17 +10,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const INDEX = 'index.json';
 
 // A name the build made from the file's own bytes: main.a7f2e0c7.js,
-// 9665.98e29dad.chunk.js, Fraunces-var.252d721d4b7469f6889f.woff2. A source
-// map and the licence text beside a script end differently and are never kept.
+// 9665.98e29dad.chunk.js, Fraunces-var.252d721d4b7469f6889f.woff2.
 const HASHED = /\.[0-9a-f]{8,32}\.(?:chunk\.)?[A-Za-z0-9]+$/;
 
 function isCarriable(fileName) {
   return HASHED.test(fileName) && !fileName.endsWith('.map');
 }
 
-// The only paths this file copies from the history or deletes by name: a
-// hashed file under static/. The index is a file on disk, so a name read from
-// it is checked like any other input before it is joined to a folder.
+// The only paths this file copies from the history or deletes by name: a hashed file
+// under static/.
 function isHistoryName(name) {
   if (typeof name !== 'string' || !name.startsWith('static/') || name.includes('\\')) return false;
   const parts = name.split('/');
@@ -128,11 +89,7 @@ function keep(buildDir, historyDir, name) {
   if (sizeOf(to) !== sizeOf(from)) copyFile(from, to);
 }
 
-/**
- * { live, seen }: `live` names the hashed files of the build uploaded last,
- * `seen` gives for each kept file the last moment it was known to be live.
- * A missing or unreadable index is an empty one.
- */
+/** A missing or unreadable index is an empty one. */
 function readIndex(historyDir) {
   const index = { live: [], seen: {} };
   try {
@@ -157,9 +114,8 @@ function writeIndex(historyDir, index) {
 }
 
 /**
- * Before the build empties <buildDir>: whatever is live at this moment was
- * live until now. The first run has no record of what is live and takes the
- * build still in <buildDir> for it, which is the one the last deploy uploaded.
+ * The first run has no record of what is live and takes the build still in <buildDir> for
+ * it, which is the one the last deploy uploaded.
  */
 function noteLive(buildDir, historyDir, now) {
   const index = readIndex(historyDir);
@@ -172,13 +128,7 @@ function noteLive(buildDir, historyDir, now) {
   return index.live;
 }
 
-/**
- * After the build: keep a copy of what it made, and put back beside it the
- * files earlier builds had and this one lacks. Files past their days, and the
- * oldest ones past `maxFiles`, leave the history here too. Returns what the
- * build made (`current`) and what was put back (`carried`), as paths from
- * <buildDir>.
- */
+/** Files past their days, and the oldest ones past `maxFiles`, leave the history here too. */
 function carryForward(buildDir, historyDir, now, { keepDays = KEEP_DAYS, maxFiles = MAX_CARRIED } = {}) {
   const index = readIndex(historyDir);
   const current = hashedFiles(buildDir);
@@ -216,11 +166,7 @@ function markLive(historyDir, current) {
   writeIndex(historyDir, index);
 }
 
-/**
- * <buildDir> goes back to holding the build alone. Returns the files that
- * would not go (held open by another program); the next build empties the
- * folder before it writes, so they do not outlast it.
- */
+/** <buildDir> goes back to holding the build alone. */
 function dropCarried(buildDir, carried) {
   const left = [];
   for (const name of carried) {

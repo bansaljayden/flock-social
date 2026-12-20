@@ -10,18 +10,6 @@
  * Roost", and the Upgrade and See plans buttons, held back only by the
  * server's VENUE_BILLING_ENABLED. A paid plan offered inside the app outside
  * in-app purchase is an App Review 3.1.1 problem.
- *
- * So an iap build renders none of those, with or without a bridge, and a web
- * build inside the native shell (lib/nativeShell.js, the answer every surface
- * that sells asks) renders none of them either, while on the web every one of
- * them still does. What the venue holds is still said by a web build in the
- * app, and Roost is still named where it names a feature.
- *
- * The real dashboard is rendered, with a neutral value for every prop it
- * takes, read off its own signature so this cannot fall behind the screen.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test roostNotSoldInApp --watchAll=false
  */
 import fs from 'fs';
 import path from 'path';
@@ -66,9 +54,7 @@ const PARAMS = (() => {
 const COMPONENTS = new Set(['DialogBehavior', 'EventModal', 'MapLibreMapView', 'ModerationHiddenNotice', 'PromoModal', 'SearchInputLocal']);
 const FUNCTIONS = /^(set|handle|load|open|render|retry|cancel|switch|calc|get|crowd|is|member)[A-Za-z]/;
 
-// The fallback App.js hands the dashboard on the web. Passing the web's
-// answer here means the dashboard's own gates are what keep it off screen
-// inside the app; App.js's function is pinned on its own below.
+// The fallback App.js hands the dashboard on the web.
 const WEB_PRICE = (tier) => (tier === 'pro' ? '$99/mo' : null);
 
 function dashboard(overrides = {}) {
@@ -151,10 +137,6 @@ describe('the locked Analytics tab', () => {
   });
 
   test('the dashboard rendering again reads the price once, and the Upgrade button stays the same button', async () => {
-    // The lock was a component declared inside the dashboard's render, so
-    // each render was a new type and remounted it: the price was read again
-    // every minute and on every slider step (VenueDashboard.js
-    // renderLockedTab).
     const { rerender } = dashboard({ venueTab: 'analytics' });
     await settle();
     const button = screen.getByRole('button', { name: 'Upgrade to Roost' });
@@ -276,13 +258,6 @@ describe('the Subscription card on the Settings tab', () => {
     });
   });
 
-  // THE NOTICE WINDOW (Terms 9.6). A venue from before Roost had a price is
-  // served everything until the date its notice named, so the dashboard reads
-  // its plan as Roost. It still has to be able to buy the plan that keeps Roost
-  // after that date, and checkout lets it (the window is not a grant), but the
-  // card offered no way to the plans: Upgrade showed only to a venue not on
-  // Roost, and the row holding See plans and pricing is hidden in the window,
-  // where nothing billed is there to change or cancel.
   const IN_WINDOW = {
     venueTab: 'settings',
     venueTier: 'pro',
@@ -398,10 +373,6 @@ describe('what the app keeps saying about Roost', () => {
   });
 });
 
-// THE APP STORE BUILD. Everything above that keeps Roost off the app's screen
-// asks the bridge; the iap build does not need to, because the web gate in
-// front of each of these is the constant false there. So these render with no
-// bridge at all, the case where only the build itself can be keeping them off.
 describe('the App Store build (REACT_APP_PURCHASES=iap), even with no bridge', () => {
   beforeEach(() => { process.env.REACT_APP_PURCHASES = 'iap'; });
 
@@ -552,9 +523,8 @@ describe('the gates are in the source, where the build can see them', () => {
   test('every opener of the plans sheet and the sheet itself ask the one native check', () => {
     expect(DASH).toContain("import { isNativeShell } from '../lib/nativeShell';");
     expect(DASH).toContain('const native = isNativeShell();');
-    // The web gate still leads each condition, so a build made with
-    // purchases off or iap drops the branch and its strings, not only hides
-    // them.
+    // The web gate still leads each condition, so a build made with purchases off or iap
+    // drops the branch and its strings, not only hides them.
     expect(DASH).toContain(`{showUpgradeModal && ${WEB} && !native && (`);
     expect(DASH).toContain(`{${WEB} && !native ? (<>\n        <p style={{ fontSize: 'var(--t-micro)', color: 'var(--accent-purple-text)', fontWeight: '700', margin: '0 0 12px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Requires Roost`);
     expect(DASH).toContain(`{${WEB} && !native && <button className="hit44" onClick={() => setShowUpgradeModal(true)}`);

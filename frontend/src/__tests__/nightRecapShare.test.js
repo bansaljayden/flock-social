@@ -1,21 +1,9 @@
-// THE MORNING-AFTER SHARE CARD IS DRAWN LOCALLY AND NEVER A DEAD BUTTON.
-//
-// The distribution audit's finding: the one moment a group is warm enough to
-// post, the morning after, the app handed them nothing. shareNightRecap draws
-// the card on a canvas (no network, no cost) and walks the share ladder:
-// Web Share with the file where the platform has it, the plain share sheet
-// next, a download last, so the button always does something real
-// (DESIGN-STANDARD: no dead buttons). These pins hold the ladder, the honest
-// copy, and the completed-only gate still.
-
 import fs from 'fs';
 import path from 'path';
 
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
-// The flock detail screen, where the share button lives, left App.js on
-// 2026-09-01 for screens/FlockDetail.js. The canvas function stayed behind
-// in FlockAppInner, so the ladder is read from App.js and the button from
-// the screen file.
+// The canvas function stayed behind in FlockAppInner, so the ladder is read from App.js
+// and the button from the screen file.
 const DETAIL = fs.readFileSync(
   path.join(__dirname, '..', 'screens', 'FlockDetail.js'),
   'utf8'

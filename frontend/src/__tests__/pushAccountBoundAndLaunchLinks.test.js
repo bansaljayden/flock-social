@@ -1,28 +1,6 @@
 /**
- * WHAT A TAP MAY OPEN, FOR WHOM, AND WHEN IT ARRIVED BEFORE ANYONE SIGNED IN.
- *
- * Four findings against the iOS shell, pinned here:
- *
- *   1. An SOS notification delivered to one account, tapped after another had
- *      signed in on the same phone, opened that alarm (a name and a map pin,
- *      drawn from the payload with no server read) in the second account's
- *      session. Every copy now names its recipient (toUserId), the app opens a
- *      safety tap only for that account, and a sign-out clears the tray and
- *      the queue.
- *   2. A universal link (/i/<token>, /checkin/<placeId>) that opened a
- *      signed-out app said nothing on the sign-in screen, because the notes
- *      read window.location and the iOS WebView never leaves
- *      capacitor://localhost/. The notes now follow the push router's queue.
- *   3. A venue owner whose saved mode is Venue, cold-started from a deep link,
- *      was moved off the linked screen to the dashboard when the profile read
- *      came back.
- *   4. The cold-start notification tap. REJECTED: the installed plugin already
- *      holds the tap natively until the JS listener attaches. The last part
- *      pins the facts that make that true, so an upgrade that changes them
- *      goes red here instead of silently dropping taps.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
+ * Every copy now names its recipient (toUserId), the app opens a safety tap only for that
+ * account, and a sign-out clears the tray and the queue.
  */
 const fs = require('fs');
 const path = require('path');
@@ -93,9 +71,6 @@ beforeEach(() => {
 });
 afterEach(() => { delete window.Capacitor; });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. A safety tap opens only for the account it was sent to
-// ═══════════════════════════════════════════════════════════════════════════
 describe('an alarm names its recipient, and only that account may open it', () => {
   const ALARM = {
     type: 'safety_alert', fromUserId: '7', fromUserName: 'Ava', toUserId: '42',
@@ -159,9 +134,6 @@ describe('an alarm names its recipient, and only that account may open it', () =
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. The signed-out screen can see a waiting link without taking it
-// ═══════════════════════════════════════════════════════════════════════════
 describe('a link waiting for a sign-in can be read without being consumed', () => {
   test('a watcher sees the waiting intent, and the signed-in app still gets it', async () => {
     const watched = [];
@@ -201,9 +173,6 @@ describe('a link waiting for a sign-in can be read without being consumed', () =
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. App.js, where the three are wired
-// ═══════════════════════════════════════════════════════════════════════════
 const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = read(SRC, 'App.js');
@@ -245,10 +214,7 @@ describe('App.js', () => {
   });
 
   test('a screen a launch intent chose is not replaced by the venue boot routing', () => {
-    // The push router marks it for every intent that picks a screen. The
-    // table alert is left out with the overlay and the console: it opens the
-    // venue dashboard through openVenueDashboard, which makes the choice
-    // itself (pushDestinations.test.js pins that branch).
+    // The push router marks it for every intent that picks a screen.
     expect(handler).toContain("if (intent.screen !== 'safety' && intent.screen !== 'admin' && intent.screen !== 'venueTables') launchChoseScreenRef.current = true;");
     // A tag URL the app booted on counts from the start.
     expect(APP).toMatch(/const launchChoseScreenRef = useRef\(\s*typeof window !== 'undefined' && \/\^\\\/checkin\\\/\[\^\/\?#\]\+\/\.test\(window\.location\?\.pathname \|\| ''\)\s*\);/);
@@ -272,9 +238,6 @@ describe('App.js', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. Why a cold-start tap is not lost, pinned where it lives
-// ═══════════════════════════════════════════════════════════════════════════
 describe('a notification tapped while the app is killed is held until the JS listener exists', () => {
   const FRONTEND = path.join(__dirname, '..', '..');
   const mod = (...p) => read(FRONTEND, 'node_modules', ...p);

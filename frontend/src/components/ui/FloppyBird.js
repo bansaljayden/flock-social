@@ -1,30 +1,6 @@
 import React from 'react';
 
-/**
- * FLOPPY BIRD — the thing to do while an error page is on screen.
- *
- * WHY IT IS OPT-IN AND NOT AUTOPLAYING. This mounts on the 404 and on the
- * crash net, which are the two screens whose entire job is to tell somebody
- * what went wrong and where to go next. A game that starts by itself competes
- * with that message and, on the crash boundary, animates over the top of a
- * failure the person may need to report. So it ships collapsed behind one
- * button: the error is read first, and the game is there for whoever wants it.
- *
- * It also has to be honest, which for a game means it has to actually be a
- * game. A dead button, a "coming soon", or a bird that cannot lose would each
- * be the dead control DESIGN-STANDARD rule 5 bans. This one has gravity, collision,
- * a score, and a best score that persists.
- *
- * REDUCED MOTION. `prefers-reduced-motion: reduce` does not hide the game —
- * hiding it would take the choice away from the person who asked for it — but
- * the offer is not made unprompted, and nothing here moves until a tap.
- *
- * THE SPRITES ARE THE APP'S OWN BIRD. `/birdie/birdie-body-400.png` glides and
- * `/birdie/birdie-flap-400.png` is the upstroke, which is the same two-frame
- * pair BirdieBird.js uses for its flap animation. If either image fails to
- * load the game still runs and draws a filled circle instead, because an
- * error page is precisely where a second failure is most likely.
- */
+/** Floppy bird — the thing to do while an error page is on screen. */
 
 const W = 300;
 const H = 200;

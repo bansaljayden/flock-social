@@ -1,24 +1,5 @@
-// ---------------------------------------------------------------------------
-// A PHOTO FROM THE PHONE'S OWN CAMERA CAN BE PICKED.
-//
-// The three photo pickers (flock chat, DM, profile picture) refused any file
-// over 5 MB before reading it. That number was left over from when the chat
-// sent the raw data URL as is. The chat and DM paths have long since run every
-// photo through prepareChatImage, which scales it to a 1600px edge and 700 KB,
-// and the profile path draws a 400px square, so the cap bounded nothing that
-// is sent. What it did do: an iPhone shoots 24 or 48 MP, and a file input
-// hands the web view a full-resolution JPEG of that, often over 5 MB. Those
-// photos were refused with "Pick one under 5 MB" when the app would have
-// shrunk them.
-//
-// The handlers are lifted out of App.js as source and run against stand-ins,
-// the move chatComposerAndInviteSheet makes for handleSendFlockInvites. The
-// opening line and the dependency array are both anchors: either one moving
-// throws here rather than quietly testing an older copy.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test pickedPhotoSizeGate --watchAll=false
-// ---------------------------------------------------------------------------
+// The three photo pickers (flock chat, DM, profile picture) refused any file over 5 MB
+// before reading it.
 const fs = require('fs');
 const path = require('path');
 
@@ -26,11 +7,7 @@ const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 
 const MB = 1024 * 1024;
 
-/**
- * The limit and its sentence, evaluated from App.js's own declarations. A
- * missing one is recorded rather than thrown, so the tests that read files
- * still run and say what a person would see.
- */
+/** The limit and its sentence, evaluated from App.js's own declarations. */
 const LIMITS = (() => {
   try {
     const decls = ['PICKED_PHOTO_MAX_MB', 'PICKED_PHOTO_MAX_BYTES', 'PICKED_PHOTO_TOO_BIG'].map((name) => {
@@ -145,9 +122,6 @@ describe('the ceiling that is left is a memory bound, and says its number', () =
     expect(handlerSource('handleDmImageSelect')).toContain('prepareChatImage(reader.result)');
     expect(APP).toMatch(/^const CHAT_IMAGE_MAX_EDGE = 1600;$/m);
     expect(APP).toMatch(/^const CHAT_IMAGE_MAX_CHARS = 700 \* 1024;$/m);
-    // The profile picture is drawn to a small square before upload: AVATAR_EDGE
-    // from lib/avatarImage.js, which replaced the 400px square so the face fits
-    // the server's list ceiling, and is no larger than that square was.
     const crop = APP.slice(APP.indexOf('const confirmCrop = useCallback('));
     expect(crop.slice(0, crop.indexOf('uploadProfileImage('))).toContain('const outputSize = AVATAR_EDGE;');
     expect(APP).toMatch(/^import \{ AVATAR_EDGE\b[^\n]*\} from '\.\/lib\/avatarImage';\r?$/m);

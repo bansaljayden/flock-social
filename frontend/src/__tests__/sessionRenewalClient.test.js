@@ -1,36 +1,3 @@
-/**
- * THE CLIENT HALF OF SESSION RENEWAL (services/api.js, RENEWING THE SESSION).
- *
- * The access token lives a day and nothing used to renew it, so every user was
- * signed out a day after signing in: GET /api/auth/me answered 401 at the next
- * launch and api.js ended the session, or the socket was cut mid-chat. The
- * server now hands out a refresh credential at sign-in and POST
- * /api/auth/refresh trades it for a new access token
- * (backend/__tests__/sessionRenewal.test.js holds that side). This file holds
- * the client to its half:
- *
- *   - a request made on a token that has run out renews first, and goes out on
- *     the new token, instead of ending the session;
- *   - a 401 "Token expired" is renewed once and the request sent again, writes
- *     included, because authenticate turned the first one away unrun;
- *   - only a renewal the SERVER refuses ends the session (a 401, a 403, or
- *     our API's 400 for a credential it cannot read), and it ends it exactly
- *     the way a dead token always did; a renewal the network ate keeps the
- *     session, and so does a 400 page that did not come from our API;
- *   - the sign-out that follows a refused renewal still tells the server, on
- *     the token the session died holding, so the phone's push row goes too;
- *   - the refresh credential rides on no request but the renewal;
- *   - requests racing past one expiry share one renewal;
- *   - sign-in stores both halves, sign-out sends the credential to be retired
- *     and wipes it, and sign-out never renews, because a renewal answered after
- *     the wipe would put a session back on the device;
- *   - the socket re-dials with a renewed token for the same sign-in, keeping
- *     its instance and so its rooms, and ignores a token from another sign-in.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
-
 import { getCurrentUser, login, logout, blockUser, renewSession } from '../services/api';
 import * as socketApi from '../services/socket';
 import { io } from 'socket.io-client';
@@ -165,9 +132,8 @@ test('a token with hours left is used as it is, with no renewal in front of it',
 });
 
 test('a 401 "Token expired" is renewed once and the write sent again', async () => {
-  // The device thinks the token has hours left (its clock is off, say); the
-  // server says it has run out. authenticate refused the request before any
-  // handler ran, so sending the block again is not a duplicate block.
+  // authenticate refused the request before any handler ran, so sending the block again
+  // is not a duplicate block.
   const token = tokenAged(3600);
   const fresh = tokenAged(0);
   holdSession(token, 'R1', 3600);
@@ -203,9 +169,8 @@ test('a renewal the server refuses ends the session the way a dead token always 
 });
 
 test('a renewal the server answers 400 ends the session instead of being retried every minute', async () => {
-  // The server's answer to a credential it cannot even read (not a string, or
-  // wider than any it issues). Kept, it was renewed every minute for ever and
-  // every request failed without the person ever being signed out.
+  // The server's answer to a credential it cannot even read (not a string, or wider than
+  // any it issues).
   holdSession(tokenAged(25 * 3600), 'R1', 25 * 3600);
   serve({
     '/api/auth/refresh': () => jsonRes({ error: 'Session expired, please sign in again' }, 400),
@@ -240,10 +205,7 @@ test('a 400 page that is not our API is the network, not a verdict on the creden
 });
 
 test('the sign-out that follows a refused renewal still reaches the server, with the token the session died holding', async () => {
-  // App.js answers 'flock-session-expired' with endSession, whose logout()
-  // used to find the token already wiped and tell the server nothing, so this
-  // phone's push row stayed registered to the account. Called here straight
-  // after the refusal, which is the order endSession runs in.
+  // Called here straight after the refusal, which is the order endSession runs in.
   const stale = tokenAged(25 * 3600);
   holdSession(stale, 'R1', 25 * 3600);
   serve({

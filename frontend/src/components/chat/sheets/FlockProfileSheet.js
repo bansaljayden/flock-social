@@ -1,101 +1,16 @@
-/**
- * THE CHAT PROFILE SHEET. Opened by tapping the chat header.
- *
- * WHAT THIS REPLACES
- * The header "Features" drawer in screens/ChatDetail.js, the six round glass
- * buttons behind the word "Features" (Birdie, Vote, Invite, Search, Cash pool,
- * More). Nothing in it is being removed from Flock. Every one of those six
- * controls has a home here or in ComposerPlusSheet.js, which is the split the
- * rebuild plan settles: this sheet holds what the chat IS (its plan, its
- * people, its money, its pins, its history and its settings) and the "+" sheet
- * holds what you SEND into the stream. The stream itself is then free to carry
- * messages and nothing else, which is the whole point of the exercise.
- *
- * The same component serves a flock and a DM. `isDm` is the only switch, and
- * the sections it removes are removed because a DM genuinely does not have
- * them: there is no plan behind a one to one thread and there is nobody to
- * invite to it. See SECTION ORDER below for exactly what differs.
- *
- * SECTION ORDER, and it is fixed
- *   Plan  (flock only)   People   Money   Pins   Media and search   Settings
- * Every section carries data-chat-section, and __tests__/chatSheets.test.js
- * reads those attributes in DOM order. The order is not decorative: it runs
- * from the thing the chat is about, out through the people in it, to the
- * housekeeping. Reordering it is a product decision, not a refactor, so the
- * test will stop you.
- *
- * PRESENTATIONAL ONLY
- * No API calls, no context, no global state, the way ChatDetail and DmDetail
- * take their 146 and 93 names as parameters. Every row's handler arrives as a
- * prop and every fact arrives already computed. Two pieces of state are local
- * and both are view state that no other screen can see: whether the "Opened
- * by" style expansions are open, and nothing else. Anything the app has to
- * remember after this sheet closes lives in the shell.
- *
- * WHY THERE IS NO SHARED DialogBehavior IMPORT
- * App.js declares DialogBehavior at module scope and does not export it. It
- * reaches ChatDetail and DmDetail as a PROP, which is why those two screens
- * can use it and components/ModerationSheet.js and components/safety/
- * EmergencySheet.js both had to write their own. This file does the same as
- * those two: useSheetDialog below is a self-contained focus trap with the same
- * behaviour. It also accepts the real helper as an optional `DialogBehavior`
- * prop, so once the integration pass has it in hand it can pass it down and
- * the local trap stands aside rather than firing Escape twice.
- *
- * MEASUREMENTS AND WHY
- *   Sheet geometry is ChatDetail's own: 20px top corners, 20px padding, a
- *   40x4 grabber, backdrop at rgba(0,0,0,0.7), aligned to the bottom edge.
- *   Copied so this sheet and the ones still inline in the screen cannot be
- *   told apart while both exist.
- *   position: fixed, not the absolute those inline sheets use. Absolute
- *   resolves against whatever positioned ancestor App.js happens to provide;
- *   a component in components/ cannot know that, and EmergencySheet already
- *   made this call for the same reason.
- *   z-index 150. Above the chat's own inline sheets (50) and DELIBERATELY
- *   below ModerationSheet and PaywallSheet (200), because Report and Block are
- *   reachable from a member row here and the report sheet has to land on top
- *   of this one rather than under it.
- *   Rows are 44 minimum (Apple HIG, WCAG 2.5.5). Group labels sit outside
- *   their container and rows are divided by inset hairlines, never one card
- *   per row: DESIGN-STANDARD section S, rules 1, 3 and 4.
- *   Rule 2 of that section is why so many rows take a `value`: a row whose
- *   destination holds a current value shows that value inline rather than
- *   making the user navigate to find out what it is set to.
- *
- * NO FAKE STATES
- * A presence dot renders only for a presence string the caller actually
- * supplied. A money row renders only when there is a pool or a bill. A media
- * count renders only when it is a number. An absence is written as an absence
- * ("No place yet") and never as a zero or a shrug, and every empty section
- * says what to do next instead of sitting there blank.
- */
+// The plan's details, opened from the chat header.
 import React, { useEffect, useRef } from 'react';
 import Icons from '../../ui/Icons';
 import './sheets.css';
 
-/* Focusable-descendant selector, mirroring App.js's DialogBehavior and
-   EmergencySheet's copy of it. Kept identical on purpose: three traps that
-   disagree about what is focusable are three different Tab orders. */
+/* Focusable-descendant selector, mirroring App.js's DialogBehavior and EmergencySheet's
+   copy of it. */
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), '
   + 'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), '
   + '[contenteditable="true"]';
 
-/**
- * Lower the keyboard for a sheet that is about to rise over it.
- *
- * This is not incidental and it does not belong in the focus trap. Both sheets
- * open from a chat screen where the field is focused and the keyboard is
- * already up (that is the point of the keyboard workstream), and a bottom
- * sheet rising into a keyboard on an iPhone gets its bottom half eaten.
- * Blurring the active element is what actually lowers it in a WKWebView; there
- * is no other API for it from the web side.
- *
- * It lives in ChatSheet rather than in useSheetDialog because the trap stands
- * aside when the integration pass hands down App.js's DialogBehavior, and that
- * helper does not blur anything. Left inside the trap, the one dismissal that
- * matters would disappear on the exact path that ships.
- */
+/** Lower the keyboard for a sheet that is about to rise over it. */
 function useKeyboardDismiss(open) {
   useEffect(() => {
     if (!open) return;
@@ -109,12 +24,7 @@ function useKeyboardDismiss(open) {
   }, [open]);
 }
 
-/**
- * Focus in on open, trap Tab, close on Escape, put focus back on close.
- *
- * The keyboard dismissal that used to live in here is useKeyboardDismiss
- * above, for the reason written on it.
- */
+/** Focus in on open, trap Tab, close on Escape, put focus back on close. */
 export function useSheetDialog(sheetRef, onClose, enabled = true) {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -143,25 +53,13 @@ export function useSheetDialog(sheetRef, onClose, enabled = true) {
     }, 0);
 
     const onKeyDown = (e) => {
-      // Only keys aimed at this sheet. A dialog stacked ABOVE this one binds
-      // its own capture-phase keydown on document (ModerationSheet and
-      // PaywallSheet both do, and Report opens from a member row here), and
-      // window capture runs BEFORE document capture, so without this check the
-      // covered sheet would swallow the visible modal's Escape and trap Tab in
-      // controls nobody can see. App.js's DialogBehavior solves the same thing
-      // with its openDialogNodes stack, which a component outside App.js
-      // cannot reach. A key with no element behind it (window, document, the
-      // body) still belongs to the top-most trap, which is this one.
+      // Only keys aimed at this sheet.
       const from = e.target;
       const onAnElement = from && typeof from.nodeType === 'number'
         && from !== document && from !== document.body && from !== document.documentElement;
       if (onAnElement && !node.contains(from)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        // Both calls, for the reason EmergencySheet writes out: App.js binds
-        // its own capture-phase keydown on document, and a same-target
-        // listener is not stopped by stopPropagation alone. Without these an
-        // Escape here would also dismiss whatever is underneath.
         e.stopPropagation();
         e.stopImmediatePropagation();
         if (onCloseRef.current) onCloseRef.current();
@@ -199,14 +97,7 @@ export function useSheetDialog(sheetRef, onClose, enabled = true) {
   }, [enabled, sheetRef]);
 }
 
-/**
- * The bottom-sheet shell both sheets in this folder use.
- *
- * Exported from this file rather than a seventh file of its own because the
- * workstream owns exactly five paths and a duplicated focus trap is a worse
- * outcome than one named export crossing between two files that already ship
- * together. ComposerPlusSheet imports { ChatSheet } from here.
- */
+/** The bottom-sheet shell both sheets in this folder use. */
 export function ChatSheet({
   open,
   onClose,
@@ -219,10 +110,7 @@ export function ChatSheet({
   testId,
 }) {
   const sheetRef = useRef(null);
-  // The injected helper does the whole job when it is there. Running both
-  // would close the sheet twice on one Escape. Coerced to a real boolean: a
-  // default parameter treats an undefined `open` as "enabled", which is the
-  // opposite of what an unset prop means here.
+  // The injected helper does the whole job when it is there.
   useSheetDialog(sheetRef, onClose, !!(open && !DialogBehavior));
   // Runs on BOTH paths, which is the whole reason it is not in the hook.
   useKeyboardDismiss(!!open);
@@ -244,13 +132,7 @@ export function ChatSheet({
         tabIndex={-1}
         style={{ maxHeight }}
       >
-        {/* Inside the sheet, not beside it. DialogBehavior resolves its target
-            as its own marker's parentElement, so mounted under .cs-backdrop it
-            stamps role="dialog", aria-modal and the label onto the
-            full-viewport overlay and traps Tab there, while the three lines
-            above deliberately strip those same attributes off the sheet. The
-            result would be an unnamed div for the sheet and a dialog
-            announcement for the transparent backdrop. */}
+        {/* Inside the sheet, not beside it. */}
         {DialogBehavior ? <DialogBehavior onClose={onClose} label={label} /> : null}
         {/* Drag affordance. Decorative: the sheet is dismissed by the close
             button, the backdrop and Escape, all of which are real controls. */}
@@ -275,12 +157,8 @@ export function ChatSheet({
   );
 }
 
-/* A labelled group. The label sits OUTSIDE the container (section S rule 4)
-   and groups are separated by the sheet's own background (rule 3).
-   `id` becomes data-chat-section, and there are exactly six of those. Invited
-   is a SUB-group inside People rather than a seventh section, because a
-   pending invite is part of the people story and promoting it would put a
-   seventh heading into an order the test pins at six. */
+/* The label sits OUTSIDE the container (section S rule 4) and groups are separated by the
+   sheet's own background (rule 3). */
 function Group({ id, label, children, footer, extra }) {
   return (
     <section className="cs-group" data-chat-section={id}>
@@ -293,13 +171,8 @@ function Group({ id, label, children, footer, extra }) {
 }
 
 /**
- * One row. 44 minimum, hairline underneath, value inline left of the chevron.
- *
- * `value` is section S rule 2: a row whose destination holds a current value
- * shows it here, so nobody has to navigate to find out what something is set
- * to. It renders only when the caller passes one, because a row that prints
- * "None" over a value the app never loaded is the fake state this whole
- * rebuild is trying to stop.
+ * `value` is section S rule 2: a row whose destination holds a current value shows it
+ * here, so nobody has to navigate to find out what something is set to.
  */
 function Row({
   glyph,
@@ -347,12 +220,7 @@ function SwitchRow({ glyph, label, checked, onChange }) {
   );
 }
 
-/* Presence, and only presence the caller could actually prove.
-   'in_chat' means the socket says they have this thread open, 'online' means
-   they are connected somewhere. Anything else, including undefined, draws
-   nothing at all: the flock header carried a hardcoded "online" literal wired
-   to no data for months and it was one of the three defects the ChatDetail
-   extraction had to fix. */
+/* Presence, and only presence the caller could actually prove. */
 const PRESENCE_TEXT = { in_chat: 'In the chat', online: 'Online' };
 
 function MemberRow({ member, onOpen }) {
@@ -363,10 +231,7 @@ function MemberRow({ member, onOpen }) {
       type="button"
       className="cs-row cs-member"
       onClick={() => onOpen?.(member)}
-      /* The role travels with the name. An aria-label REPLACES the row's
-         visible content, so leaving roleLabel out of it announced the host as
-         plain "Maya, In the chat" and there was no way to hear who the host
-         was. It is also WCAG 2.5.3: the visible word has to be in the name. */
+      /* The role travels with the name. */
       aria-label={[member.name, member.roleLabel, presence].filter(Boolean).join(', ')}
     >
       <span className="cs-avatar" aria-hidden="true" style={{ borderColor: colour }}>
@@ -409,9 +274,6 @@ export default function FlockProfileSheet({
   onAddMembers,              // opens the invite flow the app already has
   invited = [],              // [{ id, name, avatarUrl, pulseLabel }]
 
-  // MONEY. One summary line each, already formatted by the shell, because the
-  // shell is the only place that knows whether the budget has settled and
-  // whether the published figure is a band or a total.
   pool = null,               // { line, valueLabel }
   onOpenPool,
   bill = null,               // { line, valueLabel }
@@ -471,9 +333,7 @@ export default function FlockProfileSheet({
         </Group>
       )}
 
-      {/* PEOPLE, and INVITED inside it. A pending invite is not a member, so
-          the two never share a list (that is how a roster count goes wrong),
-          but they do share the section, because they are one question. */}
+      {/* PEOPLE, and INVITED inside it. */}
       <Group
         id="people"
         label={peopleLabel}
@@ -491,10 +351,7 @@ export default function FlockProfileSheet({
                   </span>
                   <span className="cs-row-label">
                     {p.name}
-                    {/* The availability pulse, and only when the shell passed
-                        one. App.js already drops a pulse past its expires_at,
-                        which is why this is a plain string and not a timestamp
-                        to format here. */}
+                    {/* The availability pulse, and only when the shell passed one. */}
                     {p.pulseLabel ? <span className="cs-row-desc">{p.pulseLabel}</span> : null}
                   </span>
                   <span className="cs-row-value">Waiting</span>
@@ -504,10 +361,6 @@ export default function FlockProfileSheet({
           </div>
         ) : null}
       >
-        {/* First, not last. The rebuild plan puts the invite route at the top
-            of this section by name, and it is the one row here that is an
-            action rather than a person: below a roster of eight it reads as a
-            ninth member. */}
         {!isDm && onAddMembers ? (
           <Row glyph={Icons.userPlus} label="Add members" onClick={onAddMembers} />
         ) : null}
@@ -516,9 +369,7 @@ export default function FlockProfileSheet({
         ))}
       </Group>
 
-      {/* MONEY. One summary line each, and the section is absent when there is
-          neither a pool nor a bill. An empty "$0.00" here would be a number the
-          server never published. */}
+      {/* An empty "$0.00" here would be a number the server never published. */}
       {hasMoney && (
         <Group id="money" label="Money">
           {pool ? (

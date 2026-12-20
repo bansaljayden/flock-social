@@ -1,30 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// A GOOGLE SIGN-IN DOES NOT BRING THE GOOGLE PHOTO (2026-10-06)
-// ---------------------------------------------------------------------------
-//
-// POST /api/auth/google read the token's `picture` claim and stored it as
-// users.profile_image_url: on every new Google account, and, through a
-// COALESCE, on a password account the sign-in claimed while it had no avatar.
-// Every other avatar comes in through routes/users.js, which screens it
-// (moderateImage), strips its metadata and stores a data URL. This one was a
-// link to Google's image host that none of that ever saw, drawn on every
-// roster, chat row and friends list, so a picture the upload screen refuses
-// could be set as the Google photo and carried in by signing in.
-//
-// What is pinned:
-//   * both branches (ID token and access token) create the account with no
-//     avatar, and the link never reaches the database as any parameter;
-//   * a claimed account keeps exactly the avatar it had, none or its own;
-//   * routes/auth.js does not read the claim at all, so a third branch added
-//     later cannot quietly start storing it again;
-//   * migration 120 clears exactly the Google-hosted links and nothing else.
-//
-// No database and no network: google-auth-library, fetch and pool.query are
-// fixtures. The users fake EXECUTES the INSERT and the claim UPDATE (columns,
-// placeholders, COALESCE) rather than recognising them, so the row this file
-// reads is the row the route's own statement would leave behind.
+// Run: node --test (from backend/)
 
 // Env must be set before ANY require.
 process.env.JWT_SECRET = 'google-photo-test-secret';
@@ -44,9 +18,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
 
-// ---------------------------------------------------------------------------
 // Module stubs, installed in the require cache BEFORE routes/auth.js loads.
-// ---------------------------------------------------------------------------
 const jwksPath = require.resolve('jwks-rsa');
 require.cache[jwksPath] = {
   id: jwksPath, filename: jwksPath, loaded: true,
@@ -84,9 +56,8 @@ require.cache[googleLibPath] = {
 const PICTURE = 'https://lh3.googleusercontent.com/a/ACg8ocJfakePhotoForTests000=s96-c';
 const PICTURE_HOST = 'lh3.googleusercontent.com';
 
-// The access-token branch asks Google twice: tokeninfo for the audience, then
-// userinfo for the profile. Both answered here, everything else refused, so
-// nothing in this file can reach the network.
+// The access-token branch asks Google twice: tokeninfo for the audience, then userinfo
+// for the profile.
 const realFetch = global.fetch;
 let userinfoProfile = null;
 global.fetch = async (url) => {
@@ -104,9 +75,6 @@ const pool = require('../config/database');
 const authRouter = require('../routes/auth');
 const { canonicalEmail } = authRouter.__testing;
 
-// ---------------------------------------------------------------------------
-// The users table, and an evaluator for the two statements that write it
-// ---------------------------------------------------------------------------
 let users = [];
 let nextUserId = 1;
 let statements = []; // { sql, params } for every query the route sends
@@ -126,9 +94,7 @@ function splitTop(text) {
   return out.filter(Boolean);
 }
 
-// The expressions the two users writes actually use. Anything else throws, so
-// a statement this file does not understand fails loudly instead of being
-// half applied.
+// The expressions the two users writes actually use.
 function evalExpr(expr, row, params) {
   const e = expr.trim();
   let m;
@@ -173,13 +139,8 @@ function insertUser(sql, params) {
   return { rows: [{ ...row }], rowCount: 1 };
 }
 
-// UPDATE users SET <assignments> WHERE id = $n RETURNING *. Every right-hand
-// side is read against the row as it was before the statement, as one SQL
-// statement sees one snapshot.
+// UPDATE users SET <assignments> WHERE id = $n RETURNING *.
 function updateUser(sql, params) {
-  // The claim also names the address the row was found by and that it is
-  // still a confirmed one. Both are honoured here, so a row that moved is not
-  // written, as in the database.
   const m = /^UPDATE users SET ([\s\S]+?) WHERE id = \$(\d+)(?: AND email = \$(\d+) AND email_verified = TRUE)?(?: RETURNING \*)?$/.exec(sql);
   if (!m) throw new Error(`fake: cannot parse ${sql}`);
   const row = users.find((u) => u.id === params[Number(m[2]) - 1]
@@ -222,9 +183,6 @@ pool.query = async (text, params = []) => {
   throw new Error(`unstubbed query: ${sql.slice(0, 140)}`);
 };
 
-// ---------------------------------------------------------------------------
-// App
-// ---------------------------------------------------------------------------
 const app = express();
 app.use(express.json());
 app.set('io', { in: () => ({ disconnectSockets: () => {} }) });
@@ -292,9 +250,6 @@ function assertPictureNeverStored(label) {
   }
 }
 
-// ===========================================================================
-// A new account
-// ===========================================================================
 
 for (const [branch, body] of Object.entries(BRANCHES)) {
   test(`${branch}: a new Google account starts with no avatar, not the Google photo`, async () => {
@@ -315,9 +270,6 @@ for (const [branch, body] of Object.entries(BRANCHES)) {
   });
 }
 
-// ===========================================================================
-// A claimed password account
-// ===========================================================================
 
 // An address the password row proved it can read, so claimDecision answers
 // 'claim' and the Google identity takes the row over (routes/auth.js).
@@ -356,9 +308,6 @@ for (const [branch, body] of Object.entries(BRANCHES)) {
   }
 }
 
-// ===========================================================================
-// The source: the claim is not read anywhere
-// ===========================================================================
 
 test('routes/auth.js does not read the picture claim on any branch', () => {
   // Comments stripped: the comment that explains the fix names the claim.
@@ -369,9 +318,6 @@ test('routes/auth.js does not read the picture claim on any branch', () => {
     'a branch reads `picture` again; an avatar comes through the upload route or not at all');
 });
 
-// ===========================================================================
-// Migration 120: the links already stored
-// ===========================================================================
 
 const MIGRATION = path.join(__dirname, '..', 'migrations', '120_google_photo_avatars.sql');
 

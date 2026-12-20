@@ -1,19 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE ICON BADGE CLEARS WHEN THE USER READS, NOT ONLY WHEN A PUSH ARRIVES.
-//
-// aps.badge is absolute and the server is its only writer; nothing on the
-// client sets or clears a badge and no badge plugin is installed. Until
-// 2026-09-01 the number travelled only on alert pushes, so a user who opened
-// the app and read everything kept the last push's count on the icon until
-// some later notification happened to carry a lower one. The contract now:
-//   1. pushBadgeSync sends a BADGE-ONLY push: aps.badge set, no alert, no
-//      sound, so nothing appears on the lock screen when a read clears a count.
-//   2. It carries the same unreadBadge() count deliver() attaches to alerts,
-//      so a read that empties the count sends exactly 0, which clears the icon.
-//   3. An unreadable count sends nothing rather than a wrong number.
-//   4. Both read routes call it, fire-and-forget, so a push failure can never
-//      fail a read.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -97,9 +82,6 @@ test('every device the user has registered gets the same absolute number', async
 test('all three read paths call the sync fire-and-forget, after responding', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'messages.js'), 'utf8').replace(/\r\n/g, '\n');
   const calls = src.match(/pushBadgeSync\(req\.user\.id\)\.catch\(\(\) => \{\}\);/g) || [];
-  // Three since 2026-09-04: the flock read, the per-message DM read, and
-  // opening a DM thread (GET /dm/:userId), which marks the thread read and
-  // used to leave the icon's number stale until the next push.
   assert.equal(calls.length, 3, `the flock read, the DM read and the DM open must all sync the badge (found ${calls.length} in ${src.length} chars; regex ${String(/pushBadgeSync\(req\.user\.id\)\.catch\(\(\) => \{\}\);/g)})`);
   // Fire-and-forget: neither call may be awaited, so a push failure cannot
   // turn a successful read into a 500.

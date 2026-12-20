@@ -1,35 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE PULSE HAD NO TESTS AT ALL.
-// ---------------------------------------------------------------------------
-// routes/availability.js is four endpoints, a free-text note written by one
-// person and delivered to every friend they have, and two process-local
-// cooldowns that are the only thing standing between a Friday night and thirty
-// notifications. Until this file it had zero coverage. Not thin coverage. None.
-// The route's own header spells out four rules it is careful to enforce, and
-// nothing anywhere could tell if one of them stopped being true.
-//
-// WHAT THESE PIN, AND WHY EACH SHAPE IS THE SHAPE IT IS.
-//
-//   The block and ban predicates are asserted against the SOURCE, not through
-//   the fixture, for the reason friendDiscoveryBans.test.js writes out: a stub
-//   pool hands back whatever rows it was going to hand back regardless of the
-//   WHERE clause, so a fixture cannot prove a WHERE clause exists. Delete a
-//   predicate and the matching assertion here goes red. That is the only
-//   version of this test worth having.
-//
-//   The four push rules are asserted through real HTTP against a stubbed
-//   pushHelper, because those ARE behaviour: what matters is how many times a
-//   phone buzzes, and only running the handler can answer that.
-//
-// WHY THE BLOCK PREDICATES ARE HERE AT ALL. Blocking deletes the friendship
-// (routes/moderation.js), and for a while that was this route's ONLY protection
-// against showing a blocked person's name and note to the person who blocked
-// them. A derived invariant is not an enforced one. Every comparable list in
-// the app filters user_blocks directly; this route trusted a side effect of a
-// different route instead, and that side effect was a second statement whose
-// failure was swallowed.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -43,10 +12,8 @@ delete process.env.FIREBASE_SERVICE_ACCOUNT;
 const pool = require('../config/database');
 const { signUserToken } = require('../middleware/auth');
 
-// pushHelper is patched BEFORE routes/availability is required, because that
-// module destructures both functions at require time. Patching afterwards would
-// leave the route holding the originals and every push assertion below would be
-// measuring nothing.
+// pushHelper is patched BEFORE routes/availability is required, because that module
+// destructures both functions at require time.
 const pushHelper = require('../services/pushHelper');
 let pushes = [];
 pushHelper.pushIfOffline = async (io, userId, title, body, data) => {
@@ -91,9 +58,7 @@ function dispatch(text, params = []) {
       rowCount: 1,
     });
   }
-  // Both the fan-out query and GET /friends. The fixture answers with the ids
-  // in `friendIds` whatever the WHERE says, which is exactly why the block and
-  // ban clauses are pinned against the source instead of through here.
+  // Both the fan-out query and GET /friends.
   if (/FROM friendships/i.test(sql)) {
     if (/AS friend_id/i.test(sql)) {
       return Promise.resolve({
@@ -166,27 +131,17 @@ const settle = () => new Promise((r) => setImmediate(() => setImmediate(r)));
 const ROUTE_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'availability.js'), 'utf8');
 const MOD_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'moderation.js'), 'utf8');
 
-// Every SQL literal in the route that reads friendships. Three of them do: the
-// fan-out in POST /, the clear-pulse fan-out in DELETE /, and the list in
-// GET /friends.
+// Every SQL literal in the route that reads friendships.
 function friendshipStatements() {
   return ROUTE_SRC.split('pool.query(').slice(1)
     .map((chunk) => chunk.slice(0, chunk.indexOf('`,')))
     .filter((sql) => /FROM friendships/i.test(sql));
 }
 
-// ---------------------------------------------------------------------------
-// 1. Neither surface that names a person trusts another route to have cleaned up
-// ---------------------------------------------------------------------------
 
 test('both queries that carry a name and a note filter blocks in BOTH directions', () => {
   const selects = friendshipStatements();
-  // Three, not two, and the count is asserted rather than assumed. When this
-  // was written it said two, because two fan-outs were obvious and the third
-  // (the clear-pulse broadcast in DELETE /) was not. The count assertion is the
-  // only reason that was found instead of shipped: a loop over whatever it
-  // happened to match would have passed over an unfiltered statement and read
-  // as coverage.
+  // Three, not two, and the count is asserted rather than assumed.
   assert.strictEqual(selects.length, 3,
     'expected the two pulse fan-outs and the friends list to read friendships; found '
     + selects.length + ', so a statement has been added or removed and this guard is no longer scanning all of them');
@@ -210,10 +165,8 @@ test('both queries drop banned accounts, the way every other list in the app doe
 });
 
 test('blocking places the block and drops the friendship in ONE statement', () => {
-  // This was an INSERT and then a separate DELETE carrying .catch(() => {}), so
-  // any failure of the second half left a block and a friendship coexisting,
-  // silently. The friendship is what the two queries above read, so that state
-  // is precisely the one that leaks a name and a note to somebody who blocked.
+  // The friendship is what the two queries above read, so that state is precisely the one
+  // that leaks a name and a note to somebody who blocked.
   const from = MOD_SRC.indexOf('INSERT INTO user_blocks');
   assert.ok(from > 0, 'the block route no longer inserts into user_blocks');
   const stmt = MOD_SRC.slice(from, MOD_SRC.indexOf('`,', from));
@@ -225,9 +178,6 @@ test('blocking places the block and drops the friendship in ONE statement', () =
     'a failure between placing the block and dropping the friendship is being swallowed again');
 });
 
-// ---------------------------------------------------------------------------
-// 2. The four push rules the route header promises
-// ---------------------------------------------------------------------------
 
 test('rule 1: maybe and not do not buzz anybody', async () => {
   for (const status of ['maybe', 'not']) {
@@ -292,10 +242,8 @@ test('the note is the push body, and its absence is not the string undefined', a
 });
 
 test('the push carries fromUserId, which is what makes canNotify block-aware', async () => {
-  // services/pushHelper.js reads the actor out of the payload (senderId,
-  // fromUserId or actorId) and refuses the send if the pair is blocked. Drop
-  // this key and the push silently stops being block-checked while every other
-  // test here still passes.
+  // services/pushHelper.js reads the actor out of the payload (senderId, fromUserId or
+  // actorId) and refuses the send if the pair is blocked.
   await call('POST', '/api/availability', { status: 'down' });
   await settle();
   assert.strictEqual(pushes[0].data.fromUserId, String(ME.id),
@@ -312,9 +260,6 @@ test('the live socket payload goes only to the ids the filtered query returned',
     'the note travels in the socket payload, which is why that query has to filter blocks');
 });
 
-// ---------------------------------------------------------------------------
-// 3. The shape guards, which exist because each one was once a 500
-// ---------------------------------------------------------------------------
 
 test('a one-element array for status is a 400, not a database error', async () => {
   const res = await call('POST', '/api/availability', { status: ['down'] });
@@ -331,9 +276,6 @@ test('a note past the limit is refused', async () => {
   assert.strictEqual(res.status, 400, res.text);
 });
 
-// ---------------------------------------------------------------------------
-// 4. Expiry is clamped, so a client cannot park a pulse in the calendar
-// ---------------------------------------------------------------------------
 
 test('a client cannot park a pulse past the 36 hour cap', async () => {
   const far = new Date(Date.now() + 90 * 60 * 60 * 1000).toISOString();

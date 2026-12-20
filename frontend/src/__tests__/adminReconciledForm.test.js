@@ -1,22 +1,6 @@
 /**
- * THE PAID-INVOICE FORM EXISTS, IS GUARDED, AND POSTS TO THE RIGHT PLACE.
- *
- * The reconciled Google line used to be a constant in services/costModel.js,
- * so recording a bill meant editing code; on 2026-09-01 it became a form on
- * the Revenue screen's Reconciled card, saved through the admin route and
- * merged over the code figure. Railway joined it on 2026-09-28, recorded from
- * the estimated bill `railway usage` prints, so the card holds one form per
- * line and each line keeps its own date. adminCostsRendered.test.js pins the rest of
- * that panel by reading the source, so this does the same for the form. Three
- * things it must keep true:
- *   1. The form is rendered per reconciled line, and only when the payload
- *      carries a real lines array, because the rendered-costs fixture hands
- *      the panel a placeholder string for `reconciled` and must not explode.
- *   2. Saving refetches the whole payload rather than trusting the form, so
- *      what the card shows afterwards is what the server merged.
- *   3. The client posts to the admin route the server actually mounts, with
- *      the four fields the server validates, and the screen imports it from
- *      the API client rather than reaching for fetch itself.
+ * adminCostsRendered.test.js pins the rest of that panel by reading the source, so this
+ * does the same for the form.
  */
 const fs = require('fs');
 const path = require('path');
@@ -84,10 +68,8 @@ describe('the paid-invoice form on the Reconciled card', () => {
   });
 
   test('the form has its own note, starting empty, so a new invoice never inherits an old one\'s words', () => {
-    // The form used to send no note at all, the server stored NULL, and the
-    // card fell back to the code note about the $31.19 invoice (August's, paid 2026-09-01) under
-    // whatever figure was recorded next. The server side of that is pinned in
-    // backend/__tests__/costReconciled.test.js; this is the field.
+    // The server side of that is pinned in backend/__tests__/costReconciled.test.js; this
+    // is the field.
     const form = screen.slice(screen.indexOf('function ReconciledLineForm('), screen.indexOf('// THE MONEY HUB'));
     expect(form).toContain("const [note, setNote] = React.useState('');");
     expect(form).toMatch(/<input aria-label=\{`Note for \$\{line\.label\}`\} type="text" maxLength=\{500\}[^>]*value=\{note\}/);

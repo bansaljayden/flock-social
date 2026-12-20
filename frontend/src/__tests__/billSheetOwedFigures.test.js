@@ -1,33 +1,5 @@
-// ---------------------------------------------------------------------------
-// THE BILL SHEET AND WHAT IT SAYS IS OWED, RENDERED (2026-09-04).
-//
-// Commit ce06574 gave every share two more numbers: `paidAmount`, the credit
-// carried across a bill edit, and `outstanding`, the share less that credit.
-// /payment-links asks for the outstanding figure. The sheet kept printing the
-// whole share, so Ben, who had paid $30 against a share that was raised to
-// $100, read "$100.00 Owes" on his row and "Settle Up · $100.00" on the button
-// while the picker that opened from it asked him for $70. Four more things
-// were found beside that one, and each is rendered here with a bill that has
-// the defect in it, so that the fix is watched rather than read about:
-//
-//   1. The row and the button say what is left, and what is owed back.
-//   2. "That was a mistake, I have not paid" is not offered on a share the
-//      server will refuse to unsettle (409 reason 'credit').
-//   3. The bar's green ground reads the same tally as its own sentence.
-//   4. A withheld figure (a shell under three sharers sends null) is words,
-//      not "Total: $" and a bare "$".
-//
-// Two more are in App.js and FlockDetail.js, which do not mount on their own,
-// and are pinned at source at the bottom.
-//
-// The screen is mounted the way chatComposerAndInviteSheet.test.js mounts it:
-// a hand-built props object, no App.js anywhere near it. That file proves the
-// props list is complete against the screen's parameter list; this one copies
-// the list and overrides the money.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test billSheetOwedFigures --watchAll=false
-// ---------------------------------------------------------------------------
+// Commit ce06574 gave every share two more numbers: `paidAmount`, the credit carried
+// across a bill edit, and `outstanding`, the share less that credit.
 
 const fs = require('fs');
 const path = require('path');
@@ -267,19 +239,13 @@ const bill = (shares, over = {}) => ({
 
 const mount = (billSplit, over = {}) => render(React.createElement(ChatDetail, chatProps({ billSplit, ...over })));
 
-// The style object the component handed React for this render. jsdom's CSS
-// parser drops a linear-gradient outright (el.style.background reads ""), so
-// the value is read back off the fiber's props, which is what React set the
-// style from.
+// The style object the component handed React for this render.
 const styleProp = (el) => {
   const key = Object.keys(el).find((k) => k.startsWith('__reactProps'));
   expect(key).toBeDefined();
   return el[key].style;
 };
 
-// ---------------------------------------------------------------------------
-// 1. What is left, and what is owed back
-// ---------------------------------------------------------------------------
 describe('a share row says what is still owed, not the whole share', () => {
   test('a part-paid share reads "left of", and Settle Up asks for the same figure', () => {
     // Fails without the fix: the row read "$100.00" beside "Owes" and the
@@ -299,9 +265,6 @@ describe('a share row says what is still owed, not the whole share', () => {
   });
 
   test('a payment larger than the revised share is shown as owed back', () => {
-    // The bill came down after Jay paid. The row is settled, the payment is
-    // the record of what he is owed, and "$80.00" with a tick would have said
-    // the $20 did not exist.
     mount(bill([
       share(1, 'Ava', 80, { settled: true, outstanding: 0 }),
       share(9, 'Jay', 80, { paidAmount: 100, outstanding: 0, settled: true, settledAt: 'then' }),
@@ -329,16 +292,11 @@ describe('a share row says what is still owed, not the whole share', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 2. The way back out of "I paid", only where the server would let you
-// ---------------------------------------------------------------------------
 describe('"That was a mistake, I have not paid" is not offered where it would be refused', () => {
   const UNDO = 'That was a mistake, I have not paid';
 
   test('hidden on a share settled by carried credit', () => {
-    // POST /unsettle answers 409 reason 'credit' whenever paid_amount covers
-    // the share. Fails without the fix: the button rendered and every tap
-    // ended in the 409 toast.
+    // POST /unsettle answers 409 reason 'credit' whenever paid_amount covers the share.
     mount(bill([
       share(1, 'Ava', 80, { settled: true, outstanding: 0 }),
       share(9, 'Jay', 80, { paidAmount: 100, outstanding: 0, settled: true, settledAt: 'then' }),
@@ -355,9 +313,8 @@ describe('"That was a mistake, I have not paid" is not offered where it would be
   });
 
   test('still offered on a share settled by a tap', () => {
-    // The mirror image, so the gate cannot be satisfied by never rendering
-    // the button at all. A $30 credit under a $100 share was cleared by Mark
-    // as Paid, and that is exactly the tap the button exists to take back.
+    // The mirror image, so the gate cannot be satisfied by never rendering the button at
+    // all.
     mount(bill([
       share(1, 'Ava', 100, { settled: true, outstanding: 0 }),
       share(9, 'Jay', 100, { paidAmount: 30, outstanding: 0, settled: true, settledAt: 'now' }),
@@ -372,29 +329,12 @@ describe('"That was a mistake, I have not paid" is not offered where it would be
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3. The bar's ground reads the tally its sentence reads
-// ---------------------------------------------------------------------------
 describe('the bill bar does not turn green over a share the viewer cannot see', () => {
-  /* THE BAR IS A 24pt HEADER PILL NOW. Its wording and its green both moved
-     with it and nothing this file is about did: these tests are here because a
-     bill must not read as fully settled over a share the viewer cannot see,
-     and because the tally has to come from the server rather than from the
-     rows that survived the block filter.
-
-     The pill says "$300.00 · 2/3" and "$300.00 · settled" where the bar said
-     "2/3 settled" and "All settled up", so the assertions read the halves that
-     carry meaning rather than a sentence that no longer exists. Its green is a
-     flat backgroundColor, which is also why the gradient note above this line
-     stopped mattering: jsdom dropped that gradient outright and the helper
-     existed to work around it. */
   const GREEN_PILL = 'rgba(34, 197, 94, 0.22)';
 
   test('two settled rows of three (one blocked) is not "all settled", in colour or in words', () => {
-    // The server filters `shares` for a viewer who blocked a member and sends
-    // the counts over every row. Fails without the fix: the ground tested the
-    // two visible rows on its own and went green under a sentence that said
-    // 2/3 settled.
+    // The server filters `shares` for a viewer who blocked a member and sends the counts
+    // over every row.
     mount(bill([
       share(1, 'Ava', 100, { settled: true, outstanding: 0 }),
       share(9, 'Jay', 100, { settled: true, outstanding: 0, settledAt: 'now' }),
@@ -417,14 +357,10 @@ describe('the bill bar does not turn green over a share the viewer cannot see', 
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4. A withheld figure is words
-// ---------------------------------------------------------------------------
 describe('a shell whose figures are withheld prints no bare dollar sign', () => {
   test('the estimate and every row say what the budget pill says', () => {
-    // billing.js sends null for every money field on a shell while the
-    // budget's number is not being shown. Fails without the fix: the sheet
-    // read "Total: $" over two rows that read "$" beside "Owes".
+    // billing.js sends null for every money field on a shell while the budget's number is
+    // not being shown.
     const { container } = mount(bill([
       share(9, 'Jay', null, { paidAmount: null, outstanding: null, committed: true }),
       share(3, 'Cy', null, { paidAmount: null, outstanding: null, committed: true }),
@@ -436,23 +372,15 @@ describe('a shell whose figures are withheld prints no bare dollar sign', () => 
     // No "$" anywhere that is not followed by a digit.
     expect(container.textContent).not.toMatch(/\$(?!\d)/);
     expect(container.textContent).not.toMatch(/undefined|NaN|null/);
-    // And the header pill, which already guarded the figure, now has nothing
-    // to count either: nobody settles a bill nobody has paid, so a shell's
-    // "0/2" was a count of nothing. With no figure it is the plain door.
     const pill = screen.getByLabelText('Open bill split details').textContent;
     expect(pill).toBe('Bill');
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4b. A shell is an estimate, not a bill anybody owes on
-// ---------------------------------------------------------------------------
 describe('a payerless shell shows the per-person estimate and nothing owed', () => {
   test('one commit on a $40 budget in a flock of four is "~$40.00 each", not "$160.00 · 0/1"', () => {
-    // Ghost-commit writes the ceiling into the share and ceiling * members
-    // into the total, so the shell served back is $160 over one $40 row.
-    // Fails without the fix: the pill read "$160.00 · 0/1" and the sheet
-    // "Total: $160.00" over a row reading "$40.00 Owes".
+    // Ghost-commit writes the ceiling into the share and ceiling * members into the
+    // total, so the shell served back is $160 over one $40 row.
     const { container } = mount(
       bill([share(9, 'Jay', 40, { committed: true })], {
         hasPayer: false, paidBy: { id: null, name: null }, totalAmount: 160, totalWithTip: 160,
@@ -472,9 +400,8 @@ describe('a payerless shell shows the per-person estimate and nothing owed', () 
   });
 
   test('the estimate is the live settled number when a committed row is older than it', () => {
-    // A shell left from before the budget was started over can hold a row at
-    // the old cap. The header, the sheet and the card all quote the number
-    // the budget sheet shows beside them.
+    // The header, the sheet and the card all quote the number the budget sheet shows
+    // beside them.
     mount(
       bill([share(9, 'Jay', 40, { committed: true })], {
         hasPayer: false, paidBy: { id: null, name: null }, totalAmount: 160, totalWithTip: 160, shareCount: 1, settledCount: 0,
@@ -486,15 +413,7 @@ describe('a payerless shell shows the per-person estimate and nothing owed', () 
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4b2. A posted bill whose payer deleted their account is a bill
-// ---------------------------------------------------------------------------
 describe('a posted bill whose payer deleted their account is drawn as a bill, not an estimate', () => {
-  // bill_splits.paid_by is ON DELETE SET NULL, so GET /api/billing/:flockId
-  // serves this bill with hasPayer false, like a shell, and with estimate
-  // false, which a shell never has. Fails without the fix: the pill read
-  // "~$40.00 each" off the settled budget, the sheet "Estimated share: $40.00
-  // each" over "Nobody has paid yet", and Ava's paid row sat under that line.
   const payerGone = () => bill([
     share(2, 'Ava', 45, { committed: true, settled: true, outstanding: 0 }),
     share(9, 'Jay', 45, { committed: true }),
@@ -534,13 +453,9 @@ describe('a posted bill whose payer deleted their account is drawn as a bill, no
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4c. A real bill whose total is withheld from this viewer
-// ---------------------------------------------------------------------------
 test('a bill total withheld from a viewer with a hidden share says so without the budget\'s words', () => {
-  // billing.js sends a null total to a viewer who has somebody's share hidden
-  // by a block, because the total less the visible rows is that share.
-  // "no group number to show" is the budget's sentence and is false here.
+  // billing.js sends a null total to a viewer who has somebody's share hidden by a block,
+  // because the total less the visible rows is that share.
   const { container } = mount(bill([
     share(1, 'Ava', 30, { settled: true, outstanding: 0 }),
     share(9, 'Jay', 30),
@@ -551,15 +466,9 @@ test('a bill total withheld from a viewer with a hidden share says so without th
   expect(screen.getByLabelText('Open bill split details').textContent).toBe('1/3');
 });
 
-// ---------------------------------------------------------------------------
-// 4c2. A quarantined bill carries its members' names and nothing else
-// ---------------------------------------------------------------------------
 describe('a quarantined bill shows who was on it and no figure, count or action', () => {
-  // routes/billing.js quarantines a bill from before August 27 (migration
-  // 089), when an early pre-commit could copy one person's budget answer into
-  // it. GET sends every amount, total, settled flag and count as null, to
-  // everyone, the share's own member included, and refuses to post over it,
-  // settle it or take a settlement back. Jay (the viewer) is on it.
+  // routes/billing.js quarantines a bill from before August 27 (migration 089), when an
+  // early pre-commit could copy one person's budget answer into it.
   const withheld = { paidAmount: null, outstanding: null, committed: null, settled: null };
   const frozen = (over = {}) => bill([
     share(1, 'Ava', null, withheld),
@@ -605,9 +514,7 @@ describe('a quarantined bill shows who was on it and no figure, count or action'
   });
 
   test('the bill form does not open over it, even over a payerless copy, and the bill stays readable', () => {
-    // A payerless shell is the one bill the form opens over. A quarantined
-    // one is refused by POST /api/billing/create, so the form stays shut and
-    // the sheet keeps showing the bill instead.
+    // A payerless shell is the one bill the form opens over.
     mount(frozen({ hasPayer: false, paidBy: { id: null, name: null } }), { showCreateBill: true });
     expect(screen.queryByText('Who paid?')).toBeNull();
     expect(screen.getByText('Total · not shown')).toBeTruthy();
@@ -621,9 +528,6 @@ describe('a quarantined bill shows who was on it and no figure, count or action'
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4d. A flock too small to settle is judged on members, not on guests
-// ---------------------------------------------------------------------------
 describe('the three-amount rule, with guests on the plan', () => {
   const guestFlock = { ...FLOCK, budgetEnabled: true, status: 'planning' };
   const status = (over) => ({
@@ -646,11 +550,6 @@ describe('the three-amount rule, with guests on the plan', () => {
   });
 
   test('three members and a guest are waiting, not told the flock is too small', () => {
-    // The rule itself (three members, guests and skips not counted) is said
-    // once, before the answer, in the budget question's privacy line; the
-    // "How this works" fold under the wait went with the app's fine print
-    // (2026-11-28). What this pins is the state: three members can still
-    // settle, so they wait.
     const { container } = mount(null, {
       getSelectedFlock: () => guestFlock,
       budgetStatus: status({ submissionCount: 2, totalMembers: 4, memberCount: 3 }),
@@ -672,17 +571,10 @@ describe('the three-amount rule, with guests on the plan', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 5 and 6. Source contracts for the two files that do not mount alone
-// ---------------------------------------------------------------------------
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
 test('leaving a chat closes its cash pool sheet and bill form', () => {
-  // showChatPool and showCreateBill live in FlockAppInner and were never
-  // reset on exit. A bill_created push tap on a plan that had since been
-  // deleted ran setShowChatPool(true), MissingFlockPanel rendered, and the
-  // next chat opened with the sheet over it. Fails without the fix: the exit
-  // branch resets the money state and nothing else.
+  // Fails without the fix: the exit branch resets the money state and nothing else.
   const app = read('App.js');
   const from = app.indexOf("} else if (currentScreen !== 'chatDetail' && prevFlockIdRef.current) {");
   const to = app.indexOf('}, [currentScreen, selectedFlockId, loadFlockVotes', from);
@@ -704,10 +596,6 @@ test('the lock-in hint does not say "unlocks"', () => {
 });
 
 
-// ---------------------------------------------------------------------------
-// 7. Audit (2026-09-05): the figure after a settlement
-//    moves, and a header that trusts the server for the rows it cannot see.
-// ---------------------------------------------------------------------------
 describe('taking a settlement back restores the figure Settle Up asks for', () => {
   const api = require('../services/api');
   const UNDO = 'That was a mistake, I have not paid';
@@ -717,9 +605,7 @@ describe('taking a settlement back restores the figure Settle Up asks for', () =
     .reduce((b, [u]) => (typeof u === 'function' ? u(b) : u), start);
 
   test('the local reducer recomputes outstanding from the share and its credit', async () => {
-    // GET serves a settled row with outstanding 0; flipping the flag alone
-    // left that zero, so the button read "Settle Up · $0.00". Fails without
-    // the fix: outstanding stays 0 and the tally is not applied.
+    // Fails without the fix: outstanding stays 0 and the tally is not applied.
     api.unsettleShare.mockResolvedValueOnce({ settled: false, shareCount: 2, settledCount: 1, fullySettled: false });
     const setBillSplit = jest.fn();
     const before = bill([
@@ -777,9 +663,7 @@ describe('taking a settlement back restores the figure Settle Up asks for', () =
     expect(after.settledCount).toBe(3);
   });
 
-  // Leaving the chat runs setBillSplit(null) in App.js. A settle or undo that
-  // answers after that used to throw "Cannot read properties of null (reading
-  // 'shares')" inside the updater; every updater now hands null straight back.
+  // Leaving the chat runs setBillSplit(null) in App.js.
   test('a settle that lands after the chat was left leaves the cleared bill cleared', async () => {
     api.settleShare.mockResolvedValueOnce({ settled: true, shareCount: 2, settledCount: 2, fullySettled: true });
     const setBillSplit = jest.fn();
@@ -932,15 +816,7 @@ describe('the header counts the rows the viewer cannot see from the server\'s ta
   });
 });
 
-// ---------------------------------------------------------------------------
-// 8. The composer's "Split the bill" tile opens something
-// ---------------------------------------------------------------------------
-/* The tile set showCreateBill and nothing else. Every reader of that flag
-   sits inside the cash pool sheet, which the tile never opened, so the tap
-   closed the plus sheet onto nothing, and the flag stayed up for the next
-   Cash pool, which then opened as "Split the bill" with the budget hidden.
-   Both flags live in App.js, so a wrapper holds them as real state here: with
-   jest.fn setters a tap that sets one flag and not the other would pass. */
+/* The tile set showCreateBill and nothing else. */
 describe('the composer\'s Split the bill tile', () => {
   function MoneyState({ startWithForm = false, ...over }) {
     const [showChatPool, setShowChatPool] = React.useState(false);
@@ -1023,14 +899,7 @@ describe('the composer\'s Split the bill tile', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 9. A finished plan offers the creator no reminder and no start-over
-// ---------------------------------------------------------------------------
-/* Finishing a plan never closes its budget, so both controls stayed up after
-   the night. Send reminder buzzed everyone who had not answered to submit a
-   budget /submit refuses on a finished plan, and Start the budget over deleted
-   every answer and the number and then said everyone could answer again. The
-   server refuses both now (FLOCK_CLOSED); the sheet stops offering them. */
+/* Finishing a plan never closes its budget, so both controls stayed up after the night. */
 describe('the creator\'s budget controls on a plan that has ended', () => {
   const hostPlan = (status) => () => ({ ...FLOCK, creatorId: ME.id, budgetEnabled: true, status });
   const answered = {
@@ -1065,9 +934,6 @@ describe('the creator\'s budget controls on a plan that has ended', () => {
   });
 });
 
-/* A double tap on Lock Budget came back 409 "Budget has been locked", and on
-   Send reminder 429, each after the first tap had already said it worked.
-   Skip had no pending state at all. */
 describe('the budget\'s buttons while one is on the wire', () => {
   const api = require('../services/api');
   const hostPlan = () => ({ ...FLOCK, creatorId: ME.id, budgetEnabled: true, status: 'confirmed' });
@@ -1135,9 +1001,6 @@ describe('the budget\'s buttons while one is on the wire', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 10. Create Split sends one bill, however fast it is tapped
-// ---------------------------------------------------------------------------
 /* A second tap before the answer sent a second POST, which rewrote the bill
    the first had just made and pushed "You owe" to everybody again. */
 describe('Create split while it is on the wire', () => {
@@ -1183,17 +1046,6 @@ describe('Create split while it is on the wire', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 11. A finished budget plan can always be split, and asks for no answer the
-//     server refuses
-// ---------------------------------------------------------------------------
-/* POST /api/budget/:id/submit refuses a finished plan (FLOCK_CLOSED), and so
-   does POST /api/billing/:id/ghost-commit, while POST /api/billing/:id/create
-   takes a bill on a completed plan with no budget answer behind it. The sheet
-   had that the wrong way round. On a budget plan the bill waited for this
-   member's answer or a closed budget, so a plan that finished with the budget
-   still open put every member who had not answered on the budget form, where
-   Submit and Skip were both refused, and nowhere offered the bill. */
 describe('a budget plan that has ended', () => {
   function MoneyState(over) {
     const [showChatPool, setShowChatPool] = React.useState(false);
@@ -1303,18 +1155,8 @@ describe('a budget plan that has ended', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 11. The budget section's Split the Bill follows the composer tile's rule
-// ---------------------------------------------------------------------------
-/* Section 10 put the budget status section on every ended plan, answered or
-   not, and the Split the bill inside it checked only the plan's status and a
-   quarantined bill. A failed money read leaves billSplit null, which is also
-   what "no bill yet" looks like, and bill_splits is UNIQUE(flock_id) with ON
-   CONFLICT DO UPDATE behind it, so a total entered from that button replaced
-   whatever bill was really there. A failed budget read nulls budgetStatus as
-   well, and on an ended plan the section showed anyway, so a read that failed
-   on both halves still offered the form. The button now reads billFormOffered,
-   the tile's rule, which already stands down over a failed read. */
+/* A failed budget read nulls budgetStatus as well, and on an ended plan the section
+   showed anyway, so a read that failed on both halves still offered the form. */
 describe('the budget section\'s Split the bill', () => {
   const budgetPlan = (status) => () => ({ ...FLOCK, budgetEnabled: true, status });
   const unanswered = {

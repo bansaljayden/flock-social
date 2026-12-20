@@ -1,90 +1,20 @@
-/**
- * A SHARED VENUE, AS A MESSAGE.
- *
- * WHAT IT REPLACES. This card has been three things. A tile with two competing
- * buttons and an inset photo floating in a padded box; then a 64px thumbnail
- * row, which turned the one thing worth looking at into a bullet point; then a
- * full-bleed hero with a footer action, which came to 331pt on a 390pt phone
- * where the visible stream with the keyboard up is 327. That last one was the
- * whole screen, and its own Vote button sat underneath the keyboard.
- *
- * IT IS A CHAT. That is the constraint everything below answers to. A shared
- * place is ONE MESSAGE in a thread of messages and has to read as one, so the
- * card is a row 88pt tall: about a quarter of the keyboard-up stream, with
- * room for four more messages under it. A picture big enough to judge a place
- * by is worth having. It is not worth the thread.
- *
- * WHAT IT MAY DRAW IS FIXED BY THE SERVER. `sanitizeVenueData` in
- * `backend/utils/venuePayload.js` is the only thing that reaches a client, and
- * it passes exactly: place_id, name, addr, rating, user_ratings_total,
- * price_level, type, category, crowd, photo_url, latitude, longitude. Every
- * one of them is optional, so every one is drawn ONLY when it arrived. A
- * withheld figure draws no label, no dash and no zero, and nothing here
- * invents one. The two derivations below are conversions, not inventions: a
- * price_level of 2 IS "$$", and a crowd of 72 IS "Busy" on the server's own
- * ladder.
- *
- * ONE LINE OF FACTS, because there is one line's worth of room. Rating with
- * its review count, price band, category, and how many people have voted, in
- * that order, ellipsised as a whole rather than stacked. The address is not
- * among them: it is a tap away on the venue's own page, which is where you go
- * when you want to navigate, and it survives in the card's accessible name so
- * a screen reader user still hears which place this is.
- *
- * THE PHOTO PATH IS THE CALLER'S, NOT THIS FILE'S. A venue photo can arrive
- * as an absolute Google URL or as a relative api path that only resolves
- * against the API host, and this module is presentational: it has no BASE_URL
- * and must not reach for one. So the screen hands in `resolvePhoto` (the app's
- * own resolveVenuePhoto) and `placeholder` (the app's bird on cream). With
- * neither, the raw url is used as it arrived, which is right for an absolute
- * one and is all a card with no resolver can honestly do.
- *
- * THE ACTION IS AN ICON, and that is a size decision too. Spelling it "Vote"
- * cost about 72pt of width, which came straight out of the line of facts and
- * truncated the category on every card. The count moved into that line, where
- * it reads as one more fact about the place, and the control kept its 44pt
- * target with none of the width. Its accessible name still says the word.
- *
- * ONE ACTION, AND NEVER THE WORD "VIEW". The whole card opens the venue, so
- * the button carries the one thing a tap cannot do: Vote inside a flock, Pin
- * inside a DM. The surface decides which, because a DM has no vote to join and
- * a flock has no single pinned venue.
- *
- * AND WHEN THERE IS NOTHING TO OPEN, IT IS NOT A CONTROL. A venue card whose
- * `venue_data` carries no place_id has no page behind it. Announced as a
- * button it is a promise the card cannot keep: a screen reader calls it a
- * button, a finger presses it, and nothing happens. With no place_id, or no
- * handler, the shell is drawn as content: no role, no tab stop, no pointer.
- *
- * THE FIELD NAMES ARE THE ONES ALREADY IN THE STREAM. Both chat screens read
- * `venue_data` as `{ name, addr, place_id, photo_url, lat, lng, type, rating |
- * stars, price, crowd }`. `formatted_address` appears on rows that came
- * straight from Places, which is why the address falls back through both, and
- * `price` / `price_level` are both accepted because Birdie's share path writes
- * only the second one.
- */
+// A venue shared in the chat.
 import React, { useState } from 'react';
 import { CardShell } from './SystemRow';
 import Icons from '../../ui/Icons';
 import { crowdLabelFor, crowdArcFor } from '../../../lib/crowd';
-/* The table line, for a shared place whose Flux sensor watches its tables.
-   The summary rides on the row like the vote does (`tables`, stamped by the
-   screen's dressing pass); this file draws it and asks nothing. */
+/* The table line, for a shared place whose Flux sensor watches its tables. */
 import TableAvailability, { tableCompactText } from '../../venue/TableAvailability';
 import { GoogleMapsMark } from '../../ui/GoogleCredit';
 import './cards.css';
 
-/* An explicit prop wins over the field on the shared row, and either can be
-   absent. Written once so the figures cannot each pick a different rule for
-   what "not supplied" means. */
+/* An explicit prop wins over the field on the shared row, and either can be absent. */
 const pick = (given, fallback) => {
   if (given != null) return given;
   return fallback != null ? fallback : null;
 };
 
-/* Places grades price 0 to 4. The old card in App.js turned that into dollar
-   signs and the rebuild dropped the conversion, so every card shared by Birdie
-   (which writes price_level and no price) lost its price band silently. */
+/* Places grades price 0 to 4. */
 const bandFor = (level) => {
   const n = Number(level);
   if (!Number.isInteger(n) || n < 1 || n > 4) return null;
@@ -117,14 +47,7 @@ const categoryFor = (venue) => {
   return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
 };
 
-/* THE CROWD DIAL.
-   How full the place is, as a ring that fills, with the capacity in the middle.
-   A stroked circle whose dash pattern is the share of the circumference the
-   score covers, rotated so it starts at twelve o'clock and fills clockwise.
-
-   The ring carries the figure and the ARIA label carries the ladder's word, so
-   a reader who can see it gets the precision and a screen reader gets the
-   meaning rather than a number with no scale attached to it. */
+/* How full the place is, as a ring that fills, with the capacity in the middle. */
 function CrowdDial({ score, word }) {
   const R = 11;
   const C = 2 * Math.PI * R;
@@ -179,10 +102,8 @@ export default function VenueCardRow({
   const isDm = surface === 'dm';
   const address = venue.addr || venue.formatted_address || null;
 
-  /* A Google photo goes uncredited here only because a tap on the card
-     reaches the venue sheet, which credits it in full
-     (components/ui/GoogleCredit.js). A card with no place_id has no sheet
-     behind it, so it draws no Google photo: the placeholder, or the pin. */
+  /* A Google photo goes uncredited here only because a tap on the card reaches the venue
+     sheet, which credits it in full (components/ui/GoogleCredit.js). */
   const rawPhoto = venue.place_id ? (venue.photo_url || null) : null;
   const resolved = rawPhoto && typeof resolvePhoto === 'function' ? resolvePhoto(rawPhoto) : rawPhoto;
   const photo = photoBroken ? placeholder : (resolved || placeholder);
@@ -231,17 +152,13 @@ export default function VenueCardRow({
     <span aria-hidden="true" style={{ color: 'var(--text-tertiary)', padding: '0 5px' }}>·</span>
   );
 
-  // The table line's words for the card's accessible name: an aria-label
-  // replaces the content it wraps, so the line drawn below would otherwise be
-  // read by nobody.
+  // The table line's words for the card's accessible name: an aria-label replaces the
+  // content it wraps, so the line drawn below would otherwise be read by nobody.
   const tableLine = tables ? tableCompactText(tables, tableParty) : null;
 
   return (
     <CardShell
       onOpen={canOpen ? onOpen : undefined}
-      /* The address is no longer drawn, so this is where it survives: a screen
-         reader user still hears which place this is before deciding to open
-         it, and a sighted reader has the name, the category and the picture. */
       ariaLabel={canOpen
         ? `${venue.name}${address ? `, ${address}` : ''}${tableLine ? `. ${tableLine}` : ''}. Open the place.`
         : undefined}
@@ -249,9 +166,7 @@ export default function VenueCardRow({
       data-venue-surface={surface}
       style={{ padding: 0, overflow: 'hidden', display: 'flex', alignItems: 'stretch' }}
     >
-      {/* No photo and no placeholder means no photo. There is no stock image
-          and no coloured block pretending to be one: a map pin on the app's
-          own ground says it has a place and not a picture of it. */}
+      {/* No photo and no placeholder means no photo. */}
       <div className={photo ? 'chat-venue-thumb' : 'chat-venue-thumb chat-venue-thumb--empty'}>
         {photo
           ? (
@@ -312,9 +227,6 @@ export default function VenueCardRow({
           </div>
         )}
 
-        {/* A third line, under the facts, only for a venue with a table
-            summary: one truncating row, so the 88pt card keeps its height
-            and the name and the facts keep their rows. */}
         {tables && (
           <TableAvailability
             summary={tables}

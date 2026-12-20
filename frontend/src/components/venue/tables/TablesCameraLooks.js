@@ -1,17 +1,6 @@
 /**
- * CAMERA LOOKS TODAY: HOW OFTEN THE TABLE CAMERA LOOKED, AND HOW EACH ENDED.
- *
- * From GET .../tables/camera-looks: a count for the day, then one row per
- * look, newest first, with its time, what it looked at (one table or the
- * whole room) and how it ended in plain words (lib/venueTables.js
- * cameraLookRows). Failures are listed too, since the point of the section is
- * that the owner can see every time the shutter opened. There is never a
- * picture: the unit keeps none and the server has none to send.
- *
- * The day is the venue's when the server knows its zone and UTC otherwise,
- * which the title then says, and the times are printed on the same clock the
- * other sections use. A look taken while the unit's clock was unsynced is
- * placed by when it arrived, with "about" in front.
+ * Failures are listed too, since the point of the section is that the owner can see every
+ * time the shutter opened.
  */
 import React from 'react';
 import TablesSection, { SectionLine, SectionSkeleton } from './TablesSection';

@@ -1,19 +1,6 @@
 /**
- * THE FLOATING BUTTONS GLIDE TO THEIR CORNER AFTER A DRAG (2026-11-04).
- *
- * The pointer down on Birdie's button or SOS wrote `transition: none` so the
- * button could follow the finger, and nothing wrote it back, so after a
- * button's first drag every release jumped it into its corner instead of
- * gliding there (and the stylesheet's corner moves jumped too). The release
- * now plays the snap from the drop point on .fab-corner's own curve and hands
+ * The release now plays the snap from the drop point on .fab-corner's own curve and hands
  * the stylesheet its transition back when the button lands.
- *
- * jsdom lays nothing out, so this runs App.js's own three handlers, lifted from
- * the source, against a button laid out by hand on a 390x844 frame: its box is
- * its corner's resting box, moved and scaled by whatever transform its inline
- * style draws. Every forced layout (offsetWidth) records the frame the browser
- * would paint from.
- * FRONTEND test (jest via react-scripts).
  */
 import { FAB_GLIDE_MS, FAB_GLIDE_EASE, glideFabHome, stopFabGlide } from '../lib/fabGlide';
 
@@ -36,9 +23,6 @@ const HANDLERS = slice('const handleFabPointerDown = useCallback(', '\n  // Inte
 
 const FRAME = { left: 0, top: 0, width: 390, height: 844, right: 390, bottom: 844 };
 const SIZE = 52;
-// Where a 52px button rests in each corner on the Nest: 12px from the side,
-// 60px from the top or the dock's 101px from the bottom (birdieRestsClearOfSos
-// measures those against App.js's own cornerStyle).
 const restBox = (corner) => ({
   left: corner.includes('left') ? 12 : FRAME.width - 12 - SIZE,
   top: corner.startsWith('top') ? 60 : FRAME.height - 101 - SIZE,

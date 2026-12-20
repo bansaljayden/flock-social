@@ -1,46 +1,4 @@
-/**
- * Per-route <title>, <meta name="description"> and the /support FAQPage.
- *
- * WHY THIS FILE EXISTS
- *
- * Create React App does no server rendering. `public/index.html` is the
- * byte-for-byte response for /, /about, /support, /privacy, /terms,
- * /guidelines and /delete-account alike, so its single static
- * <meta name="description"> was the description all six subpages shipped
- * with: /privacy told searchers it was about voting on where to go and
- * splitting the bill.
- *
- * The only mechanism available without adding a dependency is the one
- * LandingPage.js already uses: each route rewrites the tag index.html ships,
- * from its own useEffect. That is a real mechanism rather than a workaround
- * (Googlebot renders JavaScript and reads the rewritten value), but it has two
- * silent failure modes, and both are pinned here:
- *
- *   1. It is a no-op if index.html ever stops shipping the tag, because every
- *      page guards with `if (meta)`. So the tag's presence in index.html is
- *      asserted as the premise, not assumed.
- *   2. A page that forgets the write inherits the homepage description again
- *      and nothing anywhere fails. So every page is rendered and its written
- *      value is read back off the document.
- *
- * Scrapers that do not execute JavaScript (iMessage, Slack, Discord) read the
- * static og: block in index.html on every route that is not prerendered. That
- * is why the og: block stays generic. The routes the Cloudflare build
- * prerenders write their own card into the snapshot (src/website/shareCard.js),
- * and the last block below holds every one of them to it.
- *
- * THE FAQ MARKUP IS COMPARED AGAINST THE PAGE, NOT REVIEWED BY EYE.
- * JSON-LD that describes questions a page does not carry is fabricated markup
- * and a manual-action risk. The FAQPage on /support is hand-written next to
- * hand-written JSX, which is exactly the arrangement that drifts, so the
- * assertions below render the page and compare every question and every answer
- * against the DOM.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- *
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- */
+/** Per-route <title>, <meta name="description"> and the /support FAQPage. */
 
 const fs = require('fs');
 const path = require('path');
@@ -82,9 +40,8 @@ const load = (file) => {
   return require(`../website/${file.replace(/\.js$/, '')}`).default;
 };
 
-// The description index.html ships, which is the value every one of these
-// pages used to inherit. Parsed out rather than pasted, so the "different from
-// the default" assertions cannot go stale against a reworded homepage.
+// Parsed out rather than pasted, so the "different from the default" assertions cannot go
+// stale against a reworded homepage.
 const DEFAULT_DESCRIPTION = (() => {
   const m = /<meta name="description" content="([^"]*)"/.exec(INDEX_HTML);
   if (!m) throw new Error('public/index.html ships no <meta name="description">');
@@ -113,9 +70,7 @@ const describedBy = () => {
 // ───────────────────────────────────────────────────────────────────────────
 describe('the premise: one static head, served on every route', () => {
   test('index.html ships exactly one meta description, and the pages target it', () => {
-    // Every page guards its write with `if (meta)`. Rename or drop this tag and
-    // all six writes become silent no-ops with nothing failing, so the tag is
-    // the premise of the mechanism and is asserted rather than assumed.
+    // Every page guards its write with `if (meta)`.
     const tags = INDEX_HTML.match(/<meta name="description"/g) || [];
     expect(tags).toHaveLength(1);
     expect(DEFAULT_DESCRIPTION.length).toBeGreaterThan(0);
@@ -146,7 +101,7 @@ describe('every subpage writes its own title and description', () => {
     // Google truncates around 155-160 characters; under 50 wastes the slot.
     expect(description.length).toBeLessThanOrEqual(155);
     expect(description.length).toBeGreaterThanOrEqual(50);
-    // DESIGN-STANDARD A2. A description is user-visible copy; it is just visible in
+    // house rules A2. A description is user-visible copy; it is just visible in
     // a search result instead of on the page.
     expect(description).not.toMatch(/—/);
     // Sentence case, ends like a sentence, and not a keyword list.
@@ -214,9 +169,7 @@ describe('the pages link to the canonical homepage', () => {
 describe('the register matches the company that exists', () => {
   test('no page claims an invented team, and /about names the two real people', () => {
     // /about names the two people who make Flock, the founder and the growth and
-    // competitions lead. Support and the guidelines once said
-    // "we're a small team" and "our team reviews reports", and the second of those
-    // is a moderation commitment App Review reads, so headcount words stay out.
+    // competitions lead.
     for (const { file } of PAGES) {
       const { container, unmount } = mount(file);
       const copy = collapse(container.textContent);
@@ -239,9 +192,8 @@ describe('the register matches the company that exists', () => {
     expect(guidelines).toMatch(/Every report is reviewed and acted on promptly/);
     const terms = collapse(readJs('TermsOfService.js'));
     expect(terms).toMatch(/We act on reports of objectionable content and abusive behavior promptly/);
-    // "we"/"us" in the Terms is a defined term for Flock Social LLC, which is why it
-    // was left alone. If that definition ever goes, the pronoun becomes the
-    // same unbacked claim the rest of this pass removed.
+    // If that definition ever goes, the pronoun becomes the same unbacked claim the rest
+    // of this pass removed.
     expect(terms).toMatch(/\("Flock", "we", "us"\)/);
   });
 
@@ -335,9 +287,8 @@ describe('/support FAQPage: the markup describes the page it is on', () => {
 
 // ───────────────────────────────────────────────────────────────────────────
 describe('the prerendered pages carry their own link card', () => {
-  // The routes scripts/build-cloudflare.js snapshots, besides "/", whose card
-  // is index.html's own. Pasted into iMessage, LinkedIn or Slack, each of these
-  // must show its own title, not the homepage's.
+  // The routes scripts/build-cloudflare.js snapshots, besides "/", whose card is
+  // index.html's own.
   const PRERENDERED = [
     { route: '/how-it-works', file: 'HowItWorksPage.js' },
     { route: '/about', file: 'AboutPage.js' },
@@ -422,9 +373,7 @@ describe('the prerendered pages carry their own link card', () => {
     });
   });
 
-  // Each page's own picture (scripts/make-page-cards.mjs). Until 2026-11-29
-  // every page showed the homepage's tagline card, so a link to /research
-  // on LinkedIn looked like a link to the homepage.
+  // Each page's own picture (scripts/make-page-cards.mjs).
   test('every prerendered page has its own picture, and its ?v= is the file it names', () => {
     // eslint-disable-next-line global-require
     const crypto = require('crypto');
@@ -444,9 +393,8 @@ describe('the prerendered pages carry their own link card', () => {
 
 // ───────────────────────────────────────────────────────────────────────────
 describe('/research names its paper for Google Scholar', () => {
-  // Scholar runs no JavaScript and reads the prerendered snapshot of /research,
-  // which keeps what the page's effect wrote into the head
-  // (src/website/scholarCitation.js).
+  // Scholar runs no JavaScript and reads the prerendered snapshot of /research, which
+  // keeps what the page's effect wrote into the head (src/website/scholarCitation.js).
   const { PAPER_CITATION } = require('../website/ResearchPage');
 
   const citation = () => [...document.head.querySelectorAll('meta[name^="citation_"]')]

@@ -1,56 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// GAME-RULE ABUSE — the reliability score (routes/flocks.js)
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// __tests__/reliabilitySelfCredit.test.js closed the SOLO case: a flock earns
-// nothing unless it has two accepted members. This file attacks what the
-// two-member bar does NOT price, using the same semantic in-memory world so
-// every result below is behavior, not a string match.
-//
-// Three findings were pinned here. Each is now asserted in its FIXED form, and
-// the honest behaviour each fix could have broken is asserted next to it:
-//
-//   A. PAIR FARMING IS BOUNDED BY THE CALENDAR. The bar used to be "two
-//      accepted members" and nothing else, so two cooperating accounts minted
-//      unlimited reputation: create, accept, flip to completed, mark both
-//      attended, repeat, four requests per point. Credited plans are now
-//      counted by DISTINCT time slot rather than by row, because a person
-//      cannot be in two places at once. Twelve loops in one second are one
-//      evening and earn one point. Earning a second one means waiting for a
-//      second slot to actually arrive.
-//
-//      And the plan a real group made an hour ago still counts. That case is
-//      asserted first, because it is the one every clock on this route would
-//      have broken and the one the app exists for.
-//
-//   B. THE CLOCK. A flock whose event is a week away can still be marked
-//      completed (nothing refuses the host), but it earns nothing until the
-//      event has actually started. What is refused outright is INVENTING the
-//      past: PUT /:id will not set event_time earlier than created_at, and will
-//      not rewrite it at all once the flock is completed. Without that floor
-//      every clock here would be decoration, because the attacker got to say
-//      when the event was.
-//
-//   C. FLAKE ERASURE. A user marked no_show on a completed flock could leave
-//      it and take the evidence with them, and the recompute (which they can
-//      trigger themselves) tallied over what remained, removing the flake from
-//      the DENOMINATOR too. Leaving a COMPLETED flock is now refused: it is a
-//      record, not a plan, so there is no commitment to be released from.
-//      Leaving anything that is still a plan is untouched.
-//
-//      The cheaper version (accept, do not turn up, leave before the host
-//      marks) is NOT closed, and this file says so in behavior: it now asserts
-//      that the host is at least TOLD, on the response, that the person they
-//      named was not recorded. Closing it properly needs a membership row that
-//      survives departure, which needs a migration and a product decision.
-//
-// And the rules that HOLD, asserted so they stay that way:
-//
-//   D. A non-creator cannot mark attendance, an invited-but-not-accepted second
-//      account does not make a farm flock count, and attendance is refused on a
-//      flock that is not completed.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -58,11 +6,8 @@ const express = require('express');
 
 process.env.JWT_SECRET = 'abuse-reliability-farming-test-secret';
 
-// The clock is pinned to 14:00 UTC (helpers/pinnedClock.js), the middle of a
-// four-hour slot, before the routes load. routes/flocks.js credits plans by
-// four-hour slot of UTC time, and these tests seed plans at the current time
-// and count the slots they land in, so from the real clock a loop running
-// across 00:00, 04:00, 08:00, 12:00, 16:00 or 20:00 UTC spread over two slots.
+// The clock is pinned to 14:00 UTC (helpers/pinnedClock.js), the middle of a four-hour
+// slot, before the routes load.
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 6, 15, 14, 0, 0));
 test.after(() => pinnedClock.restore());
@@ -92,9 +37,8 @@ function member(flockId, userId) {
 
 let log = [];
 let tallySql = null;
-// The `assertQueriesUnderstood` role in this file: every statement the routers
-// send has to be modelled. An unmodelled one throws rather than being answered
-// with an empty result, which is what lets a test pass for the wrong reason.
+// The `assertQueriesUnderstood` role in this file: every statement the routers send has
+// to be modelled.
 let unknown = [];
 function assertQueriesUnderstood() {
   assert.deepStrictEqual(unknown, [], `unmodelled queries: ${JSON.stringify(unknown.slice(0, 3))}`);
@@ -107,10 +51,7 @@ async function dispatch(sql, params) {
 
   if (/^(BEGIN|COMMIT|ROLLBACK)/i.test(flat)) return { rows: [], rowCount: 0 };
 
-  // ── PUT /:id ──────────────────────────────────────────────────────────────
-  // The join and update routes read the plan's status first (lifecycle
-  // audit, 2026-09-05): a finished or cancelled plan is neither joined nor
-  // reopened. Answered from the world, so a completed flock stays completed.
+  // Answered from the world, so a completed flock stays completed.
   if (/^SELECT status FROM flocks WHERE id = \$1$/.test(flat)) {
     const f = world.flocks.get(Number(p[0]));
     return f ? { rows: [{ status: f.status }], rowCount: 1 } : { rows: [], rowCount: 0 };
@@ -163,10 +104,6 @@ async function dispatch(sql, params) {
       .map((m) => ({ user_id: m.user_id }));
     return { rows, rowCount: rows.length };
   }
-  // THE TALLY — every guard is applied exactly where the arriving SQL carries
-  // it, so this fixture behaves like Postgres would on whatever routes/flocks.js
-  // currently says, and a reverted guard re-opens the exploit here in behavior
-  // rather than going green on a string that no longer means anything.
   if (/FROM UNNEST\(\$1::int\[\]\) AS t\(uid\)/.test(flat) && /joined/.test(flat)) {
     tallySql = flat;
     const joinedClause = flat.slice(0, flat.indexOf('AS joined'));
@@ -182,11 +119,7 @@ async function dispatch(sql, params) {
     // A slot that contains a no_show cannot count as attended.
     const flakeWins = /NOT ev\.slot_flaked/.test(attendedClause);
 
-    // When a plan happened, read the way the arriving statement reads it. With
-    // GREATEST(event_time, created_at) a plan is never earlier than its row,
-    // so a time backdated at creation counts as the moment the plan was made;
-    // without it the stored event_time is trusted, which is what let create
-    // and rerun pick their own past slot.
+    // When a plan happened, read the way the arriving statement reads it.
     const floored = /GREATEST\(f\.event_time, f\.created_at\)/.test(flat)
       && /GREATEST\(f3\.event_time, f3\.created_at\)/.test(flat);
     const when = (f) => {
@@ -256,11 +189,8 @@ async function dispatch(sql, params) {
   if (/^SELECT COUNT\(\*\) AS cnt FROM flock_members WHERE flock_id = \$1 AND status = 'accepted'/.test(flat)) {
     return { rows: [{ cnt: String(acceptedCount(Number(p[0]))) }], rowCount: 1 };
   }
-  // The non-creator leave is one statement now: drop the membership and, if
-  // nobody accepted remains, the flock, together or not at all. Mirror the
-  // route's own semantics: the leaver's row is excluded by id, and a request
-  // from a non-member deletes nothing.
-  // The flock row lock the leave path takes before its CTE (same lock billing holds).
+  // The non-creator leave is one statement now: drop the membership and, if nobody
+  // accepted remains, the flock, together or not at all.
   if (/^SELECT id FROM flocks WHERE id = \$1 FOR UPDATE$/.test(flat)) return { rows: [{ id: params[0] }], rowCount: 1 };
   if (/^WITH gone AS \(\s*DELETE FROM flock_members WHERE flock_id = \$1 AND user_id = \$2 RETURNING 1\s*\)\s*DELETE FROM flocks f/.test(flat)) {
     const fid = Number(p[0]);
@@ -341,9 +271,7 @@ async function call(method, p, body) {
   return { status: res.status, body: json, text };
 }
 
-// The farm: a flock that exists only in the database, created by A, accepted
-// by B. Seeded directly because POST / is not the finding; what it costs the
-// attacker is one authenticated request per flock either way.
+// The farm: a flock that exists only in the database, created by A, accepted by B.
 function seedPairFlock(id, a, b, {
   status = 'confirmed', eventTime = new Date().toISOString(), createdAt = new Date().toISOString(),
 } = {}) {
@@ -357,19 +285,13 @@ function seedPairFlock(id, a, b, {
   );
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// A. PAIR FARMING — bounded by the one thing nobody can script
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('NOT BROKEN: the plan two friends made an hour ago and went to still counts', async () => {
   const A = 41;
   const B = 42;
   CURRENT_USER = { id: A, name: 'Ada', email_verified: true, role: 'user' };
 
-  // This is the case every clock on this route threatens, so it is asserted
-  // first: a flock created for RIGHT NOW, accepted by a real friend, closed and
-  // marked when they got home. No lead time, no venue in the row, nothing but
-  // two people and an evening. It earns exactly what it always did.
+  // No lead time, no venue in the row, nothing but two people and an evening.
   seedPairFlock(600, A, B, { eventTime: new Date(Date.now() - 3600e3).toISOString() });
   const put = await call('PUT', '/api/flocks/600', { status: 'completed' });
   assert.strictEqual(put.status, 200, put.text);
@@ -390,9 +312,6 @@ test('FIXED A: twelve farm cycles in one second are one evening, and earn one po
   const B = 52;
   CURRENT_USER = { id: A, name: 'Mallory', email_verified: true, role: 'user' };
 
-  // The same loop that used to write 12. Every flock in it shares an event
-  // time, because the attacker is running them back to back and cannot invent
-  // an earlier one (see FIXED B2), so they all fall in one slot.
   for (let i = 0; i < 12; i += 1) {
     const id = 700 + i;
     seedPairFlock(id, A, B);
@@ -435,9 +354,7 @@ test('FIXED A2: nine farm cycles cannot dilute a real flake, because they are on
     });
   }
 
-  // Nine scripted cycles buy one denominator point, not nine. The flake is
-  // still half of this person's record instead of a tenth of it, and getting to
-  // 90 now costs nine separate slots of real elapsed time, not nine seconds.
+  // Nine scripted cycles buy one denominator point, not nine.
   assert.deepStrictEqual(world.users.get(A), {
     reliability_score: 50, total_plans_joined: 2, total_plans_attended: 1,
   }, 'the flake still weighs what a real evening weighs');
@@ -445,12 +362,7 @@ test('FIXED A2: nine farm cycles cannot dilute a real flake, because they are on
 });
 
 test('FIXED A5: nine plans CREATED for nine different past slots are still one slot', async () => {
-  // A2 with the one input it left to the attacker. PUT refuses an event_time
-  // earlier than the row, but POST / and POST /:id/rerun take any ISO time,
-  // so each farm flock was created for its own past four-hour slot: every one
-  // had already "started", and every one was a new slot. Nine loops turned a
-  // real 0-of-1 into 90. The flocks here are what those creates leave behind:
-  // made right now, each dated into a different slot weeks ago.
+  // Nine loops turned a real 0-of-1 into 90.
   const A = 63;
   const B = 64;
   world.flocks.set(820, {
@@ -482,18 +394,11 @@ test('FIXED A5: nine plans CREATED for nine different past slots are still one s
 });
 
 test('FIXED A3: a slot that contains a no_show can never be counted as attended', async () => {
-  // The slot rule would have been a BETTER flake eraser than the bug it
-  // replaces if it kept an arbitrary member of each slot: one farm flock timed
-  // into the same afternoon as a real no-show would have covered it. It keeps
-  // the flake instead.
   const M = 65;
   const P = 66;
   const H = 67;
-  // Both plans inside ONE four-hour slot, fixed rather than "an hour ago":
-  // slots are UTC buckets (epoch / 14400), so "now" and "an hour ago" straddle
-  // a boundary for the first hour after 00, 04, 08, 12, 16 and 20 UTC, and
-  // this test failed a quarter of the day. An hour into yesterday's slot, and
-  // both made the day before, so neither moment is floored to its creation.
+  // An hour into yesterday's slot, and both made the day before, so neither moment is
+  // floored to its creation.
   const slotStart = Math.floor((Date.now() - 86400e3) / 14400e3) * 14400e3;
   const afternoon = new Date(slotStart + 3600e3).toISOString();
   const madeBefore = new Date(slotStart - 86400e3).toISOString();
@@ -528,9 +433,6 @@ test('FIXED A4: two real plans in different slots on the same day both count', a
   const B = 69;
   CURRENT_USER = { id: A, name: 'Ada', email_verified: true, role: 'user' };
 
-  // Both made the day before, the way a real day of plans is: a plan's moment
-  // is never read as earlier than the row (FIXED A5), so a double-header
-  // seeded as made right now would be one slot by construction.
   const yesterday = new Date(Date.now() - 86400e3).toISOString();
   seedPairFlock(840, A, B, { eventTime: new Date(Date.now() - 9 * 3600e3).toISOString(), createdAt: yesterday });
   seedPairFlock(841, A, B, { eventTime: new Date(Date.now() - 3600e3).toISOString(), createdAt: yesterday });
@@ -547,9 +449,6 @@ test('FIXED A4: two real plans in different slots on the same day both count', a
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// B. NO CLOCK — credit lands before the event it certifies
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('FIXED B: a flock whose event is a WEEK AWAY earns nothing, however early it is closed', async () => {
   const A = 71;
@@ -559,9 +458,7 @@ test('FIXED B: a flock whose event is a WEEK AWAY earns nothing, however early i
   const nextWeek = new Date(Date.now() + 7 * 86400e3).toISOString();
   seedPairFlock(900, A, B, { eventTime: nextWeek });
 
-  // Closing it early is still allowed. The host is not argued with about what
-  // they want the state of their own plan to be; what is refused is the CREDIT,
-  // in the tally, the same place the two-member bar lives.
+  // Closing it early is still allowed.
   const put = await call('PUT', '/api/flocks/900', { status: 'completed' });
   assert.strictEqual(put.status, 200, put.text);
 
@@ -582,9 +479,7 @@ test('FIXED B2: event_time cannot be moved to before the flock existed, in the s
   CURRENT_USER = { id: A, name: 'Mallory', email_verified: true, role: 'user' };
   seedPairFlock(910, A, B, { eventTime: new Date(Date.now() + 7 * 86400e3).toISOString() });
 
-  // This is the request the whole clock rests on. Backdating 45 days would have
-  // let a farm cycle claim any date the attacker liked, and would have made
-  // "the event must have started" satisfiable instantly and forever.
+  // This is the request the whole clock rests on.
   const backdated = new Date(Date.now() - 45 * 86400e3).toISOString();
   const put = await call('PUT', '/api/flocks/910', { status: 'completed', event_time: backdated });
   assert.strictEqual(put.status, 400, put.text);
@@ -628,19 +523,13 @@ test('FIXED B3: the time of a finished plan is not an editable field', async () 
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// C. FLAKE ERASURE — leaving a COMPLETED flock deletes the evidence
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('FIXED C: a user marked no_show cannot leave the completed flock, so the flake survives the recompute', async () => {
   const M = 81;   // the flake
   const H = 82;   // the honest host who marked them
   const P = 83;   // the flake's puppet, for the recompute trigger
 
-  // 1. A real completed flock. The host marks M as a no-show. This is the
-  //    entire purpose of the anti-flake system. Made before the evening it was
-  //    for, as a real plan is: a row dated after its own event would be read
-  //    as happening when it was made (FIXED A5), which is right now.
+  // The host marks M as a no-show.
   world.flocks.set(1000, {
     id: 1000, creator_id: H, status: 'completed', name: 'Dinner', venue_id: 'ChIJreal0000000002',
     event_time: new Date(Date.now() - 86400e3).toISOString(), created_at: new Date(Date.now() - 172800e3).toISOString(),
@@ -730,19 +619,7 @@ test('FIXED C2: the refusal costs no database write, and no membership row is to
 });
 
 test('STILL OPEN, but no longer silent: leave before the host marks, and the host is TOLD you were not recorded', async () => {
-  // No exploit knowledge required, and it is what a flaky person does anyway:
-  // accept the invite, do not turn up, leave the flock before the host gets
-  // round to marking attendance. There is then no row to mark, so the flake
-  // never enters the denominator in the first place. That is STILL TRUE.
-  // Closing it needs a membership row that outlives a departure, and
-  // flock_members.status is CHECK-constrained to invited/accepted/declined
-  // (migration 000), so it needs a migration AND a decision about what leaving
-  // after the event is supposed to mean. Guessing at that in a patch would be
-  // worse than leaving it named.
-  //
-  // What has changed is that the host is no longer told a clean success. The
-  // people they named who could not be recorded come back on the response, so
-  // the surface that asked can say so.
+  // Guessing at that in a patch would be worse than leaving it named.
   const M = 131;  // the flake
   const H = 132;  // the host
   const G = 133;  // someone who actually went
@@ -798,9 +675,6 @@ test('NOT BROKEN: an honest attendance sheet carries no `unrecorded` key at all'
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// D. WHAT HELD — attacked, and it refused
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('HELD: a non-creator member cannot mark attendance, so a stranger cannot be scored by force', async () => {
   const A = 101;

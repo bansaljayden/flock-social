@@ -1,41 +1,6 @@
 /**
- * THE SECOND ACCENT, BLUSH, AND THE FOUR PLACES IT GOES (2026-11-07).
- *
- * Blush (#F4C6CF) is a pale pink that is only ever a fill under navy words
- * (#1e293b, 9.63:1) or a ring on the navy. It marks a plan coming together
- * and the people in it, in these places (a tad more of them since the same
- * day's first pass, which had only the first four):
- *
- *   1. the Nest hero's Locked in pill          components/nest/NestHero.js
- *   2. the hero's face rings                   components/nest/NestHero.js
- *   3. your own Down, once you chose it        components/nest/NestPulse.js
- *   4. the plan screen's Locked in badge       screens/FlockDetail.js
- *   5. every other Locked in chip: the Nest's  components/nest/NestChip.js
- *      Coming up cards and same-night rows,    screens/ChatListScreen.js
- *      the Messages list, the guest page's tag website/GuestInvite.css
- *   6. the envelope's disc on an invite row    components/nest/NestRows.js
- *   7. Plan with them, a pill in Out tonight   components/nest/NestPulse.js
- *   8. the home page's Now on the App Store,   website/LandingPage.css
- *      a pill on the hero's navy
- *   9. the home page's yes in "Still in?",     website/LandingPage.css
- *      a highlight on that beat's navy band
- *
- * On the website (flockcorp.com) blush is those two and the guest page's tag,
- * each on a navy ground, and nowhere else.
- *
- * On the cream it is 1.30:1, so it is never words or a mark on the page, and
- * it stays off every other button, the links, the tab bar, Birdie, crowd
- * levels, money, errors and SOS. This file pins the two tokens, the four uses
- * as they render, the keyboard ring on the blush Down, and the list itself: a
- * fifth use anywhere in the app or the site, blush as words, or the hex
- * written out in place of the token fails here.
- *
- * The renders go through react-dom/server. jsdom drops a var() colour from an
- * element's style (its cssstyle 2.3 parser does not read var()), and the
- * server markup keeps each style attribute as React wrote it.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test accentBlush --watchAll=false
+ * Blush (#F4C6CF) is a pale pink that is only ever a fill under navy words (#1e293b,
+ * 9.63:1) or a ring on the navy.
  */
 
 const fs = require('fs');
@@ -409,10 +374,6 @@ describe('3: Out tonight', () => {
   });
 
   test('the keyboard ring is the app\'s, 2px outside the segment, and clears 3:1 on what it is drawn on', () => {
-    // The segment sets no outline of its own, so index.css :focus-visible
-    // draws it: 2px wide, 2px out, across the track's 2px padding and the
-    // 2px gap between segments, so a strip of the track always lies between
-    // the ring and the blush.
     const pulse = strip(read('components', 'nest', 'NestPulse.js'));
     expect(pulse).not.toMatch(/outline/i);
     expect(pulse).toContain("display: 'flex', gap: '2px', padding: '2px', minHeight: '48px'");
@@ -424,9 +385,7 @@ describe('3: Out tonight', () => {
       expect({ mode, onTrack: ratio(over(ring, track[mode]), track[mode]) >= 3 }).toEqual({ mode, onTrack: true });
       expect({ mode, onPage: ratio(over(ring, page[mode]), page[mode]) >= 3 }).toEqual({ mode, onPage: true });
     }
-    // The light ring would hold even against the blush itself (3.70:1). The
-    // dark one is cream, 1.08:1 on blush: the strip of track is what keeps
-    // it visible there.
+    // The light ring would hold even against the blush itself (3.70:1).
     expect(ratio(over(LIGHT['--focus-ring'], track.light), BLUSH)).toBeGreaterThanOrEqual(3);
   });
 });
@@ -456,10 +415,7 @@ describe('4: the plan screen', () => {
   });
 });
 
-// ── the list ─────────────────────────────────────────────────────────────
-// Comments out, so a sentence about blush is not counted as a use of it. A
-// script's comments come from Babel's parser, not a pattern, which would
-// read a '/*' inside a string as the start of one and swallow code after it.
+// the list Comments out, so a sentence about blush is not counted as a use of it.
 function strip(src, file = 'x.js') {
   if (/\.css$/.test(file)) return src.replace(/\/\*[\s\S]*?\*\//g, '');
   if (/\.(html|svg)$/.test(file)) return src.replace(/<!--[\s\S]*?-->/g, '');

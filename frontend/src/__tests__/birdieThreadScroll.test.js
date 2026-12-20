@@ -1,18 +1,3 @@
-/**
- * WHERE BIRDIE'S THREAD LANDS WHEN AN ANSWER ARRIVES (2026-11-03).
- *
- * Filming the LionCage demo, Birdie answered with four venue cards and the
- * panel, which pinned its thread to the end on every change, showed the last
- * card and none of the answer: the words it had just said were scrolled out of
- * view as they arrived. components/birdie/BirdiePanel.js now lands an answer
- * taller than the thread with its first line at the top, still pins a short
- * one to the end, pins the reader's own question to the end, and never moves
- * for an answer when the reader scrolled away on purpose.
- *
- * jsdom lays nothing out, so each test gives the thread a viewport, a content
- * height and a top for every row (layout below), and runs the panel's
- * requestAnimationFrame callbacks by hand once that layout is in place.
- */
 import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react';
 import BirdiePanel from '../components/birdie/BirdiePanel';
@@ -103,9 +88,7 @@ const flush = () => act(() => {
 const thread = (container) => container.querySelector('[data-birdie-thread]');
 
 // A fake layout: the thread's box at viewport top 100, `viewport` tall, with
-// `scrollHeight` of content; `rows[i]` is where message i's row starts in that
-// content. Rows report their position relative to the current scroll, the
-// way a browser would.
+// `scrollHeight` of content; `rows[i]` is where message i's row starts in that content.
 function layout(box, { viewport, scrollHeight, rows }) {
   Object.defineProperty(box, 'clientHeight', { configurable: true, value: viewport });
   Object.defineProperty(box, 'scrollHeight', { configurable: true, value: scrollHeight });

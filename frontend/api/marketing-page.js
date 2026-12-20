@@ -1,122 +1,15 @@
 'use strict';
 
-// ---------------------------------------------------------------------------
-// /api/marketing-page - static HTML for AI and answer-engine crawlers.
-//
-// WHY THIS EXISTS
-// flockcorp.com is a client-rendered React app, and the AI crawlers that decide
-// whether Flock is "the answer" when someone asks an assistant for an app to
-// plan things with friends do not execute JavaScript. The 2026-08-14 audit
-// (seo-audit/findings/geo.md) issued live requests as ten of them: every one
-// received the empty 2.9 KB CRA shell. llms.txt and the JSON-LD in
-// public/index.html describe the site; this function IS the site for those
-// crawlers. It serves a full static HTML rendering of the five marketing
-// routes (/, /about, /support, /privacy, /terms), reached through a
-// user-agent-conditional redirect and two rewrites in vercel.json - the same
-// pattern api/invite-preview.js already ships for link-preview bots on
-// /i/<token>, plus one extra hop on "/" that the wiring note below explains.
-// Humans keep getting the React app at the same URLs.
-//
-// WHY THIS IS NOT CLOAKING, AND WHAT KEEPS IT THAT WAY
-// Serving a bot different bytes is only legitimate while the CONTENT is the
-// content a rendering human sees. Three design decisions hold that line:
-//
-//   1. The copy below is not written here. Every block in PAGE_BLOCKS is the
-//      extracted text of the same React components humans render, produced by
-//      ReactDOMServer over src/website/*.js. It is a strict subset: what is
-//      excluded is navigation chrome, form controls, and the three synthetic
-//      illustrations (the dead-group-chat mock, the example bill split, the
-//      example SOS email), so the bot document can never quote example
-//      numbers as if they were real data. Nothing is in this file that is not
-//      on the rendered page.
-//
-//   2. src/__tests__/aiCrawlerSurface.test.js re-renders the five components
-//      on every test run, re-extracts the blocks with the same rules, and
-//      requires DEEP EQUALITY with PAGE_BLOCKS, plus equality of title and
-//      description with what each page's own useEffect writes. The moment
-//      marketing copy drifts, that suite goes red and the jest diff shows the
-//      exact sentence to update here. Divergence cannot ship quietly.
-//
-//   3. The user-agent list deliberately EXCLUDES Googlebot, Bingbot and
-//      Applebot. All three execute JavaScript and already see the rendered
-//      site, and they are the crawlers whose owners police cloaking. Only
-//      agents that cannot render the SPA at all get this document, and they
-//      get the same claims in the same order.
-//
-// THE vercel.json WIRING (documented here because vercel.json is validated
-// against Vercel's own schema and can carry no comments; same arrangement as
-// api/invite-preview.js).
-//
-//   It is THREE rules, not two, and the third one is the whole reason the
-//   other two work. One bot-only redirect, then two rewrites that sit between
-//   the /i/:token invite rules and the SPA fallback:
-//
-//     redirect  /            + AI user-agent -> /landing        (302)
-//     rewrite   /landing     + AI user-agent -> /api/marketing-page?page=home
-//     rewrite   /:page(about|support|privacy|terms)
-//                            + AI user-agent -> /api/marketing-page?page=:page
-//
-//   WHY "/" IS A REDIRECT AND NOT A REWRITE. Vercel gives "precedence to the
-//   filesystem prior to rewrites being applied" (project-configuration docs),
-//   and "/" resolves to the built index.html at the filesystem stage, so a
-//   REWRITE on "/" never fired and crawlers hitting the home page got the empty
-//   CRA shell. Measured against production, not reasoned about. Redirects run
-//   ahead of the filesystem, so the bot is sent to /landing - which is not a
-//   file - and the rewrite there catches it. Shipped 2026-09-04.
-//
-//   Cloudflare Pages, which serves the site now, has no such limit:
-//   functions/_middleware.js answers "/" with this document directly. The
-//   redirect below describes vercel.json only.
-//
-//   It is 302, not 301, because "/" is the canonical home page for humans and
-//   a permanent redirect is a statement about the URL rather than about this
-//   one request. /landing carries a canonical Link header pointing back at "/"
-//   for the same reason, and /api/marketing-page carries X-Robots-Tag: noindex
-//   so the function's own address is never the indexed copy. The four subpage
-//   routes are not files and rewrite without any of this.
-//
-//   The user-agent list is duplicated by hand across all three rules, because
-//   vercel.json has no variables. aiCrawlerSurface.test.js asserts the three
-//   copies are identical, that the redirect exists and is non-permanent, and
-//   that the rewrites sit after the invite rules and before the SPA fallback.
-//   AFTER ANY DEPLOY THAT TOUCHES ROUTING, VERIFY BOTH ARMS:
 //     curl -A "GPTBot" -L https://www.flockcorp.com/       (want: this document)
 //     curl -A "GPTBot" https://www.flockcorp.com/about     (want: this document)
-//
-// THE RULES THIS FILE IS HELD TO (same charter as invite-preview.js)
-//   1. Never return a non-200 and never throw out of the handler. A crawler
-//      that caches a failure repeats it in an answer index for weeks.
-//   2. esc() every interpolated value. The copy is our own, but the rule is
-//      cheaper than the exception.
-//   3. Every claim served must be true of the shipping product. This is
-//      enforced transitively: the source pages are claim-audited (see
-//      landingPageClaims.test.js, legalPagesMatchCode.test.js) and this file
-//      is pinned to the source pages.
-//   4. No fabricated popularity. No ratings, counts, reviews, or invented
-//      third-party mentions, in the copy or in the JSON-LD (DESIGN-STANDARD
-//      section M). The credibility claims are the honors /about lists under
-//      Honors, served here in the same words; the JSON-LD `award` repeats the
-//      DECA one (aboutCompetitions.test.js).
-//
-// TO REGENERATE PAGE_BLOCKS after a copy change in src/website:
-//   cd frontend && CI=true npx react-scripts test --watchAll=false \
-//     --testPathPattern=aiCrawlerSurface
-//   The failing diff prints the freshly extracted blocks next to these; update
-//   the strings here to match. The extraction rules live in that test file.
-// ---------------------------------------------------------------------------
 
 const CANONICAL_HOST = 'https://www.flockcorp.com';
-// ?v= is the first 8 hex digits of og-image.png's sha256, so a regenerated
-// card is a URL no cache holds yet (public/index.html says why; the same
-// URL is there and in invite-preview.js, held to the file by
-// ogImageCopy.test.js).
 const OG_IMAGE = CANONICAL_HOST + '/og-image.png?v=b3512f5c';
 const OG_IMAGE_ALT = 'Flock. Nurturing friendship, one flock at a time.';
 const CONTACT_EMAIL = 'social@flockcorp.com';
 
-// Title and description per route mirror what each React page writes via its
-// own useEffect (document.title + the meta description rewrite). The drift
-// test asserts these strings appear verbatim in the corresponding source file.
+// Title and description per route mirror what each React page writes via its own
+// useEffect (document.title + the meta description rewrite).
 const PAGE_META = {
   home: {
     path: '/',
@@ -814,12 +707,8 @@ const PAGE_BLOCKS = {
   ],
 };
 
-// The pages sitemap.xml lists, so a crawler that lands on one document can
-// discover the rest; /pro is in neither, and the two lists change together.
-// /how-it-works, /ai, /flux, /research and /papers/owl are prerendered HTML
-// for every visitor (scripts/build-cloudflare.js PRERENDER). /guidelines and
-// /delete-account have no bot rendering yet; the links still resolve for the
-// JS-rendering crawlers and for humans.
+// The pages sitemap.xml lists, so a crawler that lands on one document can discover the
+// rest; /pro is in neither, and the two lists change together.
 const NAV_LINKS = [
   ['/', 'Home'],
   ['/how-it-works', 'How it works: a plan step by step'],
@@ -835,14 +724,8 @@ const NAV_LINKS = [
   ['/delete-account', 'Delete your account'],
 ];
 
-// Verbatim copy of the @graph in public/index.html, which is the response a
-// bot would otherwise have received on these routes. Kept identical so the
-// site describes one Organization and one WebApplication no matter which
-// surface a crawler read. aiCrawlerSurface.test.js pins the two copies to
-// each other. The editing rules (no fabricated ratings, the App Store listing
-// as the app's sameAs and installUrl and never the Organization's, the free
-// Offer beside Flock Pro's two while PAYWALL_ENABLED is on) are documented in
-// index.html and bind here too.
+// Verbatim copy of the @graph in public/index.html, which is the response a bot would
+// otherwise have received on these routes.
 const SITE_GRAPH = [
   {
     '@type': 'Organization',
@@ -964,9 +847,6 @@ const SITE_GRAPH = [
   },
 ];
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 // Same escaper as invite-preview.js: & first, then the four that matter in
 // attributes and element content.
@@ -979,11 +859,8 @@ function esc(value) {
     .replace(/'/g, '&#39;');
 }
 
-// The support FAQ is DERIVED from the blocks rather than stored twice, so the
-// FAQPage JSON-LD can never disagree with the visible Q&A. It reads the h3/p
-// pairs between the "Common questions" h2 and the next h2. If SupportPage
-// restructures, this returns fewer pairs rather than wrong ones, and the
-// drift test notices the block change first anyway.
+// The support FAQ is DERIVED from the blocks rather than stored twice, so the FAQPage
+// JSON-LD can never disagree with the visible Q&A.
 function supportFaq(blocks) {
   const faq = [];
   let inQuestions = false;
@@ -1065,9 +942,8 @@ function renderPage(key) {
   const url = CANONICAL_HOST + meta.path;
   const title = esc(meta.title);
   const description = esc(meta.description);
-  // <-escaping < is the standard guard against a "</script" sequence in
-  // any string terminating the JSON-LD block early. Our copy is our own, but
-  // the guard costs nothing.
+  // <-escaping < is the standard guard against a "</script" sequence in any string
+  // terminating the JSON-LD block early.
   const jsonLd = JSON.stringify(buildJsonLd(key)).replace(/</g, '\\u003c');
 
   const nav = NAV_LINKS
@@ -1110,15 +986,7 @@ function renderPage(key) {
     + '</html>\n';
 }
 
-// ---------------------------------------------------------------------------
-// Request handling
-// ---------------------------------------------------------------------------
 
-// The rewrite supplies ?page=<key> and Vercel merges the request's original
-// query alongside it, so a crafted /about?page=privacy arrives as two values
-// in undefined order. Same policy as invite-preview.js readToken: an
-// ambiguous value is treated as absent, and absent falls back to the home
-// document, which is true on any route.
 function pickOne(values) {
   const distinct = values.filter((v, i) => values.indexOf(v) === i);
   return distinct.length === 1 ? distinct[0] : undefined;
@@ -1144,11 +1012,8 @@ function readPageKey(req) {
 function send(res, html) {
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  // Vary: User-Agent is REQUIRED, not decorative: the CDN cache key is
-  // host + path + query and knows nothing about the user-agent condition that
-  // routed the request here. Without it, a human requesting /about could be
-  // served this static document out of the edge cache instead of the React
-  // app. Same reasoning, verbatim, as invite-preview.js.
+  // Vary: User-Agent is REQUIRED, not decorative: the CDN cache key is host + path +
+  // query and knows nothing about the user-agent condition that routed the request here.
   res.setHeader('Vary', 'User-Agent');
   // Content is fully static per deploy, so the edge may hold it for an hour;
   // a deploy purges the CDN anyway.

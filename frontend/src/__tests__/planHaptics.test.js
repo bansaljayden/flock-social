@@ -1,25 +1,4 @@
-/**
- * THE PLAN'S MILESTONES AND ITS REFUSALS ARE FELT, NOT ONLY SEEN.
- *
- * A vote tap buzzed and nothing bigger did: locking a plan in, joining one,
- * sending a budget and the host's slide to complete reaching the point where
- * letting go ends the night all passed without a sound in the hand. And when
- * the server refused a vote or a lock-in, the screen quietly put the old state
- * back with a toast, and the hand that had just felt the vote land was told
- * nothing. services/haptics.js gains warning(), iOS's error notification, for
- * exactly that case, and hapticRefused(), which the catches call so the buzz
- * comes only with a rollback the person can see and never for an expired
- * session.
- *
- * Sections:
- *   1. the service, run against a mocked plugin;
- *   2. the slide to complete, rendered and dragged;
- *   3. where App.js and the chat call each verb, read off the parsed source so
- *      a call moved out of its catch, or ahead of its await, goes red.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test planHaptics --watchAll=false
- */
+/** the service, run against a mocked plugin; 2. */
 
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react';
@@ -36,9 +15,8 @@ jest.mock('@capacitor/haptics', () => ({
   ImpactStyle: { Light: 'LIGHT', Medium: 'MEDIUM', Heavy: 'HEAVY' },
   NotificationType: { Success: 'SUCCESS', Warning: 'WARNING', Error: 'ERROR' },
 }));
-/* Inside the app shell: the service asks the plugin only there, and is silent
-   on the web (pressFeel.test.js runs that side). A plain function, so CRA's
-   resetMocks cannot strip it. */
+/* Inside the app shell: the service asks the plugin only there, and is silent on the web
+   (pressFeel.test.js runs that side). */
 jest.mock('../lib/nativeShell', () => ({
   ...jest.requireActual('../lib/nativeShell'),
   isNativeShell: () => true,
@@ -197,9 +175,6 @@ const PARSE = {
 const APP = read('App.js');
 const APP_AST = parser.parse(APP, PARSE);
 
-/** The haptic calls inside the top-level-in-FlockAppInner function `name`,
- *  each with where it sits: inside a .catch handler or not, and whether an
- *  `await` or the named call comes before it in the same function. */
 function hapticCallsIn(ast, name) {
   let fnPath = null;
   traverse(ast, {
@@ -280,9 +255,6 @@ describe('where each verb is called', () => {
   test('a budget buzzes after submitBudget resolves, in the same try as the toast', () => {
     const chat = read('screens', 'ChatDetail.js');
     expect(chat).toMatch(/import \{ hapticSuccess, hapticSelection \} from '\.\.\/services\/haptics';/);
-    // Measured from the resolve to the buzz rather than inside a fixed window:
-    // the same try also clears the Nest's budget ask (lib/nestAsks.js), and the
-    // rule is that nothing between the two is a catch.
     const submitAt = chat.indexOf('const data = await submitBudget(selectedFlockId, { amount: amt, skipped: false });');
     expect(submitAt).toBeGreaterThan(-1);
     const after = chat.slice(submitAt);
@@ -293,9 +265,6 @@ describe('where each verb is called', () => {
 });
 
 describe('the Nest marks a plan locked in, once', () => {
-  // The first time this device shows a hero plan that is locked in, the card
-  // calls the lock-in buzz once (components/nest/NestHero.js, remembered under
-  // nest.lockSeen.<id>; nestLockMoment.test.js renders it and counts).
   test('App.js hands the hero the lock-in buzz, and the card takes it at most once a plan', () => {
     const fs = require('fs');
     const path = require('path');

@@ -1,19 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE LOCKED-OUT PUSH NAMES WHAT WAS REFUSED (2026-11-13).
-//
-// When a bounced address refuses a transactional email, sendEmail raises the
-// locked-out alarm and the admins' phones get a push. The push used to say "a
-// verification or password reset email was refused" whatever the message was.
-// From 2026-11-10 the daily push was the Roost pricing notice to a bounced
-// address of our own, and it was read as somebody failing to sign in. Pinned:
-//   1. A sender that says what its message is (sendEmail's `purpose`) is named
-//      in the push and in the log line.
-//   2. A sender that does not is called "an account email", never a
-//      verification or reset it may not have been.
-//   3. The push never carries the address.
-//   4. The Roost notice, the verification, the password reset and the sign-in
-//      help emails all say what they are.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

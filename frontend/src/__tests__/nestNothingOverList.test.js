@@ -1,22 +1,3 @@
-/**
- * NOTHING FLOATS OVER THE NEST'S LIST (2026-11-06).
- *
- * At rest, Birdie's disc and the red SOS disc sat on plan names and times at
- * 320, 390 and 430. Now the page ends at a strip above the tabs that holds
- * SOS, unchanged, and an "Ask Birdie" pill on the other side, shown while no
- * part of the Birdie section is on screen: with plans the section comes after
- * them, and the pill is the way to it from the top.
- *
- *   - HomeScreen itself draws nothing absolutely or fixed positioned; the one
- *     floating control on the Nest is SafetyButton, called as on every tab.
- *   - The strip renders, at one height.
- *   - The pill changes side with SOS, fades rather than moves, focuses the
- *     field inside the tap, and is hidden from touch and from a screen reader
- *     while the field is in view.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test nestNothingOverList --watchAll=false
- */
 import React from 'react';
 import { render, act } from '@testing-library/react';
 import NestDock, { NEST_DOCK_FADE_MS } from '../components/nest/NestDock';
@@ -39,10 +20,8 @@ test('the strip renders between the page and the tabs', () => {
 });
 
 describe('the hairline over the strip', () => {
-  // It reads --nest-edge now, which shows on the cream, so its rule has to be
-  // right: content under the strip, not blank space. An empty Nest ends with
-  // the Birdie section's margin and the box's end padding 13px past the strip
-  // at 390, and the line drew over nothing.
+  // It reads --nest-edge now, which shows on the cream, so its rule has to be right:
+  // content under the strip, not blank space.
   const { contentBelow } = require('../components/nest/NestDock');
   const rect = (el, top, height) => { el.getBoundingClientRect = () => ({ top, bottom: top + height, height }); };
   const box = (children) => {
@@ -68,11 +47,8 @@ describe('the hairline over the strip', () => {
   });
 
   test('measured when the page changes, not after every render of the app', () => {
-    // The effect had no dependency list: NestDock renders with every app
-    // render while the Nest is open (sockets, state), and each run read the
-    // box's geometry. Now a resize of the box or of a band in it, or a band
-    // arriving or leaving, is what re-measures, and the scroll handler moves
-    // it as the page scrolls.
+    // Now a resize of the box or of a band in it, or a band arriving or leaving, is what
+    // re-measures, and the scroll handler moves it as the page scrolls.
     const NestDock = require('../components/nest/NestDock').default;
     const b = box([[0, 300], [320, 400]]);
     let reads = 0;
@@ -149,11 +125,8 @@ describe('the Ask Birdie pill', () => {
   });
 
   test('shows while no part of the Birdie section is on screen, fading, and is hidden from touch and speech otherwise', () => {
-    // With plans the section comes after them, near the end of the page, so
-    // at rest the pill is the way to Birdie from the top. It goes the moment
-    // any of the section is in view: it used to show while the FIELD was
-    // under half on screen, which put the section's "Ask Birdie" heading
-    // about 50px over an "Ask Birdie" pill, one label twice.
+    // With plans the section comes after them, near the end of the page, so at rest the
+    // pill is the way to Birdie from the top.
     const box = page();
     const { container } = render(<NestDock {...props(box)} />);
     expect(observed[0].el).toBe(box.querySelector('[data-nest-band="birdie"]'));
@@ -182,10 +155,6 @@ describe('the Ask Birdie pill', () => {
   });
 
   test('one callback with several records: the newest decides', () => {
-    // The observer can hand over the section's first look (on screen, while
-    // the list was still loading) and its move off screen in one callback,
-    // oldest first. Reading only the first record kept the pill hidden about
-    // one load in three on the rig (seeded Nest, 390, dark).
     const box = page();
     const { container } = render(<NestDock {...props(box)} />);
     const pill = container.querySelector('button');
@@ -196,9 +165,6 @@ describe('the Ask Birdie pill', () => {
   });
 
   test('watches the section the page hands it, and a new one at once when the page replaces it', () => {
-    // Armed on a key, a section that changed in the same commit as something
-    // else (a suggestion tapped while the chunk was cold) was never watched,
-    // and the pill never came for that thread.
     const box = page();
     const first = box.querySelector('section');
     const { rerender } = render(<NestDock {...props(box)} />);

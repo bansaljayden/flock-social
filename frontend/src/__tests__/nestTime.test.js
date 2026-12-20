@@ -1,15 +1,4 @@
-/**
- * THE NEST'S CLOCK (lib/nestTime.js), run at its edges.
- *
- * The home tab's day ends at 4 AM, the hour the Tonight answer clears, so
- * 12:40 AM on Saturday is still Friday night. Every date below is built from
- * local fields, so the cases hold in any time zone the suite runs in; the
- * clock-change cases are real changes in America/New_York and plain days
- * elsewhere, and pass either way because the rule is read off the local hour.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test nestTime --watchAll=false
- */
+/** The nest's clock (lib/nestTime.js), run at its edges. */
 import { dayLine, nightKey, nightsBetween, nightWeekday, NIGHT_ROLL_HOUR } from '../lib/nestTime';
 
 // 2026-11-06 is a Friday.
@@ -46,9 +35,8 @@ describe('dayLine', () => {
   });
 
   test('and across the spring change, 4:30 AM is already the new day', () => {
-    // US clocks went forward at 2:00 AM on 2026-03-08. Four hours of
-    // milliseconds before 4:30 AM that morning is 11:30 PM the night before,
-    // which is why the roll reads the local hour instead.
+    // Four hours of milliseconds before 4:30 AM that morning is 11:30 PM the night
+    // before, which is why the roll reads the local hour instead.
     expect(dayLine(new Date(2026, 2, 8, 4, 30))).toBe('Sunday morning');
     expect(nightKey(new Date(2026, 2, 8, 4, 30))).toBe('2026-03-08');
   });
@@ -146,10 +134,6 @@ describe('comingGroups, stillOpen, showComingLabels and cardTime', () => {
   });
 });
 
-// "How busy is The Copper Finch at 11:33 / PM?": a time broke across two lines
-// at 390, its PM alone on the second. Every time the Nest writes keeps its
-// figures and its AM or PM together (a narrow no-break space, the one iOS's
-// own clock uses), and a month keeps its day (a no-break space).
 describe('a time never breaks from its AM or PM', () => {
   const { whenLine, alsoLine, shortWhen, cardTime, clockTime } = require('../lib/nestTime');
   const FRI = at(6, 19, 12);
@@ -170,10 +154,7 @@ describe('a time never breaks from its AM or PM', () => {
   });
 });
 
-// One plan, one way of saying when, below the hero: the Needs you rows and the
-// Coming up cards both say "Sun 11:00 AM", where the rows said "Sunday at
-// 11:00 AM" over a card that said "Sun 11:00 AM", and at 320 the long form
-// took every row to three or four lines. The sentence form stays in the hero.
+// The sentence form stays in the hero.
 describe('shortWhen', () => {
   const { shortWhen } = require('../lib/nestTime');
   const FRI = at(6, 19, 12);

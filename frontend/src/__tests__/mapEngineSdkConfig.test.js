@@ -1,32 +1,6 @@
 /**
- * THE MAP RUNS ON THE MAPTILER SDK, CONFIGURED TO BILL SESSIONS AND DO NOTHING
- * ELSE ON ITS OWN.
- *
- * MapTiler bills a map built on plain maplibre-gl per tile request; only maps
- * built with its SDK are billed per session (one per page load that builds a
- * map, every tile inside it free). components/map/mapEngine.js loads the SDK
- * when there is a key and plain maplibre-gl when there is not. The SDK also
- * does several things by default that this app must not let it do, and each is
- * pinned here against the options the view actually constructs its map with:
- *
- *   - its own zoom and locate buttons (Flock draws its own, sized to the room
- *     the surface has; the SDK's locate button would be a fourth door into the
- *     OS location prompt);
- *   - the right-to-left text plugin from cdn.maptiler.com, a host the CSP does
- *     not allow, so every style load would log an error;
- *   - swapping a style that failed to load for MapTiler Streets, which under
- *     the spending cap answers 403 too and is retried;
- *   - its logo, its telemetry beacon, its console banner, rewriting labels;
- *   - re-requesting expired tiles on a map that stays open for hours.
- *
- * And the session settings have to be in place BEFORE the map is built,
- * because the SDK reads them at construction.
- *
- * The SDK ships as ES modules only, which Jest under react-scripts does not
- * transform, so it is replaced here by a fake that records what it was given.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test mapEngineSdkConfig --watchAll=false
+ * components/map/mapEngine.js loads the SDK when there is a key and plain maplibre-gl
+ * when there is not.
  */
 const fs = require('fs');
 const path = require('path');
@@ -51,9 +25,7 @@ jest.mock('@maptiler/sdk', () => {
   class MapLibreBase {
     setStyle(style) { (this.baseStyles = this.baseStyles || []).push(style); return this; }
   }
-  // Stands in for the SDK's Map, which extends MapLibre's. Like the real one
-  // it calls this.setStyle from its constructor, and it records the global
-  // config as it stood at that moment.
+  // Stands in for the SDK's Map, which extends MapLibre's.
   class Map extends MapLibreBase {
     constructor(opts) {
       super();

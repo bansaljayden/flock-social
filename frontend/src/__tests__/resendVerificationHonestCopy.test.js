@@ -1,18 +1,6 @@
 /**
- * The verification resend refusal must show the server's real rate-limit
- * sentence, not a hardcoded "Try again in a few minutes".
- *
- * The backend resend route words its 429 refusal with the real window
- * (backend/utils/retryAfter.js: the resend budget's longest leg is a day, not
- * "a few minutes"), and api.js carries that sentence to the client as the
- * error's `message`. App.js was fixed to render it; SignupScreen and
- * VenueLoginScreen still special-cased 429 and printed their own guess over it.
- *
- * These drive each screen to its awaiting-verification state, tap "Send the
- * link again" with a resend call that rejects with a server-worded 429, and
- * assert the server sentence reaches the rendered status while the hardcoded
- * "few minutes" copy is gone. The source guard at the end pins that the
- * hardcoded string cannot creep back into either file.
+ * The verification resend refusal must show the server's real rate-limit sentence, not a
+ * hardcoded "Try again in a few minutes".
  */
 
 const fs = require('fs');
@@ -47,9 +35,7 @@ const VenueLoginScreen = require('../components/auth/VenueLoginScreen').default;
 const REPO = path.resolve(__dirname, '..', '..', '..');
 const read = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8');
 
-// The exact sentence the server sends, standing in for utils/retryAfter.js
-// output. Its "24 hours" is the whole point: the old hardcoded copy said "a
-// few minutes" over a budget whose longest leg is a day.
+// The exact sentence the server sends, standing in for utils/retryAfter.js output.
 const SERVER_MSG = 'That is a lot of emails. Try again in about 24 hours.';
 const rateLimited = () => Object.assign(new Error(SERVER_MSG), { status: 429 });
 
@@ -133,17 +119,7 @@ test('neither auth screen carries the hardcoded "few minutes" 429 copy any more'
   expect(/status === 429\) setResendNote\(err\?\.message/.test(venue)).toBe(true);
 });
 
-/**
- * A SUPPRESSED ADDRESS, which is the other half of the same lie.
- *
- * `POST /api/auth/resend-verification` answers 200 with `mailRefused: true`
- * when the address is on `email_suppressions`, and nothing in this codebase
- * takes a row back off that table. SignupScreen has branched on the flag since
- * it was added. The venue portal never referenced it and the in-app sheet in
- * App.js read neither flag, so both answered a refusal that will never change
- * with "Sent. Check your inbox, and your spam folder." every sixty seconds,
- * for good, on mail that was never going to leave.
- */
+/** A suppressed address, which is the other half of the same lie. */
 const REFUSED = /We cannot mail this address/;
 
 test('the venue portal names a refused mailbox instead of offering the loop again', async () => {

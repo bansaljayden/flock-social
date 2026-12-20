@@ -1,14 +1,4 @@
-/**
- * Both iOS workflows build with one pinned Xcode 27 version, not `latest` or
- * `edge`. Apple accepts uploads only from the iOS 27 SDK (Xcode 27 or later)
- * starting April 2027, and Codemagic moves `latest` on its own schedule, so the
- * version is written down and changed on purpose.
- *
- * An app built with the iOS 27 SDK does not launch on iOS 27 without the
- * UIScene lifecycle. The shell's half of that (the scene manifest, the scene
- * delegate, its place in the Xcode project) is held by
- * iosSceneLifecycle.test.js; the last test here refuses the pin without it.
- */
+/** Both iOS workflows build with one pinned Xcode 27 version, not `latest` or `edge`. */
 const fs = require('fs');
 const path = require('path');
 

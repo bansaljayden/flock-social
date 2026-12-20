@@ -1,12 +1,4 @@
-// 44PT TO A FINGER, WHERE TWO .hit44 OVERLAYS MEET.
-//
-// index.css's .hit44 lays a transparent 44x44 box over a control drawn
-// smaller. Two of them closer than 44 centre to centre overlap, and the later
-// one wins the overlap, so the first control loses its edge. The 2026-10-20
-// proportion audit (scripts/audit-proportions.mjs) measured three places that
-// did: the Plans day cells (40 tall on a 2px gap), the Messages header buttons
-// (36 wide on a 6px gap), and two website links drawn under 44 with no overlay
-// at all. These pin the arithmetic that fixed them.
+// index.css's .hit44 lays a transparent 44x44 box over a control drawn smaller.
 
 import fs from 'fs';
 import path from 'path';

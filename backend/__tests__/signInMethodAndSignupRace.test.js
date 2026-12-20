@@ -1,31 +1,4 @@
-// Run: node --test __tests__/signInMethodAndSignupRace.test.js  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// Two first-session defects in routes/auth.js, traced 2026-09-04.
-// ---------------------------------------------------------------------------
-// 1. THE SIGN-IN RESPONSES DID NOT SAY HOW THE ACCOUNT SIGNS IN.
-//    GET /me derives `sign_in_method` from oauth_provider, and the edit-profile
-//    form and the export and delete sheets read that field to decide whether
-//    to demand a password. The three sign-in responses (/login, /google,
-//    /apple) never carried it, so an account that had just signed in was read
-//    as a password account until the next cold start refetched /me. For an
-//    Apple or Google account that meant a whole first session in which no
-//    profile edit could be saved, because the form demanded a password the
-//    account has never had. A reviewer's first session is exactly that one.
-//
-// 2. TWO SIGNUPS FOR ONE ADDRESS AT THE SAME MOMENT ANSWERED 500.
-//    /signup checks for an existing row and then inserts. Both requests pass
-//    the check, one INSERT wins, and users.email is UNIQUE, so the loser gets
-//    Postgres 23505 in the catch, which reported it as "Failed to create
-//    account". The answer the check itself gives is "Email already
-//    registered", and that is what the loser should hear.
-//
-// Both are driven through the real router. The provider verifiers are the
-// same stand-ins __tests__/oauthReplayCanonical.test.js installs: Apple's
-// JWKS answers with a test key and the route runs the real jsonwebtoken
-// verification against it; Google's verifier checks the signature and the
-// audience the way google-auth-library does.
-// ---------------------------------------------------------------------------
+// Run: node --test __tests__/signInMethodAndSignupRace.test.js (from backend/)
 
 process.env.JWT_SECRET = 'sign-in-method-secret';
 process.env.GOOGLE_CLIENT_ID = 'flock-sign-in-method.apps.googleusercontent.com';
@@ -115,11 +88,8 @@ function appleToken(claims = {}) {
   }, PROVIDER_PRIV, { algorithm: 'RS256', expiresIn: '10m', keyid: 'a-kid' });
 }
 
-// ---------------------------------------------------------------------------
-// In-memory users table. Strict: a statement nothing below expects throws, so
-// a route that starts issuing new SQL fails here instead of passing on an
-// empty answer.
-// ---------------------------------------------------------------------------
+// Strict: a statement nothing below expects throws, so a route that starts issuing new
+// SQL fails here instead of passing on an empty answer.
 const PASSWORD = 'CorrectHorse1!';
 const PASSWORD_HASH = bcrypt.hashSync(PASSWORD, 4);
 
@@ -221,9 +191,6 @@ function reset() {
 
 const DOB = { date_of_birth: '2000-01-01' };
 
-// ===========================================================================
-// 1. sign_in_method on every sign-in response
-// ===========================================================================
 
 test('POST /login answers sign_in_method "password" for a password account', async () => {
   reset();
@@ -259,9 +226,6 @@ test('POST /apple answers sign_in_method "apple" on the session that created the
 });
 
 test('the three responses derive the field the way GET /me does, from the same source line', () => {
-  // The derivation is pinned as text so the four sites cannot drift apart:
-  // /me is the one the sheets were written against, and the three sign-in
-  // responses now say the same thing the same way.
   const fs = require('node:fs');
   const path = require('node:path');
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js'), 'utf8');
@@ -271,9 +235,6 @@ test('the three responses derive the field the way GET /me does, from the same s
   assert.strictEqual(signIns.length, 3, '/login, /google and /apple each set sign_in_method on their response');
 });
 
-// ===========================================================================
-// 2. the signup race
-// ===========================================================================
 
 test('a signup that loses the race to an identical address is told the address is taken, not that the server failed', async () => {
   reset();
@@ -292,9 +253,8 @@ test('a signup that loses the race to an identical address is told the address i
 });
 
 test('an OAuth account creation that loses the same race is told the mailbox is taken', async () => {
-  // Migration 062 makes the canonical alphabet a unique index, so the loser
-  // of a dot-variant race on /google or /apple raises 23505 on its INSERT.
-  // Those two catch blocks reported it as a provider error, 500.
+  // Migration 062 makes the canonical alphabet a unique index, so the loser of a
+  // dot-variant race on /google or /apple raises 23505 on its INSERT.
   for (const [pathname, body] of [
     ['/api/auth/google', { credential: googleToken(), ...DOB }],
     ['/api/auth/apple', { identityToken: appleToken(), ...DOB }],

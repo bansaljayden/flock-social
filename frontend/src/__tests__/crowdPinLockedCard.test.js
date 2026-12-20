@@ -1,16 +1,4 @@
-/**
- * A VENUE CARD THAT COMES BACK LOCKED TAKES ITS NUMBER OFF THE MAP TOO.
- *
- * Once a free account has spent its month, the server covers the crowd card
- * of any venue it has not opened (backend/routes/crowd.js lockedCard) and
- * withholds that venue's number from the batch (lockedListRow). A withheld
- * batch row already cleared its pin (crowdDialCovered.test.js pins that). The
- * card did not: both card paths wrote a number back to the map only when
- * there was one, so the pin under a covered card kept quoting the score an
- * earlier, unlocked batch had left, and a score younger than
- * CROWD_SCORE_TTL_MS was never asked for again. Read as source, the way the
- * other App.js map suites read it.
- */
+/** A withheld batch row already cleared its pin (crowdDialCovered.test.js pins that). */
 const fs = require('fs');
 const path = require('path');
 

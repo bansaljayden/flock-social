@@ -1,67 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// THE GUEST DOOR TO THE ANONYMOUS BUDGET
-// (routes/guest.js POST /:token/budget, POST /:token/me, GET /:token,
-//  and routes/budget.js POST /:flockId/reset)
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// WHY THIS FILE EXISTS. Migration 071 let a share link answer the budget: a
-// person with no account writes a budget_submissions row keyed on their RSVP
-// instead of on a user, and that row feeds the same MIN and the same one-time
-// settle the member door feeds. Every privacy invariant on routes/budget.js
-// was pinned on the assumption that a row's author is a member. This file
-// pins the same invariants on the second kind of author, pins that there is
-// one settle and one publication, not two, and pins the line an review drew through the middle of it: A GUEST'S NUMBER BINDS THE BAND, AND
-// A GUEST IS NEVER THE CROWD. The three-amount floor exists because a MIN
-// over fewer people is one person's figure, and a guest row is minted by
-// whoever holds the link, with no account and no invitation. If guest rows
-// could make three, a creator alone in a plan could mint two, park ten
-// thousand on each, answer their own number, and read the band of it back
-// off the link.
-//
-// What is pinned, through the REAL routers over HTTP against a modelled world:
-//   1. THE GATES. No RSVP row is 403, an out guest is 409 NOT_IN, a hidden row
-//      is 403 as if it never existed, a locked budget is 409 BUDGET_LOCKED with
-//      nothing written, and the per-guest action budget is 429 with nothing
-//      written. A refusal before the transaction costs no pool checkout.
-//   2. THE WRITE. The upsert is keyed on (flock_id, guest_rsvp_id) and never
-//      mentions user_id, so a guest's row cannot collide with a member's and
-//      cannot be mistaken for one.
-//   3. THE SETTLE. After the upsert the guest door runs the member door's four
-//      statements (MIN over present rows, the totals, the member count, the
-//      guest count), in that order, inside BEGIN/COMMIT. The flock locks only
-//      when everyone who has to answer has, and three MEMBERS have shared an
-//      amount. "Everyone" is accepted members plus visible 'in' guests: a
-//      guest's row is waited for and a guest's amount can be the MIN, but two
-//      members and any number of guests never settle. An out guest is not
-//      waited for, and a hidden guest's cent does not set the number.
-//   4. THE PUBLICATION. A guest's answer carries the aggregate and nothing
-//      else: no amount, no name, a ceiling only on the answer that settles,
-//      and the skip/share split only over a crowd of four or more members,
-//      whatever the guests bring the population to. POST /:token/me hands a
-//      guest their own row, and the band only to an 'in' guest, once locked
-//      over three member sharers, and a departure after the settle does not
-//      take it back. GET /:token carries counts and never
-//      a ceiling key at all, reads a settled budget's isReady off the crowd
-//      it settled over (so a departure cannot say who had shared), and its
-//      roster says "reconfirmed" only inside an open window.
-//   5. THE SOURCE CONTRACT. Two fragments. MEMBER_SUBMISSIONS is accounts only
-//      and is what every reveal threshold counts, here, in routes/flocks.js
-//      and in routes/billing.js. PRESENT_ANSWERS widens it by a guest arm
-//      gated on a visible 'in' answer and feeds only the MIN and the totals,
-//      with the crowd counted inside it by `bm.id IS NOT NULL`. resolveLink no
-//      longer hands the routes a ceiling. The remind route asks NOT EXISTS.
-//   6. THE RESET. The creator can start the budget over: every row deleted and
-//      the lock lifted in one transaction, the room told with all zeros, and
-//      the next publication a first publication. A member who is not the
-//      creator cannot, and a stranger is answered as /lock answers them.
-//   7. THE READ BUDGET. POST /:token/me costs a read unit per call, 120 an
-//      hour per RSVP row, and the 121st is 429 with a real wait.
-//
-// No database: pool.query is a semantic fixture over one flock. Unmodelled
-// statements throw rather than answering with an empty result, so a query on
-// the wrong thing cannot pass as a query on the right thing.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -74,14 +11,8 @@ delete process.env.FIREBASE_SERVICE_ACCOUNT;
 
 const pool = require('../config/database');
 
-// ── The modelled world ───────────────────────────────────────────────────────
-// flocks:      id -> { id, name, creator_id, status, budget_*, event_time,
-//                      reconfirm_opened_at, ... }
-// members:     [{ flock_id, user_id, name, status, reconfirmed_at }]
-// guests:      [{ flock_id, id, guest_token, name, status, is_hidden,
-//                 reconfirmed_at }]
-// submissions: [{ flock_id, user_id | null, guest_rsvp_id | null, amount,
-//                 skipped }]   (UNIQUE on each of the two author keys)
+// The modelled world flocks: id -> { id, name, creator_id, status, budget_*, event_time,
+// reconfirm_opened_at, ...
 const FLOCK = 42;
 let world;
 function freshWorld() {
@@ -96,16 +27,6 @@ const inGuests = (flockId) => world.guests.filter((g) => g.flock_id === flockId 
 const MEMBER_ANSWERERS_RE = /^SELECT COUNT\(\*\) AS total FROM flock_members WHERE flock_id = \$1 AND status = 'accepted' AND \(NOT EXISTS \(SELECT 1 FROM users bu WHERE bu\.id = flock_members\.user_id AND bu\.is_banned IS TRUE\) OR EXISTS \(SELECT 1 FROM budget_submissions ba WHERE ba\.flock_id = flock_members\.flock_id AND ba\.user_id = flock_members\.user_id\)\)$/;
 
 // The two presence rules routes/budget.js enforces in SQL, modelled.
-//
-// MEMBER_SUBMISSIONS is THE CROWD: a row counts while its author is an
-// accepted member, and nothing else counts. PRESENT_ANSWERS is WHO HAS
-// ANSWERED AND WHAT BINDS: the crowd plus every visible 'in' guest's row.
-// Every aggregate here must read through one of the two fragments, and the
-// fixture answers such a query only when the statement actually carries the
-// fragment it needs, so dropping a join, widening a threshold count onto the
-// wrong fragment, or losing the guest arm's status test turns the statement
-// unscripted and the case fails naming it, instead of quietly counting rows
-// nobody should count.
 let MS_FLAT = null;
 let PA_FLAT = null;
 const overCrowd = (flat) => MS_FLAT && flat.includes(MS_FLAT);
@@ -127,10 +48,7 @@ function minNonSkipped(rows) {
   // NUMERIC comes back from pg as a string, so the fixture hands one back too.
   return amts.length ? Math.min(...amts).toFixed(2) : null;
 }
-// The totals statement, answered the way the database would answer it: the
-// two totals range over everyone present, and non_skip_count ranges over the
-// crowd only when the statement's FILTER says `bm.id IS NOT NULL`. A statement
-// that dropped that filter is answered honestly, over everyone, and the cases
+// A statement that dropped that filter is answered honestly, over everyone, and the cases
 // below then fail on their numbers (two members and two guests would lock).
 function countsRow(flockId, crowdOnly) {
   const rows = presentSubmissions(flockId);
@@ -146,9 +64,6 @@ const guestByToken = (token, flockId) => world.guests.find((g) => (
 ));
 
 // What resolveLink hands every guest route: the flock as the link sees it.
-// No ceiling on it: the link is resolved before anything is counted, and a
-// number read that early would be older than the count that gates it, so
-// POST /:token/me reads the lock and the number together, after the count.
 function linkRow() {
   const f = world.flocks.get(FLOCK);
   if (!f) return null;
@@ -161,9 +76,6 @@ function linkRow() {
   };
 }
 
-// utils/reconfirm.js RECONFIRM_STATE_SQL, decided here the way the database
-// decides it: open only while a window exists, the plan is confirmed and its
-// time is still ahead.
 function reconfirmRow(flockId) {
   const f = world.flocks.get(flockId);
   if (!f) return null;
@@ -220,9 +132,8 @@ async function dispatch(sql, params) {
       ? { rows: [{ budget_enabled: f.budget_enabled, budget_locked: f.budget_locked, status: f.status }], rowCount: 1 }
       : { rows: [], rowCount: 0 };
   }
-  // The creator's two doors, /lock and /reset, hold the row with this one;
-  // /reset also reads the status, because a finished plan cannot be started
-  // over.
+  // The creator's two doors, /lock and /reset, hold the row with this one; /reset also
+  // reads the status, because a finished plan cannot be started over.
   if (/^SELECT creator_id, budget_enabled, budget_locked(, status)? FROM flocks WHERE id = \$1 FOR UPDATE$/.test(flat)) {
     const f = world.flocks.get(Number(p[0]));
     return f
@@ -267,11 +178,8 @@ async function dispatch(sql, params) {
     return s ? { rows: [{ amount: s.amount, skipped: s.skipped }], rowCount: 1 } : { rows: [], rowCount: 0 };
   }
 
-  // The aggregates. Answered ONLY through a presence fragment (see above):
-  // the MIN and the totals through PRESENT_ANSWERS, a reveal threshold
-  // through MEMBER_SUBMISSIONS. A MIN over the crowd alone is modelled too,
-  // so a statement that asked for it would be answered rather than refused,
-  // and the case that needed a guest's cent in the number would say so.
+  // Answered ONLY through a presence fragment (see above): the MIN and the totals through
+  // PRESENT_ANSWERS, a reveal threshold through MEMBER_SUBMISSIONS.
   if (/^SELECT MIN\(amount\) AS ceiling FROM /.test(flat) && /WHERE bs\.flock_id = \$1 AND skipped = false$/.test(flat)) {
     if (overPresent(flat)) return { rows: [{ ceiling: minNonSkipped(presentSubmissions(Number(p[0]))) }], rowCount: 1 };
     if (overCrowd(flat)) return { rows: [{ ceiling: minNonSkipped(memberSubmissions(Number(p[0]))) }], rowCount: 1 };
@@ -279,11 +187,6 @@ async function dispatch(sql, params) {
   if (/COUNT\(\*\) AS total_submissions/.test(flat) && overPresent(flat) && /WHERE bs\.flock_id = \$1$/.test(flat)) {
     const crowdOnly = /COUNT\(\*\) FILTER \(WHERE skipped = false AND bm\.id IS NOT NULL\) AS non_skip_count/.test(flat);
     const row = countsRow(Number(p[0]), crowdOnly);
-    // POST /me reads the cached lock and number IN THE SAME STATEMENT as the
-    // crowd count, so the two cannot come from different moments (a member
-    // leaving between two statements would pair a count of three with a
-    // number that now hides two). One snapshot, so the fixture answers both
-    // from the same world state.
     if (/\(SELECT budget_locked FROM flocks WHERE id = \$1\) AS budget_locked/.test(flat)) {
       const f = world.flocks.get(Number(p[0]));
       row.budget_locked = f ? f.budget_locked : null;
@@ -295,9 +198,7 @@ async function dispatch(sql, params) {
       && /WHERE bs\.flock_id = \$1 AND (bs\.)?skipped = false$/.test(flat)) {
     return { rows: [{ n: memberSubmissions(Number(p[0])).filter((s) => !s.skipped).length }], rowCount: 1 };
   }
-  // routes/budget.js settledCrowdHolds: the crowd a SETTLED budget settled
-  // over. Member rows only, like every crowd here, but present or not: a
-  // departure after the settle must not move the published number.
+  // routes/budget.js settledCrowdHolds: the crowd a SETTLED budget settled over.
   if (/^SELECT COUNT\(\*\)::int AS n FROM budget_submissions bs WHERE bs\.flock_id = \$1 AND bs\.skipped = false AND bs\.user_id IS NOT NULL$/.test(flat)) {
     const n = world.submissions.filter((s) => s.flock_id === Number(p[0]) && s.user_id != null && !s.skipped).length;
     return { rows: [{ n }], rowCount: 1 };
@@ -324,9 +225,7 @@ async function dispatch(sql, params) {
     return { rows: [], rowCount: f ? 1 : 0 };
   }
 
-  // Who has to answer (routes/budget.js answeringPopulation), both halves. The
-  // member half's ban clause leaves out a banned member who never answered;
-  // nobody in this world is banned.
+  // Who has to answer (routes/budget.js answeringPopulation), both halves.
   if (MEMBER_ANSWERERS_RE.test(flat)) {
     return { rows: [{ total: String(acceptedMembers(Number(p[0])).length) }], rowCount: 1 };
   }
@@ -510,9 +409,8 @@ function lastTransaction() {
   return { closedBy: sqls[end], statements: sqls.slice(begin + 1, end) };
 }
 
-// The four settle statements routes/budget.js settleIfComplete runs, as
-// patterns, in the order it runs them. The totals statement counts the crowd
-// inside the present rows: `bm.id IS NOT NULL` is the whole design change.
+// The four settle statements routes/budget.js settleIfComplete runs, as patterns, in the
+// order it runs them.
 const SETTLE_SHAPE = [
   /^SELECT MIN\(amount\) AS ceiling FROM budget_submissions bs .* WHERE bs\.flock_id = \$1 AND skipped = false$/,
   /^SELECT COUNT\(\*\) AS total_submissions, COUNT\(\*\) FILTER \(WHERE skipped = false AND bm\.id IS NOT NULL\) AS non_skip_count, COUNT\(\*\) FILTER \(WHERE skipped = true\) AS skip_count FROM budget_submissions bs .* WHERE bs\.flock_id = \$1$/,
@@ -520,9 +418,6 @@ const SETTLE_SHAPE = [
   /^SELECT COUNT\(\*\) AS total FROM guest_rsvps WHERE flock_id = \$1 AND status = 'in' AND COALESCE\(is_hidden, false\) = false$/,
 ];
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 1. The gates
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('a guest with no RSVP row is 403, writes nothing, and costs no budget', async () => {
   seedFlock({ guests: [CASS] });
@@ -530,9 +425,7 @@ test('a guest with no RSVP row is 403, writes nothing, and costs no budget', asy
   assert.strictEqual(res.status, 403, res.text);
   assert.strictEqual(ran(/INSERT INTO budget_submissions/).length, 0);
   assert.strictEqual(poolCheckouts, 0, 'refused before any transaction is opened');
-  // The per-guest counter is keyed on a row id the database named. A token
-  // nobody holds must not leave a key behind, or the map fills with invented
-  // UUIDs (the unbounded-key problem the IP maps have).
+  // The per-guest counter is keyed on a row id the database named.
   assert.strictEqual(guest.guestActionLog.size, 0);
   assert.strictEqual(emits.length, 0);
   assertQueriesUnderstood();
@@ -552,9 +445,6 @@ test('an out guest is 409 NOT_IN and writes nothing', async () => {
 });
 
 test('a hidden row is 403, as if it never existed, and the lookup says so in SQL', async () => {
-  // A moderator takedown has to hold on this door too: a hidden guest is not
-  // a guest anywhere on the public surface, and the filter lives in the
-  // statement rather than in a forgettable `if`.
   seedFlock({ guests: [{ ...CASS, hidden: true }] });
   const res = await guestAnswer(GUEST_A, 50);
   assert.strictEqual(res.status, 403, res.text);
@@ -567,9 +457,6 @@ test('a hidden row is 403, as if it never existed, and the lookup says so in SQL
 });
 
 test('a locked budget is 409 BUDGET_LOCKED, writes nothing, and rolls back', async () => {
-  // Refused in words rather than silently excluded (routes/budget.js says
-  // why): a late number under the published cap would otherwise mean the
-  // group is shown a cap a present person cannot afford.
   seedFlock({ guests: [CASS], locked: true, ceiling: 60 });
   const res = await guestAnswer(GUEST_A, 20);
   assert.strictEqual(res.status, 409, res.text);
@@ -596,9 +483,6 @@ test('a plan that is over is 409 before the guest is even looked up', async () =
 
 test('a bad amount is 400 and never reaches the guest row', async () => {
   seedFlock({ guests: [CASS] });
-  // Shape is settled by the validator chain before anything is looked up
-  // (the same two validators the member door carries: an array amount would
-  // reach DECIMAL as '{50}', a string skip flag would read as a skip).
   for (const body of [
     { guestToken: GUEST_A, amount: 20000 },
     { guestToken: GUEST_A, amount: ['50'] },
@@ -610,9 +494,6 @@ test('a bad amount is 400 and never reaches the guest row', async () => {
     assert.strictEqual(res.status, 400, `${JSON.stringify(body)} -> ${res.text}`);
     assert.strictEqual(log.length, 0, `${JSON.stringify(body)} reached the database`);
   }
-  // A missing or zero amount without a skip passes the validator (checkFalsy
-  // is what lets the Skip button post amount: 0) and is refused in words by
-  // the handler, after the link resolves and before the guest is looked up.
   for (const body of [{ guestToken: GUEST_A, amount: 0 }, { guestToken: GUEST_A }]) {
     log = [];
     const res = await call('POST', `/api/guest/${LINK_TOKEN}/budget`, body);
@@ -626,11 +507,8 @@ test('a bad amount is 400 and never reaches the guest row', async () => {
 });
 
 test('over the per-guest budget is 429 with a real wait, and the refused answer writes nothing', async () => {
-  // This is the unauthenticated write surface: each accepted answer is a
-  // pool checkout, a row lock, a settle and a fan-out to every member. The
-  // ceiling is the same GUEST_ACTIONS_PER_HOUR the RSVP and vote doors share,
-  // keyed on the row id the database named, so re-spelling the token buys
-  // nothing (guestSurfaceAbuse pins that on the other doors).
+  // This is the unauthenticated write surface: each accepted answer is a pool checkout, a
+  // row lock, a settle and a fan-out to every member.
   seedFlock({ members: [AVA, BOB, DEE], guests: [CASS] });
   const limit = guest.GUEST_ACTIONS_PER_HOUR;
   let refusedAt = null;
@@ -652,9 +530,6 @@ test('over the per-guest budget is 429 with a real wait, and the refused answer 
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 2. The write
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('the guest upsert is keyed on the RSVP row and never on a user', async () => {
   seedFlock({ members: [AVA, BOB, DEE], guests: [CASS] });
@@ -687,9 +562,6 @@ test('a skip is written as a skip: no amount, and it counts as answered but not 
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 3. The settle
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('after the upsert the guest door runs the member door\'s settle statements, in order, inside one transaction', async () => {
   seedFlock({ members: [AVA, BOB, DEE], guests: [CASS] });
@@ -714,14 +586,9 @@ test('after the upsert the guest door runs the member door\'s settle statements,
   const settle = tx.statements.slice(2);
   assert.strictEqual(settle.length, SETTLE_SHAPE.length, `settle statements: ${JSON.stringify(settle)}`);
   SETTLE_SHAPE.forEach((re, i) => assert.match(settle[i], re, `statement ${i} after the upsert`));
-  // The MIN and the totals read through the widened fragment, and the
-  // threshold inside the totals is the crowd; the fixture would have refused
-  // a MIN or a totals over the crowd alone, but say it here too.
   assert.ok(settle[0].includes(PA_FLAT) && settle[1].includes(PA_FLAT), 'the MIN and the totals range over everyone present');
   assert.ok(!settle[0].includes(MS_FLAT) && !settle[1].includes(MS_FLAT));
-  // Byte-identical to the member door. A second door that recomputed these
-  // its own way is the "one of the readers forgot" finding routes/budget.js
-  // has already had twice.
+  // Byte-identical to the member door.
   assert.deepStrictEqual(settle, memberSettle, 'the two doors settle with the same statements');
   assertQueriesUnderstood();
 });
@@ -729,9 +596,7 @@ test('after the upsert the guest door runs the member door\'s settle statements,
 test('the flock locks only when everyone has answered and three MEMBERS have shared: a guest row is waited for and can bind the number, and never makes three', async () => {
   seedFlock({ members: [AVA, BOB, DEE], guests: [CASS, EZRA] });
 
-  // Two members and one guest have shared amounts. Three amounts on the
-  // table, but only two of them are from the crowd, so nothing is publishable
-  // yet, and two people have still to answer.
+  // Two members and one guest have shared amounts.
   assert.strictEqual((await memberAnswer(AVA.id, 60)).status, 200);
   assert.strictEqual((await memberAnswer(BOB.id, 70)).status, 200);
   const third = await guestAnswer(GUEST_A, 43);
@@ -742,9 +607,6 @@ test('the flock locks only when everyone has answered and three MEMBERS have sha
   assert.strictEqual(third.body.submissionCount, 3, 'the guest\'s row is an answer all the same');
   assert.strictEqual(third.body.totalMembers, 5, 'three members and two visible in guests');
 
-  // The third member shares. A number is publishable now, and it is still
-  // withheld, because a present guest has not answered and the settle waits
-  // for their row exactly as it waits for a member's.
   const fourth = await memberAnswer(DEE.id, 65);
   assert.strictEqual(fourth.status, 200, fourth.text);
   assert.strictEqual(fourth.body.isReady, true, 'three members have shared');
@@ -754,10 +616,8 @@ test('the flock locks only when everyone has answered and three MEMBERS have sha
   assert.strictEqual(ran(/UPDATE flocks SET budget_locked/).length, 0);
   assert.strictEqual(world.flocks.get(FLOCK).budget_locked, false);
 
-  // The last guest answers, and that answer settles it: locked in the same
-  // transaction, the band published once. The band is the first guest's $43
-  // banded down, because a cap somebody going cannot afford is not a cap:
-  // the guest's cent binds the number once three members have shared.
+  // The last guest answers, and that answer settles it: locked in the same transaction,
+  // the band published once.
   log = [];
   const last = await guestAnswer(GUEST_B, 90);
   assert.strictEqual(last.status, 200, last.text);
@@ -782,10 +642,8 @@ test('the flock locks only when everyone has answered and three MEMBERS have sha
 });
 
 test('one member and any number of guest amounts is never ready, never settles, and /lock refuses it', async () => {
-  // The shape the review found: a creator alone in a plan, holding the link,
-  // mints guests and answers for them. Everyone has answered, four amounts
-  // are on the table, and there is still nobody for the creator's number to
-  // hide among.
+  // Everyone has answered, four amounts are on the table, and there is still nobody for
+  // the creator's number to hide among.
   seedFlock({ members: [AVA], guests: [CASS, EZRA, GIL] });
   assert.strictEqual((await guestAnswer(GUEST_A, 70)).status, 200);
   assert.strictEqual((await guestAnswer(GUEST_B, 80)).status, 200);
@@ -837,9 +695,6 @@ test('an out guest is not waited for, so the plan settles without them', async (
 });
 
 test('a hidden guest\'s cent does not set the group\'s number', async () => {
-  // The guest arm of PRESENT_ANSWERS is gated on presence for the reason the
-  // member arm is: a stranger holding the link could otherwise park a cent
-  // on the plan from a row nobody can see.
   seedFlock({ members: [AVA, BOB, DEE], guests: [CASS] });
   const cent = await guestAnswer(GUEST_A, 0.01);
   assert.strictEqual(cent.status, 200, cent.text);
@@ -874,9 +729,6 @@ test('a guest who flips to out stops counting, and counts again if they come bac
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 4. The publication
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('a guest\'s answer carries only the aggregate: no amount, no name, no ceiling before the settle', async () => {
   seedFlock({ members: [AVA, BOB, DEE], guests: [CASS] });
@@ -938,12 +790,7 @@ test('the settling answer publishes the band once, to the guest and to the room 
 });
 
 test('the skip/share split is published over the crowd, never the population', async () => {
-  // publishableSkipCount withholds the split below three co-members. The
-  // co-members it means are MEMBERS: "1 skipped" over a population of five
-  // still names a person when only two of the other four hold accounts, and
-  // the two guest rows that pushed the population over the floor were minted
-  // by whoever holds the link. Three members and two guests, one guest
-  // skipped, everyone answered: settled, and the split withheld.
+  // publishableSkipCount withholds the split below three co-members.
   seedFlock({ members: [AVA, BOB, DEE], guests: [CASS, EZRA] });
   await memberAnswer(AVA.id, 60);
   await memberAnswer(BOB.id, 70);
@@ -960,9 +807,6 @@ test('the skip/share split is published over the crowd, never the population', a
     assert.strictEqual(u.payload.skipCount, null, 'the room hears the same withholding');
   }
 
-  // Four members, one of whom skipped, and one guest: the crowd is four, so
-  // the settling answer carries the split, once, and the count includes the
-  // skip whoever made it.
   world = freshWorld();
   emits = [];
   guest.guestActionLog.clear();
@@ -1031,10 +875,6 @@ test('POST /me hands the band to an in guest once locked over three MEMBER share
   assert.strictEqual(res.body.budget.ceiling, 50, 'locked, three member sharers, in: the band reaches the guest');
   assert.strictEqual(res.body.budget.userAmount, 50);
 
-  // Two members leave. The number was shown to everybody present at the
-  // settle, so the link goes on showing it, as every other reader does
-  // (budgetCeilingReadParity pins the member-side readers). Withdrawing it as
-  // two named members left would tell the guest those two had shared.
   world.members = world.members.filter((m) => m.user_id !== BOB.id && m.user_id !== DEE.id);
   res = await me(GUEST_A);
   assert.strictEqual(res.body.budget.locked, true, 'still locked');
@@ -1045,9 +885,7 @@ test('POST /me hands the band to an in guest once locked over three MEMBER share
 });
 
 test('POST /me still withholds a band that was locked over fewer than three MEMBER rows, whatever the guests add', async () => {
-  // What the settled crowd still refuses: the first lock route had no floor,
-  // so a legacy plan can be locked with a number cached over one member's
-  // amount. Guest rows beside it are never the crowd.
+  // Guest rows beside it are never the crowd.
   seedFlock({ members: [AVA, BOB], guests: [CASS, EZRA], locked: true, ceiling: '50.00' });
   world.submissions.push(
     { flock_id: FLOCK, user_id: AVA.id, guest_rsvp_id: null, amount: '60.00', skipped: false },
@@ -1083,10 +921,7 @@ test('POST /me withholds the band from a guest who said out, even when the flock
 });
 
 test('POST /me withholds the band before the settle, whatever the count says', async () => {
-  // isReady is "a number could be published", never "here it is". Without
-  // the lock gate this route is a poll of the live minimum, which is the
-  // oracle the whole differencing attack is built on. Three members have
-  // shared and a second guest has not answered, so ready and not settled.
+  // isReady is "a number could be published", never "here it is".
   seedFlock({ members: [AVA, BOB, DEE], guests: [CASS, EZRA] });
   await guestAnswer(GUEST_A, 50);
   await memberAnswer(AVA.id, 60);
@@ -1111,13 +946,7 @@ test('POST /me is 403 with no row and 403 with a hidden row, and reads no counts
 });
 
 test('POST /me spends a read budget: the 121st reload of one row in an hour is 429 with a real wait, and another row\'s allowance is separate', async () => {
-  // The page asks /me on every load and each answer costs about eight
-  // statements, so a link holder reloading in a loop is the cheapest read
-  // amplifier on the unauthenticated surface. Keyed on the row id, like the
-  // action budget, so re-spelling the token buys nothing. These two rows are
-  // used by no other case in this file: the read counter is process-wide and
-  // nothing here clears it, so a row exhausted in this case stays exhausted
-  // for the hour.
+  // Keyed on the row id, like the action budget, so re-spelling the token buys nothing.
   const READER = { id: 91, token: GUEST_A, name: 'Cass Elliot' };
   const OTHER = { id: 92, token: GUEST_B, name: 'Ezra Pound' };
   seedFlock({ members: [AVA, BOB, DEE], guests: [READER, OTHER] });
@@ -1140,9 +969,8 @@ test('POST /me spends a read budget: the 121st reload of one row in an hour is 4
   assert.strictEqual(ran(/total_submissions/).length, 0, 'the refused reload counts nothing');
   assert.strictEqual(ran(/^SELECT budget_locked, budget_ceiling FROM flocks/).length, 0, 'and reads no number');
   assert.strictEqual(ran(/AS open, f\.event_time AS deadline/).length, 0);
-  // The refusal carries a wait and nothing of the row: no budget block, no
-  // amount, no name. (Not a search for the digits of the amount: a 429 body
-  // names a retry instant, and a clock can contain any two digits.)
+  // The refusal carries a wait and nothing of the row: no budget block, no amount, no
+  // name.
   assert.ok(!('budget' in (refused.body || {})) && !/"userAmount"|"amount"|"name"/.test(refused.text), 'and hands back no row');
 
   // A different row, same link: its own allowance, untouched.
@@ -1204,12 +1032,7 @@ test('GET /:token carries the budget as counts and never a ceiling key', async (
 });
 
 test('GET /:token: a departure after the settle moves isReady for nobody, so the link cannot tell a sharer from a skipper', async () => {
-  // Ava, Bob and Dee share, Eve skips, and the budget settles. This public
-  // read counted PRESENT sharers after the settle, so Bob leaving took
-  // isReady from true to false while Eve leaving would not have, and the
-  // roster beside it lost exactly that one first name. Anybody holding the
-  // link learned Bob had shared. Every other reader asks the crowd the
-  // budget settled over; this one asks it too now.
+  // Ava, Bob and Dee share, Eve skips, and the budget settles.
   seedFlock({ members: [AVA, BOB, DEE, EVE] });
   await memberSkip(EVE.id);
   await memberAnswer(AVA.id, 60);
@@ -1236,9 +1059,6 @@ test('GET /:token: a departure after the settle moves isReady for nobody, so the
 });
 
 test('GET /:token still says not ready over a budget locked on fewer than three MEMBER rows', async () => {
-  // The one job the settled crowd keeps: a plan locked by the first lock
-  // route, which had no floor, is not called ready because guests sit
-  // beside one member's amount.
   seedFlock({ members: [AVA, BOB], guests: [CASS, EZRA], locked: true, ceiling: '50.00' });
   world.submissions.push(
     { flock_id: FLOCK, user_id: AVA.id, guest_rsvp_id: null, amount: '60.00', skipped: false },
@@ -1292,10 +1112,8 @@ test('GET /:token: reconfirm is null unless the window is open, and the roster s
   assert.deepStrictEqual(byName.Cass, { name: 'Cass', rsvp: 'in', kind: 'guest', reconfirmed: true });
   assert.deepStrictEqual(byName.Ezra, { name: 'Ezra', rsvp: 'out', kind: 'guest', reconfirmed: false });
 
-  // Opened, then the plan's time passed: closed, so null again, and the
-  // answers still on the rows are not listed. A link to a past plan must
-  // not say who said still-in that night; "reconfirmed" is a fact about an
-  // open window and nothing else.
+  // Opened, then the plan's time passed: closed, so null again, and the answers still on
+  // the rows are not listed.
   world = freshWorld();
   seedFlock({
     members: [{ ...AVA, reconfirmed_at: passed }, BOB],
@@ -1328,11 +1146,8 @@ test('the link and the app read the same "n of m answered"', async () => {
 });
 
 test('resolveLink asks the database for every column the guest routes read off the link, and no longer a ceiling', () => {
-  // The fixture answers with whatever shape it is given, so it cannot notice
-  // a column vanishing from the projection. Both the GET and POST /me read
-  // budget_enabled and reconfirm_opened_at from the link row to decide
-  // whether to ask anything further; a projection that lost either would
-  // quietly answer "no budget" and "no window" for every plan.
+  // The fixture answers with whatever shape it is given, so it cannot notice a column
+  // vanishing from the projection.
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'guest.js'), 'utf8').replace(/\s+/g, ' ');
   const at = src.indexOf('async function resolveLink(token)');
   assert.ok(at > 0);
@@ -1340,16 +1155,9 @@ test('resolveLink asks the database for every column the guest routes read off t
   for (const col of ['f.budget_enabled', 'f.budget_context', 'f.budget_locked', 'f.reconfirm_opened_at', 'f.status']) {
     assert.ok(body.includes(col), `resolveLink must select ${col}`);
   }
-  // And not the number. The link is resolved before anything is counted, so
-  // a ceiling read here would be older than the count that gates it; POST
-  // /me reads budget_locked and budget_ceiling together, after the count,
-  // and nothing else on the link surface reads the number at all.
   assert.ok(!body.includes('budget_ceiling'), 'the link row carries no ceiling');
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 5. The source contract
-// ═════════════════════════════════════════════════════════════════════════════
 
 const MEMBER_JOIN = "JOIN flock_members bm ON bm.flock_id = bs.flock_id AND bm.user_id = bs.user_id AND bm.status = 'accepted'";
 
@@ -1378,10 +1186,8 @@ test('every totals statement over PRESENT_ANSWERS counts the crowd with bm.id IS
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'routes', f), 'utf8').replace(/\s+/g, ' ');
   const sources = { 'budget.js': read('budget.js'), 'guest.js': read('guest.js') };
 
-  // The totals: settleIfComplete and GET /api/budget/:id in budget.js,
-  // guestBudgetSummary and POST /:token/me in guest.js. Each ranges over
-  // everyone present and counts the crowd inside that with the member
-  // filter. Counted exactly, so a fifth reader has to be looked at here.
+  // The totals: settleIfComplete and GET /api/budget/:id in budget.js, guestBudgetSummary
+  // and POST /:token/me in guest.js.
   const TOTALS = /SELECT COUNT\(\*\) AS total_submissions,[^`]*?FROM \$\{PRESENT_ANSWERS\} WHERE bs\.flock_id = \$1`/g;
   for (const [name, src] of Object.entries(sources)) {
     const totals = src.match(TOTALS) || [];
@@ -1406,11 +1212,6 @@ test('every totals statement over PRESENT_ANSWERS counts the crowd with bm.id IS
   assert.match(lockSrc, /SELECT COUNT\(\*\)::int AS n FROM \$\{MEMBER_SUBMISSIONS\} WHERE bs\.flock_id = \$1 AND skipped = false/);
   assert.match(lockSrc, /SELECT MIN\(amount\) AS ceiling FROM \$\{PRESENT_ANSWERS\} WHERE bs\.flock_id = \$1 AND skipped = false/);
 
-  // routes/flocks.js and routes/billing.js only publish a SETTLED number, so
-  // their thresholds ask the crowd it settled over (settledSharersOf and its
-  // two siblings in budget.js), and they never see the widened fragment: it
-  // is not even imported there. That crowd is accounts only too, so a guest
-  // never makes three after the settle either.
   for (const f of ['flocks.js', 'billing.js']) {
     const src = read(f);
     assert.ok(!src.includes('PRESENT_ANSWERS'), `${f} never counts the widened fragment`);
@@ -1426,9 +1227,7 @@ test('every totals statement over PRESENT_ANSWERS counts the crowd with bm.id IS
 });
 
 test('the remind route asks NOT EXISTS, not NOT IN', () => {
-  // A guest's answer carries a NULL user_id (migration 071). One NULL inside
-  // a NOT IN list makes the whole predicate unknown, so "members who have not
-  // answered" would have been nobody on any plan where a guest had answered.
+  // A guest's answer carries a NULL user_id (migration 071).
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'budget.js'), 'utf8');
   const start = src.indexOf("router.post('/:flockId/remind'");
   assert.ok(start > 0, 'the remind route exists');
@@ -1438,26 +1237,14 @@ test('the remind route asks NOT EXISTS, not NOT IN', () => {
 });
 
 test('migration 071 is what the guest upsert conflicts on', () => {
-  // ON CONFLICT (flock_id, guest_rsvp_id) is a runtime error (42P10) unless a
-  // unique constraint names exactly those columns, and the one-author CHECK
-  // is what stops a row being counted by both arms of the presence join.
   const src = fs.readFileSync(path.join(__dirname, '..', 'migrations', '071_guest_budget_answers.sql'), 'utf8').replace(/\s+/g, ' ');
   assert.match(src, /ALTER TABLE budget_submissions ADD COLUMN IF NOT EXISTS guest_rsvp_id INTEGER REFERENCES guest_rsvps\(id\) ON DELETE CASCADE/);
   assert.match(src, /UNIQUE \(flock_id, guest_rsvp_id\)/);
   assert.match(src, /CHECK \(num_nonnulls\(user_id, guest_rsvp_id\) = 1\)/);
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 6. The reset: POST /api/budget/:flockId/reset
-// ═════════════════════════════════════════════════════════════════════════════
-//
-// The ceiling is a MIN, published once and never moved, so a cent that has
-// settled is the group's budget for good, and a guest holding the link can
-// park one. The creator's recovery is the only privacy-safe one: every row
-// goes and the lock lifts in one transaction, so the next publication is a
-// first publication with no earlier number to subtract it from. An unlock
-// that kept the rows would publish a second number over the same people,
-// which is the sequence leak the whole router exists to close.
+// The ceiling is a MIN, published once and never moved, so a cent that has settled is the
+// group's budget for good, and a guest holding the link can park one.
 
 // Three members and a guest, everyone answered, settled at $60.
 async function settleFourWay() {
@@ -1516,10 +1303,7 @@ test('the creator resets a settled budget: every row deleted and the lock lifted
 });
 
 test('an open budget cannot be started over: there is no number to get off, and nothing is deleted', async () => {
-  // Two private answers and no settle. A reset here would delete answers
-  // people are still free to change themselves and publish nothing new, so
-  // the door is closed with a code the client can read; the transaction
-  // opens, reads the lock under FOR UPDATE, and rolls back.
+  // Two private answers and no settle.
   seedFlock({ members: [AVA, BOB, DEE], guests: [CASS] });
   await memberAnswer(AVA.id, 60);
   await memberAnswer(BOB.id, 70);
@@ -1538,10 +1322,8 @@ test('an open budget cannot be started over: there is no number to get off, and 
 });
 
 test('a finished plan cannot be started over: nobody can answer again, so nothing is deleted', async () => {
-  // Starting over asks everyone again, and a finished plan takes no answer
-  // from a member, a guest or a ghost commit. Finishing a plan leaves its
-  // budget settled, so the lock check alone let this through: every answer
-  // and the published number went, and the room was told it could answer.
+  // Starting over asks everyone again, and a finished plan takes no answer from a member,
+  // a guest or a ghost commit.
   for (const status of ['completed', 'cancelled']) {
     world = freshWorld();
     guest.guestActionLog.clear();
@@ -1628,9 +1410,6 @@ test('after a reset a fresh answer is accepted, publishes nothing, and the next 
   assert.strictEqual(g.status, 200, g.text);
   assert.strictEqual(g.body.ceiling, null);
 
-  // Everyone answers again, and the band that goes out is the only band that
-  // has gone out since the reset: $30 banded, not the $60 of the first
-  // settle, and nobody was shown a number in between.
   await memberAnswer(BOB.id, 35);
   emits = [];
   pushes = [];

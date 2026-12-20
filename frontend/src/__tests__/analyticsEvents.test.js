@@ -1,26 +1,5 @@
-// ---------------------------------------------------------------------------
 // What actually leaves the device, asserted against the real capture calls.
-//
-// analyticsPrivacy.test.js reads services/api.js as text: it pins the config,
-// the event vocabulary and the property KEYS. Text cannot answer the question
-// this file exists for, which is what the VALUES turn out to be at runtime.
-// Two of the findings that produced these events were exactly that kind:
-//
-//   * nfc_tap's `source` was the ?s= parameter forwarded verbatim, so the
-//     property that measures which physical tag was tapped could be given new
-//     categories by anyone holding the URL. Production has a source called
-//     'standbad' from one tap on 2026-08-21 to prove it, and the comment above
-//     the function claimed the clamp already existed.
-//   * signup_failed must stay silent on a 403, because that status is the age
-//     gate and PostHog merges a device's anonymous history into whoever
-//     eventually signs up on it.
-//
-// Neither is visible in a source scan. Both are visible here.
-// ---------------------------------------------------------------------------
 
-// A key must be present for track() to do anything at all, and posthog-js must
-// never be the real one: this suite would otherwise open a live connection to
-// project 555076 and file its fixtures as product data.
 process.env.REACT_APP_POSTHOG_KEY = 'phc_analytics_events_test';
 
 const mockCapture = jest.fn();
@@ -65,13 +44,8 @@ beforeEach(() => {
   mockIdentify.mockClear();
   mockReset.mockClear();
   window.localStorage.clear();
-  // CONSENT IS THE SECOND PRECONDITION, and it has to be re-granted after the
-  // clear above or every capture below this line is refused. api.js gates
-  // withPostHog on hasAnalyticsConsent(), so an un-answered visitor never even
-  // downloads the SDK. This suite is not testing that gate — analyticsPrivacy
-  // and the consent module own it — it is testing what the payload turns out
-  // to be once a capture is allowed to happen, so it grants consent the same
-  // way it supplies a key.
+  // Consent is the second precondition, and it has to be re-granted after the clear above
+  // or every capture below this line is refused.
   window.localStorage.setItem('flock_analytics_consent', 'yes');
   global.fetch = jest.fn(() => Promise.resolve(jsonResponse(200, {})));
 });
@@ -98,11 +72,6 @@ describe('the NFC tag source is an allowlist, not a pass-through', () => {
   });
 });
 
-// The top of the funnel, where almost every visitor is lost today, had two
-// dark steps: arrival at the auth forms (screen_viewed only fires inside the
-// authed shell) and the email-verification wall (its outcome was computed and
-// then dropped). Both clamp to a fixed vocabulary; neither carries anything
-// about the person.
 describe('the top-of-funnel arrival and verification events', () => {
   test('auth_screen_viewed reports the form shown, clamped to the two it knows', async () => {
     api.trackAuthScreen('signup');
@@ -191,12 +160,6 @@ describe('signup and login failures', () => {
   });
 });
 
-// The delete and export dialogs ask an Apple or Google account to confirm it
-// is them (components/auth/OAuthReconfirm.js) through the same three calls the
-// sign-in screens use. That is a person already signed in proving it again,
-// not a sign-in, and when a different account answers the sheet the dialog
-// ends the session, so identifying the device as that account first would
-// merge this device's history into someone else's.
 describe('a re-confirmation is not a sign-in', () => {
   const CALLS = [
     ['apple', (opts) => api.appleLogin('apple-id-token', undefined, 'apple-code', undefined, opts)],
@@ -257,10 +220,8 @@ describe('the funnel events carry the count and never the content', () => {
   });
 
   test('a DM venue vote is the same event as a member vote, on a third surface', async () => {
-    // App.js casts a DM vote over the socket (trackDmVenueVote); the REST
-    // helper below is the unused fallback. Both must report one venue_vote_cast
-    // with surface 'dm', and neither may carry the venue the way the member
-    // and guest votes do not.
+    // App.js casts a DM vote over the socket (trackDmVenueVote); the REST helper below is
+    // the unused fallback.
     respondWith(200, { ok: true });
     await api.voteDmVenue(9, "Molly's Irish Pub", 'ChIJdmvenuevote');
     api.trackDmVenueVote();
@@ -373,22 +334,8 @@ describe('a failed request never reports the step as done', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// THE CHAT EVENTS USED TO COUNT SOCKET OUTAGES.
-//
-// App.js emits over the websocket first and only calls api.js's sendMessage /
-// sendDM in the `else` of that emit's own return value. The capture lived
-// exclusively inside those two functions, so `flock_message_sent` and
-// `dm_sent` fired on the bad-network path and nowhere else: two of the
-// twenty-one names in the vocabulary read on a dashboard as message volume
-// while measuring how often the socket was down, which moves in the opposite
-// direction from the thing the name promises.
-//
-// Both transports now report the same event, distinguished by a property, so
-// a funnel counts every message and the transport split is readable next to
-// it. This suite exists for exactly this class of question, because a source
-// scan can see the call and not what the value turns out to be.
-// ---------------------------------------------------------------------------
+// App.js emits over the websocket first and only calls api.js's sendMessage / sendDM in
+// the `else` of that emit's own return value.
 describe('chat events cover both transports and are told apart by one property', () => {
   test('the socket path reports transport socket, and carries no message text', async () => {
     api.trackFlockMessageSent({ message_type: 'text' });
@@ -421,11 +368,8 @@ describe('chat events cover both transports and are told apart by one property',
   });
 });
 
-// ---------------------------------------------------------------------------
-// THE GUEST PAGE, which is how this product spreads and was dark after its
-// first event. A guest answering an invite and a member answering one are the
-// same funnel step, so they share a name and are told apart by `surface`.
-// ---------------------------------------------------------------------------
+// A guest answering an invite and a member answering one are the same funnel step, so
+// they share a name and are told apart by `surface`.
 describe('the guest invite funnel', () => {
   test('an RSVP maps the status onto the same words a member answer uses', async () => {
     api.trackGuestRsvp('in');
@@ -461,13 +405,6 @@ describe('the guest invite funnel', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// THE B2B SURFACE had no instrumentation of any kind, and it is the revenue
-// story. These are the smallest set that says whether it is alive. Every one
-// of them must stay free of the venue's identity: the owner is identified by
-// account id, so an event naming their bar is a record of which real business
-// this person runs, sitting in a vendor.
-// ---------------------------------------------------------------------------
 describe('venue and Roost events say whether the surface is used, never which venue', () => {
   test('a profile reports only whether a real place was claimed', async () => {
     respondWith(201, { id: 1 });
@@ -537,9 +474,7 @@ describe('venue and Roost events say whether the surface is used, never which ve
   });
 
   test('an answer mode this client does not know is unknown, not passed through', async () => {
-    // The categories on this property must be a set the frontend owns. A
-    // server that starts answering with a new mode would otherwise silently
-    // add a column to every chart built on it.
+    // The categories on this property must be a set the frontend owns.
     respondWith(200, { mode: 'something_new', text: 'x' });
     await api.askAdvisorQuestion('anything');
     await flush();
@@ -637,10 +572,8 @@ describe('inviting people to a plan that already exists', () => {
   });
 });
 
-// The chat's invite sheet asks for the guest link when it opens and when the
-// app comes back to the front, so the Share tap has it in hand. Those asks are
-// nobody sharing anything; counted, invite_link_created would read as sheet
-// opens. The tap and a replacement still count, exactly as before.
+// The chat's invite sheet asks for the guest link when it opens and when the app comes
+// back to the front, so the Share tap has it in hand.
 describe('invite_link_created counts a member reaching for the link, not the sheet opening', () => {
   const inviteLinkBodies = () => global.fetch.mock.calls
     .filter(([url]) => String(url).endsWith('/api/flocks/7/invite-link'))
@@ -672,14 +605,8 @@ describe('invite_link_created counts a member reaching for the link, not the she
   });
 });
 
-// ---------------------------------------------------------------------------
-// THE DENOMINATOR. Every other event in the vocabulary records a step
-// FINISHING; screen_viewed is the only one that records anybody arriving where
-// a step could be taken, which is what makes a conversion rate computable at
-// all. The clamp matters as much as the event: two setCurrentScreen callers in
-// App.js pass a variable, and one of them is a Birdie reply, which is model
-// output. nfc_tap already shipped the pass-through version of this mistake.
-// ---------------------------------------------------------------------------
+// The clamp matters as much as the event: two setCurrentScreen callers in App.js pass a
+// variable, and one of them is a Birdie reply, which is model output.
 describe('screen_viewed is an allowlist, not whatever the app was holding', () => {
   test.each([
     ['create', 'create'],
@@ -706,9 +633,8 @@ describe('screen_viewed is an allowlist, not whatever the app was holding', () =
   });
 
   test('every screen App.js can actually navigate to is on the list', () => {
-    // Trap: an allowlist that has fallen behind the app reports the screens
-    // that matter most as 'unknown', which looks like working instrumentation
-    // and answers nothing. The set is read out of App.js rather than retyped.
+    // Trap: an allowlist that has fallen behind the app reports the screens that matter
+    // most as 'unknown', which looks like working instrumentation and answers nothing.
     const fs = require('fs');
     const path = require('path');
     const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
@@ -730,14 +656,8 @@ describe('screen_viewed is an allowlist, not whatever the app was holding', () =
   });
 });
 
-// ---------------------------------------------------------------------------
-// PUSH-NOTIFICATION OPENS. A tap is the only thing in the funnel that reaches a
-// user who closed the app, so the value that matters is the destination bucket,
-// and it must be an allowlist rather than the id the notification carried. The
-// wiring from a real tap to this event is exercised at runtime in
-// pushOpenAnalytics.test.js; this pins what the event's one property turns out
-// to be.
-// ---------------------------------------------------------------------------
+// The wiring from a real tap to this event is exercised at runtime in
+// pushOpenAnalytics.test.js; this pins what the event's one property turns out to be.
 describe('push_opened is an allowlist destination, never the id the tap carried', () => {
   test.each([
     ['flock', 'flock'],

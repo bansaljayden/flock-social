@@ -1,35 +1,4 @@
-/**
- * A NOTIFICATION TAP FROM ONE OPEN CHAT INTO ANOTHER CARRIES NOTHING ACROSS.
- *
- * Maya is in her DM with Alice. She picks a photo and types "don't tell Bob
- * but...", then a push from Bob arrives and she taps it. The push router set
- * the new conversation and left the screen as it was, and neither chat screen
- * was keyed, so Bob's thread opened with Alice's sentence in the box, Alice's
- * photo armed in the composer and the reply bar still quoting Alice. One tap
- * on Send delivered the photo and the sentence to Bob. The flock chats did
- * the same from plan to plan, and a Birdie card took the same path.
- *
- * Every clear lived in the screens' own exits (leaveChatScreen,
- * leaveDmScreen), which a push never runs. Four things now close it:
- *
- *   1. Both screens are keyed on their conversation, so what they hold for
- *      themselves starts over.
- *   2. App.js puts down what IT holds for the composer (leaveOpenThread)
- *      whenever the open conversation stops being the one on screen,
- *      the in-app camera included.
- *   3. The flock chat, taken away that way, still files its draft against
- *      its own plan, as its own exit would have.
- *   4. A photo still being sized when that happens (a library pick, or a
- *      camera shot already accepted) arms nothing, and a camera stream that
- *      arrives after its viewfinder closed is stopped, not held.
- *
- * App.js cannot be imported (it is the whole app), so the callback and the
- * effect that fires it are lifted out by source and run, the way
- * chatEchoOrderAndRetraction.test.js does it. The flock chat is rendered.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern chatThreadSwitch
- */
+/** Maya is in her DM with Alice. */
 
 const fs = require('fs');
 const path = require('path');
@@ -283,9 +252,6 @@ function callbackBody(name) {
 
 beforeEach(() => clearFlockDrafts());
 
-// ---------------------------------------------------------------------------
-// 1. The flock chat, taken away without its own exit
-// ---------------------------------------------------------------------------
 describe('a flock chat taken away by a notification tap', () => {
   test("keeps its draft for its own plan, and the next plan's box is empty", () => {
     const friday = chatProps(FRIDAY);
@@ -330,9 +296,6 @@ describe('a flock chat taken away by a notification tap', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 2. What App.js holds, put down
-// ---------------------------------------------------------------------------
 describe("App.js puts down the composer it holds when the open conversation changes", () => {
   const NAMES = [
     'setChatInput', 'setPendingImage', 'setShowImagePreview', 'setFlockReplyingTo',
@@ -377,9 +340,6 @@ describe("App.js puts down the composer it holds when the open conversation chan
       'setShowDmVenueSearch', 'setDmNavOpen'].forEach((n) => expect(calls[n]).toEqual([false]));
     expect(calls.setChatSearch).toEqual(['']);
     expect(calls.setDmChatSearch).toEqual(['']);
-    // The sheets a plan chat opens over itself are held in App.js, so they
-    // outlived the chat screen: a push tapped with the invite sheet open put
-    // it, friends still ticked, over the other plan.
     ['setShowFlockInviteModal', 'setShowVenueShareModal', 'setShowCreateBill']
       .forEach((n) => expect(calls[n]).toEqual([false]));
     expect(calls.setFlockInviteSelected).toEqual([[]]);
@@ -447,10 +407,8 @@ describe("App.js puts down the composer it holds when the open conversation chan
     expect(effect.left).toBe(4);
   });
 
-  // "Votes are in", tapped from another conversation: the tap opens the vote
-  // panel and the switch's own clear, which runs on the same commit, used to
-  // close it again. The tap's plan is remembered and the panel put back once
-  // that plan is the open thread.
+  // The tap's plan is remembered and the panel put back once that plan is the open
+  // thread.
   test('a votes tap from another conversation still opens on the vote panel', () => {
     const handler = APP.slice(APP.indexOf('useEffect(() => onPushNavigate((intent) => {'));
     expect(handler).toMatch(/if \(intent\.view === 'votes'\) setShowVotePanel\(true\);[\s\S]{0,400}?if \(intent\.view === 'votes'\) pushVotesForRef\.current = intent\.flockId;/);
@@ -500,17 +458,7 @@ describe("App.js puts down the composer it holds when the open conversation chan
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3. A photo on its way into the composer when the conversation changes
-// ---------------------------------------------------------------------------
-//
-// Maya opens the camera in her DM with Alice and takes a shot. Bob's banner
-// comes down over the viewfinder and she taps it: the push router moves the
-// app to Bob's thread underneath the camera, which is drawn over everything.
-// She taps Use Photo, and the shot, sized a moment later, armed in Bob's
-// composer. A library pick does the same while it is read and sized. The
-// camera now closes with the thread, and each photo route notes the thread it
-// started in (threadEpochRef) and arms nothing if that thread has been left.
+// Maya opens the camera in her DM with Alice and takes a shot.
 
 /* A whole `const <name> = useCallback(...);` statement, brace-matched to the
    `;` that ends it at depth zero, skipping strings and comments. */
@@ -591,9 +539,6 @@ function leaveOver(threadEpochRef, closeCameraViewfinder = () => {}) {
   return lifted('leaveOpenThread', scope);
 }
 
-/* The picked-photo ceiling both library pickers check before reading a file,
-   evaluated from App.js's own module-scope declarations
-   (pickedPhotoSizeGate.test.js pins what it is). */
 const PICKED_PHOTO = (() => {
   const names = ['PICKED_PHOTO_MAX_MB', 'PICKED_PHOTO_MAX_BYTES', 'PICKED_PHOTO_TOO_BIG'];
   const decls = names.map((n) => {
@@ -727,15 +672,6 @@ describe('a photo still being sized when the conversation changes', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4. A camera closed while it is still being acquired
-// ---------------------------------------------------------------------------
-//
-// leaveOpenThread closes the camera at whatever moment the tap lands, and
-// that can be inside the one-tick wait before the stream is asked for, or
-// while getUserMedia is still out (the permission prompt, the first time).
-// A stream that arrived after its viewfinder closed used to be held anyway:
-// nothing showed it, and the camera light stayed on until the app went away.
 describe('a camera closed while its stream is still on the way', () => {
   function rig() {
     const cameraSessionRef = { current: 0 };

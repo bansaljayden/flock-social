@@ -1,15 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE TABLE CAMERA'S LOOKS (services/sensorCameraLooks.js), through the real
-// router against the modelled store sensorTables.test.js uses. Pinned here:
-//
-//   * A bad camera_looks value is DROPPED, never refused: the Pi drops a whole
-//     reading on a 400, so the reading is stored and only the field goes.
-//   * A bad ENTRY drops only itself; the good looks beside it are stored,
-//     since the unit sends each look once and has already forgotten it.
-//   * A retried delivery (answered as a duplicate) stores nothing twice.
-//   * The owner's day of looks is behind the same owner and plan gate as the
-//     other table routes, and returns words and numbers only.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

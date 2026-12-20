@@ -1,32 +1,4 @@
-/**
- * AN APP STORE PURCHASE LANDS ON THE ACCOUNT THAT MADE IT.
- *
- * RevenueCat records every purchase against its own app user id, which it
- * keeps on the device across launches, and the webhook grants Pro to whichever
- * of our users that id names (backend/routes/revenuecat.js). Three gaps let
- * the two drift apart:
- *
- *   1. No sign-out path called Purchases.logOut, so the last account stayed
- *      RevenueCat's user after it had gone.
- *   2. configure ran without an id.
- *   3. purchase and restore went straight to the store, so a buy made before
- *      the session's logIn landed, or after it failed, was recorded under the
- *      previous account or an anonymous id, and Pro went to the wrong person
- *      or to nobody.
- *   4. A buy or restore waiting its turn behind that logIn read the account
- *      only when its turn came, so one tapped by an account whose session
- *      ended meanwhile ran as whoever had signed in since.
- *
- * services/purchases.js and services/api.js are imported for real here, under a
- * fake RevenueCat plugin that remembers which account it holds, so every test
- * asks the one question that matters: which account was the store charged for.
- *
- * The last part pins the other agreement: purchases.js asks lib/nativeShell.js
- * whether this is the app, the answer the purchase screens act on.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
+/** configure ran without an id. */
 const fs = require('fs');
 const path = require('path');
 
@@ -37,9 +9,8 @@ afterAll(() => {
   else process.env.REACT_APP_REVENUECAT_IOS_KEY = KEY_BEFORE;
 });
 
-// A fake RevenueCat. Plain functions over one state object, not jest.fn():
-// react-scripts sets resetMocks: true, which strips a jest.fn() implementation
-// before every test. The name has to start with "mock" for jest's hoisting.
+// Plain functions over one state object, not jest.fn(): react-scripts sets resetMocks:
+// true, which strips a jest.fn() implementation before every test.
 const ANON = '$RCAnonymousID:0000aaaa';
 const mockRc = {
   reset() {
@@ -134,9 +105,6 @@ beforeEach(() => {
 });
 afterEach(() => { delete window.Capacitor; });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. The store is charged for the signed-in account, or not at all
-// ═══════════════════════════════════════════════════════════════════════════
 describe('a purchase is made as the account that is signed in', () => {
   test('after an account switch whose logIn failed, the buy still lands on the new account', async () => {
     await purchases.initPurchases(3);
@@ -200,13 +168,8 @@ describe('a purchase is made as the account that is signed in', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1b. A buy or restore runs as the account that asked for it, or not at all
-// ═══════════════════════════════════════════════════════════════════════════
 describe('a buy or restore runs as the account that asked for it, or not at all', () => {
-  // Account 3 signs in and its logIn hangs on the network. 3 taps the button,
-  // and the tap queues behind that logIn. Before the logIn answers, 3's session
-  // is revoked (a 401 runs clearLocalSession) and account 7 signs in.
+  // Account 3 signs in and its logIn hangs on the network.
   const askThenHandOver = async (ask, next = 7) => {
     mockRc.holdLogIn = true;
     const signIn = purchases.initPurchases(3);
@@ -263,9 +226,6 @@ describe('a buy or restore runs as the account that asked for it, or not at all'
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. Every sign-out path logs RevenueCat out
-// ═══════════════════════════════════════════════════════════════════════════
 describe('signing out tells RevenueCat', () => {
   test('clearLocalSession, which Log out and account deletion both run, logs RevenueCat out', async () => {
     // eslint-disable-next-line global-require
@@ -349,9 +309,6 @@ describe('signing out tells RevenueCat', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. The shape of it, where behaviour cannot reach
-// ═══════════════════════════════════════════════════════════════════════════
 const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
@@ -393,9 +350,6 @@ describe('the wiring', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. The paywall and purchases.js agree on whether this is the app
-// ═══════════════════════════════════════════════════════════════════════════
 describe('purchases.js asks the detector the purchase screens ask', () => {
   const PURCHASES = read('services', 'purchases.js');
 

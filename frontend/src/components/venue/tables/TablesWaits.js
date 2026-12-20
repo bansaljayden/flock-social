@@ -1,22 +1,4 @@
-/**
- * WALK-IN WAITS: WHAT TO TELL A PARTY AT THE DOOR.
- *
- * The second section of the Tables tab, under the board. One line per party
- * size the server estimates for (2, 4, 6 and 8): a table is open now, named;
- * or tables are open but none is known to seat the party; or about how long
- * and which table comes up next; or the next table with no estimate yet; or
- * no table that fits, said only when the server named nothing. The minutes
- * are the server's estimate from its turn history, so the line says "about";
- * the words are waitText in lib/venueTables.js.
- *
- * Read on the tables' own 15-second loop while the tab is open (App.js), so
- * the waits and the board describe the same room. Handled like the board:
- * a skeleton while the first read is out; one line when a read failed with
- * nothing before it; while the server marks the readings stale, or the last
- * refresh failed and this is the answer before it (nextWaitsState in
- * lib/venueTablesReading.js), the rows dim under a line that says so, since
- * "a table is open now" is only as true as the reading it came from.
- */
+/** The second section of the Tables tab, under the board. */
 import React from 'react';
 import TablesSection, { STALE_OPACITY, SectionLine, SectionNotice, SectionSkeleton } from './TablesSection';
 import { refreshLines, timeMs, waitRows, waitsStaleLines } from '../../../lib/venueTables';

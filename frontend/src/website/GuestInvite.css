@@ -1,28 +1,13 @@
-/* Guest invite (/i/:token). The cold-start growth surface.
-   Someone who has never heard of Flock opens this link on a phone, in Safari,
-   with no account, and has to understand it and answer in seconds.
-
-   THE VISUAL IDEA (rebuild, 2026-08-14): a printed ticket stub. Letterhead,
-   one headline, a ruled fact rail, a ruled roster, and one navy band that is
-   the only filled thing on the page and therefore unmistakably the action.
-   Type carries it; there is no card stack, no tile grid, no gradient, no
-   shadow, and no icon sitting in a rounded square. The only shapes are rules.
-
-   Self-contained on purpose. This page used to borrow PrivacyPolicy.css, which
-   meant a legal-page restyle could silently break the one surface the product
-   spreads through. Same cream/navy language, own file.
-
-   Hanken Grotesk is self-hosted globally via src/index.css @font-face. */
+/* Someone who has never heard of Flock opens this link on a phone, in Safari, with no
+   account, and has to understand it and answer in seconds. */
 
 .gi {
   --gi-paper: #f1ede0;
   --gi-panel: #e9e3d3;
   --gi-ink: #16283d;          /* headings, 13.5:1 on paper */
   --gi-ink-2: #33475e;        /* body, 7.9:1 */
-  /* 5.2:1 on paper, 4.8:1 on the panel fill. The site's older --pp-ink-3
-     (#6b7a8c) is documented as 4.6:1 but actually measures 3.7:1, which fails
-     AA for the 13-15px meta text it is used on. Darkened here rather than
-     inherited. */
+  /* The site's older --pp-ink-3 (#6b7a8c) is documented as 4.6:1 but actually measures
+     3.7:1, which fails AA for the 13-15px meta text it is used on. */
   --gi-ink-3: #55637a;
   --gi-accent: #2d5a87;       /* steel navy, 6.4:1 */
   --gi-accent-ink: #f4efe3;   /* text on accent fills */
@@ -30,24 +15,9 @@
   --gi-rule: rgba(22, 40, 61, 0.16);
   --gi-rule-soft: rgba(22, 40, 61, 0.08);
   --gi-field: #fbf9f3;
-  /* The name field's edge, and ONLY the name field's edge. A text input has no
-     text of its own, so its border is the whole of the "there is a control
-     here" signal, which puts it under WCAG 1.4.11 (non-text contrast, 3:1) -
-     unlike the buttons on this page, whose labels identify them on their own.
-     --gi-rule measures 1.36:1 against the field fill (#fbf9f3) and 1.36:1
-     against the paper behind it, so on a phone in daylight the field was a
-     rectangle you had to already know was there. #78838f measures 3.67:1
-     against the fill, 3.29:1 against the paper and 3.01:1 against the panel.
-     Kept as its own token so nudging --gi-rule (a decorative hairline
-     everywhere else) can never quietly drop the field back under 3:1. */
+  /* The name field's edge, and ONLY the name field's edge. */
   --gi-field-edge: #78838f;
 
-  /* The join band. It is the one inverted surface on the page and it carries
-     the only filled button, so its four colours are pinned here rather than
-     borrowed from a neighbour. Light mode reuses the ink/paper pair the
-     contrast suite already measures in both directions (13.5:1); dark mode
-     lifts to #1d293d because navy-on-navy would vanish, and the button becomes
-     the accent, which the suite measures against --gi-accent-ink. */
   --gi-invite-bg: #16283d;
   --gi-invite-ink: #f1ede0;
   --gi-invite-dim: rgba(241, 237, 224, 0.74);   /* ~7.3:1 on the band */
@@ -60,9 +30,8 @@
      this page never sets, so the page carries its own. */
   --google-maps-attribution: #5E5E5E;
 
-  /* The page gutter, named so the join band can break out of the reading
-     column by exactly as much as the page is inset and land on the screen
-     edges at phone widths. */
+  /* The page gutter, named so the join band can break out of the reading column by
+     exactly as much as the page is inset and land on the screen edges at phone widths. */
   --gi-gutter: clamp(16px, 5vw, 40px);
 
   font-family: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -116,9 +85,8 @@
 .gi *::before,
 .gi *::after { box-sizing: border-box; }
 
-/* Every direct child of a grid/flex defaults to min-width:auto, which is how a
-   long venue name or an unbroken flock title pushes the page wider than the
-   phone. Nothing in here is allowed to do that. */
+/* Every direct child of a grid/flex defaults to min-width:auto, which is how a long venue
+   name or an unbroken flock title pushes the page wider than the phone. */
 .gi-wrap > *,
 .gi-row > *,
 .gi-venue > *,
@@ -144,9 +112,7 @@
   border-bottom: 1px solid var(--gi-rule);
 }
 
-/* Qualified with `a` so it outranks the generic `.gi a` link styling further
-   down. As a bare `.gi-mark` it lost the cascade and the wordmark rendered as
-   an underlined accent-blue link. */
+/* Qualified with `a` so it outranks the generic `.gi a` link styling further down. */
 .gi a.gi-mark {
   display: inline-flex;
   align-items: center;
@@ -205,9 +171,6 @@
 }
 
 .gi-fact-k {
-  /* 4.5rem is the narrowest column that still fits "Where" with its glyph, and
-     it is the difference between "Monday, Aug 17 - 11:51 PM" fitting on one
-     line at 320px and wrapping onto two. */
   flex: 0 0 4.5rem;
   display: inline-flex;
   align-items: center;
@@ -286,14 +249,8 @@
   border-bottom: 1px solid color-mix(in srgb, var(--gi-accent) 40%, transparent);
 }
 
-/* Skip link. Same pattern as PrivacyPolicy.css: first focusable thing on the
-   page, off-screen until focused, which is an accepted skip-link pattern and
-   not a scroll reveal. Qualified with `a` for the same reason .gi-mark is:
-   the generic `.gi a` rule above is (0,1,1) and a bare class would lose
-   `color` and `border-bottom` to it. Answers :focus as well as
-   :focus-visible so an engine that declines to call keyboard focus "visible"
-   cannot leave the link off-screen while it holds focus. Ink-on-paper
-   reversed, so it reads in both themes with the same ratios as headings. */
+/* Qualified with `a` for the same reason .gi-mark is: the generic `.gi a` rule above is
+   (0,1,1) and a bare class would lose `color` and `border-bottom` to it. */
 .gi a.gi-skip {
   position: fixed;
   top: 8px;
@@ -362,10 +319,7 @@
   color: var(--gi-ink-3);
 }
 
-/* Two columns wherever two fit, one where they do not. A roster of seven names
-   down a single full-width column leaves most of a phone screen empty and makes
-   the block twice as tall as it needs to be; auto-fill collapses to one column
-   at 320px on its own, with no breakpoint to keep in sync. */
+/* Two columns wherever two fit, one where they do not. */
 .gi-who {
   list-style: none;
   margin: 0;
@@ -377,11 +331,7 @@
 
 .gi-who-row {
   display: flex;
-  /* A row can carry two tags now (GUEST and STILL IN). In the two-column
-     roster at 390px that left a five-letter name about 30px and broke it in
-     half; wrapping lets the tags step down a line first, so a name is only
-     ever broken when it would not fit the column on its own. row-gap after
-     gap on purpose: the shorthand would reset it. */
+  /* A row can carry two tags now (GUEST and STILL IN). */
   flex-wrap: wrap;
   align-items: baseline;
   gap: 9px;
@@ -390,9 +340,8 @@
   border-bottom: 1px solid var(--gi-rule-soft);
 }
 
-/* The glyph is one of three answers, and it never carries the meaning alone:
-   the word is on the right of every row and the row's own weight is the third
-   channel. Roughly 6% of readers cannot separate the two tints. */
+/* The glyph is one of three answers, and it never carries the meaning alone: the word is
+   on the right of every row and the row's own weight is the third channel. */
 .gi-who-mark {
   flex: 0 0 auto;
   display: inline-flex;
@@ -414,12 +363,8 @@
   color: var(--gi-ink-3);
 }
 
-/* Said "still in" tonight: a second small tag on the row, set like the guest
-   tag, carried by the double check AND the words. Accent rather than the
-   quiet ink because on the night it is the one fact that matters, and the
-   glyph is inline-flex with the words so the two cannot separate when a long
-   name wraps the row. --gi-accent measures 6.4:1 on the paper (8.1:1 dark),
-   the same pair the "Your vote" tag is held to. */
+/* Said "still in" tonight: a second small tag on the row, set like the guest tag, carried
+   by the double check AND the words. */
 .gi-who-still {
   flex: 0 0 auto;
   display: inline-flex;
@@ -440,9 +385,8 @@
 
 /* ---------- the way in ---------- */
 
-/* One inverted band, breaking out of the reading column to the screen edges at
-   phone widths. It is the only filled surface on the page, which is what makes
-   the action inside it unmistakable without a second competing button. */
+/* One inverted band, breaking out of the reading column to the screen edges at phone
+   widths. */
 .gi-join {
   display: flex;
   align-items: flex-end;
@@ -553,33 +497,6 @@
   min-height: 48px;
 }
 
-/* ---------------------------------------------------------------------------
-   THE ONE !important ON THIS PAGE, AND WHAT IT IS BEATING.
-
-   src/index.css carries an app-wide rule written as
-
-     input:not([type="checkbox"]):not([type="radio"]):not([type="file"])
-       :not([type="color"]):not([type="range"]):not([type="submit"])
-       :not([type="button"]), textarea, select { ... }
-
-   Seven :not() pseudo-classes make that selector (0,8,1). `.gi-input` is
-   (0,1,0) and could not reach it with any reasonable qualification, so the name
-   field on this page has never once used the tokens above it: it was painted
-   `background-color: var(--bg-tertiary); color: var(--text-primary)` from the
-   APP's theme instead. Those variables are themed off `<html data-theme>`,
-   which index.js only sets on the app branch, so on the invite page they always
-   resolved to their LIGHT values. Measured in a real Chromium against the
-   production build: rgb(232,224,213) on rgb(30,41,59), in dark mode as well as
-   light. That is a cream slab with dark text sitting on a navy page, and it was
-   the least defensible thing in the dark screenshot.
-
-   Raising specificity is not available (matching (0,8,1) would mean copying the
-   seven-:not() chain into this file, which is worse in every way), and the
-   global rule is not this pass's file to change. So: three declarations, marked
-   important, each one restoring a token that is already under test in
-   marketingSiteAccessibility.test.js. The border above is untouched and stays
-   the thing that rule pins.
-   --------------------------------------------------------------------------- */
 .gi input.gi-input {
   background-color: var(--gi-field) !important;
   color: var(--gi-ink) !important;
@@ -592,12 +509,8 @@
 
 /* ---------- the amount field ---------- */
 
-/* The dollar sign sits inside the field's own edge, so "$ 30" reads as one
-   thing, and the field itself stays a plain .gi-input that the !important
-   block above already themes (the global input rule sets no padding, so the
-   left padding here is not fighting anything). Narrow on purpose: seven
-   characters is the most an amount can be, and a full-width field for "30"
-   reads as a question about something bigger than a night out. */
+/* Narrow on purpose: seven characters is the most an amount can be, and a full-width
+   field for "30" reads as a question about something bigger than a night out. */
 .gi-amount {
   position: relative;
   display: block;
@@ -667,10 +580,7 @@
   font-weight: 700;
 }
 
-/* Hover is decoration, never information: it is gated behind a real pointer so
-   a phone tap does not leave a button stuck in a hover state, and nothing is
-   communicated here that is not already visible. Touch gets :active instead,
-   which is the only press feedback a phone can give. */
+/* Touch gets :active instead, which is the only press feedback a phone can give. */
 @media (hover: hover) and (pointer: fine) {
   .gi a:hover { border-bottom-color: var(--gi-accent); }
   .gi-btn:hover { border-color: var(--gi-ink); }
@@ -683,10 +593,8 @@
 .gi-join-btn:active,
 .gi-venue-btn:active { opacity: 0.85; }
 
-/* aria-disabled, not :disabled. A focused button that becomes `disabled`
-   mid-save drops the browser's focus to <body>, so a keyboard or switch user
-   loses their place every time they answer. The handlers guard against the
-   double submit instead. */
+/* A focused button that becomes `disabled` mid-save drops the browser's focus to <body>,
+   so a keyboard or switch user loses their place every time they answer. */
 .gi-btn[aria-disabled='true'] { opacity: 0.55; cursor: progress; }
 
 /* Standalone, so it needs its own font: it does not carry .gi-btn, and a bare
@@ -705,14 +613,10 @@
   text-underline-offset: 3px;
 }
 
-/* A quiet button sitting in a button row ("Skip" beside "That works") gets
-   side padding so its thumb target is wider than the word, which the inline
-   "Change name" link in a sentence must not have. */
 .gi-row .gi-btn-quiet { padding: 8px 14px; }
 
-/* Focus is drawn against the ink, not the browser default, so it survives on
-   both the cream and the navy fills. Keyboard and switch-control users get the
-   same ring; nothing here depends on hover. */
+/* Focus is drawn against the ink, not the browser default, so it survives on both the
+   cream and the navy fills. */
 .gi a:focus-visible,
 .gi-btn:focus-visible,
 .gi-btn-quiet:focus-visible,
@@ -724,9 +628,8 @@
 }
 .gi-input:focus-visible { border-color: var(--gi-accent); }
 
-/* Inside the band the steel ring would sit on navy in light mode, where it
-   measures under 3:1. The band's own ink is the ring there, drawn inside the
-   control so it cannot be clipped by the band's edge. */
+/* Inside the band the steel ring would sit on navy in light mode, where it measures under
+   3:1. */
 .gi-join-btn:focus-visible,
 .gi-join-link:focus-visible {
   outline: 3px solid var(--gi-invite-ink);
@@ -746,10 +649,7 @@
 
 .gi .gi-msg-bad { color: var(--gi-bad); }
 
-/* Collapsed, not display:none. A live region that is display:none when the
-   page loads is unreliable in VoiceOver and NVDA: some combinations never
-   announce the first message because the region was not rendered when it
-   changed. Zero height keeps it rendered and keeps the layout tight. */
+/* Zero height keeps it rendered and keeps the layout tight. */
 .gi-msg:empty {
   height: 0;
   margin: 0;

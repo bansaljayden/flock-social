@@ -1,13 +1,6 @@
 /**
- * ADD FRIENDS: A FAILED READ IS NOT AN EMPTY LIST (friends audit, 2026-09-05).
- * Source pins for the error states, their retries, and the withdrawn request
- * leaving the list on a 404. The friend code joined them when it became a
- * server read (migration 079): it used to be worked out on the client from the
- * user id, which could not fail and was every account's code for anyone who
- * could count. A read can fail, so the screen has to be able to say so.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test addFriendsErrors --watchAll=false
+ * Source pins for the error states, their retries, and the withdrawn request leaving the
+ * list on a 404.
  */
 const React = require('react');
 const { render, screen, fireEvent } = require('@testing-library/react');
@@ -21,9 +14,6 @@ test('the two list reads keep their own error, cleared on a landed read', () => 
   const app = read('App.js');
   expect(app).toContain("const [pendingRequestsError, setPendingRequestsError] = useState('');");
   expect(app).toContain("const [friendSuggestionsError, setFriendSuggestionsError] = useState('');");
-  // The requests read leaves out a request answered on this device whose
-  // answer is still out, or written here since the read was asked for
-  // (refreshFriendRequests), and clears its error.
   expect(app).toContain('.filter(r => !settling(r));');
   expect(app).toMatch(/setPendingRequests\(prev => \{\s*const kept = prev\.filter\(r => writtenSince\(r\.id\)\)[^;]*;\s*return kept\.length \? \[\.\.\.kept, \.\.\.rows\] : rows;\s*\}\);\s*setPendingRequestsError\(''\);/);
   expect(app).toContain("setFriendSuggestions(d.suggestions || []); setFriendSuggestionsError('');");
@@ -38,9 +28,8 @@ test('the screen says the error, offers a retry, and suppresses the empty state 
   expect(screenSrc).toContain('{pendingRequestsError && (');
   expect(screenSrc).toContain('{friendSuggestionsError && (');
   expect(screenSrc).toContain('{friendSuggestionsError ? null : friendSuggestions.length === 0 ? (');
-  // Four retries: the requests error, the Sent list's, the Quick Add error,
-  // and the friend code, which the server issues now and which can therefore
-  // fail to load. All four reload through the same loadAddFriendsData.
+  // Four retries: the requests error, the Sent list's, the Quick Add error, and the
+  // friend code, which the server issues now and which can therefore fail to load.
   expect(screenSrc).toContain('{outgoingRequestsError && (');
   expect((screenSrc.match(/onClick=\{\(\) => loadAddFriendsData\(\)\}/g) || []).length).toBe(4);
   // Plain text for an error; the warm bird stays on the true-empty state only.
@@ -74,26 +63,17 @@ test('the friend code is asked of the server, and a failed ask is remembered for
   expect(at).toBeGreaterThan(-1);
   const load = app.slice(at, app.indexOf('\n  }, [authUser?.id]);', at));
 
-  // Asked for, never worked out. backend friendCodeAgreement.test.js sweeps
-  // every frontend file for a derivation; this pins the one read that
-  // replaced it.
+  // Asked for, never worked out.
   expect(load).toContain('getMyFriendCode()');
   expect(load).not.toMatch(/'FLOCK-'\s*\+/);
   expect(load).not.toMatch(/toString\(36\)/);
 
-  // Both ways the read can fail set the flag, an answer with no code in it and
-  // a request that threw, but only when there is no code on screen at all: the
-  // code never changes once issued, so the one already drawn (kept on the
-  // device, per account) stays drawn through a failed refresh.
   expect(load).toMatch(/if \(!code\) \{\s*if \(!myFriendCodeRef\.current\) setMyFriendCodeFailed\(true\);/);
   expect(load).toMatch(/\.catch\(\(e\) => \{[^}]*if \(!myFriendCodeRef\.current\) setMyFriendCodeFailed\(true\);/);
   // The flag is cleared before the read goes out, so a retry is a spinner
   // again rather than the old error.
   expect(load.indexOf('setMyFriendCodeFailed(false);')).toBeGreaterThan(-1);
   expect(load.indexOf('setMyFriendCodeFailed(false);')).toBeLessThan(load.indexOf('getMyFriendCode()'));
-  // The code is never blanked for a read any more. What keeps a different
-  // account from seeing the last one's is the copy on the device, which is
-  // only read for the account it was written for.
   expect(load).not.toContain("setMyFriendCode('');");
   expect(load).toContain('localStorage.setItem(FRIEND_CODE_CACHE_KEY, JSON.stringify({ userId, code, url, qr }))');
   expect(app).toMatch(/if \(!saved \|\| !authUser\?\.id \|\| String\(saved\.userId\) !== String\(authUser\.id\)\) return null;/);
@@ -106,10 +86,8 @@ test('the friend code is asked of the server, and a failed ask is remembered for
   expect(props).toMatch(/\n\s*myFriendCodeFailed,\n/);
 });
 
-// ---------------------------------------------------------------------------
-// The QR tab, rendered. Every prop the screen takes is supplied, so a prop it
-// reads and does not receive is a crash here rather than a blank on a phone.
-// ---------------------------------------------------------------------------
+// Every prop the screen takes is supplied, so a prop it reads and does not receive is a
+// crash here rather than a blank on a phone.
 const noop = () => {};
 
 function renderQrTab(overrides) {

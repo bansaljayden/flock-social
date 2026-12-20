@@ -1,33 +1,3 @@
-/**
- * A FIRST-TIME VENUE OWNER READS EVERY SCREEN ONCE.
- *
- * On 2026-08-21 the venue dashboard was reviewed from TestFlight and some
- * "parts just do not make much sense", without naming them. On 2026-10-20 the
- * owner screens were captured in light and dark (the screenshot rig, venue
- * tabs, the portal, onboarding, a verified and an unverified venue) and read as
- * a bar or cafe owner who knows nothing about the app. What was found and
- * fixed on the frontend is pinned here:
- *
- *   - the sign-in hint named an Apple button a page did not have; it names
- *     only the buttons on the screen: Google alone where Apple's button is
- *     not drawn, both in the iPhone app and on flockcorp.com (where the
- *     website's Apple popup replaced a stopgap that sent Apple accounts to
- *     the iPhone app);
- *   - the Events tab used "flock" with no explanation, and cheered an owner to
- *     create a first event one line below "Only you can see these";
- *   - "People who tapped your tag" named a tag nobody had introduced;
- *   - "The Copper Finch" got a T on its logo tile;
- *   - onboarding opened with "things about the room that no dataset holds",
- *     which is how the code talks, not how an owner does.
- *
- * The other finding, the unverified venue's sentence printed on three cards of
- * one tab, is pinned in venueVerificationRequest.test.js and
- * venueAdvisorChat.test.js beside the rules it changes.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=venueOwnerSenseCheck
- */
-
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
@@ -94,9 +64,6 @@ const mountVenueLogin = () => render(React.createElement(VenueLoginScreen, {
   onLoginSuccess: jest.fn(), onSwitchToUserLogin: jest.fn(),
 }));
 
-// The standing "Signed up with ... ? Use that button." line was fine print and
-// is gone from both sign-in screens. What still holds is that neither screen
-// names a button it does not have, or an app.
 describe('the sign-in screens name no button they do not have', () => {
   test('a page without the Apple button names no Apple, and no app', () => {
     for (const mount of [mountLogin, mountVenueLogin]) {
@@ -130,10 +97,6 @@ describe('the dashboard says what its words mean', () => {
   });
 
   test('the Events tab says who sees an event, and still no cheer', () => {
-    // "Only you can see these" was true until GET /public-events shipped
-    // (2026-10-20). A verified venue's rows each say whether they are showing
-    // (EVENT_STATUS_LINE), and an unverified venue, whose rows carry no line,
-    // is told once above the list what it is waiting on.
     expect(DASH).not.toContain('Only you can see these. We are not showing them to Flock users yet.');
     expect(DASH).not.toContain('soonest first, until the morning after each one');
     expect(DASH).toMatch(/\{!venueIsVerified && \(\s*<p [^>]*>\s*Your events show on your venue page in Flock once your venue is verified\.\s*<\/p>\s*\)\}/);

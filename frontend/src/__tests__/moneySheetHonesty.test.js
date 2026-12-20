@@ -7,9 +7,6 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
 test('a bill with no payer says so and offers no way to pay nobody', () => {
   const chat = read('screens/ChatDetail.js');
-  // The shell says nobody has paid, and its one figure is labelled an
-  // estimate in the heading it sits in (the explainer line under it went
-  // with the app's fine print, 2026-11-28).
   expect(chat).toMatch(/\? 'Nobody has paid yet'/);
   expect(chat).toMatch(/`Estimated share: \$\$\{shellFigure\.toFixed\(2\)\} each`/);
   expect((chat.match(/billSplit\.hasPayer !== false && billSplit\.shares\?\.find/g) || []).length).toBe(2);
@@ -18,25 +15,12 @@ test('a bill with no payer says so and offers no way to pay nobody', () => {
 
 test('settled-ness is read live, not from a snapshot that stops moving', () => {
   const chat = read('screens/ChatDetail.js');
-  // WAS the three server fields behind a `??` fallback, in three places. `??`
-  // only falls back on null or undefined and the route always sends all three,
-  // so after the first GET they were frozen: every settle path afterwards
-  // rewrites `shares` and none of them touch those counts. The header bar read
-  // "1/3 settled" beside its own green icon, which used the raw `shares` test
-  // and was right, while the "Everyone's settled up" toast arrived.
+  // WAS the three server fields behind a `??` fallback, in three places.
   expect(chat).toMatch(/const billTally = \(bill\) => \{/);
-  // The visible array is one input; the server's tally is the other. An earlier pass (2026-09-05): the settled figure used to be the
-  // visible array's own count against the server's all-row denominator, so a
-  // hidden settled row was undercounted from the first render, and nothing
-  // ever moved the counts for a viewer who had blocked the actor. Now the
-  // server sends bill_tally to everyone after any settlement, the two
-  // responses carry it, and the header takes the larger of the two sources.
+  // The visible array is one input; the server's tally is the other.
   expect(chat).toMatch(/const visibleSettled = shares\.filter\(\(sh\) => sh\.settled\)\.length;/);
   expect(chat).toMatch(/Math\.max\(visibleSettled, Number\(bill\?\.settledCount\) \|\| 0\)/);
-  // Both settle paths flip the caller's row on the tap and, once the server
-  // answers, put the same flip back on with its tally, through the one row
-  // writer (setMyShare), which spreads the tally over the bill. The flip goes
-  // on again because a bill re-read can land mid-request
+  // The flip goes on again because a bill re-read can land mid-request
   // (billRowAfterReread.test.js).
   expect(chat).toMatch(/setMyShare\(paid, tallyOf\(settled\)\);/);
   expect(chat).toMatch(/setMyShare\(unpaid, tallyOf\(unsettled\)\);/);
@@ -46,15 +30,8 @@ test('settled-ness is read live, not from a snapshot that stops moving', () => {
   expect(app).toMatch(/onBillTally\(\(data\) => \{/);
   expect(app).toMatch(/settled: false, settledAt: null, outstanding: owedOn\(s\)/);
   expect(chat).toMatch(/const billBar = billTally\(billSplit\);/);
-  // THREE readers, down from four on 2026-09-05. The pinned bill bar became a
-  // 24pt header pill plus one BillCard in the stream, so the bar's own three
-  // (its green ground, its icon and its sentence) collapsed into the pill's
-  // two, and the panel's "All settled up" is the third.
-  //
-  // The count is not the point and never was: what this pins is that EVERY
-  // reader takes the value live from billTally rather than from a snapshot
-  // that stops moving. The number is here so the assertion cannot quietly pass
-  // on zero readers the day somebody deletes the last one.
+  // The number is here so the assertion cannot quietly pass on zero readers the day
+  // somebody deletes the last one.
   expect((chat.match(/billBar\.all/g) || []).length).toBe(3);
   expect(chat).not.toMatch(/billSplit\.shares\?\.every\(s => s\.settled\)/);
   expect(chat).not.toMatch(/billSplit\.fullySettled \?\? billSplit\.shares\?\.every/);
@@ -64,17 +41,9 @@ test('settled-ness is read live, not from a snapshot that stops moving', () => {
 
 test('the bill form opens over a payerless shell, which is the state it is for', () => {
   const chat = read('screens/ChatDetail.js');
-  // A ghost commit creates a real bill_splits row with paid_by NULL. Gating the
-  // form on `!billSplit` therefore shut it permanently at the first commit, and
-  // ghost mode defaults on for any budget flock, so whoever actually paid had
-  // nowhere in the app to post the bill the sheet was asking them for.
-  // A quarantined bill (migration 089) is the one payerless bill it does not
-  // open over: the server refuses to post over it.
+  // A ghost commit creates a real bill_splits row with paid_by NULL.
   expect(chat).toMatch(/const billSplitIsShell = !!billSplit && billSplit\.hasPayer === false && !billSplitQuarantined;/);
   expect(chat).toMatch(/\{showCreateBill && \(!billSplit \|\| billSplitIsShell\) && \(/);
-  // `!moneyError &&` leads it now: null also means "the read failed", and that
-  // form rewrites a live bill through ON CONFLICT DO UPDATE, so it must not be
-  // offered about a bill nobody has actually looked at.
   expect(chat).toMatch(/\{!moneyError && !hasBudget && !showCreateBill && \(!billSplit \|\| billSplitIsShell\) && \(/);
   // And the estimate steps aside while the real total is being typed.
   expect(chat).toMatch(/\{billSplit && !\(showCreateBill && billSplitIsShell\) && \(/);
@@ -102,11 +71,9 @@ test('the reconnect catch-up re-reads the money state of the open chat', () => {
   expect(app).toMatch(/read = \(anchor\) => \{ loadFlockMessages\(flockId, \{ keepOlder: true, anchor \}\); loadMoneyState\(flockId\); loadFlockVotes\(flockId\); refreshFlockRoster\(flockId\); \};/);
 });
 
-// ---------------------------------------------------------------------------
-// The rest of the money trace, 2026-09-04. Backend source contracts read from
-// here for the same reason attendanceAndReliabilityTruth reads them: the defect
-// and the screen that shows it are one story.
-// ---------------------------------------------------------------------------
+// Backend source contracts read from here for the same reason
+// attendanceAndReliabilityTruth reads them: the defect and the screen that shows it are
+// one story.
 const backend = (f) => fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', f), 'utf8');
 
 test('a first ghost commit reaches every other sheet, not just the committer', () => {
@@ -127,13 +94,6 @@ test('two people committing in the same second both get an answer', () => {
 
 test('a settled share does not survive being asked for more money', () => {
   const billing = backend('billing.js');
-  // Since migration 061 (commit ce06574) the credit rides on its own column
-  // and the flag is a consequence of it: what a person paid against the old
-  // share comes across as paid_amount in cents, they are settled only if it
-  // covers the new share, and what they still owe is the share less the
-  // credit. The three names this test pinned before that (existingAmounts,
-  // owesMore, wasSettled) were the version that cleared the flag AND the
-  // money together, which is how Ben paid $130 for a $100 share.
   expect(billing).toMatch(/const existingPaidCents = new Map\(\);/);
   expect(billing).toMatch(/if \(paidCents > 0\) existingPaidCents\.set\(row\.user_id, paidCents\);/);
   expect(billing).toMatch(/const coveredByCredit = carriedCents > 0 && carriedCents >= newCents;/);

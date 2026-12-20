@@ -1,16 +1,5 @@
-// ---------------------------------------------------------------------------
 // The acknowledgment a web buyer of Flock Pro gets once the checkout completes
-// (services/proAcknowledgment.js). Rendering only.
-//
-// California's automatic renewal law asks for this in a form the buyer can
-// keep: what renews, at what price and how often, how to cancel, and the
-// refund window. The sentences say the same things as the text above Stripe's
-// Pay button (services/proBilling.js submitText) and Terms 10.2, so the three
-// cannot tell a buyer three different stories.
-//
-// DESIGN-STANDARD rules that bind here: no em dashes, no class words, no urgency,
-// nothing claimed that the product does not do.
-// ---------------------------------------------------------------------------
+// (services/proAcknowledgment.js).
 const { escapeHtml, baseWebUrl } = require('../services/emailService');
 
 const CONTACT_EMAIL = 'social@flockcorp.com';

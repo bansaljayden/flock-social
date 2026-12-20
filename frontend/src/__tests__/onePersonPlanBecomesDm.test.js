@@ -1,37 +1,3 @@
-/**
- * A PLAN FOR ONE PERSON BECOMES A DIRECT MESSAGE, AND THE PLAN GOES WITH IT.
- *
- * Start a flock with exactly one person picked has opened that person's thread
- * instead of making a flock since 2026-08, and the screen says so before the
- * tap (planLifecycleAndVenueTruth.test.js, "picking exactly one person"). What
- * it opened was an empty thread: the name typed, the day and hour chosen and
- * the venue picked all stayed on the form, and the person had to type the plan
- * again into the chat. Since 2026-12-15 the plan is said in the thread.
- *
- * Six things are held here:
- *
- *   1. WHAT IS SAID (lib/planAsDm.js): the name and the time as one line, the
- *      venue as the card every other "share a place" door posts, a picked time
- *      on its own, and nothing at all for a form nothing was chosen on.
- *   2. THE SCREEN (screens/CreateScreen.js, rendered for real): one person
- *      picked opens the thread and hands the plan over, with or without a
- *      name, makes no flock, clears nothing itself, and reads the venue back
- *      before the tap.
- *   3. THE TAP (lib/planAsDm.js tapPlanHandOff, and App.js sendPlanToDm
- *      lifted by source and run): the first message goes, under an id that the
- *      plan keeps, and the same plan tapped again finishes or retries the
- *      first instead of being said twice, stored or not.
- *   4. THE REST (advancePlanHandOffs, and the App.js effects that run it):
- *      each next message goes when the one before it is stored, for every plan
- *      still going, and the form is cleared once its own plan is stored, the
- *      person has not been back to it and nothing on it has changed.
- *   5. THE ROW (App.js, the DM echo): a stored row says which send it was.
- *   6. THE FIRST READ (App.js mergeHistory): a new thread's opening read, which
- *      answers "nothing yet", no longer takes the first message off the screen.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern onePersonPlanBecomesDm
- */
 const React = require('react');
 const fs = require('fs');
 const path = require('path');
@@ -63,9 +29,6 @@ const CREATE_SRC = read('..', 'screens', 'CreateScreen.js');
 afterEach(() => { cleanup(); jest.restoreAllMocks(); });
 beforeEach(() => jest.clearAllMocks());
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. What is said
-// ═══════════════════════════════════════════════════════════════════════════
 
 const KOME = {
   name: 'Kome', addr: '12 Main St', place_id: 'p-kome', photo_url: '/api/venues/photo?ref=abc',
@@ -110,9 +73,7 @@ describe('what a one-person plan says in the thread', () => {
   });
 
   test('the card is value for value the one Start a flock posts into a new flock', () => {
-    // The flock path builds its card inline. These are its own lines, cut out
-    // of the screen and run on the same venue, so a field that is added there,
-    // or worked out differently there, fails this.
+    // The flock path builds its card inline.
     const fields = CREATE_SRC.slice(CREATE_SRC.indexOf('const capturedVenue = selectedVenueForCreate;'), CREATE_SRC.indexOf('const invitedIds = '));
     const inline = CREATE_SRC.slice(CREATE_SRC.indexOf('const venueCardData = {'), CREATE_SRC.indexOf('const venueCardTempId'));
     expect(fields).toMatch(/const venueLng = /);
@@ -156,9 +117,6 @@ describe('what a one-person plan says in the thread', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. The screen
-// ═══════════════════════════════════════════════════════════════════════════
 
 const PARAMS = (() => {
   const start = CREATE_SRC.indexOf('export default function CreateScreen({');
@@ -344,10 +302,8 @@ describe('Start a flock with exactly one person picked', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Lifting App.js: it is the whole app and cannot be imported, so the pieces
-// under test are cut out of its source by name and run.
-// ═══════════════════════════════════════════════════════════════════════════
+// Lifting App.js: it is the whole app and cannot be imported, so the pieces under test
+// are cut out of its source by name and run.
 
 /* A statement, from `start` to the `;` that closes it, skipping strings and
    comments. `from` is where the bracket matching begins. */
@@ -396,9 +352,6 @@ const bubble = (clientId, over = {}) => ({ id: `temp-${clientId}`, sender: 'You'
 const storedRow = (clientId, id) => ({ id, sender: 'You', text: 'x', clientId });
 const failedBubble = (clientId) => bubble(clientId, { pending: false, failed: true });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. The tap
-// ═══════════════════════════════════════════════════════════════════════════
 
 const PLAN = { name: 'Friday dinner', when: 'Friday, Dec 18 at 8:00 PM', venue: KOME };
 const OTHER = { name: 'Saturday lunch', when: 'Saturday, Dec 19 at 1:00 PM', venue: KOME };
@@ -506,9 +459,6 @@ describe('the tap (tapPlanHandOff)', () => {
   });
 
   test('a plan stored while its form was kept is still known: the same form tapped again is not said twice', () => {
-    // The person was back on the form when the plan was stored, so the form
-    // stayed. The plan used to be forgotten at that point, and this tap sent
-    // the whole of it again under new ids.
     const h = handOffs();
     h.tap(0);
     planFormReopened(h.list);
@@ -523,10 +473,6 @@ describe('the tap (tapPlanHandOff)', () => {
   });
 
   test('a stored plan whose line was unsent since is not in the thread: the same form tapped again says it again', () => {
-    // Stored while the person was back on the form, so the form and the plan
-    // were both kept. Then the line was unsent. This tap used to answer "all
-    // of it is there", send nothing and clear the form, and the plan was then
-    // in neither place.
     const h = handOffs();
     h.tap(0);
     planFormReopened(h.list);
@@ -715,9 +661,6 @@ describe('the tap, wired (App.js sendPlanToDm)', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. The rest: the next message, and the form
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('where one hand-off stands (planHandOffStep)', () => {
   test('the first message is next until it has been started', () => {
@@ -1041,13 +984,6 @@ describe('the rest, wired (App.js)', () => {
   });
 
   test('each of the three places App.js takes a direct message out of a thread writes to that record first', () => {
-    // What the fix leans on, and it predates the fix: an unsend heard from
-    // the server (another device, or the other person), an unsend made here,
-    // and a takedown heard live. Each one's write comes before its own
-    // removal and after the removal before it, so none borrows another's.
-    //
-    // What this does not cover is the lib's third limit: a row a history
-    // read simply no longer returns is written nowhere.
     const places = (needle) => {
       const at = [];
       for (let i = APP.indexOf(needle); i !== -1; i = APP.indexOf(needle, i + 1)) at.push(i);
@@ -1090,9 +1026,6 @@ describe('the rest, wired (App.js)', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. The row an echo settles says which send it was
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('a stored DM row carries its send\'s client id, however it got here', () => {
   test('from the live echo', () => {
@@ -1111,9 +1044,6 @@ describe('a stored DM row carries its send\'s client id, however it got here', (
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 6. A new thread's first read does not take its first message away
-// ═══════════════════════════════════════════════════════════════════════════
 
 const HELPERS = [
   'SERVER_ID_MAX', 'isServerId', 'sameSend', 'newClientId', 'echoMatches', 'newestServerId',
@@ -1127,9 +1057,6 @@ describe('an empty history page (mergeHistory)', () => {
   const settled = (id, clientId) => ({ id, sender: 'You', senderId: 4, text: 'Friday dinner', message_type: 'text', ...(clientId ? { clientId } : {}) });
 
   test('keeps a row that arrived after the read went out: the plan just stored in a new thread', () => {
-    // The thread was opened empty, so the read went out holding nothing. The
-    // plan was stored and echoed. Then the read's answer, built before the
-    // insert, arrived with no rows.
     const held = H.heldServerIds([]);
     const onScreen = [settled(41, 'c-test-1')];
     expect(H.mergeHistory(onScreen, [], { held, reach: held })).toEqual(onScreen);
@@ -1151,9 +1078,6 @@ describe('an empty history page (mergeHistory)', () => {
     const held = H.heldServerIds(before);
     // A message arrived live while the read was away.
     expect(H.mergeHistory([...before, settled(54)], [], { held, reach: held }).map((m) => m.id)).toEqual([54]);
-    // "Load earlier" answered while the read was away, and put an older page
-    // above them. Those rows are not held either, but the empty answer covers
-    // them: everything that was there is gone.
     expect(H.mergeHistory([settled(1), settled(2), ...before], [], { held, reach: held })).toEqual([]);
     expect(H.mergeHistory([settled(1), ...before, settled(54)], [], { held, reach: held }).map((m) => m.id)).toEqual([54]);
   });

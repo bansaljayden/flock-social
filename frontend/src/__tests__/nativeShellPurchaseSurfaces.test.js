@@ -1,17 +1,3 @@
-/**
- * ONE ANSWER TO "IS THIS THE NATIVE APP", FOR EVERY SURFACE THAT SELLS.
- *
- * index.js boots on lib/nativeShell.js: the capacitor: protocol, a bridge
- * answering isNativePlatform() or getPlatform(), or a bridge that is present
- * and answers nothing all mean the app. The four surfaces that can sell (the
- * Pro sheet, the You tab's Flock Pro row, /pro and Roost's buy and manage
- * buttons) each used to ask window.Capacitor.isNativePlatform() alone, so a
- * shell the boot check called native could still have been shown Stripe
- * prices, a link to /pro or a Roost buy button, which inside the iOS app is an
- * App Review guideline 3.1.1 problem. They ask the same module now, and these
- * pin both halves: the detector's answers, and each surface's behaviour under a
- * bridge the old check would have read as a browser.
- */
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
@@ -191,11 +177,6 @@ describe('under a bridge the old checks read as a browser', () => {
   });
 });
 
-// THE APP STORE BUILD (REACT_APP_PURCHASES=iap) does not need the bridge's
-// answer at all for the two surfaces that have a web half: the Pro sheet and
-// the You tab's row take their App Store half whatever the bridge says, so the
-// web half is compiled out of that build. With no bridge, the case where only
-// the build can be keeping Stripe away, neither shows a web price or a link.
 describe('in the App Store build, with no bridge at all', () => {
   const FLAG_BEFORE = process.env.REACT_APP_PURCHASES;
   beforeEach(() => { process.env.REACT_APP_PURCHASES = 'iap'; });

@@ -1,39 +1,10 @@
-/**
- * Accessibility of the consumer auth screens:
- *   src/components/auth/AuthShell.js
- *   src/components/auth/SignupScreen.js
- *   src/components/auth/LoginScreen.js
- *
- * These are the first screens every user meets. The flagged defect this file
- * exists to hold shut: the password-rule checklist encoded met/unmet purely
- * in colour and an aria-hidden glyph, so a screen reader heard "8 characters"
- * identically whether the rule was satisfied or not (WCAG 1.4.1). The fix is
- * per-rule visually-hidden state text; the tests below assert the announced
- * name, not the styling, so the visual design stays free to move.
- *
- * SHAPE OF THE FILE
- *   1. Contrast is COMPUTED from the exported AUTH tokens and the values
- *      parsed out of AuthShell's own stylesheet string, never asserted from
- *      a comment. jsdom resolves no cascade, so the tokens are the thing
- *      under test (same doctrine as legalPagesAccessibility.test.js).
- *   2. Behavioural assertions (labels, alerts, focus, toggle state) run
- *      against the rendered screens with the network and OAuth layers mocked.
- *   3. jsdom implements no layout and no :focus-visible, so hit-target and
- *      focus-ring rules are checked as source, and say so where they appear.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- */
+/** These are the first screens every user meets. */
 
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
 const { render, fireEvent, waitFor } = require('@testing-library/react');
 
-// CRA's jest config ships resetMocks: true, which strips implementations off
-// jest.fn() before every test — behaviour is therefore set per-test with
-// mock*ValueOnce, never in this factory.
 jest.mock('../services/api', () => ({
   // The auth screens report their own arrival (auth_screen_viewed, added
   // 2026-08-27); a factory that omits the tracker crashes the mount effect.
@@ -48,10 +19,8 @@ jest.mock('@react-oauth/google', () => ({
   useGoogleLogin: () => jest.fn(),
 }));
 
-// Native-iOS only; renders null on web anyway, but mocking it keeps this file
-// from depending on Capacitor detection. The sign-up screen also asks the
-// module whether Apple is available, to choose its layout; this file audits
-// the web layout, so the answer is no.
+// Native-iOS only; renders null on web anyway, but mocking it keeps this file from
+// depending on Capacitor detection.
 jest.mock('../components/auth/AppleSignInButton', () => ({
   __esModule: true,
   default: () => null,
@@ -75,10 +44,8 @@ const SHELL_SRC = src('AuthShell.js');
 const SIGNUP_SRC = src('SignupScreen.js');
 const LOGIN_SRC = src('LoginScreen.js');
 
-// ───────────────────────────────────────────────────────────────────────────
-// WCAG 2.x contrast, from the spec, so every number in a failure message is
-// reproducible by hand.
-// ───────────────────────────────────────────────────────────────────────────
+// WCAG 2.x contrast, from the spec, so every number in a failure message is reproducible
+// by hand.
 const hexToRgb = (h) => {
   let s = h.replace('#', '');
   if (s.length === 3) s = s.split('').map((c) => c + c).join('');
@@ -159,10 +126,8 @@ describe('password-rule checklist announces met/unmet (1.4.1)', () => {
     expect(rows[1].textContent).toMatch(/One uppercase letter, met/);
     expect(rows[2].textContent).toMatch(/One number, met/);
 
-    // The glyph is decorative (state lives in text), and met/unmet are two
-    // different SHAPES from the icon system, so the sighted signal is not
-    // colour-only either. 'abcdefgh' satisfies rule 1 only, giving one row of
-    // each state to compare.
+    // The glyph is decorative (state lives in text), and met/unmet are two different
+    // SHAPES from the icon system, so the sighted signal is not colour-only either.
     fireEvent.change(pw, { target: { value: 'abcdefgh' } });
     const rowsMixed = getAllByRole('listitem');
     expect(rowsMixed[0].textContent).toMatch(/8 characters, met/);
@@ -209,9 +174,6 @@ describe('icon-system convergence (no hand-rolled auth glyphs)', () => {
     expect(/GoogleG[\s\S]{0,200}<svg\s/.test(SHELL_SRC)).toBe(true);
   });
 
-  // Cap/join style is the icon system's own contract (it changed once already,
-  // 2026-08); what the auth surface owes is to draw NOTHING with local stroke
-  // geometry, so no strokeLinecap should appear here under any value.
   it('no locally drawn stroke geometry on the auth surface', () => {
     for (const s of [SHELL_SRC, SIGNUP_SRC, LOGIN_SRC]) {
       expect(s).not.toMatch(/strokeLinecap/);
@@ -276,30 +238,15 @@ describe('error announcement and focus management (3.3.1 / 4.1.3)', () => {
     fireEvent.submit(container.querySelector('form'));
     await waitFor(() => {
       const alert = getByRole('alert');
-      // The FIRST empty field, which on an untouched form is Name. This
-      // assertion used to read /password is missing a requirement/, because
-      // handleSubmit graded the password before it noticed the four empty
-      // fields above it, and an empty form was answered with a complaint
-      // about a password nobody had typed.
+      // The FIRST empty field, which on an untouched form is Name.
       expect(alert.textContent).toMatch(/name your friends know you by/i);
       expect(alert.getAttribute('tabindex')).toBe('-1');
       expect(document.activeElement).toBe(alert);
     });
   });
 
-  // The regression this file now exists to hold shut, alongside the 1.4.1 one
-  // in the header. Every field on these forms carries `required`, and iOS
-  // WKWebView draws NO validation bubble: the submit is refused and nothing
-  // appears. Production PostHog measured the result over 90 days. The largest
-  // $dead_click cluster in the whole product was the signup screen inside the
-  // native app, five of them on the Create account button itself, against
-  // 1,792 pageviews and 6 signups.
-  //
-  // noValidate is what makes handleSubmit the only gate, and handleSubmit
-  // always renders a message. Deleting the attribute silently restores a
-  // primary button that does nothing, which is also App Store rejection
-  // ground (DESIGN-STANDARD K1, "every single button must work"), so it is pinned
-  // here rather than left to review.
+  // The regression this file now exists to hold shut, alongside the 1.4.1 one in the
+  // header.
   it('every auth form disables native validation, so the button can never silently do nothing', () => {
     const forms = [
       ['signup', React.createElement(SignupScreen, { onSignupSuccess: () => {}, onSwitchToLogin: () => {} })],
@@ -312,9 +259,8 @@ describe('error announcement and focus management (3.3.1 / 4.1.3)', () => {
       const form = container.querySelector('form');
       expect(form).not.toBeNull();
       expect(form.hasAttribute('novalidate')).toBe(true);
-      // A field still carrying `required` is fine and desirable: it keeps the
-      // semantics for assistive tech. It just must not be the thing deciding
-      // whether the submit happens.
+      // A field still carrying `required` is fine and desirable: it keeps the semantics
+      // for assistive tech.
       unmount();
       expect(name).toBeTruthy();
     });
@@ -353,14 +299,7 @@ describe('error announcement and focus management (3.3.1 / 4.1.3)', () => {
   });
 
   it('a second tap with the same complaint still moves focus, onto the field', async () => {
-    // The $dead_click cluster this file exists for is TAPS, plural. AuthError
-    // moves focus to itself only when its text CHANGES, so on the second tap
-    // of Create account with nothing filled in, its effect does not re-fire
-    // and the only thing that moves is handleSubmit's focus() on the offending
-    // field. Deleting that line left every assertion above green: measured
-    // 2026-08-26 against all 1,666, and the result is a primary button that
-    // silently does nothing from the second tap onward, which is the exact
-    // failure the noValidate test below is here to prevent.
+    // The $dead_click cluster this file exists for is TAPS, plural.
     const { container, getByRole, getByLabelText } = render(
       React.createElement(SignupScreen, { onSignupSuccess: () => {}, onSwitchToLogin: () => {} })
     );
@@ -449,20 +388,8 @@ describe('targets, focus visibility, zoom floor (2.5.5 / 2.4.7 / source-level: j
   });
 });
 
-// ---------------------------------------------------------------------------
-// The venue portal is an auth screen too, and it went a round without one.
-//
-// AUDIT 2026-08-26. LoginScreen has carried "Forgot password?" since the reset
-// flow shipped. VenueLoginScreen, the front door of the product Flock charges
-// for, had no route back into a forgotten account at all: the exits were
-// guessing the password or writing to us. A venue account is signed into
-// rarely, which is the kind people forget, and the person locked out is a
-// paying customer.
-//
-// Only the REQUEST half belongs here. The emailed link lands on
-// /reset-password, which the app routes to LoginScreen for anyone with no
-// session, and that screen already consumes it.
-// ---------------------------------------------------------------------------
+// A venue account is signed into rarely, which is the kind people forget, and the person
+// locked out is a paying customer.
 const VenueLoginScreen = require('../components/auth/VenueLoginScreen').default;
 
 describe('the venue portal has a way out of a forgotten password', () => {
@@ -477,10 +404,8 @@ describe('the venue portal has a way out of a forgotten password', () => {
     expect(getByRole('button', { name: 'Forgot password?' }).className).toMatch(/\bhit44\b/);
   });
 
-  // This file stubs PasswordReset to null (see the mock at the top), so what is
-  // asserted is that the press LEAVES the sign-in form for the reset flow. The
-  // request screen's own copy rule, that it never confirms whether an address
-  // has an account, is tested where that screen is real.
+  // This file stubs PasswordReset to null (see the mock at the top), so what is asserted
+  // is that the press LEAVES the sign-in form for the reset flow.
   it('pressing it leaves the sign-in form for the reset flow', () => {
     const { getByRole, queryByRole, queryByLabelText } = mountVenue();
     fireEvent.click(getByRole('button', { name: 'Forgot password?' }));

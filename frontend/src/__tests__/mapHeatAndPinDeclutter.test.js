@@ -1,46 +1,14 @@
 /**
- * DISCOVER MAP: HEAT ON FIRST OPEN, AMBIENT COVERAGE, PIN DECLUTTER.
- *
- * Three defects reported from the shipping build, each fix pinned here:
- *
- *   1. FIRST-LOAD HEAT. The heatmap was empty when the map first opened,
- *      because (a) the initial nearby-venues load never requested crowd
- *      scores at all (only a manual search did), and (b) when a batch DID
- *      resolve, the scores landed in crowdPredictions only — nothing wrote
- *      them back into allVenues, which is what feeds the 'venue-heat'
- *      source. Fix: every venue list goes through requestCrowdScores, and a
- *      sync effect writes resolved scores back into the pin list.
- *
- *   2. AMBIENT COVERAGE, STILL TRUTHFUL. Radius and intensity now follow
- *      zoom so the heat reads as a continuous field at city zoom and
- *      localizes at street zoom. The WEIGHT stays the venue's real score
- *      (crowd/100), features exist only for venues with a real score, and a
- *      low score renders visibly cool instead of invisible. No heat is ever
- *      fabricated where there is no scored venue.
- *
- *   3. PIN OVERLAPS. A pin is drawn exactly on its venue at every zoom and
- *      is never displaced. Where two would overlap on screen the one that
- *      matters less fades out and the survivor carries a "+N"; the pass
- *      re-runs as the map moves, throttled, and every marker is positioned
- *      at subpixel precision. (This replaced a spiral that pushed pins off
- *      their venues and re-laid them a frame after every zoom.)
- *
- * Source-scanning, like every other App.js suite here.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
+ * Fix: every venue list goes through requestCrowdScores, and a sync effect writes
+ * resolved scores back into the pin list.
  */
 
 const fs = require('fs');
 const path = require('path');
 
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
-// The map moved to components/map/MapLibreMapView.js on 2026-09-13 and is a
-// fetched chunk now. Defect 1 below is App.js's: the venue list, the batch
-// scorer and the write-back effect all still live there, because FlockAppInner
-// owns that state. Defects 2 and 3 are the map's own drawing and moved with it.
-// Both files are read, and each assertion points at the one that answers it, so
-// nothing here can go green by looking at a file that no longer draws the thing.
+// Defect 1 below is App.js's: the venue list, the batch scorer and the write-back effect
+// all still live there, because FlockAppInner owns that state.
 const MAP = fs.readFileSync(path.join(__dirname, '..', 'components', 'map', 'MapLibreMapView.js'), 'utf8');
 // Both at once, for the negatives only: a pin displacement scheme that came
 // back is a regression wherever it is written.
@@ -55,9 +23,7 @@ function codeOnly(src) {
     .join('\n');
 }
 
-// The source is a parameter now that the map is a second file. It still
-// defaults to App.js, and it still fails loudly on a missing anchor rather than
-// slicing an empty string every assertion would pass against.
+// The source is a parameter now that the map is a second file.
 function region(startMarker, endMarker, source = APP) {
   const start = source.indexOf(startMarker);
   const end = source.indexOf(endMarker, start);
@@ -66,21 +32,14 @@ function region(startMarker, endMarker, source = APP) {
   return source.slice(start, end);
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. Heat has data on the very first open
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('first-load heat', () => {
   const loadFn = region('const loadVenuesAtLocation = useCallback', 'const requestUserLocation');
   const loadCode = codeOnly(loadFn);
 
   it('the initial nearby load scores its venues on every path', () => {
-    // Cache hit and fresh fetch, which are now the only two paths that produce
-    // venues at all. There used to be a third: a failed search substituted
-    // eight hardcoded Lehigh Valley bars and this line scored those too. The
-    // fallback was deleted on 2026-08-25 (a failure now says it failed instead
-    // of drawing invented pins), so the number is 2 because there are two ways
-    // to have real venues, not because a path stopped being scored.
+    // Cache hit and fresh fetch, which are now the only two paths that produce venues at
+    // all.
     const calls = loadCode.match(/requestCrowdScores\(/g) || [];
     expect(calls.length).toBe(2);
   });
@@ -109,9 +68,6 @@ describe('first-load heat', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. Ambient coverage that stays honest
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('heat paint', () => {
   const paint = region('const VENUE_HEAT_PAINT = {', '\n};', MAP);
@@ -156,11 +112,7 @@ describe('heat paint', () => {
     expect(parseFloat(m[1])).toBeLessThan(0.1);
   });
 
-  /* WHAT A PERSON SEES IS THE RING AROUND THE PIN, so that is what is measured:
-     the ramp's opacity at the pin's edge, at the zoom Discover opens at and at
-     the one it frames results with. MapLibre's kernel is exp(-4.5 d^2) / sqrt(2 pi)
-     for a distance d in radii. In December a Steady 46 came out at 0.02 here
-     and the map read as having no heat at all. */
+  /* MapLibre's kernel is exp(-4.5 d^2) / sqrt(2 pi) for a distance d in radii. */
   it('heat shows past the edge of the pin standing on it, and a packed place far more than a quiet one', () => {
     const nums = (prop) => paintCode.match(new RegExp(`'${prop}': \\['interpolate', [^z]*\\['zoom'\\],([^\\]]+)\\]`))[1]
       .split(',').map((n) => parseFloat(n)).filter(Number.isFinite);
@@ -194,16 +146,10 @@ describe('heat paint', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. Pin declutter
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('pin overlaps', () => {
   const fn = codeOnly(region('function resolvePinOverlaps(', '\nfunction setPinHidden(', MAP));
-  // The end anchor is the component below it. It used to be the comment above
-  // NO_LOCATION_VIEW, which stayed in App.js when the map left: FlockAppInner
-  // loads venues around the same point, so that constant has two readers and
-  // only one declaration.
+  // The end anchor is the component below it.
   const hide = codeOnly(region('function setPinHidden(', '\nconst MapLibreMapView = React.memo(', MAP));
   const mapCode = codeOnly(MAP);
   const bothCode = codeOnly(BOTH);
@@ -270,9 +216,7 @@ describe('pin size and anchor', () => {
 
   it('scales about the point pinned to the coordinate', () => {
     expect(MAP).toContain("inner.style.transformOrigin = roundPin ? 'center center' : 'bottom center';");
-    // The builder still draws full size; scale is a transform. One pair of
-    // sizes serves the photo, the marker box and the active swap, and the
-    // overlap test measures against the same body.
+    // The builder still draws full size; scale is a transform.
     const mapCode = codeOnly(MAP);
     expect(mapCode).toContain('const PIN_PX = 48;');
     expect(mapCode).toContain('const PIN_ACTIVE_PX = 58;');
@@ -289,9 +233,6 @@ describe('pin size and anchor', () => {
     expect(MAP).toContain(".mlb-marker-under {");
     expect(MAP).toMatch(/\.mlb-marker-under \{\s*position: absolute;\s*top: 100%;/);
     expect(codeOnly(MAP)).toContain("(el.querySelector('.mlb-marker-under') || el).appendChild(chip);");
-    // Sized to its content: an absolute box shrinks to its containing block,
-    // and with the 44px pin as that block every venue name wrapped to two
-    // letters ("Th.", "Mo.") on the first street-zoom capture.
     const under = MAP.slice(MAP.indexOf('.mlb-marker-under {'), MAP.indexOf('.mlb-marker-under {') + 700);
     expect(under).toContain('width: max-content;');
   });

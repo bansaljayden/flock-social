@@ -1,21 +1,6 @@
 /**
- * WHERE ROOST'S THREAD LANDS WHEN AN ANSWER ARRIVES (2026-11-03).
- *
- * Filming the LionCage demo, the answer to "How did we do yesterday?" was
- * taller than the Ask a question card's scrollback, and the card, which pinned
- * its thread to the end on every change, cut the answer's first line
- * ("Thursday came in 20 points above...") under its top edge.
- * components/VenueAdvisorChat.js now lands an answer taller than the
- * scrollback with its first line at the top, still pins one that fits to the
- * end, pins the owner's own question to the end, and never moves for an answer
- * when the owner scrolled away on purpose. The geometry is lib/threadLanding.js,
- * the same one Birdie's panel lands with (birdieThreadScroll.test.js).
- *
- * jsdom lays nothing out, and the card lands in a layout effect, before paint,
- * so the fake layout has to be in place during the render itself: each test
- * gives the scrollback a viewport, a content height and a top for every
- * answer row (`L` below) through the prototype's own getters, which read it
- * at the moment the card measures.
+ * The geometry is lib/threadLanding.js, the same one Birdie's panel lands with
+ * (birdieThreadScroll.test.js).
  */
 import React from 'react';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
@@ -40,10 +25,7 @@ const TALL = {
 };
 const SHORT = { mode: 'phrased', text: 'Friday is your busiest night this week.', sources: [] };
 
-// The layout the card measures: the scrollback is `viewport` tall at viewport
-// top 100 with `content` px of turns in it, and rows[i] is where answer row i
-// starts in that content. Rows report their position relative to the current
-// scroll, the way a browser would.
+// Rows report their position relative to the current scroll, the way a browser would.
 let L;
 const thread = (container) => container.querySelector('[data-roost="thread"]');
 const isThread = (el) => !!el && typeof el.getAttribute === 'function' && el.getAttribute('data-roost') === 'thread';
@@ -73,9 +55,7 @@ afterEach(() => {
   clearAdvisorThread();
 });
 
-// One question at a time, its answer released by hand. The first question is
-// a chip; once a conversation exists the chips fold away behind one line, so
-// later ones are typed, the way an owner asks a follow-up.
+// One question at a time, its answer released by hand.
 function mountCard() {
   let release = null;
   const pending = () => new Promise((resolve) => { release = resolve; });

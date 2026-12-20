@@ -1,44 +1,7 @@
-/**
- * VENUE OWNER DASHBOARD
- *
- * This screen was 2,018 lines of `App.js`, declared as an arrow function
- * inside `FlockAppInner` and called rather than mounted. Every person who
- * opened Flock to vote on a bar downloaded all of it, and none of them can
- * reach it: the screen is behind `authUser.role === 'venue_owner'` (or admin)
- * and it is the paid product. It is loaded now with `React.lazy` from
- * `App.js`, so it costs a chunk fetch the first time an owner opens the
- * dashboard and nothing at all to everyone else.
- *
- * WHY EVERYTHING ARRIVES AS A PROP
- *
- * The old arrow function closed over 119 names in `FlockAppInner`: state,
- * setters, loaders, and a handful of module-level helpers and components. A
- * context would have had to enumerate exactly the same 119 names into a
- * provider value, so it buys nothing here and hides the dependency surface
- * behind a hook. They are parameters instead. That makes this file's entire
- * dependency surface its parameter list plus its imports, and it means a name
- * this component needs and does not receive is an undefined identifier that
- * `no-undef` fails the build on, rather than a prop that is silently
- * `undefined` at runtime and renders as nothing.
- *
- * The state and the effects behind these props deliberately did NOT move. They
- * live in `FlockAppInner`, which does not unmount when the owner leaves the
- * dashboard, so a venue profile, a promotions list and an intelligence fetch
- * survive a trip to another screen exactly as they did before. Moving them
- * down here would have reset all of it on every exit.
- *
- * The body below is the old block verbatim, including its original four-space
- * indentation, so it can be diffed against the deleted lines character for
- * character. Nothing was renamed, reformatted or improved on the way across.
- */
 import React from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { BirdieStill, BirdNote, BIRDIE, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
-// clearAdvisorCards drops the cards' held answer after a settings save: most
-// cards refuse by asking for a value in Settings, and one held for its minute
-// repeated that refusal to an owner who had just entered the value (venue audit
-// 2026-10-03; the card file's own comment says the dashboard does this).
 import VenueInsightCards, { clearAdvisorCards } from '../components/VenueInsightCards';
 import VenueAdvisorChat from '../components/VenueAdvisorChat';
 import { hourlySourcePhrase, hourlyTypicalOnly, stripRowMethod } from '../lib/crowd';
@@ -89,18 +52,10 @@ import { PhotoCredit, creditAt, usableCredit } from '../components/ui/GoogleCred
 // The support address in a sentence, as a link and text that copies.
 import { withSupportAddress } from '../components/ui/SupportAddress';
 
-// An hour label from the forecast ("12 AM") as the owner reads it in a
-// sentence. Roost says "around midnight" and "noon" for the same hour
-// (backend services/clockWords.js), so the peak tiles say it the same way.
-// The hourly strips keep the forecast's own labels as their axis ticks.
+// An hour label from the forecast ("12 AM") as the owner reads it in a sentence.
 const spokenHourLabel = (label) => (label === '12 AM' ? 'midnight' : label === '12 PM' ? 'noon' : label);
 
-// WHETHER AN HOURLY CHART'S BARS ARE THIS VENUE'S, said in the chart's title.
-// Null for a chart of this venue's own estimates, which the title calls
-// projected. Read off the bars drawn first (each hour carries its own source,
-// and the current hour can be a rule-engine hour beside pattern bars), and only
-// with no bar naming a source off the model version, as the caption before it
-// was. lib/crowd.js words every hour not measured here "what is typical ...".
+// Whether an hourly chart's bars are this venue's, said in the chart's title.
 const hourlyTypicalWords = (bars, modelVersion) => {
   const phrase = hourlySourcePhrase(bars);
   if (phrase === null) return modelVersion ? null : 'typical for your category';
@@ -108,10 +63,7 @@ const hourlyTypicalWords = (bars, modelVersion) => {
   return /what is typical/.test(phrase) ? 'some hours typical for your category' : null;
 };
 
-// When an incoming group is coming, from the row's event_time. The same
-// six-day rule App.js's formatEventTime applies to the consumer's own plans:
-// a weekday alone is ambiguous past one week. The feed's window runs from
-// twelve hours ago to seven days ahead, so the date form is reachable.
+// When an incoming group is coming, from the row's event_time.
 const incomingWhen = (iso) => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -122,22 +74,8 @@ const incomingWhen = (iso) => {
   return d.toLocaleString([], opts);
 };
 
-// The date on a review row. Two things were wrong with formatting it inline.
-//
-// The formatter was rebuilt per row per render. `toLocaleDateString(locale,
-// options)` constructs an Intl.DateTimeFormat out of that options object on
-// every single call, and the construction is the expensive half, not the
-// formatting. One formatter built once covers the whole list. This file is
-// React.lazy'd, so "once" is the first time an owner opens the dashboard and
+// This file is React.lazy'd, so "once" is the first time an owner opens the dashboard and
 // costs everyone else nothing.
-//
-// The NaN guard is load-bearing now rather than tidy. `toLocaleDateString`
-// answers a timestamp it cannot parse with the literal words "Invalid Date",
-// which the moderation console's suite already forbids rendering anywhere,
-// while `Intl.DateTimeFormat.prototype.format` throws RangeError on the same
-// value, and that would take the whole dashboard to the crash screen over one
-// malformed row. Empty is what `incomingWhen` above answers with, so it is
-// what this answers with.
 const REVIEW_DATE_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 const reviewWhen = (iso) => {
   if (!iso) return '';
@@ -153,14 +91,7 @@ const venueInitial = (name) => {
   return (rest || 'V').charAt(0).toUpperCase();
 };
 
-// WHAT VERIFICATION TURNS ON, SAID FOR THIS VENUE'S PLAN. On every plan it is
-// review replies, the live number and deals on the venue card: the reply and
-// the live number refuse an unverified claim, and the card serves no deal from
-// one. The venue's own forecast also needs Roost. With VENUE_BILLING_ENABLED
-// on, requirePro refuses a free venue before verification is even read, so
-// "your own forecast is on" was false for a verified free venue. `onRoost` is
-// true for every venue while billing is off, and inside the Roost notice
-// window, because the server serves the forecast in both.
+// The venue's own forecast also needs Roost.
 const VERIFICATION_LINES = {
   verified: {
     roost: 'Replies to reviews, your live number, deals on your venue card and your own forecast are on.',
@@ -178,23 +109,10 @@ const VERIFICATION_LINES = {
 export function verificationLine({ verified, pending, onRoost }) {
   const state = verified ? 'verified' : pending ? 'pending' : 'unrequested';
   const line = VERIFICATION_LINES[state][onRoost ? 'roost' : 'free'];
-  // The free lines end on the plan that adds the forecast. A build that does
-  // not sell Roost (off, and iap, the App Store one) has no such sentence at
-  // all: it is written behind the gate, so the minifier drops it there.
+  // The free lines end on the plan that adds the forecast.
   return !onRoost && (process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap') ? `${line} Your own forecast comes with Roost.` : line;
 }
 
-// THE ROOST NOTICE WINDOW, SAID ONLY AS FAR AS IT HAS HAPPENED (Terms 9.6). A
-// venue account from before Roost had a price keeps everything, and its window
-// is open from the moment billing is on, before the notice email has gone out
-// as well as after. `tier_notice_until` is set only once that email has been
-// sent, so without it there is no email to point at and no date; the line
-// under this one says the email is still to come.
-//
-// A VENUE THAT HAS SUBSCRIBED INSIDE ITS WINDOW HAS A CHARGE SCHEDULED, and
-// was still told "Nothing is being charged". `plan` is the Stripe plan still
-// running (runningRoostPlan below); with one that is set to bill, the line
-// says a charge is coming, and the line under it names the day.
 export function roostNoticeLine(profile, plan = null) {
   if (!profile || profile.tier_notice_window !== true) return null;
   if (plan && !plan.cancelAt) return 'Everything you had stays on until your Roost plan starts billing.';
@@ -203,18 +121,7 @@ export function roostNoticeLine(profile, plan = null) {
     : 'Everything you had stays on, and nothing is being charged.';
 }
 
-// THE PLAN BILLED THROUGH STRIPE, AND ITS REAL DATES. The card used to name
-// tier_expires_at, which for a Stripe plan was the period end plus the three
-// days of grace the server allows a late renewal webhook: a trial read
-// "Runs until" three days after Stripe charged at its end, and a renewing
-// plan and one set to end showed the same offset. The server now sends
-// Stripe's own dates, from /api/venue-billing/status on the web and from the
-// profile everywhere (inside the app, and until the status answers), and the
-// card names the one it means.
-//
-// The Stripe plan still running (active, trialing, past due or unpaid), or
-// null. The status, when it has answered, is the authority: it read Stripe a
-// moment ago.
+// The Stripe plan still running (active, trialing, past due or unpaid), or null.
 const RUNNING_PLAN_STATUSES = ['active', 'trialing', 'past_due', 'unpaid'];
 export function runningRoostPlan(profile, status) {
   if (status && typeof status === 'object' && 'subscriptionStatus' in status) {
@@ -270,9 +177,7 @@ export function stripePlanLines(plan, { native = false } = {}) {
   return { line: 'Billed through Stripe.', date: renews ? `Renews on ${renews}` : null };
 }
 
-// The date line under it, for every plan. Inside the notice window a Stripe
-// plan set to bill names its first charge; any other Stripe plan names its own
-// date; everything else keeps what this line always said.
+// The date line under it, for every plan.
 export function roostPlanDateLine({ profile, plan, endsAt }) {
   const inWindow = profile?.tier_notice_window === true;
   if (plan) {
@@ -288,40 +193,19 @@ export function roostPlanDateLine({ profile, plan, endsAt }) {
   return inWindow ? 'We will email you at least 30 days before this changes' : 'No end date';
 }
 
-// THE MONDAY EMAIL'S SWITCH SHOWS ONLY WHERE THE EMAIL GOES.
-// backend/services/venueDigest.js mails a venue only when DIGEST_ENABLED is on
-// (the profile's digest_enabled), the venue holds Roost (every venue while
-// billing is off), its claim is verified and a Google listing is linked. Off
-// any one of those, a switch promising "every Monday" was a promise of an
-// email that never comes.
 export function weeklyDigestOffered({ digestEnabled, verified, onRoost, hasListing }) {
   return digestEnabled === true && verified === true && onRoost === true && hasListing === true;
 }
 
 // What that email carries: Roost's cards (DIGEST_CARDS in
-// backend/services/venueDigest.js, rendered by
-// backend/templates/venueDigestEmail.js). No review ratings are in it, so the
-// line does not offer them.
+// backend/services/venueDigest.js, rendered by backend/templates/venueDigestEmail.js).
 export const WEEKLY_DIGEST_DESCRIPTION = "A short email every Monday morning with Roost's cards for your venue: yesterday against your own numbers, your readings beside our estimates, your listing read back, and the week ahead with what is on around you, plus your tables when a Flux unit watches them.";
 
-// A save MERGES into the profile the GET returned. PUT /api/venue-profile
-// answers with the profile row only, and the GET adds what the server works
-// out about the account: the plan, the Roost notice window and its date, and
-// whether billing and the Monday email are on. Replacing the profile with the
-// PUT's answer dropped all of those until the next reload, so the weekly
-// switch vanished the moment it was pressed and the notice-window line fell
-// back to another plan's sentence after any save.
+// A save MERGES into the profile the GET returned.
 export const mergeSavedProfile = (prev, saved) => (saved ? { ...(prev || {}), ...saved } : prev);
 
-// THE POST A DEAL BOX IS THE DEAL'S TITLE, AND ONLY ITS TITLE. It used to send
-// the one line it has as both title and description, which went wrong twice.
-// POST /api/venue-dashboard/promotions caps a title at 80 characters and the
-// box had no cap, so a deal of 81 or more was refused with "Title is required
-// (max 80 characters)", naming a field this card does not have. And every deal
-// that did post showed its sentence twice on the venue card, once bold as the
-// title and again as the description under it. The box now stops at the
-// server's own limit and posts a title with no description, so the deal reads
-// once. The Promotions tab form is where a longer description goes.
+// The box now stops at the server's own limit and posts a title with no description, so
+// the deal reads once.
 export const QUICK_DEAL_MAX = 80;
 export const quickDealBody = (text, timeSlot) => ({ title: text, timeSlot, days: 'Daily' });
 
@@ -330,18 +214,7 @@ export const quickDealBody = (text, timeSlot) => ({ title: text, timeSlot, days:
 // which the Post Deal button treats like an empty deal box.
 export const quickDealTimeSlot = (chip, customTime) => joinPromoChoice(chip, customTime);
 
-// A BUTTON THAT SAYS IT IS WORKING FROM THE TAP. This screen keeps its data in
-// FlockAppInner (the header says why), and most of its saves had no pending
-// state there to read: Save Hours, the Venue Information Save, a review reply
-// and the trash buttons on deals and events sat looking untouched until the
-// answer came, and took a second tap meanwhile. Each holds its own state here,
-// the way savingVenueIntake works for the venue intake card: disabled, dimmed, a
-// wait cursor and its working label from the tap until the save settles. A ref
-// takes one tap at a time, because two can land before a repaint. `ask` runs
-// first, before anything is held, so a cancelled confirm leaves the button as
-// it was. `onPress` resolving to true means the page is leaving (Stripe's
-// billing page), so the button stays held rather than flicking back first.
-// Module scope, so it keeps one identity across the dashboard's renders.
+// A ref takes one tap at a time, because two can land before a repaint.
 export function BusyButton({ onPress, ask, busyLabel, children, disabled, style, ...rest }) {
   const [busy, setBusy] = React.useState(false);
   const pressing = React.useRef(false);
@@ -404,13 +277,8 @@ export function SavingCheckbox({ checked, onSave, ...rest }) {
   );
 }
 
-// WHAT A LIST DRAWS WHILE ITS FIRST READ IS OUT: two rows in the shape of the
-// rows they stand in for, with no words or numbers in them, instead of a line
-// of text where the list will be. `kind` is the row: a deal (title, the time
-// it runs, the views count, Edit and Delete), a flock (name, when, the status
-// pill) or an event (title, when, the status line, Edit and Delete). The
-// sentence is for screen readers, and it sits beside the busy rows rather
-// than inside them (components/ui/Skeleton.js SkeletonStatus says why).
+// Two rows in the shape of the rows they stand in for, with no words or numbers in them,
+// instead of a line of text where the list will be.
 const ROW_SKELETON_BOX = { padding: '10px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-sm)', marginBottom: '8px' };
 const skeletonBar = (width, height, extra = {}) => (
   <div aria-hidden="true" className="skeleton" style={{ width, height, borderRadius: '4px', ...extra }} />
@@ -445,10 +313,7 @@ export function OwnerListSkeleton({ kind, label }) {
   );
 }
 
-// The Reviews tab's rating card while the reviews are on their way: the score
-// block (the average, its five stars, the count) and the five 6px bars beside
-// it, grey, in their own places. The sentence sits beside the busy card, as in
-// OwnerListSkeleton.
+// The sentence sits beside the busy card, as in OwnerListSkeleton.
 export function ReviewStatsSkeleton() {
   return (
     <>
@@ -489,8 +354,7 @@ export default function VenueDashboard({
   memberCountLabel,
   venuePlanPriceLabel,
   // Everything else: state, setters, loaders and render helpers declared in
-  // FlockAppInner. Alphabetical, and generated from the identifiers this file
-  // actually reads.
+  // FlockAppInner.
   VENUE_MAX_ANCHORS,
   activeVenue,
   allVenues,
@@ -622,9 +486,8 @@ export default function VenueDashboard({
   verificationRequestNote,
 }) {
 
-    // Every field here stays above the keyboard: Settings and the Roost box in
-    // the page's own scroll box, the hours editor in its own. Refs, not state,
-    // so this component still holds none.
+    // Every field here stays above the keyboard: Settings and the Roost box in the page's
+    // own scroll box, the hours editor in its own.
     const pageRef = React.useRef(null);
     const kbSpacerRef = React.useRef(null);
     useScrollBoxKeyboard(pageRef, kbSpacerRef);
@@ -638,32 +501,12 @@ export default function VenueDashboard({
     const incomingFlocks = realIncomingFlocks;
 
     // Reviews from backend, BUILT ONLY ON THE TAB THAT READS THEM.
-    //
-    // This component holds no state of its own, by the decision in the header:
-    // every control writes state in FlockAppInner, so the whole body below
-    // re-runs on each of those writes, and two of them are continuous. The
-    // busy-now slider writes once per pointer move. Every Settings intake
-    // field writes once per keystroke. Mapping the review page unconditionally
-    // at the top of the body meant typing a venue description rebuilt a page of
-    // display objects, and reformatted a page of dates, per character, for a
-    // tab that was not on screen. The server page is fifty reviews and the list
-    // pages further, so it grows with the venue's history rather than staying
-    // small.
-    //
-    // All three reads are inside the `venueTab === 'reviews'` block far below,
-    // so nothing ever looks at the empty array. It stays an array rather than
-    // null because those reads are `reviews.length` and `reviews.map`.
     const reviews = venueTab !== 'reviews' ? [] : (venueReviewsData.reviews || []).map(r => ({
       id: r.id,
       user: r.name || 'Anonymous',
       rating: r.rating,
       text: r.text || '',
       date: reviewWhen(r.created_at),
-      // A reply the server has retired (the review was edited after it, so it
-      // is off the public card) is not a reply any more: the button comes
-      // back, and the old words are shown as retired rather than as live.
-      // A reply moderation took down (migration 114) is off the card too, so
-      // the same holds for it, with its own line saying why.
       replied: !!r.venue_reply && !r.reply_needs_review && !r.reply_hidden_by_moderation,
       reply: r.venue_reply || null,
       replyRetired: !!r.reply_needs_review,
@@ -674,11 +517,7 @@ export default function VenueDashboard({
 
     const venueTabs = [
       { id: 'analytics', label: 'Analytics', icon: Icons.barChart },
-      // Only for a venue whose sensor has reported a table, this visit or on
-      // an earlier visit this device remembers, or whose plan the server
-      // refused while saying it has tables (ownerTablesSeen in App.js): a
-      // venue with no table zones never sees the tab. Icons.users is a party
-      // at a table, a glyph no other tab here uses.
+      // Icons.users is a party at a table, a glyph no other tab here uses.
       ...(ownerTablesSeen ? [{ id: 'tables', label: 'Tables', icon: Icons.users }] : []),
       // The venue as consumers see it. Presence, not a paid feature.
       { id: 'map', label: 'Map', icon: Icons.map },
@@ -693,22 +532,7 @@ export default function VenueDashboard({
       { id: 'settings', label: 'Settings', icon: Icons.settings }
     ];
 
-    // The "How full are you compared to your capacity?" card.
-    //
-    // NAMED AGAINST CAPACITY, decided 2026-09-04. "How full are you right
-    // now?" left the scale for the owner to guess, and the two plausible
-    // guesses are far apart: percent of what the room holds, or percent of this
-    // venue's own busiest hour, which is what the 0-100 means everywhere else in
-    // the product. A restaurant that never fills past half even at its Friday
-    // peak answers 50 on one reading and 100 on the other, for the same room on
-    // the same night, and the number is published either way. The question says
-    // which one it wants now. The two scales are still not the same scale, and
-    // the card's attribution line is what keeps that honest for a reader: an
-    // owner-set number says it came from the venue, not from Flock.
-    // ONE definition for the two
-    // tabs that render it: Analytics (where it lives) and Map (where
-    // setting it is the proof that the pin updates). Same state, same
-    // handlers, same copy on both.
+    // The question says which one it wants now.
     const renderBusyNowCard = () => {
             const live = venueBusyNow.live;
             const ttl = venueBusyNow.ttlMinutes || 90;
@@ -728,9 +552,7 @@ export default function VenueDashboard({
                       <span style={{ fontWeight: '600', color: colors.navy }}>{live.percent}% full</span>
                       {` now, labeled as your number · ${expiresMin} min left`}
                     </p>
-                    {/* Remaining time as a bar: state, not ornament. It only
-                        depletes when the card re-renders, same clock as the
-                        "min left" text beside it. No animation of its own. */}
+                    {/* Remaining time as a bar: state, not ornament. */}
                     <div aria-hidden style={{ height: '3px', borderRadius: '2px', backgroundColor: 'var(--border-light)', marginTop: '6px', overflow: 'hidden' }}>
                       <div style={{ height: '100%', borderRadius: '2px', backgroundColor: colors.steel, width: `${Math.max(0, Math.min(100, (expiresMin / ttl) * 100))}%` }} />
                     </div>
@@ -738,9 +560,8 @@ export default function VenueDashboard({
                 ) : null}
                 <div style={{ margin: '10px 0' }}>
                   <div style={{ display: 'flex', alignItems: 'baseline', marginBottom: '2px' }}>
-                    {/* Hanken's digits are natively monospaced (index.css header
-                        note), so this readout does not jitter while the thumb
-                        drags. Never Fraunces here: no tnum. */}
+                    {/* Hanken's digits are natively monospaced (index.css header note),
+                        so this readout does not jitter while the thumb drags. */}
                     <span style={{ fontSize: '34px', fontWeight: '600', lineHeight: 1.1, color: colors.navy, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.5px' }}>{sliderValue}</span>
                     <span style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--text-secondary)', marginLeft: '2px' }}>%</span>
                     {live && venueBusyDraft != null && venueBusyDraft !== live.percent && (
@@ -764,13 +585,7 @@ export default function VenueDashboard({
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                   <button className="hit44 glass-btn glass-navy"
                     onClick={handleSetBusyNow}
-                    // Only an UPDATE needs a draft. With no live reading the
-                    // 50 on screen is a real, postable choice, and disabling
-                    // the card's one CTA on the state every owner opens it in
-                    // meant a venue that genuinely is half full had to drag
-                    // the thumb off 50 and back to arm the button. Once a
-                    // reading is live, re-posting the same number is a no-op,
-                    // so the draft check still applies there.
+                    // Only an UPDATE needs a draft.
                     disabled={venueBusySaving || (!!live && venueBusyDraft == null)}
                     style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-label)' }}
                   >
@@ -801,29 +616,10 @@ export default function VenueDashboard({
     // telling them to delete and re-create, and once venue billing is switched
     // on a free-tier account gets 403 UPGRADE_REQUIRED. Both used to land in
     // console.error, so the trash icon was a dead button — tap it and nothing
-    // whatsoever happens (DESIGN-STANDARD rule 5). The server's own wording is what
+    // whatsoever happens (house rule 5). The server's own wording is what
     // shows: api.js already puts the response's `error` on err.message, and a
     // generic "couldn't delete" would throw away the only sentence that says
     // what to do next. The fallback covers an error carrying no message at all.
-    //
-    // A 404 is reconciled rather than reported as a failure. The server answers
-    // 404 for "not yours / already gone", so the row in front of the owner does
-    // not exist any more — leaving it on screen means the delete button appears
-    // to have failed and every further tap on it fails the same way. Deleting
-    // is what they asked for and it is already true, so the row goes.
-    // A TRASH ICON IS ONE TAP FROM A ROW A VENUE WROTE, and until now that tap
-    // was the whole transaction: no confirm, no undo, and no word back when it
-    // worked. Every other destructive path in the app has a gate -- window.confirm
-    // on a trusted contact and on every moderation action, "type DELETE" for an
-    // account, a two-step for block. These two were the exception. The confirm
-    // names the row so the answer is about the thing being deleted rather than
-    // about the word "delete".
-    //
-    // The confirm is the trash button's `ask` (BusyButton above), so it runs
-    // before the button holds anything and a cancel leaves it untouched; the
-    // delete itself is its `onPress`, which holds the button, dimmed and
-    // disabled, until the server answers. A second tap on a row whose delete
-    // was already on its way used to ask again and send a second request.
     const confirmDelete = (what, title) => typeof window === 'undefined'
       || window.confirm(title ? `Delete "${title}"? Groups looking at your venue will stop seeing it.` : `Delete this ${what}? Groups looking at your venue will stop seeing it.`);
     const deletePromo = async (id) => {
@@ -862,24 +658,8 @@ export default function VenueDashboard({
       }
     };
 
-    // A 409 CONTENT_HIDDEN from a SAVE is the server telling us this list is
-    // out of date: the row was taken down after the dashboard loaded, which is
-    // how the Edit button that no longer renders for hidden rows can still be
-    // reached. Two things follow, and the second matters as much as the first.
-    //
-    //   1. Mark the row. It explains itself from here on instead of offering an
-    //      Edit button that refuses again. Nothing re-reads the list to find
-    //      this out: the 409 IS the fact, and a refetch is one more thing that
-    //      can fail.
-    //   2. CLOSE the composer. Every other failure in these two save handlers
-    //      leaves it open, because trying again is the right move there: a
-    //      profanity screen, a lost connection, a tier refusal all clear. This
-    //      one never does. Leaving the form up with a Save button that can only
-    //      ever answer 409 is precisely the control-that-cannot-succeed this
-    //      change exists to remove, and the row behind it now carries the
-    //      reason in full.
-    //
-    // Named rather than inlined so both catch blocks stay short enough to read.
+    // Nothing re-reads the list to find this out: the 409 IS the fact, and a refetch is
+    // one more thing that can fail.
     const markPromoTakenDown = (id) => {
       setPromotions(prev => prev.map(p => (p.id === id ? { ...p, hidden_by_moderation: true } : p)));
       setShowPromoModal(false);
@@ -902,13 +682,8 @@ export default function VenueDashboard({
             ...r,
             venue_reply: updated.venue_reply,
             venue_replied_at: updated.venue_replied_at,
-            // `reply_needs_review` arrives on the list read and used to ride
-            // through this spread untouched, so replying over a RETIRED reply
-            // left it true under the new words: the mapper above then showed
-            // the reply the owner had just posted as off their card, with a
-            // live Reply button beneath it, until a reload. The reply route
-            // answers RETURNING *, which is the columns and never the computed
-            // flag, so it is rebuilt here from the same two columns the list
+            // The reply route answers RETURNING *, which is the columns and never the
+            // computed flag, so it is rebuilt here from the same two columns the list
             // read derives it from.
             reply_needs_review: updated.venue_reply != null && updated.venue_replied_at == null,
             // A new reply replaces one moderation took down and is live; the
@@ -919,9 +694,6 @@ export default function VenueDashboard({
         setReplyingToReview(null);
         setReplyText('');
       } catch (e) {
-        // Was swallowed too. A reply the server rejects (profanity screen,
-        // a hidden review, a lost session) left the composer sitting there
-        // with the text still in it and no explanation.
         showToast(userMessage(e, "That reply didn't post. Try again."), 'error');
       }
     };
@@ -936,40 +708,11 @@ export default function VenueDashboard({
       tier: venueTier,
     };
     const intelReady = venueIntel?.available;
-    // The three verification states are exactly the three the server reports:
-    // 'verified', 'pending', 'unverified'. This is the middle one, and the only
-    // thing the screen does with it is stop asking for what it already has.
+    // The three verification states are exactly the three the server reports: 'verified',
+    // 'pending', 'unverified'.
     const venueVerificationPending = venueProfile?.verification_status === 'pending';
     const venueIsVerified = venueProfile?.verification_status === 'verified';
 
-    // THE REQUEST CONTROL, LIFTED OUT OF THE PAID TAB.
-    //
-    // Until now the only "Request verification" button on this screen lived
-    // inside the `venueIntel` card, and that card renders under
-    // `venueTab === 'analytics' && can.analytics`. `can.analytics` is
-    // premium-or-pro. Every venue that signs up holds `free` until an admin
-    // grants otherwise, so the owner who has just claimed a venue, which is
-    // the only owner who has a verification to request, opened Analytics to a
-    // locked panel with the button inside it.
-    //
-    // What that owner did see was the server's own sentence, on the live-number
-    // card above the lock: "Not verified yet. Request verification and we
-    // confirm you own this venue by hand." An instruction with nothing to press
-    // is the TestFlight dead end of 2026-08-21 rebuilt one tier down, and it
-    // was rebuilt for the owners it hurts most, because verification is what
-    // turns on the live number and the forecast in the first place.
-    //
-    // One definition, three call sites, and never two of them on one screen at
-    // once: the Settings tab (which no tier gates), the Map tab's live-number
-    // card (that tab has no intel card to duplicate), and the Analytics
-    // live-number card ONLY when `can.analytics` is false, which is exactly the
-    // condition under which the intel card carrying the other copy is replaced
-    // by the lock. Both reads come from the same `can` object.
-    //
-    // Rendered only where pressing it can change something: never once the
-    // venue is verified, never while a request is already in, and never after a
-    // press has landed in this session, since `verificationRequestNote` then
-    // holds the server's own answer.
     const canAskForVerification = !venueIsVerified
       && !venueVerificationPending
       && !verificationRequestNote;
@@ -1000,10 +743,6 @@ export default function VenueDashboard({
     const weekPeak = weekScored.length
       ? weekScored.reduce((a, b) => (b.peakScore > a.peakScore ? b : a))
       : null;
-    // The server reads each day on the venue's own hours, or the window for
-    // its kind (routes/venueDashboard.js dayScanHours): an evening for a bar,
-    // a club or a restaurant, the day for a cafe or a bakery. Its words follow
-    // the hours read, so a cafe's tiles never say "night" or "tonight".
     const weekByDay = intelReady && venueIntel.peakWindow === 'day';
     // Today's peak, read by the server on today's hours. An answer from before
     // the server sent one keeps the old reading: the strongest of the last
@@ -1015,11 +754,6 @@ export default function VenueDashboard({
         ? venueIntel.todayHourly.slice(-8).reduce((a, b) => (b.score > a.score ? b : a))
         : null);
     const todayByDay = todayIntel ? (todayIntel.window || venueIntel.peakWindow) === 'day' : false;
-    // The hours the strip's peaks were read from. The server ranks bars, clubs and
-    // restaurants on the evening and any other kind of place on its whole day
-    // (peakWindow 'day'), so a coffee shop's strip says today, not tonight.
-    // An answer without the field is an evening one, which is all the server
-    // sent before it had the choice.
     const stripAllDay = venueStrip?.peakWindow === 'day';
 
     // Two plans: free and Roost. 'pro' is Roost's stored name, and 'premium'
@@ -1042,7 +776,7 @@ export default function VenueDashboard({
     // deliver it is an App Review 3.1.1 question and a dead button besides.
     // There is no venue purchase flow yet, so the honest action is to reach us.
     //
-    // The social mailbox, not the support one. DESIGN-STANDARD section B flagged
+    // The social mailbox, not the support one. house rules section B flagged
     // the support address as one nobody has confirmed receives mail, and
     // CommunityGuidelines.js deliberately routes every contact route to the
     // social one for that exact reason. A venue owner trying to cancel a paid
@@ -1066,28 +800,7 @@ export default function VenueDashboard({
       }
     };
 
-    // WHAT A PLAN ACTUALLY BUYS, READ OFF THE SERVER'S OWN GATES.
-    //
-    // These lists are the only description of the plans a venue owner ever
-    // sees. There are two plans (VENUE-PRICING.md section 4): a free venue
-    // account, and Roost. A $35 middle plan sat between them until it was
-    // retired, and its card is gone with it.
-    //
-    // The real division, from the route middleware:
-    //   free   the map tab, the listing and the venue card, reviews and
-    //          replies, the live crowd number, deals, events and the
-    //          incoming-flocks feed. None of those routes carries a gate.
-    //   roost  requirePro: /intelligence, /strip, /this-week, and the
-    //          advisor's /cards, /questions, /ask and /question.
-    // If a gate moves, move the sentence in the same commit.
-    //
-    // Only features that actually exist may appear here (DESIGN-STANDARD.md C1).
-    // Nothing reads a venue's plan when the map is drawn, a vote list is
-    // ranked or a push goes out, so no line may sell visibility, placement,
-    // pushes to nearby users or bookings. And no line may promise the free
-    // plan more than its routes serve: the section 4 table also puts the last
-    // seven days of readings against Flock's own numbers on the free plan,
-    // and that is served only by a Roost card today, so it is not listed.
+    // These lists are the only description of the plans a venue owner ever sees.
     const features = {
       free: [
         'See your venue on the map the way users do',
@@ -1103,70 +816,28 @@ export default function VenueDashboard({
         'How your projected night compares to the venues around you',
         "Roost's cards: last night, the week ahead and what is around you",
         'Ask Roost a question and get the answer from your own numbers',
-        // Named for the card it is, This Week on the Analytics tab. It read
-        // "The weekly summary", one word away from the Monday email listed
-        // beside it, and it is not that email.
+        // Named for the card it is, This Week on the Analytics tab.
         'This Week: what your venue did over the last 7 days',
       ],
     };
 
-    // A helper used to sit here that took a feature NAME and looked it up in
-    // the lists above with .includes(). It is gone, and this is what it cost.
-    //
-    // Every one of its four call sites passed the short form of the deals
-    // feature. The plan list spelt that feature out in full. .includes() is
-    // exact, so the lookup missed, the helper fell through to its closing
-    // return, and a venue PAYING for deals opened the Analytics tab to find
-    // Post-a-Deal greyed out under a locked overlay, on the plan that
-    // included it. The failure was silent in both directions: a typo could
-    // not throw, and the safe-looking default was "locked".
-    //
     // The lists it read are marketing copy for the upgrade sheet, and copy gets
     // reworded. The gate now reads `can` below, which is derived from the tier
     // itself and cannot drift from a sentence. If a gate is ever needed for a
     // feature that has no `can` flag, add the flag; do not match on prose.
 
-    // Roost, from either stored word for it (the server answers 'pro' for a
-    // stored 'premium'; both are read here so an older answer cannot show a
-    // Roost venue the free sheet).
     const onRoost = venueTier === 'premium' || venueTier === 'pro';
-    // Inside the Roost notice window (Terms 9.6) the server serves a venue
-    // from before Roost had a price everything, so its tier reads Roost
-    // whether or not it holds a plan. See the Upgrade button on the
-    // Subscription card.
+    // See the Upgrade button on the Subscription card.
     const inNoticeWindow = venueProfile?.tier_notice_window === true;
 
-    // Capability gates by plan, used elsewhere in the dashboard. One flag,
-    // because one tab is paid. Deals, events and the incoming-flocks feed are
-    // free on every plan and carry no flag, and the flags that named features
-    // nothing builds (visibility, sponsored placement, pushes, bookings) are
-    // gone rather than kept as switches for nothing.
+    // Capability gates by plan, used elsewhere in the dashboard.
     const can = {
       analytics: onRoost,
     };
 
-    // WHETHER `can` MEANS ANYTHING YET.
-    //
-    // `venueTier` starts life in App.js as 'free' and holds that until
-    // GET /api/venue-profile answers, so for the length of that request every
-    // flag above reads false for every venue, a paying one included. This tab
-    // is the one the dashboard opens on, and it rendered that answer: the
-    // plan lock and an Upgrade button, which then snapped to the real tab
-    // when the response landed. A paywall shown to a venue that has paid, for
-    // however short a moment, is the wrong sentence at the wrong time.
-    //
     // `venueProfile` is the signal, because it is null until that same
     // response lands and is set from it in the same place the tier is; App.js
     // already gates the live-number and map reads on it for the same reason.
-    // Nothing here changes what `can` says once the tier is known. If the
-    // profile read fails outright the profile stays null and this tab keeps
-    // its placeholder, which is what the Map tab already does in that state,
-    // and is still the honest answer: the plan is unknown, not free.
-    //
-    // AND THE PROFILE MUST HAVE CARRIED A TIER. With billing on, a plan check
-    // that failed leaves the tier out of the profile, and reading the 'free'
-    // the tier starts as put a paying venue behind the lock (venue audit
-    // 2026-10-03). venueTierKnown is set only from a tier the server sent.
     const tierKnown = venueProfile != null && venueTierKnown;
 
     // ROOST IS NOT SOLD INSIDE THE APP. This dashboard ships in the iOS binary
@@ -1181,29 +852,10 @@ export default function VenueDashboard({
     // wherever it names a feature.
     const native = isNativeShell();
 
-    // Locked tab placeholder, shown where the venue's plan does not include
-    // the tab. Roost is the one paid plan, so every lock names it, with the
-    // price the Roost card prints: Stripe's while Roost is on sale on the web,
-    // otherwise the one constant in App.js. Inside the app it names no price
-    // and offers no upgrade (`native` above).
-    //
-    // CALLED, NOT MOUNTED (2026-11-22). It was `const LockedTab = (...) =>`
-    // used as <LockedTab />: a component declared inside this render is a new
-    // component type on every render, so React unmounted and remounted the
-    // whole lock each time, and the VenueBillingStatus inside it read
-    // /api/venue-billing/status again on every remount. That was once a minute
-    // while the lock was on screen (App.js's minute clock) and on every step of
-    // the busy-now slider: 29 reads in eight minutes for one owner on
-    // 2026-11-22, where one per visit was meant. Called as a function, the div,
-    // the status reader and the button sit in this tree with stable types and
-    // keep their mount, so the lock reads its price once.
+    // Locked tab placeholder, shown where the venue's plan does not include the tab.
     const renderLockedTab = ({ featureName, description }) => (
       <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', padding: '32px 20px', textAlign: 'center', margin: '12px 0', border: '2px dashed #2d5a87' }}>
-        {/* The last hand-drawn icon on this surface. It was a padlock with
-            rounded caps and a rounded rect, which is a different drawing
-            language from every other mark in the app; components/ui/Icons.js
-            owns that geometry and already has this shape. Decorative, so no
-            label argument. */}
+        {/* The last hand-drawn icon on this surface. */}
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '10px' }} aria-hidden>
           {Icons.lock('#2d5a87', 32)}
         </div>
@@ -1227,17 +879,8 @@ export default function VenueDashboard({
     return (
       <div key="venue-dashboard-container" style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-primary)' }}>
         {/* Header */}
-        {/* The venue's own listing photo sits behind the header, darkened
-            toward the bottom so the white name reads on any picture. With no
-            listing photo it is a generated interior for the venue's kind
-            (lib/venueCover.js), so no header is ever a flat block of navy.
-            The top layer fades from navyBg, the colour the status bar strip
-            above this screen is painted (screenTopIsNavy in App.js), so on a
-            phone the strip runs into the photo with no seam.
-            A listing photo is a Places photo, so it carries its
-            photographer's name in the bottom right corner, the one the name
-            row leaves free; the header grows 16px under the name row to hold
-            it clear of a category line that runs long. */}
+        {/* The venue's own listing photo sits behind the header, darkened toward the
+            bottom so the white name reads on any picture. */}
         <div style={{ position: 'relative', padding: coverCredit ? '16px 16px 34px' : '16px 16px 18px', flexShrink: 0, backgroundColor: colors.navyBg, backgroundImage: `linear-gradient(to bottom, ${colors.navyBg}, transparent 26%), linear-gradient(to bottom, rgba(10,18,32,0.3), rgba(10,18,32,0.82)), url("${venueCoverUrl || fallbackVenueCover(venueProfile?.category || venueOnboardingData.category)}")`, backgroundSize: 'cover', backgroundPosition: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <button aria-label="Switch mode" title="Switch mode" className="hit44" onClick={switchMode} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.2)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -1249,26 +892,13 @@ export default function VenueDashboard({
                 {tierBadge[venueData.tier].label}
               </span>
               )}
-              {/* Called with nothing. onLogout takes the sentence the sign-in
-                  screen shows afterwards, and handed straight to onClick it was
-                  given the click event, which crashed the app (App.js, at
-                  FlockAppInner's mount). */}
               <button aria-label="Sign out" className="hit44" onClick={() => onLogout()} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.2)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 {Icons.logout('white', 14)}
               </button>
             </div>
           </div>
           <div style={{ marginTop: '12px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-            {/* Was a <div onClick> whose only affordance was a 10px camera
-                glyph, carrying its meaning in a `title` — a tooltip is not an
-                accessible name and does not exist on touch at all. A real
-                button, keyboard reachable, with the name on the control.
-
-                Only a button while a Google listing is linked: the logo comes
-                from the listing's own photos (see openVenueLogoPicker), so
-                with no place id there is nothing this control could ever do,
-                and a control that cannot succeed does not get rendered as
-                one. */}
+            {/* A real button, keyboard reachable, with the name on the control. */}
             {venueLogoPlaceId ? (
             <button
               type="button"
@@ -1283,11 +913,7 @@ export default function VenueDashboard({
                   {venueInitial(venueData.name)}
                 </span>
               )}
-              {/* A real spinner, not the bare "…" this overlay used to show —
-                  three dots over a darkened logo read as broken, not busy.
-                  Small inline action, so a small inline spinner (DESIGN-STANDARD
-                  §10), not a bird: mascots do not sit on wait states inside a
-                  work tool. role="status" so the wait is announced. */}
+              {/* role="status" so the wait is announced. */}
               {venueLogoUploading && (
                 <div role="status" aria-label="Saving logo" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <div style={{ width: '16px', height: '16px', border: '2px solid rgba(255,255,255,0.3)', borderTopColor: 'white', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
@@ -1306,11 +932,7 @@ export default function VenueDashboard({
             </div>
             )}
             <div style={{ flex: 1 }}>
-              {/* The venue's name and nothing before it. "Welcome," sat in
-                  front of it on every visit, and it is the owner's own
-                  dashboard, so the name is the whole header. The test id is
-                  what the screenshot rig and the film recorder wait on
-                  (frontend/scripts), so neither depends on header wording. */}
+              {/* The venue's name and nothing before it. */}
               <h1 data-testid="venue-dashboard-title" style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'white', margin: 0 }}>{venueData.name || 'Your venue'}</h1>
               <p style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.7)', margin: 0 }}>{venueProfile?.category || venueOnboardingData.category || 'Venue Dashboard'}{(venueProfile?.location || venueOnboardingData.location) ? ` · ${venueProfile?.location || venueOnboardingData.location}` : ''}</p>
             </div>
@@ -1323,9 +945,6 @@ export default function VenueDashboard({
         </div>
 
         {/* Tab Navigation */}
-        {/* Six tabs no longer fit 320px at full labels, so the strip
-            scrolls sideways (same idiom as the Discover filter chips)
-            instead of ellipsizing tab names or overflowing the page. */}
         <div style={{ display: 'flex', backgroundColor: 'var(--bg-card-solid)', borderBottom: '1px solid var(--border-default)', flexShrink: 0, overflowX: 'auto', scrollbarWidth: 'none', msOverflowStyle: 'none', WebkitOverflowScrolling: 'touch' }}>
           {venueTabs.map(tab => (
             <button className="hit44" key={tab.id} onClick={() => setVenueTab(tab.id)} style={{ flex: '1 0 auto', minWidth: '56px', padding: '10px 6px', border: 'none', backgroundColor: 'transparent', cursor: 'pointer', borderBottom: venueTab === tab.id ? `2px solid ${colors.navy}` : '2px solid transparent', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
@@ -1335,77 +954,32 @@ export default function VenueDashboard({
           ))}
         </div>
 
-        {/* Content. The Map tab lays out as a fixed column (slider, then the
-            map filling the rest), so it opts out of the scroll the list tabs
-            use; scrolling a map page fights the map's own pan gesture. */}
-        {/* ── SAFE AREA — the bottom inset lives HERE and nowhere else ─────
-            This dashboard is the one authenticated surface that renders NO
-            BottomNav, and the tab bar is where every other screen picks up
-            var(--safe-bottom). So this scroller's own last pixel is the
-            phone's last pixel: phoneContainer is 100dvh under viewport-fit=
-            cover (see the SAFE-AREA CONTRACT in index.css), which put the
-            final card of every venue tab under the home indicator: the Roost
-            composer, which is deliberately the last thing in its card, the
-            Settings save button, and on the Map tab MapLibre's own
-            attribution control, which is a legal obligation drawn in the
-            strip a thumb cannot reach.
-
-            The Map tab is why this is padding on the scroller rather than
-            margin on the cards: that tab lays out as height:100% inside this
-            box, and padding is outside the content box, so the map shrinks
-            by the inset instead of hanging past it. */}
         <div ref={pageRef} data-kb-scroll="" style={{ flex: 1, overflowY: venueTab === 'map' ? 'hidden' : 'auto', padding: '12px 12px calc(12px + var(--safe-bottom))' }}>
 
           {/* ANALYTICS TAB */}
-          {/* HOW FULL ARE YOU RIGHT NOW — free at every tier, deliberately
-              rendered OUTSIDE the can.analytics gate. The number users see is
-              never for sale: a paid tier that buys influence over a
-              consumer-shown figure is the FTC's LendEDU shape. What keeps this
-              honest is disclosure, not price — users see it labelled "the bar
-              says", it expires after 90 minutes on its own, and recent user
-              reports outrank it. All three rules are server-enforced. */}
+          {/* How full are you right now — free at every tier, deliberately rendered
+              OUTSIDE the can.analytics gate. */}
           {venueTab === 'analytics' && venueBusyNow?.available && renderBusyNowCard()}
-          {/* The same card, the same absence, the same sentence. The Map tab
-              already prints the server's reason when the live number is not
-              available; Analytics printed nothing at all, so a venue with no
-              linked listing opened its main tab to find the control simply not
-              there, with no way to learn that it exists or what would bring it
-              back. An unexplained gap where a control belongs is the shape
-              this dashboard has already had to remove twice. */}
+          {/* The same card, the same absence, the same sentence. */}
           {venueTab === 'analytics' && venueBusyNow && !venueBusyNow.available && (
             <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
               <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>How full are you compared to your capacity?</h3>
-              {/* While the intel card right below is on screen saying the
-                  venue is not verified (with the button), this card says only
-                  what is closed. Printing the server's sentence here too made
-                  the tab say it twice before the first scroll. Anywhere the
-                  intel card is not on screen, the server's sentence stays. */}
+              {/* While the intel card right below is on screen saying the venue is not
+                  verified (with the button), this card says only what is closed. */}
               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>{venueBusyNow.unverified && can.analytics && tierKnown && venueIntel?.unverified
                 ? 'Your live number opens once your venue is verified.'
                 : (venueBusyNow.reason || 'Your live number is unavailable right now.')}</p>
-              {/* The sentence above is the server's, and when the reason is a
-                  missing verification it names a request. `!can.analytics` is
-                  the condition under which the intel card that carries the
-                  other copy of this button is replaced by the lock, so this is
-                  the one place the control can go without putting two of them
-                  on the same tab. */}
+              {/* The sentence above is the server's, and when the reason is a missing
+                  verification it names a request. */}
               {venueBusyNow.unverified && !can.analytics && renderVerificationAsk()}
             </div>
           )}
-          {/* MAP TAB. The venue exactly as consumers get it: same public
-              venue lookup, same batch crowd scores, same card a pin tap
-              opens on Discover. The slider up top is the same control as
-              Analytics, so setting a number flips the pin's score, the heat
-              weight and the open card's attribution to the venue's own words
-              right in front of the owner. Presence, not a paid feature: every
-              claimed venue gets this view, and nothing consumer-facing
-              changes by payment. */}
+          {/* The venue exactly as consumers get it: same public venue lookup, same batch
+              crowd scores, same card a pin tap opens on Discover. */}
           {venueTab === 'map' && (
             <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
               {venueBusyNow?.available && renderBusyNowCard()}
-              {/* Titled, like the Analytics copy of it. A bare sentence in a
-                  card says nothing about WHICH control is missing, and this
-                  one sits where the slider would have been. */}
+              {/* Titled, like the Analytics copy of it. */}
               {venueBusyNow && !venueBusyNow.available && (
                 <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                   <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>How full are you compared to your capacity?</h3>
@@ -1468,16 +1042,8 @@ export default function VenueDashboard({
             </div>
           )}
 
-          {/* The plan is not known until the profile answers (see `tierKnown`),
-              and until it is, neither the lock nor the body is the right
-              thing to draw: the lock is a paywall shown on a default, and the
-              body mounts Roost's two fetching components against a tier that
-              may not include them. The shape of what is coming instead, in
-              the global shimmer (DESIGN-STANDARD rule 10, skeletons for page
-              loads): one card where the forecast card sits, then the four
-              metric tiles. `tierKnown` trails the tier read on both gates
-              below because venueDashboardMapTab.test.js anchors a region on
-              the lock's opening text. */}
+          {/* `tierKnown` trails the tier read on both gates below because
+              venueDashboardMapTab.test.js anchors a region on the lock's opening text. */}
           {venueTab === 'analytics' && !tierKnown && (
             <div aria-hidden="true">
               <div className="skeleton" style={{ height: '120px', borderRadius: 'var(--r-md)', marginBottom: '12px' }} />
@@ -1489,15 +1055,8 @@ export default function VenueDashboard({
               </div>
             </div>
           )}
-          {/* Was "Analytics Dashboard" / "Track check-ins, peak hours, and
-              customer traffic with real-time insights." Three things wrong
-              with one sentence: this tab has never shown check-in counts or a
-              traffic figure of any kind, so it sold two things it does not
-              have; "real-time insights" is the marketing register DESIGN-STANDARD
-              §B bans; and the plan card behind it is titled Dashboard already.
-              This says what is actually behind the gate, which is Roost: the
-              forecast, the strip, Roost's cards and questions, and the
-              weekly summary. The live number above stays free. */}
+          {/* This says what is actually behind the gate, which is Roost: the forecast,
+              the strip, Roost's cards and questions, and the weekly summary. */}
           {venueTab === 'analytics' && !can.analytics && tierKnown && (
             renderLockedTab({ featureName: 'Analytics', description: "Crowd forecasts for your venue, today by the hour and a week out, next to the venues around you, with Roost's cards, its answers and the This Week card." })
           )}
@@ -1520,11 +1079,8 @@ export default function VenueDashboard({
                   : venueIntel.code === 'load_failed' || venueIntel.code === 'lookup_failed' ? "The forecast couldn't load"
                   : 'No forecast for your venue yet'}
               </p>
-              {/* The server writes this sentence and it is state-aware, so it
-                  already says the right thing for un-requested and for pending.
-                  A successful press swaps in the response's own message until
-                  the next load, because the reason in hand was written for the
-                  state the press just left. */}
+              {/* The server writes this sentence and it is state-aware, so it already
+                  says the right thing for un-requested and for pending. */}
               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>{verificationRequestNote || venueIntel.reason || 'Nothing we track grounds a forecast for your venue so far.'}</p>
               {(venueIntel.code === 'load_failed' || venueIntel.code === 'lookup_failed') && (
                 <button className="hit44" onClick={retryVenueIntel} style={{ marginTop: '10px', padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--border-default)', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>
@@ -1570,37 +1126,21 @@ export default function VenueDashboard({
               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{tonightPeak ? `around ${spokenHourLabel(tonightPeak.hour)}` : (todayIntel && todayIntel.closed ? 'Closed today' : '')}</p>
             </div>
             <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-              {/* One name for one list. This tile, the section on the Events
-                  tab and its empty state were "Groups Eyeing You", "Incoming
-                  Flocks" and "No incoming flocks yet": three names for
-                  GET /incoming-flocks, and the last two promised arrivals. The
-                  route lists a plan going here, or still deciding with this venue
-                  as its pick or in a member's vote, so every surface says "in their
-                  vote" and nothing more. */}
+              {/* The route lists a plan going here, or still deciding with this venue as
+                  its pick or in a member's vote, so every surface says "in their vote"
+                  and nothing more. */}
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>In their vote</p>
-              {/* A read that never landed is not zero. The other three tiles on
-                  this grid already print '–' when the model has nothing to say;
-                  this one printed a confident 0 for a request that 403'd or
-                  timed out, and 0 here is the number a venue would act on. */}
               <p style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: '4px 0 0' }}>{(venueListErrors.incomingFlocks || venueListErrors.incomingFlocksLocked || venueListErrors.incomingFlocksUnverified || !venueListLoaded.incomingFlocks) ? '–' : realIncomingFlocks.length}</p>
               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>flocks, now and the week ahead</p>
             </div>
             <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>{weekByDay ? 'Biggest day ahead' : 'Biggest night ahead'}</p>
               <p style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: '4px 0 0' }}>{weekPeak ? weekPeak.weekday : '–'}</p>
-              {/* Each night runs into its small hours and keeps its evening's
-                  name (routes/venueDashboard.js, /intelligence), so a club's
-                  1 AM peak reads "Fri" over "at 1 AM that night", never as
-                  the next day's. */}
               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{weekPeak ? `projected ${weekPeak.peakScore} at ${spokenHourLabel(weekPeak.peakHour)}${weekPeak.afterMidnight ? ' that night' : ''}` : ''}</p>
             </div>
           </div>
 
-          {/* This week — deterministic counts from the venue's own rows. No
-              model, no estimates: every line is a SQL aggregate, because a
-              made-up figure on this tab has already been deleted once
-              (2026-08-14). The window is in the heading, and a count with a
-              week before it to compare says that number as its second line. */}
+          {/* This week — deterministic counts from the venue's own rows. */}
           {venueThisWeek?.available && (() => {
             const tw = venueThisWeek;
             const levelWord = (lvl) => (lvl == null ? null : lvl < 1.7 ? 'quiet' : lvl < 2.4 ? 'moderate' : 'busy');
@@ -1646,83 +1186,28 @@ export default function VenueDashboard({
             </div>
           )}
 
-          {/* Roost — the advisor's T0 cards, directly under the weekly
-              summary they extend. Fetching is the component's own job so the
-              dashboard's effect stays one read per panel; the props are
-              things this screen already holds, so the cards cost no extra
-              request. The live reading is passed through, which is what
-              makes the slider's effect visible on the readings card the
-              moment the owner sets it. */}
+          {/* Roost — the advisor's T0 cards, directly under the weekly summary they
+              extend. */}
           <VenueInsightCards
             fetchCards={getVenueAdvisorCards}
             colors={colors}
             intel={venueIntel}
             liveReading={venueBusyNow?.live || null}
             operatingHours={operatingHours}
-            /* Roost's refusals name venue settings as the thing that fills the
-               blank. The tab is in the strip above them, which the owner has
-               to already know to act on the sentence they just read, so the
-               card gets the door and this is the far side of it. */
+            /* Roost's refusals name venue settings as the thing that fills the blank. */
             onOpenSettings={() => setVenueTab('settings')}
-            /* NO VERIFICATION BUTTON HERE, AS OF 2026-09-01. This card used
-               to carry a second "Request verification" off the same handler
-               as the intel card at the top of this tab, so an unverified
-               premium owner opened Analytics to the button twice within one
-               scroll. The TestFlight note (2026-08-21) was precisely
-               that the screen said it too many times. Both cards render
-               under the same `can.analytics` gate, so the intel card's copy
-               is always on screen whenever this one would have been: one ask
-               per screen, and it lives one card up. The card still prints
-               the server's reason sentence, which is the answer to "why are
-               there no cards". Its handler prop was deleted outright on
-               2026-09-02, so there is nothing left here to pass. */
+            /* The card still prints the server's reason sentence, which is the answer to
+               "why are there no cards". */
           />
-          {/* Roost chat: suggested questions, plus a field the owner can type into.
-              Grounded answers come from the same fact engine as the cards above;
-              advice is labeled as advice; anything else is refused. */}
-          {/* unverifiedNote: the intel card at the top of this tab prints the
-              server's not-verified sentence and the button, so the questions
-              box says only what is closed (2026-10-20, same reason as the Roost
-              card above). */}
+          {/* Roost chat: suggested questions, plus a field the owner can type into. */}
           <VenueAdvisorChat fetchQuestions={getAdvisorQuestions} ask={askAdvisor} askQuestion={askAdvisorQuestion} grantConsent={grantRoostConsent} withdrawConsent={withdrawRoostConsent} colors={colors} unverifiedNote={venueIsVerified ? null : 'Questions open once your venue is verified.'} />
 
-          {/* Week ahead: the projected peak per day, read on the hours the
-              server read it on (weekByDay above), so "evening" is said only
-              of a week of evenings. */}
+          {/* Week ahead: the projected peak per day, read on the hours the server read it
+              on (weekByDay above), so "evening" is said only of a week of evenings. */}
           {intelReady && venueIntel.week?.length > 0 && (
             <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
               <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 10px' }}>{weekByDay ? 'Week Ahead (projected peak)' : 'Week Ahead (projected evening peak)'}</h3>
               {(() => {
-                // A busy venue's projected evenings all land in one band, and
-                // this chart used to colour by band alone (>70 red, >45 amber,
-                // else steel) with its own thresholds. So a real week of 73,
-                // 75, 84, 85 came out as six identical saturated red blocks:
-                // it read as an error state rather than a chart, and the one
-                // thing a week view exists to show — which evening is the big
-                // one — was the only thing it could not show.
-                //
-                // Two changes. The HUE now comes from the shared crowd bands,
-                // the same green/amber/red scale as the card, the hour bars
-                // and the map pins, because 78 has to mean the same thing on
-                // every surface of this app. And the WEIGHT differentiates
-                // inside whatever range the week actually occupies: the
-                // quietest projected evening is drawn faintest, the busiest at
-                // full strength, so twelve points of spread is twelve points
-                // of visible spread.
-                //
-                // Heights stay proportional to the score from zero, and the
-                // number under each bar is still printed, so the ramp adds a
-                // reading order without exaggerating any gap.
-                //
-                // The colour is `crowdColorDeepFor`, not the standard weight:
-                // six bars this size are most of the card, and the standard
-                // red at that area read as a warning light. The floor of the
-                // opacity ramp came up to match, so the QUIETEST bar of the
-                // week is now about as heavy as the busiest one used to be and
-                // the busiest is heavier still. Differentiation is unchanged —
-                // it is the same linear map over the same lo→hi range, just
-                // run over a narrower, darker span.
-                //
                 // Layout: the bar sits in a fixed-height well and the two
                 // labels sit BELOW that well, in flow. It used to be one
                 // bottom-aligned column inside a 60px row, so a column of
@@ -1731,9 +1216,6 @@ export default function VenueDashboard({
                 // heading: six red blocks landed across the lower half of
                 // "Week Ahead (projected evening peak)" and cut the words in
                 // two. Nothing here has a fixed height it can overflow now.
-                // The row is as tall as the well plus the labels, the card
-                // grows to hold it (+40px), and the heading keeps the 10px it
-                // always asked for.
                 const scores = venueIntel.week
                   .map((d) => d.peakScore)
                   .filter((s) => Number.isFinite(s));
@@ -1761,10 +1243,8 @@ export default function VenueDashboard({
             </div>
           )}
 
-          {/* The strip — you vs the venues around you, tonight, or today for
-              a place that is not a bar, club or restaurant (stripAllDay).
-              Google's busyness chart can't do this: per-venue, read-only,
-              no API. */}
+          {/* The strip — you vs the venues around you, tonight, or today for a place that
+              is not a bar, club or restaurant (stripAllDay). */}
           {venueStrip?.available && (
             <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
               <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 10px' }}>{stripAllDay ? 'Your Strip Today (projected peak)' : 'Your Strip Tonight (projected evening peak)'}</h3>
@@ -1772,11 +1252,8 @@ export default function VenueDashboard({
                 <div key={`${v.name}-${i}`} style={{ padding: '6px 0', borderTop: i === 0 ? 'none' : '1px solid var(--border-light)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span style={{ flex: 1, fontSize: 'var(--t-meta)', fontWeight: v.you ? '500' : '500', color: colors.navy, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{v.you ? `${v.name} (you)` : v.name}</span>
-                    {/* A rule-engine number is a category-typical figure, the
-                        same for every venue of its kind. It shows, labeled,
-                        and the server never draws a ranking against it. The
-                        bar is the window's peak, so the peak's method
-                        decides while a serving switch sends one. */}
+                    {/* A rule-engine number is a category-typical figure, the same for
+                        every venue of its kind. */}
                     {stripRowMethod(v) && stripRowMethod(v) !== 'ml' && (
                       <span style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', flexShrink: 0 }}>typical for its category</span>
                     )}
@@ -1785,9 +1262,9 @@ export default function VenueDashboard({
                     </span>
                     <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, width: '26px', textAlign: 'right', flexShrink: 0 }}>{v.peakScore ?? '–'}</span>
                   </div>
-                  {/* An ordering sentence only when the server drew one — it
-                      refuses below its published gap, because pairwise order
-                      at small gaps measured worse than a coin flip. */}
+                  {/* An ordering sentence only when the server drew one — it refuses
+                      below its published gap, because pairwise order at small gaps
+                      measured worse than a coin flip. */}
                   {v.orderingClaim && (
                     <p style={{ fontSize: 'var(--t-micro)', color: v.orderingClaim === 'busier' ? 'var(--accent-red-text)' : 'var(--accent-green-text)', margin: '2px 0 0' }}>
                       Projected {v.orderingClaim} than you {stripAllDay ? 'today' : 'tonight'}
@@ -1799,12 +1276,7 @@ export default function VenueDashboard({
           )}
 
           {/* Embeddable crowd badge: free marketing for them, distribution for us.
-              Nothing here calls it live: the pill can read "Usually busy at
-              this hour" (a venue with no crowd curve of its own, served what
-              is typical for its kind of place), and the snippet's alt is what
-              a screen reader announces in place of the pill, written once and
-              pasted onto the venue's site, so it names no state at all. The
-              pill's own text says which it is. */}
+          */}
           {intelReady && venueProfile?.google_place_id && (
             <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
               <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 10px' }}>Crowd badge for your website</h3>
@@ -1821,18 +1293,14 @@ export default function VenueDashboard({
           )}
 
           {/* Your sensor: only renders if a Pi is deployed for this venue */}
-          {/* Tag check-ins for a venue with no hardware sensor, which is
-              almost every venue. The count used to render only inside the
-              sensor block, so it was never shown. */}
+          {/* Tag check-ins for a venue with no hardware sensor, which is almost every
+              venue. */}
           {ownerSensorData && !ownerSensorData.sensor_data && !sensorUnitOf(ownerSensorStatus) && (
             <div style={{ padding: '12px 14px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', marginBottom: '12px' }}>
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>Last hour check-ins</p>
               <p style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '4px 0 0' }}>{ownerSensorData.recent_checkins || 0}</p>
             </div>
           )}
-          {/* Drawn for a fresh reading, and also for a venue whose unit has
-              gone quiet: the current reading is empty then, and the card used
-              to stop existing instead of saying Offline. */}
           {ownerSensorData && (ownerSensorData.sensor_data || sensorUnitOf(ownerSensorStatus)) && (() => {
             const sd = ownerSensorData.sensor_data || null;
             const unit = sensorUnitOf(ownerSensorStatus);
@@ -1852,17 +1320,11 @@ export default function VenueDashboard({
               : { text: 'Loud', color: colors.red, ink: colors.redText };
             const lastSeenAt = sd ? (sd.recorded_at ? new Date(sd.recorded_at).getTime() : NaN) : (unit?.lastSeenAt ?? NaN);
             const lastSeenMin = Number.isFinite(lastSeenAt) ? Math.max(0, Math.round((Date.now() - lastSeenAt) / 60000)) : Infinity;
-            // 15 matches CURRENT_READING_MAX_AGE_MINUTES in routes/sensors.js,
-            // the window the occupancy card itself uses. This used to say 5,
-            // so for ten minutes out of every gap the owner's panel called a
-            // sensor Offline while the consumer card was still showing its
-            // reading as live. GET /status returns online_within_minutes so
-            // the window is the server's when that read answered.
+            // GET /status returns online_within_minutes so the window is the server's
+            // when that read answered.
             const online = !!sd && lastSeenMin < (unit?.onlineWithinMin || 15);
-            // Newer sensors send `occupancy`, people inside, worked out on the
-            // device from the doorway in/out count and the thermal count.
-            // Older ones send only the thermal count. Prefer the room figure
-            // per row, so an hour charts with what that hour actually had.
+            // Newer sensors send `occupancy`, people inside, worked out on the device
+            // from the doorway in/out count and the thermal count.
             const people = (r) => (typeof r?.occupancy === 'number' ? r.occupancy : r?.thermal_headcount);
             const hasOccupancy = typeof sd?.occupancy === 'number';
             const band = hasOccupancy && online && typeof sd.occupancy_low === 'number'
@@ -1878,9 +1340,6 @@ export default function VenueDashboard({
                   <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: 0 }}>Your sensor</h3>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', padding: '2px 8px', borderRadius: 'var(--r-sm)', backgroundColor: online ? 'var(--accent-green-bg)' : 'var(--accent-red-bg)', color: online ? 'var(--accent-green-text)' : 'var(--accent-red-text)' }}>{online ? 'Online' : 'Offline'}</span>
-                    {/* A sensor that has never reported has no timestamp, which
-                        made lastSeenMin Infinity and printed "last seen Infinity
-                        min ago". Same guard as the break-even figure. */}
                     <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>{!Number.isFinite(lastSeenMin) ? 'never reported' : `last seen ${sinceWords(lastSeenMin)}`}</span>
                   </div>
                 </div>
@@ -1888,17 +1347,9 @@ export default function VenueDashboard({
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', marginBottom: '12px' }}>
                   {sd && (
                   <div>
-                    {/* "In View Now", not "Currently Inside": the number is
-                        a heat-cluster count in one doorway camera's field of
-                        view, uncalibrated against a real room count. The
-                        sensor's own display already says "In view now" for
-                        exactly this reason (main.py display loop), and a
-                        venue owner quoting an occupancy figure to a fire
-                        marshal is the conversation that copy was going to
-                        start. design rule 5: never claim more than the build
-                        measures. A sensor that sends its room estimate is
-                        labelled for what that is, an estimate, with the
-                        range the device gives around it. */}
+                    {/* "In View Now", not "Currently Inside": the number is a
+                        heat-cluster count in one doorway camera's field of view,
+                        uncalibrated against a real room count. */}
                     {/* Offline, the figure is the last one the unit sent,
                         and it is called that. It kept the word "now". */}
                     <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>{!online ? 'Last reading' : hasOccupancy ? 'Estimated inside' : 'In view now'}</p>
@@ -1909,11 +1360,7 @@ export default function VenueDashboard({
                   {sd && online && (
                   <div>
                     <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>Noise level</p>
-                    {/* No dB figure here either, and for the venue owner it
-                        matters more: a number with a unit on an operator's
-                        dashboard is the kind of thing that ends up in a noise
-                        complaint or a licence conversation. See the copy of
-                        this card in the venue sheet. */}
+                    {/* See the copy of this card in the venue sheet. */}
                     {noiseLabel ? (
                       <p style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: noiseLabel.ink, margin: '4px 0 0', lineHeight: 1 }}>
                         {noiseLabel.text}
@@ -1922,9 +1369,8 @@ export default function VenueDashboard({
                   </div>
                   )}
                   <div>
-                    {/* Crossings, which is what the beam counts: it fires on
-                        the way in and on the way out, so this is about two
-                        per visitor. "Door count" read as people. */}
+                    {/* Crossings, which is what the beam counts: it fires on the way in
+                        and on the way out, so this is about two per visitor. */}
                     <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>Door crossings today</p>
                     <p style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '4px 0 0' }}>{todaysIr}</p>
                   </div>
@@ -1934,17 +1380,14 @@ export default function VenueDashboard({
                   </div>
                 </div>
 
-                {/* Typical stay, from the device: average people inside over
-                    arrivals in the last hour. The device sends nothing when
-                    too few people arrived to say, and then neither do we. */}
+                {/* Typical stay, from the device: average people inside over arrivals in
+                    the last hour. */}
                 {dwell !== null && (
                   <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 12px' }}>People stay about {dwell} minute{dwell === 1 ? '' : 's'}</p>
                 )}
 
                 {ownerSensorHistory.length > 0 && (() => {
-                  // Build 24 hourly slots, anchored to "now". Match API rows by
-                  // hour-truncated timestamp so the chart actually represents
-                  // 24 hours of wall-clock time, not 24 raw readings.
+                  // Build 24 hourly slots, anchored to "now".
                   const hourMs = (ts) => { const d = new Date(ts); d.setMinutes(0, 0, 0); return d.getTime(); };
                   const nowD = new Date();
                   const currentHour = hourMs(nowD);
@@ -1972,9 +1415,7 @@ export default function VenueDashboard({
             );
           })()}
 
-          {/* Post a Deal. Deals are free on every plan, so nothing here is
-              locked. A venue on the free plan does not see this tab's body,
-              and posts from the Promotions tab, which is open to everyone. */}
+          {/* Deals are free on every plan, so nothing here is locked. */}
           <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)', position: 'relative' }}>
             <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.zap(colors.amber, 14)} Post a deal</h3>
             <SearchInputLocal aria-label="Deal"
@@ -1990,11 +1431,7 @@ export default function VenueDashboard({
             {dealDescription.length >= QUICK_DEAL_MAX - 20 && (
               <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '-4px 0 8px', textAlign: 'right' }}>{dealDescription.length}/{QUICK_DEAL_MAX}</p>
             )}
-            {/* Wraps, so the row never runs off a 320px screen. Custom is its
-                own button after the list, not a list entry, because every entry
-                in the list is a value the promotion editor offers by name, and
-                Custom is a box for the owner's own words (lib/promoChoice.js).
-                "Weekend" left this row when the editor dropped it as a slot. */}
+            {/* Wraps, so the row never runs off a 320px screen. */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
               {['Happy Hour', 'Late Night', 'All Day'].map(slot => (
                 <button key={slot} aria-pressed={dealTimeSlot === slot} className="hit44 glass-btn glass-secondary" onClick={() => setDealTimeSlot(slot)} style={{ padding: '6px 10px', borderRadius: 'var(--r-lg)', border: `1px solid ${dealTimeSlot === slot ? colors.navy : colors.creamDark}`, backgroundColor: dealTimeSlot === slot ? colors.navyBg : 'var(--bg-card-solid)', color: dealTimeSlot === slot ? 'white' : colors.navy, fontSize: 'var(--t-meta)', fontWeight: '500', cursor: 'pointer' }}>
@@ -2016,16 +1453,9 @@ export default function VenueDashboard({
               />
             )}
             <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 8px', lineHeight: 1.45 }}>{DRINK_DEAL_LINE_PROMO}</p>
-            {/* A DOUBLE TAP USED TO POST THE DEAL TWICE. The route is a plain
-                INSERT with no uniqueness behind it, the text was only cleared
-                once the promise resolved, and the button's own disabled rule
-                is "there is text in the box" -- so for the whole round trip it
-                stayed live with the same text under it and a second press sent
-                a second public promotion. The box is cleared BEFORE the
-                request, which disables the button on the same tap, and put
-                back if the post is refused so nothing anyone typed is lost.
-                No new state: the existing disabled rule already does the job
-                once the value it reads is honest about what is in flight. */}
+            {/* The box is cleared BEFORE the request, which disables the button on the
+                same tap, and put back if the post is refused so nothing anyone typed is
+                lost. */}
             <button className="hit44" onClick={async () => {
               const text = dealDescription.trim();
               const slot = quickDealTimeSlot(dealTimeSlot, dealCustomTime);
@@ -2049,34 +1479,8 @@ export default function VenueDashboard({
           {/* Today, hour by hour — from the model */}
           {intelReady && venueIntel.todayHourly?.length > 0 && (
             <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-              {/* The chart's one qualifier is in its title: projected, or
-                  what is typical for the venue's category where no bar is
-                  this venue's own (hourlyTypicalWords, read off the bars drawn
-                  before the current score's model version). */}
               <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 10px' }}>{`Today, hour by hour (${hourlyTypicalWords(venueIntel.todayHourly, venueIntel.model) || 'projected'})`}</h3>
-              {/* Three fixes, all measured in a browser at 375px.
-                  The bar sits in a fixed well and the hour label sits under
-                  that well in flow, so no box here has a height its contents
-                  can exceed (the Week Ahead defect, one card up, on its
-                  sibling chart). The row aligns to flex-START, because only
-                  every third column carries a label: bottom-aligning columns
-                  of two different heights put their bars on two different
-                  baselines. And `minWidth: 0` lets the labelled columns shrink
-                  like the rest — without it the nowrap hour label sets a
-                  min-content floor and every third bar drew 28px wide next to
-                  9px neighbours, which is a comb with three teeth missing.
-                  Colour comes from the shared crowd scale rather than the
-                  70/45 cutoffs that used to live here: those were a third set
-                  of thresholds, so a 65 read amber on this chart and red on
-                  the map pin for the same venue at the same minute. It takes
-                  the DEEP weight, the same as the Week Ahead chart one card
-                  up, for two reasons beyond matching it. The standard weight
-                  is raw hex (#22C55E for a quiet hour), which measures 2.3:1
-                  against a white card and so fails the 3:1 that WCAG asks of a
-                  graphic carrying meaning; --accent-green-text is 5.87:1. And
-                  the standard weight is a single light-mode value, while the
-                  accent tokens are already resolved per theme, so the strip
-                  stays legible on the dark card instead of sinking into it. */}
+              {/* Three fixes, all measured in a browser at 375px. */}
               <div style={{ display: 'flex', gap: '3px', alignItems: 'flex-start' }}>
                 {venueIntel.todayHourly.map((h, i) => (
                   <div key={i} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
@@ -2096,18 +1500,6 @@ export default function VenueDashboard({
               lock in front of this body. */}
           </>)}
 
-          {/* TABLES TAB. Its button is in the bar only once the sensor has
-              reported a table, this visit or on a visit this device
-              remembers, or the server has refused the plan of a venue it says
-              has tables (ownerTablesSeen), and nothing here renders without
-              it. That refusal is the server's
-              Roost check on both table routes, and it shows the lock whatever
-              this side thinks the plan is (ownerTablesLocked). Otherwise gated
-              the way Live Sensor is on Analytics, from the same `can` and
-              `tierKnown`, as the cosmetic layer over the server's check: until
-              the profile answers the plan is unknown, so the shimmer stands
-              in; a plan without Roost gets the lock Analytics uses; Roost gets
-              the tab. */}
           {venueTab === 'tables' && ownerTablesSeen && !ownerTablesLocked && !tierKnown && (
             <div aria-hidden="true">
               <div className="skeleton" style={{ height: '220px', borderRadius: 'var(--r-md)', marginBottom: '12px' }} />
@@ -2124,10 +1516,8 @@ export default function VenueDashboard({
           {/* PROMOTIONS TAB. Free on every plan, so it has no lock. */}
           {venueTab === 'promotions' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {/* Deals from an unverified venue publish to nobody: the consumer
-                  surface requires vp.verified. Said once, above the list, in
-                  the same shape as the reviews tab's banner, instead of a
-                  deal that reads "0 views" forever with no reason given. */}
+              {/* Deals from an unverified venue publish to nobody: the consumer surface
+                  requires vp.verified. */}
               {!venueIsVerified && (
                 <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                   <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>
@@ -2143,20 +1533,9 @@ export default function VenueDashboard({
                 {Icons.plus('white', 18)} Create promotion
               </button>
 
-              {/* Your Promotions. NOT "Active Promotions" any more: a
-                  moderation-hidden promotion is in this list (deliberately, so
-                  the owner is not left staring at one that vanished with no
-                  reason given) and it is the opposite of active. The heading
-                  counted it as active and the row was styled as if it were
-                  running. */}
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                 <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 10px' }}>Your promotions ({promotions.length})</h3>
-                {/* A BANNER, not a replacement for the list. The failed read
-                    leaves whatever was already loaded on screen, and a
-                    promotion created after the failure still renders — hiding
-                    it behind the error would be the same lie in the other
-                    direction. Only the "create your first one" empty state is
-                    suppressed, because that is the line that is not true. */}
+                {/* A BANNER, not a replacement for the list. */}
                 {venueListErrors.promotions && (
                   <div style={{ padding: '10px', marginBottom: '8px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--bg-tertiary)' }}>
                     <BirdNote
@@ -2169,18 +1548,12 @@ export default function VenueDashboard({
                   </div>
                 )}
                 {promotions.length === 0 ? (
-                  // AND NOT BEFORE THE READ LANDS. An empty array is what both
-                  // "none" and "not asked yet" look like, so this told an owner
-                  // their deals were gone every time the tab was opened, for as
-                  // long as the answer took to arrive.
                   venueListErrors.promotions ? null : !venueListLoaded.promotions ? (
                     <OwnerListSkeleton kind="deal" label="Loading your deals." />
                   ) : (
-                    // The warm bird, because promotions are the owner's own
-                    // space (cobalt Birdie marks the states about Flock users,
-                    // like the incoming-flocks card). Genuine-empty only: the
-                    // failed-read branch above stays bird-free — a mascot on
-                    // an error would dress the failure up as an empty list.
+                    // The warm bird, because promotions are the owner's own space (cobalt
+                    // Birdie marks the states about Flock users, like the incoming-flocks
+                    // card).
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '14px 0 4px' }}>
                       <BirdieStill bird={WARM_BIRD} size={84} />
                       <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', textAlign: 'center', margin: 0, padding: '10px 0 12px' }}>No promotions yet. Create your first one!</p>
@@ -2193,22 +1566,13 @@ export default function VenueDashboard({
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                       <div style={{ flex: 1 }}>
                         <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>{promo.title}</h4>
-                        {/* A deal from the Post a Deal card has a title and no
-                            description, so there is no second line to draw;
-                            one it posted earlier carries its title again as
-                            the description, which is not a second line either. */}
                         {(promo.description || promo.desc) && (promo.description || promo.desc) !== promo.title ? (
                           <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0' }}>{promo.description || promo.desc}</p>
                         ) : null}
                         <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: 0 }}>{promo.time_slot || promo.time} · {promo.days}</p>
                       </div>
                       <div style={{ display: 'flex', gap: '6px' }}>
-                        {/* No Edit on a hidden promotion. PUT /promotions/:id
-                            answers 409 CONTENT_HIDDEN on one, so the button
-                            could only ever open a form, take everything the
-                            owner typed, and refuse it on Save. A control that
-                            cannot succeed does not render; the notice below
-                            says why and names the two things that do work. */}
+                        {/* No Edit on a hidden promotion. */}
                         {!hidden && (
                           <button aria-label={promo.title ? `Edit ${promo.title}` : 'Edit this deal'} className="hit44" onClick={() => openPromoModal(promo)} style={{ padding: '6px', borderRadius: 'var(--r-xs)', border: 'none', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer' }}>{Icons.edit(colors.navy, 14)}</button>
                         )}
@@ -2216,17 +1580,8 @@ export default function VenueDashboard({
                       </div>
                     </div>
                     {hidden && <ModerationHiddenNotice kind="promotion" />}
-                    {/* "N claims" was removed 2026-08-14. venue_promotions.claims
-                        is written by nothing in the repo — no route, no socket
-                        handler, no job — so it was DEFINITIONALLY 0 on every
-                        promotion ever created, and the owner being asked to pay
-                        for this dashboard was reading it as "nobody redeemed
-                        this". Same rule as the Pro Tips box below: a number that
-                        cannot move is fabricated data, and it gets cut rather
-                        than dressed up. Views stays because it is genuinely
-                        counted (venueDashboard.js increments it when a non-owner
-                        is served the venue's promotions). Bring claims back the
-                        day something actually records a redemption. */}
+                    {/* Views stays because it is genuinely counted (venueDashboard.js
+                        increments it when a non-owner is served the venue's promotions). */}
                     <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                         {Icons.eye(colors.textSecondary, 12)}
@@ -2243,18 +1598,12 @@ export default function VenueDashboard({
                   promos should be posted by Thursday. Nothing in Flock measures
                   either claim, and the venue owner reading it is the person
                   being asked to pay. Same rule as the fake venue analytics tab
-                  (DESIGN-STANDARD §H13): invented numbers get cut, not softened.
-                  The views count above is real, and once there are enough of
-                  them the tips can come back as measurements. */}
+                  (house rules §H13): invented numbers get cut, not softened.
+              */}
             </div>
           )}
 
-          {/* EVENTS TAB. Free on every plan, the incoming-flocks feed included,
-              so it has no lock. A verified venue's upcoming events show on its
-              card in the app ("Happening here", GET /public-events) to anyone
-              signed in, and each row below says whether that one is showing
-              and, if not, why (public_status, worked out by the card's own
-              rules). Nothing claims more: nobody can RSVP to a venue event. */}
+          {/* Free on every plan, the incoming-flocks feed included, so it has no lock. */}
           {venueTab === 'events' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {/* Create Event Button */}
@@ -2296,33 +1645,22 @@ export default function VenueDashboard({
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <div>
                         <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>{flock.title || flock.name}</h4>
-                        {/* The row carries event_time (routes/venueDashboard.js
-                            selects id, event_time, status, member_count and
-                            writes title from the count). This line used to
-                            read `date` and `time`, keys no row has ever had,
-                            so the one thing the feed exists to say, WHEN the
-                            group is coming, never rendered (venue-owner audit,
-                            2026-09-05). And the heading already says "Party of
-                            4", so the member label repeated it. */}
+                        {/* The row carries event_time (routes/venueDashboard.js selects
+                            id, event_time, status, member_count and writes title from the
+                            count). */}
                         <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0' }}>{incomingWhen(flock.event_time) || memberCountLabel(flock)}</p>
                       </div>
-                      {/* The feed sends a confirmed plan only to the venue it
-                          is locked in at (routes/venueDashboard.js), so
-                          'confirmed' here means coming here. Anything else is
-                          a plan still deciding with this venue in the running,
-                          which "Active" did not say. */}
+                      {/* The feed sends a confirmed plan only to the venue it is locked
+                          in at (routes/venueDashboard.js), so 'confirmed' here means
+                          coming here. */}
                       <span style={{ padding: '4px 8px', borderRadius: 'var(--r-md)', backgroundColor: flock.status === 'confirmed' ? 'var(--accent-purple-bg)' : 'var(--accent-amber-bg)', color: flock.status === 'confirmed' ? 'var(--accent-purple-text)' : 'var(--accent-amber-text)', fontSize: 'var(--t-meta)', fontWeight: '500', flexShrink: 0 }}>
                         {flock.status === 'confirmed' ? 'Confirmed' : 'Considering you'}
                       </span>
                     </div>
                   </div>
                 )) : (
-                  // Only the empty-state SENTENCE is suppressed, because it is
-                  // the part that is not true when nothing was ever read.
-                  // Cobalt Birdie on the genuine-empty: this card is about
-                  // Flock users, and he is their bird. The "Your Events" card
-                  // below shares this screen and stays bird-free on purpose —
-                  // one mark per screen, and this is the card about people.
+                  // Cobalt Birdie on the genuine-empty: this card is about Flock users,
+                  // and he is their bird.
                   (venueListErrors.incomingFlocks || venueListErrors.incomingFlocksLocked) ? null : !venueListLoaded.incomingFlocks ? (
                     <OwnerListSkeleton kind="flock" label="Loading the flocks voting on you." />
                   ) : venueListErrors.incomingFlocksUnverified ? (
@@ -2342,13 +1680,9 @@ export default function VenueDashboard({
               {/* Your Events */}
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                 <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: venueIsVerified ? '0 0 10px' : '0 0 4px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.calendar(colors.navy, 14)} Your events ({venueEventsList.length})</h3>
-                {/* An unverified venue is told what it is waiting on, once above
-                    the list: its rows carry no status line of their own
-                    (EVENT_STATUS_LINE leaves 'unverified' out). A verified
-                    venue's rows each say whether they are showing. The request
-                    button is not repeated here: the flocks card above already
-                    carries it on this tab, and one tab says it once
-                    (venueVerificationRequest.test.js). */}
+                {/* An unverified venue is told what it is waiting on, once above the
+                    list: its rows carry no status line of their own (EVENT_STATUS_LINE
+                    leaves 'unverified' out). */}
                 {!venueIsVerified && (
                   <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 10px', lineHeight: 1.5 }}>
                     Your events show on your venue page in Flock once your venue is verified.
@@ -2377,9 +1711,7 @@ export default function VenueDashboard({
                   )
                 ) : venueEventsList.map(event => {
                   const hidden = isModerationHidden(event);
-                  // Whether people can see it, from the server (the lines and
-                  // the ones left out are in lib/venueEvents.js). A taken-down
-                  // event's notice is ModerationHiddenNotice below.
+                  // A taken-down event's notice is ModerationHiddenNotice below.
                   const statusLine = hidden ? null : (EVENT_STATUS_LINE[event.public_status] || null);
                   const when = eventWhenLine(event.date, event.time);
                   return (
@@ -2394,11 +1726,9 @@ export default function VenueDashboard({
                         ) : null}
                       </div>
                       <div style={{ display: 'flex', gap: '6px' }}>
-                        {/* Same rule as the promotions list: PUT /events/:id
-                            answers 409 CONTENT_HIDDEN on a taken-down event, so
-                            an Edit button on one cannot succeed and does not
-                            render. Delete still works on a hidden row, which is
-                            why it stays. */}
+                        {/* Same rule as the promotions list: PUT /events/:id answers 409
+                            CONTENT_HIDDEN on a taken-down event, so an Edit button on one
+                            cannot succeed and does not render. */}
                         {!hidden && (
                           <button aria-label={event.title ? `Edit ${event.title}` : 'Edit this event'} className="hit44" onClick={() => openEventModal(event)} style={{ padding: '6px', borderRadius: 'var(--r-xs)', border: 'none', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer' }}>{Icons.edit(colors.navy, 14)}</button>
                         )}
@@ -2411,19 +1741,6 @@ export default function VenueDashboard({
                 })}
               </div>
 
-              {/* The "This week" calendar was deleted 2026-08-14. It rendered
-                  the literal numbers 19 through 25 under S-M-T-W-T-F-S, with
-                  the last two cells highlighted and dotted, no matter what day
-                  it actually was and no matter whether the venue had a single
-                  event. It was a mockup that shipped: wrong dates every day of
-                  the year except one week in a month it did not name, and
-                  "something is on" markers over nothing. It could not be made
-                  real then: venue_events.event_date was free text the owner
-                  typed ("Friday", "8/15", "next week"), not a date, so there
-                  was nothing to place on a grid. The editor has asked for a
-                  calendar date since 2026-10-20, so a real grid is possible
-                  now; it has not been built. Same rule as the claims count and
-                  the Pro Tips box: cut, do not soften. */}
             </div>
           )}
 
@@ -2449,14 +1766,8 @@ export default function VenueDashboard({
                   <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                     <div style={{ textAlign: 'center' }}>
                       <p style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: 0 }}>{reviewStats.average}</p>
-                      {/* The rating was five aria-hidden icons and nothing else,
-                          so a screen reader got the number above and then
-                          silence. role="img" on the row carries it once; the
-                          glyphs stay decorative rather than announcing
-                          "star star star star star". Empty stars move from
-                          colors.amber to --star-empty, matching the per-review
-                          rows below — the same scale was drawn two ways on one
-                          tab. */}
+                      {/* role="img" on the row carries it once; the glyphs stay
+                          decorative rather than announcing "star star star star star". */}
                       <div role="img" aria-label={`${reviewStats.average} out of 5 stars`} style={{ display: 'flex', gap: '2px', justifyContent: 'center', margin: '4px 0' }}>
                         {[1, 2, 3, 4, 5].map(s => <React.Fragment key={s}>{s <= Math.round(reviewStats.average) ? Icons.starFilled(colors.amber, 14) : Icons.star('var(--star-empty)', 14)}</React.Fragment>)}
                       </div>
@@ -2481,16 +1792,10 @@ export default function VenueDashboard({
                   venueListErrors.reviews ? (
                     <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: 0, textAlign: 'center', padding: '12px 0' }}>Ratings unavailable right now.</p>
                   ) : !venueReviewsData.loaded ? (
-                    // AND NOT BEFORE THE READ LANDS. The sentence below is a
-                    // claim about this venue's standing, and for the seconds
-                    // between opening the tab and the answer arriving it was
-                    // telling an owner nobody had reviewed them. Drawn as the
-                    // card it is about to be, with no figure in it.
+                    // Drawn as the card it is about to be, with no figure in it.
                     <ReviewStatsSkeleton />
                   ) : (
-                    // Warm bird on the true-empty only. The failed-read branch
-                    // above stays plain text: "unavailable" is an error, and
-                    // the mascot must not make it read like an empty inbox.
+                    // Warm bird on the true-empty only.
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '10px 0 2px' }}>
                       <BirdieStill bird={WARM_BIRD} size={84} />
                       <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, textAlign: 'center', padding: '10px 0 10px' }}>No reviews yet. Reviews from Flock users will appear here.</p>
@@ -2499,17 +1804,7 @@ export default function VenueDashboard({
                 )}
               </div>
 
-              {/* WHY THE REPLY BUTTONS ARE NOT THERE.
-                  POST /api/venue-dashboard/reviews/:id/reply refuses an
-                  unverified claim outright, and it has to: a reply rides the
-                  verified badge on the public venue card, so an unverified
-                  claimant writing one would be a stranger speaking as the
-                  business. This tab offered the button on every review anyway,
-                  so the only thing an unverified owner could do with it was
-                  compose a reply, press Send, and get a 403 in a toast. A
-                  control whose every press is refused is the dead button
-                  DESIGN-STANDARD H5 names, and it was one per review.
-                  Said once, above the list, instead of failed once per row. */}
+              {/* Said once, above the list, instead of failed once per row. */}
               {reviews.length > 0 && !venueIsVerified && (
                 <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                   <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>
@@ -2534,12 +1829,6 @@ export default function VenueDashboard({
                           </div>
                           <div>
                             <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: 0 }}>{review.user}</p>
-                            {/* Empty stars were colors.disabled (#e5e7eb), which
-                                on this white card is 1.2:1 — not merely dim,
-                                invisible, so a 2-star review read as a 2-star
-                                SCALE. --star-empty is the token for this and it
-                                holds up in both themes. 10px was below every
-                                size the set is drawn for; 12 is the floor. */}
                             <div role="img" aria-label={`${review.rating} out of 5 stars`} style={{ display: 'flex', gap: '1px' }}>
                               {[1, 2, 3, 4, 5].map(s => <React.Fragment key={s}>{s <= review.rating ? Icons.starFilled(colors.amber, 12) : Icons.star('var(--star-empty)', 12)}</React.Fragment>)}
                             </div>
@@ -2571,21 +1860,10 @@ export default function VenueDashboard({
                           <button className="hit44 glass-btn glass-secondary" onClick={() => setReplyingToReview(null)} style={{ padding: '6px 8px', borderRadius: 'var(--r-xs)', border: `1px solid ${colors.creamDark}`, backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>Cancel</button>
                         </div>
                       )}
-                      {/* A "Replied" badge used to render here, on a condition
-                          that asked for a review which HAD been replied to and
-                          whose reply text was missing. Both of those fields are
-                          derived from the same column a few hundred lines up
-                          (the mapper sets one to the boolean of venue_reply and
-                          the other to venue_reply itself), so the first implies
-                          the second and the condition is false for every row
-                          that can exist. The reply itself renders just above,
-                          which is the stronger signal anyway. */}
+                      {/* The reply itself renders just above, which is the stronger
+                          signal anyway. */}
                     </div>
                   ))}
-                  {/* The page below this one. The server has said hasMore since
-                      the list became a page; nothing read it, so the oldest
-                      reviews past fifty were unreachable and could never be
-                      replied to (venue-owner audit, 2026-09-05). */}
                   {venueReviewsData.hasMore && (
                     <button
                       className="hit44 glass-btn glass-secondary"
@@ -2607,17 +1885,7 @@ export default function VenueDashboard({
           {/* SETTINGS TAB */}
           {venueTab === 'settings' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {/* VERIFICATION, and the reason it lives on this tab.
-                  Verification is a property of the claim, not of the plan, and
-                  no tier gates Settings. It is the one place every owner can
-                  reach on any tier and on any state of the profile, which is
-                  what the Analytics-only button was not. It also answers a
-                  question the dashboard could not answer at all before: an
-                  owner had nowhere to look up whether their venue is verified.
-                  What it says verification turns on is what the server checks
-                  it for, and nothing else: review replies, the live number,
-                  deals on the venue card, and the venue's own forecast where
-                  the plan includes it (verificationLine above). */}
+              {/* VERIFICATION, and the reason it lives on this tab. */}
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                 <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.shield(colors.navy, 14)} Verification</h3>
                 <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: colors.navy, margin: '0 0 2px' }}>
@@ -2641,17 +1909,9 @@ export default function VenueDashboard({
                     <button className="hit44" onClick={() => setEditingVenueInfo(true)} style={{ padding: '4px 8px', borderRadius: 'var(--r-xs)', border: 'none', backgroundColor: 'var(--icon-bg)', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '500', cursor: 'pointer' }}>Edit</button>
                   ) : (
                     <BusyButton className="hit44" busyLabel="Saving" onPress={async () => {
-                      // Was fire-and-forget: it closed the editor first and
-                      // threw the failure away, so a name the profanity screen
-                      // refused (or a save with no venue profile, or an expired
-                      // session) looked saved and reverted on the next load.
-                      // The editor stays open with the owner's text now, and
-                      // the toast is the server's own sentence.
+                      // The editor stays open with the owner's text now, and the toast is
+                      // the server's own sentence.
                       try {
-                        // And the answer goes into the profile, which the
-                        // header reads: a renamed venue kept its old name at
-                        // the top of the dashboard for the rest of the session
-                        // (venue audit 2026-10-03).
                         const saved = await updateVenueProfile({ businessName: venueInfo.name, location: venueInfo.address, phone: venueInfo.phone });
                         setVenueProfile((prev) => mergeSavedProfile(prev, saved));
                         clearAdvisorCards();
@@ -2682,11 +1942,9 @@ export default function VenueDashboard({
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                 <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.clock(colors.navy, 14)} Operating Hours</h3>
                 {operatingHours.length > 0 ? operatingHours.map((slot, i) => (
-                  // Index, not slot.days. "+ Add Hours" in the editor appends
-                  // { days: '', open: '', close: '' }, so two added rows both
-                  // key on the empty string and React collides them. The
-                  // editor's own list a few hundred lines down already keys on
-                  // the index for this exact reason.
+                  // "+ Add Hours" in the editor appends { days: '', open: '', close: ''
+                  // }, so two added rows both key on the empty string and React collides
+                  // them.
                   <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: i < operatingHours.length - 1 ? `1px solid ${colors.cream}` : 'none' }}>
                     <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy }}>{slot.days}</span>
                     <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>{slot.close ? `${slot.open} - ${slot.close}` : slot.open}</span>
@@ -2699,18 +1957,8 @@ export default function VenueDashboard({
                 </button>
               </div>
 
-              {/* ── About your venue ──────────────────────────────────────────
-                  Everything the onboarding form asks after the Google Places
-                  pick, editable for the rest of the venue's life.
-
-                  This card is the fix for a real bug and not a convenience.
-                  category, description and goals were accepted by
-                  PUT /api/venue-profile from the day it shipped and exposed in
-                  Settings by nothing at all, so they could be answered exactly
-                  once, at signup. A venue that moved its kitchen close time, or
-                  went 21+ on weekends, or started a Tuesday quiz, had no way to
-                  tell us. Advice read off a stale profile is worse than advice
-                  read off an empty one, because nobody can tell it is stale. */}
+              {/* About your venue Everything the onboarding form asks after the Google
+                  Places pick, editable for the rest of the venue's life. */}
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: venueIntakeDraft ? '10px' : 0 }}>
                   <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.building(colors.navy, 14)} About Your Venue</h3>
@@ -2720,11 +1968,8 @@ export default function VenueDashboard({
                     <div style={{ display: 'flex', gap: '6px' }}>
                       <button className="hit44" onClick={() => setVenueIntakeDraft(null)} disabled={savingVenueIntake} style={{ padding: '4px 8px', borderRadius: 'var(--r-xs)', border: `1px solid ${colors.creamDark}`, backgroundColor: 'transparent', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', fontWeight: '500', cursor: 'pointer' }}>Cancel</button>
                       <button className="hit44" disabled={savingVenueIntake} onClick={async () => {
-                        // The editor stays open on failure with every answer
-                        // still in it, and the toast is the server's own
-                        // sentence. Same contract as the Venue Information card
-                        // above, for the same reason: a save that silently
-                        // reverts on the next load is worse than a refusal.
+                        // The editor stays open on failure with every answer still in it,
+                        // and the toast is the server's own sentence.
                         setSavingVenueIntake(true);
                         try {
                           const saved = await updateVenueProfile(venueIntakeDraft);
@@ -2745,14 +1990,9 @@ export default function VenueDashboard({
                 {venueIntakeDraft && (
                   <div>
                     {renderVenueField({ dark: false, label: 'Type of venue', children: renderVenueChips({ dark: false, label: 'Category', options: venueCategories.map(c => ({ value: c, label: c })), value: venueIntakeDraft.category, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, category: v })) }) })}
-                    {/* The four free-text answers in this form are the only
-                        ones typed a character at a time, and each character
-                        used to set state at the top of App.js and re-render
-                        the whole app behind this panel. They hold their own
-                        text now and publish it into the draft when the typing
-                        pauses. Save reads the draft from App.js on the tap,
-                        and the boxes publish anything pending on pointerdown,
-                        so the tap cannot save a sentence one letter short. */}
+                    {/* Save reads the draft from App.js on the tap, and the boxes publish
+                        anything pending on pointerdown, so the tap cannot save a sentence
+                        one letter short. */}
                     {renderVenueField({ dark: false, label: 'Description', children: (
                       <SearchInputLocal as="textarea" aria-label="Venue description" maxLength={2000} rows={3} initialValue={venueIntakeDraft.description} onCommit={(v) => setVenueIntakeDraft(d => ({ ...d, description: v }))} style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-body)', boxSizing: 'border-box', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)', resize: 'none', fontFamily: 'inherit' }} />
                     ) })}
@@ -2796,20 +2036,7 @@ export default function VenueDashboard({
                 )}
               </div>
 
-              {/* THE MONDAY EMAIL. One switch, because one send exists: the Monday
-                  digest (backend/services/venueDigest.js) reads
-                  notification_prefs.weekly and skips every venue whose value is
-                  not true, and PUT /api/venue-profile is its only writer. The
-                  panel that wrote it was removed (the note below) and nothing
-                  replaced it, so the digest could not be opted into from any
-                  screen, while the unsubscribe page, the email footer and the
-                  privacy policy all told the owner to use "the Weekly reports
-                  switch in your venue dashboard" (venue-owner audit,
-                  2026-09-05). This is that switch, and only that switch.
-                  Shown only to a venue the sweep will actually mail
-                  (weeklyDigestOffered above): with the digest off, on a free
-                  plan while billing is on, or before verification, its "every
-                  Monday" and its "first one comes Monday" were both false. */}
+              {/* This is that switch, and only that switch. */}
               {weeklyDigestOffered({
                 digestEnabled: venueProfile?.digest_enabled,
                 verified: venueIsVerified,
@@ -2847,42 +2074,7 @@ export default function VenueDashboard({
               </div>
               )}
 
-              {/* TABLES. One card for a venue whose tables the dashboard has
-                  seen (ownerTablesSeen, the same flag as the Tables tab,
-                  memory and the server's lock included), with the two
-                  switches a venue with tables has.
-
-                  TABLE ALERTS, because the send exists:
-                  backend/services/sensorTables.js pushes the verified owner a
-                  table_alert when a table has waited for a server or needs
-                  clearing, and reads notification_prefs.tables before each
-                  one, absent meaning on. Until this switch nothing wrote that
-                  key, so the only way off the alerts was every Flock
-                  notification in iOS Settings. Same PUT as the Monday email,
-                  which merges one key at a time, so this write leaves `weekly`
-                  alone. `!== false`, not `=== true`, because the server's
-                  default is on. Shown only where the alerts can be sent: on a
-                  plan the server has not refused the tables for, so a venue
-                  below Roost never sees a switch that does nothing.
-
-                  SHOW TABLES IN THE FLOCK APP, because the surface exists:
-                  groups choosing a place see how many tables are open and
-                  the likely wait, never one table's details. Its route,
-                  .../tables/settings, has no plan gate, so the switch is
-                  offered to every venue with tables, the server's lock
-                  included: a venue below Roost can still take its tables out
-                  of the app. The value is read once each time this tab opens
-                  (App.js, ownerTableSettings): a skeleton until it answers,
-                  one line if the read failed, then the switch. The save
-                  writes that one key and nothing else, and keeps what the
-                  server answered.
-
-                  Both need the place (ownerVenuePlaceId): the settings are
-                  read and written under it, and the alerts go to the owner
-                  of the sensor's place, whose tables are never read without
-                  one. Until the profile names it, or when the profile read
-                  failed and it never does, there is no card, rather than a
-                  heading over nothing. */}
+              {/* `!== false`, not `=== true`, because the server's default is on. */}
               {ownerTablesSeen && ownerVenuePlaceId && (
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                 <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: '0 0 8px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.users ? Icons.users(colors.navy, 14) : null} Tables</h3>
@@ -2935,15 +2127,11 @@ export default function VenueDashboard({
               </div>
               )}
 
-              {/* The Notifications panel used to sit here: three switches, one
-                  offering to tell the owner when a flock books their venue, one
-                  for new customer reviews, one for a weekly performance summary
-                  by email. The weekly one is back above because its send now
-                  exists, and table alerts beside it for the same reason; the
-                  other two do not, and stay gone.
+              {/*
+                 The weekly one is back above because its send now exists, and table
+                 alerts beside it for the same reason; the other two do not, and stay
+                 gone.
 
-                  It is gone because none of those three notifications exists,
-                  and none of them can be made to exist from this file.
                   backend/routes/venueProfile.js carries the audit that
                   established it: notification_prefs is WRITTEN by this
                   dashboard and read nowhere in the backend, and the reason it
@@ -2951,51 +2139,10 @@ export default function VenueDashboard({
                   pushAlways / pushIfOffline / pushIfOfflineDebounced call in
                   routes/, services/ and sockets/ addresses a flock member, a DM
                   recipient, a flock creator or an admin, never a venue owner.
-                  routes/venueDashboard.js inserts a review and notifies nobody.
-                  services/emailService.js sends verification and password reset
-                  and nothing else, with no digest, no template and no
-                  scheduler. That comment names this file as the place to fix
-                  it, because the route cannot.
-
-                  So this was not a wiring bug. It was three controls for a
-                  feature that was never built, on a screen a venue is paying
-                  $35 a month for: flip the booking switch and the flip is
-                  stored and nothing else in the product changes, ever.
-                  DESIGN-STANDARD rule 5, no dead buttons, and the most expensive
-                  kind, because the promise is the reason to pay.
-
-                  The SERVER side deliberately stays as it is. PUT
-                  /api/venue-profile still accepts and merges the preference
-                  object, so the day a real owner notification ships the
-                  setting has somewhere to live and this panel comes back with
-                  it. What must not come back is the panel without the sends. */}
+              */}
 
               {/* SUBSCRIPTION, and the dead end that used to live here.
-                  From TestFlight build 26: this block read "Pro Plan /
-                  $75/month / No end date" and there was no way to change or
-                  cancel it anywhere in the product. Same shape as the venue
-                  verification dead end: the screen stated a fact about money
-                  and offered no control over it.
-
-                  Two things are wrong with a bare price on a settings screen,
-                  and they are separate.
-
-                  THE NUMBER WAS WRONG. $75 was the 2026-08-14 call.
-                  VENUE-PRICING.md superseded it on 2026-08-20 with $99, which
-                  is already the number the server bills against
-                  (`VENUE_PRICE_USD = 99` in backend/routes/admin.js). Rather
-                  than move the wrong number to a right one and leave a third
-                  copy of it on this screen, the price is gone from here
-                  entirely: the plan sheet is the pricing surface, this screen
-                  says what the owner HOLDS, and "See plans and pricing" is the
-                  one route between them. One number, one place.
-
-                  THE PRICE WAS ALSO NOT TRUE OF THIS VENUE. Every paid tier in
-                  production today is an admin grant, most of them comped, and
-                  telling a comped founding venue they are on "$75/month" is a
-                  claim about their bank account that is simply false. tier_source
-                  and tier_reason already come down with the profile, so the
-                  screen can say what actually happened instead. */}
+              */}
               {/* Not in a build that does not sell on the web at all
                   (REACT_APP_PURCHASES off, or iap, the App Store one). */}
               {(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap') && (
@@ -3012,10 +2159,8 @@ export default function VenueDashboard({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', padding: '8px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-sm)' }}>
                   <div style={{ minWidth: 0 }}>
                     <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: 0 }}>{tierBadge[venueData.tier].label} Plan</p>
-                    {/* WHERE THE PLAN CAME FROM, when the server told us. Four
-                        reasons exist and only one of them involves money. A
-                        missing reason prints nothing: the entitlement lookup
-                        failing is not evidence of a billing arrangement.
+                    {/*
+                       WHERE the plan came from, when the server told us.
 
                         A PAID PLAN SAYS HOW IT IS BILLED, NOT HOW OFTEN. This
                         read "Billed monthly." for every paid plan, and Roost is
@@ -3044,20 +2189,7 @@ export default function VenueDashboard({
                               ? 'Given to you by us. Nothing is being charged.'
                               : 'Set by us.'}
                     </p>
-                    {/* WHEN IT ENDS, said plainly and once. A comped venue is
-                        owed this: the founding offer is six months
-                        (VENUE-PRICING.md), and before migration 040 nothing
-                        expired a granted tier at all, so nobody, owner or
-                        operator, could say when a pilot stopped.
-                        Deliberately NOT a countdown, not a colour change as the
-                        date nears, and not a prompt to buy. DESIGN-STANDARD: an
-                        interface that manufactures urgency about its own
-                        billing is the dark pattern, not the information. A date
-                        is the information. Inside the notice window (Terms
-                        9.6) the date is the one the notice email named, and
-                        with no email sent yet there is no end date to give;
-                        a Stripe plan names its own real date, never the
-                        grace (roostPlanDateLine). */}
+                    {/* When it ends, said plainly and once. */}
                     {venueTier !== 'free' && (
                       <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '2px 0 0' }}>
                         <VenueBillingStatus>{({ status }) => roostPlanDateLine({ profile: venueProfile, plan: runningRoostPlan(venueProfile, status), endsAt: venueTierEndsAt })}</VenueBillingStatus>
@@ -3086,8 +2218,7 @@ export default function VenueDashboard({
                   )}
                 </div>
 
-                {/* THE CONTROL. This is the part that did not exist.
-
+                {/*
                     California's Automatic Renewal Law, and the several state
                     laws written from it, require that cancelling be no harder
                     than signing up. That test is passed here rather than
@@ -3106,37 +2237,13 @@ export default function VenueDashboard({
                     button would be the deactivate button's old bug again, and
                     a worse one, because this one is about money.
 
-                    The mailto carries the business name and the current plan so
-                    the owner does not have to describe their own account, which
-                    is the part of "email us to cancel" that people give up on.
-                    The address is printed underneath for a device with no mail
-                    app, exactly as the Danger Zone does it.
-
                     ONCE ROOST IS ON SALE ON THE WEB, THE LINE UNDER THE BUTTONS
                     FOLLOWS /api/venue-billing/status. A plan bought through
                     Stripe is cancelled from Manage billing in the plans sheet,
                     as Terms 9.6 says, so the line sends the owner there. A plan
                     we set up by hand still changes by email, and with checkout
                     on the line stops saying there is nothing to sign up with.
-                    Inside the app, and until the status answers, it says what it
-                    always said, which is true there: the app has no billing
-                    switch at all. Inside the app there is no See plans and
-                    pricing either (`native`, at the plans above); the email
-                    route to change or cancel stays. So inside the app the line
-                    is that email route whatever the plan's source, and never
-                    sends the owner to See plans and pricing or Manage billing,
-                    which are not there. It is gated on `native` here rather
-                    than left to the status read, which happens not to run in
-                    the app today.
-
-                    AND THE BUTTON FOLLOWS IT TOO. It opened an email draft for
-                    every plan, so an owner whose Stripe plan they could cancel
-                    in a few clicks was asked to write to us instead. With a
-                    plan billed through Stripe that is still running
-                    (status.canManage) it opens Manage billing, Stripe's page
-                    for the plan (POST /api/venue-billing/portal, the call the
-                    plans sheet's own Manage billing makes); every other plan,
-                    and every plan inside the app, keeps the email. */}
+                */}
                 {venueTier !== 'free' && venueProfile?.tier_notice_window !== true && (
                   <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--divider)' }}>
                     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -3194,12 +2301,8 @@ export default function VenueDashboard({
               {/* Danger Zone */}
               <div style={{ backgroundColor: 'var(--accent-red-bg)', borderRadius: 'var(--r-md)', padding: '12px', border: `1px solid var(--accent-red-text)22` }}>
                 <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.redText, margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.alertCircle(colors.red, 14)} Danger Zone</h3>
-                {/* This button used to answer a window.confirm with a green
-                    "Venue deactivated" toast and change nothing at all: no
-                    endpoint for it exists. A control that reports success for
-                    work it never did is worse than no control, and a dead
-                    button is its own App Review rejection. Until deactivation
-                    is built, it asks us, the same way the plan buttons do. */}
+                {/* Until deactivation is built, it asks us, the same way the plan buttons
+                    do. */}
                 <button className="hit44 glass-btn glass-danger" onClick={() => {
                   const subject = encodeURIComponent('Flock venue listing: please deactivate');
                   const body = encodeURIComponent(`Business: ${venueProfile?.business_name || ''}\n`);
@@ -3247,10 +2350,7 @@ export default function VenueDashboard({
                     subscription. With Roost on sale on the web its price is
                     Stripe's, from the same status the buttons below read, so
                     the card cannot name a figure checkout does not charge.
-                    Otherwise (billing off, no status yet) it is the one
-                    constant in App.js, as before. The free card
-                    above lists everything free, so this one does not open
-                    with "everything in" another plan. */}
+                */}
                 <div style={{ border: '2px solid #2d5a87', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '16px', backgroundColor: 'var(--accent-purple-bg)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                     <span style={{ fontWeight: '700', color: 'var(--accent-purple-text)' }}>Roost</span>
@@ -3259,32 +2359,19 @@ export default function VenueDashboard({
                   <ul style={{ margin: 0, paddingLeft: '16px', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>
                     {features.roost.map(f => <li key={f} style={{ marginBottom: '2px' }}>{f}</li>)}
                   </ul>
-                  {/* Roost is bought on the web (components/venue/VenueBillingControl.js).
-                      While it is not on sale, the control hands back the
-                      email request below unchanged. This sheet never opens
-                      inside the iOS shell. */}
+                  {/* Roost is bought on the web
+                      (components/venue/VenueBillingControl.js). */}
                   {venueBillingOn && onRoost ? <><span style={{ display: 'block', textAlign: 'center', fontSize: 'var(--t-meta)', color: 'var(--accent-purple-text)', fontWeight: '500', marginTop: '8px' }}>Current plan</span><VenueBillingControl current /></> : <VenueBillingControl fallback={<button className="hit44" onClick={() => requestTierUpgrade('Roost')} style={{ width: '100%', padding: '8px', borderRadius: 'var(--r-sm)', border: 'none', background: '#2d5a87', color: 'white', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer', marginTop: '8px' }}>Email us about Roost</button>} />}
                 </div>
 
-                {/* THE OTHER AXIS, said once rather than in three lists.
-                    A plan decides which features a venue is entitled to;
-                    verification decides whether the venue may speak or publish
-                    at all, and several lines above are gated on BOTH. Replies,
-                    the live number, a deal reaching the venue card, the
-                    incoming-flocks feed and the forecast all check
-                    venue_profiles.verified in routes/venueDashboard.js, so a
-                    venue reading the free list while unverified is reading
-                    things that are true of its plan and not yet true of its
-                    account. Shown only while that is the case. */}
+                {/* The other axis, said once rather than in three lists. */}
                 {!venueIsVerified && (
                   <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 10px', textAlign: 'center', lineHeight: 1.5 }}>
                     Replies to reviews, your live number, deals on your card, the groups feed and your forecast all need a verified venue, on every plan. Settings has the request.
                   </p>
                 )}
-                {/* While plans are set up by hand, the address is printed as
-                    text too, so a device with no mail app can still act on the
-                    Email us button above. Once the status says Roost checkout is
-                    on, the Roost card sells it through Stripe and the line goes. */}
+                {/* While plans are set up by hand, the address is printed as text too, so
+                    a device with no mail app can still act on the Email us button above. */}
                 <VenueBillingStatus>
                   {({ status }) => (status?.checkoutAvailable ? null : (
                     <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 12px', textAlign: 'center', lineHeight: 1.5 }}>
@@ -3298,18 +2385,16 @@ export default function VenueDashboard({
             </div>
           )}
 
-          {/* Venue logo picker. The server only stores photo URLs this app
-              mints (the /api/venues/photo proxy path), so the choices are the
-              linked listing's own Google photos and nothing else. See
-              openVenueLogoPicker for why this replaced the file upload. */}
+          {/* The server only stores photo URLs this app mints (the /api/venues/photo
+              proxy path), so the choices are the linked listing's own Google photos and
+              nothing else. */}
           {venueLogoPicker && (
             <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
               <DialogBehavior onClose={() => setVenueLogoPicker(null)} label="Venue logo" />
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '20px', width: '100%', maxWidth: '320px', maxHeight: '80%', overflowY: 'auto' }}>
                 <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 16px', textAlign: 'center' }}>Venue logo</h2>
-                {/* The photos' own grid while they load, four grey tiles at
-                    the tiles' size, rather than a spinner over an empty sheet.
-                    The grid is the busy part; the sentence sits beside it. */}
+                {/* The photos' own grid while they load, four grey tiles at the tiles'
+                    size, rather than a spinner over an empty sheet. */}
                 {venueLogoPicker === 'loading' && (
                   <>
                     <p className="sr-only" role="status">Loading photos</p>
@@ -3338,12 +2423,6 @@ export default function VenueDashboard({
                 )}
                 {typeof venueLogoPicker === 'object' && venueLogoPicker.photos.length > 0 && (
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '16px' }}>
-                    {/* Each tile is a Places photo at a size that carries its
-                        photographer's name, so the credit goes with it: under
-                        the tile, outside its button, since the credit's links
-                        are controls of their own. Its row is 44px tall, the
-                        maps link's target (.hit44), so that target stays in
-                        the row and a tap anywhere on a tile picks it. */}
                     {venueLogoPicker.photos.map((url, i) => {
                       const credit = usableCredit(creditAt(venueLogoPicker.credits, i));
                       return (
@@ -3379,8 +2458,7 @@ export default function VenueDashboard({
               venue billing is on) disappeared along with everything the owner had
               typed, looking exactly like a save. Both save handlers below say what
               the server said and leave the form open with the text still in it.
-              The ONE exception is a 409 CONTENT_HIDDEN, which no retry can ever
-              clear; see markPromoTakenDown / markEventTakenDown. */}
+          */}
           {showPromoModal && (
             <PromoModal
               editing={editingPromo}
@@ -3407,13 +2485,6 @@ export default function VenueDashboard({
             />
           )}
 
-          {/* Event Modal. Two things the save handler below does that are not
-              obvious: the takedown flag is read off the write response rather
-              than hardcoded false (those routes answer with RETURNING *, so they
-              carry the raw is_hidden column, which isModerationHidden also
-              reads), and a created event is PREPENDED because GET /events orders
-              by created_at DESC — appending put it at the bottom until the next
-              dashboard load silently moved it to the top. */}
           {showEventModal && (
             <EventModal
               editing={editingEvent}
@@ -3421,11 +2492,6 @@ export default function VenueDashboard({
               onCancel={() => { setShowEventModal(false); setEditingEvent(null); }}
               onSave={async (form) => {
                 if (!form.title.trim()) return;
-                // `public_status` comes back on both answers, so the row says
-                // at once whether people can see what was just saved. A date
-                // the form hands back as undefined is left out of the request,
-                // which keeps an older event's typed date (PUT /events keeps a
-                // field the edit does not send).
                 const toRow = (saved) => ({ id: saved.id, title: saved.title, date: saved.event_date, time: saved.event_time, capacity: saved.capacity, hidden_by_moderation: isModerationHidden(saved), public_status: saved.public_status || null });
                 try {
                   if (editingEvent) {
@@ -3457,9 +2523,7 @@ export default function VenueDashboard({
                 <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 16px', textAlign: 'center' }}>Edit operating hours</h2>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   {operatingHours.map((slot, index) => (
-                    /* Two lines, the days over the times. On one line the
-                       browser's own width for a text box pushed the closing
-                       time and the delete button off the side of a phone. */
+                    /* Two lines, the days over the times. */
                     <div key={index} style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingBottom: '12px', borderBottom: '1px solid var(--border-subtle)' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <input aria-label={`Days for hours row ${index + 1}`} placeholder="Mon to Fri" value={slot.days} onChange={(e) => setHoursField(index, 'days', e.target.value)} style={hoursInput} />
@@ -3476,9 +2540,6 @@ export default function VenueDashboard({
                 </div>
                 <div style={{ display: 'flex', gap: '10px', marginTop: '20px' }}>
                   <button className="hit44" onClick={cancelHoursEditor} style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontWeight: '600', cursor: 'pointer' }}>Cancel</button>
-                  {/* Same fix as the Venue Information Save above: the modal
-                      used to close before the request and discard its failure,
-                      so rejected hours vanished looking saved. */}
                   <BusyButton className="hit44" busyLabel="Saving" onPress={async () => {
                     try {
                       // A row added and never filled in is not hours.

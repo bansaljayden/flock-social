@@ -1,27 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE BILL SPLIT, WALKED AS THE PEOPLE IN IT (audit 2026-08-26)
-//
-// Flock never touches this money. It hands a debtor off to Venmo, Cash App or
-// Zelle and waits for somebody to come back and say they paid. That makes every
-// defect in this area a defect about a real transfer between two friends, and
-// it makes the wording of every string on the path a claim about a fact the
-// server does not have.
-//
-// What this file pins, in the order the two sides meet it:
-//
-//   1. A bill with nobody on the paying end. bill_splits.paid_by is
-//      ON DELETE SET NULL and a ghost commit opens a bill with it already NULL,
-//      so "no payer" is a state both the sheet and the pay button have to
-//      answer for. It used to be answered with 404 "Payer not found".
-//   2. Settling a bill nobody has paid. Against a ghost shell this was a free
-//      dinner: settle the estimate, and the real bill inherited the flag.
-//   3. Settling twice. The timestamp moved and the payer was re-notified.
-//   4. Taking a settlement back, which was impossible until this audit.
-//   5. The arithmetic: shares sum to the total, exactly, in integer cents.
-//   6. Honesty: no string on this path says Flock saw, held or checked money.
-//   7. Authorisation: non-members read nothing, and nobody settles for anybody
-//      else.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -31,11 +8,6 @@ const express = require('express');
 
 process.env.JWT_SECRET = 'bill-split-e2e-secret';
 
-// ---------------------------------------------------------------------------
-// Scripted pg fake, same contract as money.test.js: [regex, fn(params, sql)],
-// matched in order, and anything unmatched throws so a route that grows a query
-// fails loudly rather than silently reading undefined.
-// ---------------------------------------------------------------------------
 const pool = require('../config/database');
 
 let handlers = [];
@@ -135,22 +107,9 @@ const isMember = () => ({ rows: [{ id: 9 }] });
 const noMember = () => ({ rows: [] });
 const noBlocks = [/FROM user_blocks/, () => ({ rows: [] })];
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. A bill with nobody on the paying end
-//
-// Two ways in, one state. The payer deleted their account (paid_by is
-// ON DELETE SET NULL, so the bill survives with nobody on it while every other
-// share row survives too), or nobody has claimed the bill yet because it is a
-// ghost-commit shell whose total is this server's estimate off the group
-// budget. Neither is a missing row and neither is a server fault.
-// ═══════════════════════════════════════════════════════════════════════════
 
 function scriptPayerlessBill() {
   handlers = [
-    // The settle now serialises against POST /:flockId/create on the flock row,
-    // because one statement was not enough: /create reads the shares, then
-    // deletes and re-inserts them from that snapshot, and a settle landing in
-    // between was committed, acknowledged, pushed - and then erased.
     [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],
     [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, isMember],
     [/FROM bill_splits bs\s+JOIN flocks f/, () => ({ rows: [{ id: 7, paid_by: null, flock_id: 42, flock_name: 'Dinner' }] })],
@@ -160,11 +119,6 @@ function scriptPayerlessBill() {
 }
 
 test('the pay button on a bill whose payer deleted their account explains itself', async () => {
-  // THE DEFECT THIS AUDIT STARTED FROM. paid_by went NULL, the payer lookup
-  // returned no rows, and everybody who still owed money got
-  // 404 "Payer not found" when they tapped Pay. The client turns a failed
-  // payment-link lookup into "Could not load payment links. Use Mark as Paid
-  // after paying", which is advice to go and pay somebody who is gone.
   scriptPayerlessBill();
   const res = await call('GET', '/api/billing/42/payment-links');
 
@@ -187,23 +141,15 @@ test('the venmo link route answers the payerless bill the same way', async () =>
 });
 
 test('neither payment route reaches the users table when there is no payer', async () => {
-  // The refusal has to come BEFORE the lookup, or a future schema where paid_by
-  // survives its user row quietly starts answering with somebody else's
-  // handles. Nothing in the handler list below answers a users SELECT, so a
-  // route that ran one would reject as an unscripted query.
+  // The refusal has to come BEFORE the lookup, or a future schema where paid_by survives
+  // its user row quietly starts answering with somebody else's handles.
   scriptPayerlessBill();
   await call('GET', '/api/billing/42/payment-links');
   assert.ok(!log.some((q) => /FROM users/.test(q.sql)), 'the payer lookup ran on a bill with no payer');
 });
 
 test('GET /:flockId says outright that nobody is recorded as having paid', async () => {
-  // Without this the client renders a ghost estimate and an abandoned bill
-  // exactly like a finished one: "Paid by Unknown" over a dollar total, with
-  // Settle Up and Mark as Paid both live under it.
   handlers = [
-    // /settle serialises against /create on the flock row now: one statement
-    // was not enough, because /create reads the shares then deletes and
-    // re-inserts them from that snapshot.
     [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],
     [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, isMember],
     [/SELECT bs\.\*, u\.name AS payer_name/, () => ({
@@ -215,9 +161,8 @@ test('GET /:flockId says outright that nobody is recorded as having paid', async
     [/SELECT bss\.\*, u\.name, \(u\.is_banned IS TRUE\) AS holder_banned FROM bill_split_shares/, () => ({
       rows: [{ user_id: 1, name: 'Ava', amount: '25.00', committed: true, settled: false, settled_at: null }],
     })],
-    // The reveal check the payerless branch runs (routes/budget.js
-    // settledNumberShown): settled, over a crowd of three, so the numbers stay
-    // on the wire.
+    // The reveal check the payerless branch runs (routes/budget.js settledNumberShown):
+    // settled, over a crowd of three, so the numbers stay on the wire.
     [/AS shown\s+FROM flocks f WHERE f\.id = \$1/, () => ({ rows: [{ shown: true }] })],
     noBlocks,
   ];
@@ -230,9 +175,6 @@ test('GET /:flockId says outright that nobody is recorded as having paid', async
 
 test('a finished bill reports hasPayer true from both the GET and the create', async () => {
   handlers = [
-    // /settle serialises against /create on the flock row now: one statement
-    // was not enough, because /create reads the shares then deletes and
-    // re-inserts them from that snapshot.
     [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],
     [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, isMember],
     [/SELECT bs\.\*, u\.name AS payer_name/, () => ({
@@ -253,19 +195,9 @@ test('a finished bill reports hasPayer true from both the GET and the create', a
 });
 
 test('a ghost estimate is readable exactly when the budget number is', async () => {
-  // A payerless bill's numbers ARE the banded budget ceiling: ghost-commit
-  // writes the ceiling into every share and ceiling * memberCount into the
-  // total. So this route asks what routes/budget.js asks before it shows the
-  // ceiling (settledNumberShown: settled, over the crowd it settled over),
-  // and answers with nothing when the answer is no: an open budget after a
-  // reset, or a budget closed without three shared amounts behind it. It once
-  // read a cached row and never asked, which was a second door out of the
-  // budget. A departure after the settle does NOT make the answer no; that
-  // is pinned against a real Postgres in budgetBillIntegrity.
+  // A payerless bill's numbers ARE the banded budget ceiling: ghost-commit writes the
+  // ceiling into every share and ceiling * memberCount into the total.
   handlers = [
-    // /settle serialises against /create on the flock row now: one statement
-    // was not enough, because /create reads the shares then deletes and
-    // re-inserts them from that snapshot.
     [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],
     [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, isMember],
     [/SELECT bs\.\*, u\.name AS payer_name/, () => ({
@@ -295,10 +227,6 @@ test('a ghost estimate is readable exactly when the budget number is', async () 
 
 test('a posted bill whose payer deleted their account keeps its figures and is not an estimate', async () => {
   // paid_by is ON DELETE SET NULL, so this bill reads payerless like a shell.
-  // had_payer (migration 086) says a payer was stored on it: its figures are
-  // what a dinner cost, not the budget ceiling, so the budget's gate is not
-  // even asked. Nothing in this list answers that gate, and a route that ran
-  // it would reject as an unscripted query.
   handlers = [
     [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, isMember],
     [/SELECT bs\.\*, u\.name AS payer_name/, () => ({
@@ -324,35 +252,21 @@ test('a posted bill whose payer deleted their account keeps its figures and is n
 });
 
 test('the reveal billing asks is the one budget.js asks, from budget.js', async () => {
-  // Billing publishes the settled number twice (the ghost commit's estimate
-  // and a shell's amounts), and the two routes once disagreed about who that
-  // number may still be shown to: billing counted rows with no membership
-  // join while budget.js counted present members, and then both counted
-  // present members, which made the number blink off as a sharer left. The
-  // rule is one function now, owned by budget.js, and billing asks it rather
-  // than spelling out a count of its own that can drift from it.
+  // The rule is one function now, owned by budget.js, and billing asks it rather than
+  // spelling out a count of its own that can drift from it.
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'billing.js'), 'utf8');
   assert.match(src, /const \{[^}]*settledCrowdHolds[^}]*shownCeiling[^}]*\} = require\('\.\/budget'\)/);
   assert.match(src, /await settledCrowdHolds\(\(q, p\) => client\.query\(q, p\), flockId\)/,
     'the ghost commit asks the settled crowd on its own transaction');
-  // And the shell read takes the published number itself from there, the
-  // only figure an estimate shows (migration 088: a stored one can be the raw
-  // minimum an old ghost commit copied).
   assert.match(src, /await shownCeiling\(\(q, p\) => pool\.query\(q, p\), flockId\)/,
     'the shell read asks budget.js for the number it may show');
   assert.ok(!/FROM budget_submissions/.test(src), 'billing counts budget answers itself');
   assert.ok(!/MEMBER_SUBMISSIONS/.test(src), 'billing gates a settled number on present members');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. Settling a bill nobody has paid
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('a share cannot be settled while the bill has no payer', async () => {
   handlers = [
-    // /settle serialises against /create on the flock row now: one statement
-    // was not enough, because /create reads the shares then deletes and
-    // re-inserts them from that snapshot.
     [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],
     [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, isMember],
     [/SELECT id FROM bill_splits WHERE flock_id/, () => ({ rows: [{ id: 7 }] })],
@@ -379,11 +293,6 @@ test('the settle UPDATE refuses a payerless bill in SQL, not only in the branch 
 });
 
 test('a settled flag on a payerless shell is not carried onto the real bill', async () => {
-  // THE FREE DINNER. Ghost-commit opens a shell with paid_by NULL, the member
-  // settles their estimated share, and when the payer finally posts the real
-  // bill the rewrite preserves settled rows. The member is inserted settled,
-  // the payer is never told they owe (the notification loop skips settled
-  // shares), the sheet shows them paid, and they were never billed.
   const inserted = [];
   handlers = [
     [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, isMember],
@@ -417,16 +326,9 @@ test('a settled flag on a payerless shell is not carried onto the real bill', as
   assert.ok(pushCalls.some((p) => Number(p.userId) === 2 && /You owe/.test(p.body)), 'Ben was never billed');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. Settling twice
-// ═══════════════════════════════════════════════════════════════════════════
 
 function scriptSettle({ updated }) {
   handlers = [
-    // The settle now serialises against POST /:flockId/create on the flock row,
-    // because one statement was not enough: /create reads the shares, then
-    // deletes and re-inserts them from that snapshot, and a settle landing in
-    // between was committed, acknowledged, pushed - and then erased.
     [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],
     [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, isMember],
     [/SELECT id FROM bill_splits WHERE flock_id/, () => ({ rows: [{ id: 7 }] })],
@@ -442,10 +344,8 @@ function scriptSettle({ updated }) {
 }
 
 test('settling a share that is already settled is a no-op, not a second notification', async () => {
-  // "Mark as Paid (cash or other)" is one tap deep on the bill sheet with no
-  // confirmation in front of it. Every tap used to move settled_at forward and
-  // push the payer again, so any member could tell the person who fronted the
-  // money that they had been paid back as many times as they liked.
+  // "Mark as Paid (cash or other)" is one tap deep on the bill sheet with no confirmation
+  // in front of it.
   scriptSettle({ updated: false });
   const res = await call('POST', '/api/billing/42/settle');
   await drain();
@@ -469,11 +369,6 @@ test('the first settle does notify the payer, and says who claims what', async (
 });
 
 test('the settle really takes the flock lock, in order, inside the transaction', async () => {
-  // scriptSettle has answered the FOR UPDATE statement since the lock was
-  // added, and nothing checked that the route ever asked. A scripted handler
-  // the route never reaches is a comment, not a test (audit
-  // 2026-09-04): the fake does not complain about handlers left unused. So
-  // the logged SQL is read back, the way money.test.js pins statements.
   scriptSettle({ updated: true });
   const res = await call('POST', '/api/billing/42/settle');
   assert.strictEqual(res.status, 200, res.text);
@@ -492,9 +387,6 @@ test('the settle really takes the flock lock, in order, inside the transaction',
 
 test('a settle asked for on a bill the caller has no share of is still a 404', async () => {
   handlers = [
-    // /settle serialises against /create on the flock row now: one statement
-    // was not enough, because /create reads the shares then deletes and
-    // re-inserts them from that snapshot.
     [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],
     [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, isMember],
     [/SELECT id FROM bill_splits WHERE flock_id/, () => ({ rows: [{ id: 7 }] })],
@@ -506,22 +398,9 @@ test('a settle asked for on a bill the caller has no share of is still a 404', a
   assert.match(res.body.error, /no share found/i);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. Taking a settlement back
-//
-// Until this audit there was no way to. A thumb landing an inch low on "Mark as
-// Paid (cash or other)" erased a real debt permanently, told the payer they had
-// been paid, and took the person out of the loop that would have chased them.
-// Reposting the bill does not help: /create preserves settled rows on purpose,
-// because the alternative is re-billing somebody who really did pay.
-// ═══════════════════════════════════════════════════════════════════════════
 
 function scriptUnsettle({ paidBy = 2, updated = true, existing = { settled: true } } = {}) {
   handlers = [
-    // The settle now serialises against POST /:flockId/create on the flock row,
-    // because one statement was not enough: /create reads the shares, then
-    // deletes and re-inserts them from that snapshot, and a settle landing in
-    // between was committed, acknowledged, pushed - and then erased.
     [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],
     [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, isMember],
     [/SELECT id, paid_by\b.*FROM bill_splits WHERE flock_id/, () => ({ rows: [{ id: 7, paid_by: paidBy }] })],
@@ -547,9 +426,8 @@ test('a debtor can take back a settlement they reported by mistake', async () =>
 });
 
 test('the person who paid cannot mark their own share unpaid', async () => {
-  // The payer's share is settled as an artifact of having paid the venue, not
-  // as a debt they cleared. Clearing it puts them in debt to themselves and
-  // takes the bill out of "all settled up" for everybody.
+  // The payer's share is settled as an artifact of having paid the venue, not as a debt
+  // they cleared.
   scriptUnsettle({ paidBy: 1 });
   const res = await call('POST', '/api/billing/42/unsettle');
   assert.strictEqual(res.status, 409, res.text);
@@ -581,15 +459,8 @@ test('unsettle needs membership, like every other route that touches this bill',
 });
 
 test('taking a settlement back holds the flock lock /create holds, and really issues it', async () => {
-  // THE WRITE WITH NOTHING AROUND IT (audit 2026-09-04). The
-  // unsettle UPDATE ran on the pool, no transaction, no lock, so it could land
-  // inside /create's read-then-rewrite: /create locks the flock, reads the
-  // shares into a snapshot, the unsettle commits and answers 200, and /create
-  // writes the person back settled = true out of the rows it read before the
-  // tap. The correction vanished and the payer's sheet said they had been
-  // paid. scriptUnsettle answered the FOR UPDATE statement all along, which
-  // proved nothing, because the fake does not notice a handler that is never
-  // reached. The logged SQL is what is checked.
+  // scriptUnsettle answered the FOR UPDATE statement all along, which proved nothing,
+  // because the fake does not notice a handler that is never reached.
   scriptUnsettle();
   const res = await call('POST', '/api/billing/42/unsettle');
   assert.strictEqual(res.status, 200, res.text);
@@ -607,19 +478,12 @@ test('taking a settlement back holds the flock lock /create holds, and really is
 });
 
 test('a share that carried credit already covers cannot be marked unpaid', async () => {
-  // Ben paid $50, the bill was corrected and his share is $20. His row is
-  // settled by the edit that carried the $50 across (migration 061), not by a
-  // tap, so there is no report to take back, and clearing the flag would put
-  // a person who has paid in full back on the sheet as owing.
   scriptUnsettle({ updated: false, existing: { settled: true, amount: '20.00', paid_amount: '50.00' } });
   const res = await call('POST', '/api/billing/42/unsettle');
   assert.strictEqual(res.status, 409, res.text);
   assert.strictEqual(res.body.reason, 'credit');
   assert.ok(!emits.some((e) => e.event === 'share_unsettled'));
 
-  // The rule is in the statement, not only in the branch above it, for the
-  // reason the settle statement carries its own guard: a check-then-write
-  // races the payer's /create.
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'billing.js'), 'utf8');
   const stmt = src.slice(src.indexOf('UPDATE bill_split_shares SET settled = false'));
   const clause = stmt.slice(0, stmt.indexOf('RETURNING'));
@@ -629,14 +493,8 @@ test('a share that carried credit already covers cannot be marked unpaid', async
   assert.match(sel.sql, /SELECT settled, amount, paid_amount FROM bill_split_shares/);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. The arithmetic
-//
-// Everything here works in integer cents, which is the only representation in
-// which "these shares equal that total" has an exact answer. These cases assert
-// the SUM, because a per-share assertion passes on a split that quietly loses a
-// cent and the person who fronted the money is the one who eats it.
-// ═══════════════════════════════════════════════════════════════════════════
+// Everything here works in integer cents, which is the only representation in which
+// "these shares equal that total" has an exact answer.
 
 function scriptCreate(members, { existingBill = null, existingShares = [] } = {}) {
   handlers = [
@@ -707,10 +565,8 @@ test('custom shares that do not add up are refused rather than absorbed by the p
 });
 
 test('a member who has left the flock is not on the new split at all', async () => {
-  // The roster is read at create time from accepted members only, so a rewrite
-  // after somebody leaves divides between the people still there. No bill has
-  // been posted yet here, so there is nothing the departed member left behind;
-  // the case where they left something behind is the test underneath.
+  // The roster is read at create time from accepted members only, so a rewrite after
+  // somebody leaves divides between the people still there.
   scriptCreate([{ id: 1, name: 'Ava' }, { id: 2, name: 'Ben' }]);
   const res = await call('POST', '/api/billing/42/create', { totalAmount: 60, tipPercent: 0 });
   assert.deepStrictEqual(res.body.bill.shares.map((s) => s.userId), [1, 2]);
@@ -718,19 +574,8 @@ test('a member who has left the flock is not on the new split at all', async () 
 });
 
 test('what a member who left already paid comes off the total, so the sheet still sums', async () => {
-  // The four friends from the note at the DELETE in routes/billing.js, walked
-  // as they lived it. A $100 dinner four ways is $25 each. Bob pays his $25 and
-  // leaves the flock. The payer then finds the receipt and corrects the total
-  // to $120.
-  //
-  // Bob's settled row stays, because it is the only record that he paid, and
-  // until this audit nothing took it off the new total: the three who were left
-  // were handed $120 three ways at $40 each, Bob's $25 sat there beside them,
-  // and the bill's rows came to $145 for a $120 dinner. Carol and Dave were
-  // each out $8.33 and the payer collected more than they had spent.
-  //
-  // $120 less the $25 already paid is $95 over three, and the leftover two
-  // cents go to the lowest ids, exactly as they do on any other equal split.
+  // The four friends from the note at the DELETE in routes/billing.js, walked as they
+  // lived it.
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
   scriptCreate([{ id: 1, name: 'Ava' }, { id: 3, name: 'Carol' }, { id: 4, name: 'Dave' }], {
     existingBill: { id: 7, paid_by: 1 },
@@ -755,12 +600,8 @@ test('what a member who left already paid comes off the total, so the sheet stil
   assert.strictEqual(cents, 12000, `the bill's rows come to ${cents} cents against a $120 total`);
 });
 
-// The payer's own row is settled because they paid the venue, not because
-// they paid anybody back. Ava, still the payer, re-posts her $90 dinner as
-// Ben $45 / Cy $45 and leaves herself off. Her old auto-settled $30 row was
-// read as money a departed member had paid: the post was refused with "must
-// add up to $60.00", only $30 / $30 went through, and her row survived the
-// DELETE beside them (backend audit 2026-10-03).
+// The payer's own row is settled because they paid the venue, not because they paid
+// anybody back.
 test('a payer who leaves themselves off a re-posted split is not counted as having paid into it', async () => {
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
   scriptCreate(THREE, {
@@ -788,9 +629,7 @@ test('a payer who leaves themselves off a re-posted split is not counted as havi
   assert.ok(clear < keepSettled, 'the flag was cleared after the DELETE that reads it');
 });
 
-// A $0 share (the designated driver) owes nothing. It used to be stored
-// unsettled, read as owing on the sheet, keep the bill from ever being fully
-// settled, and be pushed "You owe Ava $0.00" (backend audit 2026-10-03).
+// A $0 share (the designated driver) owes nothing.
 test('a $0 custom share is square from the start, and nobody is told they owe $0.00', async () => {
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
   scriptCreate(THREE);
@@ -808,10 +647,6 @@ test('a $0 custom share is square from the start, and nobody is told they owe $0
   assert.deepStrictEqual(pushCalls.map((p) => p.userId), [2], 'only the person who owes money is told they do');
 });
 
-// The $0 row is settled because it owes nothing, and nobody has paid the
-// payer anything yet, so the bill can still be handed to somebody else; and a
-// $0 member left off a re-post is not kept as somebody who paid (review
-// 2026-10-03).
 test('a settled $0 share is not a payment: the payer can still change, and it is not kept as paid', async () => {
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
   scriptCreate(THREE, {
@@ -834,10 +669,6 @@ test('a settled $0 share is not a payment: the payer can still change, and it is
 });
 
 test('a quarantined bill is never rewritten, and its shares are not even read', async () => {
-  // Migration 089. Every credit, banked payment and settled flag a rewrite
-  // reads could carry a budget answer an early ghost commit copied in, so
-  // the refusal comes straight after the bill row, names no figure, and
-  // nothing is written.
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
   scriptCreate([{ id: 1, name: 'Ava' }, { id: 3, name: 'Carol' }], {
     existingBill: { id: 7, paid_by: 1, quarantined: true },
@@ -912,10 +743,7 @@ test('GET /:flockId shows the credit and what is still owed on every share', asy
 });
 
 test('GET /:flockId sends a quarantined bill as who is on it and nothing more, to every member alike', async () => {
-  // Migration 089. The figures a quarantined bill holds may be a budget answer
-  // an early ghost commit copied in, on any row, the viewer's own included, so
-  // no amount, credit, total, tip, split, flag or count goes out, and the
-  // budget's gate is not even asked. Names and the payer are not figures.
+  // Names and the payer are not figures.
   const shares = [
     { user_id: 1, name: 'Ava', amount: '30.00', paid_amount: '0.00', committed: false, settled: true, settled_at: 'now' },
     { user_id: 2, name: 'Ben', amount: '30.00', paid_amount: '0.00', committed: false, settled: false, settled_at: null },
@@ -954,14 +782,8 @@ test('GET /:flockId sends a quarantined bill as who is on it and nothing more, t
 });
 
 test('the 201 body and the bill_created payload carry the three tallies GET carries', async () => {
-  // billTally in ChatDetail.js reads fullySettled, settledCount and shareCount
-  // beside a `shares` array that has anyone the viewer blocked removed, so the
-  // denominator has to come from the server. GET sent all three and this route
-  // sent none: straight after posting a bill, or on receiving bill_created, a
-  // viewer who had blocked one of three sharers counted the two rows they
-  // could see, and once the other one paid the sheet read "All settled up"
-  // over the blocked person's open share. Fails without the fix: all three
-  // fields are undefined on both the body and the payload.
+  // Fails without the fix: all three fields are undefined on both the body and the
+  // payload.
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
   scriptCreate(THREE);
   const res = await call('POST', '/api/billing/42/create', { totalAmount: 90, tipPercent: 0 });
@@ -979,11 +801,8 @@ test('the 201 body and the bill_created payload carry the three tallies GET carr
 });
 
 test('the tallies range over the rows kept for people who paid and left', async () => {
-  // The four friends from the retained-credit case: Bob paid $25 and left,
-  // then the total was corrected. His row stays, settled, and is not in the
-  // roster the sheet lists, so a count over `shares` alone would say 3 rows
-  // with 1 settled while GET says 4 with 2. The two have to agree, or the
-  // header changes its mind on the first refresh after a rewrite.
+  // His row stays, settled, and is not in the roster the sheet lists, so a count over
+  // `shares` alone would say 3 rows with 1 settled while GET says 4 with 2.
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
   scriptCreate([{ id: 1, name: 'Ava' }, { id: 3, name: 'Carol' }, { id: 4, name: 'Dave' }], {
     existingBill: { id: 7, paid_by: 1 },
@@ -1004,9 +823,6 @@ test('the tallies range over the rows kept for people who paid and left', async 
 
 test('fullySettled on the 201 body is true only when every row is covered', async () => {
   // Three people paid $30 each, then the payer corrects the bill DOWN to $60.
-  // Every $20 share is covered by the $30 credit on its row, so the bill is
-  // square the moment it is posted and the response has to say so, or the
-  // header reads "1/3 settled" over three settled rows until a refresh.
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
   scriptCreate(THREE, {
     existingBill: { id: 7, paid_by: 1 },
@@ -1024,13 +840,6 @@ test('fullySettled on the 201 body is true only when every row is covered', asyn
   assert.strictEqual(res.body.bill.fullySettled, true);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 6. Honesty
-//
-// Flock takes no payment. It hands people off to Venmo, Cash App or Zelle and
-// settlement is self-reported. Nothing on this path may state a transfer as
-// something the app saw, processed, held, guaranteed or checked.
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('no string in the bill route claims Flock handled, held or verified money', async () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'billing.js'), 'utf8');
@@ -1064,9 +873,6 @@ test('the paid-back notification reports a claim and names who made it', async (
 });
 
 test('a settle on a quarantined bill is refused before anything says whether the share was settled, and nobody is told', async () => {
-  // Migration 089. The UPDATE's own condition refuses a quarantined bill, and
-  // the answer to that no-op is the quarantine, not "already settled", which
-  // would be the very flag the bill withholds.
   scriptSettle({ updated: false });
   handlers = handlers.map(([re, fn]) => (String(re) === String(/SELECT bss\.settled, bs\.paid_by/)
     ? [re, () => ({ rows: [{ settled: true, paid_by: 2, quarantined: true }] })]
@@ -1082,17 +888,12 @@ test('a settle on a quarantined bill is refused before anything says whether the
 });
 
 test('the settle-up refusals point at the way out instead of stopping dead', async () => {
-  // Every 4xx a person can meet while trying to pay somebody names what to do
-  // next. While paid_by is NULL, POST /create applies first-bill rules, so any
-  // member can post the bill naming who really paid.
+  // Every 4xx a person can meet while trying to pay somebody names what to do next.
   scriptPayerlessBill();
   const links = await call('GET', '/api/billing/42/payment-links');
   assert.match(links.body.error, /add the bill again with who paid/i);
 
   handlers = [
-    // /settle serialises against /create on the flock row now: one statement
-    // was not enough, because /create reads the shares then deletes and
-    // re-inserts them from that snapshot.
     [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],
     [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, isMember],
     [/SELECT id FROM bill_splits WHERE flock_id/, () => ({ rows: [{ id: 7 }] })],
@@ -1103,9 +904,6 @@ test('the settle-up refusals point at the way out instead of stopping dead', asy
   assert.match(settleRes.body.error, /add the bill again with who paid/i);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 7. Authorisation
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('a non-member reads nothing and settles nothing', async () => {
   for (const [method, route] of [
@@ -1119,11 +917,8 @@ test('a non-member reads nothing and settles nothing', async () => {
   ]) {
     handlers = [
       [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, noMember],
-      // /create opens its transaction and locks the flock row BEFORE it reads
-      // membership, so that who is in the flock and who the money goes to are
-      // decided under the lock rather than before it (audit
-      // 2026-09-04). The refusal is a ROLLBACK and then the 403, and the lock
-      // is what has to be answered for the refusal to be reached.
+      // The refusal is a ROLLBACK and then the 403, and the lock is what has to be
+      // answered for the refusal to be reached.
       [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],
     ];
     const res = await call(method, route, method === 'POST' && route.endsWith('create') ? { totalAmount: 10 } : undefined);
@@ -1133,9 +928,7 @@ test('a non-member reads nothing and settles nothing', async () => {
 });
 
 test('nobody can settle or unsettle on behalf of anybody else', async () => {
-  // Neither route reads a target user from the request. The share is always the
-  // caller's own, chosen by req.user.id, so there is no id to tamper with and
-  // no body field to send.
+  // Neither route reads a target user from the request.
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'billing.js'), 'utf8');
   for (const marker of ["router.post('/:flockId/settle'", "router.post('/:flockId/unsettle'"]) {
     const start = src.indexOf(marker);
@@ -1158,15 +951,9 @@ test('the settle and unsettle routes are ignored when the caller sends a body', 
 });
 
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 8. Audit (2026-09-05)
-// ═══════════════════════════════════════════════════════════════════════════
 
 test('a payer change reads the former payer as unsettled and keeps the money they carried', async () => {
-  // Ava paid $10 on an earlier version of this bill when Ben was payer, then
-  // became payer herself (her row: settled as the artifact, paid_amount 10).
-  // Now Ben takes the bill back. The credit loop used to `continue` past her
-  // row, so her $10 was forgotten. Fails without the fix: paidAmount 0.
+  // Now Ben takes the bill back.
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
   scriptCreate(THREE, {
     existingBill: { id: 7, paid_by: 1 },
@@ -1194,11 +981,8 @@ test('a payer change reads the former payer as unsettled and keeps the money the
 });
 
 test('a former payer left off a custom split does not survive on the artifact flag', async () => {
-  // Ava was payer (settled, nothing carried); Ben takes the bill and splits it
-  // between himself and Cy. Ava's row used to be kept by the DELETE because it
-  // read settled = true, so the sheet summed $90 + $30 for a $90 bill, and
-  // this response counted two rows while GET counted three. Fails without the
-  // fix: shareCount 3 (retained) or, before the counting, no clear at all.
+  // Fails without the fix: shareCount 3 (retained) or, before the counting, no clear at
+  // all.
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
   scriptCreate(THREE, {
     existingBill: { id: 7, paid_by: 1 },
@@ -1232,10 +1016,7 @@ test('a payer who stays the payer is not touched by the clear', async () => {
 });
 
 test('unsettle reads membership and the payer under the lock, on the writing connection', async () => {
-  // Both reads ran on the pool before BEGIN, so a request could pass them,
-  // wait on the lock behind a /create making this caller the payer, and then
-  // clear the payer row /create had just written. Fails without the fix: the
-  // membership SELECT is logged before the lock.
+  // Fails without the fix: the membership SELECT is logged before the lock.
   scriptUnsettle();
   const res = await call('POST', '/api/billing/42/unsettle');
   assert.strictEqual(res.status, 200, res.text);
@@ -1281,10 +1062,7 @@ test('the settle and unsettle responses carry the tally, and bill_tally reaches 
 });
 
 test('ghost-commit reads membership, mode, threshold and count after the lock', async () => {
-  // Every one of those reads ran on the pool before BEGIN. A member could
-  // pass them, leave (a departure takes this lock and commits), and resume
-  // here to write a share as a former member. Fails without the fix: the
-  // membership SELECT is logged before the lock.
+  // Every one of those reads ran on the pool before BEGIN.
   CURRENT_USER = { id: 2, name: 'Ben', role: 'user' };
   handlers = [
     [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],

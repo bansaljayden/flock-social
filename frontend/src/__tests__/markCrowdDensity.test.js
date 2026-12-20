@@ -1,23 +1,6 @@
 /**
- * mark-crowd.webp density and weight.
- *
- * WHY THIS FILE EXISTS
- *
- * The empty-state crowd mark is drawn by EmptyMark into a box 329px wide at
- * most (160px tall, aspect 1024x498). The 2x WebP behind it shipped at 2048px
- * and 391,212 bytes, roughly six times the pixels the box can ever paint, and
- * every byte of it landed inside the Capacitor download on every boot. It was
- * re-encoded to 1024px at the file's own original quality, which is all a 2x
- * DPR display of a 329px box needs, and dropped to about 122 KB with the image
- * visually identical.
- *
- * The regression is invisible: a 2048px file dropped back in its place would
- * look and behave exactly the same on screen and nothing about the build size
- * report would name it. Hence a test rather than a note. The picture element's
- * pairing is pinned here too, because "serve a smaller 2x" is only correct if
- * the <picture> still offers both densities for the browser to choose between.
- *
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
+ * The empty-state crowd mark is drawn by EmptyMark into a box 329px wide at most (160px
+ * tall, aspect 1024x498).
  */
 
 const fs = require('fs');
@@ -28,10 +11,8 @@ const MARKS = path.join(FRONTEND, 'public', 'marks');
 const APP = fs.readFileSync(path.join(FRONTEND, 'src', 'App.js'), 'utf8');
 
 /**
- * Canvas dimensions of a WebP file, read from the container header, so the test
- * carries no native image dependency of its own. Handles the three container
- * shapes: VP8X (extended, which is what a lossy WebP with an alpha channel
- * uses, and what all four marks are), VP8 (simple lossy) and VP8L (lossless).
+ * Canvas dimensions of a WebP file, read from the container header, so the test carries
+ * no native image dependency of its own.
  */
 function webpDimensions(buf) {
   if (buf.length < 30) throw new Error('file too short to be a WebP');
@@ -86,9 +67,6 @@ describe('mark-crowd.webp is sized for the box it paints, not six times it', () 
   });
 
   test('all four files the <picture> can choose still exist', () => {
-    // <picture> falls back to the <img> when the browser cannot decode the
-    // source TYPE, never when the chosen URL 404s, so a missing file is a
-    // broken mark and not a silent downgrade. Four files per stem.
     for (const file of ['mark-crowd-400.webp', 'mark-crowd.webp', 'mark-crowd-400.png', 'mark-crowd.png']) {
       expect(fs.existsSync(path.join(MARKS, file))).toBe(true);
     }
@@ -96,9 +74,8 @@ describe('mark-crowd.webp is sized for the box it paints, not six times it', () 
 });
 
 describe('the EmptyMark <picture> still serves both densities', () => {
-  // The re-encode is only correct if the element still offers the 1x and the 2x
-  // for the browser to pick. These are the exact template srcSets EmptyMark
-  // builds; they appear nowhere else in the file, comments included.
+  // The re-encode is only correct if the element still offers the 1x and the 2x for the
+  // browser to pick.
   test('the WebP source pairs the -400 as 1x with the full file as 2x', () => {
     expect(APP).toContain('srcSet={`/marks/mark-${name}-400.webp 1x, /marks/mark-${name}.webp 2x`}');
   });

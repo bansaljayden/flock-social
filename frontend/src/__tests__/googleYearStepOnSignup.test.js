@@ -1,36 +1,6 @@
 /**
- * A NEW GOOGLE ACCOUNT FINISHES ON ONE GOOGLE SHEET, ON THE IPHONE SIGN-UP.
- *
- * On iOS the sign-up screen puts the providers first, Apple on top, and a new
- * Apple account finishes in place: the year is asked after Apple's sheet, in
- * the Apple button's place, and Continue sends the same credentials with it.
- * Google, directly under it, still refused an empty year and sent the person
- * down to the email form's year field, then back up to Google. The two
- * buttons stacked together asked for the same thing in two different ways.
- *
- * Now Google does what Apple does. The server answers a new Google account
- * with no year 403 {needsDob, dobGranularity:'year'} and hands the
- * credential's replay claim back on that refusal (pinned server side in
- * backend/__tests__/oauthReplayAtomicity.test.js, "a needsDob refusal
- * releases the claim, Google"), so useGoogleAuth holds the proof and the
- * screen posts it again with the year. What is pinned here:
- *   - an empty year opens Google's sheet; a new account gets the step in the
- *     Google button's place, focused, with no error and no email form under it;
- *   - Continue posts the SAME token plus the year, and no second sheet opens;
- *   - an existing Google account is simply signed in;
- *   - an under-13 refusal is shown as the server wrote it, and nothing is
- *     tried again;
- *   - past the handle's few minutes the held token is never sent: Continue
- *     opens Google's sheet itself and sends the new token with the year, and
- *     a dismissed sheet keeps Continue;
- *   - on a connection that died after sending, the Google button comes back
- *     with the year kept, and one more sheet carries it;
- *   - offline keeps Continue and resends the same token;
- *   - one step at a time: Apple's step closes Google's, and the other way;
- *   - the web layout is untouched: the year is still asked first there.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test googleYearStepOnSignup --watchAll=false
+ * Google, directly under it, still refused an empty year and sent the person down to the
+ * email form's year field, then back up to Google.
  */
 
 const React = require('react');
@@ -200,11 +170,6 @@ describe('the first Google tap for a new account, with the year empty', () => {
     expect(continueButton(utils)).toBeNull();
   });
 
-  // The form has no year field in the iPhone app (App Review, 2026-10-18,
-  // guideline 5.1.1(v); lib/nativeShell.js asksForAge), so there is nothing to
-  // half-type and nothing typed first to send. The first post carries no year,
-  // and the server creates the account without one; it never answers the app
-  // with the step above (backend/__tests__/iosAppNoDateOfBirth.test.js).
   it('the form has no year field, and the first post carries no year', async () => {
     const utils = openSignup();
     expect(utils.queryByLabelText('Year of birth')).toBeNull();
@@ -232,10 +197,8 @@ describe('when the held token cannot be used', () => {
     expect(api.googleLogin.mock.calls[1][1]).toBe('2019-12-31');
   });
 
-  // This pinned a Continue that posted nothing, a sentence, and the Google
-  // button back, a dead tap before the second sheet. The held token is still
-  // never sent past its minutes; in the app the Continue that was pressed now
-  // opens Google's sheet itself, the way Apple's does.
+  // This pinned a Continue that posted nothing, a sentence, and the Google button back, a
+  // dead tap before the second sheet.
   it('past the handle\'s few minutes: Continue opens Google\'s sheet itself and finishes with the year, in one step', async () => {
     const utils = openSignup();
     const t0 = Date.now();

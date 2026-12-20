@@ -1,10 +1,4 @@
-/**
- * A people search that finds nobody offers the invite, wherever it is.
- *
- * Most of a new account's friends are not on Flock yet, so "nobody" is the
- * ordinary answer. Add Friends offered the link there; New Message and
- * Discover's people search said "No users found" and stopped.
- */
+/** A people search that finds nobody offers the invite, wherever it is. */
 import React from 'react';
 import { render, fireEvent, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';

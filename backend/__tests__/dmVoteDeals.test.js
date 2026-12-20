@@ -1,20 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A VENUE'S DEAL ON ITS OPTION IN A DM'S VOTE (sockets/handlers.js
-// dmVotesFor, 2026-11-03).
-//
-// Two people choosing a place in a direct message vote on venues the way a
-// flock does, and each option with a place id now carries the deal that
-// person's venue page would lead with, decided by utils/venueDeals.js through
-// the read a flock's vote makes (routes/venues.js voteDealsFor). The two are
-// told apart: a drink deal reaches only a person we know is 21, so in a thread
-// between Ada (30) and Tess (19) Tess is never sent it, whoever voted, and Ada
-// is. Walked here with a scripted database over every door the tally leaves
-// by: GET /api/dm/:userId/venue-votes for each of the two, the POST answer for
-// a vote and for the un-vote it toggles, both copies of the socket's
-// dm_new_vote for a vote and an un-vote, a deals read that fails, a birthday
-// read that fails, and the statements it costs. venueDealsParity.test.js walks
-// the REST half on a real Postgres beside the venue page.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -82,12 +66,8 @@ function reset() {
 }
 reset();
 
-// The tally statement's answer, as Postgres gives it: one row a venue name,
-// its place id, the count and the voters' names, the most votes first. The
-// voters' account ids ride beside the names, in the same order (the order the
-// votes were cast in, which is this array's), only when the statement asks for
-// them: `withIds` is read off the statement itself, so a door that stopped
-// asking would answer without them here as it would in Postgres.
+// The tally statement's answer, as Postgres gives it: one row a venue name, its place id,
+// the count and the voters' names, the most votes first.
 function tally(u1, u2, { withIds = true } = {}) {
   const byName = new Map();
   for (const v of votes) {
@@ -223,9 +203,6 @@ const dealsByName = (rows) => Object.fromEntries((rows || []).map((o) => [o.venu
 const dealReads = () => calls.filter((c) => /FROM venue_promotions p/.test(c.sql)).length;
 const birthdayReads = () => calls.filter((c) => /FROM users WHERE id = ANY/.test(c.sql)).length;
 
-// ===========================================================================
-// dmVotesFor
-// ===========================================================================
 
 test('dmVotesFor: one deals statement and one birthday read for both people, each answered for themselves', async () => {
   const rows = tally(...pairOf(ADA, TESS));
@@ -254,9 +231,6 @@ test('dmVotesFor: no place id among the options asks nothing and changes nothing
   assert.strictEqual(calls.length, 0);
 });
 
-// ===========================================================================
-// The REST tally
-// ===========================================================================
 
 test('GET /api/dm/:userId/venue-votes: each of the two reads their own deal on each option', async () => {
   const ada = await call('GET', `/api/dm/${TESS.id}/venue-votes`, ADA);
@@ -314,9 +288,6 @@ test('the un-vote: what is left is told with the voter\'s own deals, and nothing
   assert.deepStrictEqual(ada.body.votes, []);
 });
 
-// ===========================================================================
-// The socket vote
-// ===========================================================================
 
 test('dm_vote_venue: the voter and the other person are each sent their own view of each option\'s deal', async () => {
   const tess = connect(TESS);
@@ -356,15 +327,9 @@ test('dm_vote_venue as an un-vote: the copies of what is left follow the same ru
   assert.deepStrictEqual(dealsByName(tessCopy.payload.votes), { 'Brunch Spot': 'none' });
 });
 
-// ===========================================================================
-// Who voted, by account
-// ===========================================================================
 
-// The DM screen marks "your vote" by finding you among an option's voters, and
-// it looked for your display name. A name is not an account: two people can
-// share one, so the other person's vote read as yours. Every door now sends
-// the voters' account ids beside their names, in the same order, from the one
-// statement, and `voters` stays for display and for an older client.
+// Every door now sends the voters' account ids beside their names, in the same order,
+// from the one statement, and `voters` stays for display and for an older client.
 test('every door sends each option\'s voter ids beside its voters\' names, in the same order, from the one statement', async () => {
   const [u1, u2] = pairOf(ADA, TESS);
   // Both on the taqueria, Tess first.
@@ -402,9 +367,6 @@ test('every door sends each option\'s voter ids beside its voters\' names, in th
   assert.match(one, ASKS_FOR_IDS, 'the names and the ids are aggregated in the one order, the order the votes were cast in');
 });
 
-// ===========================================================================
-// Failures
-// ===========================================================================
 
 test('a deals read that fails costs the options their deals, never the vote or the tally', async () => {
   dealsFail = true;

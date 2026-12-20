@@ -1,62 +1,6 @@
-/**
- * ICON FLOOR + DESTRUCTIVE-FLOW ALERTS — the 2026-08 App.js handoff fixes,
- * locked shut.
- *
- * Three things shipped together and each is a thing an edit can silently
- * reintroduce:
- *
- *   1. TWO HAND-ROLLED STAR RATINGS never went through the icon system. The
- *      create-screen one reused id="halfStar" on every instance (duplicate DOM
- *      ids) and was five aria-hidden glyphs a screen reader skipped entirely;
- *      the post-hangout feedback one was five rating BUTTONS with no names and
- *      no pressed state. Both now draw Icons.star / Icons.starFilled and are
- *      announced.
- *
- *   2. ~20 ICON CALLS SAT BELOW THE 12px LEGIBILITY FLOOR (as small as 9px —
- *      a ballot-box glyph whose interior check is invisible at that size).
- *      The floor is asserted here for EVERY sized call in App.js, so the next
- *      sub-12 call fails the day it lands, not the next audit.
- *
- *   3. THE deleteNeedsReauth PANEL answers a server 403 in the account
- *      DELETION flow and was shown but never announced, while its deleteError
- *      sibling had role="alert". Both now converge on the auth screens'
- *      AuthError pattern: role="alert" + tabIndex -1 + programmatic focus.
- *
- * Source-scanning, not rendering: every fact under test is a call-site CHOICE
- * in a 16,500-line monolith, and jsdom would happily render a 9px icon.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
-
 const fs = require('fs');
 const path = require('path');
 
-// The flock chat screen left App.js on 2026-08-26: it lives in
-// screens/ChatDetail.js now, and the message list, the composer, the reaction
-// row and the report entry went with it. Nothing asserted below changed. The
-// app source is simply in two files, so both are read, in the order they used
-// to be one.
-// The profile and settings screen (the You tab) left App.js on 2026-08-27 for
-// screens/ProfileSettings.js, carrying its sized icon calls, so it is read too.
-// The flock plan detail screen left on 2026-09-01 for screens/FlockDetail.js,
-// carrying its own sized icon calls, so it is read too.
-// The create screen left on the same day for screens/CreateScreen.js, and it
-// carries the StarRating row this file pins as well as its own sized icon
-// calls, so it is read too.
-// The event detail overlay left on 2026-09-13 for
-// components/EventDetailOverlay.js. It carries eight sized icon calls, one of
-// them the 12px mapPin on the distance line that sits exactly on the floor
-// this file enforces, so it is read too: unnamed, those eight would be swept
-// by nothing.
-// The card a map pin opens left on the same day for
-// components/venue/ConsumerVenueCard.js. It carries eleven sized icon calls and
-// the rating chip this file pins, so it is read too: unnamed, all eleven would
-// drop out of the floor sweep.
-// The full-screen search results list left on the same day for
-// components/SearchResultsOverlay.js. It carries seven sized icon calls, two of
-// them 12px sitting exactly on the floor this file enforces, and the crowd pill
-// whose label this file pins, so it is read too.
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'EventDetailOverlay.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'SearchResultsOverlay.js'), 'utf8')
@@ -68,9 +12,6 @@ const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'CreateScreen.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'venue', 'ConsumerVenueCard.js'), 'utf8');
 
-/** Comment lines dropped, so prose naming a retired pattern cannot fail the
- *  test the fix was written to pass (same exclusion, and same reason, as
- *  socketRoomRejoin.test.js). */
 function codeOnly(src) {
   return src
     .split('\n')
@@ -78,10 +19,7 @@ function codeOnly(src) {
     .join('\n');
 }
 
-/** Every Icons.<name>(...) call with its arguments, paren-balanced. A plain
- *  regex cannot read the size argument past a colour like
- *  'var(--accent-purple-text)', which is exactly how the 9px calls hid from
- *  the first sweep. */
+/** call with its arguments, paren-balanced. */
 function iconCalls(src) {
   const out = [];
   const re = /Icons\.([A-Za-z]+)\(/g;
@@ -206,10 +144,8 @@ describe('the delete-account refusals are announced and take focus', () => {
   });
 
   it('focus moves to whichever refusal renders, the AuthError pattern', () => {
-    // Same doctrine as components/auth/AuthShell.js AuthError: role="alert"
-    // announces, focus() lands the keyboard user on the message (and scrolls
-    // it into view). The effect must watch BOTH states or one refusal
-    // announces and the other strands the user on a disabled button.
+    // Same doctrine as components/auth/AuthShell.js AuthError: role="alert" announces,
+    // focus() lands the keyboard user on the message (and scrolls it into view).
     const i = APP.indexOf('const deleteAlertRef = useRef(null)');
     expect(i).toBeGreaterThan(-1);
     const effect = APP.slice(i, i + 500);

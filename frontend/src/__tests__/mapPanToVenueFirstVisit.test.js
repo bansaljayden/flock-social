@@ -1,18 +1,6 @@
 /**
- * A PLAN CHAT'S "SHOW ON MAP" PANS ON THE FIRST VISIT TO DISCOVER TOO.
- *
- * window.__flockPanToVenue is set by an effect in MapLibreMapView that closed
- * over `const map = mapInstanceRef.current`. The map is built in a separate,
- * async effect (behind the engine import), so on the first mount the API
- * effect runs first and captures null, and nothing re-runs it once the map
- * exists unless one of its dependencies changes identity. Until then every
- * pan returned at its `if (!map)`. __flockGoToMyLocation had the same defect
- * and reads the ref at call time since 9d483299; so does this now.
- *
- * Mounted for real against the fake engine mapTeardown.test.js uses.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test mapPanToVenueFirstVisit --watchAll=false
+ * window.__flockPanToVenue is set by an effect in MapLibreMapView that closed over `const
+ * map = mapInstanceRef.current`.
  */
 const React = require('react');
 const { render, waitFor, act } = require('@testing-library/react');

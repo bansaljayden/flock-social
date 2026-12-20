@@ -45,19 +45,16 @@ test('a retired reply shows as retired and the Reply button comes back', () => {
 });
 
 test('replying over a retired reply makes the new reply live without a reload', () => {
-  // The reply route answers RETURNING * and never the computed flag, so the
-  // handler rebuilds it from the two columns the list read derives it from.
-  // Left alone, the row kept reply_needs_review = true under the new words
-  // and the mapper showed the fresh reply as retired with a Reply button.
+  // The reply route answers RETURNING * and never the computed flag, so the handler
+  // rebuilds it from the two columns the list read derives it from.
   const dash = read('screens/VenueDashboard.js');
   const handler = dash.slice(dash.indexOf('const handleReplyToReview = async (reviewId) => {'), dash.indexOf('// Everything on the analytics tab is now computed'));
   expect(handler).toMatch(/reply_needs_review: updated\.venue_reply != null && updated\.venue_replied_at == null,/);
 });
 
 test('the analytics tab waits for the plan instead of opening on the paywall', () => {
-  // venueTier is 'free' in App.js until GET /api/venue-profile answers, and
-  // the tab drew the Premium lock on that default, then snapped to the real
-  // tab. venueProfile is null until the same response, so it is the signal.
+  // venueTier is 'free' in App.js until GET /api/venue-profile answers, and the tab drew
+  // the Premium lock on that default, then snapped to the real tab.
   const dash = read('screens/VenueDashboard.js');
   // And the profile must have carried a tier (2026-10-03): with billing on, a
   // failed plan check sends none, and the 'free' default is not an answer.

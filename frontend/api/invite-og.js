@@ -1,16 +1,4 @@
 // /api/invite-og - the per-flock share image behind invite links.
-//
-// invite-preview.js used to point og:image at one static PNG for every flock,
-// so an iMessage full of different invites showed one identical banner. This
-// edge function renders the plan's own card: name, when, going count, brand
-// navy. The three query fields are the SAME three facts og:title and
-// og:description already publish in text, and the invite TOKEN never appears
-// in this URL (invite-preview.js rule 3: image URLs outlive pages in crawler
-// caches). The pure half, clamping and the element tree, lives in _og-card.js
-// so the jest suite can hold it still without an edge runtime.
-//
-// Runs at the edge because @vercel/og's Satori build targets it and because a
-// crawler fetches this once per share; s-maxage lets the CDN answer repeats.
 
 import { ImageResponse } from '@vercel/og';
 import ogCard from './_og-card.js';

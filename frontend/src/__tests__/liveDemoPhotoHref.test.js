@@ -1,14 +1,6 @@
 /**
- * The website's venue photos load through the proxy path the server hands
- * out, which is already percent-encoded (`ref=places%2F...`). Running that
- * through encodeURI encoded the `%` a second time (`%252F`), the proxy decoded
- * it once, saw `places%2F...` and answered 400 "Photo ref is not a valid photo
- * name" for every venue: every pin showed its initial, every card the
- * placeholder bird, and the site looked as if Places had stopped working.
- *
- * photoHrefFor escapes only what can break a CSS url("...") or an img src
- * (quotes, backslash, whitespace, angle brackets, control characters) and
- * leaves the rest of the URL exactly as the server wrote it.
+ * The website's venue photos load through the proxy path the server hands out, which is
+ * already percent-encoded (`ref=places%2F...`).
  */
 const fs = require('fs');
 const path = require('path');

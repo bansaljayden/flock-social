@@ -1,33 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// POST /api/stripe-webhook: Stripe telling us a web checkout finished, or a
-// web subscription changed.
-//
-// WHY IT EXISTS. RevenueCat is the one record of who has Flock Pro, and its
-// Stripe integration finds web purchases on its own. The confirm route in
-// routes/pro.js also hands the subscription over the moment the buyer lands
-// back in the app. But that second path runs in the BUYER'S browser: somebody
-// who pays and closes the tab never reaches it, and if RevenueCat's own
-// tracking lagged or was misconfigured they would have paid for nothing. This
-// is the same handover done from the server, on Stripe's signed word, so
-// delivery never depends on a tab staying open.
-//
-// WHAT IT TRUSTS. Only a valid Stripe signature over the exact bytes received
-// (req.rawBody, kept by the scoped parser in server.js). No signature, a bad
-// one, or no STRIPE_WEBHOOK_SECRET is a refusal, and nothing is read from the
-// body before the check. The account is taken from app_user_id in metadata
-// this server wrote when it created the session; a customer cannot set it.
-//
-// NO REFUSAL IS SILENT, AND NONE IS A FREE LOG LINE. Each kind is counted and
-// said at most once every ten minutes (REFUSALS below). A JSON body that
-// arrives without its raw bytes is a 500 rather than a refusal, because only a
-// broken parser row in server.js produces one.
-//
-// WHAT IT WRITES. Nothing directly. It posts the receipt to RevenueCat and then
-// re-reads the subscriber through syncPremiumFromRevenueCat, the one writer of
-// users.is_premium. A failure answers 500 so Stripe retries; every step is
-// idempotent, so a retry cannot grant anything twice.
-// ---------------------------------------------------------------------------
+// Stripe's webhook: finished checkouts and subscription changes. RevenueCat stays the
+// record of who has Flock Pro.
 const express = require('express');
 const pool = require('../config/database');
 const billing = require('../services/proBilling');
@@ -51,12 +24,7 @@ const HANDLED = new Set([
   'customer.subscription.deleted',
 ]);
 
-// The refund events: charge.refunded carries the Charge, the others a Refund
-// (refund.updated is the one that says a pending refund landed, and
-// charge.refund.updated is its older name; refund.failed says a refund failed,
-// including one Stripe had reported succeeded, which reopens a refused Roost
-// purchase it finished). The endpoint has to be subscribed to them in the
-// Stripe dashboard (VENUE-BILLING.md).
+// The endpoint has to be subscribed to them in the Stripe dashboard (VENUE-BILLING.md).
 const REFUND_EVENTS = new Set([
   'charge.refunded',
   'charge.refund.updated',
@@ -74,27 +42,8 @@ const VENUE_HANDLED = new Set([
   'customer.subscription.deleted',
 ]);
 
-// ---------------------------------------------------------------------------
-// REFUSALS: COUNTED, AND SAID OUT LOUD AT A BOUNDED RATE
-// ---------------------------------------------------------------------------
-// Every refusal here used to be silent. A signing secret rolled in Stripe and
-// not copied to the server, or pasted into STRIPE_WEBHOOK_SECRET wrong, turned
-// every delivery into a 400 that left no line anywhere, and Stripe's own
-// failure email can take days. Roost renewals, cancellations and chargebacks
-// have no other way in, and Stripe stops retrying an event after three days.
-//
-// The route has no rate limiter of its own (Stripe's retries must never be
-// throttled), and the global backstop lets one address send about ten
-// requests a second, so a line per refusal would be a free write to the log
-// for anyone. Each kind is counted in memory instead and said at most once
-// every ten minutes, with the count since its last line; the first of a kind
-// is said at once. No line carries anything from the request: not the header,
-// not the body, not the address.
-//
-// The line that matters is bad_signature: a refusal whose Stripe-Signature is
-// shaped like a live delivery's. Anyone can write that shape, so the line is a
-// lead rather than proof, and it says what else is known: when a delivery
-// last verified, and whether any verified among the refusals.
+// Roost renewals, cancellations and chargebacks have no other way in, and Stripe stops
+// retrying an event after three days.
 const REFUSAL_LINE_EVERY_MS = 10 * 60 * 1000;
 // constructEvent's own tolerance (stripe-node's DEFAULT_TOLERANCE). Stripe
 // signs each delivery as it sends it, so a live one is never older than this.
@@ -114,9 +63,6 @@ const REFUSAL_LEVELS = {
 
 let startedAt = Date.now();
 let lastVerifiedAt = null;
-// Deliveries that verified while bad_signature refusals were waiting for their
-// next line. Any at all means the secret is right, and the refusals came from
-// some other sender.
 let verifiedAmidRefusals = 0;
 let tallies = {};
 
@@ -219,12 +165,7 @@ router.post('/', async (req, res) => {
     noteRefusal('no_signature');
     return res.status(400).json({ error: 'Missing signature' });
   }
-  // server.js gives this path a parser that keeps the bytes Stripe signed. A
-  // body that is not JSON never reaches that parser, and is a plain refusal:
-  // Stripe only ever sends JSON. A JSON body WITHOUT its bytes means the parser
-  // row is gone, which fails every real delivery, so it is a 500 that the
-  // fault counter and the server-error alert both see, and Stripe retries. No
-  // outsider can cause one while server.js is right.
+  // server.js gives this path a parser that keeps the bytes Stripe signed.
   if (!Buffer.isBuffer(req.rawBody)) {
     if (req.is('application/json')) {
       noteRefusal('no_raw_body');
@@ -242,16 +183,12 @@ router.post('/', async (req, res) => {
   }
   noteVerified();
 
-  // ROOST, NOT PRO. A session or subscription created by services/venueBilling.js
-  // carries kind='venue' and no app_user_id, and goes to that file's writer
-  // instead of RevenueCat. Everything below this block is the Pro path,
-  // unchanged.
+  // A session or subscription created by services/venueBilling.js carries kind='venue'
+  // and no app_user_id, and goes to that file's writer instead of RevenueCat.
   const eventObject = event.data && event.data.object ? event.data.object : null;
 
-  // A CHARGEBACK names a charge, not an account, so it is handled before the
-  // metadata lookups below. services/proBilling.js cancelDisputedSubscriptions
-  // says why the subscription ends now; the deleted event that follows
-  // revokes it on whichever path (Pro or Roost) that subscription belongs to.
+  // A CHARGEBACK names a charge, not an account, so it is handled before the metadata
+  // lookups below.
   if (event.type === 'charge.dispute.created') {
     try {
       const result = await billing.cancelDisputedSubscriptions(eventObject);
@@ -262,13 +199,8 @@ router.post('/', async (req, res) => {
     }
   }
 
-  // A REFUND names a charge too, and carries no venue metadata, so it never
-  // reached the venue branch below and was acknowledged as ignored: a Roost
-  // subscription refunded in full kept its year. services/venueBilling.js
-  // revokeRefundedSubscription decides from Stripe's own record whether the
-  // refund was full, which subscription it paid for and whether that is the
-  // period being paid for now. A Pro refund comes back ignored from there,
-  // because RevenueCat reads Stripe's refunds itself.
+  // A Pro refund comes back ignored from there, because RevenueCat reads Stripe's refunds
+  // itself.
   if (REFUND_EVENTS.has(event.type)) {
     try {
       const result = await venueBilling.revokeRefundedSubscription(eventObject);
@@ -295,13 +227,9 @@ router.post('/', async (req, res) => {
   try {
     const obj = event.data && event.data.object ? event.data.object : {};
     const userId = accountFrom(obj.metadata);
-    // A session or subscription that did not come from our checkout (made by
-    // hand in the dashboard, or another product) carries no app_user_id and
-    // is not ours to act on.
     if (!userId) return res.json({ received: true, ignored: 'no_account' });
-    // Deleting an account deletes its Stripe customer, which fires this with
-    // the departed id. Asking RevenueCat about it would create a subscriber
-    // record there for somebody who is gone, so a missing account stops here.
+    // Deleting an account deletes its Stripe customer, which fires this with the departed
+    // id.
     const exists = await pool.query('SELECT 1 FROM users WHERE id = $1', [userId]);
     if (!exists.rows || exists.rows.length === 0) return res.json({ received: true, ignored: 'no_such_account' });
 
@@ -313,16 +241,11 @@ router.post('/', async (req, res) => {
       const posted = await billing.postStripeReceipt(userId, subscriptionId);
       if (!posted) throw new Error('RevenueCat did not accept the receipt');
     } else if (event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') {
-      // RevenueCat checks Stripe on its own schedule, so right after a renewal,
-      // a cancellation or a refund its answer can still describe the last
-      // period. Re-sending the subscription makes it read Stripe now (its docs:
-      // re-post the same subscription and it is updated immediately), so the
-      // re-read below is of today's state rather than of whenever it last looked.
+      // RevenueCat checks Stripe on its own schedule, so right after a renewal, a
+      // cancellation or a refund its answer can still describe the last period.
       const subscriptionId = typeof obj.id === 'string' && obj.id.startsWith('sub_') ? obj.id : null;
-      // Refused or unreachable, the re-read below still runs and writes what
-      // RevenueCat has, and only then does this answer 500 so Stripe sends the
-      // event again. Stopping before the re-read meant a refusal that never
-      // cleared left is_premium where it was for good.
+      // Refused or unreachable, the re-read below still runs and writes what RevenueCat
+      // has, and only then does this answer 500 so Stripe sends the event again.
       if (subscriptionId) {
         const posted = await billing.postStripeReceipt(userId, subscriptionId).catch(() => false);
         refreshRefused = !posted;
@@ -330,8 +253,6 @@ router.post('/', async (req, res) => {
     }
     await syncPremiumFromRevenueCat(userId);
     // The buyer's record of what they agreed to (services/proAcknowledgment.js).
-    // After the Pro write and never able to undo it: a mail failure is logged,
-    // and the buyer's return to the app tries again.
     if (event.type === 'checkout.session.completed') {
       await acknowledgePurchase(userId, obj).catch((err) => {
         console.warn('[stripe-webhook] purchase acknowledgment failed:', err?.message || err);
@@ -345,15 +266,10 @@ router.post('/', async (req, res) => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// SAID AT BOOT TOO
-// ---------------------------------------------------------------------------
 // A refusal line needs a delivery to refuse. A production process whose Stripe
 // variables can only ever refuse says so once when it starts, the way
 // routes/emailWebhook.js names a missing Resend secret. A process with neither
 // variable is the dormant state and says nothing.
-// The words live in services/proBilling.js, which the money hub's setup step
-// reads too.
 function setupProblems() {
   return billing.stripeWebhookSetupProblems();
 }

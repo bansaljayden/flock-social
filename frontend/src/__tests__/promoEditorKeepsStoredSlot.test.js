@@ -1,14 +1,6 @@
 /**
- * The promotion editor shows the time slot a deal really has (venue audit
- * 2026-10-03). The quick-deal chips once saved a slot the editor's select did
- * not offer, so a quick deal opened in Edit read "Happy Hour" and choosing
- * Happy Hour changed nothing. Since the Custom choice (lib/promoChoice.js), a
- * value the lists do not name opens under Custom with its words in the box.
- *
- * 2026-10-20: "Mon-Fri" left the Days menu (it said what "Weekdays" says) and
- * "Weekend" left the Time Slot menu and the quick-deal chips. A deal saved with
- * either still opens with its own word in the box and saves it back unchanged.
- * FRONTEND test (jest via react-scripts).
+ * Since the Custom choice (lib/promoChoice.js), a value the lists do not name opens under
+ * Custom with its words in the box.
  */
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';

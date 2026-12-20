@@ -1,22 +1,3 @@
-/**
- * /about's TIMELINE: THE COMPANY'S STORY IN ABOUT TEN DOTS.
- *
- * It was "Milestones so far", which grew to seventeen lines dated to the day
- * on 2026-11-11 and then, his calls the same night: keep it to about ten,
- * drop the minor ones (the crowd data, the 30 cities), and make it a timeline
- * of where the company started, grew, changed and became, because a list of
- * days read as everything happening at once.
- *
- * Pinned: about ten dots; each names its stage and its month, never a day;
- * oldest first; no competition entry or pitch (those are in Competitions),
- * while the two results (DECA States, LionCage) are dots with their
- * competition's logo; the minor ones stay out; no accuracy figures or user
- * counts; the App Store dot is the one set apart (appStoreLive.test.js pins
- * its link).
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test aboutTimeline --watchAll=false
- */
 const React = require('react');
 const { render } = require('@testing-library/react');
 

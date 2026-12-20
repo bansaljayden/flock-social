@@ -1,26 +1,3 @@
-// ---------------------------------------------------------------------------
-// A POSTED BILL LOADS ON EVERY PLAN, WHATEVER STATE THE PLAN IS IN.
-//
-// loadMoneyState asked for the bill only when the flock it found in the list
-// was confirmed, completed or locked, and set it to null otherwise. A plan
-// with the budget off offers Split the Bill in any state and the server's
-// /create never reads status, so a bill posted on a plan still being voted on
-// never loaded for anybody who opened the chat afterwards. Bob got "You owe
-// Alice $30.00", tapped it, and found no bill card, no pill and no Settle Up,
-// while the leave route refused him with "settle your share first". The same
-// happened on a plan cancelled after its bill, and on a cold start from a bill
-// push, which opens the chat before GET /flocks answers, so the flock was not
-// in the list for the check to find.
-//
-// loadMoneyState is a useCallback inside App.js, so it is lifted out as source
-// text and run against stand-ins, the way chatEchoOrderAndRetraction lifts
-// loadFlockMessages. flocksRef is handed in with the plan in it (or empty) so
-// the old status gate, if it came back, would have what it read.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test billReadEveryPlan --watchAll=false
-// ---------------------------------------------------------------------------
-
 const fs = require('fs');
 const path = require('path');
 
@@ -62,11 +39,7 @@ const LOAD_SRC = liftCallback(appSource, 'loadMoneyState');
 const notFound = () => Object.assign(new Error('No bill found for this flock'), { status: 404 });
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
-/**
- * One App.js worth of money state around a lifted loadMoneyState. getBillSplit
- * answers from `bills` by flock id (a 404 when there is none), unless a test
- * holds the answer back with `hold`.
- */
+/** One App.js worth of money state around a lifted loadMoneyState. */
 function harness({ flocks = [], bills = {}, billSplit = null, hold = false } = {}) {
   const state = { budgetStatus: null, billSplit, moneyError: '' };
   const setter = (key) => (next) => { state[key] = typeof next === 'function' ? next(state[key]) : next; };

@@ -1,21 +1,3 @@
-/**
- * SIGNING OUT FROM THE VENUE DASHBOARD DOES NOT CRASH THE APP.
- *
- * onLogout's one argument is the sentence the sign-in screen shows after a
- * sign-out ("Your account was deleted.", and so on). VenueDashboard's Sign out
- * button was `onClick={onLogout}`, so React handed it the click event: an
- * object, truthy, kept as that sentence and rendered, and "objects are not
- * valid as a React child" (React error #31) took the whole app down to the
- * root crash card. The click-through crawl of the venue portal on 2026-11-11
- * hit it on the first press of Sign out.
- *
- * Pinned: the button calls onLogout with nothing; nothing in the app hands
- * onLogout straight to onClick; and App.js's adapter keeps only a string, so
- * the next slip of the same kind is a plain sign-out rather than a crash.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test signOutTakesNoEvent --watchAll=false
- */
 const fs = require('fs');
 const path = require('path');
 

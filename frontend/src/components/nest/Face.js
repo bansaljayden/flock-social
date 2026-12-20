@@ -1,21 +1,4 @@
-/**
- * ONE FACE, EVERYWHERE THE NEST SHOWS A PERSON.
- *
- * The hero card, the Needs you rows, the Coming up cards and the friends who
- * are out tonight all draw people with this, so a person looks the same at
- * every size on the page: their own picture, cropped to the circle, or the
- * first letter of their name on a quiet disc when they have no picture.
- *
- * What it never draws: an online dot, a last-seen time or a place. A face on
- * the Nest says who is in a plan, nothing about where they are or when they
- * last opened the app.
- *
- * Faces that overlap (a row of them, `index` > 0) get a 2px ring in the colour
- * of the surface they sit on, so each one reads as its own circle; a face on
- * its own has no ring. On the hero that ring is blush instead, the second
- * accent marking the people in a plan (NestHero.js), and its "+N" keeps the
- * card's navy.
- */
+/** What it never draws: an online dot, a last-seen time or a place. */
 import React from 'react';
 
 export const FACE_SIZES = [28, 32, 36];
@@ -66,13 +49,7 @@ export default function Face({
   );
 }
 
-/**
- * A row of up to `max` faces, then "+N" for the rest. `people` are
- * { name, image } in the order to draw them; `total` is the real head count
- * (accounts and link guests), so the +N counts from it and not from the
- * four-face preview. `ring` is the surface's colour; `faceRing`, when given,
- * rings the faces in a colour of their own while the +N keeps `ring`.
- */
+/** A row of up to `max` faces, then "+N" for the rest. */
 export function FaceRow({ people = [], total = 0, size = 28, max = 4, ring, faceRing = ring, bg, ink }) {
   const shown = people.slice(0, max);
   const extra = Math.max(0, (Number(total) || shown.length) - shown.length);

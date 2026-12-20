@@ -1,53 +1,12 @@
-// ---------------------------------------------------------------------------
-// THE MONEY HUB, RENDERED (the admin console's Overview tab).
-//
-// The server tests (backend/__tests__/moneyHub.test.js) prove the payload. This
-// file proves what reaches the screen, because the failure this console has
-// already had twice is a number computed, shipped and never drawn, and the
-// failure a money screen must never have is a zero drawn for a source nobody
-// read. So each state is rendered with a payload shaped like the real one:
-//
-//   * nothing connected: the words the server sent, no dollar figure for
-//     revenue, and the cost half still standing;
-//   * everything connected: counts, recurring revenue, this month's money,
-//     promotion code redemptions, each price disagreement in words;
-//   * the hub failing to load: no numbers at all;
-//   * the expense list: add, stop and import go through the API client and
-//     then re-read the hub, so what the screen shows is what the server saved;
-//   * crowd data: BestTime's key report when it answered, "Not connected" or
-//     "Could not load" with the server's reason when it did not, the plan and
-//     its cap as stated by the code, the admissions used and left as not
-//     reported, and the collector's rows beside them;
-//   * the model: the version serving, the share within one crowd band with its
-//     window and n, the goal and the gap, and under the minimum sample the
-//     words "not enough observations yet" and no percentage at all;
-//   * the operator's own steps: done and to do in the server's words, the
-//     database's network and its timed round trip (words and no number when
-//     it was not timed), the fix as a command, and the steps the server
-//     cannot see marked Check yourself with a link out and no claim;
-//   * the look: the month as four tiles, the problems as one line each, the
-//     bills on bars and a line a month long, every explanation behind a tap
-//     that starts closed, and the cards in their order.
-//
-// It also pins every price backend/services/statedPrices.js lists against the
-// file that states it. The backend suite does the same, but a push that only
-// touches the app runs this suite and not that one.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test moneyHubOverview --watchAll=false
-// ---------------------------------------------------------------------------
+// The money hub, rendered (the admin console's Overview tab).
 
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
 const { render, screen, fireEvent, waitFor, within, configure } = require('@testing-library/react');
 
-// The hub is the heaviest screen in the app, and every test here starts by
-// waiting for its first render (renderHub below). Testing Library gives that
-// one second, which a full pre-push run on a busy machine overshoots: three
-// different tests here failed that way (2026-09-30, 10-05 twice) and each
-// passed alone. Five seconds is the same check with room for load; a hub
-// that never renders still fails.
+// The hub is the heaviest screen in the app, and every test here starts by waiting for
+// its first render (renderHub below).
 configure({ asyncUtilTimeout: 5000 });
 
 jest.mock('../services/api', () => ({
@@ -173,9 +132,6 @@ const CROWD_DATA = {
   },
 };
 
-// 261 of 412 venue-hours within one band and 169 at the exact band, over 26
-// days, out of 1,280 serves, every one of them made by the venue's own curve,
-// as production serves.
 const MODEL = {
   version: { status: 'ok', value: '2.6.0-starling', source: 'loaded', loaded: true },
   serving: { mode: 'curve_offset', nowcast: true },
@@ -210,10 +166,6 @@ const MODEL = {
   cache: { ttlSeconds: 3600 },
 };
 
-// The operator's own steps, as the server words them: the database on the
-// public proxy with a timed round trip and its fix, the v2 key and the expense
-// list done, the webhook to do, error reporting optional and not set, and the
-// five steps the server cannot see, which carry no state at all.
 const PRIVATE_NETWORK_FIX = 'railway variables --service Flock-app- --set PGHOST=postgres.railway.internal --set PGPORT=5432';
 const RC_LINK = { href: 'https://app.revenuecat.com/', text: 'RevenueCat' };
 const CHECK_YOURSELF = [
@@ -240,9 +192,8 @@ const OWNER_ACTIONS = {
   counts: { todo: 2, optionalTodo: 1, done: 2, unknown: 0, checkYourself: 5 },
 };
 
-// People accounts, as the server counts them: fourteen New York days ending
-// today, rolling weeks, a first-week share over 40 accounts, and last week's
-// plans. Every figure is a count.
+// People accounts, as the server counts them: fourteen New York days ending today,
+// rolling weeks, a first-week share over 40 accounts, and last week's plans.
 const PEOPLE_DAYS = [3, 0, 5, 2, 1, 0, 4, 6, 2, 3, 0, 7, 5, 2].map((n, i) => ({ day: `2026-09-${String(12 + i).padStart(2, '0')}`, n }));
 const PEOPLE = {
   status: 'ok',
@@ -415,19 +366,14 @@ beforeEach(() => {
 async function renderHub(payload, over) {
   api.getAdminMoneyHub.mockResolvedValue(payload);
   const utils = render(React.createElement(RevenueScreen, screenProps(over)));
-  // The hub keeps its last payload across screens and paints it at once while
-  // it reads again (hubMemo in RevenueScreen.js), so until this render's read
-  // lands the previous test's figures are on screen under the same month
-  // heading. The summary's 'Reading' turns back into 'Refresh' only when the
-  // read is in.
+  // The summary's 'Reading' turns back into 'Refresh' only when the read is in.
   await screen.findByText('Refresh');
   await screen.findByText('September 2026');
   return utils;
 }
 
-// One labelled figure of the hub (a row, a tile, a bar), its value and its
-// note together, found by its label. Every figure carries data-hub-fig
-// whatever it is drawn as, and the note behind a row's tap is inside it.
+// One labelled figure of the hub (a row, a tile, a bar), its value and its note together,
+// found by its label.
 const hubRow = (label) => screen.getByText(label).closest('[data-hub-fig]');
 // The same, inside one card or section.
 const figIn = (el, label) => within(el).getByText(label).closest('[data-hub-fig]');
@@ -436,9 +382,6 @@ const cardOf = (name) => screen.getByRole('heading', { name }).closest('[data-hu
 // One of the month's four tiles, found by its label inside the month.
 const tile = (label) => figIn(cardOf('September 2026'), label);
 
-// Resend's meter as the hub sends it (backend/services/moneyHub.js,
-// judgeResendUsage): both windows with the reset worded in New York time, and
-// one alert per window at 80% of its cap or at it.
 const RESEND_WINDOWS = {
   daily: { limit: 100, resetsAt: '2026-10-08T23:59:59.999Z', resetsWords: '8:00 PM today, New York time' },
   monthly: { limit: 3000, resetsAt: '2026-10-28T08:20:02.910Z', resetsWords: '4:21 AM on Oct 28, New York time' },
@@ -483,9 +426,6 @@ describe('nothing connected: words, not zeros', () => {
     expect(screen.getAllByText(/STRIPE_SECRET_KEY is not set on the server/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/REVENUECAT_SECRET_API_KEY is not set on the server/).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Not connected').length).toBeGreaterThan(0);
-    // Each empty figure names what it waits for: the net only on Stripe, since
-    // the App Store alone never empties it; the burn after recurring revenue
-    // on both stores, since subscribers pay in both.
     expect(within(tile('Profit or loss')).getByText('Needs Stripe')).toBeInTheDocument();
     expect(within(hubRow('Still to cover each month')).getByText('Needs Stripe and RevenueCat')).toBeInTheDocument();
     expect(hubRow('Flock Pro subscribers needed').textContent).toMatch(/Paying now: not known, waiting on Stripe and RevenueCat\./);
@@ -607,12 +547,6 @@ describe('everything connected: the numbers, each with its source', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// A PARTIAL READ. The server leaves a figure null when a source behind it was
-// read only in part, rather than send a smaller number that looks whole. These
-// pin that the screen draws each such figure as waiting on a named source, and
-// never as a total.
-// ---------------------------------------------------------------------------
 describe('a partial read empties the figures it would shrink', () => {
   test('an unreadable expense list leaves costs, net, burn and break-even unstated', async () => {
     await renderHub({
@@ -773,12 +707,8 @@ describe('a partial read empties the figures it would shrink', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// CROWD DATA. BestTime's key endpoint reports the key's health and two
-// undocumented counters, and no plan, admission count or cycle date. So the
-// card must never draw an admission count, must label the plan rows as the
-// code's, and must say why it has nothing when BestTime was not read.
-// ---------------------------------------------------------------------------
+// BestTime's key endpoint reports the key's health and two undocumented counters, and no
+// plan, admission count or cycle date.
 describe('crowd data: what BestTime says, beside the plan the code records', () => {
   const crowdCard = () => cardOf('Crowd data');
   const withBestTime = (besttime) => ({ ...CONNECTED, crowdData: { ...CROWD_DATA, besttime } });
@@ -860,9 +790,6 @@ describe('crowd data: what BestTime says, beside the plan the code records', () 
     expect(within(hubRow('Admissions left')).getByText('Not reported')).toBeInTheDocument();
   });
 
-  // The subscription was cancelled on 2026-11-25. The server sends the plan
-  // with endedOn and no allowance, cycle or reset date (statedBestTimePlan),
-  // and the card must not draw a cap or a cycle for a plan that is not running.
   test('a cancelled plan says when it ended, and draws no cap, admission count or cycle', async () => {
     await renderHub({
       ...CONNECTED,
@@ -901,16 +828,8 @@ describe('crowd data: what BestTime says, beside the plan the code records', () 
   });
 });
 
-// ---------------------------------------------------------------------------
-// THE MODEL. The share is the server's, over served forecasts made from a
-// venue's own data that got a live reading in the same venue-hour. Under the
-// minimum sample the server sends no share, and the card must say so in words
+// Under the minimum sample the server sends no share, and the card must say so in words
 // and print no percentage, even if a share arrives anyway.
-//
-// prediction_method ml is the venue's own curve and live readings in
-// curve_offset mode, which production serves and where no model runs. The
-// card names what made the numbers and never calls the curve's the model's.
-// ---------------------------------------------------------------------------
 describe('the model: what makes the numbers, and the served ones against the goal', () => {
   const modelCard = () => cardOf('Model');
   const percentsIn = (el) => el.textContent.match(/\d+(\.\d+)?%/g);
@@ -1048,9 +967,6 @@ describe('the model: what makes the numbers, and the served ones against the goa
   });
 
   test('a within-one share that arrives without the exact level is not shown alone, and neither is its gap', async () => {
-    // Review of the public copy (2026-10-06): within one alone flatters a
-    // forecast that always names the same level, so an older server that
-    // sends no exact share gets no share drawn at all.
     const accuracy = { ...MODEL.accuracy };
     delete accuracy.exactBand;
     delete accuracy.exactPercent;
@@ -1158,9 +1074,8 @@ describe('the model: what makes the numbers, and the served ones against the goa
   });
 
   test('the category table\'s typical level at a venue with no baseline is a fallback in words, never by its method name', async () => {
-    // CROWD_NO_CURVE_FALLBACK on: a venue with no baseline and 200+ reviews
-    // gets its category's typical level for the hour instead of the rule
-    // engine. It is not the venue's own data, so it is a fallback.
+    // CROWD_NO_CURVE_FALLBACK on: a venue with no baseline and 200+ reviews gets its
+    // category's typical level for the hour instead of the rule engine.
     const typical = { method: 'rule_engine_category_table', served: 900, venues: 150 };
     await renderHub(withModel({ coverage: { ...COVERAGE, byMethod: [COVERAGE.byMethod[0], typical, ...COVERAGE.byMethod.slice(1)], topFallback: typical, total: COVERAGE.total + 900 } }));
     expect(await screen.findByText(/^By what answered: the venue's own curve and live readings 1,290; the trained model 20; the venue has no baseline yet, so its category's typical level for the hour 900; the venue has no baseline yet 1,204;/)).toBeInTheDocument();
@@ -1226,12 +1141,8 @@ describe('the model: what makes the numbers, and the served ones against the goa
   });
 });
 
-// ---------------------------------------------------------------------------
-// THE COSTS TAB'S COUNTER of what answered since the last deploy
-// (mlPredictor.predictionCoverage). Its ml count is the curve's in
-// curve_offset mode, so the panel names what made the share from the
-// predictor's own split, curveOffsetAnswers, and the serve mode under it.
-// ---------------------------------------------------------------------------
+// The costs tab's counter of what answered since the last deploy
+// (mlPredictor.predictionCoverage).
 describe('the Costs tab: what answered the forecasts', () => {
   const COUNTER = {
     since: Date.parse('2026-10-06T12:00:00Z'),
@@ -1307,10 +1218,6 @@ describe('the Costs tab: what answered the forecasts', () => {
     expect(card.textContent).not.toMatch(/no-curve fallback|typical level/);
   });
 
-  // The server calls the fallback on only while the table can be served: the
-  // switch, a loaded model, and the artifact the table was measured on
-  // (mlPredictor noCurveFallbackState, the gate's own rule). The switch alone
-  // is reported as set, with the reason nothing is being served.
   const SET_NOT_SERVED = { categoryCurve: 0, noCurveFallback: false, noCurveFallbackSwitch: true, noCurveFallbackFittedOn: '2.6.0-starling' };
 
   test('with the switch set and no model loaded, the panel says the table is not being served, and why', () => {
@@ -1345,13 +1252,8 @@ describe('the Costs tab: what answered the forecasts', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// ONLY YOU CAN DO THESE. The server checks the operator's steps it can see
-// and sends each as done, to do or not read, in its own words; the ones it
-// cannot see arrive with no state. The card must draw both states with their
-// fix and round trip, must mark every unseen step Check yourself and claim
-// nothing about it, and must link out only over https.
-// ---------------------------------------------------------------------------
+// The server checks the operator's steps it can see and sends each as done, to do or not
+// read, in its own words; the ones it cannot see arrive with no state.
 describe('only you can do these: the operator\'s own steps', () => {
   const stepsCard = () => cardOf('Only you can do these');
   const withSteps = (over) => ({ ...CONNECTED, ownerActions: { ...OWNER_ACTIONS, ...over } });
@@ -1482,13 +1384,8 @@ describe('only you can do these: the operator\'s own steps', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// PEOPLE. Signups by New York day, the share of new accounts that start or
-// join a plan in their first week, how many people used Flock this week, and
-// last week's plans, all counts from the server. A share under the server's
-// floor arrives null and must be drawn as its two counts, never a percentage;
-// a week with nothing in it says so in words.
-// ---------------------------------------------------------------------------
+// A share under the server's floor arrives null and must be drawn as its two counts,
+// never a percentage; a week with nothing in it says so in words.
 describe('people: signups, first weeks, the active and their plans', () => {
   // The heading carries what the card counts: people accounts, not venue
   // owners, admins or banned accounts.
@@ -1616,17 +1513,6 @@ const QUIET = {
   ownerActions: { ...OWNER_ACTIONS, items: setItems('done'), counts: { todo: 0, optionalTodo: 0, done: 5, unknown: 0, checkYourself: 5 } },
 };
 
-// ---------------------------------------------------------------------------
-// NEEDS YOU. The card under the month's tiles gathers every live problem the
-// payload carries, one line each: a picture for what it is about, its name,
-// and a chip with the count or the state. A tap opens the sentence, which
-// ends with the jump to the card it came from, so a morning look finds a
-// stopped collector or an open dispute without scrolling past the lot. With
-// nothing wrong it is one line that says when it was checked. A source that
-// was asked and did not answer is a row, because it checked nothing; one that
-// is not connected is not. Renewals and bills ending are never problems: they
-// are on Coming up (below).
-// ---------------------------------------------------------------------------
 describe('needs you: every live problem under the month, each opening to its card', () => {
   const attentionCard = () => cardOf(/needs? you$/);
   // The problems in the order they are drawn, by their labels.
@@ -1731,17 +1617,8 @@ describe('needs you: every live problem under the month, each opening to its car
     // Licence exposures as data (2026-10-03).
     ['a plan used outside its terms', { ...QUIET, costs: { ...COSTS, licence: { items: [{ id: 'vercel', vendor: 'Vercel', plan: 'Hobby (free)', why: 'Hobby is for non-commercial use.', fix: 'Vercel Pro', fixCentsPerMonth: 2000, source: 'https://vercel.com', checked: '2026-09-29' }], toComplyPerMonthCents: 2000, licensedPerMonthCents: 22078 } } },
       'Plans outside their terms', '1', /Vercel Hobby \(free\)\. Licensed for commercial use, the burn is \$220\.78 a month \(\$20\.00 more\)\./, 'hub-costs'],
-    // A bill charged on or after the day it was set to end renewed after all
-    // (migration 117): the date on the row is what is wrong. The rule is said
-    // of a bill paid ahead, which a usage bill is not (second review
-    // 2026-10-06). A payload from before the cadence was sent lists only
-    // bills paid ahead.
     ['a bill charged after the day it was set to end', { ...QUIET, costs: { ...COSTS, chargedPastEnd: [{ expenseId: 7, label: 'Store tool, Plus', endsOn: '2026-09-20', lastChargedOn: '2026-09-20' }] } },
       'Charged after the end date', '1', /Store tool, Plus, set to end Sep 20(, 2026)? and charged Sep 20(, 2026)?\. For a bill paid ahead, a charge on or after the end date means it renewed, so it counts as running\. Clear the end date, or set the new one\. Go to the expense list$/, 'hub-expenses'],
-    // A usage bill is billed after the use, so the server lists one only once
-    // a charge is later than the day its last bill was expected by. The dates
-    // cannot say what that charge paid for, so the row says what they show
-    // and sends the owner to the invoice (review 2026-10-06).
     ['a usage bill charged after its last bill was expected', { ...QUIET, costs: { ...COSTS, chargedPastEnd: [{ expenseId: 8, label: 'MapTiler, Flex', endsOn: '2026-07-31', lastChargedOn: '2026-09-02', cadence: 'usage', lastBillBy: '2026-08-30' }] } },
       'Charged after the end date', '1', /MapTiler, Flex, set to end Jul 31(, 2026)?, its last bill expected by Aug 30(, 2026)?, and charged Sep 2(, 2026)?\. For a usage bill, a charge later than its last bill was expected counts as running\. Check it against the invoice\. If the invoice covers use after the end date, clear the end date or set the new one\. If it was the last bill, mark its row stopped\. Go to the expense list$/, 'hub-expenses'],
     // Resend's caps (2026-10-08): the server judges each window and words the
@@ -1781,12 +1658,7 @@ describe('needs you: every live problem under the month, each opening to its car
   });
 });
 
-// ---------------------------------------------------------------------------
-// COMING UP. The dated bills on the expense list, renewing or set to end, on a
-// line a month long and in a list by date, each with how far off it is and a
-// jump to the list where it is changed. None of it is a problem, so none of it
-// is in Needs you.
-// ---------------------------------------------------------------------------
+// None of it is a problem, so none of it is in Needs you.
 describe('coming up: renewals and bills ending, by date, never as problems', () => {
   test('a bill renewing this week is on Coming up with how far off it is, and is not a problem', async () => {
     const soon = { expenseId: 9, label: 'Example Host, Pro', on: '2026-09-28', estimated: false, amountCents: 2000, currency: 'USD', cadence: 'monthly' };
@@ -1994,9 +1866,7 @@ describe('every price the registry lists is where it says, at the amount it says
     expect(Number(String(m[s.group]).replace(/,/g, ''))).toBe(s.usd);
   });
 
-  // The Roost trial, wherever it is written down. The backend suite also holds
-  // each one to the trial checkout gives (venueBilling.js TRIAL_DAYS); this
-  // one catches a frontend-only push that moves one of them.
+  // The Roost trial, wherever it is written down.
   test.each(STATED_TRIALS.map((t) => [t.id, t]))('%s', (_id, t) => {
     const text = fs.readFileSync(path.join(REPO, t.file), 'utf8');
     const m = new RegExp(t.pattern).exec(text);
@@ -2009,9 +1879,6 @@ describe('every price the registry lists is where it says, at the amount it says
   });
 });
 
-// An expense saved on Overview reloads the costs payload too, so the Costs
-// tab's all-in figure and the Projections burn move with it (money hub audit
-// 2026-10-03: the payload was read once per session and went stale).
 test('saving an expense on Overview reloads the costs the other two tabs read', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'screens', 'RevenueScreen.js'), 'utf8');
   expect(src).toContain('function MoneyHub({ colors, onExpensesChanged }) {');
@@ -2083,11 +1950,8 @@ describe('downloading the expense list', () => {
       expect(created[0].type).toBe('text/csv;charset=utf-8');
     } finally {
       URL.createObjectURL = origCreate;
-      // jsdom has no revokeObjectURL, and the download frees its URL a second
-      // after the click, once this test has ended. Putting the missing
-      // function back made that timer throw inside whichever test was running
-      // a second later (2026-10-06: the first test added after this one), so
-      // a stand-in stays where jsdom has none.
+      // jsdom has no revokeObjectURL, and the download frees its URL a second after the
+      // click, once this test has ended.
       URL.revokeObjectURL = origRevoke || (() => {});
     }
   });
@@ -2143,12 +2007,6 @@ describe('a jumped bill on the Costs card', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// A BILL THAT ENDS RATHER THAN RENEWS (migration 117). The server works out
-// where each row stands against its end date and what leaves the burn
-// (backend/services/moneyHub.js, THE END OF A BILL); the screen says it, on
-// the row, on the Costs card and beside the burn, and the form sets it.
-// ---------------------------------------------------------------------------
 describe('a bill that ends rather than renews', () => {
   const ENDING_ROW = {
     id: 7, vendor: 'Store tool', product: 'Plus', category: 'Tools', kind: 'tooling', amountCents: 3180, currency: 'USD', cadence: 'monthly',
@@ -2209,9 +2067,6 @@ describe('a bill that ends rather than renews', () => {
   });
 
   test('the form says a usage bill set to end still has a last bill to come after the day', async () => {
-    // A usage bill is billed after the use, so "nothing is charged on or after
-    // that day" would make its last bill, which the hub expects after the
-    // end date, look like a renewal (second review 2026-10-06).
     await renderHub(NOT_CONNECTED);
     fireEvent.click(screen.getByRole('button', { name: 'Add a bill' }));
     fireEvent.change(screen.getByLabelText('How often'), { target: { value: 'usage' } });
@@ -2257,9 +2112,6 @@ describe('a bill that ends rather than renews', () => {
   });
 
   test('a usage bill set to end says its last bill comes after the day', async () => {
-    // A usage bill is billed after the use, and the hub waits for that last
-    // bill before it reads a later charge as a renewal (second review
-    // 2026-10-06), so "no charge on or after this day" is wrong for it.
     const metered = { ...ENDING, expenseId: 18, label: 'Build service', endsOn: '2026-10-01', amountCents: 13015, cadence: 'usage', perMonthCents: 13015, burnChangeCents: -13015 };
     await renderHub({
       ...CONNECTED,
@@ -2291,10 +2143,6 @@ describe('a bill that ends rather than renews', () => {
   });
 
   test('a row charged on or after its end date says it counts as running only while it is still charged', async () => {
-    // Renewed after an "expiring" notice, then cancelled for real and marked
-    // stopped with the date left on (review 2026-10-06). The server keeps a
-    // stopped row out of the burn and off the charged-after-the-end list, so
-    // its row must not say it counts.
     const renewed = { ...ENDING_ROW, id: 13, product: 'Renewed', lastChargedOn: '2026-09-20', renewsOn: null, endsOn: '2026-09-20', endState: 'renewed' };
     const cancelled = { ...renewed, id: 14, product: 'Cancelled', active: false };
     await renderHub({ ...CONNECTED, expenses: { ...EXPENSES, rows: [...EXPENSES.rows, renewed, cancelled] } });
@@ -2307,11 +2155,6 @@ describe('a bill that ends rather than renews', () => {
   });
 
   test('a usage bill charged after its last bill was expected is worded on its own, on its row and in the attention list', async () => {
-    // Second review 2026-10-06: a usage row reaches 'renewed' only once a
-    // charge is later than the day its last bill was expected by. Said as "on
-    // or after its end date", the words for a bill paid ahead, the last bill
-    // of an ended usage row on the same screen read as a renewal, and clearing
-    // its date put a finished bill back in the burn.
     const built = { ...ENDING_ROW, id: 15, vendor: 'Build service', product: null, cadence: 'usage', amountCents: 13015, lastChargedOn: '2026-09-02', renewsOn: null, endsOn: '2026-08-31', endState: 'ended', lastBillBy: '2026-09-30' };
     const flex = { ...ENDING_ROW, id: 16, vendor: 'MapTiler', product: 'Flex', kind: 'infrastructure', cadence: 'usage', amountCents: 3000, lastChargedOn: '2026-09-02', renewsOn: null, endsOn: '2026-07-31', endState: 'renewed', lastBillBy: '2026-08-30' };
     const oldKey = { ...flex, id: 17, product: 'Old key', active: false };
@@ -2339,10 +2182,8 @@ describe('a bill that ends rather than renews', () => {
     // A bill paid ahead keeps its words.
     expect((await expenseRow('Store tool, Renewed')).textContent).toMatch(/charged on or after its end date of Sep 20(, 2026)?, so it counts as running until the date is cleared\./);
 
-    // Each kind is worded on its own, with its own next step, and no rule is
-    // stated that the ended usage row breaks. The usage charge is sent to the
-    // invoice and is never said to pay for use past the end date, which the
-    // dates cannot show (review 2026-10-06).
+    // Each kind is worded on its own, with its own next step, and no rule is stated that
+    // the ended usage row breaks.
     const attention = hubRow('Charged after the end date');
     expect(within(attention).getByText('2')).toBeInTheDocument();
     expect(attention.textContent).toMatch(/Store tool, Renewed, set to end Sep 20(, 2026)? and charged Sep 20(, 2026)?\. For a bill paid ahead, a charge on or after the end date means it renewed, so it counts as running\. Clear the end date, or set the new one\. MapTiler, Flex, set to end Jul 31(, 2026)?, its last bill expected by Aug 30(, 2026)?, and charged Sep 2(, 2026)?\. For a usage bill, a charge later than its last bill was expected counts as running\. Check it against the invoice\. If the invoice covers use after the end date, clear the end date or set the new one\. If it was the last bill, mark its row stopped\./);
@@ -2351,11 +2192,6 @@ describe('a bill that ends rather than renews', () => {
   });
 
   test('a usage charge paid after its last bill was expected is sent to the invoice, and not called use past the end date', async () => {
-    // Review 2026-10-06: set to end Sep 1, the August invoice paid on Oct 2
-    // is later than the Sep 30 its last bill was expected by, with no use in
-    // September. The hub holds only the day it was paid, so the screen says
-    // that much and asks for the invoice. Named apart from the rows above,
-    // since the hub paints the last payload before this one.
     const late = { ...ENDING_ROW, id: 18, vendor: 'Build minutes', product: null, kind: 'tooling', cadence: 'usage', amountCents: 13015, lastChargedOn: '2026-10-02', renewsOn: null, endsOn: '2026-09-01', endState: 'renewed', lastBillBy: '2026-09-30' };
     await renderHub({
       ...CONNECTED,
@@ -2372,9 +2208,6 @@ describe('a bill that ends rather than renews', () => {
   });
 
   test('with the list cut short the end dates are listed, and no burn change worked from the partial list is quoted', async () => {
-    // Review 2026-10-06: a second stand-in for the same code line, past the
-    // first 500 rows, keeps the line replaced, so the $30 the partial list
-    // works out is not what the burn does on the day.
     const stand = { ...ENDING, expenseId: 12, label: 'BestTime, Package 100', amountCents: 14900, perMonthCents: 14900, burnChangeCents: -3000, restores: ['BestTime.app Pro, Package 100'] };
     await renderHub({
       ...CONNECTED,
@@ -2417,11 +2250,6 @@ describe('a bill that ends rather than renews', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// WHAT THE RENEWALS LEAVE OUT (2026-10-06). The renewal totals count the bills
-// the hub can date, and the monthly bills it cannot are named beside them, so
-// "next 30 days" is not read as everything going out.
-// ---------------------------------------------------------------------------
 describe('the monthly bills the renewals cannot date', () => {
   const UNDATED = {
     perMonthCents: 14347,
@@ -2454,10 +2282,7 @@ describe('the monthly bills the renewals cannot date', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// WHERE THE MONEY GOES (2026-10-06): every bill in the burn ranked by size,
-// with its share.
-// ---------------------------------------------------------------------------
+// Every bill in the burn ranked by size, with its share.
 describe('the biggest bills', () => {
   const BIGGEST = {
     lines: [
@@ -2503,12 +2328,7 @@ describe('the biggest bills', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// RESEND'S CAPS (2026-10-08). The free plan allows 100 emails a day and 3,000
-// a month, every email counted. The server reads both from Resend
-// (services/resendUsage.js); the Costs card and the Costs tab's Resend row
-// print the same one line, and a meter that was not read prints no number.
-// ---------------------------------------------------------------------------
+// The free plan allows 100 emails a day and 3,000 a month, every email counted.
 describe('Resend email usage', () => {
   const resendLine = () => screen.getByText(/^Resend, live: /);
   const withResend = (resendUsage) => ({ ...CONNECTED, costs: { ...COSTS, resendUsage } });
@@ -2564,11 +2384,7 @@ describe('Resend email usage', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// THE LOOK (the November 2026 redesign). The figures come first and every
-// explanation is one tap away, in a native disclosure that starts closed; the
-// cards keep one order on every screen size.
-// ---------------------------------------------------------------------------
+// The look (the November 2026 redesign).
 describe('the Overview reads top to bottom: the month, what needs you, the bills, then the detail', () => {
   test('every card in its place, the month first, and no waitlist launch card', async () => {
     await renderHub(CONNECTED);
@@ -2664,11 +2480,8 @@ describe('do subscribers cover the bills', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// ACCESS KEYS (backend/middleware/adminKeys.js). The keys a tool on the
-// owner's computer uses for the admin routes: what each one is, and Revoke as
-// the card's one control. Minting is never on the page.
-// ---------------------------------------------------------------------------
+// The keys a tool on the owner's computer uses for the admin routes: what each one is,
+// and Revoke as the card's one control.
 describe('access keys: each key in a line, and Revoke as the one control', () => {
   const DAY = 86400000;
   const iso = (ms) => new Date(ms).toISOString();

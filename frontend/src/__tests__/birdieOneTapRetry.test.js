@@ -1,19 +1,6 @@
 /**
- * "HIT ME AGAIN" IS ONE TAP.
- *
- * When an answer fails for a reason that passes (the network, a 5xx, the
- * route's own "lots of people chatting rn" 429), Birdie says "hmm gimme a
- * sec, hit me again". The question had already been cleared out of the box
- * when it was sent, so "again" meant typing it out a second time, and the
- * resend then sat in the thread under the first copy.
- *
- * Now a failure like that puts the question back in the box (only when the
- * box is still empty: the person may have started typing something else),
- * and resending that same question takes the failed try out of the thread
- * first, so the transcript and what goes to the server hold it once.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false birdieOneTapRetry
+ * When an answer fails for a reason that passes (the network, a 5xx, the route's own
+ * "lots of people chatting rn" 429), Birdie says "hmm gimme a sec, hit me again".
  */
 
 const fs = require('fs');

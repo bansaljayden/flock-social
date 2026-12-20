@@ -1,51 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// GET /api/users/search, DOES IT FIND THE PERSON YOU WERE LOOKING FOR?
-// ---------------------------------------------------------------------------
-// __tests__/searchProbeBudget.test.js pins that this route cannot be used to
-// harvest the directory. That is a security property and it says nothing about
-// whether the route WORKS. This file is the other half: given a real Postgres
-// and a real table of people, does typing a friend's name put that friend in
-// the answer?
-//
-// Two defects it was written against, both server-side:
-//
-//   1. NO ORDER BY. `LIMIT 20` over an unindexed `name ILIKE '%…%'` returns
-//      whatever the sequential scan reaches first, which is physical row order
-//      and therefore roughly signup order. Typing a friend's EXACT name could
-//      return twenty other people and not them. On a search box whose whole job
-//      is "find the person I already know", that is the failure that matters,
-//      and it is invisible in any test with fewer than twenty rows.
-//   2. NO NORMALISATION. Whitespace runs and Unicode width variants each minted
-//      a different search. "John  Smith" out of a paste, or the non-breaking
-//      space an iOS keyboard inserts, matched nobody while looking identical on
-//      screen.
-//
-// WHY A REAL DATABASE AND NOT A FIXTURE. Both defects live in SQL semantics ,
-// ILIKE's case folding, the ORDER BY's bucket expression, LIKE's ESCAPE
-// default. A JavaScript fixture that answers `name.toLowerCase().includes(q)`
-// cannot be wrong about any of them, so it cannot catch any of them either. It
-// would have passed against the broken route. The route's own `pool.query` is
-// pointed at an embedded Postgres here, so the string under test is the string
-// the route ships and nothing is retyped into the test.
-//
-// MUTATION-CHECKED, one guard at a time, all five confirmed red, 2026-08-26:
-//   * ORDER BY deleted from the route  -> "the exact name is first" and "the
-//                                         buckets are exact..." both FAIL
-//   * ranking buckets flipped (2,1,0)  -> the same two FAIL
-//   * the whitespace collapse removed  -> "a doubled space still finds them" FAILS
-//   * .normalize('NFKC') removed       -> "a full-width name still finds them" FAILS
-//   * the ILIKE escape removed         -> "a percent sign is a character somebody
-//                                         typed" and the backslash case both FAIL
-//
-// One thing that measurement corrected, and it is worth writing down rather
-// than quietly having right: the NON-BREAKING SPACE case is carried by NFKC and
-// not by the whitespace collapse. NFKC maps U+00A0 to an ordinary space, so the
-// nbsp test stayed green with the collapse removed. Both guards are still
-// needed, the collapse is what handles a doubled ordinary space, which NFKC
-// does nothing about, but neither one covers the other.
-// ---------------------------------------------------------------------------
+// Run: node --test (from backend/)
 process.env.JWT_SECRET = 'user-search-ranking-test-secret';
 
 const test = require('node:test');
@@ -66,15 +19,11 @@ const { removeTempDir } = require('./helpers/removeTempDir');
 
 const PG_PORT = pickEmbeddedPgPort('userSearchRanking');
 
-// Deliberately far above every seeded row. The route excludes the caller with
-// `id != $2`, so a caller id of 1 silently swallows the first row any fixture
-// inserts, which is exactly what happened on the first run of this file and
-// looked like six route bugs.
+// Deliberately far above every seeded row.
 const CALLER_ID = 9999;
 
-// The route destructures `authenticate` at require time, so the stub has to be
-// installed before routes/users.js is loaded. Everything else about the route
-// is the real thing, including its budget.
+// The route destructures `authenticate` at require time, so the stub has to be installed
+// before routes/users.js is loaded.
 const pool = require('../config/database');
 const authMod = require('../middleware/auth');
 authMod.authenticate = (req, _res, next) => {
@@ -158,14 +107,9 @@ async function search(q) {
   return { status: res.status, names: (body.users || []).map((u) => u.name), body };
 }
 
-// ---------------------------------------------------------------------------
-// 1. The person you typed the name of is in the answer
-// ---------------------------------------------------------------------------
 
 test('the exact name is first, even when twenty other rows matched before it', async () => {
-  // Ann is inserted LAST on purpose. With no ORDER BY the scan reaches the
-  // twenty Joannas first, LIMIT 20 is satisfied, and Ann never appears, the
-  // user types their friend's whole name and is told about twenty strangers.
+  // Ann is inserted LAST on purpose.
   const crowd = [];
   for (let i = 0; i < 20; i++) crowd.push(`Joanna Number ${i}`);
   await seed([...crowd, 'Ann']);
@@ -195,10 +139,7 @@ test('the ranking is case-insensitive on both sides, so SHOUTING still ranks fir
 });
 
 test('the same search twice gives the same twenty rows, in the same order', async () => {
-  // Without a total order, two identical requests can disagree about which
-  // twenty of the matches they show, which reads to a user as the app losing
-  // people between keystrokes. Rows sharing a bucket AND a length are broken by
-  // name and then id.
+  // Rows sharing a bucket AND a length are broken by name and then id.
   const names = [];
   for (let i = 0; i < 40; i++) names.push(`Sam Person ${String(i).padStart(2, '0')}`);
   await seed(names);
@@ -209,9 +150,6 @@ test('the same search twice gives the same twenty rows, in the same order', asyn
   assert.deepEqual(a.names, b.names);
 });
 
-// ---------------------------------------------------------------------------
-// 2. What a person actually types
-// ---------------------------------------------------------------------------
 
 test('a doubled space still finds them, because it is the same name on screen', async () => {
   await seed(['John Smith']);
@@ -239,15 +177,9 @@ test('leading and trailing space is not part of the name', async () => {
   assert.deepEqual(names, ['Maya Okafor']);
 });
 
-// ---------------------------------------------------------------------------
-// 3. The escaping still holds, now that there are two patterns
-// ---------------------------------------------------------------------------
 
 test('a percent sign is a character somebody typed, not a wildcard', async () => {
-  // The regression this guards: `q=%` built '%%%' and returned twenty arbitrary
-  // accounts. The route now builds a SECOND pattern for the prefix bucket, and
-  // an unescaped one there would put every row in bucket 1 rather than
-  // returning them, which is quieter and just as wrong.
+  // The regression this guards: `q=%` built '%%%' and returned twenty arbitrary accounts.
   await seed(['Alice', 'Bob', 'Carol']);
   const { names } = await search('%');
   assert.deepEqual(names, [], 'a percent sign is still being read as a wildcard');
@@ -265,9 +197,6 @@ test('a backslash does not break the pattern or the ranking', async () => {
   assert.deepEqual(names, ['Back\\slash']);
 });
 
-// ---------------------------------------------------------------------------
-// 4. The filters that were already right stay right once ORDER BY exists
-// ---------------------------------------------------------------------------
 
 test('the caller, banned accounts and blocked pairs are still absent, and still are not ranked in', async () => {
   await client.query(`INSERT INTO users (id, name) VALUES (${CALLER_ID}, 'Ann Caller')`);
@@ -284,18 +213,12 @@ test('the caller, banned accounts and blocked pairs are still absent, and still 
 });
 
 test('an exact-name match that is banned does not get promoted to the top of the list', async () => {
-  // The specific way ranking could undo a filter: bucket 0 is the strongest
-  // position in the answer, so a WHERE that stopped applying would show up here
-  // first and most visibly.
   await client.query("INSERT INTO users (id, name, is_banned) VALUES (2, 'Ann', TRUE)");
   await client.query("INSERT INTO users (id, name) VALUES (5, 'Annabel')");
   const { names } = await search('Ann');
   assert.deepEqual(names, ['Annabel']);
 });
 
-// ---------------------------------------------------------------------------
-// 5. Nothing matched is nothing matched
-// ---------------------------------------------------------------------------
 
 test('a term nobody matches is an empty list and not an error', async () => {
   await seed(['Alice', 'Bob']);

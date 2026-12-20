@@ -4,24 +4,7 @@
 importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js');
 
-// ---------------------------------------------------------------------------
-// Config
-//
-// A service worker is not a page. The browser kills it after ~30 seconds idle
-// and starts a fresh one when a push arrives, which means anything the page
-// handed over by postMessage is gone by the time it matters. the
-// config arrived once, over postMessage, into a module-level flag — so the
-// FIRST background push after every restart found an uninitialised worker with
-// no push listener, and Chrome showed its own "This site has been updated in
-// the background" placeholder instead of the notification. On a brand new
-// registration it was worse: `registration.active` is null while the worker is
-// installing and a first-time registration never fires `controllerchange`, so
-// the config was never delivered at all.
-//
-// The config now travels in the worker's OWN URL (see registerServiceWorker in
-// src/services/firebase.js). The URL is part of the registration, so every
-// restart re-reads it. Nothing to race, nothing to lose.
-// ---------------------------------------------------------------------------
+// A service worker is not a page.
 function configFromUrl() {
   try {
     const p = new URL(self.location.href).searchParams;
@@ -39,20 +22,7 @@ function configFromUrl() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Where a tap goes
-//
-// The backend puts the destination in `data.link` (see services/firebaseService
-// .js). The type map is the fallback for anything sent before that shipped.
-// ---------------------------------------------------------------------------
-// KEEP THIS SET IN STEP with FLOCK_SCOPED_TYPES in
-// backend/services/firebaseService.js and FLOCK_TYPES in
-// src/services/pushNavigation.js. It went one type out of step
-// (`flock_cancelled` was added to both of those and not to this), which is only
-// survivable because `data.link` above wins whenever it is present and the
-// backend now always sets it. This list is what a notification sent before
-// deep links existed falls back to, so a type missing from it is a tap that
-// lands on the home screen instead of on the thing it is about.
+// The backend puts the destination in `data.link` (see services/firebaseService .js).
 var FLOCK_TYPES = [
   'flock_invite', 'flock_message', 'flock_rsvp', 'flock_confirmed', 'flock_updated',
   'flock_cancelled',
@@ -113,14 +83,8 @@ function targetUrl(data) {
   }
 }
 
-// When the FCM SDK displays a notification itself, it does NOT copy the data
-// payload onto the notification. It replaces it wholesale with its own
-// internal payload under this one key:
-//
-//   notification.data === { FCM_MSG: { notification, data, fcmOptions } }
-//
-// So reading notification.data.type off an SDK-shown notification finds
-// nothing, and every tap resolves to "/". The app's data lives one level in.
+// When the FCM SDK displays a notification itself, it does NOT copy the data payload onto
+// the notification.
 var FCM_MSG = 'FCM_MSG';
 
 function cleanData(data) {
@@ -169,10 +133,7 @@ async function openTarget(url, data) {
   await self.clients.openWindow(url);
 }
 
-// Registered BEFORE firebase.messaging() on purpose. The FCM SDK installs its
-// own notificationclick listener that opens `fcmOptions.link` in a NEW window
-// even when the app is already open in one. stopImmediatePropagation keeps a
-// single tap to a single outcome.
+// Registered BEFORE firebase.messaging() on purpose.
 self.addEventListener('notificationclick', function (event) {
   if (event.action) return; // action buttons are not "open the thing"
   event.stopImmediatePropagation();
@@ -192,17 +153,12 @@ function initFirebase(config) {
     var messaging = firebase.messaging();
 
     messaging.onBackgroundMessage(function (payload) {
-      // When the push carries a `notification` block the SDK has ALREADY shown
-      // it by the time this runs. An earlier change showed a second one here, so every
-      // background push arrived twice. Only data-only pushes need us.
+      // When the push carries a `notification` block the SDK has ALREADY shown it by the
+      // time this runs.
       if (payload && payload.notification) return;
 
       var data = payload && payload.data ? payload.data : {};
-      // A badge sync is data-only by design (there is no notification to
-      // attach a count to), so it reaches this handler, and this handler used
-      // to answer every one of them with a blank "Flock" card: every mark-as-
-      // read on any device popped an empty notification on the web. Nothing
-      // to show; the count lives in data.badge for launchers that read it.
+      // Nothing to show; the count lives in data.badge for launchers that read it.
       if (data.type === 'badge_sync') return;
       self.registration.showNotification(data.title || 'Flock', {
         body: data.body || '',
@@ -215,9 +171,7 @@ function initFirebase(config) {
 
     firebaseInitialized = true;
   } catch (err) {
-    // A service worker has no reliable console. Failing here means no
-    // background notifications, which the app surfaces through the settings
-    // row rather than a log nobody reads.
+    // A service worker has no reliable console.
   }
 }
 

@@ -1,23 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
 // /api/venue-billing: Roost bought on the web by a verified venue.
-//
-//   GET  /status    what this venue can buy right now, what it holds, and
-//                   whether it has a subscription to manage. Always answers,
-//                   even with checkout switched off, so the dashboard can say
-//                   so instead of showing a button that fails.
-//   POST /checkout  { plan: 'monthly' | 'yearly' } -> { url } of a Stripe
-//                   Checkout Session tied to this venue.
-//   POST /portal    -> { url } of the Stripe customer portal, where a venue
-//                   cancels or changes its card.
-//   POST /confirm   { sessionId } after the redirect back: checks the session
-//                   is this venue's and writes the subscription at once.
-//
-// The one writer of a Stripe-sourced venue grant is
-// services/venueBilling.syncVenueSubscription; see that file for the rules.
-// These routes are web-only by design (VENUE-BILLING.md finding 4): the iOS
-// dashboard never shows a way to reach them.
-// ---------------------------------------------------------------------------
 const express = require('express');
 const { body, validationResult } = require('express-validator');
 const pool = require('../config/database');
@@ -65,20 +47,6 @@ router.get('/status', async (req, res) => {
     if (!profile) return res.status(404).json({ error: 'There is no venue on this account.', code: 'NO_VENUE' });
     const ent = await getVenueEntitlement(req.user.id);
     const state = venueBilling.checkoutState();
-    // MANAGE BILLING IS FOR A PLAN STILL RUNNING. This was true for any
-    // customer that had EVER held a subscription, and the plans control then
-    // showed Manage billing alone. Stripe's portal cannot start a new
-    // subscription, so a venue that cancelled and came back had no way to buy
-    // Roost again. Now it is true while the account's newest Roost
-    // subscription, on any customer on record, is one Stripe may still bill
-    // (active, trialing, past_due, unpaid: the same set that blocks a second
-    // checkout); once it has ended, the plans are offered again, with no
-    // second trial. A short timeout and no retries, because the checkout
-    // return polls this route; a lookup that fails offers Manage billing to
-    // nobody and the plans to nobody who has one, which checkout re-checks.
-    // A plan set to end and left with a listing the claim has moved away from
-    // is not this claim's plan any more (venueBilling plansLeftBehind), so it
-    // neither hides the plans nor is offered to manage.
     let canManage = false;
     let latest = null;
     if (billing.stripeConfigured()) {
@@ -93,10 +61,8 @@ router.get('/status', async (req, res) => {
         canManage = !!(latest && venueBilling.stillBilling(latest.subscription));
       }
     }
-    // The plan still running, with Stripe's dates for the card: the day a
-    // trial is charged, the day it renews, or the day a plan set to end ends.
-    // Never the grant's expires_at, which carries the three days of grace the
-    // gate allows a late webhook.
+    // The plan still running, with Stripe's dates for the card: the day a trial is
+    // charged, the day it renews, or the day a plan set to end ends.
     const running = canManage ? venueBilling.subscriptionDates(latest.subscription) : null;
     // A price lookup that fails hides the offer, not the page, so a
     // subscriber can still reach Manage while Stripe is slow.
@@ -111,13 +77,10 @@ router.get('/status', async (req, res) => {
       }
     }
     // One trial per venue and per account, the same answer checkout acts on
-    // (venueBilling.venueTrialUsed). A lookup that fails offers none: the
-    // page must not promise 14 days checkout may not give.
+    // (venueBilling.venueTrialUsed).
     const trialAvailable = sellable && !canManage && !latest
       && !(await venueBilling.venueTrialUsed(req.user.id, profile.google_place_id).catch(() => true));
-    // A venue account from before Roost had a price keeps everything, and
-    // cannot be charged, until the date its notice named (Terms 9.6). freeUntil
-    // is the earliest first charge a checkout started now would carry; with no
+    // freeUntil is the earliest first charge a checkout started now would carry; with no
     // notice sent yet the checkout sends it, so 30 days from now is the date.
     let freeUntil = null;
     if (ent.inNoticeWindow) {
@@ -132,10 +95,6 @@ router.get('/status', async (req, res) => {
       noticeUntil: ent.noticeUntil || null,
       freeUntil,
       plans,
-      // One trial per venue: an owner who has ever subscribed (which is also
-      // exactly when there is a portal to manage), and a venue that has had a
-      // Roost subscription under any account, is offered none, matching what
-      // createVenueCheckout will actually do.
       trialDays: trialAvailable ? venueBilling.TRIAL_DAYS : 0,
       taxAdded: sellable ? billing.taxEnabled() : false,
       verified: profile.verified === true,

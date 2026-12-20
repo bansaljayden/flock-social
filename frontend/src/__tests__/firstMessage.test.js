@@ -1,6 +1,5 @@
-// The first message to somebody who is not a friend goes with the friend
-// request (lib/firstMessage.js). The bubble waits, neither sending nor failed,
-// until they accept.
+// The first message to somebody who is not a friend goes with the friend request
+// (lib/firstMessage.js).
 import {
   asWaiting, canGoWithRequest, dropWaiting, firstMessageOutcome, foldWaiting, hasWaiting,
 } from '../lib/firstMessage';

@@ -1,17 +1,6 @@
 /**
- * THE PRO SHEET SAYS SO WHEN THE STORE CANNOT BE TOLD WHO IS BUYING.
- *
- * services/purchases.js now refuses to send a buy or a restore to the App Store
- * until RevenueCat holds the signed-in account (purchaseAccountBinding.test.js
- * has why). A refusal the sheet swallowed would be a Buy button that does
- * nothing, so the sheet says what happened: nothing was charged, and what to do.
- *
- * The real purchases.js runs here, under a fake RevenueCat plugin, so this is
- * the chain a tap actually takes: sheet, purchase(), the account check, and the
- * store call that must not happen.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
+ * services/purchases.js now refuses to send a buy or a restore to the App Store until
+ * RevenueCat holds the signed-in account (purchaseAccountBinding.test.js has why).
  */
 import React from 'react';
 import { render, screen, act, waitFor } from '@testing-library/react';

@@ -1,16 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// GUEST + CHECK-IN ABUSE AUDIT, 2026-08-14.
-//
-// `routes/guest.js` is the only UNAUTHENTICATED write surface in the product and
-// `routes/checkin.js` is the only other route that will write a row for a caller
-// with no account. Everything a guest types renders on a flock roster and is
-// fanned out live to every member, so this file pins the properties that stop a
-// stranger with a share link from (a) undoing a moderator, (b) using the flock's
-// own members as an amplifier, and (c) growing server memory without bound.
-//
-// Each test below was written RED against the code as it stood and is named for
-// the thing that was actually broken, not for the fix.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -31,9 +19,6 @@ let log = [];
 function dispatch(sql, params) {
   const flat = String(sql).replace(/\s+/g, ' ').trim();
   log.push({ sql: flat, raw: String(sql), params });
-  // Matched against the COLLAPSED sql: these statements are written across
-  // several lines in the routers, so a pattern spanning two of them would
-  // otherwise depend on where the source happens to wrap.
   for (const [re, fn] of handlers) {
     if (re.test(flat)) {
       const out = fn(params || [], String(sql));
@@ -116,22 +101,12 @@ async function call(method, p, body) {
 }
 
 const LINK_TOKEN = 'ABCDEFGHJKLM';
-// Deliberately full of hex LETTERS. The first draft of this file used
-// '11111111-1111-4111-8111-111111111111', which is all digits — so
-// `.toUpperCase()` on it is the identity function and the re-casing test below
-// was silently asserting nothing. Found by mutating the fix it was meant to
-// cover; a fixture that cannot express the attack is not a fixture.
-// The secret scanner flags these on entropy alone. They are synthetic counting
-// patterns (a1b2c3d4..., b1b2c3d4...) that the local fake below resolves to the
-// integers 7 and 8; nothing outside this file has ever seen them. Suppressed
-// per line rather than by skipping the hook, so the rest of the commit is still
-// scanned.
+// Deliberately full of hex LETTERS.
 const GUEST_TOKEN = 'a1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5'; // gitleaks:allow
 const GUEST_TOKEN_2 = 'b1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5'; // gitleaks:allow
 
-// Postgres compares the `uuid` type case-insensitively, so the fake resolves a
-// token to a row the same way the database would. That is what makes "the same
-// guest, spelled differently" a thing these tests can express at all.
+// Postgres compares the `uuid` type case-insensitively, so the fake resolves a token to a
+// row the same way the database would.
 const guestIdFor = (t) => (String(t).toLowerCase() === GUEST_TOKEN ? 7 : 8);
 
 const link = (over = {}) => ({
@@ -167,9 +142,8 @@ function scriptVote({ currentVotes = 0, currentVenue = null, countRows = null } 
     ? { rows: countRows }
     : { rows: [{ n: currentVotes, same: currentVenue === 'The Bar' ? 1 : 0 }] }));
   on(/UNION SELECT 1 FROM guest_votes/, () => ({ rows: [{ '?column?': 1 }] }));
-  // The vote write reads the plan's status in its own statement and reports
-  // one row written; the plan these tests vote on is open. A race test that
-  // wants the write to land nothing registers its own answers before this.
+  // The vote write reads the plan's status in its own statement and reports one row
+  // written; the plan these tests vote on is open.
   on(/INSERT INTO guest_votes/, () => ({ rows: [], rowCount: 1 }));
   on(/SELECT status FROM flocks WHERE id = \$1/, () => ({ rows: [{ status: 'planning' }], rowCount: 1 }));
   on(/SUM\(c\)::int AS votes/, () => ({ rows: [{ venue_name: 'The Bar', votes: 3 }] }));
@@ -180,20 +154,6 @@ function scriptVote({ currentVotes = 0, currentVenue = null, countRows = null } 
   on(/FROM user_blocks/, () => ({ rows: [] }));
 }
 
-// ===========================================================================
-// PART 1 — a takedown has to survive the EDIT path, not only the INSERT path
-// ===========================================================================
-//
-// An earlier change made a guest-name takedown stick by refusing to INSERT a new row
-// carrying a name a moderator had hidden: dropping your guest_token and
-// re-RSVPing was a one-request bypass, and the name is the reported content.
-//
-// The guard was only ever on the creation path. A guest holding ANY live
-// guest_token for that flock — including one the same person minted before the
-// takedown, since the per-IP allowance is three an hour — could simply RENAME
-// their existing RSVP to the removed name. Same table, same column, same
-// broadcast to every member, and the row is not hidden so nothing filters it.
-// The moderator had removed nothing, again.
 
 test('renaming an existing RSVP to a moderator-removed name is refused', async () => {
   scriptEdit();
@@ -238,10 +198,8 @@ test('an ordinary rename still goes through and is still announced', async () =>
 });
 
 test('the takedown list is consulted on the STRIPPED name, not the raw one', async () => {
-  // freeText sanitises in the validator chain, so `B<b></b>ob` is `Bob` by the
-  // time the route reads it. If the takedown query ran on the raw body value,
-  // markup would split the name past the replay guard exactly as it once split
-  // words past the profanity filter.
+  // freeText sanitises in the validator chain, so `B<b></b>ob` is `Bob` by the time the
+  // route reads it.
   scriptEdit();
   let asked = null;
   on(/COALESCE\(is_hidden, false\) = true/, (params) => { asked = params; return { rows: [] }; });
@@ -253,19 +211,8 @@ test('the takedown list is consulted on the STRIPPED name, not the raw one', asy
   assert.strictEqual(asked[1], 'bob', 'markup must not smuggle a removed name past the guard');
 });
 
-// ===========================================================================
-// PART 2 — the flock's own members are not an amplifier
-// ===========================================================================
-//
-// Every accepted guest write fans out to every accepted member's personal room
-// and re-runs the member-facing tally to build each payload. That is the right
-// behaviour and it is also, on an UNAUTHENTICATED route, an amplifier: one
-// request costs the server a pool checkout, an advisory lock, two writes and
-// N socket payloads.
-//
-// The RSVP path already refuses to announce an UNCHANGED answer for exactly
-// this reason. The vote path had no equivalent, and the RSVP guard only covers
-// a literal repeat — alternating `in` / `out` is "changed" every time.
+// Every accepted guest write fans out to every accepted member's personal room and
+// re-runs the member-facing tally to build each payload.
 
 test('re-voting for the venue a guest already picked writes nothing and announces nothing', async () => {
   scriptVote({ currentVotes: 1, currentVenue: 'The Bar' });
@@ -284,9 +231,8 @@ test('re-voting for the venue a guest already picked writes nothing and announce
 });
 
 test('a plan that closes between the link check and the vote write records nothing and announces nothing', async () => {
-  // Registered first, so they answer before the helper's own stubs: the
-  // INSERT lands nothing, and the read-back that follows finds the plan
-  // cancelled. The DELETE of the old vote rolls back with it.
+  // Registered first, so they answer before the helper's own stubs: the INSERT lands
+  // nothing, and the read-back that follows finds the plan cancelled.
   on(/INSERT INTO guest_votes/, () => ({ rows: [], rowCount: 0 }));
   on(/SELECT status FROM flocks WHERE id = \$1/, () => ({ rows: [{ status: 'cancelled' }], rowCount: 1 }));
   scriptVote({ currentVotes: 1, currentVenue: 'Somewhere Else' });
@@ -320,13 +266,7 @@ test('a guest CHANGING their vote still writes and still announces', async () =>
 });
 
 test('a guest\'s switched vote takes guest_vote:, then the plan\'s row, before it touches a vote row', async () => {
-  // A plan delete locks the plan's row and then cascades through its guest
-  // votes. A switch that deleted the old vote first and reached the plan's row
-  // only through the new vote's foreign key held what the delete needed next
-  // while waiting on what the delete held: a deadlock that could fail the
-  // host's delete. planFlowLocks.test.js runs that interleaving on a real
-  // Postgres; this pins the order of the statements, the one the member votes
-  // take (routes/venues.js VOTE_PLAN_LOCK_SQL).
+  // A plan delete locks the plan's row and then cascades through its guest votes.
   scriptVote({ currentVotes: 1, currentVenue: 'Somewhere Else' });
 
   const res = await call('POST', `/api/guest/${LINK_TOKEN}/vote`, {
@@ -346,13 +286,7 @@ test('a guest\'s switched vote takes guest_vote:, then the plan\'s row, before i
 });
 
 test('a guest holding more than one vote is repaired, not treated as a no-op', async () => {
-  // Found by mutating the fix, not by reading it. "Has this guest already voted
-  // for this venue" is the WRONG question — the delete-then-insert below exists
-  // because an earlier change shipped a guest who could hold a vote for every venue in
-  // the flock at once, and rows from before that fix can still be in the table.
-  // For such a guest, re-posting one of their venues looks like a repeat while
-  // the extra rows are still inflating every other venue's bar. The no-op is
-  // only correct when this venue is their ONLY vote.
+  // Found by mutating the fix, not by reading it.
   scriptVote({ currentVotes: 2, currentVenue: 'The Bar' });
 
   const res = await call('POST', `/api/guest/${LINK_TOKEN}/vote`, {
@@ -379,9 +313,7 @@ test('a guest who has never voted still writes and still announces', async () =>
 });
 
 test('a guest who said out cannot vote, and the refusal says why in the budget route\'s code', async () => {
-  // A guest who is not coming used to vote and be counted on both tallies,
-  // so the people staying home could pick where the people going went. A
-  // member who declines cannot vote at all; the guest half now matches.
+  // A member who declines cannot vote at all; the guest half now matches.
   on(/SELECT id, status FROM guest_rsvps WHERE guest_token/, (params) => ({ rows: [{ id: guestIdFor(params[0]), status: 'out' }] }));
   scriptVote({ currentVotes: 0 });
 
@@ -400,9 +332,6 @@ test('a guest who said out cannot vote, and the refusal says why in the budget r
 });
 
 test('a guest with a vote who changes their answer moves the members\' standings, live', async () => {
-  // Both tallies count a guest vote only while the answer is in, so the flip
-  // is a tally change, and the members hear it as one (the re-tallied
-  // new_vote) instead of keeping a leader the link already stopped showing.
   on(/UPDATE guest_rsvps SET name/, () => ({ rows: [{ id: 7, guest_token: GUEST_TOKEN, voted_venue: 'The Bar' }], rowCount: 1 }));
   scriptEdit();
   on(/COALESCE\(is_hidden, false\) = true/, () => ({ rows: [] }));
@@ -429,9 +358,8 @@ test('a guest who renames without changing their answer does not re-tally anyone
 });
 
 test('one guest identity cannot fan out to the flock without limit', async () => {
-  // Alternating in/out is "changed" every single time, so the existing
-  // unchanged-answer guard never fires. Unauthenticated, and the general
-  // limiter allows thousands of requests per IP per window.
+  // Alternating in/out is "changed" every single time, so the existing unchanged-answer
+  // guard never fires.
   scriptEdit();
   on(/COALESCE\(is_hidden, false\) = true/, () => ({ rows: [] }));
 
@@ -482,13 +410,8 @@ test('a budget refused before any work is done costs the caller no writes', asyn
 });
 
 test('re-spelling the guest token does not buy a second allowance', async () => {
-  // Found by mutating the first version of this fix. Postgres compares the
-  // `uuid` type case-insensitively, so `A1B2…` and `a1b2…` resolve to the SAME
-  // guest row — but they are two different Map keys. A 36-character hex token
-  // can be re-cased about 2^32 ways, so a budget keyed on the token string was
-  // no budget at all: it is the identical defeat probeBudget.js records for the
-  // limiter that was beaten "by changing the case of an email". The counter has
-  // to be keyed on the row the database named, not on the string that found it.
+  // Postgres compares the `uuid` type case-insensitively, so `A1B2…` and `a1b2…` resolve
+  // to the SAME guest row — but they are two different Map keys.
   scriptVote({ currentVotes: 1, currentVenue: 'Somewhere Else' });
 
   const limit = guest.GUEST_ACTIONS_PER_HOUR;
@@ -508,11 +431,7 @@ test('re-spelling the guest token does not buy a second allowance', async () => 
 });
 
 test('two different guests on the same link have separate allowances', async () => {
-  // Also found by mutation. If the identity the counter is keyed on is ever
-  // missing — the edit lookup forgetting to select `id`, say — every guest in
-  // the product lands in one bucket under the same undefined key, and the first
-  // busy guest of the hour locks out everybody else on every link. A ceiling
-  // that can be spent by somebody other than the person it bounds is worse than
+  // A ceiling that can be spent by somebody other than the person it bounds is worse than
   // no ceiling: it is a denial-of-service handed to any stranger with a link.
   scriptVote({ currentVotes: 1, currentVenue: 'Somewhere Else' });
 
@@ -560,10 +479,7 @@ test('re-spelling the token does not buy a second allowance on the edit path eit
 });
 
 test('the edit lookup asks the database for the identity it budgets on', async () => {
-  // The fake answers with whatever shape a test hands it, so it cannot notice a
-  // column vanishing from the projection — and a missing `id` means every guest
-  // in the product shares one undefined bucket. Asserted against the statement
-  // that actually ran.
+  // Asserted against the statement that actually ran.
   scriptEdit();
   on(/COALESCE\(is_hidden, false\) = true/, () => ({ rows: [] }));
 
@@ -576,10 +492,6 @@ test('the edit lookup asks the database for the identity it budgets on', async (
 });
 
 test('a count query that answers nothing is not read as "already voted"', async () => {
-  // The fail-safe direction. If the repeat check cannot tell, the vote must go
-  // through — reading an empty result as "unchanged" would silently drop a real
-  // vote and tell the guest 201 while nothing was written, which is the one
-  // outcome worse than doing the work twice.
   scriptVote({ countRows: [] });
 
   const res = await call('POST', `/api/guest/${LINK_TOKEN}/vote`, { guestToken: GUEST_TOKEN, venueName: 'The Bar' });
@@ -588,9 +500,7 @@ test('a count query that answers nothing is not read as "already voted"', async 
 });
 
 test('the per-guest budget is only ever keyed on an identity the database confirmed', async () => {
-  // The key space has to be bounded by rows that exist. Keying on the
-  // caller-supplied token BEFORE the lookup would let anyone fill the map with
-  // invented UUIDs — the same unbounded-key problem the IP maps have.
+  // The key space has to be bounded by rows that exist.
   on(/FROM flock_invite_links/, () => ({ rows: [link()] }));
   on(/SELECT id, status FROM guest_rsvps WHERE guest_token/, () => ({ rows: [] })); // no such guest
 
@@ -604,17 +514,7 @@ test('the per-guest budget is only ever keyed on an identity the database confir
   assert.strictEqual(guest.guestActionLog.size, 0, 'and leaves nothing behind in the budget map');
 });
 
-// ===========================================================================
-// PART 3 — the in-memory maps are bounded, and a flood cannot reset them
-// ===========================================================================
-//
-// newGuestLog is keyed on "ip|flockId". Its only maintenance was "if the map is
-// over 5000, delete the entries that have already EXPIRED" — which does nothing
-// at all while the flood is live, because a one-hour window means none of them
-// have. So the map grew without any ceiling, and past 5000 entries every single
-// new-guest request paid a full O(n) scan of it first. Rotating source
-// addresses is the cheapest thing an attacker does and it is the exact input
-// this map takes.
+// newGuestLog is keyed on "ip|flockId".
 
 test('newGuestLog stays bounded under a flood of fresh addresses', () => {
   for (let i = 0; i < 40000; i++) {
@@ -627,9 +527,6 @@ test('newGuestLog stays bounded under a flood of fresh addresses', () => {
 });
 
 test('a flood cannot hand a spender back their own new-guest allowance', () => {
-  // The lesson utils/probeBudget.js and routes/checkin.js both spell out: an
-  // attacker spends first and floods second, so oldest-first eviction (and any
-  // wholesale clear) deletes precisely the counter they wanted gone.
   const mine = '203.0.113.7';
   for (let i = 0; i < guest.NEW_GUESTS_PER_IP_PER_FLOCK; i++) assert.strictEqual(guest.allowNewGuest(mine, 42), true);
   assert.strictEqual(guest.allowNewGuest(mine, 42), false, 'spent');
@@ -643,11 +540,7 @@ test('a flood cannot hand a spender back their own new-guest allowance', () => {
 });
 
 test('an expired entry is evicted before a live one, however much it consumed', () => {
-  // Eviction sorts by CONSUMPTION, which is right for live entries and exactly
-  // wrong for dead ones: a spent-out entry whose window has already rolled is
-  // worth nothing and would otherwise outrank every live entry in the map. So
-  // the expiry pass has to run first. Exercised on a small counter of its own
-  // rather than on the real 20,000-key one.
+  // Exercised on a small counter of its own rather than on the real 20,000-key one.
   const c = guest.createGuestCounter({ name: 'expiry-probe', limit: 5, windowMs: 60000, maxKeys: 10 });
 
   for (let i = 0; i < 5; i++) for (let k = 0; k < 5; k++) c.allow(`spent-${i}`);
@@ -679,9 +572,6 @@ test('the per-guest action budget is bounded the same way', () => {
   assert.strictEqual(guest.allowGuestAction(mine), false, 'and stays spent through a flood');
 });
 
-// ===========================================================================
-// PART 4 — a guest link to a plan that is over is not a live write surface
-// ===========================================================================
 
 test('a cancelled flock takes no new guest RSVPs', async () => {
   on(/FROM flock_invite_links/, () => ({ rows: [link({ status: 'cancelled' })] }));
@@ -718,9 +608,6 @@ test('the preview of a cancelled flock still loads', async () => {
 });
 
 test('a brand-new guest still cannot claim a moderator-removed name', async () => {
-  // An earlier change's original property, pinned here because the edit-path fix moved
-  // the query behind a shared helper and a shared helper is exactly the thing
-  // that can be quietly wired up on one caller and not the other.
   on(/FROM flock_invite_links/, () => ({ rows: [link()] }));
   on(/SELECT COUNT\(\*\)::int AS n FROM guest_rsvps/, () => ({ rows: [{ n: 0 }] }));
   on(/COALESCE\(is_hidden, false\) = true/, () => ({ rows: [{ '?column?': 1 }] }));
@@ -746,11 +633,8 @@ test('a planning flock is still a live write surface', async () => {
 });
 
 test('a new guest RSVP takes guest_rsvp:, then the plan\'s row, before it writes', async () => {
-  // The insert used to reach the plan's row only through the new row's
-  // foreign key, so a plan deleted while it waited there left the key
-  // pointing at nothing and the guest got a 500. planFlowLocks.test.js runs
-  // that interleaving on a real Postgres; this pins the order of the
-  // statements, the one the vote takes.
+  // planFlowLocks.test.js runs that interleaving on a real Postgres; this pins the order
+  // of the statements, the one the vote takes.
   on(/FROM flock_invite_links/, () => ({ rows: [link({ status: 'planning' })] }));
   on(/SELECT COUNT\(\*\)::int AS n FROM guest_rsvps/, () => ({ rows: [{ n: 0 }] }));
   on(/COALESCE\(is_hidden, false\) = true/, () => ({ rows: [] }));
@@ -771,11 +655,8 @@ test('a new guest RSVP takes guest_rsvp:, then the plan\'s row, before it writes
 });
 
 test('an RSVP edit takes the plan\'s row, then reads the answer it replaces, then writes, in one transaction', async () => {
-  // A guest's status is part of the budget (a present guest's amount is in
-  // the minimum and their answer is counted), and the settle reads those in
-  // separate statements while it holds the plan's row. An edit that took
-  // nothing could commit between two of them. budgetBillIntegrity.test.js
-  // runs that interleaving on a real Postgres; this pins the order.
+  // budgetBillIntegrity.test.js runs that interleaving on a real Postgres; this pins the
+  // order.
   scriptEdit();
   on(/COALESCE\(is_hidden, false\) = true/, () => ({ rows: [] }));
 
@@ -793,10 +674,7 @@ test('an RSVP edit takes the plan\'s row, then reads the answer it replaces, the
 });
 
 test('a row hidden between the first read and the lock is refused, and neither written nor replaced', async () => {
-  // The first read is on the pool, before the lock. A moderator's takedown
-  // or its person joining can hide the row after it; the write then found
-  // nothing to update and fell through to the new-guest path, which, for a
-  // row retired on a join, minted a second identity under the same name.
+  // The first read is on the pool, before the lock.
   on(/FOR NO KEY UPDATE$/, (params) => ({ rows: [{ id: guestIdFor(params[0]), name: 'Bob', status: 'in', is_hidden: true }] }));
   scriptEdit();
   on(/COALESCE\(is_hidden, false\) = true/, () => ({ rows: [] }));
@@ -809,20 +687,8 @@ test('a row hidden between the first read and the lock is refused, and neither w
   assert.strictEqual(emits.length, 0, 'and nobody is told');
 });
 
-// ===========================================================================
-// PART 5 — routes/checkin.js tryAuth must not be a weaker door than
-//          middleware/auth.js
-// ===========================================================================
-//
-// tryAuth is a deliberate COPY of the middleware's revocation rules, because the
-// NFC tap has to succeed for anonymous callers and cannot 401. An earlier change brought
-// token_version and is_banned across. The algorithm pin did not come with them:
-// middleware/auth.js verifies with `{ algorithms: ['HS256'] }` and says in its
-// own comment why ("a future change to how JWT_SECRET is loaded can never
-// silently widen the accepted algorithm set"). tryAuth called jwt.verify with no
-// options at all, so it accepted the whole HMAC family that the rest of the app
-// refuses — on the app's only anonymous-friendly write path, where an accepted
-// identity mints a venue_checkins row, an occupancy event and flock attendance.
+// tryAuth is a deliberate COPY of the middleware's revocation rules, because the NFC tap
+// has to succeed for anonymous callers and cannot 401.
 
 const { tryAuth } = checkinRouter.__test;
 
@@ -859,24 +725,9 @@ test('tryAuth still enforces the two revocation controls it was given', async ()
   assert.strictEqual(await tryAuth({ headers: { authorization: `Bearer ${token}` } }), null, 'banned');
 });
 
-// ===========================================================================
-// PART 6 — the shape rule has one spelling
-// ===========================================================================
 
-// ===========================================================================
-// PART 7 — every read of guest_rsvps honours the takedown
-// ===========================================================================
-//
-// This is the failure the venue-event takedown had days ago and that migration
-// 005 had for two rounds before that: the column lands, one or two readers are
-// updated, and the next reader written after the migration never hears about
-// it. guest_rsvps.name is unauthenticated UGC on a flock roster, so a reader
-// that forgets the filter renders a name a moderator removed.
-//
-// Enumerated from the source rather than asserted route by route, so a NEW
-// reader added later is covered by a test nobody had to remember to write.
-// routes/admin.js is excluded on purpose: the moderator console has to see
-// hidden rows, and its queue query selects the flag explicitly.
+// guest_rsvps.name is unauthenticated UGC on a flock roster, so a reader that forgets the
+// filter renders a name a moderator removed.
 
 const GUEST_READERS = [
   'routes/guest.js', 'routes/flocks.js', 'routes/venues.js',
@@ -894,9 +745,6 @@ const DELIBERATE = [
   'SELECT COUNT(*)::int AS n FROM guest_rsvps',
   // Writes, not reads.
   'INSERT INTO guest_rsvps',
-  // A moved plan clears every night-of answer, hidden rows included: nothing
-  // is rendered by the reset, and a hidden row's answer must not outlive the
-  // window it was given in (routes/flocks.js PUT).
   'UPDATE guest_rsvps SET reconfirmed_at = NULL',
 ];
 
@@ -904,9 +752,7 @@ test('every read of guest_rsvps outside the moderator console honours is_hidden'
   const misses = [];
   for (const rel of GUEST_READERS) {
     const src = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8').replace(/\s+/g, ' ');
-    // Only where the table is actually being addressed in SQL. The bare name
-    // appears all over the prose in these files, and `guest_rsvp_id` is a
-    // column on a different table.
+    // Only where the table is actually being addressed in SQL.
     for (const m of src.matchAll(/\b(?:FROM|JOIN|INTO|UPDATE)\s+guest_rsvps\b/g)) {
       const i = m.index;
       const window = src.slice(Math.max(0, i - 280), i + 340);

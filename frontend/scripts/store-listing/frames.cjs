@@ -1,7 +1,4 @@
-// The listing, in order. Crops are [x, y, w, h] in the 1290 x 2796 masters.
-// Backgrounds alternate cream and navy, the website's rule that no two
-// neighbours share one: a dark screen on cream, a light screen on navy.
-// The phone's top edge sits at y 860; each bird scene perches on it.
+// Crops are [x, y, w, h] in the 1290 x 2796 masters.
 module.exports = [
   {
     id: '01-nest', theme: 'cream', screen: 'nest-dark',

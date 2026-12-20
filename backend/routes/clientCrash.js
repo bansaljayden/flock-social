@@ -1,34 +1,4 @@
-// ---------------------------------------------------------------------------
-// POST /api/client-crash — a crash report the person chose to send
-// ---------------------------------------------------------------------------
-// The app's crash screen (frontend/src/components/ErrorBoundary.js) used to
-// end at console.error, inside a WebView console nobody can read. Sentry is
-// off on purpose (frontend/.env.example, SUBMIT-CHECKLIST.md): turning it on
-// means answering yes to Crash Data in App Store Connect and rewriting the
-// privacy policy. A report the user sends by pressing "Send this to Flock",
-// each time, is data they chose to give us from the app's own screen, so this
-// route is how a crash on a phone reaches the operator the same day without
-// flipping that switch.
-//
-// WHAT IS KEPT, AND WHAT IS NEVER READ. The boundary label, the error's name,
-// a clamped and scrubbed message, up to eight component names when the
-// report carries any, the build and native or web. The app sends component
-// names only from a development build: the production build minifies them
-// (frontend/src/services/crashReport.js says why), so a report from a phone
-// is told apart by its boundary, error name and message. The route takes no
-// auth middleware and never reads the
-// Authorization header, the IP or the user agent into anything it stores, so
-// a report cannot be tied back to an account. The limiter keys on the address
-// in memory only, like every other open endpoint.
-//
-// BOUNDED THREE WAYS, because it is an open endpoint that writes to Postgres
-// and can send email:
-//   * the request: 4 KB at most, and the limiter in server.js;
-//   * the table: one row per crash shape per day (fingerprint, seen_on), and
-//     at most MAX_NEW_ROWS_PER_DAY distinct shapes a day;
-//   * the inbox: the first sighting of a shape each day is mailed, through
-//     ops_alert_ledger, for at most MAX_EMAILS_PER_DAY shapes a day.
-// ---------------------------------------------------------------------------
+// Records the crashes the app's error screen sends in.
 const express = require('express');
 const crypto = require('crypto');
 const { body, validationResult } = require('express-validator');
@@ -71,12 +41,7 @@ function scrubMessage(raw) {
   return s.length > MESSAGE_MAX ? s.slice(0, MESSAGE_MAX) : s;
 }
 
-// The scrubbed message is part of the shape. Without it, two different
-// crashes behind one boundary with the same error name were one row, since a
-// production build sends no component names to split them, and the row keeps
-// only the first message, so the second crash was counted and never mailed.
-// Digits are folded first, so a crash whose message carries a count or an id
-// is still one crash rather than one row per value.
+// The scrubbed message is part of the shape.
 function fingerprintOf(boundary, name, message, topComponent) {
   const shape = String(message || '').replace(/\d+/g, '0');
   return crypto
@@ -86,9 +51,6 @@ function fingerprintOf(boundary, name, message, topComponent) {
     .slice(0, 32);
 }
 
-// The privacy policy says a report is deleted after RETENTION_DAYS, so this
-// runs on its own hourly timer in server.js rather than off the next report:
-// a month with no crashes must not be a month the old rows outlive it.
 async function pruneCrashReports() {
   const r = await pool.query(
     'DELETE FROM client_crash_reports WHERE seen_on < CURRENT_DATE - $1::int',
@@ -176,9 +138,8 @@ router.post(
       };
       const fingerprint = fingerprintOf(report.boundary, report.name, report.message, report.components[0]);
 
-      // One statement: a new shape is stored only while today is under its
-      // cap, and a shape already seen today is always counted. `inserted`
-      // tells a first sighting from a repeat (xmax is 0 on a fresh row).
+      // One statement: a new shape is stored only while today is under its cap, and a
+      // shape already seen today is always counted.
       const { rows } = await pool.query(
         // Every parameter is cast: $1 is both inserted and compared, and a
         // bare parameter used two ways is refused with 42P08.

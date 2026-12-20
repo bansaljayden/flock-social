@@ -1,36 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Two properties of routes/flocks.js, pinned from the attacker's side.
-//
-// 1. FREE TEXT IS SANITIZED AT THE SOURCE, ON EVERY WRITE.
-//    POST /api/flocks stripped markup out of `name`, `venue_name` and
-//    `venue_address`; PUT /api/flocks/:id stripped it out of nothing. So a
-//    flock created clean could be RENAMED into stored markup one request later
-//    and the column kept it verbatim. `budget_context` skipped the sanitizer on
-//    both routes. The tests below assert on the values that reach the SQL
-//    parameters, not on the response body: a route that escaped on the way out
-//    and stored raw markup would pass a response-shaped test and still be
-//    wrong, because the flock name is read back by surfaces this file does not
-//    own (push bodies, the guest invite page, the venue dashboard).
-//
-// 2. AN UNVERIFIED ACCOUNT IS NEVER AN ACCEPTED FLOCK MEMBER.
-//    middleware/auth.js names flock membership as one of the three assets that
-//    make squatting an email address profitable, and enforces it with a deny
-//    list of method+path patterns. That deny list is a regex over the URL in
-//    ANOTHER file. These tests pin the gate where the membership is actually
-//    minted: mounted on the routes, and in the WHERE clause of the one
-//    statement that promotes anybody to 'accepted'. The router is deliberately
-//    mounted a SECOND time under a prefix the deny list does not match, so a
-//    test failure tells you which of the two layers broke.
-//
-//    The invite direction is pinned too, and it is pinned as ALLOWED: a
-//    verified user CAN invite an account that has not confirmed its email yet
-//    (a friend who signed up ten minutes ago is the normal case, not an
-//    attack). What the tests insist on is that the row this creates stays
-//    inert — 'invited', never 'accepted' — until the target verifies.
-//
-// No database: pool.query is a fixture dispatcher, and any query it does not
-// model is recorded and reported rather than answered with an empty result.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -44,9 +12,7 @@ const { signUserToken, UNVERIFIED_MESSAGE, __testing } = require('../middleware/
 
 const FLOCK_ID = 10;
 
-// ── Fixtures ────────────────────────────────────────────────────────────────
-// 1 = the creator, verified. 2 = a verified friend. 3 = an account that signed
-// up and never clicked the link — the squat the gate is written against.
+// Fixtures 1 = the creator, verified.
 let users;
 let members;
 let writes;      // every mutating statement, with its params
@@ -113,10 +79,7 @@ pool.query = async (text, params = []) => {
     const rows = (params[0] || []).map((id) => users[id]).filter(Boolean).map((u) => ({ id: u.id }));
     return { rows, rowCount: rows.length };
   }
-  // The invite path's id-array directory read. Same source as the `id = $1`
-  // branch above and the same two columns, so an id with no user is still
-  // absent and a real one still carries its real name — which is what the
-  // "a verified user CAN invite an unverified account" test reads back.
+  // The invite path's id-array directory read.
   if (has('SELECT id, name FROM users WHERE id = ANY($1::int[])')) {
     const rows = (params[0] || []).map((id) => users[id]).filter(Boolean).map((u) => ({ id: u.id, name: u.name }));
     return { rows, rowCount: rows.length };
@@ -141,9 +104,7 @@ pool.query = async (text, params = []) => {
   if (has('SELECT creator_id FROM flocks WHERE id = $1')) {
     return { rows: [{ creator_id: 1 }], rowCount: 1 };
   }
-  // The join and update routes read the plan's status first (lifecycle
-  // audit, 2026-09-05): a finished or cancelled plan is neither joined nor
-  // reopened. Every plan in this file is open.
+  // Every plan in this file is open.
   if (has('SELECT status FROM flocks WHERE id = $1')) {
     return { rows: [{ status: 'planning' }], rowCount: 1 };
   }
@@ -175,10 +136,7 @@ pool.query = async (text, params = []) => {
     };
   }
 
-  // ── flock_members ─────────────────────────────────────────────────────────
-  // `n` = seats (invited + accepted; declining gives the seat back).
-  // `total` = every row, declined included — the second ceiling. The subquery
-  // that produces it carries no status predicate, so it counts the whole roster.
+  // flock_members `n` = seats (invited + accepted; declining gives the seat back).
   if (has('COUNT(*)::int AS n FROM flock_members WHERE flock_id = $1')) {
     const n = members.filter((m) => m.status === 'invited' || m.status === 'accepted').length;
     return { rows: [{ n, total: members.length }], rowCount: 1 };
@@ -219,15 +177,11 @@ pool.query = async (text, params = []) => {
     const m = rowVanishes ? null : memberOf(params[1]);
     return { rows: m ? [{ flock_id: FLOCK_ID, user_id: m.user_id, status: m.status }] : [], rowCount: m ? 1 : 0 };
   }
-  // The flock row lock POST /:id/join takes before its UPDATE, the same one
-  // billing reads the accepted roster under. BEGIN and COMMIT are answered
-  // above; the lock returns the row it locked.
+  // The flock row lock POST /:id/join takes before its UPDATE, the same one billing reads
+  // the accepted roster under.
   if (has('SELECT id FROM flocks WHERE id = $1 FOR UPDATE')) return { rows: [{ id: params[0] }], rowCount: 1 };
   if (has("UPDATE flock_members SET status = 'accepted', joined_at = NOW()")) {
     const m = memberOf(params[1]);
-    // The fixture honours the statement's OWN guard, so the SQL predicate is
-    // exercised and not merely present: an unverified user is refused here even
-    // if every middleware above were removed.
     const verified = users[params[1]]?.email_verified !== false;
     if (promotionRefused || !m || m.status === 'accepted' || !verified) return { rows: [], rowCount: 0 };
     m.status = 'accepted';
@@ -271,9 +225,7 @@ const app = express();
 app.use(express.json());
 app.set('io', io);
 app.use('/api/flocks', flocksRouter);
-// Same router, a prefix the middleware deny list cannot match. Everything the
-// unverified-account gate still refuses under here is refused by the ROUTE, not
-// by the URL regex in middleware/auth.js.
+// Same router, a prefix the middleware deny list cannot match.
 app.use('/internal/flocks', flocksRouter);
 
 let base;
@@ -301,9 +253,6 @@ const assertQueriesUnderstood = () =>
 
 const lastWrite = (frag) => [...writes].reverse().find((w) => w.sql.includes(frag));
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. Free text is sanitized at the source, on create AND on update
-// ═══════════════════════════════════════════════════════════════════════════
 
 const MARKUP = '<img src=x onerror=alert(1)>Rooftop';
 
@@ -319,10 +268,8 @@ test('renaming a flock stores stripped text, not the markup that was sent', asyn
 });
 
 test('a rename with <b> in the name stores it stripped (SECURITY-AUDIT-upload-xss #3)', async () => {
-  // The upload/XSS audit called out the flock rename path specifically: a host
-  // could rename a flock to carry markup that the live-map popup and the invite
-  // preview read back. A <b> tag is the minimal case — it survives isLength and
-  // reaches the column unless the update validator strips it.
+  // A <b> tag is the minimal case — it survives isLength and reaches the column unless
+  // the update validator strips it.
   const res = await call('PUT', `/api/flocks/${FLOCK_ID}`, 1, { name: '<b>Party</b> at the Roof' });
   assert.strictEqual(res.status, 200);
   assertQueriesUnderstood();
@@ -386,9 +333,6 @@ test('a name that is only markup is refused, not stored blank', async () => {
 });
 
 test('an over-long venue name is a 400, not a 500 from the VARCHAR(255) column', async () => {
-  // flocks.venue_name is VARCHAR(255). Neither route bounded it, so 256
-  // characters came back as "Failed to update flock" with a Postgres 22001 in
-  // the logs — the class routesReliability.test.js pins for id params.
   const long = 'a'.repeat(256);
   const post = await call('POST', '/api/flocks', 1, { name: 'Dinner', venue_name: long });
   assert.strictEqual(post.status, 400);
@@ -409,12 +353,8 @@ test('an over-long venue address is a 400 on both routes', async () => {
   assert.strictEqual((await call('PUT', `/api/flocks/${FLOCK_ID}`, 1, { venue_address: 'a'.repeat(512) })).status, 200);
 });
 
-// ── 1b. Shape before content ────────────────────────────────────────────────
-// The sanitizer only sanitizes strings, and express-validator's validators
-// coerce before they test. A one-element array therefore satisfied isFloat(),
-// isIn() and isLength() while staying an array in req.body, walked past
-// stripHtml untouched, and reached pg as a Postgres array against a scalar
-// column — a 500, and a sanitizer bypass in the same request.
+// Shape before content The sanitizer only sanitizes strings, and express-validator's
+// validators coerce before they test.
 
 const NON_SCALARS = [['<b>x</b>'], ['1.5'], ['planning'], [{}], { a: 1 }];
 
@@ -456,9 +396,8 @@ test('the array trick specifically cannot smuggle markup past the sanitizer', as
 });
 
 test('a missing or null name is still refused, sanitizer or no sanitizer', async () => {
-  // isScalar() passes `undefined` through on purpose — `.optional()` and the
-  // existing coercions decide absence, not the shape guard. This pins that the
-  // required-name path did not become optional by accident.
+  // isScalar() passes `undefined` through on purpose — `.optional()` and the existing
+  // coercions decide absence, not the shape guard.
   for (const body of [{}, { name: null }, { name: '' }, { name: '   ' }]) {
     reset();
     const res = await call('POST', '/api/flocks', 1, body);
@@ -491,9 +430,6 @@ test('the update fan-out carries the sanitized name, so no client re-renders the
   assert.strictEqual(evt.payload.name, 'Rooftop');
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. An unverified account is never an accepted flock member
-// ═══════════════════════════════════════════════════════════════════════════
 
 const refusesUnverified = async (res) => {
   assert.strictEqual(res.status, 403);
@@ -529,9 +465,8 @@ test('the gate travels with the route, not with the URL the deny list matches', 
 });
 
 test('a verified user CAN invite an account that has not confirmed its email', async () => {
-  // Deliberately allowed. A friend who signed up ten minutes ago has not done
-  // anything wrong, and refusing would leak their verification state to anyone
-  // who can guess a user id.
+  // A friend who signed up ten minutes ago has not done anything wrong, and refusing
+  // would leak their verification state to anyone who can guess a user id.
   const res = await call('POST', `/api/flocks/${FLOCK_ID}/invite`, 1, { user_ids: [3] });
   assert.strictEqual(res.status, 200);
   const body = await res.json();
@@ -616,11 +551,6 @@ test('joining twice is still a quiet 200, and a vanished row is still a 404', as
 });
 
 test('the read half of the rule stays open — the gate is not a lockout', async () => {
-  // "READ AND BE REACHED, BUT DO NOT ACCUMULATE". Gating the whole router would
-  // turn a mistyped address into a dead end and teach people the app is broken,
-  // which middleware/auth.js explicitly rejects as the worse option. An
-  // unverified account must still be able to see the invite it was sent, and to
-  // get out of a flock it does not want to be in.
   members.push({ user_id: 3, status: 'invited' });
   for (const [method, path] of [['POST', `/api/flocks/${FLOCK_ID}/decline`], ['POST', `/api/flocks/${FLOCK_ID}/leave`]]) {
     reset();
@@ -643,9 +573,6 @@ test('a verified account is untouched by any of this', async () => {
 
 
 test('a plan name over the limit is told it is long, not that it is missing', async () => {
-  // One isLength chain carried one sentence, so 256 characters answered
-  // "Flock name is required" while the field was visibly filled in
-  // (first-session audit 2026-09-05).
   reset();
   // A run of one letter trips the profanity list on its own, so the fixture
   // is words.
@@ -660,9 +587,6 @@ test('a plan name over the limit is told it is long, not that it is missing', as
 });
 
 test('a real venue picked from Google is not refused for its name', async () => {
-  // "Dick's Sporting Goods" with its place id used to answer the community
-  // guidelines sentence on Create, with the venue still attached and nothing
-  // on screen saying the venue was the problem.
   reset();
   const res = await call('POST', '/api/flocks', 1, {
     name: 'Gear run', venue_name: "Dick's Sporting Goods", venue_address: '1 Dick Rd, Bath, PA',

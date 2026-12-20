@@ -1,22 +1,4 @@
-/**
- * The chat module's one door.
- *
- * `screens/ChatDetail.js` and `screens/DmDetail.js` import from here and from
- * nowhere else inside `components/chat/`, so the module's surface is this file
- * and the integration pass has one line to write per screen.
- *
- * WHAT IS IN HERE, and what is deliberately not. The stream: the scroller, a
- * run, a row, the day divider, the status line, the presence and typing strip,
- * and the pure grouping function underneath them. Not the composer, not the
- * keyboard docking, not the long-press menu, not the cards. Those are other
- * workstreams, and a row draws a card only by calling the `renderCard` the
- * parent handed it.
- *
- * EVERY COMPONENT IS PRESENTATIONAL. No API call, no context read, no global
- * state, no socket. State stays in the app shell, exactly as it does for the
- * two screens these replace, and colours arrive as props because a member's
- * colour is a fact about a flock and not about a stylesheet.
- */
+/** The chat module's one door. */
 export { default as MessageList } from './MessageList';
 export { default as MessageGroup } from './MessageGroup';
 export { default as MessageRow } from './MessageRow';
@@ -31,9 +13,7 @@ export {
   isSystemRow,
 } from './groupRows';
 
-// The identity hook both chat screens use. It lives here rather than in
-// ChatDetail so the DM route does not take a dependency on the group-chat
-// chunk for it.
+// The identity hook both chat screens use.
 export { useStableFn } from './useStableFn';
 
 export {
@@ -48,17 +28,10 @@ export {
 export { nameList } from './StatusLine';
 export { typingSentence, presenceSentence } from './TypingRow';
 
-/* No default export on purpose. Six components come out of here and none of
-   them is the obvious "the" one, so naming them at the import site is the
-   difference between reading a screen's header and guessing at it. */
+/* No default export on purpose. */
 
-/* THE REST OF THE MODULE.
-   Four workstreams wrote this folder in parallel and each appended to this one
-   file, so only the first group's exports survived: the input bar, every card
-   and every sheet were unreachable from outside. The integration pass imports
-   from here and nowhere else, so anything the screens need has a line below.
-   Helpers come with their component rather than in a bag of their own, because
-   the component is the thing a reader is looking for. */
+/* The integration pass imports from here and nowhere else, so anything the screens need
+   has a line below. */
 
 export { default as ChatInputBar } from './ChatInputBar';
 

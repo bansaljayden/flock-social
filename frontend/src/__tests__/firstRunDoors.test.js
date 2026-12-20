@@ -6,17 +6,7 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const app = read('App.js');
 const signup = read('components/auth/SignupScreen.js');
 const login = read('components/auth/LoginScreen.js');
-// The Plans tab left App.js on 2026-09-13 for screens/CalendarScreen.js,
-// lazily fetched, and the empty-day state below went with it. A slice of
-// App.js for a marker that is no longer in App.js is an empty window, and
-// every assertion against an empty window is one that cannot fail, so the
-// empty-calendar test reads the file that holds the state now.
 const calendarScreen = read('screens/CalendarScreen.js');
-// The Discover tab left App.js on 2026-09-13 for screens/ExploreScreen.js,
-// lazily fetched, and the Live Events drawer with its location gate went
-// with it. Same reason as the line above: a slice of App.js for a marker
-// App.js no longer holds is an empty window, and nothing asserted against
-// an empty window can fail.
 const exploreScreen = read('screens/ExploreScreen.js');
 
 test('confirming the email in Safari has a way back into the app', () => {
@@ -27,13 +17,8 @@ test('confirming the email in Safari has a way back into the app', () => {
 });
 
 test('a fresh install opens on sign-in, and both doors stay reachable', () => {
-  // This used to open on ACCOUNT CREATION for a native install with no stored
-  // token, which is right for the common case and wrong for the one that
-  // decides submissions. Anyone arriving WITH credentials lands here, and the
-  // signup form's only route to the sign-in form is the line at its very
-  // bottom, under the create button, the terms, the divider and both OAuth
-  // buttons. On a short viewport that line is never on screen, so the
-  // credentials cannot be used and the account reads as broken.
+  // On a short viewport that line is never on screen, so the credentials cannot be used
+  // and the account reads as broken.
   expect(app).toMatch(/const \[authScreen, setAuthScreen\] = useState\(\(\) => \{/);
   expect(app).toMatch(/return 'login';\s*\}\);/);
   // The deep link from the marketing site's Create account CTA still has to
@@ -45,13 +30,8 @@ test('a fresh install opens on sign-in, and both doors stay reachable', () => {
   expect(login).toMatch(/onClick=\{onSwitchToSignup\}/);
 });
 
-// THE DOOR A DEAD STORED SESSION USED TO SHUT. The invite page's Join and the
-// site's Create account send somebody with no account to /signup. When that
-// browser held a token an earlier visit had left to expire, the boot's 401 ran
-// endSession, which sent every ending to the sign-in form, so the person was
-// shown the wrong form under their thumb. endSession is lifted out of App.js
-// and RUN with its collaborators stubbed, so this follows the code and not its
-// spelling.
+// The invite page's Join and the site's Create account send somebody with no account to
+// /signup.
 describe('which auth screen a session ending leaves', () => {
   const src = app.replace(/\r\n/g, '\n');
   const start = src.indexOf('const endSession = useCallback(');
@@ -59,9 +39,8 @@ describe('which auth screen a session ending leaves', () => {
   const fnEnd = src.indexOf('\n  }, []);', fnStart);
   const fnText = src.slice(fnStart, fnEnd + '\n  }'.length);
 
-  // The note a friend's /add/ link puts over the sign-in form, and the code it
-  // promises, which the sign-out sweeps with the rest of the account
-  // (lib/friendCode.js). Stubbed like every other collaborator.
+  // The note a friend's /add/ link puts over the sign-in form, and the code it promises,
+  // which the sign-out sweeps with the rest of the account (lib/friendCode.js).
   const ADD_FRIEND_NOTE = 'friend link note';
   const run = (ranHere, { codeKept = null, noteBefore = '' } = {}) => {
     const screens = [];
@@ -101,10 +80,7 @@ describe('which auth screen a session ending leaves', () => {
     expect(run(false)).toEqual([]);
   });
 
-  // A friend's link note says a code is waiting for the sign-in. When the
-  // sign-out swept that code, the note goes with it; when the code is still
-  // on the device (a boot that found the session dead keeps it), so is the
-  // note; and a note about something else is never touched.
+  // A friend's link note says a code is waiting for the sign-in.
   test('the friend-link note goes only with the code it promised', () => {
     run(true, { codeKept: null, noteBefore: ADD_FRIEND_NOTE });
     expect(run.lastNote).toBe('');
@@ -128,20 +104,14 @@ test('every ask for location on a first run carries the control', () => {
 });
 
 test('the events gate reads the list once a location lands, and says what it is doing', () => {
-  // The tap used to ask the device and then stop: a fix that arrived set
-  // userLocation and nothing read events, so the screen did not change. And
-  // for the ten seconds a device can take to answer, nothing on the screen
-  // said a request was running.
   expect(app).toMatch(/if \(!showEventsView \|\| !userLocation\) return;\s*if \(featuredEvents \|\| featuredEventsLoading \|\| featuredEventsError\) return;\s*fetchFeaturedEvents\(`\$\{userLocation\.lat\},\$\{userLocation\.lng\}`, eventsSearchQuery\);/);
   const events = exploreScreen.slice(exploreScreen.indexOf('Events need your location'), exploreScreen.indexOf('Events need your location') + 2400);
   expect(events).toMatch(/Finding where you are\. Events near you show up once that lands\./);
   expect(events).toMatch(/Could not get your location just now\. Try again\./);
   expect(events).toMatch(/Turn it on in Settings, then come back\./);
   expect(events).toMatch(/disabled=\{locationLoading\}/);
-  // The toggle path reports its wait, or the gate above would have nothing
-  // to show while a device thinks.
-  // Bounded on the handler's own closing line rather than a byte count, so a
-  // comment added inside it cannot push a counted line out of the window.
+  // The toggle path reports its wait, or the gate above would have nothing to show while
+  // a device thinks.
   const toggleAt = app.indexOf('const toggleLocation = ');
   expect(toggleAt).toBeGreaterThan(-1);
   const toggle = app.slice(toggleAt, app.indexOf('\n  }, [', toggleAt));
@@ -163,9 +133,6 @@ test('the empty calendar has a next action', () => {
 });
 
 // Opening Birdie asks for location only on a device that has never answered.
-// requestUserLocation reloads the map's default venues, so calling it on a
-// device that already had a location replaced a Discover search with
-// "popular nearby" every time Birdie opened (app audit 2026-10-03).
 test('opening Birdie does not reload the map on a device that already has a location', () => {
   const app = require('fs').readFileSync(require('path').join(__dirname, '..', 'App.js'), 'utf8');
   // Birdie on the Nest's page ('inline', 2026-11-06) asks the same way.

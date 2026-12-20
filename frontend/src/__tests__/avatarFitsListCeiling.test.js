@@ -1,10 +1,5 @@
-// An uploaded profile photo has to fit under the 12,000-character ceiling the
-// server's list reads put on avatars, or every plan card, chat row and DM row
-// shows an initial instead of the face. The crop sheet used to draw 400 px at
-// JPEG 0.9, which measured 28,000 to 55,000 characters for ordinary photos,
-// so every uploaded face was hidden from everyone but its owner. This pins the
-// sizing, the step-down, the one-time refit of avatars stored before it, and
-// that the frontend's number is the backend's number.
+// This pins the sizing, the step-down, the one-time refit of avatars stored before it,
+// and that the frontend's number is the backend's number.
 const fs = require('fs');
 const path = require('path');
 import {

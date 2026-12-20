@@ -1,70 +1,18 @@
-// ---------------------------------------------------------------------------
-// SERVER FAULTS: WHICH ROUTES ARE ANSWERING 500, AND WHICH JOBS HAVE STOPPED
-// ---------------------------------------------------------------------------
-// Express 4 does not route a rejected async handler to error middleware, so
-// every route in this app catches its own failure: `console.error(label, err)`
-// and then `res.status(500).json(...)`, at more than two hundred sites. None of
-// them calls next(err), so Sentry.setupExpressErrorHandler and the
-// [unhandled-error] handler in server.js only ever saw synchronous throws. A
-// route that failed for every user produced a console line per request and
-// nothing else: no count, no alert, and with a DSN set, no Sentry error event
-// either (a caught 500 shows up at most as a sampled span with no stack).
-//
-// Background sweeps have the same shape. services/flockSweep.js,
-// services/reconfirmSweep.js and services/crowdAlerts.js each catch, log one
-// line and carry on, so a sweep broken by a migration leaves last month's
-// plans showing as live and nobody is told.
-//
-// This module is the one place both are counted:
-//
-//   REQUESTS. faultMiddleware, mounted ahead of every router, opens a request
-//   context (AsyncLocalStorage) and counts each response that finishes with a
-//   server-fault status into a 15-minute window keyed by the ROUTE PATTERN,
-//   `GET /api/flocks/:id`, so no id, token or name ever lands in a key. The
-//   error itself is picked up from the console.error call the route already
-//   makes: installConsoleHook() notes the last Error logged inside a request,
-//   and when that request ends in a 500 the error goes to Sentry with the
-//   route as a tag, and its message (clamped, with addresses and tokens
-//   blanked) is kept as the route's last message for the alert.
-//
-//   Hooking the log line rather than rewriting the 218 catch blocks is
-//   deliberate. Every existing site and every future one is covered with no
-//   change to route code, and a route that logs an error and then recovers
-//   (answers 200 from a fallback) is never reported, because only a response
-//   that actually failed is.
-//
-//   JOBS. recordJobRun(name, ok, err, everyMs) is called from each sweep's own
-//   try/catch. A job with no success for three of its intervals is stalled.
-//
-// server.js's money watch reads both every fifteen minutes and alerts through
-// services/opsAlert.js (services/serverFaultAlert.js holds the wording).
-//
-// IT NEVER THROWS. Everything here runs on the request path or inside a job's
-// catch, and a counter that can fail a request is worse than no counter.
-// ---------------------------------------------------------------------------
+// Background sweeps have the same shape.
 const { AsyncLocalStorage } = require('node:async_hooks');
 
 const WINDOW_MS = 15 * 60 * 1000;
-// How many counted faults inside the window raise the alert. A single 500 is
-// somebody's bad luck and the log already has it. Ten inside fifteen minutes
-// is a route failing for everyone who touches it, or the database having a bad
-// quarter hour, and both are worth knowing the same day rather than the next
-// time a user writes in. services/serverFaultAlert.js acts on it.
+// How many counted faults inside the window raise the alert.
 const SERVER_FAULT_ALERT_THRESHOLD = 10;
 // A job is stalled after this many of its own intervals with no success.
 const STALLED_INTERVALS = 3;
-// Bounds, so a storm cannot grow the maps without limit. Route patterns come
-// from the route table, so the real count is a few hundred at most; the cap is
-// for the unmatched fallback, which is built from the URL.
+// Bounds, so a storm cannot grow the maps without limit.
 const MAX_ROUTES = 500;
 const MAX_EVENTS_PER_ROUTE = 1000;
 const MESSAGE_MAX = 200;
 
-// 502, 503 and 504 are answers, not faults. Routes send them on purpose when
-// an upstream is down or a feature is not configured (Places, Ticketmaster,
-// web billing off), and each of those has its own alarm or is an expected
-// state. Counting them here would page about a Places outage twice and about
-// a switched-off feature forever.
+// Counting them here would page about a Places outage twice and about a switched-off
+// feature forever.
 const DELIBERATE_5XX = new Set([502, 503, 504]);
 
 function isFault(status) {
@@ -98,11 +46,7 @@ function genericPath(url) {
   return parts.join('/').slice(0, 120) || '/';
 }
 
-// The route pattern for a request, never its concrete URL. Inside a mounted
-// router req.baseUrl is the mount path; once a request has left the router
-// (an error passed to next()), Express restores baseUrl to '' while req.route
-// still names the router-relative pattern, so the pattern is only trusted when
-// it lines up with the URL's first segment. Otherwise the URL is generalised.
+// The route pattern for a request, never its concrete URL.
 function routeKey(req) {
   try {
     const method = req.method || 'GET';
@@ -161,16 +105,8 @@ function sentry() {
   }
 }
 
-// Mounted first in server.js. Runs the rest of the request inside a context
-// the console hook can see, and counts the response once it has finished.
-//
-// The store is inherited by every async resource first created inside the
-// request, and some of those outlive it: a new pool socket, a lazily started
-// timer, an SDK keep-alive agent. Each would pin whatever the store points at
-// for its whole life, so the store lets go of the request (and its parsed
-// body, an image upload's included) and of the logged error as soon as the
-// response is done, on 'finish' after counting or on 'close' for a request
-// the client abandoned. What stays behind is a handful of nulls.
+// Runs the rest of the request inside a context the console hook can see, and counts the
+// response once it has finished.
 function faultMiddleware(req, res, next) {
   const store = { error: null, note: null, route: null, req, done: false };
   const release = () => {
@@ -192,9 +128,6 @@ function faultMiddleware(req, res, next) {
       if (S) {
         const tags = { route, status: String(res.statusCode) };
         if (store.error) {
-          // Sentry marks an error it has already captured (the
-          // setupExpressErrorHandler path) and skips a second capture of the
-          // same object, so an error passed to next() is not sent twice.
           S.captureException(store.error, { tags });
         } else {
           S.captureMessage(store.note
@@ -226,9 +159,7 @@ function noteLoggedError(args) {
         return;
       }
     }
-    // A handful of routes log `err.message` rather than the error. The words
-    // are still the best description of the failure there is, so they are
-    // kept as the fallback message; a real Error logged earlier still wins.
+    // A handful of routes log `err.message` rather than the error.
     const words = args.filter((a) => typeof a === 'string').join(' ');
     if (words) {
       store.note = words;
@@ -272,13 +203,7 @@ function serverFaultStatus(now = Date.now()) {
   return { windowMs: WINDOW_MS, total, routes };
 }
 
-/**
- * A background job reports each run.
- * @param {string} name     stable job name, e.g. 'flockSweep'
- * @param {boolean} ok      did the run succeed
- * @param {*} [err]         the failure, when !ok
- * @param {number} everyMs  the job's interval, which sets when it is stalled
- */
+/** A background job reports each run. */
 function recordJobRun(name, ok, err, everyMs, now = Date.now()) {
   try {
     if (typeof name !== 'string' || !name) return;

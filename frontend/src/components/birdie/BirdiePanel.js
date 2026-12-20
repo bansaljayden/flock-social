@@ -1,104 +1,4 @@
-/**
- * BIRDIE, THE ASSISTANT PANEL
- *
- * The whole Birdie surface: the backdrop, the panel and fullscreen sheets, the
- * header with its new-chat, expand and close controls, the empty state with
- * the AI disclosure, the transcript with its memory-window line, the venue,
- * draft-flock and vote cards a turn can carry, the typing indicator, the
- * suggestion chips, the composer, and the venue share picker nested inside it.
- * It was 460 lines of App.js, declared inside FlockAppInner as a const holding
- * JSX and rendered once at the root as {aiAssistantModal}.
- *
- * WHY IT MOVED
- *
- * App.js contributes 515,117 of the 605,663 raw bytes in the boot chunk, 85%
- * of it, and FlockAppInner is a single 16,300-line component. Every line of
- * this panel was parsed, compiled and shipped to every visitor on first paint,
- * including the ones who never open Birdie at all.
- *
- * WHY IT CAN BE LAZY, WHICH MOST OF THESE CANNOT
- *
- * aiChatMode starts at 'bubble' and nothing reads a stored value or a URL into
- * it, so the only ways to 'panel' or 'fullscreen' are the Nest's own Birdie
- * section (which shows a thread inline, in 'inline', and opens the full chat), the
- * chat composer's Ask Birdie tile, and the fullscreen toggle once it is already
- * open. There is no first-paint path into this subtree, which makes it a real
- * React.lazy candidate rather than a file split. The guard that decides whether
- * it renders at all stays in App.js, so the chunk is not even requested until
- * somebody asks for Birdie.
- *
- * WHY EVERYTHING ARRIVES AS A PROP
- *
- * The block read 52 names from outside itself. Seven are module imports App.js
- * already pulls from 'react', '../ui/Icons', '../ui/BirdieBird',
- * '../../services/api' and '../../lib/venuePhoto', so this file imports them
- * straight from the source instead of taking them as props. The other 45 are
- * declared in FlockAppInner or at App.js module scope without being exported,
- * and they are the parameter list below. Date is the only other free name the
- * scope walk finds, and it is the global.
- *
- * No parameter carries a default value: a default
- * turns a prop that went missing into a plausible looking wrong value, which
- * is worse than a crash. The names came from a scope walk of the block rather
- * than a read of the page, and the parameter list here and the props object at
- * the call site are the same set, which extractionEquivalence.test.js checks.
- *
- * Thirty of those 45 are the ai* and birdie* state this panel is the sole
- * consumer of. That state deliberately did NOT move. It lives in FlockAppInner,
- * which does not unmount when the panel closes, so a thread in progress, a
- * half-typed question and the free-tier counter all survive closing and
- * reopening Birdie exactly as they did before. sendAiMessage, startNewAiChat,
- * fillAiInput, confirmBirdieDraft and confirmBirdieVoteStage stay there too,
- * because each of them is also reachable from somewhere that is not this panel.
- *
- * AI_CHAT_MAX_MESSAGES and AI_CHAT_MAX_MESSAGE_CHARS arrive as props rather
- * than as a second copy declared here. The backend sizes that route's JSON body
- * parser from the same two numbers, so there must be exactly one place in the
- * client that states them, and App.js is already it.
- *
- * DialogBehavior, formatEventTime and memberCountLabel are props for a duller
- * reason: all three sit at App.js module scope and none of them is exported.
- * colors is a prop for a sharper one. There are two bindings of that name in
- * App.js, a static fallback at module scope for the loading screen and the
- * theme-reactive useMemo inside FlockAppInner that shadows it, and this block
- * read the shadowing one. Importing a colors from anywhere would have taken
- * the wrong one and frozen the panel in light mode.
- *
- * WHAT ELSE CAME WITH THE JSX
- *
- * Two effects, and with the refs the second one keeps they are the only hooks
- * in this file. Both reach into this panel's own DOM through the refs above,
- * and both used to sit in FlockAppInner beside the rest of the Birdie state:
- * one focuses the box when there is already a thread to continue, the other
- * decides where the transcript lands when it changes (WHERE THE THREAD LANDS,
- * below; it pinned to the newest message until 2026-11-03). Neither could stay
- * up there once the panel became lazy. The
- * commit that flips aiChatMode does not contain this subtree on a first open,
- * warm chunk or cold, because React.lazy suspends on the first render of a
- * fresh lazy element even for a module already in the webpack cache, and React
- * flushes the fallback commit's effects before it retries. Both effects guard
- * on a ref that is still null at that moment, so left in FlockAppInner they
- * would have run once, done nothing, and never run again: reopening a live
- * thread would have landed at the top of it with no keyboard. Down here they
- * run on the commit that actually has the input and the end marker in it.
- *
- * aiMsgCountRef is the one name in the parameter list that the JSX itself does
- * not read. It belongs to the scroll effect, and it stays FlockAppInner's ref
- * rather than becoming a local one, so the seen-count survives closing and
- * reopening Birdie exactly as it did when the effect lived up there.
- *
- * The JSX below is a character-for-character copy of the deleted lines,
- * original indentation included, so a diff against the removed block is empty.
- *
- * THREE PRESENTATIONS (2026-11-06). `presentation` is 'panel' (docked over the
- * screen), 'fullscreen' (the sheet) or 'inline': a section of the Nest's own
- * page (components/nest/NestBirdieSection.js), where the answer gets the page
- * instead of the 230px a docked panel left it. Inline draws the consent block,
- * the latest exchange with its cards, a line under the answer saying it can be
- * wrong, and the composer, with no backdrop, sheet, header bar or
- * DialogBehavior; older turns sit behind "Earlier in this chat", which opens
- * the full screen. The venue cards are the same JSX in every presentation.
- */
+// Birdie's chat: the panel and the full-screen view.
 import { liftNestField, dropNestField } from '../../lib/nestKeyboard';
 import React, { useEffect, useRef } from 'react';
 import Icons from '../ui/Icons';
@@ -117,10 +17,8 @@ import UsualNightStrip from '../venue/UsualNightStrip';
 import { cardOpenPill } from '../../lib/cardOpenPill';
 import { isLaterDay } from '../../lib/usualNight';
 
-// The consent question's two answers, drawn the same: neither is the
-// filled one (the consent block, below, says why). The warm tertiary well,
-// which shows on the card in both themes (1.31:1 light, 1.26:1 dark, where
-// --bg-inset is 1.03:1 on a dark card), with ink at 11.2:1 and 9.9:1.
+// The consent question's two answers, drawn the same: neither is the filled one (the
+// consent block, below, says why).
 const consentChoice = {
   flex: 1,
   minHeight: '44px',
@@ -143,12 +41,7 @@ function chirpsBackText(aiResetsAt) {
 // the first message has.
 const THREAD_TOP_GAP_PX = 12;
 
-// Where the thread scrolls to put the newest answer's first line at its top,
-// or null when that answer is a question, is missing, or fits pinned to the
-// end (pinned there, its first line would still be in view). Read off the
-// laid-out rows, so the answer's venue cards count toward its height. The
-// geometry is lib/threadLanding.js, shared with Roost's chat on the venue
-// dashboard, which lands its answers the same way.
+// Read off the laid-out rows, so the answer's venue cards count toward its height.
 function answerTopOf(box, last, index) {
   if (!last || last.role === 'user') return null;
   return landingTop(box, box.querySelector(`[data-birdie-turn="${index}"]`), THREAD_TOP_GAP_PX);
@@ -218,14 +111,10 @@ export default function BirdiePanel({
 }) {
   // Inline is a section of the Nest's page, not a sheet over it.
   const isInline = presentation === 'inline';
-  // How wide a venue card may run. In a chat bubble's column, 280px. In the
-  // page, the column's own width: 278px cards in a 350px column, aligned
-  // left with a ragged right edge, read as unfinished. Only the width of the
-  // set is decided here; what is inside a card is the venue card's own.
+  // How wide a venue card may run.
   const venueCardMax = isInline ? 'none' : '280px';
-  // And in the page they are flat, the Nest's own card: no border, no
-  // shadow, its 12px radius. In the chat's panel and full screen they keep
-  // the sheet's raised card.
+  // And in the page they are flat, the Nest's own card: no border, no shadow, its 12px
+  // radius.
   const venueCardSurface = isInline ? { borderRadius: 'var(--r-md)', border: 'none', boxShadow: 'none' } : null;
   // Inline shows the latest exchange: the reader's last question and what
   // came after it. Older turns are a tap away in the full screen.
@@ -233,17 +122,10 @@ export default function BirdiePanel({
   for (let k = aiMessages.length - 1; k >= 0; k -= 1) {
     if (aiMessages[k].role === 'user') { inlineFrom = k; break; }
   }
-  // The thread's scroll box, and what the landing effect below knows about
-  // it: whether the reader scrolled away from the end on purpose, where it
-  // last put the thread itself, and the mode it last landed in.
   const threadRef = useRef(null);
   const readerAwayRef = useRef(false);
   const threadAutoTopRef = useRef(null);
   const threadModeRef = useRef(null);
-  // The consent question, inline. When it replaces what had focus (the
-  // Nest's field asked by Enter, a suggestion, the strip's pill), focus would
-  // fall to the top of the page; it lands on the question instead, without a
-  // scroll and without a keyboard (a group, not a field).
   const consentRef = useRef(null);
   useEffect(() => {
     if (!isInline || birdieConsented) return;
@@ -254,30 +136,6 @@ export default function BirdiePanel({
   }, [isInline, birdieConsented]);
 
   // Focus the input only when there is already a conversation to continue.
-  //
-  // ON A REAL DEVICE THIS EFFECT WAS THE WHOLE "BIRDIE DOES NOT OPEN RIGHT"
-  // BUG (TestFlight, 2026-09-08). It focused unconditionally 200 ms after the
-  // panel appeared, so tapping Birdie raised the keyboard immediately, iOS
-  // shifted and scaled the viewport to keep the caret in view, and the panel
-  // read as "zooming in" the instant it was tapped.
-  //
-  // What the keyboard covered is the point: the empty state IS the greeting
-  // (see aiMessages, "Birdie himself + prompt chips"). Opening Birdie for the
-  // first time showed a keyboard over the one screen that explains what he can
-  // do, which is why it looked like it had not popped out properly.
-  //
-  // Coming back to an existing thread is the opposite case: the greeting is
-  // long gone, the person is there to type, and the keyboard is what they
-  // want. Hence the length check rather than removing the focus outright.
-  //
-  // The aiChatMode test the original carried is not dropped, it is the mount:
-  // this component renders only while the mode is panel or fullscreen. The two
-  // flags stay in the dependency list because expanding the panel to
-  // fullscreen is the other thing that used to re-run this, and that happens
-  // without a remount.
-  //
-  // Never inline: on the Nest the box is part of the page, and a keyboard
-  // rising by itself after a send would cover the answer it is waiting for.
   useEffect(() => {
     if (!isInline && aiMessages.length > 0
         && aiInputRef.current) {
@@ -285,39 +143,7 @@ export default function BirdiePanel({
     }
   }, [isAiPanel, isAiFullscreen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // WHERE THE THREAD LANDS WHEN IT CHANGES (2026-11-03).
-  //
-  // It used to pin to its end on every change. Filming the LionCage demo, an
-  // answer came with four venue cards, and pinned to the end the panel showed
-  // the last card and nothing of the answer above it: the words Birdie had
-  // just said were scrolled out of view as they arrived.
-  //
-  // Now: your own question pins to the end, with Birdie's typing dots under
-  // it. An answer that lands and fits pins to the end too, as before. One that
-  // is taller than the thread, words and cards together, lands with its first
-  // line at the top (answerTopOf), so it is read from the start, the question
-  // just above it and the cards below. And the view never moves for an answer if
-  // you scrolled away to read something on purpose (onThreadScroll): it waits
-  // where you are, and your next question brings you back down.
-  //
-  // Opening the panel on a thread, or switching to full screen and back, lands
-  // the same way an answer does. A change that adds nothing (a card on an
-  // older turn changing state) moves nothing.
-  //
-  // aiMsgCountRef is still FlockAppInner's ref, so what the reader has
-  // already seen survives closing and reopening Birdie. Both refs are named in
-  // the dependency list below rather than silenced with a disable. They arrive
-  // as props, so the rule cannot know they are stable objects, and naming them
-  // costs nothing: a ref identity does not change for the life of
-  // FlockAppInner, so this effect still runs exactly when the transcript, the
-  // typing indicator or the mode changes.
-  //
-  // INLINE, THE PAGE IS THE THREAD. A question just asked is scrolled to
-  // 12px under the top of the Nest's own scroll box, so the answer arrives in
-  // the room below it, never under the strip or the tab bar; the answer itself
-  // moves nothing. With no plans on the page, the scroll stops where Start a
-  // flock is still on screen (the box's data-nest-keep marker). Under Reduce
-  // Motion the move is a jump.
+  // Now: your own question pins to the end, with Birdie's typing dots under it.
   useEffect(() => {
     if (!isInline) return;
     const seen = aiMsgCountRef.current;
@@ -370,9 +196,7 @@ export default function BirdiePanel({
     });
   }, [aiMessages, aiTyping, isAiPanel, isAiFullscreen, isInline, aiChatEndRef, aiMsgCountRef]);
 
-  // The reader's own scrolling: away from the end on purpose, or back at it. A
-  // scroll the effect above made lands where it was put and says nothing about
-  // the reader, and neither does arriving at the end it pinned to.
+  // The reader's own scrolling: away from the end on purpose, or back at it.
   const onThreadScroll = (e) => {
     const box = e.currentTarget;
     const auto = threadAutoTopRef.current;
@@ -383,11 +207,8 @@ export default function BirdiePanel({
 
   return (
       <div data-birdie-inline={isInline ? '' : undefined} onClick={isInline ? undefined : (e) => { if (e.target === e.currentTarget) closeAiChat(); }} style={isInline ? undefined : {
-        /* Birdie used to follow you across every tab, sitting over 55% of the
-           screen with no keyboard way out. It now closes when you navigate
-           (see the effect next to aiChatMode) and DialogBehavior below adds
-           Escape. The panel keeps pointerEvents 'none' on the backdrop so the
-           screen underneath is still usable while it is open. */
+        /* The panel keeps pointerEvents 'none' on the backdrop so the screen underneath
+           is still usable while it is open. */
         position: 'absolute',
         inset: 0,
         backgroundColor: isAiFullscreen ? 'rgba(0,0,0,0.8)' : 'transparent',
@@ -396,14 +217,8 @@ export default function BirdiePanel({
         justifyContent: isAiPanel ? 'flex-start' : 'stretch',
         zIndex: 50,
         pointerEvents: isAiPanel ? 'none' : 'auto',
-        /* THE KEYBOARD. The WebView does not resize for it (capacitor.config.ts,
-           `resize: 'none'`), so Birdie's box was under the keys in both modes.
-           Full screen, the sheet is a flex-end child of this backdrop, and
-           padding the backdrop by --kb-inset (index.css, written from the
-           plugin by hooks/useKeyboardInset.js) raises it and shrinks its 85%
-           with it; the input row below adds var(--safe-bottom), which
-           --kb-inset has already taken off. The same curve as `.kb-lift`,
-           written out because this element has its own transition. */
+        /* The same curve as `.kb-lift`, written out because this element has its own
+           transition. */
         paddingBottom: isAiFullscreen ? 'var(--kb-inset, 0px)' : undefined,
         transition: 'background-color 0.3s ease, padding-bottom 250ms cubic-bezier(0.38, 0.7, 0.125, 1)',
       }}>
@@ -413,14 +228,8 @@ export default function BirdiePanel({
           width: isAiFullscreen ? '100%' : 'calc(100% - 24px)',
           maxWidth: isAiPanel ? '360px' : '100%',
           height: isAiFullscreen ? '85%' : '55%',
-          /* The docked panel is absolutely positioned, which a backdrop's
-             padding cannot move, so it takes the keyboard directly. Its bottom
-             edge clears the full --kb-height plus the same 12px gap it keeps
-             over the tab bar, because the panel carries no home indicator
-             padding of its own. Its height gives way so the top stays on the
-             screen: the 72px is the 60px top dock plus that gap. With the
-             keyboard down both min() terms resolve to the old 380 and 520 on
-             any phone taller than 592px. */
+          /* The docked panel is absolutely positioned, which a backdrop's padding cannot
+             move, so it takes the keyboard directly. */
           minHeight: isAiPanel ? 'min(380px, calc(100% - var(--kb-height, 0px) - 72px))' : undefined,
           maxHeight: isAiPanel ? 'min(520px, calc(100% - var(--kb-height, 0px) - 72px))' : undefined,
           display: 'flex',
@@ -433,10 +242,8 @@ export default function BirdiePanel({
           boxShadow: isAiPanel ? '0 12px 48px rgba(0,0,0,0.25), 0 4px 16px rgba(0,0,0,0.12)' : 'none',
           border: isAiPanel ? '1px solid var(--border-subtle)' : 'none',
           pointerEvents: 'auto',
-          /* Size and place only, on the keyboard's own curve (.kb-lift in
-             index.css), so the docked panel rides the keys and a switch to
-             full screen moves with them. It was `all` on an overshooting
-             spring: the sheet grew past full size and came back. */
+          /* Size and place only, on the keyboard's own curve (.kb-lift in index.css), so
+             the docked panel rides the keys and a switch to full screen moves with them. */
           transition: 'width 0.25s cubic-bezier(0.38, 0.7, 0.125, 1), height 0.25s cubic-bezier(0.38, 0.7, 0.125, 1), border-radius 0.25s cubic-bezier(0.38, 0.7, 0.125, 1), bottom 0.25s cubic-bezier(0.38, 0.7, 0.125, 1)',
           animation: 'birdieExpand 0.25s var(--ease-out)',
           overflow: 'hidden',
@@ -462,19 +269,10 @@ export default function BirdiePanel({
               </div>
               <div style={{ minWidth: 0 }}>
                 <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.01em', fontSize: 'var(--t-title)', fontWeight: '600', color: 'var(--text-primary)', margin: 0, lineHeight: 1.2 }}>Birdie</h2>
-                {/* What Birdie is for, not a promise about tonight: it said
-                    "knows what's good tonight" over answers about other days,
-                    and it knows nothing for certain (the line under the box
-                    says so). */}
                 <p style={{ fontSize: 'var(--t-label)', fontWeight: '500', color: 'var(--text-secondary)', margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>AI help with places and plans</p>
               </div>
             </div>
             <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>
-              {/* New chat. The way out of a thread the server will not take,
-                  and the only reset there was ever a way to ask for. Shown
-                  once there is something to clear, and held closed while a
-                  turn is in flight so an outstanding answer cannot land in a
-                  thread that no longer has its question. */}
               {aiMessages.length > 0 && (
                 <button
                   className="hit44"
@@ -512,31 +310,16 @@ export default function BirdiePanel({
               comes back the next time Birdie opens. */}
           {!birdieConsented ? (
             <div className={isInline ? undefined : 'birdie-bg'} style={isInline ? { backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '16px' } : { flex: 1, padding: '12px', overflowY: 'auto', position: 'relative' }}>
-              {/* Inline, the question reads like the page around it: left
-                  aligned, where ten centred lines of body text were the
-                  centred-stack template. The sheets keep their centred card. */}
+              {/* The sheets keep their centred card. */}
               <div ref={consentRef} tabIndex={-1} role="group" aria-labelledby="birdie-consent-title" style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: isInline ? 'flex-start' : 'center', gap: '10px', maxWidth: isInline ? 'none' : '320px', margin: '0 auto', padding: '4px 4px 8px', textAlign: isInline ? 'left' : 'center', outline: 'none' }}>
-                {/* The still image, not the animated bird: a question is not
-                    the place for a rAF loop, and birdBrandMoments.test.js keeps
-                    the animated one to the two mounts that greet a chat. */}
                 <BirdieStill size={isAiPanel || isInline ? 64 : 96} eager />
                 <p id="birdie-consent-title" style={{ fontSize: isAiPanel ? 'var(--t-label)' : 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>Before Birdie answers</p>
                 <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>Birdie runs on Google's Gemini. To answer you, it sends Google your messages to Birdie, your first name, your age range if your account has one, your time zone with the date and time it is there, and what you have open in Flock. If location is on, your area goes too, rounded to about a kilometer. If you ask about your plans or friends, your plans and your friends' names go as well.</p>
-                {/* How to take the yes back is said here, before the answer,
-                    in the consent text's own size: it was a micro line under
-                    the two buttons until the fine-print pass (2026-11-28). */}
                 <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>Your email, your exact location and your chats with friends are not sent. Answers are generated and can be wrong. You can turn this off later in You, under Safety and privacy.</p>
                 <button type="button" className="hit44" onClick={() => openExternal('https://www.flockcorp.com/privacy#ai')} style={{ background: 'none', border: 'none', padding: isInline ? '2px 0' : '2px 4px', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '600', textDecoration: 'underline', cursor: 'pointer' }}>What Birdie sends, in full</button>
                 {birdieConsentError && (
                   <p role="alert" style={{ fontSize: 'var(--t-meta)', color: 'var(--accent-red-text)', fontWeight: '600', margin: 0, lineHeight: 1.4 }}>{birdieConsentError}</p>
                 )}
-                {/* EQUAL WEIGHT. Allow was the filled navy button and Not now
-                    an outline, which leans a person toward sending data to a
-                    third-party AI (interface interference, Gray et al. 2018;
-                    the ICO Children's Code, standard 13, bars that nudge, and
-                    this now renders in the Nest's own page, built to the
-                    under-18 standard). Both are the same quiet button, the
-                    same size, side by side; the words did not change. */}
                 <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
                   <button type="button" className="hit44" onClick={closeAiChat} disabled={birdieConsentBusy} style={{ ...consentChoice, cursor: birdieConsentBusy ? 'default' : 'pointer' }}>Not now</button>
                   <button type="button" className="hit44" onClick={() => answerBirdieConsent(true)} disabled={birdieConsentBusy} style={{ ...consentChoice, cursor: birdieConsentBusy ? 'wait' : 'pointer', opacity: birdieConsentBusy ? 0.6 : 1 }}>{birdieConsentBusy ? 'Saving…' : 'Allow'}</button>
@@ -560,26 +343,14 @@ export default function BirdiePanel({
               </div>
             )}
 
-            {/* Empty state: Birdie, then the greeting, then the chips — one
-                stack in normal flow so nothing overlaps him. The greeting is
-                in the app's own sentence case and says what to ask about in
-                one plain line; it was "hey, it's Birdie." over "where's
-                good tonight and how packed it gets. ask away.", lower case on
-                a page that is not, ending on a chatbot's sign-off. */}
+            {/* Empty state: Birdie, then the greeting, then the chips — one stack in
+                normal flow so nothing overlaps him. */}
             {!isInline && aiMessages.length === 0 && (
               <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '0 16px 12px', pointerEvents: 'none', zIndex: 1 }}>
                 <BirdieBird size={isAiPanel ? 120 : 168} dark={isDark} style={{ marginBottom: '2px' }} />
                 <p style={{ fontSize: isAiPanel ? 'var(--t-label)' : 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)', margin: 0, textAlign: 'center' }}>Hi, I'm Birdie.</p>
-                {/* THE AI DISCLOSURE, IN THE PRODUCT.
-                    Terms sec.7 and the privacy policy both name Google's Gemini
-                    and say Birdie's answers are generated and can be wrong, but
-                    neither reaches a user who never opens a legal page. An app
-                    was rejected by App Review for exactly that gap. This is the
-                    one screen a first-time user reads before typing, so it says
-                    it here, in the same words as the Terms so the two cannot
-                    drift. It is part of the greeting's own line, in secondary
-                    ink, where it was a tertiary micro line of its own under it
-                    until the fine-print pass (2026-11-28). */}
+                {/* This is the one screen a first-time user reads before typing, so it
+                    says it here, in the same words as the Terms so the two cannot drift. */}
                 <p style={{ fontSize: isAiPanel ? 'var(--t-micro)' : 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, textAlign: 'center', maxWidth: '280px', lineHeight: 1.5 }}>Ask where to go and how busy it gets. Birdie is an assistant built on Google's Gemini. Its answers are generated and can be wrong.</p>
                 {/* No chips while the day's messages are spent: each one sends,
                     and a send that cannot go through is a dead button. */}
@@ -598,20 +369,11 @@ export default function BirdiePanel({
 
             {aiMessages.map((msg, i) => (isInline && i < inlineFrom ? null : (
               <React.Fragment key={i}>
-              {/* Where Birdie's memory starts. The server takes the last 24
-                  messages and this client sends exactly that, so past 24 the
-                  oldest of the thread stop being read. Losing the start of a
-                  long conversation without a word is the kind of quiet
-                  dishonesty that makes an assistant feel broken instead of
-                  bounded, so the boundary is drawn where it actually falls and
-                  the transcript above it is still there to scroll. */}
-              {/* FUTURE TENSE, DELIBERATELY. aiMemoryCutIndex marks the oldest
-                  message that survives the NEXT send, so at exactly 24 messages
-                  the line appears while all 24 are still being read. "is out of
-                  view" would be false at that moment and true one message
-                  later; "drops out on your next question" is true at every
-                  length, and it warns before the loss instead of reporting it
-                  afterwards. */}
+              {/* The server takes the last 24 messages and this client sends exactly
+                  that, so past 24 the oldest of the thread stop being read. */}
+              {/* aiMemoryCutIndex marks the oldest message that survives the NEXT send,
+                  so at exactly 24 messages the line appears while all 24 are still being
+                  read. */}
               {aiMemoryCut > 0 && i === aiMemoryCut && (
                 <div style={{ position: 'relative', zIndex: 2, margin: '2px 0 12px', paddingTop: '8px', borderTop: '1px solid var(--divider)' }}>
                   <p style={{ margin: 0, fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', textAlign: 'center', lineHeight: 1.45 }}>
@@ -638,12 +400,6 @@ export default function BirdiePanel({
                     : { borderRadius: 'var(--r-lg)', padding: '10px 12px', fontSize: 'var(--t-label)', backgroundColor: msg.role === 'user' ? colors.navyBg : 'var(--bg-tertiary)', color: msg.role === 'user' ? 'white' : colors.navy, borderTopRightRadius: msg.role === 'user' ? '4px' : '16px', borderTopLeftRadius: msg.role === 'user' ? '16px' : '4px', whiteSpace: 'pre-wrap' }}>
                     {msg.text}
                   </div>
-                  {/* In the page, the caveat sits right under the answer's
-                      words, above its cards: the question lands at the top of
-                      the scroll, so the Gemini line over the section is out
-                      of view, and the answer is set in the page's own body
-                      text. After the cards it was about 700px below the claim
-                      it qualifies at 390 with two cards. */}
                   {isInline && msg.role !== 'user' && i === aiMessages.length - 1 && (
                     <p data-birdie-disclosure-inline="" style={{ margin: '6px 0 0', fontSize: 'var(--t-label)', fontWeight: '500', color: 'var(--text-secondary)' }}>Answers are generated and can be wrong.</p>
                   )}
@@ -652,26 +408,16 @@ export default function BirdiePanel({
                   {msg.navigate && (
                     <button className="hit44" onClick={() => {
                       const nav = msg.navigate;
-                      // 'profile' is the SAME CLASS OF DRIFT as the 'chats'
-                      // clamp below, and the server allowlist still admits it
-                      // (routes/ai.js pick(toolInput.screen, [...'profile'])).
-                      // The You tab is a TAB; there is no 'profile' screen, so
-                      // setting it drops the app on a screen renderScreen does
-                      // not match, and on Discover that paints a blank content
-                      // area because the map is gated on currentScreen 'main'.
-                      // Translate it to the tab it means rather than trusting
-                      // the model to have sent `tab` as well, which its own
-                      // schema says is optional.
+                      // 'profile' is the SAME CLASS OF DRIFT as the 'chats' clamp below,
+                      // and the server allowlist still admits it (routes/ai.js
+                      // pick(toolInput.screen, [...'profile'])).
                       if (nav.screen === 'profile') {
                         setCurrentTab('profile');
                         setCurrentScreen('main');
                       } else if (nav.screen) setCurrentScreen(nav.screen);
                       else setCurrentScreen('main');
-                      // 'chats' was the tab id Birdie's tool contract taught
-                      // and no such tab exists (the real id is 'chat'), so
-                      // "take me to Messages" landed on the Nest with nothing
-                      // selected. The server strings are fixed; this clamp
-                      // keeps an already-cached model answer working too.
+                      // The server strings are fixed; this clamp keeps an already-cached
+                      // model answer working too.
                       if (nav.tab) setCurrentTab(nav.tab === 'chats' ? 'chat' : nav.tab);
                       if (nav.profile_section === 'safety') { setProfileScreen('safety'); loadTrustedContacts(); }
                       else if (nav.profile_section === 'payment') setProfileScreen('payment');
@@ -688,13 +434,7 @@ export default function BirdiePanel({
                         {msg.flockDraft.event_time ? formatEventTime(msg.flockDraft.event_time) : 'Time still open'}
                         {msg.flockDraft.venue ? ` \u00b7 ${msg.flockDraft.venue.name}` : ''}
                       </p>
-                      {/* Nothing exists until this tap: the model only staged
-                          the card (routes/ai.js draft_flock, validation only),
-                          and this button calls the same create route the
-                          create screen calls. */}
-                      {/* Once it has started its plan the card opens that plan.
-                          It used to stay "Start this flock", and a second tap
-                          after reopening Birdie made a second plan. */}
+                      {/* Once it has started its plan the card opens that plan. */}
                       {msg.flockDraft.startedFlockId ? (
                         <button className="hit44" onClick={() => { setSelectedFlockId(msg.flockDraft.startedFlockId); setCurrentScreen('chatDetail'); closeAiChat(); }} style={{ marginTop: '10px', width: '100%', padding: '10px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-default)', background: 'transparent', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>
                           Started. Open it
@@ -718,9 +458,9 @@ export default function BirdiePanel({
                   {msg.venues && msg.venues.length > 0 && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '8px' }}>
                       {venuesByMention(msg.venues, msg.text).map((v, vi) => {
-                        // Real crowd data only. When Birdie hasn't checked this
-                        // venue, the card simply has no crowd row; a number
-                        // derived from the venue's name is a lie, not a design.
+                        // When Birdie hasn't checked this venue, the card simply has no
+                        // crowd row; a number derived from the venue's name is a lie, not
+                        // a design.
                         const crowd = typeof v.crowd === 'number' ? v.crowd : null;
                         const crowdColor = crowd == null ? null : crowd > 84 ? 'var(--accent-red-text)' : crowd > 39 ? '#B45309' : 'var(--accent-green-text)';
                         const crowdBar = crowd == null ? null : crowd > 84 ? '#EF4444' : crowd > 39 ? '#F59E0B' : '#22C55E';
@@ -759,26 +499,18 @@ export default function BirdiePanel({
                               )}
                             </div>
 
-                            {/* The venue's deal, the one its page leads with for
-                                this person (the server's choice, per person),
-                                drawn the way a vote option draws it. */}
+                            {/* The venue's deal, the one its page leads with for this
+                                person (the server's choice, per person), drawn the way a
+                                vote option draws it. */}
                             {v.deal && <VenueDealLine deal={v.deal} iconColor={colors.steel} style={{ marginTop: '6px' }} />}
 
-                            {/* A LATER DAY (backend routes/ai.js): asked about
-                                another day, the card has no number for now and
-                                carries how busy the place usually is that
-                                weekday instead, as one line with its bars. A
-                                live number, when there is one, keeps its row. */}
+                            {/* A live number, when there is one, keeps its row. */}
                             {crowd == null && v.usual && <UsualNightStrip usual={v.usual} style={{ marginTop: '10px' }} />}
 
                             {/* Crowd row — only when Birdie actually checked */}
                             {crowd != null && (
                               <div style={{ marginTop: '10px' }}>
                                 <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: '4px' }}>
-                                  {/* Whose hour the number is, on a card about another
-                                      day (the server sends none there, THE CARDS OF A
-                                      LATER DAY): "Steady" under an answer about the
-                                      13th would read as the 13th's crowd. */}
                                   <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '500' }}>{isLaterDay(v.for_date) ? (v.crowd_label ? `Right now · ${v.crowd_label}` : 'Crowd right now') : (v.crowd_label || 'Crowd right now')}</span>
                                   <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: crowdColor }}>{crowd}%</span>
                                 </div>
@@ -791,9 +523,6 @@ export default function BirdiePanel({
                             <div style={{ display: 'flex', gap: '6px', marginTop: '12px' }}>
                               {v.place_id && (
                                 <button className="hit44 fab-press" onClick={() => {
-                                  // The day the answer is about rides along, so
-                                  // the sheet titles its bars Today and draws
-                                  // that day's usual night over them.
                                   openVenueDetail(v.place_id, { name: v.name, formatted_address: v.address, place_id: v.place_id, rating: v.rating, ...(v.usual ? { planDay: { date: v.usual.date, usual: v.usual } } : {}) });
                                 }} style={{ flex: 1, padding: '9px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-default)', backgroundColor: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>
                                   Details
@@ -824,12 +553,7 @@ export default function BirdiePanel({
               </React.Fragment>
             )))}
 
-            {/* WHILE AN ANSWER IS ON ITS WAY: the still bird and what is
-                happening, in words. Three bouncing dots were a person typing,
-                and Birdie is not a person: a human-presence cue raises what
-                people expect of a bot and costs more when it is wrong. The
-                line is true for as long as it shows, and a screen reader
-                hears it once. */}
+            {/* The still bird and what is happening, in words. */}
             {aiTyping && (
               <div data-birdie-working="" role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: '8px', position: 'relative', zIndex: 1 }}>
                 <BirdieStill size={40} eager />
@@ -855,46 +579,20 @@ export default function BirdiePanel({
             </div>
           )}
 
-          {/* Input. Full screen, this row is the bottom of a sheet that runs to
-              the bottom of the phone, so it carries the home indicator strip
-              (SAFE-AREA rule 1); the docked panel floats above the tab bar and
-              does not touch it. In the sheets the box is one warm tint, the
-              way the bubbles are, with no border and no shadow: it carried
-              all three, in a cool grey, under a shadow that grew as you typed,
-              off the flat warm cards the Nest one tap back is made of. */}
           <div data-nest-birdie-field={isInline ? '' : undefined} style={isInline ? { marginTop: '10px' } : { padding: isAiFullscreen ? '8px 12px calc(10px + var(--safe-bottom))' : '8px 12px 10px', backgroundColor: 'var(--bg-card-solid)' }}>
             {/* The field sets no outline; the box draws its keyboard ring
                 on its own edge (index.css .birdie-compose-box). */}
             <div className="birdie-compose-box" style={isInline ? { borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-card-solid)', padding: '4px 4px 4px 6px' } : { borderRadius: 'var(--r-xl)', backgroundColor: 'var(--bg-tertiary)', padding: '6px' }}>
               {/* Text input row */}
               <div style={{ display: 'flex', alignItems: 'flex-end', gap: '0', padding: '0 2px 0 10px' }}>
-                {/* maxLength is the server's own per-message ceiling. Without
-                    it a pasted essay 400'd as "Message too long", stayed in the
-                    transcript, and then failed EVERY later send in the thread,
-                    because the cap applies to the history too. */}
-                {/* defaultValue off the ref, not a literal empty string. This
-                    box is uncontrolled and aiInputValueRef holds the typed
-                    text of record, so a mount that hard-coded "" would blank
-                    the visible box while sendAiMessage still held the words
-                    and the send button stayed lit over it. That desync is the
-                    one the ref pair exists to prevent, and the panel now has
-                    two ways to be mounted a second time with words still in
-                    the ref: reopening after closing without sending, and a
-                    re-armed chunk while it is open. Seeding off the ref reads
-                    "" in every other case, because both senders clear it. */}
+                {/* maxLength is the server's own per-message ceiling. */}
+                {/* defaultValue off the ref, not a literal empty string. */}
                 <input aria-label="Ask Birdie" enterKeyHint="send" ref={aiInputRef} onFocus={isInline ? liftNestField : undefined} onBlur={isInline ? dropNestField : undefined} type="text" defaultValue={aiInputValueRef.current || ''} maxLength={AI_CHAT_MAX_MESSAGE_CHARS} onInput={(e) => { aiInputValueRef.current = e.target.value; const has = !!e.target.value; if (has !== aiInputHasTextRef.current) { aiInputHasTextRef.current = has; setAiInputHasText(has); } }} onKeyDown={(e) => e.key === 'Enter' && sendAiMessage()} placeholder={isInline ? 'Ask a follow-up' : 'Ask about a place or a night out'} style={{ flex: 1, padding: '11px 0', backgroundColor: 'transparent', color: 'var(--text-primary)', border: 'none', fontSize: 'var(--t-body)', outline: 'none', fontWeight: '500', lineHeight: '1.4' }} autoComplete="off" />
-                {/* `!aiInputHasText && !aiTyping` left this ENABLED for the
-                    whole time Birdie was answering, including over an empty
-                    box, where pressing it did nothing; and it was drawn at 0.4
-                    opacity the entire time, so it looked disabled and was not.
-                    One value now drives both the look and the behaviour. */}
                 <button aria-label="Send" className="hit44" onClick={sendAiMessage} disabled={!canSendAi} style={{ width: '34px', height: '34px', minWidth: '34px', borderRadius: 'var(--r-pill)', border: 'none', background: canSendAi ? '#1e293b' : 'transparent', color: 'white', cursor: canSendAi ? 'pointer' : 'default', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'background-color 0.15s ease, opacity 0.15s ease', opacity: canSendAi ? 1 : 0.4 }}>
                   {Icons.send('currentColor', 16)}
                 </button>
               </div>
-              {/* OUT OF CHIRPS: say so, say when they come back, and offer the
-                  one thing that lifts it. The three shortcuts below each fill
-                  and send, so they give way while nothing can be sent. */}
+              {/* Say so, say when they come back, and offer the one thing that lifts it. */}
               {outOfChirps ? (
                 <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 4px 2px 10px', borderTop: '1px solid var(--border-subtle)', marginTop: '4px' }}>
                   <p style={{ flex: 1, minWidth: 0, margin: 0, fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
@@ -905,9 +603,6 @@ export default function BirdiePanel({
                   </button>}
                 </div>
               ) : isInline ? null : (
-              /* Action buttons row. Labels never wrap ("My Flocks" broke onto
-                 two lines at 390px), and the line on the right drops to its
-                 own row under the buttons instead of squeezing beside them. */
               <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px', padding: '2px 4px 0', borderTop: '1px solid var(--border-subtle)', marginTop: '4px', paddingTop: '6px' }}>
                 {[
                   { icon: Icons.search, label: 'Search', prefix: 'Find me ', color: 'var(--accent-steel, #2d5a87)' },
@@ -923,23 +618,14 @@ export default function BirdiePanel({
                   </button>
                 ))}
                 <div style={{ flex: 1 }} />
-                {/* Free-tier meter surfaces only when it's about to matter.
-                    The else branch is the AI disclosure: "Birdie AI" alone is a
-                    label, not a disclosure, and this is the only line rendered
-                    under EVERY turn, so it carries the generated-output caveat
-                    for anyone who scrolled past the empty state. At full
-                    strength: it sat at 0.6 opacity in tertiary ink, 2.48:1 on
-                    white, the one sentence about trusting the answers drawn
-                    as the faintest text on the sheet. Secondary ink at 13px
-                    reads 6.2:1 in light and 8.3:1 in dark. */}
+                {/* Free-tier meter surfaces only when it's about to matter. */}
                 {entitlements?.paywallEnabled && !isPro && aiRemaining != null && aiRemaining <= 5 ? (
                   <span style={{ flexBasis: '100%', padding: '2px 10px 0', fontSize: 'var(--t-meta)', color: aiRemaining === 0 ? 'var(--accent-red-text)' : 'var(--text-tertiary)', fontWeight: '500' }}>
                     {aiRemaining === 0 ? (aiResetsAt ? `Out of chirps until ${new Date(aiResetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Out of chirps today') : `${aiRemaining} chirp${aiRemaining === 1 ? '' : 's'} left today`}
                   </span>
                 ) : aiMessages.length > 0 ? (
-                  /* Once there is an answer. Before one, the empty state's
-                     own sentence says it in the Terms' words, and this line
-                     under it said it a second time on one screen. */
+                  /* Before one, the empty state's own sentence says it in the Terms'
+                     words, and this line under it said it a second time on one screen. */
                   <span data-birdie-disclosure="" style={{ flexBasis: '100%', padding: '2px 10px 0', fontSize: 'var(--t-label)', color: 'var(--text-secondary)', fontWeight: '500' }}>Answers are generated and can be wrong.</span>
                 ) : null}
               </div>
@@ -954,28 +640,17 @@ export default function BirdiePanel({
           )}
           </>)}
 
-          {/* Venue Share Picker.
+          {/*
               IT SIZES ITSELF (S18, 2026-11-06). It was held to 60% of the
               panel, and at the panel's smallest (380px) that left about 180px
               for an empty state that needs about 230: "Start a flock here",
               its one way forward, was cut in half by the panel's edge. It may
               now take the panel's height less a strip of the dimmed answer
               above it, and its body scrolls when a long list needs more.
-              INLINE, in the Nest's page, it is one sheet over the whole page
-              (the nearest positioned box is the screen), rising from the
-              bottom with a grabber, and never taller than the screen under
-              the status bar, so Start a flock here is never cut off.
-              SENT TO A FRIEND. Below the flocks (or the empty state), the
-              people this account already has a conversation with: a tap sends
-              the venue's card into that DM over the same reconciled path the
-              DM screen sends on (transmitDm: the optimistic bubble, the
-              socket or REST, a failed state with tap-to-retry) and opens it. */}
+          */}
           {aiShareVenue && (() => {
-            // The people this account already messages, newest first as the
-            // Messages tab lists them, at most five. Not a pair the server
-            // refuses to carry (a block either way, or two accounts that are
-            // not connected): a tap there sent the card into a thread that
-            // could only come back refused.
+            // The people this account already messages, newest first as the Messages tab
+            // lists them, at most five.
             const refused = (map, id) => Boolean(map && (map[String(id)] || map[id]));
             const shareFriends = aiShareVenue._shareToDm ? [] : (Array.isArray(directMessages) ? directMessages : [])
               .filter((d) => d && d.userId != null && typeof d.name === 'string' && d.name.trim())
@@ -987,9 +662,6 @@ export default function BirdiePanel({
               <div data-share-sheet className={isInline ? 'sheet-rise' : undefined} style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl) var(--r-xl) 0 0', width: '100%', maxHeight: isInline ? 'calc(100% - var(--safe-top) - 24px)' : 'calc(100% - 16px)', minHeight: 0, display: 'flex', flexDirection: 'column', paddingBottom: isInline ? 'var(--safe-bottom)' : undefined }}>
                 {isInline && <div aria-hidden="true" style={{ width: '36px', height: '5px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--border-mid)', margin: '8px auto 0', flexShrink: 0 }} />}
                 <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--divider)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  {/* The heading alone: the "Choose a flock or a friend" line
-                      under it went with the fine print (2026-11-28), and the
-                      rows below are the choice. */}
                   <h3 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: 0 }}>
                     Send {aiShareVenue.name}
                   </h3>
@@ -1010,20 +682,9 @@ export default function BirdiePanel({
                       </button>
                     </div>
                   ) : (
-                    /* Flocks list. This filtered on status 'active', which the
-                       client never produces (getFlocks maps the server's
-                       'planning' to 'voting'), so the sheet was always empty. */
                     (() => {
                       const shareable = flocks.filter(f => f.status !== 'completed' && f.status !== 'cancelled');
                       // Birdie's venue-card sender, the third one in the file.
-                      // It used to post straight to apiSendMessage inside
-                      // `try { } catch {}`, so a refusal (rate limit,
-                      // moderation, no signal) was swallowed whole and the user
-                      // was walked into a chat with no card in it and nothing
-                      // said. It takes the same reconciled path the in-chat
-                      // share does now, which gives it the optimistic bubble,
-                      // the socket transport, and a failed state with
-                      // tap-to-retry.
                       return shareable.length > 0 ? shareable.map(f => (
                       <button className="hit44" key={f.id} onClick={() => {
                         const venueData = { name: aiShareVenue.name, addr: aiShareVenue.address, stars: aiShareVenue.rating, rating: aiShareVenue.rating, price_level: aiShareVenue.price_level, place_id: aiShareVenue.place_id };
@@ -1067,9 +728,9 @@ export default function BirdiePanel({
                             setSelectedDmId(d.userId);
                             setCurrentScreen('dmDetail');
                           }} style={{ width: '100%', padding: '8px 12px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px', textAlign: 'left' }}>
-                            {/* Their photo, as the Messages tab draws it, over
-                                the initial, which shows when there is none or
-                                it will not load. */}
+                            {/* Their photo, as the Messages tab draws it, over the
+                                initial, which shows when there is none or it will not
+                                load. */}
                             <div aria-hidden="true" style={{ position: 'relative', width: '32px', height: '32px', borderRadius: 'var(--r-pill)', overflow: 'hidden', backgroundColor: 'var(--bg-hover)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--t-label)', fontWeight: '700', flexShrink: 0 }}>
                               {d.name.trim().charAt(0).toUpperCase()}
                               {typeof d.image === 'string' && d.image && (

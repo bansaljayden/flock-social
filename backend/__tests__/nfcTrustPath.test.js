@@ -1,18 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Check of the NFC check-in trust path (2026-08-14).
-//
-// An NFC tap is the app's strongest presence evidence: routes/checkin.js writes
-// checkin_source = 'nfc' ONLY for a tap whose URL carries a valid HMAC under
-// NFC_TAG_SECRET, and that value is what routes/feedback.js trusts (3-hour
-// window) to mark crowd feedback "verified" and what routes/venueDashboard.js
-// trusts (30 days) to let someone review a venue. This file attacks that path
-// the way an outsider would — forged and re-pointed signatures, captured-URL
-// replay from a second account, revoked tokens, a deploy with no secret
-// configured or one short enough to guess, client-supplied clocks — and pins
-// what held.
-//
-// The comment on each test is the failure it prevents, not the assertion.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -137,14 +123,9 @@ const insertQueries = () => log.filter((q) => /INSERT INTO venue_checkins/.test(
 const tokenFor = (id, tv = 0) => jwt.sign({ userId: id, tv }, process.env.JWT_SECRET);
 const routeSource = fs.readFileSync(path.join(__dirname, '..', 'routes', 'checkin.js'), 'utf8');
 
-// ---------------------------------------------------------------------------
-// 1. Signature verification
-// ---------------------------------------------------------------------------
 
 test("only a valid signature mints 'nfc'; everything else lands as 'nfc_unverified'", async () => {
-  // feedback.js and venueDashboard.js trust exactly the string 'nfc'. If a
-  // missing or forged sig ever produced it, opening a URL in a browser would
-  // mint verified presence.
+  // feedback.js and venueDashboard.js trust exactly the string 'nfc'.
   reset();
   script();
 
@@ -162,11 +143,8 @@ test("only a valid signature mints 'nfc'; everything else lands as 'nfc_unverifi
 });
 
 test('the comparison is constant-time and type-strict, pinned in source', () => {
-  // A char-by-char === compare would let an attacker recover the HMAC one byte
-  // at a time from response timing — on an endpoint that requires no account.
-  // The buffers must go through crypto.timingSafeEqual, and a non-string
-  // (?sig[]=a&sig[]=b arrives as an array) must be refused before coercion,
-  // because String(['a','b']) is a value the attacker controls entirely.
+  // A char-by-char === compare would let an attacker recover the HMAC one byte at a time
+  // from response timing — on an endpoint that requires no account.
   const fnBody = routeSource.slice(routeSource.indexOf('function nfcSigValid'), routeSource.indexOf('\n}', routeSource.indexOf('function nfcSigValid')));
   assert.match(fnBody, /crypto\.timingSafeEqual\(/, 'signature compare must be timing-safe');
   assert.match(fnBody, /typeof sig !== 'string'/, 'non-strings must be refused, not coerced');
@@ -180,9 +158,8 @@ test('the comparison is constant-time and type-strict, pinned in source', () => 
 });
 
 test('the MAC covers the venue id: a tag cut for venue A is dead at venue B', async () => {
-  // Tag-swap: peel the tag off the quiet bar, stick it on the busy one — or
-  // just replay A's captured URL against B's path. The place id is inside the
-  // HMAC, so the signature stops meaning anything the moment the venue changes.
+  // Tag-swap: peel the tag off the quiet bar, stick it on the busy one — or just replay
+  // A's captured URL against B's path.
   reset();
   script();
 
@@ -193,11 +170,7 @@ test('the MAC covers the venue id: a tag cut for venue A is dead at venue B', as
 });
 
 test('nothing attacker-controlled outside the MAC reaches the trust decision', async () => {
-  // The trust inputs are the URL venue id and the sig — both inside the HMAC
-  // check. A client-supplied source, checkin_source, timestamp or body placeId
-  // must all be dead inputs: source is chosen server-side, the row's venue is
-  // the URL's, and the clock is the database's (so skewing a phone clock, or
-  // POSTing created_at, changes nothing).
+  // The trust inputs are the URL venue id and the sig — both inside the HMAC check.
   reset();
   script();
 
@@ -214,17 +187,10 @@ test('nothing attacker-controlled outside the MAC reaches the trust decision', a
   assert.strictEqual(res.body.checked_in_at, '2026-08-14T22:00:00.000Z', 'the timestamp is the database row, not the client claim');
 });
 
-// ---------------------------------------------------------------------------
-// 2. Degraded mode: NFC_TAG_SECRET missing, empty or too short
-// ---------------------------------------------------------------------------
 
 test('with no secret configured, real tag URLs still check in — as nfc_unverified, never nfc', async () => {
-  // .env.example documents this fail-open: a deploy without NFC_TAG_SECRET
-  // degrades trust, it does not break taps. The degrade direction matters —
-  // if the missing-secret branch ever answered "verified", every tap on a
-  // misconfigured deploy would mint the rows feedback trusts. Route-level pin,
-  // not just the unit: the sig here is the one that WAS valid before the
-  // secret vanished.
+  // .env.example documents this fail-open: a deploy without NFC_TAG_SECRET degrades
+  // trust, it does not break taps.
   reset();
   script();
   const goodSig = sigFor(VENUE_A);
@@ -236,18 +202,14 @@ test('with no secret configured, real tag URLs still check in — as nfc_unverif
     assert.strictEqual(insertQueries()[0].params[2], 'nfc_unverified');
   } finally { process.env.NFC_TAG_SECRET = saved; }
 
-  // The secret is read at call time, so restoring it restores verification
-  // without a restart — and proves the degraded rows above were about the
-  // secret, not the sig.
   const again = await call('GET', `/api/checkin/${VENUE_A}?sig=${goodSig}`, { token: tokenFor(2) });
   assert.strictEqual(again.status, 200);
   assert.strictEqual(insertQueries()[1].params[2], 'nfc');
 });
 
 test('an empty-string secret is treated as missing, not as an HMAC key', async () => {
-  // crypto.createHmac('sha256', '') is a perfectly computable MAC — one an
-  // attacker can compute too, since the key is public knowledge the moment
-  // "empty" is accepted. NFC_TAG_SECRET= in a copied .env must mean "off".
+  // crypto.createHmac('sha256', '') is a perfectly computable MAC — one an attacker can
+  // compute too, since the key is public knowledge the moment "empty" is accepted.
   reset();
   script();
   const saved = process.env.NFC_TAG_SECRET;
@@ -270,11 +232,8 @@ function captureErrors() {
 }
 
 test('a secret short enough to work out from a tag is treated as missing, and said so once', async () => {
-  // Every tag shows its place id and the MAC of it, so a short secret can be
-  // recovered offline from any one tag and then signs 'nfc' for every venue.
-  // Under the floor it must verify nothing and mint nothing, exactly like no
-  // secret, and the log has to say why: otherwise the only symptom is every
-  // tap landing as nfc_unverified, which reads as broken tags.
+  // Every tag shows its place id and the MAC of it, so a short secret can be recovered
+  // offline from any one tag and then signs 'nfc' for every venue.
   reset();
   script();
   const saved = process.env.NFC_TAG_SECRET;
@@ -303,11 +262,7 @@ test('a secret short enough to work out from a tag is treated as missing, and sa
 });
 
 test('the floor is 32 characters of key: padding does not count, and the key is used exactly as set', () => {
-  // Spaces or a pasted newline around a short value are still a short value to
-  // a guesser. But the value itself is the key every tag in the field was cut
-  // under, so the route must not trim it: a tag cut under a value with a
-  // trailing newline has to keep verifying, and the minter has to keep cutting
-  // the same signature.
+  // Spaces or a pasted newline around a short value are still a short value to a guesser.
   const saved = process.env.NFC_TAG_SECRET;
   const logged = captureErrors();
   try {
@@ -343,10 +298,8 @@ test('the floor is 32 characters of key: padding does not count, and the key is 
 });
 
 test('in production a short secret is named at boot, before any tap', () => {
-  // On a quiet night the first tap can come hours after a deploy, and the
-  // deploy log is where somebody looks when a variable has just changed. A
-  // fresh copy of the route is loaded the way a boot loads it, and the copy
-  // the rest of this file uses is put back afterwards.
+  // On a quiet night the first tap can come hours after a deploy, and the deploy log is
+  // where somebody looks when a variable has just changed.
   const id = require.resolve('../routes/checkin');
   const original = require.cache[id];
   const saved = { NODE_ENV: process.env.NODE_ENV, NFC_TAG_SECRET: process.env.NFC_TAG_SECRET };
@@ -383,15 +336,9 @@ test('in production a short secret is named at boot, before any tap', () => {
     'outside production the line waits for the first tap');
 });
 
-// ---------------------------------------------------------------------------
-// 3. Replay
-// ---------------------------------------------------------------------------
 
 test('same-account replay: one row per venue per window, durable across a restart', async () => {
-  // A captured URL re-submitted by the SAME account is the retry/prefetch
-  // shape. In memory it is collapsed synchronously; in SQL the conditional
-  // INSERT catches the replay that arrives after a deploy or on another
-  // replica — the case the Map loses.
+  // A captured URL re-submitted by the SAME account is the retry/prefetch shape.
   reset();
   script();
   const url = `/api/checkin/${VENUE_A}?sig=${sigFor(VENUE_A)}`;
@@ -409,16 +356,7 @@ test('same-account replay: one row per venue per window, durable across a restar
 });
 
 test('cross-account replay is RECORDED — the documented limit of static tags — and the warning must stay in the file', async () => {
-  // The payload is placeId + HMAC(placeId): no counter, no timestamp, no
-  // nonce. Every tap of one tag, by every patron, is the SAME BYTES, so there
-  // is nothing a time-window or a single-use check could key on — "single-use
-  // per payload" would mean one verified check-in per venue EVER, across all
-  // users, and there is no timestamp in the payload to window. A captured URL
-  // therefore mints 'nfc' for any account that replays it. That cannot be
-  // fixed in routes/checkin.js without rejecting every deployed tag; the real
-  // fixes (per-venue secrets with re-cut tags, or NTAG 424 DNA SUN counters)
-  // are recorded in the route's An earlier change REPLAY block, and this test fails if
-  // that warning — or the bounds that DO hold — ever disappears.
+  // The payload is placeId + HMAC(placeId): no counter, no timestamp, no nonce.
   reset();
   script();
   const capturedUrl = `/api/checkin/${VENUE_A}?sig=${sigFor(VENUE_A)}`;
@@ -431,17 +369,13 @@ test('cross-account replay is RECORDED — the documented limit of static tags �
   assert.strictEqual(rows[1].params[1], 2, 'attributed to the replayer, never to the original tapper');
   assert.strictEqual(rows[1].params[2], 'nfc', 'and it verifies — this is the documented hole');
 
-  assert.match(routeSource, /An earlier change, REPLAY/, 'the in-file replay warning must not be deleted');
+  assert.match(routeSource, /Known limit, REPLAY/, 'the in-file replay warning must not be deleted');
   assert.match(routeSource, /NTAG 424/, 'including the named real fixes');
 });
 
 test('a replayed URL on a revoked or banned session is recorded as nobody', async () => {
-  // The likeliest replayer of a captured URL is someone who USED to hold the
-  // account — a squatter evicted by an OAuth claim, or a banned user. Their
-  // still-live JWT plus the captured sig must not keep minting verified
-  // presence rows under the victim's user_id: a stale token_version taps as a
-  // stranger, and an anonymous 'nfc' row can verify nothing downstream because
-  // feedback and reviews both join on user_id.
+  // The likeliest replayer of a captured URL is someone who USED to hold the account — a
+  // squatter evicted by an OAuth claim, or a banned user.
   reset();
   handlers = [
     [/EXISTS \(SELECT 1 FROM venue_profiles/, () => ({ rows: [{ known: true }] })],
@@ -466,10 +400,8 @@ test('a replayed URL on a revoked or banned session is recorded as nobody', asyn
 });
 
 test('replaying one captured URL against many venues, or many URLs from one account, hits the ceiling', async () => {
-  // A leaked tag URL only speaks for its own venue (the MAC pins that), so the
-  // spray shape left is one account replaying a COLLECTION of captured URLs.
-  // The per-account budget bounds that at the same ceiling as any other
-  // check-in spray, and a refused replay writes nothing.
+  // The per-account budget bounds that at the same ceiling as any other check-in spray,
+  // and a refused replay writes nothing.
   reset();
   script({ knownIds: null });
 
@@ -506,10 +438,7 @@ test('the signature is never echoed back, on any verb or outcome', async () => {
 });
 
 test('HEAD is not a signature oracle', async () => {
-  // HEAD exists so bots can probe reachability without minting presence. If
-  // its answer varied with the sig, it would also let an attacker confirm a
-  // guessed MAC without ever writing a row. Valid, garbage and absent sigs
-  // must be indistinguishable.
+  // HEAD exists so bots can probe reachability without minting presence.
   reset();
   script();
 
@@ -524,15 +453,9 @@ test('HEAD is not a signature oracle', async () => {
   assert.strictEqual(insertQueries().length, 0, 'and none of the probes wrote anything');
 });
 
-// ---------------------------------------------------------------------------
-// 4. Downstream honesty: what 'nfc' buys, nothing else may buy
-// ---------------------------------------------------------------------------
 
 test("the manual route writes 'manual' even when handed a perfectly valid signature", async () => {
-  // POST /api/checkin/:placeId is a button in the app. If a sig on that route
-  // could promote the row to 'nfc', the strongest presence signal would be
-  // mintable from the couch by anyone who ever captured a tag URL — through
-  // the route that deliberately skips the known-venue gate.
+  // POST /api/checkin/:placeId is a button in the app.
   reset();
   script();
   const res = await call('POST', `/api/checkin/${VENUE_A}?sig=${sigFor(VENUE_A)}`, { body: { sig: sigFor(VENUE_A), source: 'nfc' } });
@@ -541,9 +464,6 @@ test("the manual route writes 'manual' even when handed a perfectly valid signat
 });
 
 test("the tap routes can write exactly two sources: 'nfc' and 'nfc_unverified'", async () => {
-  // 'gps' and 'manual' exist in the CHECK constraint but must be unreachable
-  // from the tap path no matter what the request carries — the source column
-  // is the entire downstream trust decision.
   reset();
   script({ knownIds: null });
   const attempts = [
@@ -563,12 +483,8 @@ test("the tap routes can write exactly two sources: 'nfc' and 'nfc_unverified'",
 });
 
 test("feedback and review verification trust exactly checkin_source = 'nfc', scoped to the user", () => {
-  // The consumers this file cannot edit are pinned read-only: both allowlist
-  // the literal 'nfc' (never a blocklist like <> 'manual', which would trust
-  // 'nfc_unverified' and 'gps'), both join the caller's user_id (so anonymous
-  // and stranger rows prove nothing), and neither trusts 'nfc_unverified' in
-  // any SQL clause. presenceParity.test.js compares the two statements clause
-  // by clause; this is the trust-path half of that pin.
+  // presenceParity.test.js compares the two statements clause by clause; this is the
+  // trust-path half of that pin.
   const feedback = fs.readFileSync(path.join(__dirname, '..', 'routes', 'feedback.js'), 'utf8');
   const dashboard = fs.readFileSync(path.join(__dirname, '..', 'routes', 'venueDashboard.js'), 'utf8');
 
@@ -587,10 +503,8 @@ test("feedback and review verification trust exactly checkin_source = 'nfc', sco
 });
 
 test('the checkin_source CHECK constraint and the route agree on the value set', () => {
-  // Migration 004 is what makes an unexpected source a database error instead
-  // of a silently trusted string. If the route ever grew a new source value,
-  // the constraint must grow in the same change (this has nearly shipped
-  // broken three times per the migration table's history — 003, 016, 017).
+  // Migration 004 is what makes an unexpected source a database error instead of a
+  // silently trusted string.
   const migration = fs.readFileSync(path.join(__dirname, '..', 'migrations', '004_checkin_sources.sql'), 'utf8');
   assert.match(migration, /CHECK \(checkin_source IN \('nfc', 'nfc_unverified', 'manual', 'gps'\)\)/);
 

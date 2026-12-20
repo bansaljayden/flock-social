@@ -1,17 +1,6 @@
 /**
- * THE LOGO PICKER: A TAP ANYWHERE ON A TILE PICKS IT (2026-11-06).
- *
  * Each tile is a Places photo from the owner's Google listing, drawn with its
- * photographer's credit (components/ui/GoogleCredit.js). The credit sat over
- * the tile's bottom left, and its maps link's 44px target (.hit44) covered
- * that corner of the 96px tile, so a tap there opened Google Maps instead of
- * picking. The credit now sits under the tile, outside its button, in a row
- * 44px tall, the height of the link's target.
- *
- * The harness is the shape venueDashboardPendingAndSkeletons.test.js uses.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=venueLogoPickerCredit
+ * photographer's credit (components/ui/GoogleCredit.js).
  */
 import fs from 'fs';
 import path from 'path';

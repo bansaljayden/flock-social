@@ -1,22 +1,9 @@
 /**
- * What the ninth flow trace found: coming back to a plan screen or a DM after
- * the connection dropped, the going count beside a blocked member, a vote that
- * saved after its read failed, and the profile photo cropper.
+ * An open DM re-read its messages and not its venue votes or pinned place.
  *
  *   1. The plan screen kept the Going row and the tally from before the phone
  *      was pocketed while the home card moved on: the catch-up after a
  *      reconnect read the two conversations and nothing else.
- *   2. An open DM re-read its messages and not its venue votes or pinned place.
- *   3. The list read put a blocked member back into the going count the
- *      plan's own read had taken them out of.
- *   4. A vote that saved after the tally read had failed left "Needs your
- *      vote" on the home screen.
- *   5. A wide photo was saved cropped tighter than the cropper showed.
- *   6. "Edit photo" on a generated avatar opened a cropper whose Confirm could
- *      only answer that the photo could not be read.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern=ninthTraceFixes
  */
 import { canRecrop } from '../lib/avatarImage';
 

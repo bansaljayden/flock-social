@@ -1,25 +1,5 @@
-// ===========================================================================
-// services/emailService.js — resilience and contract audit
-// ===========================================================================
-// Every transactional message the product sends (verification, password reset,
-// the OAuth "there is no password" notice, SOS alerts and moderation alerts via
-// sendEmail) leaves through this one module. Three properties are load-bearing
-// and each has a caller that depends on it without a safety net of its own:
-//
-//   1. sendEmail NEVER rejects. routes/safety.js and routes/auth.js await it
-//      bare, on the strength of the "Never throws" contract line. A Resend
-//      outage, a 4xx, an abort, a missing API key, or a broken `resend`
-//      install must all settle as { sent:false, ... }.
-//   2. A missing RESEND_API_KEY is a logged no-op, exactly as
-//      backend/.env.example describes ("silently skipped"): the caller gets
-//      { sent:false, skipped:true } and the provider is never consulted.
-//   3. The service does not retry. Callers own throttling, so a runaway caller
-//      loop must map 1:1 onto provider calls, not be amplified from inside.
-//
-// Plus the two content laws: user-supplied values render as text in the HTML
-// part, and every link and word obeys DESIGN-STANDARD.md and the pinned production
-// hosts.
-// ===========================================================================
+// routes/safety.js and routes/auth.js await it bare, on the strength of the "Never
+// throws" contract line.
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -27,9 +7,8 @@ const assert = require('node:assert');
 
 const RESEND_PATH = require.resolve('resend');
 
-// Replace the `resend` package itself, so what the provider would have been
-// handed is captured without a network call and without trusting the wrapper's
-// return value.
+// Replace the `resend` package itself, so what the provider would have been handed is
+// captured without a network call and without trusting the wrapper's return value.
 function stubResend({ error = null, throws = null } = {}) {
   const realEntry = require.cache[RESEND_PATH];
   const sends = [];
@@ -58,9 +37,8 @@ function stubResend({ error = null, throws = null } = {}) {
   };
 }
 
-// A `resend` module whose constructor throws: what a broken node_modules
-// deploy looks like from in here. An earlier change was exactly this — the client was
-// built OUTSIDE sendEmail's try, so this rejected instead of settling.
+// A `resend` module whose constructor throws: what a broken node_modules deploy looks
+// like from in here.
 function stubBrokenResendModule() {
   const realEntry = require.cache[RESEND_PATH];
   class ExplodingResend {
@@ -113,9 +91,6 @@ const emailService = require('../services/emailService');
 // production bases are what gets exercised.
 const CLEAN_ENV = { PUBLIC_WEB_URL: undefined, PUBLIC_API_URL: undefined };
 
-// ===========================================================================
-// 1. The settle contract: no path out of sendEmail is a rejection
-// ===========================================================================
 
 test('contract: a provider outage mid-batch settles every send, rejects none', async () => {
   const r = stubResend({ throws: 'socket hang up' });
@@ -152,13 +127,6 @@ test('contract: a provider 4xx (error object, no throw) settles as sent:false wi
 });
 
 test('contract: only a definite provider 4xx is `refused`; an abort or a 5xx is ambiguous', async () => {
-  // resend@6 never throws. It catches its own fetch failure and returns it as
-  // an error VALUE with statusCode null, and a 5xx comes back the same way. So
-  // the `error` branch sees three different facts, and `refused` (nothing
-  // left the building, safe to retry) is true of only one. Marking all three
-  // refused let the Monday digest release its marker after an abort, the
-  // duplicate send its own comment forbids, and told new users at signup that
-  // their address had bounced.
   const cases = [
     ['a 422 validation error', { statusCode: 422, name: 'validation_error', message: 'from is not allowed' }, true],
     ['a 403 unverified domain', { statusCode: 403, name: 'invalid_from_address', message: 'domain is not verified' }, true],
@@ -188,9 +156,6 @@ test('contract: only a definite provider 4xx is `refused`; an abort or a 5xx is 
 });
 
 test('contract: a resend module whose constructor throws still settles, not rejects', async () => {
-  // resendClient() ran outside sendEmail's try, so this exact case
-  // was a rejected promise from a function documented "Never throws" — and
-  // routes/safety.js awaits it bare on the SOS path.
   const r = stubBrokenResendModule();
   const cap = captureConsole();
   try {
@@ -205,10 +170,8 @@ test('contract: a resend module whose constructor throws still settles, not reje
 });
 
 test('contract: a client that could not be built is a refusal, because no request was made', async () => {
-  // A caller that keeps its marker on an unknown outcome (the Monday digest,
-  // the waitlist launch run) releases it only on `skipped` or `refused`. This
-  // failure certainly sent nothing, so reading it as unknown wrote off every
-  // address tried while the install was broken.
+  // A caller that keeps its marker on an unknown outcome (the Monday digest, the waitlist
+  // launch run) releases it only on `skipped` or `refused`.
   const r = stubBrokenResendModule();
   const cap = captureConsole();
   try {
@@ -246,9 +209,6 @@ test('contract: the templated senders inherit the settle contract on every failu
   }
 });
 
-// ===========================================================================
-// 2. Missing RESEND_API_KEY: a logged no-op, exactly as .env.example says
-// ===========================================================================
 
 test('missing key: every sender degrades to a logged skip and the provider is never consulted', async () => {
   const r = stubResend();
@@ -272,14 +232,9 @@ test('missing key: every sender degrades to a logged skip and the provider is ne
   } finally { cap.restore(); r.restore(); emailService.resetClient(); }
 });
 
-// ===========================================================================
-// 3. No amplification: one caller send = at most one provider call
-// ===========================================================================
 
 test('no retries: five failing sends are exactly five provider calls, not more', async () => {
-  // utils/upstream.js: "NEVER retry a paid call after a timeout". A runaway
-  // caller loop is bad enough at 1:1; a retry inside this module would
-  // multiply it against a provider that is already refusing us.
+  // utils/upstream.js: "NEVER retry a paid call after a timeout".
   const r = stubResend({ throws: 'socket hang up' });
   const cap = captureConsole();
   try {
@@ -306,14 +261,6 @@ test('deadline: every send carries an abort signal so an outage cannot park the 
   } finally { r.restore(); emailService.resetClient(); }
 });
 
-// ===========================================================================
-// 3b. Extra headers: the Monday digest's RFC 8058 one-click pair
-// ===========================================================================
-// The digest's unsubscribe link is a GET that renders and a POST that writes
-// (routes/venueDigest.js), which only works as a product if the mail client
-// can do the POST itself. That is these two headers, and they are the first
-// thing in the codebase to pass a header through sendEmail, so what actually
-// reaches the provider is worth pinning rather than assuming.
 
 test('headers: a caller\'s extra headers reach the provider, and a CRLF in one does not', async () => {
   const r = stubResend();
@@ -352,9 +299,6 @@ test('headers: a caller\'s extra headers reach the provider, and a CRLF in one d
   } finally { r.restore(); emailService.resetClient(); }
 });
 
-// ===========================================================================
-// 4. Injection: user-supplied values render as text in the HTML part
-// ===========================================================================
 
 const HOSTILE_NAME = '<img src=x onerror=alert(1)>';
 
@@ -389,9 +333,8 @@ test("injection: O'Brien & Sons still renders as itself (escaped, not mangled)",
 });
 
 test('injection: a link that is not a public https URL is refused, not mailed', async () => {
-  // escapeHtml is about markup, not schemes: `javascript:alert(1)` survives it
-  // untouched and becomes a live href. The builders only ever produce pinned
-  // https links, so anything else means a caller was handed user input.
+  // escapeHtml is about markup, not schemes: `javascript:alert(1)` survives it untouched
+  // and becomes a live href.
   const r = stubResend();
   const cap = captureConsole();
   try {
@@ -427,9 +370,6 @@ test('injection: an unrecognised oauth provider value cannot reach the body', as
   } finally { r.restore(); emailService.resetClient(); }
 });
 
-// ===========================================================================
-// 5. Copy and link law (DESIGN-STANDARD.md + pinned production hosts)
-// ===========================================================================
 
 async function renderAllTemplates() {
   const r = stubResend();
@@ -446,7 +386,7 @@ async function renderAllTemplates() {
 
 test('copy: no em dashes, no marketing cliches, in any subject or body', async () => {
   const banned = [
-    /—/,                    // em dash — the first law in DESIGN-STANDARD.md
+    /—/,                    // em dash — the first law in house rules
     /seamless/i, /effortless/i, /unlock/i, /supercharge/i, /empower/i,
     /revolutioni[sz]e/i, /game.chang/i, /elevate your/i,
     /personali[sz]e your experience/i,
@@ -481,9 +421,6 @@ test('links: every href points at the pinned production hosts, never localhost o
       );
     }
   }
-  // And the two secret-bearing links land where their consumers actually live:
-  // both on a web page with the token in the fragment, because both are spent
-  // only by a person pressing something there, never by a mail scanner's GET.
   assert.strictEqual(emailService.verificationLink('t'),
     `${emailService.PROD_WEB_URL}/verify-email#token=t`);
   assert.strictEqual(emailService.passwordResetLink('t'),

@@ -1,27 +1,3 @@
-/**
- * A GRABBER THAT GRABS: PULL A BOTTOM SHEET DOWN TO CLOSE IT.
- *
- * Five sheets drew an iOS grabber bar with nothing behind it (the person card,
- * the report sheet, the Pro sheet, Invite friends, the time editor), so a
- * pull did nothing and the X was the only way out. DESIGN-STANDARD.md lists
- * swipe-down dismissal as convention 14. hooks/useSheetDrag.js makes the
- * grabber, and the header row next to it where there is one, a handle; the
- * chat's cash pool and vote sheets gain a grabber and the same handle.
- *
- * Sheets also rose into view with a scale and fade meant for centred dialogs,
- * and three of them named keyframes (fadeInUp) that exist nowhere, so they had
- * no entry at all. They rise from the bottom edge now (sheetRise).
- *
- * Sections:
- *   1. the hook, driven with pointer events and a controllable clock;
- *   2. the report sheet, rendered: a pull closes it, and not mid-request;
- *   3. every sheet is wired to the close its X already uses;
- *   4. the entry animation and the CSS the handle depends on.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test sheetDrag --watchAll=false
- */
-
 import React from 'react';
 import { render, act, screen } from '@testing-library/react';
 import useSheetDrag, { DISMISS_PX, DRAG_START_PX, SETTLE_MS } from '../hooks/useSheetDrag';

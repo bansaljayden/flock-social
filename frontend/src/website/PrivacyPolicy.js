@@ -5,26 +5,7 @@ import SiteFooter from './SiteFooter';
 const EFFECTIVE_DATE = 'December 8, 2026';
 const CONTACT_EMAIL = 'social@flockcorp.com';
 
-// THE OPERATOR IS A REGISTERED COMPANY NOW, and this name is its legal name.
-//
-// Flock Social LLC is a Pennsylvania limited liability company, organized with
-// the Department of State in September 2026. Before that this page printed
-// "Flock Corp", a name with no registration behind it, because nothing else
-// existed to name; a privacy policy has to identify the controller (GDPR
-// Article 13 wants its identity and contact details) and a EULA has to name a
-// real counterparty, so the placeholder was the gap. The state record is
-// public and anyone can look the company up by name at file.dos.pa.gov.
-//
-// ONE STRING, FOUR FILES. If the name ever changes, change it here, in
-// TermsOfService.js, in SiteFooter.js and in api/marketing-page.js, which is a
-// block-for-block text mirror of this page for crawlers that run no script.
-//
-// OPERATOR_ADDRESS is the company's registered office, the address on its
-// public state record, chosen for publication so the controller has a postal
-// address as GDPR Article 13 expects. "Who we are" prints it; set it to null
-// and the sentence disappears without any other edit. It is also the address
-// in the terms' EULA contact line and the footer of the waitlist emails
-// (backend/services/emailService.js SENDER_POSTAL), so the three move together.
+// The operator is a registered company now, and this name is its legal name.
 const OPERATOR = 'Flock Social LLC';
 const OPERATOR_KIND = 'a Pennsylvania limited liability company';
 const OPERATOR_ADDRESS = '2610 Long Ridge Dr, Hellertown, PA 18055';
@@ -52,17 +33,9 @@ const OPERATOR_ADDRESS = '2610 Long Ridge Dr, Hellertown, PA 18055';
 // not from what we PAY FOR; treat costModel.js as a starting point, not as the
 // boundary.
 
-// PER-ROUTE <meta name="description">. CRA has no server rendering, so
-// public/index.html is the response for every route, and until this was added
-// /privacy described itself to searchers as "Vote on where to go, see how busy
-// it is before you leave, and split the bill after." There is no head manager
-// in this app and adding one is a dependency, so the mechanism is the one
-// LandingPage.js already uses: rewrite the tag index.html ships, from this
-// route's own effect. Googlebot renders JS and reads the rewritten value.
+// Googlebot renders JS and reads the rewritten value.
 const DESCRIPTION = 'What Flock collects, what Birdie and Roost send to Google, how location and photos are handled, what venue sensors do not send, and how to delete it all.';
 
-// Section order drives both the document and the contents rail.
-//
 // venue-sensors is third, and it has to stay third: the prose cross-references
 // it as "section 3" and the standing test walks every numbered reference on
 // this page and checks that it lands on this id. Everything else is
@@ -101,10 +74,7 @@ export default function PrivacyPolicy() {
     if (meta) meta.setAttribute('content', DESCRIPTION);
   }, []);
 
-  // Highlight the section you're reading in the contents rail. Scroll-based
-  // rather than IntersectionObserver: the last sections are short and never
-  // reach an observer's top band, which left the rail stuck on an earlier
-  // section while you were looking at Contact.
+  // Highlight the section you're reading in the contents rail.
   useEffect(() => {
     const ids = SECTIONS.map((s) => s.id);
     let raf = 0;
@@ -153,11 +123,7 @@ export default function PrivacyPolicy() {
   }, []);
 
   const mail = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
-  // Numbered from SECTIONS, not by hand. Inserting a section used to mean
-  // renumbering every heading below it, and a heading that says 5 while the
-  // contents rail says 6 is the kind of small wrongness a legal page cannot
-  // afford. An id that is not in SECTIONS renders no number rather than a wrong
-  // one.
+  // Numbered from SECTIONS, not by hand.
   const num = (id) => {
     const i = SECTIONS.findIndex((s) => s.id === id);
     return i === -1 ? null : <span className="pp-num">{String(i + 1).padStart(2, '0')}</span>;
@@ -165,9 +131,8 @@ export default function PrivacyPolicy() {
 
   return (
     <main className="pp">
-      {/* Twenty-one contents links stand between the top of the document and
-          the first word of the policy. Without this a keyboard user pays that
-          toll on every visit. */}
+      {/* Twenty-one contents links stand between the top of the document and the first
+          word of the policy. */}
       <a className="pp-skip" href="#pp-body">Skip to the policy</a>
 
       <a href="/" className="pp-back">
@@ -179,9 +144,8 @@ export default function PrivacyPolicy() {
       </a>
 
       <div className="pp-shell">
-        {/* Named from the heading a sighted reader sees, so the landmark and
-            the label on screen cannot drift apart. It said "Sections" while
-            the page said "Contents". */}
+        {/* Named from the heading a sighted reader sees, so the landmark and the label on
+            screen cannot drift apart. */}
         <nav className="pp-toc" aria-labelledby="pp-toc-label">
           <div className="pp-toc-inner">
           <p className="pp-toc-label" id="pp-toc-label">Contents</p>
@@ -202,10 +166,7 @@ export default function PrivacyPolicy() {
           </div>
         </nav>
 
-        {/* tabIndex -1 makes this a real jump destination. A skip link that
-            points at a non-focusable element moves the SCROLL and leaves focus
-            behind in the contents rail, so the next Tab walks straight back
-            into the list the user just asked to skip. */}
+        {/* tabIndex -1 makes this a real jump destination. */}
         <div id="pp-body" tabIndex={-1}>
           <header className="pp-header">
             <h1>Privacy Policy</h1>
@@ -276,17 +237,9 @@ export default function PrivacyPolicy() {
                 <li><strong>Payment handles (optional):</strong> if you add them for bill-splitting, we store your Venmo username, Cash App cashtag, or Zelle identifier so flockmates can pay you back. These are usernames and handles only. Flock never collects or processes card, bank-account, or payment-card numbers.</li>
                 <li><strong>Venue owner details (optional):</strong> if you claim a venue, we store the business profile you fill in, the operating facts you tell us, and the promotions, events, occupancy readings and replies you post. That has its own section below, <a href="#venues">Venue owners and business data</a>.</li>
                 <li><strong>Waitlist email:</strong> if you entered your email on flockcorp.com before Flock launched, we stored that address, sent you one confirmation, and on November 5, 2026, sent one email to say Flock is on the App Store, which is what the waitlist was for. It is not linked to any Flock account, we do not sell it, every message carries an unsubscribe link, and we will delete it if you ask us at {mail}.</li>
-                {/*
-                  APPLE REVOCATION IS LIVE (promise restored 2026-08-18).
-                  APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY (plus
-                  APPLE_CLIENT_ID and APPLE_BUNDLE_ID) confirmed set on the
-                  Railway production service 2026-08-16, so
-                  services/appleAuth.js `isConfigured()` is true: routes/auth.js
-                  stores the refresh token at sign-in and routes/users.js
-                  revokes it on deletion. If those variables are ever removed,
-                  withdraw this promise again here and in DeleteAccount.js and
-                  flip the pinning test in legalPagesMatchCode.test.js back.
-                */}
+                {/* If those variables are ever removed, withdraw this promise again here
+                    and in DeleteAccount.js and flip the pinning test in
+                    legalPagesMatchCode.test.js back. */}
                 <li><strong>Sign-in tokens:</strong> if you sign in with Apple or Google, we receive an identity token from the provider, verify it, and issue our own session token. Apple accounts have one extra piece: Apple's rules say deleting your Flock account should also revoke Flock's access to your Apple ID, and doing that needs a refresh token from Apple that we store for that single purpose. When you delete your account, we use it to revoke Flock's access to your Apple ID, and the token is deleted with the rest of your data. After that, Flock no longer appears under Sign in with Apple in your Apple ID settings.</li>
               </ul>
 
@@ -373,10 +326,6 @@ export default function PrivacyPolicy() {
                 <li><strong>Ambient loudness:</strong> one loudness level, the typical level over the last minute.</li>
               </ul>
 
-              {/* L1, approved 2026-10-28. Every sentence matches
-                  flock-sensor 1.26.0 (tablecam.py, pinned by test_tablecam.py),
-                  and the look record it promises is the Camera looks today
-                  section on the venue's Tables tab. */}
               <h3>Table camera (optional, off by default)</h3>
               <p>
                 Flux counts people by heat alone, and table monitoring works on heat alone too. A venue may choose to add a small color camera so Flux can also tell whether a table still has dishes on it. The camera is for tables, not people, and it is off unless the venue turns it on. A cover sits over its lens except during a check. It may look only when the heat sensor has just confirmed that nobody is in the area it will look at: the whole room after it has been empty for ten minutes (at most once a day, to find the tables and count chairs), or a single table with nobody at or near it (to see whether dishes are still on it). Before anything examines the picture, Flux cuts it down to that table and blacks out anything warm. If a person is still detected, the picture is thrown away and the camera waits before trying again. Pictures are examined on the unit and deleted straight away. They are never saved, shown to anyone, or sent to Flock or anyone else. All that leaves the unit is whether each table is clear and, from a room check, how many tables it found and how many chairs each has. Every time the camera looks, Flux records when, what it looked at and how the check ended (never the picture), and the venue can see that record on its dashboard.
@@ -486,12 +435,8 @@ export default function PrivacyPolicy() {
               </p>
 
               <h3>Birdie, the assistant in the app</h3>
-              {/* The time zone sentence is backend/routes/ai.js userZone: the
-                  zone this request sent, read only on a recorded yes to the
-                  question that names it (birdie_ai_consent_copy 2 or more). The
-                  Now line and the device's hour and day handed to the crowd tool
-                  both go through it. legalPagesMatchCode.test.js pins the
-                  sentence to those lines. */}
+              {/* The Now line and the device's hour and day handed to the crowd tool both
+                  go through it. */}
               <p>
                 When you chat with Birdie, what goes to Google to produce the reply is
                 your first name, your age bracket (under 18, under 21, or adult, never
@@ -696,14 +641,7 @@ export default function PrivacyPolicy() {
               <ul>
                 <li><strong>BestTime</strong> is where the crowd model's training corpus comes from. A scheduled job read its public busyness figures for venues from March to May 2026 and again from 1 September to 25 November 2026, when our subscription ended. The job sends BestTime nothing about you, and nothing you do in Flock calls it.</li>
                 <li><strong>SeatGeek</strong> is a second event source used only by offline training scripts. No server code reads it.</li>
-                {/* The paragraph above this list calls it "the whole list, taken
-                    from the dependency inventory", so an entry in that inventory
-                    with no entry here makes the sentence false. TheSportsDB is
-                    id 'sportsdb' in backend/services/costModel.js DEPENDENCIES,
-                    read by backend/scripts/ml/collectSportsSchedules.js and by
-                    nothing the server runs, which is exactly SeatGeek's shape,
-                    so it sits beside SeatGeek. Check this list against that
-                    inventory when a dependency is added. */}
+                {/* Check this list against that inventory when a dependency is added. */}
                 <li><strong>TheSportsDB</strong> supplies the game schedules those same offline scripts read. No server code reads it either.</li>
                 <li><strong>Venmo and Cash App</strong> are opened as links from your phone, and <strong>Zelle</strong> is a written instruction you follow in your banking app. There is no integration and no account. For Venmo and Cash App, Flock builds a web address and your phone opens it. No money and no payment detail moves through Flock.</li>
                 <li><strong>Codemagic</strong> builds the iOS app, <strong>GitHub</strong> holds our code, which a gitleaks check scans for leaked secrets on every commit, and the development tools we write Flock with never touch the product. None of them receives user data.</li>
@@ -939,13 +877,9 @@ export default function PrivacyPolicy() {
                 <li><strong>The Google listing a Roost plan was ever bought for,</strong> if your venue had one, with the date we first saw it. It has no link to your account or to anyone, and no expiry. It is kept so that listing's one free trial is not given again.</li>
                 <li><strong>A Roost purchase we turned down,</strong> if one was for your venue: Stripe's identifiers for it, the reason and the dates. It has no link to your account or to anyone, and no expiry. It is kept so its refund is finished, and finished only once.</li>
                 <li><strong>Product analytics already sent to PostHog.</strong> Deleting your account does not reach into PostHog. The screens and events already recorded there stay, tied to an account number that no longer belongs to anyone, until PostHog's retention removes them, one year after each event on the plan we use today. If you want them erased sooner, write to {mail} and we will delete them from PostHog by hand.</li>
-                {/* This lived welded onto the end of the export paragraph below,
-                    which made a retention disclosure read as part of "how to get
-                    a copy of your data". It is a survival, so it belongs in the
-                    list of survivals. The figures are the ones in
-                    backend/services/pushHelper.js: LEDGER_RETENTION_DAYS 30, the
-                    push_outbox sweep at one day past expires_at, and
-                    TOKEN_MAX_IDLE_DAYS 270. Change one of those and change this. */}
+                {/* The figures are the ones in backend/services/pushHelper.js:
+                    LEDGER_RETENTION_DAYS 30, the push_outbox sweep at one day past
+                    expires_at, and TOKEN_MAX_IDLE_DAYS 270. */}
                 <li><strong>Push notification bookkeeping,</strong> which is a delivery ledger that records that a notification was sent, or that an email was sent in its place, with no message text, kept for thirty days and de-attributed the same way a report is. While you have an account, a notification held for quiet hours keeps its text on our server until it is delivered or a day past its expiry, and a device's push token is dropped after 270 days of silence.</li>
                 <li><strong>Sensor readings,</strong> which never contained anything belonging to you. See section 3.</li>
                 <li><strong>Your address on the do-not-mail list,</strong> if it is on it. That list is keyed on the address itself and has no link to your account, so deleting your account does not remove it, and it has no expiry. It exists so that an address that bounced or reported us as spam is not mailed again, which is a promise to whoever holds that mailbox rather than to the account. You can ask us to take an address off it at {mail}.</li>

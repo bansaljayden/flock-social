@@ -1,18 +1,4 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE CARTOON AVATARS ARE DRAWN HERE (services/avatarArt.js, 2026-10-05)
-//
-//   * the same picture DiceBear's hosted 7.x API drew for a style and seed
-//     (the hashes below were checked against api.dicebear.com/7.x on
-//     2026-10-05), so a package upgrade that would change everybody's avatar
-//     fails here first;
-//   * one stored form: a hosted 7.x link from an older build is stored as our
-//     link, and anything else is refused;
-//   * migration 116 rewrites exactly the rows the save rule would accept, to
-//     exactly the link it would store;
-//   * the route answers a year-cacheable, sandboxed SVG, and nothing for a
-//     style or seed it does not draw.
-// ---------------------------------------------------------------------------
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');

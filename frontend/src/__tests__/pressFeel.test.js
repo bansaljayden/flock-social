@@ -1,25 +1,4 @@
-/**
- * A PRESS FEELS LIKE iOS.
- *
- * the report What iOS does, and where each number here comes
- * from, is in the PRESS block at the end of index.css and in lib/press.js:
- * the highlight lands on touch-down with no animation, the action fires on
- * release, a text button fades, a filled one dims and presses in, a list row
- * fills grey, nothing springs past full size, Reduce Motion drops the scale
- * and keeps the fade, and a disabled control does not answer at all. Haptics
- * follow Apple's three families: an impact for a commit, the selection tick
- * for a changed choice, the success notification for a plan locked in, and
- * nothing on the web.
- *
- * Sections:
- *   1. the shared press styles in index.css;
- *   2. lib/press.js, which classifies a press and turns :active on for iOS;
- *   3. services/haptics.js: silent on the web, the iOS calls in the app;
- *   4. the call sites.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test pressFeel --watchAll=false
- */
+/** the shared press styles in index.css; 2. */
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react';
 

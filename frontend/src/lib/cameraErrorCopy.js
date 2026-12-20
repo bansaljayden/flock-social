@@ -1,15 +1,4 @@
-/**
- * WHAT TO SAY WHEN THE CAMERA DOES NOT START.
- *
- * The chat camera's toast was 'Could not access camera: ' and then the error's
- * own text, which is the browser's or the native bridge's wording for a log
- * ("Could not start video source"), and its permission line sent an iPhone to
- * browser settings that do not exist inside the app. Each failure has a fixed
- * sentence now, picked by the error's name, and the permission sentence names
- * the switch on the platform the app is running on.
- *
- * Pure, so the rule is tested without a camera.
- */
+// Plain words for each way the camera can fail.
 
 export const CAMERA_COPY = {
   deniedNative: 'Camera access is off. Turn it on in Settings > Flock, then try again.',

@@ -1,22 +1,9 @@
-/**
- * The native path must answer. That is the whole of this file.
- *
- * `timeout` is part of the geolocation API's contract and App.js has always
- * passed 10000, with a code-3 branch written for it. On the web the browser
- * enforces it. Across the Capacitor bridge nobody did: CoreLocation on a device
- * that cannot get a fix produces no fix, no error and no callback, so the
- * caller's error branch was unreachable and the user got a spinner with nothing
- * behind it. A Simulator with no location set reproduces it exactly, which is
- * how the demonstration recording found it (build 40).
- */
+/** The native path must answer. */
 
 const NATIVE = {
   isNativePlatform: () => true,
 };
 
-/* The plugin is behind a dynamic import inside a native guard, so it is mocked
-   rather than installed here: these tests are about what this module does with
-   the plugin's answers and silences, not about the plugin. */
 // `mock`-prefixed so jest's module factory is allowed to close over it.
 let mockPluginBehaviour = () => new Promise(() => {});
 // The probe every request starts with. Granted here; the bridge-probe suite
@@ -29,10 +16,8 @@ jest.mock('@capacitor/geolocation', () => ({
   },
 }));
 
-/* The plugin arrives through a dynamic import, so every answer is at least
-   three microtask turns behind the call. Draining the queue is what a real
-   tick would do; a fixed number of awaits is a guess that changes with the
-   module's internals. */
+/* The plugin arrives through a dynamic import, so every answer is at least three
+   microtask turns behind the call. */
 const flush = async () => {
   for (let i = 0; i < 25; i += 1) {
     // eslint-disable-next-line no-await-in-loop
@@ -69,9 +54,6 @@ describe('getCurrentPosition on a device', () => {
 
     expect(onSuccess).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalledTimes(1);
-    // 3 is TIMEOUT, and the number is what matters: every call site branches on
-    // err.code as a number to choose between "turn it on in Settings" and
-    // "try again in a second".
     expect(onError.mock.calls[0][0].code).toBe(3);
   });
 
@@ -89,9 +71,7 @@ describe('getCurrentPosition on a device', () => {
     resolvePlugin({ coords: { latitude: 39.9526, longitude: -75.1652 } });
     await flush();
 
-    // The caller has already been told the request failed and has already acted
-    // on it. A coordinate arriving afterwards is not an answer to a question
-    // anyone is still asking.
+    // The caller has already been told the request failed and has already acted on it.
     expect(onSuccess).not.toHaveBeenCalled();
   });
 

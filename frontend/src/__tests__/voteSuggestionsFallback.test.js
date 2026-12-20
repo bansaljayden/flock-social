@@ -1,22 +1,4 @@
-/**
- * The vote panel looks where the map looks, and says so.
- *
- * These two facts have to move together, which is why one file pins both.
- *
- * WHAT WENT WRONG. `loadPopularVenues` returned early with no location, so the
- * app contradicted itself in the space of one tab: Discover showed twenty
- * Philadelphia venues over a live crowd heat map, and the vote panel inside a
- * flock said "to see places to suggest, Flock needs your location" -- with the
- * venues already on screen a tab away. The coordinate was available; the panel
- * declined to use the one everything else was using.
- *
- * WHAT MAKES THE FIX HONEST. A fallback list headed "Popular Chains Nearby" is
- * a claim about distance made by an app that has just admitted it does not know
- * where you are. So the heading names the city instead, and the panel says the
- * same thing in words. That is the whole licence for showing the list at all,
- * and it is worth a test because a heading is exactly the kind of string that
- * gets "simplified" back later.
- */
+/** The vote panel looks where the map looks, and says so. */
 const fs = require('fs');
 const path = require('path');
 
@@ -50,9 +32,6 @@ describe('venue suggestions with no location', () => {
 
   test('the fallback is a place to look, never a claim about the user', () => {
     const fn = loader();
-    // The three things that turned the old fixed point in Bethlehem from a
-    // default into a bug: a blue dot, a stored coordinate, and a distance
-    // measured from a guess.
     expect(fn).not.toMatch(/setUserLocation/);
     expect(fn).not.toMatch(/localStorage\.setItem/);
   });
@@ -93,9 +72,7 @@ describe('the flock panel', () => {
   });
 
   test('and tells the reader whose city they are looking at', () => {
-    // In the list's own heading. The sentence that repeated it under the
-    // empty tally went with the app's fine print (2026-11-28); the heading is
-    // what keeps a fallback list from reading as "nearby".
+    // In the list's own heading.
     expect(CHAT).toMatch(/\{suggestedVenues\.length > 0 && \([\s\S]{0,400}\{venuesFromLabel \? `Popular in \$\{venuesFromLabel\}` : 'Popular Chains Nearby'\}/);
   });
 });

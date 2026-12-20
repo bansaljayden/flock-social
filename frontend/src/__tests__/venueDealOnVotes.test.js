@@ -1,26 +1,6 @@
 /**
- * A VENUE'S DEAL ON ITS VOTE OPTION AND ON BIRDIE'S CARD (2026-11-03).
- *
- * A deal used to show only on the venue's own page. The server now sends, per
- * member, the deal that member's venue page leads with, as { title, time_slot,
- * days }: on each vote row (backend routes/venues.js voteDealsFor) and on each
- * venue Birdie's search returns (backend routes/ai.js withVenueDeals). Which
- * deal, and whether a drink deal may reach this person, is the server's call
- * (backend utils/venueDeals.js); this file pins what the app does with it.
- *
- *   1. THE LINE (components/venue/VenueDealLine.js): the gift glyph labelled
- *      Deal, the title, then the time slot and days after a middle dot, as the
- *      venue page prints them. Nothing for no deal.
- *   2. normalizeVotes (App.js, run as written) keeps the deal on the row it
- *      came with, and a row the server sent no deal for has none.
- *   3. THE VOTE, RENDERED: the vote sheet row draws the line under the name and
- *      says it in the row's name; the poll card in the stream draws it under
- *      the name inside the row's 44px; the plan screen's vote rows draw it; and
- *      none of them draws it once the plan is over.
- *   4. BIRDIE'S CARD draws the same line under the venue's meta line.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test venueDealOnVotes --watchAll=false
+ * The line (components/venue/VenueDealLine.js): the gift glyph labelled Deal, the title,
+ * then the time slot and days after a middle dot, as the venue page prints them.
  */
 const fs = require('fs');
 const path = require('path');
@@ -130,9 +110,6 @@ const WIRE = [
   { venue_name: 'Corvid Coffee', venue_id: 'p2', vote_count: 1, guest_count: 0, voters: ['Bo'], mine: false },
 ];
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   1. The line
-   ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('the deal line', () => {
   test('its words: the title, then when it runs, as the venue page prints them', () => {
@@ -170,9 +147,6 @@ describe('the deal line', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   2. normalizeVotes
-   ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('normalizeVotes keeps the deal the server sent this reader', () => {
   test('on the row it came with, and no key on a row with none', () => {
@@ -198,9 +172,6 @@ describe('normalizeVotes keeps the deal the server sent this reader', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   3. The vote, rendered
-   ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('the poll card', () => {
   const options = () => ([
@@ -518,9 +489,6 @@ describe('the plan screen\'s vote rows', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   4. Birdie's card
-   ═══════════════════════════════════════════════════════════════════════════ */
 
 function panelProps(overrides = {}) {
   return {

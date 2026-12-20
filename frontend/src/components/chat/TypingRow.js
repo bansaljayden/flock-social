@@ -1,50 +1,7 @@
 import React from 'react';
 import './chat.css';
 
-/**
- * TypingRow: presence and typing, in one strip directly above the input bar.
- *
- * WHAT THIS REPLACES. Three separate things that all claimed to say who was
- * around. The fixed 58pt typing slot at the bottom of the flock stream (a
- * bubble with an avatar and three dots, drawn in the message list itself), the
- * DM's own copy of it, and the header subtitle. The plan retires all three for
- * one strip, and this is it.
- *
- * WHAT IT DRAWS. One outlined pill per member who is either in the chat or
- * typing, the name inside it in small caps in that member's colour, 20 tall
- * with a 2 stroke (measured 18 to 21, 2). A member who is present has their
- * avatar peeking over the top left of their pill. A member who is typing gets
- * a thought bubble of three dots beside the name.
- *
- * IT NEVER INVENTS A PERSON. A member with neither `present` nor `typing` is
- * not drawn, and an empty strip renders nothing at all rather than reserving
- * an empty band. There is no "online" here that is not a live socket fact: the
- * green dot this screen used to paint on whichever message happened to be
- * first in the page was wired to no presence data, and that is the exact class
- * of lie this file must not repeat.
- *
- * WHY IT COLLAPSES rather than holding a fixed height. The old fixed slot cost
- * 58pt of a phone screen at all times to show something that is true for a few
- * seconds an hour. The list above is bottom anchored, so when the strip
- * appears the stream slides up under it and the composer does not move.
- *
- * THE SPOKEN SENTENCE IS ALWAYS MOUNTED, and the pills are not. A screen
- * reader only notices text arriving inside a region that was already in the
- * accessibility tree: a region created together with its first sentence is a
- * fresh element insertion, which VoiceOver routinely says nothing about, and
- * this strip is the ONE place a non-sighted reader is told somebody is typing.
- * So the clipped region below is rendered whether or not anybody is here, and
- * only its text changes. It is 1px, absolutely positioned and clipped, so an
- * empty strip still occupies nothing. That is DESIGN-STANDARD section N, the same
- * fix the toast got. It only works if the parent keeps this component mounted
- * across the empty state rather than rendering it conditionally, so the screen
- * mounts `<TypingRow members={...} />` once and lets it decide.
- *
- * PROPS
- *   members  [{ id, name, colour, avatarUrl, present, typing }]
- *   ground   optional background the avatar ring is drawn in, so the ring
- *            reads as a cut-out. Defaults to the stream ground token.
- */
+/** TypingRow: presence and typing, in one strip directly above the input bar. */
 
 const firstNameOf = (name) => String(name || '').trim().split(/\s+/)[0] || '';
 
@@ -67,9 +24,8 @@ export function presenceSentence(names) {
 }
 
 function ThoughtDots({ colour }) {
-  /* A thought bubble, not a speech bubble: the two trailing beads under the
-     left edge are what make it read as thinking. Drawn in the member's own
-     colour at 55% so it sits behind the name rather than beside it. */
+  /* Drawn in the member's own colour at 55% so it sits behind the name rather than beside
+     it. */
   return (
     <span
       aria-hidden="true"
@@ -109,10 +65,7 @@ export default function TypingRow({ members, ground = 'var(--chat-ground)' }) {
 
   return (
     <>
-      {/* The pills are decoration for a screen reader; this sentence is the
-          content. One live region, one string, so a member joining does not
-          fire five announcements, and it outlives every member leaving so the
-          next arrival is heard. */}
+      {/* The pills are decoration for a screen reader; this sentence is the content. */}
       <div className="chat-sr-only" aria-live="polite">{spoken}</div>
 
       {shown.length > 0 && (
@@ -146,9 +99,6 @@ export default function TypingRow({ members, ground = 'var(--chat-ground)' }) {
                 }}
               >
                 {m.present && (
-                  /* Peeking over the pill: half the avatar clears the top left
-                     corner, and the ring is the stream ground so the pill's
-                     stroke appears to pass behind it. */
                   <span
                     style={{
                       position: 'absolute',

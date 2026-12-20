@@ -15,20 +15,11 @@ if (!process.env.DATABASE_URL && process.env.PGHOST) {
   console.log(`Built DATABASE_URL from PG* vars → [configured]`);
 }
 
-// SSL only where there is any chance of TLS. This was unconditional
-// `{ rejectUnauthorized: false }`, which makes pg demand an SSL handshake — and
-// a local Postgres (including the embedded one the E2E harness runs) is
-// typically built without SSL, so the connection failed outright. The "safe"
-// target was the one target this script could not reach, which is a good way to
-// make sure it only ever gets pointed at a remote one.
+// SSL only where there is any chance of TLS.
 const usingLocalDb = /^(|localhost|127\.0\.0\.1|::1|\[::1\])$/.test(dbHostname());
 
-// IN UTC, WHEREVER THIS RUNS (2026-11-03). The plan and message times below
-// are JS Dates bound into naive TIMESTAMP columns, which hold UTC wall-clock
-// (config/database.js pins the backend's sessions to UTC and server.js its
-// process). Sent in the local zone of the machine running this, a New York
-// laptop wrote New York wall-clock, so every seeded plan read back four or
-// five hours off. Dates go over as UTC, and the session's NOW() is UTC too.
+// Sent in the local zone of the machine running this, a New York laptop wrote New York
+// wall-clock, so every seeded plan read back four or five hours off.
 require('pg').defaults.parseInputDatesAsUTC = true;
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -38,22 +29,8 @@ const pool = new Pool({
 
 const SALT_ROUNDS = 10;
 
-// ---------------------------------------------------------------------------
-// SAFETY: Production guard
-// ---------------------------------------------------------------------------
-// What this used to be: "refuse only if DATABASE_PROTECTION=enabled
-// AND NODE_ENV=production". Both variables default to unset, so the default
-// behaviour of this script against the live Railway database was to run, in
-// full, with no prompt — and what it runs includes a DELETE of every flock
-// named any of 'Friday Night Out', 'Weekend Hangout Plans', 'Study Session',
-// 'Sunday Brunch Crew', 'Downtown Tonight' or 'DECA Nationals Prep', together
-// with all of their messages, votes and memberships, regardless of who created
-// them. Those are names real users pick. (The name-scoped delete is also fixed
-// below to only touch the seed account's own flocks; this guard is the other
-// half.)
-//
-// The rule is now the same one scripts/seed-review-account.js uses: a local
-// database runs with no ceremony, anything else has to be asked for out loud.
+// Refuses to run against a live database: the seed deletes flocks by name, and real people pick
+// those names too.
 function dbHostname() {
   const url = process.env.DATABASE_URL;
   if (!url) return (process.env.PGHOST || '').trim().toLowerCase();
@@ -81,13 +58,8 @@ async function confirmIfProtected() {
       ? 'DATABASE_PROTECTION is enabled.'
       : `This is a NON-LOCAL database (${dbHostname()}).`;
 
-    // askConfirmation used to AUTO-CONFIRM whenever stdin was not a
-    // TTY, so piping the output anywhere, or running this from any script or CI
-    // job, answered "yes" on the operator's behalf. A destructive prompt that
-    // approves itself whenever nobody is watching is not a prompt. Handled here
-    // rather than as a silent "no" inside askConfirmation so the operator is
-    // told how to proceed, and so the process exits NON-ZERO: a CI job must not
-    // read "I declined on your behalf" as "seeded successfully".
+    // A destructive prompt that approves itself whenever nobody is watching is not a
+    // prompt.
     if (!process.stdin.isTTY && process.env.SEED_DEMO_CONFIRM !== '1') {
       console.error(`\nREFUSED: ${why} Nothing is reading stdin, so there is nobody to confirm.`);
       console.error('   Re-run with SEED_DEMO_CONFIRM=1 if this is really what you want.\n');
@@ -118,9 +90,7 @@ function askConfirmation(prompt) {
   });
 }
 
-// ---------------------------------------------------------------------------
 // Demo Users (other people in the real account's flocks)
-// ---------------------------------------------------------------------------
 const demoUsers = [
   {
     name: 'Mike Rodriguez',
@@ -154,9 +124,6 @@ const demoUsers = [
   },
 ];
 
-// ---------------------------------------------------------------------------
-// Helper — relative timestamps
-// ---------------------------------------------------------------------------
 function hoursFromNow(h) {
   return new Date(Date.now() + h * 60 * 60 * 1000);
 }
@@ -169,9 +136,6 @@ function minutesAgo(m) {
   return new Date(Date.now() - m * 60 * 1000);
 }
 
-// ---------------------------------------------------------------------------
-// Main seed function
-// ---------------------------------------------------------------------------
 async function seed() {
   await confirmIfProtected();
 
@@ -181,9 +145,6 @@ async function seed() {
     await client.query('BEGIN');
     console.log('Starting demo data seed...\n');
 
-    // --------------------------------------------------
-    // 0. Ensure stories table exists
-    // --------------------------------------------------
     await client.query(`
       CREATE TABLE IF NOT EXISTS stories (
         id SERIAL PRIMARY KEY,
@@ -197,9 +158,6 @@ async function seed() {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_stories_user ON stories(user_id)`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_stories_expires ON stories(expires_at)`);
 
-    // --------------------------------------------------
-    // SAFETY CHECK: Snapshot real user data before any changes
-    // --------------------------------------------------
     const REAL_EMAIL = process.env.SEED_REAL_EMAIL || 'admin@flock.app';
     const realBefore = await client.query(
       `SELECT id, email, name FROM users WHERE LOWER(email) = LOWER($1)`,
@@ -216,9 +174,7 @@ async function seed() {
     );
     const nonDemoFlockCountBefore = parseInt(nonDemoFlocksBefore.rows[0].count);
 
-    // --------------------------------------------------
-    // 1. Clean ONLY previous demo data (NEVER touch real users)
-    // --------------------------------------------------
+    // Clean ONLY previous demo data (NEVER touch real users)
     console.log('Cleaning previous demo data (demo users only)...');
 
     const existing = await client.query(
@@ -254,16 +210,8 @@ async function seed() {
       'Friday Night Out', 'Sunday Brunch Crew', 'Downtown Tonight',
     ];
 
-    // the query above this comment used to be
-    // `SELECT id FROM flocks WHERE name = $1` — no creator filter at all. The
-    // comment says "that the real user created"; the code deleted EVERY flock
-    // with one of those names, and all of its messages, from every account in
-    // the database. 'Friday Night Out', 'Study Session' and 'Weekend Hangout
-    // Plans' are names real users pick, so on any database with real users this
-    // silently destroyed their chat history. The flocks created by DEMO users
-    // are already gone by this point (deleted by id, just above), so the only
-    // ones this block ever needed to reach are the seed account's own — which
-    // is what it now says.
+    // The comment says "that the real user created"; the code deleted EVERY flock with
+    // one of those names, and all of its messages, from every account in the database.
     if (realUserIdBefore) {
       for (const flockName of demoFlockNames) {
         const f = await client.query(
@@ -300,18 +248,14 @@ async function seed() {
       throw new Error('SAFETY VIOLATION: Real user was accidentally deleted! Rolling back.');
     }
 
-    // --------------------------------------------------
-    // 2. Create demo users (UPSERT — idempotent)
-    // --------------------------------------------------
+    // Create demo users (UPSERT — idempotent)
     console.log('\nCreating demo users (upsert)...');
     const userIds = {};
 
     for (const u of demoUsers) {
       const hashed = await bcrypt.hash(u.password, SALT_ROUNDS);
       const result = await client.query(
-        // email_verified TRUE: password signups start
-        // unverified and cannot accept friendships or join flocks, which is all
-        // the demo data is. Nobody can click a link sent to a demo address.
+        // Nobody can click a link sent to a demo address.
         `INSERT INTO users (email, password, name, interests, email_verified, verified_email)
          VALUES ($1, $2, $3, $4, TRUE, $1)
          ON CONFLICT (email) DO UPDATE SET
@@ -334,9 +278,7 @@ async function seed() {
     const jordan = userIds['jordan@demo.com'];
     const sarah = userIds['sarah@demo.com'];
 
-    // --------------------------------------------------
-    // 3. Look up or create real account (UPSERT — never delete)
-    // --------------------------------------------------
+    // Look up or create real account (UPSERT — never delete)
     console.log(`\nSetting up real account (${REAL_EMAIL})...`);
     let realUserId;
     const realLookup = await client.query(
@@ -353,9 +295,7 @@ async function seed() {
       }
       const hashed = await bcrypt.hash(seedPassword, SALT_ROUNDS);
       const result = await client.query(
-        // email_verified TRUE for the same reason the demo users get it: this is the account you are meant to log in as to look at the
-        // demo, and an unverified account is refused at flock creation, friend
-        // requests and payment handles. Nobody can click a link sent here.
+        // Nobody can click a link sent here.
         `INSERT INTO users (email, password, name, interests, email_verified, verified_email)
          VALUES ($1, $2, 'Jayden Bansal', $3, TRUE, $1)
          RETURNING id`,
@@ -365,9 +305,7 @@ async function seed() {
       console.log(`  Created real account → id ${realUserId}`);
     }
 
-    // --------------------------------------------------
-    // 4. Create flocks (UPSERT by name+creator — idempotent)
-    // --------------------------------------------------
+    // Create flocks (UPSERT by name+creator — idempotent)
     console.log('\nCreating flocks...');
 
     const flockDefs = [
@@ -496,9 +434,6 @@ async function seed() {
       console.log(`  + "${flock.name}" → id ${flock.id} (${memberCount} members, ${f.status})`);
     }
 
-    // --------------------------------------------------
-    // 5. Create messages across all flocks
-    // --------------------------------------------------
     console.log('\nCreating messages...');
     let messageCount = 0;
 
@@ -577,9 +512,6 @@ async function seed() {
     await msg('Downtown Tonight', sarah, "doors open at 8, let's get there around 8:30", 70);
     await msg('Downtown Tonight', mike, "bet, see everyone there 🤙", 60);
 
-    // --------------------------------------------------
-    // 6. Seed demo stories
-    // --------------------------------------------------
     console.log('\nCreating stories...');
 
     const storyDefs = [
@@ -609,9 +541,7 @@ async function seed() {
     }
     console.log(`  Created ${storyCount} stories.`);
 
-    // --------------------------------------------------
-    // 7. VERIFY data integrity (safety net)
-    // --------------------------------------------------
+    // VERIFY data integrity (safety net)
     console.log('\n--- DATA VERIFICATION ---');
     let verifyFailed = false;
 
@@ -684,9 +614,6 @@ async function seed() {
       throw new Error('Data verification failed! Rolling back all changes.');
     }
 
-    // --------------------------------------------------
-    // Done
-    // --------------------------------------------------
     await client.query('COMMIT');
 
     console.log('\n========================================');
@@ -700,9 +627,6 @@ async function seed() {
     console.log('\n  Login with your configured credentials.');
     console.log('========================================\n');
   } catch (err) {
-    // Guarded: if the failure was the BEGIN itself (or the connection dropped),
-    // ROLLBACK throws too, and seed() is called without a .catch — so the real
-    // error was being replaced by an unhandled rejection about the rollback.
     await client.query('ROLLBACK').catch((rollbackErr) => {
       console.error('Rollback also failed:', rollbackErr.message);
     });

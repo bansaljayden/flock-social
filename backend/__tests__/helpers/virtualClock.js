@@ -1,21 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
 // A simulated clock for code that takes `now` and `pause` as arguments.
-//
-// Time moves only when nothing else can: every pending promise chain is
-// drained first (one setImmediate turn runs all queued microtasks), then the
-// clock jumps to the earliest timer and resolves it. So an hour-long sweep
-// runs in well under a second, and the times a test reads are exact rather
-// than "about a second". Timers due at the same moment fire in the order they
-// were set.
-//
-// Only code that waits on this clock's `pause` (or on promises that settle
-// without real I/O) can be driven by it. Anything awaiting a real socket or a
-// real timer would look like a deadlock, and `run` says so rather than hang.
-//
-// Used by collectRealtimeConcurrency.test.js and
-// collectRealtimeEventCache.test.js.
-// ---------------------------------------------------------------------------
 
 function virtualClock(startMs) {
   let t = startMs;

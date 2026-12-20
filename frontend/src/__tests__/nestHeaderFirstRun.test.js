@@ -1,38 +1,12 @@
 /**
- * THE NEST HEADER, AS A BRAND-NEW ACCOUNT FIRST SEES IT.
- *
- * Three things sat above the empty state on a new account's first screen and
- * each one said something that was not so:
- *
- * 1. "0 flocks · 0 friends". A tally of nothing, directly above an empty
- *    state that already says there are no flocks and offers Start a flock and
- *    Add friends at full size. Since 2026-11-06 the Nest prints no count at
- *    all: a friend count is a popularity number on a teenager's first screen,
- *    and the flock count read "0 flocks" while the list was still loading.
- * 2. The Tonight? pulse, Down / Maybe / Not. With no friends nobody sees the
- *    answer, and it was the first interactive thing on the screen.
- * 3. The greeting that cycled above the name. One of its lines was "Rounding
- *    up the group...", which on an empty screen reads as the app still
- *    loading. Since 2026-11-06 it does not cycle at all: it is one line that
- *    says the day ("Friday evening", lib/nestTime.js).
- *
- * HomeScreen is declared inside FlockAppInner, so it cannot be rendered on its
- * own. What can be done without rendering it is done: the pulse guard is
- * lifted out of App.js and run against the states that matter, including the
- * one where the stats read has not landed (friendCount null), which must not
- * be read as zero.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test nestHeaderFirstRun --watchAll=false
+ * A tally of nothing, directly above an empty state that already says there are no flocks
+ * and offers Start a flock and Add friends at full size.
  */
 const fs = require('fs');
 const path = require('path');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = read('App.js');
-// The whole of HomeScreen. It used to end at the scroll box, because the
-// header sat above it; the header scrolls with the page now (2026-11-06), so
-// the slice runs to the end of the screen.
 const HOME = (() => {
   const at = APP.indexOf('const HomeScreen = () => {');
   expect(at).toBeGreaterThan(-1);
@@ -45,9 +19,8 @@ const LINES = HOME.split('\n');
 // the notes that explain why a thing went still name it.
 const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-// The JSX guard wrapping the element whose first line matches `opens`, where
-// the element's content includes `marker`. Returned as the expression text
-// between `{` and `&& (`, which is what gets run below.
+// The JSX guard wrapping the element whose first line matches `opens`, where the
+// element's content includes `marker`.
 function guardAbove(marker, opens) {
   const markerLine = LINES.findIndex((l) => l.includes(marker));
   expect(markerLine).toBeGreaterThan(-1);
@@ -80,9 +53,6 @@ describe('the Nest prints no count', () => {
 });
 
 describe('the Tonight? pulse', () => {
-  // The control moved into components/nest/NestPulse.js on 2026-11-06, under
-  // the heading Out tonight?; the guard that decides whether it is drawn is
-  // still App.js's, on the line above the element.
   const { expr } = guardAbove('<NestPulse', /^\s*<NestPulse/);
   const PULSE = read('components', 'nest', 'NestPulse.js');
 
@@ -103,9 +73,6 @@ describe('the Tonight? pulse', () => {
   });
 
   test('the control carries no caption under it', () => {
-    // "Friends see your answer until it clears at 4 AM." went with the rest
-    // of the fine print (2026-11-28); the guard above still keeps the control
-    // off an account with nobody to see the answer.
     expect(PULSE).not.toContain('Friends see your answer');
     expect(HOME).not.toContain('Friends see your answer');
     expect(PULSE).toMatch(/aria-label=\{`Tonight: \$\{opt\.label\}`\}/);
@@ -113,10 +80,6 @@ describe('the Tonight? pulse', () => {
 });
 
 describe('the line over the greeting', () => {
-  // It was CyclingGreeting: six lines, a new one every three seconds, each
-  // arriving on a slot-machine spin. Motion that starts by itself pulls the
-  // eye whether or not there is anything to see (WCAG 2.2.2 asks for no
-  // self-starting movement), and the line said nothing that changed.
   const DAYLINE = read('components', 'nest', 'NestDayLine.js');
 
   test('the cycling greeting and its spin are gone', () => {
@@ -148,9 +111,6 @@ describe('the line over the greeting', () => {
   });
 
   test('a long first name wraps inside its column instead of running under the buttons', () => {
-    // + Start a flock and the avatar take about 160px; at 320 a first name of
-    // thirteen letters or more could not wrap and ran into the scroll box,
-    // which can then scroll sideways.
     const h1 = HOME.match(/<h1 style=\{\{([^}]*)\}\}>Hey, /);
     expect(h1[1]).toMatch(/overflowWrap: 'anywhere'/);
     expect(HOME).toMatch(/<div style=\{\{ minWidth: 0 \}\}>\s*<NestDayLine \/>/);
@@ -158,11 +118,8 @@ describe('the line over the greeting', () => {
 });
 
 describe('nothing the Nest draws overshoots', () => {
-  // A cubic-bezier whose y runs outside 0..1 carries the value past its end and
-  // brings it back: the bounce. The greeting's spin used one, and so did the
-  // FAB corner snap, the FAB press, the Birdie sheet and its send button. Every
-  // curve in the files that draw the Nest and its floating buttons eases into
-  // place and stops (2026-11-06).
+  // A cubic-bezier whose y runs outside 0..1 carries the value past its end and brings it
+  // back: the bounce.
   const FILES = ['App.js', 'index.css', 'lib/fabGlide.js', 'components/birdie/BirdiePanel.js'];
 
   test.each(FILES)('every cubic-bezier in %s stays inside 0..1', (file) => {

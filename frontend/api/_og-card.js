@@ -1,20 +1,5 @@
-// The per-flock share image's pure half: query clamping and the element tree
-// invite-og.js hands to Satori. Plain CommonJS with zero imports so the jest
-// suite can require it directly (src/__tests__/inviteShareCard.test.js) while
-// the edge bundler interops it into the ESM function.
-//
-// WHAT MAY APPEAR IN THIS IMAGE, AND WHY IT IS SAFE. The URL that reaches this
-// module carries exactly three display fields: the plan name, the when label,
-// and a going count. All three are ALREADY public to anyone who scrapes the
-// invite link, because og:title and og:description say them in text; the image
-// widens nothing. The invite TOKEN must never reach this module or its URL
-// (invite-preview.js rule 3: an og:image URL outlives the page in crawler
-// caches), and the test suite pins that the built URL is assembled from the
-// card fields alone.
-//
-// Palette matches the landing page's navy and cream so the card reads as the
-// brand in an iMessage thread. Satori supports a subset of CSS; everything
-// here stays inside it (flex, absolute sizes, rgba, letterSpacing).
+// The per-flock share image's pure half: query clamping and the element tree invite-og.js
+// hands to Satori.
 
 const CARD_W = 1200;
 const CARD_H = 630;

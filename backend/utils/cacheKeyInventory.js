@@ -1,28 +1,8 @@
-// ---------------------------------------------------------------------------
-// EVERY IN-MEMORY CACHE AND EVERY SPEND COUNTER IN THE BACKEND, AND WHICH PART
-// OF EACH KEY THE CALLER GETS TO PICK.
-// ---------------------------------------------------------------------------
-//
-// WHY THIS FILE EXISTS. Four security audit rounds each found the same shape of
-// bug and each fix corrected the reported instance rather than the class. The
-// round-4 report says it plainly:
-//
-//     "Rounds 2, 3 and 4 have each found a control whose key or whose
-//      denominator the caller partly chooses, and each round's fix corrected
-//      the reported instance rather than the class. I3-2's fix moved the
-//      attacker from one caller-chosen key component to another, and I3-1's fix
-//      budgeted one of two routes that answer the same question. A fifth round
-//      would be better spent enumerating every cache key and every spend
-//      counter in the repo against the 'which part of this can the caller pick'
-//      test than re-reading the routes."
-//
-// This is that enumeration, and the rule behind it, which belongs in
-// CONTRIBUTING.md verbatim:
+// I3-2's fix moved the attacker from one caller-chosen key component to another, and
+// I3-1's fix budgeted one of two routes that answer the same question.
 //
 //     A CACHE KEY OR A SPEND COUNTER IS A SECURITY CONTROL, AND IT IS ONLY AS
 //     GOOD AS THE PART OF THE KEY THE CALLER CANNOT CHOOSE.
-//
-// The two questions to ask of any new entry, in this order:
 //
 //   1. WHICH PART OF THE KEY CAN THE CALLER PICK? If the answer is "all of it",
 //      the cache is not a control at all — it is an optimisation the caller can
@@ -33,26 +13,7 @@
 //      in requests. Raising the cache size is never the fix: no cache beats an
 //      unbounded key space.
 //
-// Two failure modes fall out of question 2 and both are recorded per entry:
-//   * AMPLIFICATION — the caller forces work by missing on purpose.
-//   * EVICTION — the caller's misses push real users' entries out, so THEIR
-//     next request pays too. A budget that refuses a miss must also refuse the
-//     cache WRITE, or it only closes half of it.
-//
 // HOW TO ADD AN ENTRY. Add the row here in the same change that adds the map.
-// __tests__/cacheKeyInventory.test.js fails the build if a module-scope
-// `new Map(` or a `createUserBudget(` appears in the swept directories without
-// a row, and fails it the other way too if a row here names something that no
-// longer exists. Keep `verdict` honest: SAFE means you argued it, not that you
-// did not look. The `why` line is what the next audit round checks instead of
-// rediscovering.
-//
-// SCOPE. Module-scope state only. A `new Map()` inside a request handler dies
-// with the request and is not a shared control; the scanner deliberately
-// ignores indented declarations for that reason. Factory-internal maps (the one
-// inside createUserBudget, the ones inside guest.js's counter factories) are
-// listed below for completeness but are not scanned, since they are per-factory
-// instances rather than module state.
 //
 // LAST FULL SWEEP: an earlier change (this file's creation), reworked in an earlier change, which
 // closed five of its OPEN rows: underageAttempts' clear(), weatherCache's cap,
@@ -60,23 +21,7 @@
 // venueCache's cap, and the unauthenticated-door dimension on the Places day
 // counter. Entries marked
 //   FIXED-THIS-ROUND  were closed in the same change.
-//   OPEN              are live findings with an exploit written out; each names
-//                     why it was not fixed here.
-// ---------------------------------------------------------------------------
 
-/**
- * @typedef {object} Entry
- * @property {string} file            path relative to backend/
- * @property {string} name            the identifier the map/budget is bound to
- * @property {'cache'|'counter'|'inflight'|'table'} kind
- * @property {string} key             what the key is built from
- * @property {string} callerControls  which part of that the caller picks
- * @property {string} protects        the scarce resource behind the miss
- * @property {string} denominator     what the counter counts
- * @property {string} bound           max entries and eviction order
- * @property {'SAFE'|'OPEN'|'FIXED-THIS-ROUND'} verdict
- * @property {string} why             one line the next round can check
- */
 
 /** @type {Entry[]} */
 const INVENTORY = [
@@ -607,9 +552,8 @@ const INVENTORY = [
     why: 'The key space is a closed set of literals written in this file. No caller input reaches it, so it cannot grow, and nothing is refused on the strength of it, because throttling the log never throttles a request. It is listed because a keyed Map that protects an operator signal is exactly the kind of thing the four audit rounds found unlisted, and because the signal itself matters: a budget that is being reached is information an operator needs to act on, so the throttle exists to keep that line readable rather than to hide it.',
   },
 
-  // ── services/sensorTables.js ──────────────────────────────────────────────
-  // Table monitoring. The state, the claims and the counts are Postgres
-  // (migration 130, push_debounce), so the only heap map is a log throttle.
+  // The state, the claims and the counts are Postgres (migration 130, push_debounce), so
+  // the only heap map is a log throttle.
   {
     file: 'services/sensorTables.js', name: 'ignoredNotedAt', kind: 'cache',
     key: 'the device_id of a sensor unit whose reading carried a tables value the strict parse ignored -> when that was last logged',
@@ -630,9 +574,7 @@ const INVENTORY = [
     verdict: 'SAFE',
     why: 'Nothing reads this to decide anything a person sees: the floor is answered the same way whether or not the line is written (the newer row is shown either way), so the worst a flood of keys could do is make a venue log once more often. The keys come from reads that have already passed three gates, and the line names device ids and table numbers only, never a table\'s people or state. It lives in this process, so a deploy or a second instance costs at most one extra line per venue.',
   },
-  // -- services/sensorCameraLooks.js --
-  // The table camera's looks. The looks are Postgres (migration 132); the only
-  // heap map is a log throttle, the same rule as ignoredNotedAt above.
+  // services/sensorCameraLooks.js The table camera's looks.
   {
     file: 'services/sensorCameraLooks.js', name: 'notedAt', kind: 'cache',
     key: 'the device_id of a sensor unit whose reading carried camera_looks entries the strict parse dropped -> when that was last logged',
@@ -1562,83 +1504,12 @@ const INVENTORY = [
   },
 ];
 
-// ---------------------------------------------------------------------------
-// THE RATE LIMITERS, AS DATA RATHER THAN AS A COMMENT
-// ---------------------------------------------------------------------------
-//
-// WHY THIS IS NOW A LIST INSTEAD OF PROSE. Until this change the
-// express-rate-limit limiters in server.js were described here in a comment
-// block, on the grounds that they are library state rather than a Map this repo
-// declares. The comment named five limiters. server.js had TEN, and had had ten
-// for some time: advisorLimiter, advisorQuestionLimiter, venueDashboardLimiter,
-// venueProfileLimiter and digestOptOutLimiter all landed after the comment was
-// written and none of them changed it, because nothing could fail when they
-// did not.
-//
-// That is precisely the failure this whole file exists to prevent, arrived at
-// through the one door it left open. INVENTORY is enforced by a scanner
-// (__tests__/cacheKeyInventory.test.js); the limiter block was enforced by
-// remembering. So the limiters get the same treatment the Maps got: rows, and a
-// build that fails without them (__tests__/rateLimiterInventory.test.js).
-//
-// WHAT THE TEST CHECKS, which is more than presence:
-//   1. every `rateLimit({...})` in server.js has a row here;
-//   2. every row's windowMs, max and user-visible message MATCH the literals in
-//      server.js, so a ceiling cannot move without the row moving with it;
-//   3. every `app.use('/api/...')` mount in server.js either names a limiter
-//      listed here, or is named in UNLIMITED_MOUNTS below with a reason. A
-//      route cannot land with no ceiling and no argument for having none;
-//   4. the backstop's ceiling is >= the sum of every other limiter's
-//      15-minute-equivalent allowance, which is what makes it a backstop rather
-//      than a new, tighter limit nobody derived.
-//
-// THE THREE QUESTIONS EACH ROW ANSWERS, which are the limiter twins of the two
-// INVENTORY asks:
-//   * WHAT DOES IT KEY ON, and can the caller mint a fresh bucket? An address
-//     is rotatable and is shared by everyone behind one NAT. An account is not
-//     rotatable but does not exist yet at the signup and login doors.
-//   * WHAT DOES THE CALLER SEE, and does that sentence describe THIS window? A
-//     429 that names a wait shorter than the real one is worse than a bare
-//     refusal: the user retries on its advice, is refused again, and concludes
-//     the feature is broken rather than rationed.
-//   * WHAT DOES IT ACTUALLY PROTECT? A request ceiling in front of a per-token
-//     or per-call money meter is a brake, not a cap, and the two are not
-//     substitutes.
-//
-// ONE SYSTEMIC WEAKNESS ACROSS EVERY IP-KEYED LIMITER, carried from an earlier change
-// R4-A3: express-rate-limit@7 keys on the FULL req.ip with no IPv6 subnet
-// grouping, so a single /64 voids every per-IP control at once. It is latent
-// only because the production API host publishes no AAAA record — a fact
-// nothing in this repo asserts on. If an AAAA record ever appears, or a custom
-// api. domain is pointed at the service with one, every `keyKind: 'ip'` row
-// below silently becomes a no-op.
-//
 // A SECOND ONE, TRUE OF ALL TEN: express-rate-limit uses its MemoryStore, so
 // every counter here lives in this process's heap. It resets on every deploy
 // and divides by the instance count — the same caveat utils/placesBudget.js and
 // utils/probeBudget.js carry, and the reason a second Railway
 // instance needs `rate-limit-redis` before it needs anything else.
-//
-// A THIRD: every limiter below is REPLACED BY A PASS-THROUGH when
-// NODE_ENV === 'development'. That is deliberate and it fails safe (an unset
-// NODE_ENV leaves them on), but it means nothing about these ceilings is
-// exercised by simply running the app locally. They are exercised by
-// __tests__/rateLimiterInventory.test.js and __tests__/imageSpendLimits.test.js
-// and nowhere else.
 
-/**
- * @typedef {object} Limiter
- * @property {string} name        the binding in server.js
- * @property {number} windowMs    must equal the literal in server.js
- * @property {number} max         must equal the literal in server.js
- * @property {'ip'|'account'} keyKind
- * @property {string} key         how the bucket is derived
- * @property {string} message     the user-visible string, verbatim
- * @property {string[]} mounts    every path server.js mounts it on
- * @property {string} protects    the scarce thing behind it
- * @property {'SAFE'|'OPEN'} verdict
- * @property {string} why         one line the next round can check
- */
 
 /** @type {Limiter[]} */
 const LIMITERS = [
@@ -1819,17 +1690,7 @@ const LIMITERS = [
   },
 ];
 
-// ---------------------------------------------------------------------------
-// MOUNTS WITH NO LIMITER, AND WHY EACH ONE IS ALLOWED TO HAVE NONE
-// ---------------------------------------------------------------------------
-// __tests__/rateLimiterInventory.test.js fails if server.js mounts a path that
-// neither names a limiter above nor appears here. The point is not that an
-// unlimited mount is forbidden — two of these are signed webhooks whose senders
-// we do not control and must not refuse — it is that "this one has no ceiling"
-// has to be a decision somebody wrote down rather than a line nobody noticed.
-//
-// All four are now covered by globalBackstopLimiter, which is the whole reason
-// it exists. Before it, each of these was genuinely unbounded.
+// All four are now covered by globalBackstopLimiter, which is the whole reason it exists.
 const UNLIMITED_MOUNTS = [
   {
     path: '/api/stripe-webhook',

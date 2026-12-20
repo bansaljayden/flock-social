@@ -1,18 +1,6 @@
 /**
- * A Google photo link is no avatar (lib/avatarImage.js, 2026-10-06).
- *
- * Google sign-in used to store the account's Google photo link as its avatar.
- * The server no longer does, backend migration 120 clears the links it had
- * stored, and the page's policy no longer lets Google's image host load. A link
- * that still arrives, from a server mid-deploy or a reply that sat somewhere on
- * the way, would draw as an empty circle on a roster, a chat row or the friends
- * list. It is read as no avatar where data comes in, replies (services/api.js)
- * and live events (services/socket.js), so those surfaces draw the person's
- * initial, as they do for anyone without a photo.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
+ * How to run cd frontend && CI=true npx react-scripts test --watchAll=false This is a
+ * FRONTEND test (jest via react-scripts), not a `node --test` one.
  */
 
 import React from 'react';
@@ -23,10 +11,8 @@ import { io } from 'socket.io-client';
 import { isGooglePhotoLink, withoutGooglePhotoLinks, dropGooglePhotoLinks } from '../lib/avatarImage';
 import { MemberAvatar } from '../components/chat/cards/SystemRow';
 
-// A socket that delivers an event the way socket.io-client 4 does: the onAny
-// listeners first, then the named ones, all with the same payload objects. A
-// plain function rather than jest.fn(impl), because CRA's resetMocks would
-// strip the implementation between tests.
+// A socket that delivers an event the way socket.io-client 4 does: the onAny listeners
+// first, then the named ones, all with the same payload objects.
 jest.mock('socket.io-client', () => {
   const mockInstances = [];
   function mockIo() {

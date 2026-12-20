@@ -1,39 +1,6 @@
 /**
- * THE RECEIPT ROSTER A HISTORY READ RETURNS, LIFTED ONTO WHAT THE APP HOLDS.
- *
- * GET /api/flocks/:id/messages answers with `readers`: every other accepted
- * member with their two watermarks. WHO is on that list is the server's call,
- * made against this viewer's blocks, so the list is taken as it comes and a
- * member it leaves out is gone here too. A client that kept a member the
- * answer dropped would be deciding for itself whether it may see them.
- *
- * What the answer can be behind on is the marks. The roster is read on the
- * server and then crosses the network, and a `flock_read` event can land in
- * that gap carrying a newer mark for somebody on it. Taking the answer's mark
- * over the one the app already holds would put that member back a step, and a
- * message they had opened would read "Delivered" until their next event.
- *
- * A mark only ever moves forward on the server (every UPDATE that writes one
- * carries a `<` predicate or a GREATEST), and the live handler in App.js
- * already refuses to move one back, so the higher of the two marks is a claim
- * the server has made. The one row that starts over is a member who left and
- * came back, at zero. The member-left event drops the old row from the
- * app, and when that event was missed (the socket was down through a leave
- * and a rejoin) the seat says so: the server sends each row's seatId, the
- * flock_members row id.
- *
- * SEATS ARE ORDERED. The id is a SERIAL, and coming back inserts a new row
- * after the old one was deleted, so a member's later membership always has
- * the higher seat. So:
- *   - same seat: lift, the marks of one membership only move forward;
- *   - the answer's seat is HIGHER: a newer membership, its marks stand;
- *   - the answer's seat is LOWER: the answer describes the membership before
- *     the one the app already holds (a live event about the new row landed
- *     first), so the held row stands;
- *   - the answer has a seat and the held row has none: nothing proves they
- *     are one membership, so the answer stands rather than inheriting marks;
- *   - neither has a seat, or only the held row does (an older server): lift,
- *     as before seats existed.
+ * GET /api/flocks/:id/messages answers with `readers`: every other accepted member with
+ * their two watermarks.
  */
 const mark = (v) => Number(v) || 0;
 const seatOf = (row) => (row && row.seatId != null ? Number(row.seatId) || null : null);

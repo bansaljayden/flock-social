@@ -1,12 +1,5 @@
-/* /ai, on the landing page's stylesheet (.lp tokens, Fraunces display,
-   Hanken body); the bar and the menu come from SiteNav.js. This file sets the
-   figures as plates and the text beside them. Same rules as the rest of the
-   site: no gradients, no floating shadows, nothing moves on scroll, and no
-   colour outside the .lp tokens.
-
-   One spacing scale for the whole page: a heading is followed by its text at --ai-near, and
-   every block after that (a figure, a pair of figures) sits --ai-far below
-   the one before it. */
+/* /ai, on the landing page's stylesheet (.lp tokens, Fraunces display, Hanken body); the
+   bar and the menu come from SiteNav.js. */
 
 .ai {
   --ai-near: clamp(16px, 2.4vw, 24px);
@@ -41,10 +34,8 @@
    edge, so its rounded panels are not boxed twice. */
 .ai-bare .ai-plate { border: 0; border-radius: 0; }
 
-/* The four-models figure: each model's box is a link down to its section,
-   laid exactly over the box drawn in the picture (MODEL_LINKS in AiPage.js).
-   Nothing shows until a pointer or the keyboard reaches one, then the box
-   gets the site's focus ring. */
+/* The four-models figure: each model's box is a link down to its section, laid exactly
+   over the box drawn in the picture (MODEL_LINKS in AiPage.js). */
 .ai-plate.has-links { position: relative; }
 .ai-hot { position: absolute; display: block; border-radius: 12px; }
 .ai-hot:hover,
@@ -78,10 +69,7 @@
   .ai-model { grid-template-columns: minmax(0, 1fr) minmax(0, 560px); }
 }
 
-/* Roost and Birdie as an even pair. On a phone: Roost's heading, words and
-   example, a rule lying flat, then Birdie's. From 960px: two equal columns
-   with the rule standing between them; the headings line up across it, and
-   under each heading its words and its example stack with no gap. */
+/* Roost and Birdie as an even pair. */
 .ai-duo {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -220,9 +208,8 @@
   .sg-note { font-size: 16px; }
 }
 
-/* OwlGraphic.js: Owl drawn the same way, on the navy band, so its lines and
-   words take the cream inks. The thermal frame's colours are set in the
-   drawing itself. */
+/* OwlGraphic.js: Owl drawn the same way, on the navy band, so its lines and words take
+   the cream inks. */
 .og { margin: 0; }
 .og-svg { display: block; width: 100%; height: auto; overflow: visible; }
 .og-floor { fill: var(--navy-soft); opacity: 0.55; }

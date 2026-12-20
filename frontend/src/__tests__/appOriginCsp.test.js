@@ -1,50 +1,4 @@
-/**
- * The app origin's Content-Security-Policy, and the hosts it has to keep letting
- * through.
- *
- * WHY THIS FILE EXISTS
- *
- * `frontend/vercel.json` used to send exactly one CSP directive for
- * www.flockcorp.com: `frame-ancestors 'self'`. No `script-src`, no
- * `object-src`, no `base-uri`. Meanwhile the API origin got a full helmet
- * policy. So the origin with no HTML sinks was hardened and the origin that
- * hosts the entire React tree, the session token, the chat history and every
- * `innerHTML` / `setHTML` sink in the app had no script policy at all. That is
- * M-1 in SECURITY-AUDIT-upload-xss.md: it creates no injection by itself, it
- * removes the containment for every injection the escaping in App.js is
- * currently holding shut.
- *
- * The policy shipped now is ENFORCING, not Report-Only, and `script-src` has
- * neither `'unsafe-inline'` nor `'unsafe-eval'`. That is only possible because
- * CRA 5 does not inline a runtime chunk: the built `index.html` carries one
- * `<script src="/static/js/main.*.js">` and one `application/ld+json` data
- * block, and a data block is never executed so CSP never checks it. If a
- * future change puts a real inline `<script>` in `public/index.html` or in
- * either serverless function, the page breaks in production and not here, so
- * both are asserted below.
- *
- * THE HOST LIST IS DERIVED FROM THE SOURCE, NOT TYPED OUT TWICE.
- * A CSP is a second copy of "what does this app talk to", and second copies
- * rot. Every host asserted below is read back out of the file that actually
- * requests it (api.js, index.js, the map files, firebase-messaging-sw.js), so adding
- * a new tile host or analytics host without adding it to the policy fails
- * here instead of failing as a blank map in production.
- *
- * THE ONE THAT IS NOT OBVIOUS: https://www.gstatic.com in script-src.
- * `public/firebase-messaging-sw.js` calls `importScripts()` on two
- * gstatic-hosted Firebase bundles. A service worker is governed by the CSP on
- * ITS OWN response, and that response is served by the `/(.*)` rule below, so
- * dropping gstatic from `script-src` does not merely lose a script tag on a
- * page: the worker fails to evaluate, `serviceWorker.register()` rejects, and
- * web push silently stops registering anyone. Verified in a real browser
- * against the built bundle: with gstatic present the worker activates, with it
- * removed registration throws "ServiceWorker script evaluation failed".
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- *
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- */
+/** The app origin's Content-Security-Policy, and the hosts it has to keep letting through. */
 
 const fs = require('fs');
 const path = require('path');
@@ -67,22 +21,13 @@ const directiveOf = (policy, name) => {
 const directive = (name) => directiveOf(CSP, name);
 
 // The SECOND copy of this policy: the <meta http-equiv> in public/index.html.
-// It exists because the App Store build serves this bundle from
-// capacitor://localhost and never sees a Vercel response header at all. Read
-// out of the file rather than retyped, for the same reason the host list below
-// is: two hand-maintained copies of a policy is one policy and one lie.
 const HTML = read('public', 'index.html');
-// The value is delimited by double quotes because it is full of the single
-// quotes CSP keywords need ('self', 'none', 'unsafe-inline'), so the capture
-// must not treat a single quote as a delimiter.
 const META = (
   HTML.match(/<meta\s+http-equiv=["']Content-Security-Policy["']\s+content="([^"]*)"/i) || []
 )[1] || '';
 const metaDirective = (name) => directiveOf(META, name);
 
-// Directives a meta-delivered policy cannot express. Every browser ignores
-// them in <meta>, so the header in vercel.json is the only place they can
-// live, and asserting the meta copy against them would assert nothing.
+// Directives a meta-delivered policy cannot express.
 const META_IGNORED = ['frame-ancestors', 'report-uri', 'report-to', 'sandbox'];
 
 const namesIn = (policy) => policy.split(';')
@@ -108,9 +53,7 @@ describe('app origin CSP (vercel.json)', () => {
   it('sends an enforcing Content-Security-Policy on every path', () => {
     expect(GLOBAL_RULE).toBeTruthy();
     expect(CSP).not.toBe('');
-    // Report-Only would log violations and block nothing. If this policy ever
-    // has to be relaxed to Report-Only to unbreak a release, that is a
-    // deliberate act and this assertion is where it gets argued.
+    // Report-Only would log violations and block nothing.
     expect(HEADERS.some((h) => h.key === 'Content-Security-Policy-Report-Only')).toBe(false);
   });
 
@@ -133,17 +76,13 @@ describe('app origin CSP (vercel.json)', () => {
   });
 
   it("allows inline style, because React and the two serverless pages need it", () => {
-    // Not a concession worth fighting: App.js styles nearly everything with
-    // style objects, index.css ships :root custom properties, and both
-    // api/*.js pages inline a <style> block. 'unsafe-inline' on style-src does
-    // not give an attacker script execution; on script-src it would.
+    // 'unsafe-inline' on style-src does not give an attacker script execution; on
+    // script-src it would.
     expect(directive('style-src')).toContain("'unsafe-inline'");
   });
 
   it('lets MapLibre build its worker from a blob', () => {
-    // maplibre-gl creates its worker from a blob: URL. Without this the map
-    // never draws and the failure is a blank rectangle, not an error anyone
-    // reads.
+    // maplibre-gl creates its worker from a blob: URL.
     expect(directive('worker-src')).toContain('blob:');
     expect(directive('img-src')).toContain('blob:');
     expect(directive('img-src')).toContain('data:');
@@ -162,11 +101,8 @@ describe('CSP covers the hosts the code actually talks to', () => {
   };
 
   it('connect-src covers the API origin, over https and over the socket', () => {
-    // The default in api.js is what ships whenever REACT_APP_API_URL is unset,
-    // and it is the value the deployed build uses today: api.flockcorp.com
-    // since 2026-08-27, because school and work filters block *.railway.app
-    // wholesale (the api.js comment carries the story). socket.js reuses
-    // BASE_URL, so the wss:// form of the same host has to be allowed too.
+    // socket.js reuses BASE_URL, so the wss:// form of the same host has to be allowed
+    // too.
     const base = firstUrl(API, /https:\/\/api\.flockcorp\.com/);
     expect(base).toBeTruthy();
     const connect = directive('connect-src');
@@ -183,11 +119,7 @@ describe('CSP covers the hosts the code actually talks to', () => {
   });
 
   it('covers PostHog on both of its hosts', () => {
-    // posthog-js does not only POST events to api_host. It loads
-    // /array/<token>/config.js and /static/*.js as SCRIPT TAGS from the assets
-    // host (us.i.posthog.com -> us-assets.i.posthog.com), which is a
-    // script-src decision, not a connect-src one. Confirmed in the browser:
-    // both requests fire on first paint of the landing page.
+    // posthog-js does not only POST events to api_host.
     const apiHost = firstUrl(INDEX, /https:\/\/us\.i\.posthog\.com/);
     expect(apiHost).toBeTruthy();
     expect(allows(directive('connect-src'), apiHost)).toBe(true);
@@ -195,10 +127,7 @@ describe('CSP covers the hosts the code actually talks to', () => {
     expect(allows(directive('connect-src'), 'https://us-assets.i.posthog.com')).toBe(true);
   });
 
-  // Every file that names a map host. App.js has named none since the map moved
-  // into components/map/ (2026-09-13), so a scan of App.js alone let a new
-  // tile host through unchecked. The map view, the landing demo, the Flock map
-  // style and the static venue previews each build MapTiler URLs of their own.
+  // Every file that names a map host.
   const MAP_SOURCES = [
     ['src', 'App.js'],
     ['src', 'components', 'map', 'MapLibreMapView.js'],
@@ -208,10 +137,8 @@ describe('CSP covers the hosts the code actually talks to', () => {
     ['src', 'components', 'map', 'flockStyle'],
     ['src', 'lib', 'staticMapUrl.js'],
   ];
-  // The style directory and the static-map builder are being written beside
-  // this scan, so a path that does not exist yet is skipped and named here
-  // rather than failing. Once both exist this list should become strict: a
-  // missing path would then mean a renamed file the scan no longer reads.
+  // The style directory and the static-map builder are being written beside this scan, so
+  // a path that does not exist yet is skipped and named here rather than failing.
   const mapSourceTexts = () => {
     const texts = [];
     const skipped = [];
@@ -249,14 +176,7 @@ describe('CSP covers the hosts the code actually talks to', () => {
         if (/maptiler|cartocdn/.test(m)) hosts.add(m);
       }
     }
-    // If this is empty the regex above stopped matching and the rest of the
-    // assertion would pass vacuously.
-    //
-    // TWO, not three. It was three while App.js carried a keyless satellite
-    // fallback to server.arcgisonline.com; that branch is gone (see the note on
-    // SATELLITE_STYLE) and so is the CSP entry it needed, because Esri basemaps
-    // are not free for commercial use and Flock has no Esri account. MapTiler
-    // hybrid is the only satellite imagery the app is licensed to draw.
+    // MapTiler hybrid is the only satellite imagery the app is licensed to draw.
     expect(hosts.size).toBeGreaterThanOrEqual(2);
     for (const host of hosts) {
       // Style JSON, tile JSON, vector tiles and glyph PBFs are all fetches.
@@ -280,12 +200,8 @@ describe('CSP covers the hosts the code actually talks to', () => {
   });
 
   it('covers both hosts Ticketmaster serves seat maps from', () => {
-    // backend/routes/events.js passes the Discovery API's seatmap.staticUrl
-    // through as seatmap_url, and the event page puts it straight into an img.
-    // Ticketmaster serves those PNGs from two hosts, by event id, over https:
-    // maps.ticketmaster.com and mapsapi.tmol.io. Either answers 204 for an
-    // event with no map, and the page then hides the section. Event photos
-    // come from *.ticketm.net.
+    // backend/routes/events.js passes the Discovery API's seatmap.staticUrl through as
+    // seatmap_url, and the event page puts it straight into an img.
     for (const host of ['https://maps.ticketmaster.com', 'https://mapsapi.tmol.io']) {
       expect([host, allows(directive('img-src'), host)]).toEqual([host, true]);
       expect([host, allows(metaDirective('img-src'), host)]).toEqual([host, true]);
@@ -293,12 +209,6 @@ describe('CSP covers the hosts the code actually talks to', () => {
   });
 
   it('does not let a Google profile photo draw as an avatar', () => {
-    // Google sign-in stored the token's picture link as the avatar, unscreened,
-    // until 2026-10-06; backend migration 120 cleared the links it had stored.
-    // Nothing else in the app loads an image from Google's user-content host
-    // (venue photos come through the API's own photo proxy), so the host is
-    // out of img-src in both copies of the policy, and a link that turned up
-    // anyway would not draw.
     const googlePhoto = 'https://lh3.googleusercontent.com/a/ACg8ocExample=s96-c';
     expect(allows(directive('img-src'), googlePhoto)).toBe(false);
     expect(allows(metaDirective('img-src'), googlePhoto)).toBe(false);
@@ -325,13 +235,6 @@ describe('CSP covers the hosts the code actually talks to', () => {
   });
 
   it("covers Sign in with Apple on the website: Apple's script, read from the file that loads it", () => {
-    // AppleSignInButton.js loads appleid.auth.js from Apple's CDN on
-    // flockcorp.com, so that host is a script-src decision, in both copies of
-    // the policy (the meta copy applies on the web too). Nothing else is
-    // needed: the script opens appleid.apple.com with window.open and hears
-    // back through postMessage, and it fetches nothing and frames nothing
-    // (appleid.auth.js 1.5.7, read 2026-10-20), so neither connect-src nor
-    // frame-src names Apple.
     const APPLE = read('src', 'components', 'auth', 'AppleSignInButton.js');
     const src = firstUrl(APPLE, /https:\/\/appleid\.cdn-apple\.com\/[^'"\s]+/);
     expect(src).toBeTruthy();
@@ -352,10 +255,8 @@ describe('CSP covers the hosts the code actually talks to', () => {
 });
 
 describe('nothing in the shipped HTML needs an inline script', () => {
-  // script-src has no 'unsafe-inline', so an executable inline <script>
-  // anywhere in a served document is a blank page in production. JSON-LD is
-  // fine: a script element with a non-JavaScript type is a data block, is
-  // never executed, and is never checked against script-src.
+  // script-src has no 'unsafe-inline', so an executable inline <script> anywhere in a
+  // served document is a blank page in production.
   const executableInline = (html) =>
     (html.match(/<script(?![^>]*\bsrc=)[^>]*>/g) || []).filter(
       (tag) => !/type\s*=\s*["'][^"']*(ld\+json|application\/json)["']/.test(tag)
@@ -366,9 +267,8 @@ describe('nothing in the shipped HTML needs an inline script', () => {
   });
 
   it('neither serverless page emits an inline script', () => {
-    // These two functions render raw HTML strings and are covered by the same
-    // /(.*) header rule, so the constraint is identical. Checked as source
-    // text rather than by running them.
+    // These two functions render raw HTML strings and are covered by the same /(.*)
+    // header rule, so the constraint is identical.
     for (const fn of ['invite-preview.js', 'marketing-page.js']) {
       const src = read('api', fn);
       const tags = (src.match(/<script[^>]*>/g) || []).filter(
@@ -381,17 +281,11 @@ describe('nothing in the shipped HTML needs an inline script', () => {
 
 describe('invite-preview.js documents the CURRENT write path (I-2)', () => {
   const SRC = read('api', 'invite-preview.js');
-  // The claims live in a wrapped block comment, so a sentence can straddle a
-  // line break and a `// ` prefix. Strip the prefixes and collapse the
-  // whitespace, then assert against prose instead of against one line wrap.
+  // The claims live in a wrapped block comment, so a sentence can straddle a line break
+  // and a `// ` prefix.
   const PROSE = SRC.replace(/^\s*\/\/ ?/gm, '').replace(/\s+/g, ' ');
 
   it('no longer claims PUT /:id stores flock names raw', () => {
-    // The comment used to say, in a maintainer's own words, that renaming a
-    // flock stored markup unfiltered. backend/routes/flocks.js applies
-    // freeText on the rename path now, matching create, so that sentence was a
-    // disclosure of a hole that is closed, sitting in a file about to be
-    // published.
     expect(PROSE).not.toMatch(/PUT \/:id \(update\) validators do not/);
     expect(PROSE).not.toMatch(/RENAME a flock to markup and it is stored raw/);
     expect(PROSE).not.toMatch(/only thing standing between a renamed flock/);
@@ -405,39 +299,13 @@ describe('invite-preview.js documents the CURRENT write path (I-2)', () => {
   });
 
   it('still escapes regardless, which is the thing the comment must not talk anyone out of', () => {
-    // The comment is documentation; this is the behaviour. esc() must still be
-    // applied, and the token still shape-checked, whatever the database does.
-    //
-    // THE UPPER BOUND MOVED, AND THIS ASSERTION IS WHY IT IS WORTH SAYING SO.
-    // It used to pin the literal {8,20}, which pinned a LIVE BUG in place:
-    // newLinkToken mints LINK_TOKEN_LENGTH = 24 characters, so every invite
-    // link created since that widening failed the shape test and previewed in
-    // iMessage as the generic marketing card with no host, no plan and no
-    // time. A pin on an exact literal cannot tell "this is the correct value"
-    // from "this is the current value". So this asserts only the property this
-    // test is actually about, which is that the token is shape-checked and
-    // bounded at all; guestInviteRebuild.test.js owns the RANGE and derives it
-    // from backend/routes/guest.js rather than restating it.
+    // The comment is documentation; this is the behaviour.
     expect(SRC).toMatch(/function esc\s*\(/);
     expect(SRC).toMatch(/const TOKEN_RE = \/\^\[A-Za-z0-9\]\{\d+,\d+\}\$\//);
   });
 });
 
-// ===========================================================================
-// The iOS half. C3-1 / X3-1: the enforcing CSP was an HTTP response header
-// from Vercel, and `webDir: 'build'` with no `server.url` means the Capacitor
-// shell serves the bundle out of the app package over capacitor://localhost
-// and never fetches that response. Same localStorage token, same
-// innerHTML/setHTML sinks, same 13-year-old audience floor, no policy at all.
 // A <meta http-equiv> is the only form that travels with the bundle.
-//
-// The trap this suite exists for: that tag applies on the WEB too, where the
-// header also applies. Two policies on one document are BOTH enforced and the
-// effective policy is their intersection, so a meta directive narrower than
-// the header's silently narrows the live website - a blank map, a dead
-// service worker, a white screen - and none of it shows up on iOS where the
-// change was being tested.
-// ===========================================================================
 describe('the meta CSP that ships inside the iOS binary', () => {
   it('exists in public/index.html, so the policy travels with the bundle', () => {
     expect(META).not.toBe('');
@@ -457,18 +325,13 @@ describe('the meta CSP that ships inside the iOS binary', () => {
   });
 
   it('is not NARROWER than the header for any directive both define', () => {
-    // The whole risk in one assertion. Both sides are read from source, so
-    // adding a host to vercel.json and forgetting index.html fails here
-    // instead of failing as a broken production website.
+    // The whole risk in one assertion.
     const shared = namesIn(CSP).filter((n) => !META_IGNORED.includes(n));
     expect(shared.length).toBeGreaterThan(8);
     for (const name of shared) {
       const header = directiveOf(CSP, name) || [];
       const meta = metaDirective(name);
-      // A directive the header defines and the meta omits is not "wider":
-      // the meta's own default-src would govern it instead, which for
-      // script-src/style-src/img-src and friends is narrower than the list
-      // the header spells out. Require it to be present.
+      // Require it to be present.
       expect([name, meta]).not.toEqual([name, null]);
       const missing = header.filter((src) => !meta.includes(src));
       expect([name, missing]).toEqual([name, []]);
@@ -479,19 +342,12 @@ describe('the meta CSP that ships inside the iOS binary', () => {
     for (const name of META_IGNORED) {
       expect([name, metaDirective(name)]).toEqual([name, null]);
     }
-    // frame-ancestors is the one of the four that is actually in use. It is
-    // the reason the header is not redundant with this tag: dropping the
-    // header would lose clickjacking protection on the web, and a native
-    // WebView cannot be framed by anything, so nothing is lost on iOS.
+    // frame-ancestors is the one of the four that is actually in use.
     expect(directive('frame-ancestors')).toEqual(["'self'"]);
   });
 
   it('names the native origin explicitly rather than loosening a directive', () => {
-    // On native, 'self' is capacitor://localhost. Spelling it out costs the
-    // web nothing (no https page can match a capacitor: source) and keeps the
-    // bundle loading if a WebKit build declines to match 'self' against a
-    // custom scheme. The alternative - widening a directive with a wildcard
-    // or a bare scheme-source like https: - would widen the WEB policy too.
+    // On native, 'self' is capacitor://localhost.
     for (const name of ['default-src', 'script-src', 'connect-src', 'img-src']) {
       expect([name, metaDirective(name)]).toEqual([
         name, expect.arrayContaining(['capacitor://localhost']),
@@ -504,10 +360,8 @@ describe('the meta CSP that ships inside the iOS binary', () => {
   });
 
   it('keeps the native app talking to its backend, over https and over the socket', () => {
-    // The iOS shell has no same-origin API: every request is the absolute
-    // Railway URL, and the socket is the wss:// form of it. If connect-src
-    // misses either, the app launches and then does nothing, which is the
-    // failure mode a meta CSP produces instead of an error anyone reads.
+    // The iOS shell has no same-origin API: every request is the absolute Railway URL,
+    // and the socket is the wss:// form of it.
     const APISRC = read('src', 'services', 'api.js');
     const base = (APISRC.match(/https:\/\/api\.flockcorp\.com/) || [])[0];
     expect(base).toBeTruthy();
@@ -524,11 +378,8 @@ describe('the meta CSP that ships inside the iOS binary', () => {
   });
 
   it('keeps MapLibre and the push worker alive on both origins', () => {
-    // Same two entries as the header suite above, asserted again on the copy
-    // that ships in the binary. worker-src blob: is the map; gstatic is
-    // firebase-messaging-sw.js's importScripts, which is a web concern - and
-    // it has to stay here anyway, because removing it would intersect it out
-    // of the web policy.
+    // Same two entries as the header suite above, asserted again on the copy that ships
+    // in the binary.
     expect(metaDirective('worker-src')).toContain('blob:');
     expect(metaDirective('img-src')).toContain('blob:');
     expect(metaDirective('img-src')).toContain('data:');

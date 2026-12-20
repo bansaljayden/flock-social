@@ -7,17 +7,6 @@ import StarlingGraphic from './StarlingGraphic';
 import OwlGraphic from './OwlGraphic';
 import { shareThisPage } from './shareCard';
 
-// /ai, "How the AI works": the four models in Flock, one band each, built on
-// the landing page's stylesheet like /how-it-works.
-//
-// The figures are stills of the Stevens pitch video's own composition, cut
-// for the web (public/ai-figures/), and StarlingGraphic.js, an isometric
-// drawing of Starling. No figure carries a caption; the alt text says what
-// each one shows. Birdie has no figure: its page of the video shows a venue
-// photo, which may not be republished.
-//
-// What the copy rests on (competitions/_shared/claims.md):
-//   Starling is gradient-boosted decision trees, not a neural network:
 //     3.0.0-starling, XGBoost, 2,000 trees up to 10 deep (model_metadata.json
 //     best_params). It learns how far each hour moves from the venue's usual
 //     week (label_type delta) from the hour, the weather, events and the kind
@@ -41,19 +30,12 @@ const DESCRIPTION = 'The four AI models in Flock: the crowd forecast, the Owl pe
 // Every figure, at the two widths each file was written at. fluxPages.test.js
 // checks each file exists at the width it claims.
 export const FIGURES = {
-  // -v2 since 2026-10-28, when Roost's box stopped saying "zero digits", and
-  // -v3 since 2026-11-26, when Starling's box stopped leading with the tree
-  // count: a file kept at the same name is served from Cloudflare's edge cache.
   four: { base: '/ai-figures/four-models-v3', one: 1100, two: 2200, height: 483 },
   // Starling's figures, current since 2026-11-28. trees-v2 is the pitch still with
   // its counter redrawn for today's 2,000 trees; settings and serve are cards
   // of real lines, in file order with "…" for lines left out, from
   // model_metadata.json (3.0.0-starling) and mlPredictor.js reconstructScore.
   trees: { base: '/ai-figures/starling-trees-v2', one: 1100, two: 2200, height: 197 },
-  // map-v2: Natural Earth countries, every one of
-  // the 31 training cities named (model_metadata.json training_cities), the
-  // three held-out cities ringed, the two real live-reading cities marked, and
-  // zooms for the US and Canada and for Europe. Drawn by scratchpad mapgen.
   map: { base: '/ai-figures/starling-map-v2', one: 640, two: 1280, height: 473 },
   settings: { base: '/ai-figures/starling-settings', one: 640, two: 1280, height: 459 },
   serve: { base: '/ai-figures/starling-serve', one: 1100, two: 2200, height: 214 },
@@ -66,11 +48,6 @@ export const FIGURES = {
 const WIDE = '(min-width: 1160px) 1080px, calc(100vw - 40px)';
 const HALF = '(min-width: 960px) 520px, calc(100vw - 40px)';
 
-// Each model's box on the four-models figure, as a link down to its section
-//. Boxes are in percent of the
-// image, measured on four-models@2x.webp (2200 x 966) from the box outlines;
-// four-models-v2 and -v3 changed only words inside the boxes (Roost's, then
-// Starling's chip), and v3 is cut from its render at the same box, so they hold.
 export const MODEL_LINKS = [
   { href: '#starling', label: 'Starling', box: [0.95, 2.17, 35.77, 31.78] },
   { href: '#birdie', label: 'Birdie', box: [64.18, 2.17, 99.0, 31.78] },
@@ -112,10 +89,7 @@ function Figure({ img, sizes, alt, links = null, eager = false, className = '' }
   );
 }
 
-// Roost's example, drawn as text like Birdie's so the pair matches: the same
-// answer the roost-answer-v2 still showed (a short answer, then its points,
-// then the sources). The highlighted values are the ones the advisor fills in
-// from the venue's own data.
+// The highlighted values are the ones the advisor fills in from the venue's own data.
 function RoostExample() {
   return (
     <figure
@@ -138,16 +112,10 @@ function RoostExample() {
   );
 }
 
-// An example of Birdie, drawn as text rather than a still (its page of the
-// pitch video shows a real venue's photo, which may not be republished). It
-// shows what Birdie does (backend/routes/ai.js): search_venues and
-// get_crowd_prediction for the suggestions, then add_venue_to_vote, which only
-// stages a card the person confirms. Both places are made-up names.
+// An example of Birdie, drawn as text rather than a still (its page of the pitch video
+// shows a real venue's photo, which may not be republished).
 function BirdieExample() {
-  // Two of Birdie's venue cards (components/birdie/BirdiePanel.js draws them:
-  // a picture, the name with whether it is open, price, rating and street, and
-  // the crowd bar), then the card add_venue_to_vote stages for a tap. The
-  // pictures are the site's own art, never a venue's photo.
+  // The pictures are the site's own art, never a venue's photo.
   const spots = [
     { name: 'Copper Finch', art: '/art/venues-360.webp', w: 360, h: 274, price: '$$', rating: '4.6', street: 'Girard Ave', crowd: 28, label: 'Quiet at 8 PM', tone: 'quiet' },
     { name: 'Little Wren', art: '/art/events-480.webp', w: 480, h: 240, price: '$', rating: '4.4', street: 'Frankford Ave', crowd: 55, label: 'Half full at 8 PM', tone: 'mid' },
@@ -171,9 +139,8 @@ function BirdieExample() {
                 <div className="ai-spot-body">
                   <p className="ai-spot-head"><b>{v.name}</b><span className="ai-spot-open">Open</span></p>
                   <p className="ai-spot-meta">{v.price} · ★ {v.rating} · {v.street}</p>
-                  {/* The label and the bar, no number: this page quotes no
-                      percentage (fluxPages.test.js), so nothing on it reads as
-                      an accuracy figure. */}
+                  {/* The label and the bar, no number: this page quotes no percentage
+                      (fluxPages.test.js), so nothing on it reads as an accuracy figure. */}
                   <p className={`ai-spot-crowd is-${v.tone}`}>{v.label}</p>
                   <span className="ai-spot-bar"><span className={`is-${v.tone}`} style={{ width: `${v.crowd}%` }} /></span>
                 </div>
@@ -343,9 +310,6 @@ export default function AiPage() {
         </Band>
 
         <Band id="roost" tone="sand" title="Roost and Birdie run on Gemini, inside our rules">
-          {/* Roost and Birdie as an even pair: the headings line up across
-              the rule, each column's words and example stack under its heading
-              with no gap, and on a phone the rule lies flat. */}
           <div className="ai-duo">
             <h3 className="ai-duo-h is-left">Roost’s advisor checks its numbers against your data</h3>
             <div className="ai-duo-b is-left">

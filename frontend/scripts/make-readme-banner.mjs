@@ -1,20 +1,7 @@
 #!/usr/bin/env node
 /**
- * make-readme-banner.mjs: regenerates .github/readme/banner.png, the banner at
- * the top of the repository's README.
- *
- * It is the link-preview card (make-og-image.mjs) in a wider frame, which is
- * the home page's first screen made small: the night city behind the hero
- * under the hero's navy, the tagline in cream, one plain line, the address,
- * and three real screens of the app on the right, cropped by the bottom edge
- * the way the hero's carousel runs under the fold. The screens are the site's
- * own captures (public/screenshots, -v4), whose venue pictures are Flock's own
- * generated photographs, so the banner carries no Google Maps photo.
- *
- * Run:  node scripts/make-readme-banner.mjs        (from frontend/)
- *
- * Needs no network: both faces are the site's own files in src/fonts,
- * inlined, and the script refuses to write a banner in fallback type.
+ * make-readme-banner.mjs: regenerates .github/readme/banner.png, the banner at the top of
+ * the repository's README.
  */
 
 import { fileURLToPath } from 'node:url';

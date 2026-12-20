@@ -1,16 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A CRASH REPORT THE PERSON CHOSE TO SEND, AND NOTHING ELSE.
-//
-// The crash screen's "Send this to Flock" button posts here. What is pinned:
-//
-//   1. a report is stored once per crash shape per day, scrubbed, with no
-//      account, address or device attached, whatever the request carries;
-//   2. the first report of a shape each day is mailed, through the ops ledger,
-//      and repeats only count;
-//   3. an open endpoint that writes and mails is bounded: 4KB, a closed shape
-//      for every field, 200 new shapes a day, 10 emails a day;
-//   4. it is mounted where a signed-out phone can reach it.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -151,10 +139,7 @@ test('a different boundary, error, message or top component is a different crash
 });
 
 test('two crashes on one screen from a production build are two rows, and each is mailed', async () => {
-  // A production build sends no component names, because its names are the
-  // minifier's. Keyed on boundary, error name and top component alone, these
-  // two were one row, and the row kept the first message only: the second
-  // crash was counted and never mailed.
+  // A production build sends no component names, because its names are the minifier's.
   reset();
   const fromPhone = { ...REPORT };
   delete fromPhone.components;

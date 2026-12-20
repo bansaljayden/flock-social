@@ -1,150 +1,21 @@
-/**
- * Flock icon system - Tier C.
- *
- * One geometry, obeyed 90-odd times:
- *   - round caps, round joins. (Butt caps + miter joins + zero radius were the
- *     set's 2015 tell. Retired 2026-08: the caps live on the shared <svg>
- *     props, so most glyphs kept their paths and simply re-capped.)
- *   - straight segments default to 0 / 45 / 90 degrees. Gentle curves are
- *     allowed where a glyph's IDENTITY needs them - a dollar sign's bowls, a
- *     bell's skirt, a bow's loops, a mug's handle - and only there. A curve is
- *     always a circular arc, never elliptical, and every radius is a whole
- *     unit or a half. No arbitrary decimals.
- *   - CONTAINERS ARE CLOSED. The old signature cut every ring of r >= 7 with
- *     a 30 degree gap and deleted every rectangular container's bottom edge.
- *     That signature is retired, and an open box now reads as unfinished, not
- *     as a voice. A gap survives only where the gap IS the glyph's meaning:
- *     doorOpen's doorway, the doors on home and building, share's open top
- *     and logout's open side (the arrow leaves through them), repeat's arc
- *     break (the loop restarts there), and the mug's rim.
- *   - CLEAR GAPS. Separate parts of one glyph stay at least 1.5 units apart,
- *     edge to edge, at the family stroke: head to shoulders, a plus to a
- *     head, a pebble to a rule, a cut in a filled glyph. That is 1.5 px at 24
- *     and 0.75 px at 12, so a gap that has to survive at 12 px on a 1x screen
- *     is drawn 3 units wide. Four stated exceptions, each with its reason in
- *     its own comment: helpCircle's question mark (its dot 1.1 from the hook
- *     and the ring, the hook 1.2 from the ring), the $ in nestEgg (1.1 from
- *     the shell, so the glyph is drawn from 16 px up), pro's two gulls (1.3
- *     apart), and the binocular eyepieces, whose own opening is 0.7 tall and
- *     fills in at 1x while they still read as eyepieces.
- *     iconBirdSet.test.js measures every key of the bird set against the
- *     rule and holds each exception to its number.
- *   - stroke-width is derived from the render size and applied with
- *     vector-effect: non-scaling-stroke. The exact contract, with the
- *     measurements behind it, is documented on sw() below - the short form is
- *     one size:stroke ratio (10.5:1) held across every size the app draws,
- *     with a 1px floor and a 4.5px ceiling that does not engage until 47px.
- *   - a solid mark carries the same stroke as an outlined one, so a filled
- *     glyph does not read half a stroke smaller than its neighbours and a
- *     star/starFilled or nest/nestFilled swap does not visibly shrink. The
- *     only unstroked paint in the file is the `dot` helper, the eye's pupil,
- *     Birdie, and the SOS artwork in safetyBirds.
- *
- * Stated exceptions, and only these three:
- *   1. `star` - five-fold symmetry cannot be built from 0/45/90.
- *   2. `birdie` - the punched eye carries its own radii (6.5, 1.4), and it is
- *      the only glyph that stays unstroked, because a stroke would close the
- *      eye.
- *   3. the egg (`startFlock`, `nestEgg`) - a Moss egg, four circular arcs
- *      that meet without a kink, so its cap radius is fixed by the
- *      construction at 7(2 - sqrt 2) = 4.1, and its joins land on 4.1/9.1/14.9.
- *
- * THE BIRD SET (2026-11-07). The painted birds carry the brand at 40 px and
- * up (birdBrandMoments.test.js); below that these glyphs do, each with one
- * bird detail drawn into an everyday shape. README.md in ./icons has the
- * rules in full; the short form:
- *   - One cue per glyph, about a fifth of its ink at most, and it fails safe:
- *     take the cue away and the glyph still says its plain meaning. The cues
- *     come from one closed list: the birdhouse's entrance hole, binoculars,
- *     the beak wedge, the egg, the pebble, the gull mark, a perched bird.
- *   - No eyes except Birdie's, no faces, no feather texture, and never a
- *     whole bird in side profile with a round head and a raised wing.
- *   - The five tab glyphs come in pairs: outline when idle, `...Filled` when
- *     selected. A filled glyph keeps its outline twin's silhouette exactly,
- *     carries the same stroke so it does not shrink on the swap, and punches
- *     its inner details out with fill-rule evenodd, so it needs no background
- *     token. A cut is drawn a full stroke (2.29 units) wider than the gap it
- *     shows: the stroke runs along both of its edges and eats half a stroke
- *     from each, so plansFilled's 4-unit cut shows 1.71.
- *   - People stay people: the bust (`you`, `user`, `userPlus`, `users`) keeps
- *     a clear neck gap between head and shoulders and carries no bird at all.
- *   - One drawing per meaning: `user` is the `you` bust and `chat` /
- *     `messageSquare` are the Messages tab's beak bubble, so a screen never
- *     shows two people or two bubbles side by side.
- *
- * Public API: Icons.name(color, size) returns JSX. `color` is honoured as a
- * CSS `color` on a wrapper and picked up through currentColor, so an icon also
- * inherits correctly when `color` is omitted.
- *
- * Accessibility: an icon is DECORATIVE by default (aria-hidden on both the
- * wrapper and the svg), which is correct wherever the icon sits next to a text
- * label. Where the icon is the only content of a control and the control has
- * no label of its own, pass a third argument:
- *
- *   Icons.trash(colors.red, 16, 'Delete message')
- *
- * which drops aria-hidden and exposes role="img" + aria-label instead. Both
- * modes are supported; neither is forced.
- */
+/** Flock icon system - Tier C. */
 
 import React from 'react';
 import './icons.css';
 
-/* ------------------------------------------------------------------ *
- * Shared helpers
- * ------------------------------------------------------------------ */
 
-/**
- * Stroke weight in rendered CSS pixels.
- *
- * This used to be five hard bands (1.25 / 1.5 / 1.75 / 2 / 2.5 / 3) and the
- * header above claimed the result was "optically comparable at 10px and at
- * 40px". It measurably was not. Size-to-stroke ratio under the old bands:
- *
- *     12px -> 9.6:1   14px -> 9.3:1   16px -> 10.7:1
- *     18px -> 10.3:1  24px -> 12.0:1  32px -> 12.8:1
- *
- * a 38% spread, and non-monotonic: 14px came out HEAVIER than 12px because
- * both sat in bands whose width did not match the sizes actually called. On
- * screen that reads as the small icons looking chunky and the 24-32px ones
- * looking hairline - which is exactly what a header icon next to a 14px
- * section heading looks like in the venue dashboard.
- *
- * One ratio, held everywhere: 10.5:1. That is heavier than Lucide/Feather
- * (12:1) on purpose - this set is thin-walled, and it needs the weight - but
- * it no longer drifts. The floor exists because below ~1px a stroke stops
- * being antialiased into a visible line on a 1x display; the ceiling stops a
- * 96px marketing render from turning into a blob. The ceiling sits at 4.5,
- * i.e. it does not engage until 47px - deliberately clear of 40, the largest
- * size any call site in App.js asks for, so the ratio genuinely holds
- * everywhere the app draws an icon rather than everywhere but the top.
- *
- * Old -> new at the sizes actually used: 10 -> 1.25/1.00, 12 -> 1.25/1.14,
- * 14 -> 1.5/1.33, 16 -> 1.5/1.52, 18 -> 1.75/1.71, 24 -> 2/2.29,
- * 32 -> 2.5/3.05. Small sizes get very slightly lighter, large ones
- * noticeably heavier. That is the correction, not a side effect.
- */
+/** Stroke weight in rendered CSS pixels. */
 const SIZE_TO_STROKE = 10.5;
 const sw = (size) =>
   Math.round(Math.min(4.5, Math.max(1, size / SIZE_TO_STROKE)) * 100) / 100;
 
 const r2 = (n) => Math.round(n * 100) / 100;
 
-/**
- * The open ring - the ONE survivor of the old open-container signature, kept
- * because `repeat` needs it: the 30 degree gap on the upper-right diagonal is
- * where the loop restarts and the arrowhead sits on it, so there the gap is
- * meaning, not style. Every other ring in the set is a closed <circle>.
- * For radius r about (cx, cy) the arc runs from theta=60deg counter-clockwise
- * the long way round to theta=30deg.
- *   r=9  -> M16.5 4.21A9 9 0 1 0 19.79 7.5
- */
+/** Every other ring in the set is a closed <circle>. */
 const ring = (cx, cy, r) =>
   `M${r2(cx + r * 0.5)} ${r2(cy - r * 0.866)}A${r} ${r} 0 1 0 ${r2(cx + r * 0.866)} ${r2(cy - r * 0.5)}`;
 
-// A gull mark: the bird at distance. Two 45deg strokes meeting at a low peak.
-// Capped at five glyphs across the whole set - it is a spice, not a theme.
-// Never drawn alone below 22 px: on its own it reads as a caret.
+// A gull mark: the bird at distance.
 const gull = (cx, cy, w) => `M${cx - w} ${cy + w / 2} ${cx} ${cy - w / 2} ${cx + w} ${cy + w / 2}`;
 
 // A whole circle as path data, for the holes a filled glyph punches with
@@ -152,16 +23,8 @@ const gull = (cx, cy, w) => `M${cx - w} ${cy + w / 2} ${cx} ${cy - w / 2} ${cx +
 const circlePath = (cx, cy, r) => `M${cx + r} ${cy}A${r} ${r} 0 1 0 ${cx - r} ${cy}A${r} ${r} 0 1 0 ${cx + r} ${cy}Z`;
 
 /**
- * Filled dot. Fill only, never stroked: Chrome renders a stroked circle whose
- * stroke-width exceeds its own diameter as an annulus with a hole punched in
- * the middle, so a "solid" dot built that way comes out as a donut at exactly
- * the small sizes that need it most.
- *
- * r=1.5 (was 1) because the stroke bands are roughly proportional to size, so
- * a fill-only dot tracks them: the rendered dot lands at 1.2-1.5x the stroke
- * width from 12px to 24px. At r=1 it was 0.8x, i.e. lighter than a hairline.
- * Any glyph carrying a row of dots must space them at least 5 units apart or
- * they close into a dash at 12px.
+ * Any glyph carrying a row of dots must space them at least 5 units apart or they close
+ * into a dash at 12px.
  */
 const dot = (cx, cy, r = 1.5) => (
   <circle cx={cx} cy={cy} r={r} fill="currentColor" stroke="none" />
@@ -188,11 +51,6 @@ const svg = (size, children, style, label) => (
   </svg>
 );
 
-/**
- * Build one icon. `children` is created once at module scope and reused, which
- * is what lets React keep the same DOM nodes across a star -> starFilled swap
- * so the fill can transition rather than pop.
- */
 const make = (children, opts = {}) => {
   const { color: defColor = 'currentColor', size: defSize = 18, style, className } = opts;
   const wrapClass = className ? `flock-icon-wrap ${className}` : 'flock-icon-wrap';
@@ -207,9 +65,6 @@ const make = (children, opts = {}) => {
   );
 };
 
-/* ------------------------------------------------------------------ *
- * Shapes shared by more than one name
- * ------------------------------------------------------------------ */
 
 // star / starFilled - the one radially symmetric figure, exempt from the angle
 // rule. Outer r=9, inner r=3.8 (ratio 0.42, sharper than the usual 0.5).
@@ -217,10 +72,8 @@ const STAR_D =
   'M12 3 14.23 8.93 20.56 9.22 15.61 13.17 17.29 19.28 12 15.8 6.71 19.28 8.39 13.17 3.44 9.22 9.77 8.93Z';
 
 /**
- * The filled star as a plain HTML string, for DOM-string contexts where JSX
- * cannot reach (the MapLibre marker label in App.js is built with innerHTML).
- * Same STAR_D geometry, size-derived stroke, and round caps/joins as
- * Icons.starFilled, so a label star can never drift from the system star.
+ * The filled star as a plain HTML string, for DOM-string contexts where JSX cannot reach
+ * (the MapLibre marker label in App.js is built with innerHTML).
  */
 const starSvgString = (size = 12) =>
   `<svg class="flock-icon" width="${size}" height="${size}" viewBox="0 0 24 24" ` +
@@ -238,26 +91,12 @@ const CHEVRON = <path d="M4 15 12 7 20 15" />;
 const ROT = (deg) => ({ transform: `rotate(${deg}deg)` });
 
 // The egg - startFlock (a new flock hatches) and nestEgg (the money set aside).
-// A Moss egg: a base circle r 7 at 12,14, two side arcs r 14 drawn from the
-// far ends of its diameter, and a cap r 7(2 - sqrt 2) = 4.1 at 12,7, each arc
-// meeting the next on a shared tangent, so the outline has no kink and needs
-// no ellipse. Top 2.9, bottom 21, 14 wide.
 const EGG_D = 'M5 14A7 7 0 0 0 19 14A14 14 0 0 0 14.9 4.1A4.1 4.1 0 0 0 9.1 4.1A14 14 0 0 0 5 14Z';
 
-// messages / messagesFilled - a speech bubble whose tail is a beak. The bubble's
-// lower-left corner is cut on the 45 degree axis and the beak stands on the
-// cut: two convex r 9 mandibles meeting in a point at 3,20. Straight sides read
-// as any tail; the convex pair reads as a bill. No eye, so it never becomes a
-// bird's head beside Birdie.
+// messages / messagesFilled - a speech bubble whose tail is a beak.
 const MESSAGES_D = 'M9.5 17.5 21 17.5 21 3.5 5.5 3.5 5.5 13.5A9 9 0 0 0 3 20A9 9 0 0 0 9.5 17.5Z';
-// Two lines of text in the bubble, the second shorter: they keep the selected
-// (filled) bubble a message. Solid and empty, it read as a plain square slab,
-// the heaviest of the five selected tabs, and the unread badge on its corner
-// fused with it. Outline, the lines are stroked, 2.2 units clear of the walls
-// and of each other. Filled, each is carved as a slit 4 units tall, which
-// shows 1.71 once the stroke has eaten half a stroke from each edge (the way
-// plansFilled carves its rule), and about the length of the outline's
-// centreline, because a light line on a dark ground reads longer than it is.
+// Two lines of text in the bubble, the second shorter: they keep the selected (filled)
+// bubble a message.
 const MESSAGES_LINES_D = 'M10 8.5 16.5 8.5M10 13 13.5 13';
 const MESSAGES_SLITS_D = 'M9 6.5 17.5 6.5 17.5 10.5 9 10.5ZM9 11 14.5 11 14.5 15 9 15Z';
 
@@ -268,15 +107,7 @@ const BIRDIE_D =
   'M6.5 11 2 13 6.5 15Z' +
   'M13.6 9A1.4 1.4 0 1 1 16.4 9A1.4 1.4 0 1 1 13.6 9Z';
 
-// The drinks (2026-11-07, from the concept sheets). Beer and
-// coffee were one open-rimmed mug, and cocktail and wine one triangle glass,
-// so a coffee shop and a bar drew the same picture. Each now has its own.
-//   beer: the mug, its rim a head of foam (three r 2 arcs) that closes it.
-//   coffee: a cup with a round foot (r 6), a small r 2.5 handle and two
-//     short lines of steam, 1.7 units clear of the rim.
-//   cocktail: the triangle glass with a pebble olive (the bird set's pebble)
-//     sitting in it (r 1.1), 1.5 units clear of the walls.
-//   wine: a tall bowl, flat-topped, rounded at the foot (r 5), on a stem.
+// beer: the mug, its rim a head of foam (three r 2 arcs) that closes it.
 const BEER = (
   <>
     <path d="M5 8A2 2 0 0 1 9 8A2 2 0 0 1 13 8A2 2 0 0 1 17 8L17 18A2 2 0 0 1 15 20L7 20A2 2 0 0 1 5 18Z" />
@@ -306,10 +137,6 @@ const WINE = (
   </>
 );
 
-// party / partyPopper - a popper cone with a burst actually leaving it: three
-// straight rays fanning up / diagonal / out from the mouth, two confetti dots
-// in the spaces between. The old three parallel 45deg dashes read as motion
-// lines, not a party; arc streamers were tried and read as scattered noise.
 const PARTY = (
   <>
     <path d="M3 21 3 13 11 21Z" />
@@ -323,18 +150,12 @@ const PARTY = (
 
 /* Aliases are single-sourced: one make() per drawing, two names pointing at it,
    so an alias can never drift away from its twin. */
-// The Messages tab's bubble, and every other "message" in the app: `chat` and
-// `messageSquare` draw it too (Open Chat, Message <name>, a friend's Message
-// button), where they drew a stock square bubble with a notch tail beside it.
 const MESSAGES_ICON = make(
   <>
     <path d={MESSAGES_D} />
     <path d={MESSAGES_LINES_D} />
   </>
 );
-// The You tab's bust, and `user` everywhere a person without a photo is drawn
-// (the Nest's and the You screen's avatar, Birdie's thread), where `user` drew
-// a stock head resting on its shoulders a tab away from it.
 const YOU_ICON = make(
   <>
     <circle cx="12" cy="6.25" r="3.5" />
@@ -342,9 +163,6 @@ const YOU_ICON = make(
   </>
 );
 const PARTY_ICON = make(PARTY);
-// pro - two gulls at two distances, which read as a double chevron climbing: a
-// level up. The drawing used to be called `sparkles`, the stock name for "AI",
-// which it never drew; Birdie's head is the AI mark.
 const PRO_ICON = make(
   <>
     <path d={gull(12, 15, 5)} />
@@ -356,22 +174,11 @@ const BIRDIE_ICON = make(
   { className: 'flock-icon--birdie' }
 );
 
-/* ------------------------------------------------------------------ *
- * The set
- * ------------------------------------------------------------------ */
 
 const Icons = {
   /* --- the bird set: the five tabs, outline idle and filled selected --- */
 
-  // nest / nestFilled - the Nest tab. A birdhouse: a 45 degree roof whose eaves
-  // overhang the walls by 3, a base plank that overhangs them by 2, and the
-  // dark entrance hole, which is the bird cue. The hole is solid on purpose: a
-  // ring there reads as a round window, and a perch under it makes a face. At
-  // r 2.25 it shows at r 3.4 with its stroke, about half the face: at r 2.5 it
-  // turned into a lens at 48. Selected, the house goes solid and the hole
-  // turns light. The light hole is cut at r 3.75 so it shows at r 2.6, smaller
-  // than the dark one, because a light hole on a dark ground looks larger
-  // than it is.
+  // nest / nestFilled - the Nest tab.
   nest: make(
     <>
       <path d="M2.5 12 12 2.5 21.5 12" />
@@ -388,14 +195,7 @@ const Icons = {
     </>
   ),
 
-  // discover / discoverFilled - the Discover tab. Binoculars, front view:
-  // birdwatching, which is what looking around a city for a place is. Each
-  // barrel stands on its lens; the eyepieces sit on top, and the bridge runs
-  // 1.5 units above the lens tops so the pair never reads as eyeglasses. This
-  // was the heaviest of the five tab glyphs, so the eyepieces are 4 x 3 and
-  // the barrels 7 tall: wider than tall, the way binoculars stand. Selected,
-  // each barrel and its lens are one solid contour with the lens punched out,
-  // so the glass stays clear.
+  // discover / discoverFilled - the Discover tab.
   discover: make(
     <>
       <path d="M2.5 15.5 2.5 8.5 9.5 8.5 9.5 15.5M14.5 15.5 14.5 8.5 21.5 8.5 21.5 15.5" />
@@ -414,14 +214,7 @@ const Icons = {
     </>
   ),
 
-  // plans / plansFilled - the Plans tab. The calendar on the square keyline
-  // with its header rule (the line that stops a box being a chat bubble, as
-  // `calendar` says) and ONE pebble marking the day: the pebble the birds drop
-  // in the vote painting. One dot, never a row, so it can never be an
-  // ellipsis. Plain hangers: perched feet were tried on them and read as
-  // crowns at 48 and blobs at 24. The glyph rides 0.5 high because the
-  // hangers above it are light. Selected, the body goes solid, the header
-  // rule is carved out as a slit and the pebble is punched where it was.
+  // plans / plansFilled - the Plans tab.
   plans: make(
     <>
       <path d="M3.5 6.5 20.5 6.5 20.5 20.5 3.5 20.5Z" />
@@ -437,17 +230,11 @@ const Icons = {
     </>
   ),
 
-  // messages / messagesFilled - the Messages tab. See MESSAGES_D: a bubble
-  // with sharp corners whose tail is a beak, with two lines of text in it.
-  // Selected, the same contour solid with the lines carved out of it.
+  // messages / messagesFilled - the Messages tab.
   messages: MESSAGES_ICON,
   messagesFilled: make(<path fillRule="evenodd" fill="currentColor" d={`${MESSAGES_D}${MESSAGES_SLITS_D}`} />),
 
-  // you / youFilled - the You tab. A bust with no bird in it, on purpose: the
-  // person is the meaning, and every wing or feather tried on it read as a
-  // cape, a hook or a creature. Head r 3.5, shoulders an r 7 arc open at the
-  // base, 1.7 units clear between them so the filled pair stays two shapes
-  // and never merges into a pawn.
+  // you / youFilled - the You tab.
   you: YOU_ICON,
   youFilled: make(
     <>
@@ -458,12 +245,7 @@ const Icons = {
 
   /* --- the bird set: what the Nest and a plan ask for --- */
 
-  // Start a flock: the egg with a plus in it. A new flock hatches. The plus
-  // carries the meaning, so its arms are 3, as long as the shell allows (1.67
-  // clear of it): at 15 px with arms of 2.5 it smeared into a dot and the
-  // egg read as a water drop beside its label. Drawn from 18 px up, which
-  // balances a 13 px link or a 15 px button label (20 in a 48 px primary
-  // button); smaller, the call site uses `plus`.
+  // Start a flock: the egg with a plus in it.
   startFlock: make(
     <>
       <path d={EGG_D} />
@@ -472,12 +254,6 @@ const Icons = {
   ),
 
   // A nest egg: the money a flock has set aside (the budget, the cash pool).
-  // The egg with a $: bowls r 2, so their counters stay 1.7 open, 6 units
-  // wide, one less than it was, because the wider $ touched the shell (0.2 at
-  // its bottom riser, 0.7 at its left bowl). Its bottom bar still ends 1.1
-  // units from the shell, under the set's 1.5: a stated exception in the
-  // header, and the reason the glyph is drawn from 16 px up. Below that the
-  // call site uses `dollar`, which stays the mark for prices and amounts.
   nestEgg: make(
     <>
       <path d={EGG_D} />
@@ -486,10 +262,7 @@ const Icons = {
     </>
   ),
 
-  // Split the bill: a receipt with two lines and a torn foot drawn as a row
-  // of 45 degree Vs. The lines stop 1.7 units clear of the walls, so they
-  // never read as rungs joining them. `creditCard` stays for real card
-  // payments.
+  // `creditCard` stays for real card payments.
   splitBill: make(
     <>
       <path d="M18 19.5 18 3 6 3 6 19.5 8 21.5 10 19.5 12 21.5 14 19.5 16 21.5Z" />
@@ -502,10 +275,8 @@ const Icons = {
 
   /* --- the top ten by usage, drawn to the spec's own coordinates --- */
 
-  // 1. mapPin. Refuses the teardrop-with-a-hole: a ring above a chevron whose
-  // arms are the ring's own 45deg diagonals continued. Closed head - at the
-  // 10-14px this icon mostly renders at, any gap is noise in the most used
-  // glyph in the app.
+  // Refuses the teardrop-with-a-hole: a ring above a chevron whose arms are the ring's
+  // own 45deg diagonals continued.
   mapPin: make(
     <>
       <circle cx="12" cy="11" r="6" />
@@ -525,13 +296,6 @@ const Icons = {
     </>
   ),
 
-  // 4. users. One person with a second behind them. Two heads over a single
-  // shared shoulder arc looked like an owl at every size: the arc's apex landed
-  // in the gap between the heads and read as a beak. Staggering the pair fixes
-  // it and is the only arrangement of five tested that read as two people.
-  // Drawn as the `you` bust (2026-11-07): each head keeps a clear neck gap over
-  // its shoulders, and the person behind shows only the shoulder arc that
-  // rises past the front one. The heads stay 1.7 units apart.
   users: make(
     <>
       <circle cx="8" cy="7" r="3" />
@@ -555,19 +319,13 @@ const Icons = {
   // 7. plus
   plus: make(<path d="M12 4 12 20M4 12 20 12" />),
 
-  // 8. star / starFilled - one path, two renderings. Both are stroked, so the
-  // filled state has the same silhouette and the swap does not shrink. The
-  // empty state is fill="transparent", not fill="none": `none` is not a colour
-  // and will not animate, so the fill-on-select transition needs a real one.
+  // star / starFilled - one path, two renderings.
   star: make(<path d={STAR_D} fill="transparent" stroke="currentColor" />),
   starFilled: make(<path d={STAR_D} fill="currentColor" stroke="currentColor" />, {
     color: '#F59E0B',
   }),
 
-  // 9. clock. Hands at exactly 90 and 0, so the glyph is 0/90 plus one circle.
-  // The hands turn on a pebble (r 1.75), the bird set's dot, where a stock
-  // clock leaves the hub bare. Each hand stops 4 short of the ring, so it
-  // clears it by 1.7 (the hour hand used to run to 1.2).
+  // Hands at exactly 90 and 0, so the glyph is 0/90 plus one circle.
   clock: make(
     <>
       <circle cx="12" cy="12" r="9" />
@@ -576,13 +334,7 @@ const Icons = {
     </>
   ),
 
-  // 10. calendar. Closed box, header rule, hangers. The header rule is not
-  // decoration - it is the one line that stops this being a chat bubble. The
-  // old drawing was an open box carrying THREE dots on a single row at y=13.5,
-  // which at the 14 and 18px the venue dashboard calls it at is an ellipsis
-  // inside a rounded container: the universal typing indicator, and a direct
-  // collision with `chat`. Two dots instead of three (an ellipsis needs three)
-  // on the lower row, 8 units apart, well clear of the 5-unit minimum.
+  // Closed box, header rule, hangers.
   calendar: make(
     <>
       <path d="M4 7 20 7 20 20 4 20Z" />
@@ -595,9 +347,7 @@ const Icons = {
 
   /* --- birdie, and the rest --- */
 
-  // The specimen's head. The only glyph with an eye, and the only one with
-  // character motion. It is the AI mark wherever Birdie is meant (never
-  // sparkles), and it is never redrawn as a whole bird in flight.
+  // The only glyph with an eye, and the only one with character motion.
   birdie: BIRDIE_ICON,
 
   activity: make(
@@ -632,18 +382,6 @@ const Icons = {
     </>
   ),
 
-  // Block. Added because there was no honest way to draw "this person cannot
-  // reach you" out of the existing set: shield is the SOS mark, lock reads as
-  // private, x reads as close, and minus reads as remove. The moderation sheet
-  // (components/ModerationSheet.js) and the Blocked accounts screen in App.js
-  // had each hand-rolled the same round-capped circle-and-slash instead, which
-  // is the one screen an App Review reviewer opens to check Guideline 1.2.
-  //
-  // The ring is CLOSED: a full circle struck by a bar is the international
-  // prohibition sign, and the old 30deg gap existed only to serve the retired
-  // open-container signature. The slash is a 45deg chord whose two ends land
-  // exactly on the r=9 ring (6.36 * sqrt(2) = 9.0), running upper-left to
-  // lower-right - the orientation of the real prohibition mark.
   ban: make(
     <>
       <circle cx="12" cy="12" r="9" />
@@ -651,9 +389,7 @@ const Icons = {
     </>
   ),
 
-  // Three bars standing on a baseline. Without the baseline they are three
-  // floating tally marks and the glyph reads as a signal-strength meter, which
-  // is what it looked like sitting in the venue dashboard's Analytics tab.
+  // Three bars standing on a baseline.
   barChart: make(
     <>
       <path d="M5 20 5 14M12 20 12 6M19 20 19 10" />
@@ -663,9 +399,8 @@ const Icons = {
 
   beer: make(BEER),
 
-  // A real bell: dome, flared skirt closing on its own bottom rule, clapper
-  // tucked just under it. The old drawing ended the body in mid-air with two
-  // floating rim stubs and read as a headphone band.
+  // A real bell: dome, flared skirt closing on its own bottom rule, clapper tucked just
+  // under it.
   bell: make(
     <>
       <path d="M4 18 6 16 6 10A6 6 0 0 1 18 10L18 16 20 18Z" />
@@ -680,10 +415,8 @@ const Icons = {
     </>
   ),
 
-  // One floor rule, not two. Two rules plus a door put four horizontals inside
-  // 16 units, which at 14px (its only size) closed into a solid block. The
-  // shell closes; the door keeps its open bottom - it is a doorway on the
-  // ground line, which is a gap with meaning.
+  // The shell closes; the door keeps its open bottom - it is a doorway on the ground
+  // line, which is a gap with meaning.
   building: make(
     <>
       <path d="M5 4 19 4 19 20 5 20Z" />
@@ -723,16 +456,9 @@ const Icons = {
   chevronDown: make(CHEVRON, { style: ROT(180) }),
   chevronLeft: make(CHEVRON, { style: ROT(270) }),
 
-  // A plain closed ring: the "not yet" mark. Exists so a checklist can pair
-  // it with `check` and carry met/unmet on shape as well as colour - the
-  // flock detail momentum signals were the first caller, and left with the
-  // meter on 2026-11-06. Deliberately empty inside; a dot would make it a
-  // target, a slash would make it a ban.
+  // A plain closed ring: the "not yet" mark.
   circle: make(<circle cx="12" cy="12" r="9" />),
 
-  // Three lobes on one flat base: circles r 3.5 at 6.5,14.5, r 5 at 12,10.5
-  // and r 4 at 17.5,14, joined where they cross (the two crossings are the
-  // only off-grid points, fixed by the circles). The old outline was a dome.
   cloud: make(<path d="M6.5 18 17.5 18A4 4 0 1 0 16.98 10.03A5 5 0 1 0 7.03 11.04A3.5 3.5 0 1 0 6.5 18Z" />, {
     color: '#9ca3af',
   }),
@@ -751,10 +477,7 @@ const Icons = {
     </>
   ),
 
-  // Box + one full-width stripe read as a table. The short second rule is what
-  // makes it a card. 18 x 11 (1.64:1, against a real card's 1.586), and the
-  // two interior rules are spaced so nothing sits closer than 4 units to its
-  // neighbour.
+  // The short second rule is what makes it a card.
   creditCard: make(
     <>
       <path d="M3 7 21 7 21 18 3 18Z" />
@@ -773,12 +496,7 @@ const Icons = {
     </>
   ),
 
-  // A real dollar sign. The old one was an S built from horizontals and
-  // verticals only, and its own comment admitted the honest limit: "a $ that
-  // reads instantly at 12px needs the curved bowls of a real S". The curve
-  // allowance exists for exactly this glyph. Two r=3.5 semicircular bowls -
-  // upper bowl opening right, lower bowl opening left, the S-motion - crossed
-  // by the full-height riser.
+  // The curve allowance exists for exactly this glyph.
   dollar: make(
     <>
       <path d="M17 5 9.5 5A3.5 3.5 0 0 0 9.5 12L14.5 12A3.5 3.5 0 0 1 14.5 19L7 19" />
@@ -827,10 +545,7 @@ const Icons = {
     </>
   ),
 
-  // The eye, struck: "the password is visible, press to hide it". Same
-  // outline as `eye` so the show/hide toggle swaps without a shift; the
-  // strike is one 45 degree segment. The pupil stays so the two states share
-  // their DOM nodes.
+  // The eye, struck: "the password is visible, press to hide it".
   eyeOff: make(
     <>
       <path d="M3 12A11 11 0 0 1 21 12A11 11 0 0 1 3 12Z" />
@@ -850,10 +565,6 @@ const Icons = {
 
   filter: make(<path d="M3 5 21 5 14 12 14 20 10 20 10 12Z" />),
 
-  // A fork (three tines over a bowl, on a handle) beside a knife whose blade
-  // curves out to the left on a radius-4 arc. The map's pins and the search
-  // rows draw it for a place to eat (lib/categoryGlyph.js), which had its own
-  // copy with a Bezier blade.
   food: make(
     <>
       <path d="M5 3 5 8" />
@@ -878,9 +589,8 @@ const Icons = {
     </>
   ),
 
-  // A wrapped present: closed box, ribbon, and a bow whose two loops are real
-  // loops - a 3/4 arc closed by its own chord. The old open-V bow read as a
-  // tote bag's handles; a loop that closes cannot be mistaken for a handle.
+  // A wrapped present: closed box, ribbon, and a bow whose two loops are real loops - a
+  // 3/4 arc closed by its own chord.
   gift: make(
     <>
       <path d="M4 10 20 10 20 20 4 20Z" />
@@ -890,9 +600,6 @@ const Icons = {
     </>
   ),
 
-  // The meridian was an rx=5 ry=9 ellipse on an 18-unit chord, which is
-  // off-system and impossible: the UA silently scaled the radii to fit. Two
-  // r=11 circular arcs give the same lens honestly.
   globe: make(
     <>
       <circle cx="12" cy="12" r="9" />
@@ -905,11 +612,8 @@ const Icons = {
 
   heart: make(<path d="M12 20 4 12A5 5 0 0 1 12 7A5 5 0 0 1 20 12Z" />),
 
-  // Help: the ring with a question mark, an r 3 hook over the top that turns
-  // down at 45 degrees. The mark is as large as the ring allows, so its dot
-  // keeps 1.1 units clear of the hook and of the ring, and the hook's crown
-  // 1.2 clear of the ring, instead of the set's 1.5: with a smaller hook (r 2,
-  // which would fit the 1.5) the bowl closes up and reads as a blot at 16 px.
+  // Help: the ring with a question mark, an r 3 hook over the top that turns down at 45
+  // degrees.
   helpCircle: make(
     <>
       <circle cx="12" cy="12" r="9" />
@@ -927,9 +631,7 @@ const Icons = {
     </>
   ),
 
-  // A gull over the hills where a stock picture puts a sun. The hills run
-  // wall to wall on 45s, and the gull (w 2) keeps 1.5 clear of the frame and
-  // of the near peak. One of the five gull glyphs.
+  // A gull over the hills where a stock picture puts a sun.
   image: make(
     <>
       <path d="M3 4 21 4 21 20 3 20Z" />
@@ -976,10 +678,8 @@ const Icons = {
     </>
   ),
 
-  // The frame is open on the RIGHT, where the arrow leaves - a gap with
-  // meaning, per the container rule. The shaft starts on the frame's own edge:
-  // starting it inside the doorway put a T-junction on the wall that filled in
-  // at 14px.
+  // The frame is open on the RIGHT, where the arrow leaves - a gap with meaning, per the
+  // container rule.
   logout: make(
     <>
       <path d="M12 4 4 4 4 20 12 20" />
@@ -1059,12 +759,7 @@ const Icons = {
     { color: '#2d5a87' }
   ),
 
-  // A real palette: the disc carries a thumb notch bitten deep into its
-  // lower-right edge (theta -20..-70 on the r=9 ring, indented by an r=4 arc,
-  // 2.75 units at its deepest), and four paint wells arc along the upper-left,
-  // every neighbouring pair 5+ units apart. The old ring-plus-four-symmetric-
-  // dots read as a die face; a small bottom-centre notch was tried and read as
-  // a 9-ball. The deep asymmetric bite is the identity.
+  // The deep asymmetric bite is the identity.
   palette: make(
     <>
       <path d="M20.46 15.08A9 9 0 1 0 15.08 20.46A4 4 0 0 0 20.46 15.08Z" />
@@ -1078,9 +773,8 @@ const Icons = {
   party: PARTY_ICON,
   partyPopper: PARTY_ICON,
 
-  // A handset-era slab reads as a doorway; a rounded slab with an earpiece
-  // slot and a home dot reads as the phone in your hand. The r=2 corner arcs
-  // are identity, not decoration.
+  // A handset-era slab reads as a doorway; a rounded slab with an earpiece slot and a
+  // home dot reads as the phone in your hand.
   phone: make(
     <>
       <path d="M9 3 15 3A2 2 0 0 1 17 5L17 18A2 2 0 0 1 15 20L9 20A2 2 0 0 1 7 18L7 5A2 2 0 0 1 9 3Z" />
@@ -1101,9 +795,7 @@ const Icons = {
   pin: make(<path d={PIN_D} fill="transparent" stroke="currentColor" />),
   pinFilled: make(<path d={PIN_D} fill="currentColor" stroke="currentColor" />),
 
-  // A slice held tip-down: crust arc across the top, wedge to a point, two
-  // pepperoni. The old tip-up wedge with the arc at its base read as a
-  // protractor.
+  // A slice held tip-down: crust arc across the top, wedge to a point, two pepperoni.
   pizza: make(
     <>
       <path d="M12 21 5.5 6A12 12 0 0 1 18.5 6Z" />
@@ -1133,9 +825,7 @@ const Icons = {
   // Birdie again, under the name the assistant surfaces are wired to.
   robot: BIRDIE_ICON,
 
-  // A paper plane, not a play button. The solid right-pointing triangle this
-  // replaces is the universal "play" mark and said nothing about sending.
-  // Outline plus the fold line from tip to keel, both stroked-only.
+  // A paper plane, not a play button.
   send: make(
     <>
       <path d="M21 3 3.5 9.5 10.5 13.5 14.5 20.5Z" />
@@ -1161,27 +851,8 @@ const Icons = {
     </>
   ),
 
-  /* SAFETY. Two birds lifting a shield, with the tick knocked clean out of it.
-     Chosen 2026-09-05 to replace the plain stroked shield on the SOS
-     control: the old glyph was a generic security mark that said nothing about
-     this product, and the birds are the one piece of Flock's language that
-     appears on every other surface.
-
-     THREE THINGS THIS ICON DOES DIFFERENTLY FROM EVERY OTHER ENTRY HERE.
-
-     It is FILLED, not stroked, so it cannot go through make(): that helper
-     hands back a 24x24 stroke-on-currentColor svg and this mark is solid
-     shapes at 2048. Its own viewBox is the artwork's, cropped square around
-     the content, so the drawing is untouched and only the window moved.
-
-     The tick is a MASK, not a second fill. Painting it in the button's red
-     would look identical on the SOS control and then fail the moment this icon
-     is used anywhere else, because the "tick" would be a red shape sitting on
-     whatever colour was actually behind it. As a hole it is correct on red, on
-     navy, on cream, on a photo.
-
-     It keeps the stroke API of its neighbours, (color, size), so call sites do
-     not have to know any of the above. */
+  /* It is FILLED, not stroked, so it cannot go through make(): that helper hands back a
+     24x24 stroke-on-currentColor svg and this mark is solid shapes at 2048. */
   safetyBirds: (color = 'currentColor', size = 24, label) => (
     <span className="flock-icon-wrap" style={{ color, display: 'inline-flex' }} aria-hidden={label ? undefined : true}>
       <svg
@@ -1210,9 +881,6 @@ const Icons = {
 
   shield: make(<path d="M4 4 20 4 20 13 12 21 4 13Z" />),
 
-  // Report. This is the Apple 1.2 affordance a reviewer goes looking for, and
-  // it was a bare Unicode U+2691 at four call sites - the same character that
-  // once corrupted into mojibake in the moderation sheet. A drawn glyph cannot.
   // The pennant closes back onto its own pole; the swallowtail notch is 45deg.
   flag: make(
     <>
@@ -1221,10 +889,6 @@ const Icons = {
     </>
   ),
 
-  // Siren — promoted from the SOS EmergencySheet's local glyph (2026-08-14),
-  // where it sits beside the "Emergency" title. Dome: two verticals joined by
-  // an r=5 circular arc, closed across its own bottom (container rule); a base
-  // plinth; three light rays, one vertical and two at 45 degrees.
   siren: make(
     <>
       <path d="M7 19 7 13A5 5 0 0 1 17 13L17 19Z" />
@@ -1319,10 +983,8 @@ const Icons = {
     </>
   ),
 
-  // A ballot going into the box: the slip (with its tick) stands in the slot
-  // and the box sits under it. The old drawing was a checkbox, the same
-  // picture as any to-do. The tick keeps 1.5 clear of the slip's walls and
-  // 1.7 of the box's lid. Called at 12 to 20.
+  // A ballot going into the box: the slip (with its tick) stands in the slot and the box
+  // sits under it.
   vote: make(
     <>
       <path d="M3 14.5 21 14.5 21 20.5 3 20.5Z" />
@@ -1347,11 +1009,8 @@ const Icons = {
 };
 
 /**
- * A glyph's drawing as SVG markup (its paths and circles, no <svg> around
- * them), for markup built as a string where JSX cannot go: the map's pins
- * (lib/categoryGlyph.js). Read off the same elements Icons[key] renders, so a
- * pin's glyph cannot drift from the app's. Rotation set through make()'s
- * style is not carried; no key read this way has one.
+ * Read off the same elements Icons[key] renders, so a pin's glyph cannot drift from the
+ * app's.
  */
 const markupOf = (node) => {
   if (node == null || typeof node === 'boolean') return '';

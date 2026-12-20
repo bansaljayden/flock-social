@@ -1,29 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// TWO CONTRACTS THE SERVER HOLDS UP ON ITS OWN AND THE INTERFACE DOES NOT.
-//
-// 1. MODERATION TAKEDOWNS. backend/routes/venueDashboard.js has flagged hidden
-//    promotions as `hidden_by_moderation` since an earlier change and hidden events since
-//    an earlier change, and it refuses an edit to either with 409 CONTENT_HIDDEN. Until
-//    now frontend/src/App.js did not contain the string `hidden_by_moderation`
-//    anywhere: a venue owner whose promotion had been taken down saw it listed
-//    exactly like one that was running, and the only signal they ever got was a
-//    409 telling them to "delete it and create a new one" for a problem the
-//    screen had never mentioned.
-//
-// 2. THE VENUE PAYLOAD. utils/venuePayload.js drops `stars` and `price`, both of
-//    which the client sends. `stars` was survivable (the sanitizer already read
-//    it as an alias for `rating`). `price` was not: it was read by nothing, so a
-//    venue whose price_level was anything but an integer 0-4 kept its '$$' on
-//    the sender's screen and lost it for every recipient.
-//
-// WHY THIS FILE READS SOURCE FOR THE FRONTEND HALF. Same reason
-// moderationConsoleContract.test.js does: App.js is a 16,500-line browser module
-// that pulls in Firebase, socket.io and a canvas renderer at import time, and
-// the routers here open a pg pool on import. Neither side can load the other,
-// which is exactly why the two drift. The one piece of real LOGIC the frontend
-// added (isModerationHidden) is extracted from the source and executed, so its
-// truth table is tested for behaviour and not for spelling.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -40,11 +15,6 @@ const DASHBOARD_FILE = path.join(__dirname, '..', 'routes', 'venueDashboard.js')
 // guard that passes or fails on \r\n is a guard nobody can trust.
 const read = (f) => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 
-// The venue owner dashboard left App.js on 2026-08-26: it is its own lazily
-// loaded chunk now (screens/VenueDashboard.js), and every promotion and event
-// surface this file scans went with it. Nothing asserted below changed. The app
-// source is simply in two files, so both are read, in the order they used to be
-// one.
 const appSrc = read(APP_FILE) + read(path.join(FRONTEND, 'screens', 'VenueDashboard.js'));
 const firebaseSrc = read(FIREBASE_FILE);
 const dashboardSrc = read(DASHBOARD_FILE);
@@ -64,8 +34,6 @@ const dashboardCode = stripComments(dashboardSrc);
 
 test('the server states the takedown flag on BOTH owner lists', () => {
   // The frontend contract below is only worth anything if this is still true.
-  // If a refactor renames it here, the frontend tests must fail loudly rather
-  // than keep passing against a name nothing sends.
   const promoList = /router\.get\('\/promotions'[\s\S]*?^}\);/m.exec(dashboardCode);
   const eventList = /router\.get\('\/events'[\s\S]*?^}\);/m.exec(dashboardCode);
   assert.ok(promoList, 'GET /promotions not found in routes/venueDashboard.js');
@@ -94,10 +62,6 @@ test('App.js reads the flag the server sends', () => {
 });
 
 test('the events mapper carries the takedown flag through', () => {
-  // The specific hole on the events side: the mapper reduces each row to
-  // {id, title, date, time, capacity} and dropped the flag on the floor, so the
-  // events tab could not have rendered it even once the backend started sending
-  // it (migration 019). Promotions keep the raw row and never had this problem.
   const m = /setVenueEventsList\(\([\s\S]{0,400}?\)\)\);/.exec(appCode);
   assert.ok(m, 'the events list mapper was not found in App.js');
   assert.match(
@@ -118,10 +82,7 @@ const isModerationHidden = (() => {
 })();
 
 test('isModerationHidden reads both spellings the server actually sends', () => {
-  // GET /promotions and GET /events derive `hidden_by_moderation`. POST and PUT
-  // on the same resources answer with RETURNING *, which carries the raw
-  // `is_hidden` column and no derived flag. Both are real responses this app
-  // builds rows from, so both have to read as hidden.
+  // GET /promotions and GET /events derive `hidden_by_moderation`.
   assert.strictEqual(isModerationHidden({ hidden_by_moderation: true }), true, 'list row');
   assert.strictEqual(isModerationHidden({ is_hidden: true }), true, 'write response row');
 
@@ -131,9 +92,6 @@ test('isModerationHidden reads both spellings the server actually sends', () => 
   assert.strictEqual(isModerationHidden(null), false);
   assert.strictEqual(isModerationHidden(undefined), false);
 
-  // Strictly true, never truthy. Postgres sends booleans, but an id or a
-  // timestamp landing in this slot through a mapping mistake must not mark a
-  // live promotion as taken down and strip its Edit button.
   assert.strictEqual(isModerationHidden({ is_hidden: 'false' }), false, "the string 'false' is not true");
   assert.strictEqual(isModerationHidden({ is_hidden: 1 }), false);
   assert.strictEqual(isModerationHidden({ hidden_by_moderation: 'yes' }), false);
@@ -146,11 +104,7 @@ test('isModerationHidden reads both spellings the server actually sends', () => 
 function listBody(anchor) {
   const start = appCode.indexOf(anchor);
   assert.notStrictEqual(start, -1, `list anchor not found in App.js: ${anchor}`);
-  // To the start of the next tab rather than a fixed 4000 characters. The
-  // events card grew a who-sees line and a status line per event (2026-10-20),
-  // which pushed its takedown notice past the old window; the next tab's own
-  // `{venueTab === '...'` is a boundary neither list can grow past, and it
-  // keeps each body to its own tab.
+  // To the start of the next tab rather than a fixed 4000 characters.
   const end = appCode.indexOf("{venueTab === '", start);
   assert.ok(end > start, `no tab follows the list at ${anchor}`);
   return appCode.slice(start, end);
@@ -159,10 +113,7 @@ const promoListBody = listBody('Your promotions ({promotions.length})');
 const eventListBody = listBody('Your events ({venueEventsList.length})');
 
 test('the Edit control does not render on a taken-down promotion or event', () => {
-  // PUT /promotions/:id and PUT /events/:id both answer 409 on a hidden row, so
-  // an Edit button on one can only ever open a form, take everything the owner
-  // types, and refuse it on Save. This project treats a control that cannot
-  // succeed as a defect.
+  // This project treats a control that cannot succeed as a defect.
   for (const [what, body] of [['promotion', promoListBody], ['event', eventListBody]]) {
     // The label names the deal or event since 2026-10-03 (`Edit ${title}`).
     const edit = /\{!hidden && \(\s*<button aria-label=\{(?:promo|event)\.title \? `Edit /.exec(body);
@@ -175,23 +126,15 @@ test('the Edit control does not render on a taken-down promotion or event', () =
 });
 
 test('Delete still renders on a taken-down promotion and event', () => {
-  // The counterpart rule, and the one that stops this becoming a dead end:
-  // DELETE has no is_hidden predicate on either resource, so it genuinely works
-  // on a hidden row, and it is the only thing the owner can do about one.
-  // ANCHORED ON THE HANDLER, NOT THE LABEL. The accessible name used to be the
-  // bare word "Delete" four times over on one screen; it now names the row it
-  // deletes, so it is an expression rather than a literal. The handler is what
-  // identifies the control either way, and it is what this test is about.
+  // The handler is what identifies the control either way, and it is what this test is
+  // about.
   for (const [what, body, handler] of [
     ['promotion', promoListBody, 'deletePromo('],
     ['event', eventListBody, 'deleteEvent('],
   ]) {
     assert.ok(body.includes(handler), `${what} row lost its Delete control`);
     assert.match(body, /aria-label=\{(promo|event)\.title \?/, `${what} Delete lost its accessible name`);
-    // No regex here: the control's own text carries braces, parens and an
-    // arrow, and escaping all of it into a built pattern is how this
-    // assertion stopped meaning anything twice before. Read backwards from
-    // the handler instead and look at what actually precedes it.
+    // Read backwards from the handler instead and look at what actually precedes it.
     const before = body.slice(Math.max(0, body.indexOf(handler) - 200), body.indexOf(handler));
     const lastButton = before.lastIndexOf('<button');
     assert.ok(
@@ -203,9 +146,7 @@ test('Delete still renders on a taken-down promotion and event', () => {
   for (const verb of ['DELETE FROM venue_promotions', 'DELETE FROM venue_events']) {
     const at = dashboardCode.indexOf(verb);
     assert.notStrictEqual(at, -1, `${verb} not found in routes/venueDashboard.js`);
-    // Bounded by the closing quote of the string literal it sits in. Both are
-    // single-quoted one-liners; running past that would let an is_hidden
-    // hundreds of lines away answer for this statement.
+    // Bounded by the closing quote of the string literal it sits in.
     const stmt = dashboardCode.slice(at, dashboardCode.indexOf("'", at));
     assert.ok(
       !/is_hidden/.test(stmt),
@@ -232,20 +173,14 @@ test('the takedown copy promises nothing that does not exist', () => {
     assert.match(line, /Delete it and/, `takedown copy does not name the way out: ${line.trim()}`);
   }
 
-  // What must NOT be there. Nothing in this codebase runs an appeal, emails a
-  // content author about a takedown, or reviews anything on request; and a
-  // moderator CAN put content back (routes/admin.js 'unhide'), so it is not
-  // permanent either. DESIGN-STANDARD rule 5, and no em dashes anywhere in UI copy.
   for (const forbidden of [/appeal/i, /contact support/i, /under review/i, /reach out/i, /permanently/i, /—/]) {
     assert.ok(!forbidden.test(copy), `takedown copy promises or claims something untrue: ${forbidden}`);
   }
 });
 
 test('a 409 from the server is reconciled into the list, and the dead form is closed', () => {
-  // The Edit button is gone for rows we already know are hidden, but a takedown
-  // that lands AFTER the dashboard loaded is still reachable. The server's 409
-  // is the fact; the row has to carry it afterwards, and the composer has to
-  // close, because Save in it can now only ever 409 again.
+  // The server's 409 is the fact; the row has to carry it afterwards, and the composer
+  // has to close, because Save in it can now only ever 409 again.
   const hits = appCode.match(/code === 'CONTENT_HIDDEN' && editing(Promo|Event)\) mark(Promo|Event)TakenDown\(/g) || [];
   assert.strictEqual(
     hits.length, 2,
@@ -265,10 +200,8 @@ test('a 409 from the server is reconciled into the list, and the dead form is cl
 });
 
 test('a 404 on delete is reconciled, not reported as a failure', () => {
-  // The server answers 404 for "not yours / already gone", so the row in front
-  // of the owner does not exist. Leaving it on screen makes the trash icon look
-  // broken and every further tap fails identically. Deleting is what they asked
-  // for and it is already true.
+  // The server answers 404 for "not yours / already gone", so the row in front of the
+  // owner does not exist.
   for (const [what, setter] of [['promotion', 'setPromotions'], ['event', 'setVenueEventsList']]) {
     const m = new RegExp(`const delete${what === 'promotion' ? 'Promo' : 'Event'} = async[\\s\\S]{0,700}?\\n    \\};`).exec(appCode);
     assert.ok(m, `the ${what} delete handler was not found in App.js`);
@@ -281,9 +214,7 @@ test('a 404 on delete is reconciled, not reported as a failure', () => {
 });
 
 test('a newly created event is prepended, matching the order the server returns', () => {
-  // GET /events orders by created_at DESC. Appending put a new event at the
-  // bottom of the list until the next dashboard load silently moved it to the
-  // top with nothing having changed. Promotions have always prepended.
+  // GET /events orders by created_at DESC.
   const at = appCode.indexOf('const created = await createVenueEvent(');
   assert.notStrictEqual(at, -1, 'the event create branch was not found in App.js');
   // `toRow(created)` since 2026-10-20: one mapping for the created and the
@@ -297,9 +228,6 @@ test('a newly created event is prepended, matching the order the server returns'
 // ─── 4. A failed list read is not an empty list ──────────────────────────────
 
 test('a failed promotions or events read never renders as "create your first one"', () => {
-  // Both empty states invite the owner to create the content again, so a
-  // network blip that rendered as empty told a venue owner their promotions
-  // were gone and asked them to retype them.
   assert.ok(
     !/getVenuePromotions\(\)\.catch\(\(\) => \(\{ promotions: \[\] \}\)\)/.test(appCode),
     'the promotions read still swallows its failure into an empty list'
@@ -313,9 +241,7 @@ test('a failed promotions or events read never renders as "create your first one
   for (const [what, body] of [['promotions', promoListBody], ['events', eventListBody]]) {
     assert.match(body, new RegExp(`venueListErrors\\.${what}`), `${what} list does not read its own error state`);
     assert.match(body, /Try again/, `${what} list offers no way to retry a failed read`);
-    // The empty state must be SUPPRESSED by the error, not merely accompanied
-    // by it: "No promotions yet. Create your first one!" under a failure banner
-    // is still the same false statement.
+    // under a failure banner is still the same false statement.
     assert.match(
       body, new RegExp(`venueListErrors\\.${what} \\? null :`),
       `${what} list still prints its create-your-first-one empty state after a failed read`
@@ -324,9 +250,7 @@ test('a failed promotions or events read never renders as "create your first one
 });
 
 test('a failed read leaves the rows that did load on screen', () => {
-  // The banner must not replace the list. A promotion created after a failed
-  // read is real and has to render; hiding it behind the error is the same lie
-  // pointed the other way.
+  // The banner must not replace the list.
   for (const [what, body] of [['promotions', promoListBody], ['events', eventListBody]]) {
     const listVar = what === 'promotions' ? 'promotions' : 'venueEventsList';
     const errorFirst = body.indexOf(`venueListErrors.${what} && (`);
@@ -343,19 +267,12 @@ test('a failed read leaves the rows that did load on screen', () => {
 // ─── 5. The venue payload contract ───────────────────────────────────────────
 
 test('rating survives the round trip under one name, from either name', () => {
-  // `stars` is an input alias for `rating` and is deliberately not echoed:
-  // VenueCard renders `venue.stars || venue.rating`, so the canonical name
-  // alone is enough, and two spellings of one number cannot then disagree.
   assert.strictEqual(sanitizeVenueData({ name: 'Bar', stars: 4.4 }).data.rating, 4.4);
   assert.strictEqual(sanitizeVenueData({ name: 'Bar', rating: 4.1, stars: 2 }).data.rating, 4.1, 'the canonical name wins');
   assert.strictEqual(sanitizeVenueData({ name: 'Bar', stars: 4.4 }).data.stars, undefined, 'stars is not echoed back');
 });
 
 test('price survives the round trip when price_level is unusable', () => {
-  // THE LEAK. The card renders `venue.price || '$'.repeat(venue.price_level)`,
-  // so a payload carrying `price: '$$'` and no usable integer showed '$$' on
-  // the sender's screen from the local copy and came back with no price at all
-  // for every recipient.
   for (const [priceLevel, label] of [
     [undefined, 'absent'],
     [null, 'null'],
@@ -372,10 +289,8 @@ test('price survives the round trip when price_level is unusable', () => {
 });
 
 test('the price alias is clamped exactly as hard as the integer it feeds', () => {
-  // Nothing new is trusted: the alias is only ever a COUNT of '$' characters,
-  // held to the same 0-4 the integer is, so the most a hostile `price` can do
-  // is set a price level. Out of range is dropped, never clamped, the same way
-  // a rating of 1e308 is dropped rather than printed as 5.
+  // Out of range is dropped, never clamped, the same way a rating of 1e308 is dropped
+  // rather than printed as 5.
   for (const bad of ['$$$$$', '$$$$$$$$', '££', 'cheap', '', '  ', '$ $', '2', 4, ['$$'], { toString: () => '$$' }, null]) {
     const { data } = sanitizeVenueData({ name: 'Bar', price: bad });
     assert.strictEqual(data.price_level, null, `let ${JSON.stringify(bad)} through as a price level`);
@@ -397,11 +312,6 @@ test('a garbage price_level with no price alias is still dropped', () => {
 // ─── 6. One definition of the auth token ─────────────────────────────────────
 
 test('firebase.js does not keep its own copy of the auth-token key', () => {
-  // It was the THIRD copy of a contract api.js owns, after userSettings.js was
-  // consolidated onto it. api.js decides where the token lives and CLEARS that
-  // key itself on a fatal auth failure, so a duplicate read is a place the two
-  // can disagree about whether there is a session — and this one drives whether
-  // a signed-in device ever registers for push at all.
   assert.ok(
     !/flockToken/.test(firebaseCode),
     "services/firebase.js still spells out 'flockToken'. api.js owns that name."
@@ -410,13 +320,6 @@ test('firebase.js does not keep its own copy of the auth-token key', () => {
     firebaseCode, /import \{[^}]*getToken as getAuthToken[^}]*\} from '\.\/api'/,
     'services/firebase.js does not take the auth token from api.js'
   );
-  // A VALUE, not a boolean. The push session watcher compares the current
-  // sign-in with the last one it handled to tell "already registered this
-  // session" from "a different account is signed in now", and an account switch
-  // in another tab never passes through a logged-out state for isLoggedIn() to
-  // notice. It keys on the sign-in the token belongs to (lib/sessionIdentity.js
-  // signInKey), not the raw token string, so the daily renewal of the same
-  // sign-in is not taken for a new session.
   assert.match(firebaseCode, /getAuthToken\(\)/, 'firebase.js imports the token reader but does not call it');
   assert.match(firebaseCode, /signInKey\(token\)/, 'the session key is no longer derived from the sign-in the token belongs to');
   assert.match(

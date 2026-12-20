@@ -1,6 +1,3 @@
-// A venue owner's reply to a review is reported on its own (migration 114).
-// Before, the only flag on the card sat on the review and named the reviewer,
-// so a complaint about the owner's words landed on the person they answered.
 const fs = require('fs');
 const path = require('path');
 

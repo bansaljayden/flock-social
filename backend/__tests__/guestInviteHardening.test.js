@@ -1,25 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// GUEST INVITE FLOW — security + correctness sweep, 2026-08-14.
-//
-// https://www.flockcorp.com/i/<token> is the growth channel and the app's only
-// unauthenticated surface: the token is the entire credential. This file pins
-// the four properties that make that acceptable:
-//
-//   1. TOKEN QUALITY  — new tokens carry >=128 bits of unbiased crypto
-//      randomness, fit the column, and legacy 12-char tokens keep resolving.
-//   2. NO ENUMERATION — an unknown, revoked, or deleted-flock token is one
-//      uniform 404 on every route (no oracle), behind the mount's rate limiter,
-//      and the preview answers with a fixed allowlist of fields.
-//   3. BOUNDED WRITES — a guest name is stripped of markup and length-capped
-//      before it is stored or broadcast, minting identities is budgeted per
-//      IP per flock, and a guest can only ever touch their own row.
-//   4. LIFECYCLE      — deleting a flock cascades the link and every guest row
-//      away; a finished plan leaks nothing it did not leak while live; hidden
-//      (taken-down) rows are filtered from every read the flow serves.
-//
-// The spam/fan-out budgets and the takedown replay guard have their own file
-// (guestSurfaceAbuse.test.js); nothing here re-pins those.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -144,15 +123,10 @@ const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8
 const baselineSql = fs.readFileSync(path.join(__dirname, '..', 'migrations', '001_baseline.sql'), 'utf8')
   .replace(/\s+/g, ' ');
 
-// ===========================================================================
-// PART 1 — token quality
-// ===========================================================================
 
 test('a new invite token carries at least 128 bits of crypto randomness', () => {
-  // The token is the whole credential on an unauthenticated surface, so it gets
-  // the same floor as any other bearer secret. The old generator minted 12
-  // chars (~69 bits) — never walkable through a rate limiter, but far under
-  // the floor this sweep sets.
+  // The token is the whole credential on an unauthenticated surface, so it gets the same
+  // floor as any other bearer secret.
   const bitsPerChar = Math.log2(guest.LINK_TOKEN_ALPHABET.length);
   assert.ok(
     guest.LINK_TOKEN_LENGTH * bitsPerChar >= 128,
@@ -173,12 +147,6 @@ test('a new invite token carries at least 128 bits of crypto randomness', () => 
 });
 
 test('token characters are drawn uniformly — no modulo bias', () => {
-  // The old generator did `byte % 55` on the full 0..255 range. 256 % 55 = 36,
-  // so the first 36 alphabet characters were each 25% more likely than the
-  // last 19 — about a bit and a half of the advertised entropy given away.
-  // 480,000 samples put that skew at ~13 standard deviations; the 6% tolerance
-  // here sits at ~5.7 sigma, so this test catches the bias and cannot flake on
-  // an honest uniform generator.
   const counts = new Map();
   const tokens = 20000;
   for (let i = 0; i < tokens; i++) {
@@ -196,10 +164,8 @@ test('token characters are drawn uniformly — no modulo bias', () => {
 });
 
 test('a new token fits the widened column and the route validators', () => {
-  // The three-way agreement that makes the longer token deployable: the
-  // generator, the VARCHAR the token lands in, and the param validator that
-  // admits it back. Any one of them drifting is a minted link that 400s or a
-  // 500 on insert.
+  // The three-way agreement that makes the longer token deployable: the generator, the
+  // VARCHAR the token lands in, and the param validator that admits it back.
   const t = guest.newLinkToken();
   assert.ok(t.length <= guest.LINK_TOKEN_PARAM_MAX, 'the validator must admit what the generator mints');
   assert.strictEqual(guest.LINK_TOKEN_PARAM_MAX, 64, 'pinned to the column width below');
@@ -210,11 +176,8 @@ test('a new token fits the widened column and the route validators', () => {
   assert.match(migration, /ALTER TABLE flock_invite_links ALTER COLUMN token TYPE VARCHAR\(64\)/,
     'the column must be widened to what the validator advertises');
 
-  // PIN UPDATE, 2026-08-14: four, not three. POST /:token/join joined the file
-  // and reads the same token off the same URL, so it has to be measured by the
-  // same bound. A route that validated the token differently would be a route
-  // that answers 400 where its neighbours answer 404, which is the enumeration
-  // oracle the rest of this file exists to prevent.
+  // POST /:token/join joined the file and reads the same token off the same URL, so it
+  // has to be measured by the same bound.
   const uses = guestSrc.match(/isLength\(\{ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX \}\)/g) || [];
   assert.strictEqual(uses.length, 7,
     'all seven routes (preview, rsvp, vote, join, budget, me, reconfirm) must share the one token bound');
@@ -246,15 +209,9 @@ test('tokens outside the accepted shape are a 400 before any query runs', async 
   }
 });
 
-// ===========================================================================
-// PART 2 — enumeration and scraping
-// ===========================================================================
 
 test('unknown, revoked, and deleted-flock tokens are one uniform 404 on every route', async () => {
-  // resolveLink filters `revoked = false` in SQL and INNER JOINs flocks, so a
-  // revoked link and a deleted flock are indistinguishable from a token that
-  // never existed — same empty result, same 404, same body. A scraper walking
-  // tokens learns nothing about which links once lived.
+  // A scraper walking tokens learns nothing about which links once lived.
   assert.match(guestSrc, /WHERE il\.token = \$1 AND il\.revoked = false/,
     'revocation must be part of the lookup itself, not a separate answer');
   assert.match(guestSrc, /JOIN flocks f ON f\.id = il\.flock_id/,
@@ -274,62 +231,19 @@ test('unknown, revoked, and deleted-flock tokens are one uniform 404 on every ro
       'every route answers a dead token with the identical body — no oracle');
   }
 
-  // The fourth route, POST /:token/join, is authenticated, so it cannot be
-  // called from this fixture without a JWT — its live 404 is exercised in
-  // __tests__/inviteJoinFlow.test.js. What is pinned HERE is that it says the
-  // identical sentence, because a signed-in caller learning "that token existed
-  // once" is the same oracle as an anonymous one learning it.
   const deadTokenAnswers = guestSrc.match(/error: 'This invite link is no longer active'/g) || [];
-  // Seven routes, plus the budget door's second use of the same sentence for
-  // a flock deleted between its link check and its transaction: the same
-  // words there too, because a different sentence would be the oracle.
   assert.strictEqual(deadTokenAnswers.length, 8,
     'all seven routes answer a dead token with the same sentence');
 });
 
 test('the guest mount sits behind the API rate limiter', () => {
-  // Token walking is bounded by the same per-IP limiter as the rest of the
-  // API. Pinned at the mount because the router itself carries no limiter of
-  // its own for the GET.
+  // Token walking is bounded by the same per-IP limiter as the rest of the API.
   assert.match(serverSrc, /app\.use\('\/api\/guest', apiLimiter/,
     'the unauthenticated lookup must not be mounted without the limiter');
 });
 
 test('the preview answers with a fixed allowlist and nothing else', async () => {
-  // What a scraper who HAS a valid token can harvest: plan name, time, venue,
-  // status, host FIRST name, a going count, a roster of FIRST names with each
-  // person's answer, and vote counts. No surnames, no emails, no phone numbers,
-  // no user ids, no guest row ids, no photos. The key-set assertions are exact,
-  // so a field added to the payload later fails here and has to argue its case.
-  //
-  // ── PIN UPDATE, 2026-08-14. `people` was added deliberately. ──────────────
-  // The old payload answered "how many" (`going: 3`) and never "who", so the
-  // page could not tell the person deciding whether to come who else was
-  // coming. That was the whole of the report on this surface. The widening
-  // is EXACTLY one key, and it is bounded on three axes rather than left open:
-  //
-  //   1. FIELD SET. Each row is { name, rsvp, kind } and the assertions below
-  //      are deepStrictEqual on the key set of a row, not a subset check, so
-  //      adding an id or a photo to the roster fails here.
-  //   2. IDENTITY. `name` is the same first-name reduction `host` has always
-  //      used, capped at 24 characters. A surname reaching this list fails the
-  //      test below.
-  //   3. LENGTH. Capped at ROSTER_LIMIT, so a leaked link is not a paginated
-  //      directory and the payload does not grow with the flock.
-  //
-  // What was NOT weakened: every is_hidden filter still stands (see PART 5,
-  // which now also covers the roster), bad tokens are still one uniform 404 on
-  // every route including the new one, and the post-event payload still may not
-  // grow.
-  //
-  // ── PIN UPDATE. `full` was added deliberately. ────────────────────────────
-  // POST /:token/join refuses a NEW account past LINK_JOIN_MEMBER_CAP with a
-  // 429, and the page had no way to know that before it sent a stranger
-  // through a whole signup that could not end in this flock. It is a BOOLEAN,
-  // not the member count and not the ceiling: the roster is already first
-  // names only, and the exact size of a group is not something a link needs to
-  // publish. Read off the accepted-member figure the `going` query already
-  // fetched, so it costs no extra round trip and cannot disagree with `going`.
+  // No surnames, no emails, no phone numbers, no user ids, no guest row ids, no photos.
   on(/FROM flock_invite_links/, () => ({ rows: [link()] }));
   // The weighted tally returns member and guest columns and combines them
   // with the same cap members see (2026-09-04).
@@ -345,29 +259,8 @@ test('the preview answers with a fixed allowlist and nothing else', async () => 
 
   const res = await call('GET', `/api/guest/${LEGACY_TOKEN}`);
   assert.strictEqual(res.status, 200);
-  // ── PIN UPDATE. `guestsFull` was added deliberately (2026-08-27). ────────
-  // The guest ledger has its own 50-row ceiling and the page used to learn
-  // about it from a 409 after the guest had already typed their name into a
-  // live form. Same contract as `full`: a boolean, never the count.
-  // ── PIN UPDATE. `budget` and `reconfirm` were added deliberately. ────────
-  // The link is now where a non-user answers the anonymous budget and the
-  // night-of "still in?" question, so the preview has to say where each
-  // stands. Both are bounded the way `full` and `guestsFull` are:
-  //
-  //   budget     null unless the plan matches budgets; otherwise a fixed key
-  //              set of COUNTS ({ enabled, context, locked, submissionCount,
-  //              totalMembers, isReady }) and never a ceiling, on this
-  //              unauthenticated read. The group's banded number reaches only
-  //              a guest who has answered the plan, through POST /:token/me,
-  //              keyed on their server-issued identity (PART 8 pins that).
-  //   reconfirm  null unless the window is open; then { open, deadline, count,
-  //              total }, where deadline is the plan time `flock.when` already
-  //              publishes and the two integers are counts over the roster the
-  //              page already shows.
-  //
-  // The roster row gains ONE boolean, `reconfirmed`, which says nothing about
-  // a person that their answer does not already say, and is false on every
-  // row until the window opens.
+  // The group's banded number reaches only a guest who has answered the plan, through
+  // POST /:token/me, keyed on their server-issued identity (PART 8 pins that).
   assert.deepStrictEqual(Object.keys(res.body).sort(),
     ['budget', 'flock', 'full', 'going', 'guestsFull', 'host', 'people', 'reconfirm', 'venues']);
   assert.strictEqual(res.body.budget, null, 'a plan that is not matching budgets publishes nothing about one');
@@ -400,15 +293,8 @@ test('the preview answers with a fixed allowlist and nothing else', async () => 
 });
 
 test('a plan at the join ceiling says so on the preview, before anybody signs up', async () => {
-  // THE SILENT DEAD END THIS CLOSES. POST /:token/join answers a new account
-  // past LINK_JOIN_MEMBER_CAP with a 429 the client cannot explain, so the
-  // page used to send a stranger through a whole signup that could not end in
-  // this flock and then say nothing at all about why. The preview now answers
-  // the same question the join route will answer, using the same count and the
-  // same ceiling, so the page can be honest before the trip starts.
-  //
-  // Pinned against the exported constant, not against 50, so raising the cap
-  // stays one edit.
+  // The preview now answers the same question the join route will answer, using the same
+  // count and the same ceiling, so the page can be honest before the trip starts.
   on(/FROM flock_invite_links/, () => ({ rows: [link()] }));
   on(/AS member_votes/, () => ({ rows: [] }));
   // The weighted tally's second leg: the cap is the number of member votes cast.
@@ -439,8 +325,6 @@ test('one member under the ceiling is not reported as full', async () => {
 
 test('guests do not fill the member ceiling, because they do not take member seats', async () => {
   // guest_rsvps and flock_members are different tables with different caps.
-  // Counting guests toward the join ceiling would close the join band on a
-  // plan that has room, which is the mirror image of the bug above.
   on(/FROM flock_invite_links/, () => ({ rows: [link()] }));
   on(/AS member_votes/, () => ({ rows: [] }));
   // The weighted tally's second leg: the cap is the number of member votes cast.
@@ -477,9 +361,6 @@ test('the roster is capped, and the cap is what the route advertises', async () 
   }
 });
 
-// ===========================================================================
-// PART 3 — guest writes
-// ===========================================================================
 
 test('markup in a guest name is stripped before storage, broadcast, and push', async () => {
   // The name is unauthenticated UGC rendered in every member's app and in the
@@ -503,10 +384,8 @@ test('markup in a guest name is stripped before storage, broadcast, and push', a
 });
 
 test('a plan that closes between the link check and the RSVP write seats no guest and announces nobody', async () => {
-  // The link resolved to an open plan; by the time the INSERT runs the plan
-  // has been cancelled. The write carries the rule itself and returns no
-  // row, and the guest hears the same refusal the check would have given.
-  // Registered first, so it answers before the helper's own INSERT stub.
+  // The link resolved to an open plan; by the time the INSERT runs the plan has been
+  // cancelled.
   on(/INSERT INTO guest_rsvps/, () => ({ rows: [], rowCount: 0 }));
   scriptNewGuest();
 
@@ -541,9 +420,8 @@ test('guest names are capped at the 60-char column, over-long is a 400 not a 500
 });
 
 test('one address cannot mint unlimited guest identities on a link', async () => {
-  // Every request in this file shares one source IP, which is exactly the
-  // attacker shape: a script holding a leaked link. The per-IP-per-flock
-  // budget must bite before the 50-slot flock cap is consumable in one burst.
+  // Every request in this file shares one source IP, which is exactly the attacker shape:
+  // a script holding a leaked link.
   scriptNewGuest();
 
   const cap = guest.NEW_GUESTS_PER_IP_PER_FLOCK;
@@ -557,10 +435,8 @@ test('one address cannot mint unlimited guest identities on a link', async () =>
 });
 
 test('an RSVP edit is scoped to the caller\'s own row, and no route deletes one', async () => {
-  // The UPDATE must be pinned to the server-issued guest_token AND the link's
-  // flock — a guest can never address anybody else's row, in this flock or
-  // any other. And there is deliberately no guest-facing DELETE: takedown is
-  // is_hidden, owned by moderators.
+  // The UPDATE must be pinned to the server-issued guest_token AND the link's flock — a
+  // guest can never address anybody else's row, in this flock or any other.
   on(/FROM flock_invite_links/, () => ({ rows: [link()] }));
   on(/AS is_hidden FROM guest_rsvps WHERE guest_token/,
     () => ({ rows: [{ id: 7, name: 'Bob', status: 'in', is_hidden: false }] }));
@@ -583,14 +459,8 @@ test('an RSVP edit is scoped to the caller\'s own row, and no route deletes one'
   assert.ok(!/DELETE FROM guest_rsvps/.test(guestSrc), 'no path removes an RSVP row');
 });
 
-// ===========================================================================
-// PART 4 — token lifecycle
-// ===========================================================================
 
 test('deleting a flock takes the link and every guest row with it', () => {
-  // The schema is the enforcement: FK cascades mean a deleted flock has no
-  // link row to resolve and no guest rows to leak — the link goes dead at the
-  // same instant the flock does, with no code path to forget.
   assert.match(baselineSql,
     /CREATE TABLE IF NOT EXISTS flock_invite_links \( token VARCHAR\(20\) PRIMARY KEY, flock_id INTEGER NOT NULL REFERENCES flocks\(id\) ON DELETE CASCADE/,
     'flock_invite_links must cascade away with its flock');
@@ -603,10 +473,7 @@ test('deleting a flock takes the link and every guest row with it', () => {
 });
 
 test('revoking is the flip of one flag, and regenerating kills every prior link', () => {
-  // The minting route in routes/flocks.js: one active link per flock, and
-  // { regenerate: true } revokes ALL existing links before minting — a leaked
-  // link dies, it is not merely joined by a sibling. Minting goes through the
-  // one generator this file audits.
+  // Minting goes through the one generator this file audits.
   assert.match(flocksSrc, /UPDATE flock_invite_links SET revoked = true WHERE flock_id = \$1/,
     'regenerate must revoke by flock, not by token');
   assert.match(flocksSrc, /require\('\.\/guest'\)/,
@@ -615,9 +482,8 @@ test('revoking is the flip of one flag, and regenerating kills every prior link'
 });
 
 test('a finished plan leaks nothing through the link that a live one did not', async () => {
-  // The preview stays readable after the event on purpose — the holder finds
-  // out the plan is off through `status`. What it must never do is grow: the
-  // post-event payload carries exactly the same fields as the live one.
+  // The preview stays readable after the event on purpose — the holder finds out the plan
+  // is off through `status`.
   on(/FROM flock_invite_links/, () => ({ rows: [link()] }));
   // The weighted tally returns member and guest columns and combines them
   // with the same cap members see (2026-09-04).
@@ -639,11 +505,6 @@ test('a finished plan leaks nothing through the link that a live one did not', a
   assert.deepStrictEqual(Object.keys(done.body.flock).sort(), Object.keys(live.body.flock).sort());
 });
 
-// ===========================================================================
-// PART 5 — the hidden flag (migration 005) closes every door
-// ===========================================================================
-// The sweeping every-reader source scan lives in guestSurfaceAbuse.test.js;
-// these three pin the behavior on the guest surface itself.
 
 test('the preview counts, tallies and ROSTER all exclude hidden guests', async () => {
   on(/FROM flock_invite_links/, () => ({ rows: [link()] }));
@@ -664,10 +525,7 @@ test('the preview counts, tallies and ROSTER all exclude hidden guests', async (
   assert.match(tally.sql, /JOIN guest_rsvps gr ON gr\.id = gv\.guest_rsvp_id\s+WHERE gv\.flock_id = \$1 AND COALESCE\(gr\.is_hidden, false\) = false/,
     'a hidden guest\'s votes must not move the public tally');
 
-  // The roster is the newest reader of guest_rsvps and therefore the newest way
-  // a takedown could have been undone: it is the one surface an abuser can
-  // still reach, and it names people. Filtered in the SQL, like every other
-  // reader on this route.
+  // Filtered in the SQL, like every other reader on this route.
   const roster = ran(/SELECT name, status, reconfirmed_at FROM guest_rsvps/)[0];
   assert.ok(roster, 'the roster read the guest rows');
   assert.match(roster.sql, /COALESCE\(is_hidden, false\) = false/,
@@ -675,11 +533,8 @@ test('the preview counts, tallies and ROSTER all exclude hidden guests', async (
 });
 
 test('a hidden guest is absent from the roster even when the row is returned', async () => {
-  // Belt to the SQL filter's braces: the filter above is what actually removes
-  // the row, and this pins that nothing downstream re-admits one. The fixture
-  // deliberately answers the roster query with a hidden row it would never see
-  // in production, and the assertion is that only what the WHERE clause admits
-  // is what the handler was given.
+  // Belt to the SQL filter's braces: the filter above is what actually removes the row,
+  // and this pins that nothing downstream re-admits one.
   on(/FROM flock_invite_links/, () => ({ rows: [link()] }));
   on(/AS member_votes/, () => ({ rows: [] }));
   // The weighted tally's second leg: the cap is the number of member votes cast.
@@ -695,14 +550,8 @@ test('a hidden guest is absent from the roster even when the row is returned', a
   assert.deepStrictEqual(res.body.people, [{ name: 'Visible', rsvp: 'in', kind: 'guest', reconfirmed: false }]);
 });
 
-// ── The roster and blocks: what the in-app roster hides, the link hides ─────
-//
-// GET /api/flocks/:id filters its members by the caller's invisible set, which
-// is everyone blocked either way plus every banned account. This page named
-// every member to everyone. The fixture below HONOURS the two predicates the
-// member read now carries, so deleting either one from routes/guest.js turns
-// these red: a stub that returned the same rows regardless of the WHERE
-// clause could not prove a WHERE clause exists.
+// GET /api/flocks/:id filters its members by the caller's invisible set, which is
+// everyone blocked either way plus every banned account.
 const { signUserToken } = require('../middleware/auth');
 const HOST_ID = 11;
 const VIEWER = { id: 12, name: 'Noor Haddad', is_banned: false, token_version: 0 };
@@ -793,9 +642,6 @@ test('a signed-in viewer with a block against the host gets no host name, and no
 });
 
 test('a stranger holding the link still sees first names and answers: nothing to apply a block to', async () => {
-  // The link is the credential, and the roster is what it was shared to
-  // show. A person with a block who opens it signed out is indistinguishable
-  // from anybody else it was forwarded to.
   scriptRosterWorld({ blocks: [[12, 13]] });
   const res = await previewAs(null);
   assert.deepStrictEqual(names(res.body).sort(), ['Ava', 'Noor', 'Theo']);

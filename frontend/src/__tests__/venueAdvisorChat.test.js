@@ -1,33 +1,4 @@
-/**
- * ROOST, THE TYPED HALF — VenueAdvisorChat.js
- *
- * WHY THIS FILE EXISTS. Free text shipped on 2026-08-20 behind two flags that
- * both defaulted OFF. With them off the server omitted `freeText` from
- * GET /questions, and this component's only response to that was to render no
- * field at all. So a built, tested, documented feature reached the person who
- * asked for it as an ABSENCE: no box, no explanation, nothing to notice was
- * missing. *
- * Everything below is a guard against that specific shape of failure coming
- * back. The load-bearing one is the second describe: THE FIELD RENDERS EVEN
- * WHEN THE SERVER SAYS NO. A graceful decline the owner can read is a decline;
- * a graceful decline they cannot see is a bug.
- *
- * What this suite pins:
- *   1. The field is always drawn, in every state that renders the card.
- *   2. It is the LAST thing in the card, below the suggested chips, because
- *      chips are shortcuts past the way in and not the way in.
- *   3. Typing reaches askQuestion and the answer lands in the thread.
- *   4. Every answer has one shape (2026-10-28): the short answer first, the
- *      points as a list, and one sources line at the end. A refusal carries no
- *      sources line and never an upsell, and small talk (a greeting answered
- *      in kind) reads in the normal answer ink rather than the refusal's
- *      quieter one.
- *   5. The product name is said ONCE per screen. VenueInsightCards titles the
- *      surface; this block is titled for what it is.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test venueAdvisorChat --watchAll=false
- */
+/** Everything below is a guard against that specific shape of failure coming back. */
 
 const fs = require('fs');
 const path = require('path');
@@ -115,10 +86,7 @@ describe('Roost chat: the field is the surface', () => {
     const chip = screen.getByRole('button', { name: 'How does today look?' });
     expect(chip.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    // And it is the last interactive thing in the card. `textarea` is in the
-    // selector because the composer became one when it learned to grow with a
-    // long question; without it this assertion would silently stop covering
-    // the box it was written about.
+    // And it is the last interactive thing in the card.
     const controls = Array.from(container.querySelectorAll('input, textarea, button'));
     expect(controls[controls.length - 1].getAttribute('type')).toBe('submit');
     expect(controls[controls.length - 2]).toBe(input);
@@ -174,9 +142,6 @@ describe('Roost chat: a decline the owner can read', () => {
     // the thing that disappears.
     expect(input).toBeTruthy();
     expect(input).toBeDisabled();
-    // The note under the box went with the fine print (2026-11-28); the box's
-    // own placeholder says typed questions are off, and the chips above it
-    // still work.
     expect(input.getAttribute('placeholder')).toMatch(/typed questions are off/i);
     expect(screen.queryByText(/suggested questions above still work/i)).toBeNull();
     expect(screen.getByRole('button', { name: 'When do we peak this week?' })).toBeTruthy();
@@ -281,9 +246,6 @@ describe('Roost chat: the three answers are told apart', () => {
   });
 
   test('an answer from the dashboard\'s Week Ahead names it the way the answer does, never by its key', async () => {
-    // A venue with no crowd history, answered from the card (backend
-    // services/kindForecast.js): the answer opens on whose forecast it is, and
-    // the sources line under it says the same in the same words.
     const CARD_MOVE = {
       mode: 'template',
       intentId: 'money_move',
@@ -347,9 +309,7 @@ describe('Roost chat: the three answers are told apart', () => {
     expect(SRC).toContain("quiet={turn.answer.mode === 'refusal'}");
   });
 
-  // 2026-09-02. "Hello, good to see you" came back as mode 'refusal' and was
-  // drawn in refusal ink, so a warm line read as a decline. Small talk has
-  // its own mode now and takes the same ink as a real answer.
+  // Small talk has its own mode now and takes the same ink as a real answer.
   test('small talk reads in the normal answer ink, with no source line, no marker, and no rule', async () => {
     await askWith(SMALL_TALK);
     const line = screen.getByText(SMALL_TALK.text);
@@ -361,16 +321,6 @@ describe('Roost chat: the three answers are told apart', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// IT HAS TO READ AS A CHAT, NOT AS A FORM.
-//
-// The report on the shipped card said the input "should be a bit more
-// clean, like you actually should be typing it, like how you would type to a
-// conversational AI assistant." Everything below pins the parts of that which are
-// behaviour rather than taste: the turns accumulate, they survive the tab
-// strip that unmounts the card, the chips get out of the way once a
-// conversation exists, and the keyboard does what a keyboard does.
-// ---------------------------------------------------------------------------
 describe('Roost chat: it accumulates into a conversation', () => {
   const askOnce = async (input, text) => {
     fireEvent.change(input, { target: { value: text } });
@@ -403,9 +353,8 @@ describe('Roost chat: it accumulates into a conversation', () => {
   });
 
   test('the thread survives the card being unmounted and mounted again', async () => {
-    // The venue dashboard throws this card away on every tab switch, and
-    // Roost's own cards send the owner to the Settings tab by name. A
-    // conversation that does not come back is a form that clears itself.
+    // The venue dashboard throws this card away on every tab switch, and Roost's own
+    // cards send the owner to the Settings tab by name.
     const first = mount();
     const input = await waitFor(field);
     await askOnce(input, 'does the thread survive');
@@ -419,9 +368,7 @@ describe('Roost chat: it accumulates into a conversation', () => {
   });
 
   test('a different sign-in does not inherit the last one\'s conversation', async () => {
-    // Parallel agents have already put two accounts through one browser on this
-    // machine. A held thread is one venue's own numbers, so it is keyed to the
-    // token that fetched it and a new token starts empty.
+    // Parallel agents have already put two accounts through one browser on this machine.
     window.localStorage.setItem('flockToken', 'token-for-owner-one');
     const first = mount();
     const input = await waitFor(field);
@@ -435,17 +382,7 @@ describe('Roost chat: it accumulates into a conversation', () => {
     window.localStorage.removeItem('flockToken');
   });
 
-  // A MOUNTED CARD IS NOT A SAFE PLACE TO REMEMBER WHO YOU ARE.
-  //
-  // An earlier change keyed the held thread to the token and stopped a NEW MOUNT from
-  // inheriting the last account's conversation. It left the live card alone,
-  // and the live card is where the account actually changes: `flockToken` is
-  // one shared localStorage key, so a second tab signing in overwrites it under
-  // this realm and an in-app sign-in does the same without unmounting anything.
-  // The card went on drawing owner one's revenue, footfall and staffing answers,
-  // sent owner one's next question with owner two's token (services/api.js reads
-  // the token on every request, at call time), and appended owner two's answer
-  // to owner one's live thread. The four tests below are that whole path.
+  // The four tests below are that whole path.
   test('a token that changes UNDER a live card empties the screen and sends nothing under the new one', async () => {
     window.localStorage.setItem('flockToken', 'token-for-owner-one');
     const asked = [];
@@ -457,19 +394,13 @@ describe('Roost chat: it accumulates into a conversation', () => {
     // The in-app case: this tab did the writing, so the browser dispatches no
     // storage event to it. Nothing unmounts and nothing is notified.
     window.localStorage.setItem('flockToken', 'token-for-owner-two');
-    // The next thing owner one does is type, and typing is a render. An earlier change
-    // made a render one of the ways this card re-reads the key, so the switch
-    // is caught here rather than up to one tick of the interval later. The card
-    // drops the thread and goes back to loading, this time for owner two, so
-    // the field below is a NEW field and the stale handle is not asked about.
+    // The next thing owner one does is type, and typing is a render.
     fireEvent.change(input, { target: { value: 'one more turn' } });
     await waitFor(() => expect(screen.queryByText('owner one private numbers')).toBeNull());
     const reloaded = await waitFor(field);
     fireEvent.click(send());
 
-    // The question never leaves, because it would leave under owner two's
-    // token. Owner one's conversation is off the screen, not merely out of the
-    // hand-off store, and the box owner one was typing into is empty.
+    // The question never leaves, because it would leave under owner two's token.
     expect(asked).toEqual(['owner one private numbers']);
     expect(screen.queryByText(GROUNDED.text)).toBeNull();
     expect(screen.queryByText('one more turn')).toBeNull();
@@ -491,18 +422,13 @@ describe('Roost chat: it accumulates into a conversation', () => {
     await askOnce(input, 'owner one private numbers');
     await waitFor(() => expect(screen.getByText(GROUNDED.text)).toBeTruthy());
 
-    // What a browser actually delivers to THIS tab when another one writes the
-    // shared key. jsdom does not raise it for us, and neither does a real
-    // browser for a write this document made itself, which is why the component
-    // listens for it AND re-reads the key on its own.
+    // What a browser actually delivers to THIS tab when another one writes the shared
+    // key.
     window.localStorage.setItem('flockToken', 'token-for-owner-two');
     fireEvent(window, new StorageEvent('storage', { key: 'flockToken', newValue: 'token-for-owner-two' }));
 
     await waitFor(() => expect(screen.queryByText('owner one private numbers')).toBeNull());
     expect(screen.queryByText(GROUNDED.text)).toBeNull();
-    // Still a working card. It just belongs to owner two now, and it is owner
-    // two's own card: the switch re-runs the load, so this is waited for rather
-    // than read off the screen the instant the thread went.
     expect(await waitFor(field)).toBeTruthy();
     window.localStorage.removeItem('flockToken');
   });
@@ -517,9 +443,7 @@ describe('Roost chat: it accumulates into a conversation', () => {
     fireEvent.click(send());
     expect(screen.getByText(/working on it/i)).toBeTruthy();
 
-    // The switch lands while the request is still in the air. The reply was
-    // authorised by owner one and is about owner one's takings, so it belongs
-    // to nobody who is signed in by the time it arrives.
+    // The switch lands while the request is still in the air.
     window.localStorage.setItem('flockToken', 'token-for-owner-two');
     fireEvent(window, new StorageEvent('storage', { key: 'flockToken', newValue: 'token-for-owner-two' }));
     // Inside act, because the drop this is testing IS a state update: the
@@ -533,9 +457,8 @@ describe('Roost chat: it accumulates into a conversation', () => {
   });
 
   test('a storage event for any other key leaves the conversation where it is', async () => {
-    // The legitimate case has to keep working: one owner, one session, a theme
-    // written from another tab. A watcher that clears on every storage event
-    // would throw away a conversation because somebody flipped dark mode.
+    // The legitimate case has to keep working: one owner, one session, a theme written
+    // from another tab.
     window.localStorage.setItem('flockToken', 'token-for-owner-one');
     mount();
     const input = await waitFor(field);
@@ -549,27 +472,8 @@ describe('Roost chat: it accumulates into a conversation', () => {
     window.localStorage.removeItem('flockToken');
   });
 
-  // THE ROUND 27 FIX WAS INCOMPLETE, AND IN ONE PLACE DESTRUCTIVE.
-  //
-  // Two reviews ran the component above in jsdom and found the same
-  // two holes from opposite ends.
-  //
-  // The first is a stale request reaching forward in time. The handler that
-  // discarded a response from a replaced session also called forgetOwner from
-  // inside that response, so owner one's late answer wiped owner two's live
-  // pending turn, owner two's half typed follow up, and (by releasing the busy
-  // flag under a request that was still in flight) owner two's own answer.
-  // Measured before the fix: B question on screen false, B draft empty, B
-  // answer on screen false, requests issued while the first was in flight 2.
-  //
-  // The second is that the identity change dropped the thread and kept the
-  // card. GET /questions answers FOR AN ACCOUNT, so the chip list it returns is
-  // a statement about which of that venue's data classes are populated, and
-  // freeText is that account's entitlement. Measured before the fix:
-  // fetchQuestions calls since the switch 0, owner one's chip still on screen
-  // for owner two true, owner one's free text composer still rendered true. The
-  // mirror case cost a paying customer more: an owner one locked out with a 403
-  // left owner two reading owner one's locked card until something remounted it.
+  // Two reviews ran the component above in jsdom and found the same two holes
+  // from opposite ends.
   const deferred = () => {
     let settle;
     const promise = new Promise((resolve) => { settle = resolve; });
@@ -594,9 +498,6 @@ describe('Roost chat: it accumulates into a conversation', () => {
     fireEvent.click(send());
     expect(typed).toEqual(['what did we take last month']);
 
-    // Owner two signs in. The card correctly drops owner one's thread here,
-    // which is an earlier change working, and reloads the surface, which is the next
-    // test down.
     window.localStorage.setItem('flockToken', 'token-for-owner-two');
     fireEvent(window, new StorageEvent('storage', { key: 'flockToken', newValue: 'token-for-owner-two' }));
     input = await waitFor(field);
@@ -608,24 +509,16 @@ describe('Roost chat: it accumulates into a conversation', () => {
     expect(chips).toEqual(['tonight_outlook']);
     expect(screen.getByText('How does today look?')).toBeTruthy();
 
-    // And owner one's request finally lands, long after it stopped being
-    // anyone's. It is not owner two's to draw, and it is not owner two's to
-    // delete either.
     await act(async () => { ownerOneRequest.settle({ ...GROUNDED, text: OWNER_ONE_ANSWER }); });
 
     expect(screen.queryByText(OWNER_ONE_ANSWER)).toBeNull();
     expect(screen.queryByText('what did we take last month')).toBeNull();
-    // The pending line, not the chip label: a chip with the same words is on
-    // screen too whenever the load has not been re-run, and it would answer
-    // this assertion for the wrong reason. Only a live turn is thinking.
     expect(screen.getByText(/reading your numbers/i)).toBeTruthy();
     expect(screen.getByText('How does today look?')).toBeTruthy();
     expect(field().value).toBe('and how about tomorrow');
 
-    // The card is still busy on owner two's own request, so the late arrival
-    // cannot open the door to a second one going out behind the first. The
-    // chips are queried rather than demanded because where they sit depends on
-    // whether owner two's thread survived, which is the thing under test.
+    // The card is still busy on owner two's own request, so the late arrival cannot open
+    // the door to a second one going out behind the first.
     const opener = screen.queryByRole('button', { name: /suggested questions/i });
     if (opener) fireEvent.click(opener);
     const chip = screen.queryByRole('button', { name: 'How does today look?' });
@@ -641,9 +534,7 @@ describe('Roost chat: it accumulates into a conversation', () => {
 
   test('a change of account re-runs the whole load, not only the thread', async () => {
     window.localStorage.setItem('flockToken', 'token-for-owner-one');
-    // A real chip, from the real server vocabulary. It is only ever offered to
-    // a venue whose corpus can answer it, which is why handing it to somebody
-    // else says something about the first venue's data.
+    // A real chip, from the real server vocabulary.
     const OWNER_ONE_CHIP = 'Was it just us, or was everyone slow?';
     const OWNER_TWO_CHIP = 'How busy were we on Saturday?';
     const loads = [];
@@ -665,9 +556,8 @@ describe('Roost chat: it accumulates into a conversation', () => {
     expect(loads.length).toBe(2);
     expect(loads[1]).toBe('token-for-owner-two');
     expect(screen.queryByRole('button', { name: OWNER_ONE_CHIP })).toBeNull();
-    // The entitlement went with it. Owner two's server said no to typed
-    // questions, so owner two gets the quiet box saying so, not owner one's
-    // working one.
+    // Owner two's server said no to typed questions, so owner two gets the quiet box
+    // saying so, not owner one's working one.
     expect(field()).toBeDisabled();
     expect(field().getAttribute('placeholder')).toMatch(/typed questions are off/i);
     window.localStorage.removeItem('flockToken');
@@ -690,9 +580,7 @@ describe('Roost chat: it accumulates into a conversation', () => {
     mount({ fetchQuestions });
     await waitFor(() => expect(screen.getByText(LOCKED)).toBeTruthy());
 
-    // The paying customer signs in on the same handset. Inheriting the last
-    // account's 403 would lock them out of something they bought, with no way
-    // back short of a remount.
+    // The paying customer signs in on the same handset.
     window.localStorage.setItem('flockToken', 'token-for-owner-two');
     fireEvent(window, new StorageEvent('storage', { key: 'flockToken', newValue: 'token-for-owner-two' }));
 
@@ -704,13 +592,6 @@ describe('Roost chat: it accumulates into a conversation', () => {
   });
 
   test('a re-render is enough to notice the switch, without waiting for the tick', async () => {
-    // WHAT THIS CLOSES. A storage event is never delivered to the document that
-    // did the writing, which is the whole reason an interval is in there, and
-    // an interval means a window: at two seconds owner one's answers were
-    // measured still on screen at 1999ms and gone at 2001ms. An in-app sign-in
-    // re-renders the tree that owns this card, so reading the key on every
-    // commit catches that case in the same frame for one string read, and the
-    // interval is left to cover a sign-in that re-renders nothing here.
     window.localStorage.setItem('flockToken', 'token-for-owner-one');
     const element = () => React.createElement(VenueAdvisorChat, {
       fetchQuestions: async () => QUESTIONS(true),
@@ -743,15 +624,8 @@ describe('Roost chat: it accumulates into a conversation', () => {
   });
 
   test('a realm whose storage cannot be read is not the same identity as a signed out one', () => {
-    // SPECULATIVE, AND JUDGED. Returning the signed-out key from the catch
-    // meant that in a realm where localStorage throws, every account would
-    // collapse to one key and the check above would be inert. It is not
-    // reachable today: services/api.js reads the same key with a bare getItem
-    // and no try/catch, so a realm that throws on read cannot authorise a
-    // request in the first place, and there is no state with a live token that
-    // this cannot see. The two are told apart anyway, because it costs one
-    // constant, and because the day api.js grows a try/catch is not the day
-    // anyone will remember this.
+    // The two are told apart anyway, because it costs one constant, and because the day
+    // api.js grows a try/catch is not the day anyone will remember this.
     const noSession = SRC.match(/const NO_SESSION = '([^']+)';/)[1];
     const unreadable = SRC.match(/const UNREADABLE_SESSION = '([^']+)';/)[1];
     expect(unreadable).not.toBe(noSession);
@@ -853,22 +727,7 @@ describe('Roost chat: the keyboard behaves like a keyboard', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// BIRDIE IS IN THE ROOM.
-//
-// From TestFlight build 26 (2026-08-21): "have Birdie pop out when it's
-// talking so that it feels interactive. Like you're not just talking to a
-// blank wall. And then still have Birdie as the background. It should feel
-// like a regular chat." The component shipped that on 2026-08-25 and nothing
-// here pinned it, so a refactor could have quietly put the blank wall back.
-//
-// Three placements: the greeter before a word is said, the avatar beside every
-// answer, and the whisper behind the scrollback. The pin that matters on THIS
-// surface, which is paid and fact-gated, is the refusal one: the bird moves
-// only while an answer is in flight, and a declined question gets the same
-// bird, in the same place, holding the same still pose as a grounded answer.
-// He is company, never a claim about what the server knows.
-// ---------------------------------------------------------------------------
+// Like you're not just talking to a blank wall.
 describe('Roost chat: Birdie is in the room', () => {
   const CSS = fs.readFileSync(path.resolve(__dirname, '..', 'index.css'), 'utf8');
   const heads = (root) => Array.from(root.querySelectorAll('img[src$="birdie-head-400.png"]'));
@@ -1013,7 +872,7 @@ describe('Roost chat: Birdie is in the room', () => {
   });
 });
 
-describe('Roost chat: design-standard pins on the source itself', () => {
+describe('Roost chat: copy pins on the source itself', () => {
   test('the product name is said once per screen: the cards title the surface, this block does not', () => {
     // Both constants still exist, so a rename is still one line each.
     expect(SRC).toMatch(/const ADVISOR_NAME = 'Roost';/);
@@ -1030,18 +889,9 @@ describe('Roost chat: design-standard pins on the source itself', () => {
     expect(screen.getByText(title)).toBeTruthy();
   });
 
-  test('no em dash in any owner-visible string (DESIGN-STANDARD rule A2)', () => {
-    // COMMENTS COME OUT FIRST, and that is the whole difference between this
-    // test measuring the rule and measuring punctuation. DESIGN-STANDARD A2 bans
-    // the em dash from copy and says so in as many words: "Comments are not
-    // copy. Count the strings, not the characters." The scanner below cannot
-    // tell an apostrophe from a quote, so a prose comment about somebody
-    // else's thread reads as a string literal opening at that apostrophe and
-    // closing at the next one, and any em dash between them fails a file
-    // whose copy is clean. That is exactly what happened: this test went red
-    // on a security comment in restoreThread and stayed red, which trains the
-    // next person to ignore it. Strip `//` lines and `/* */` blocks, then
-    // scan what is left, which is the only part an owner can read.
+  test('no em dash in any owner-visible string (house rule A2)', () => {
+    // Comments come out first, and that is the whole difference between this test
+    // measuring the rule and measuring punctuation.
     const code = SRC
       .replace(/\/\*[\s\S]*?\*\//g, ' ')
       .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
@@ -1056,11 +906,8 @@ describe('Roost chat: design-standard pins on the source itself', () => {
 });
 
 describe('an unverified venue: the reason is the intel card\'s, the box says what is closed', () => {
-  // 2026-10-20. The server answers an unverified venue's GET /questions with
-  // no questions and its not-verified sentence. The intel card at the top of
-  // the same tab prints that sentence with the button, so the dashboard hands
-  // this box a short note to print in its place. Without the note (a verified
-  // venue with no linked listing), the server's reason is what explains it.
+  // The server answers an unverified venue's GET /questions with no questions and its
+  // not-verified sentence.
   const REASON = 'Not verified yet. Request verification and we confirm you own this venue by hand. Forecasts turn on once that clears.';
   const LOCKED = async () => ({ name: 'Roost', freeText: false, lead: [], groups: [], reason: REASON });
 
@@ -1085,20 +932,13 @@ describe('an unverified venue: the reason is the intel card\'s, the box says wha
 test('nothing under the box points at chips that may not be there', () => {
   const src = require('fs').readFileSync(
     require('path').join(__dirname, '..', 'components', 'VenueAdvisorChat.js'), 'utf8');
-  // "The suggested questions above still work" was only true when there were
-  // some: an unlinked or unverified venue is answered with freeText false AND
-  // an empty lead and groups. The note went with the fine print (2026-11-28);
-  // the box's placeholder says typed questions are off, and offReason in the
-  // greeter says why.
   expect(src).not.toMatch(/suggested questions above still work/i);
   expect(src).not.toMatch(/FREE_TEXT_OFF_NOTE/);
   expect(src).toMatch(/const PLACEHOLDER_OFF = 'Typed questions are off right now';/);
 });
 
-// WHAT TO ASK NEXT (2026-10-28). The server suggests up to two follow-ups
-// under an answer (backend services/advisorFollowUps.js): a money question and
-// one of the venue's own chips. The card draws only what it can take, so a
-// suggestion is never a button that declines.
+// The server suggests up to two follow-ups under an answer (backend
+// services/advisorFollowUps.js): a money question and one of the venue's own chips.
 describe('Roost chat: what to ask next', () => {
   const { within } = require('@testing-library/react');
   const { nextSteps } = require('../components/VenueAdvisorChat');
@@ -1188,8 +1028,7 @@ describe('Roost chat: what to ask next', () => {
   });
 });
 
-// FOLLOW-ONS (2026-10-28). "What else?" and "what about Wednesdays?" are read
-// against the last answer (backend services/advisorFollowOn.js), so a typed
+// are read against the last answer (backend services/advisorFollowOn.js), so a typed
 // question carries that answer's `context`, exactly as the server sent it.
 describe('Roost chat: a follow-on carries the last answer', () => {
   const CONTEXT = { question: 'how do i fill tuesdays', intentId: 'quiet_nights', tactics: ['slow_day_recurring_reason'] };
@@ -1221,9 +1060,8 @@ describe('Roost chat: a follow-on carries the last answer', () => {
   });
 });
 
-// A TAPPED SUGGESTION FOLLOWS ON TOO (2026-10-28). "What else could we try?"
-// under a playbook answer is answered by setting that answer's moves aside,
-// so the tap carries the answer's context exactly like a typed question does.
+// under a playbook answer is answered by setting that answer's moves aside, so the tap
+// carries the answer's context exactly like a typed question does.
 describe('Roost chat: a tapped suggestion carries the answer it was offered under', () => {
   const { within } = require('@testing-library/react');
   const CONTEXT = { question: 'how do i fill tuesdays', intentId: 'quiet_nights', tactics: ['slow_day_recurring_reason'] };

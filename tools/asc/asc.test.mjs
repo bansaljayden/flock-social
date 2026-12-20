@@ -1,10 +1,5 @@
-// tools/asc/asc.test.mjs
-// Run: node --test tools/asc/
-//
-// Offline throughout: every App Store Connect answer comes from FakeAsc below,
-// handed to main() as its fetch. Covers argument parsing, the image checks
-// against Apple's sizes, the dry-run plans (which must make no write), and the
-// rule that old screenshots are deleted only after every new one is COMPLETE.
+// Offline throughout: every App Store Connect answer comes from FakeAsc below, handed to
+// main() as its fetch.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,9 +25,7 @@ import {
   readScreenshotDir,
 } from './asc.mjs';
 
-// ---------------------------------------------------------------------------
 // Image fixtures: real PNG and JPEG headers, no pixel data (nothing decodes it)
-// ---------------------------------------------------------------------------
 
 function chunk(type, data = Buffer.alloc(0)) {
   const len = Buffer.alloc(4);
@@ -90,10 +83,8 @@ const newShots = (n, w = 1290, h = 2796) => Object.fromEntries(
   }),
 );
 
-// ---------------------------------------------------------------------------
-// A fake App Store Connect: the routes this tool calls, with Apple's rules
-// that matter here (ten screenshots a set; processing takes a few checks).
-// ---------------------------------------------------------------------------
+// A fake App Store Connect: the routes this tool calls, with Apple's rules that matter
+// here (ten screenshots a set; processing takes a few checks).
 
 const APP_ID = '6000000001';
 const KEY_ID = 'TESTKEY123';
@@ -377,9 +368,6 @@ const isOldDelete = (c) => c.method === 'DELETE' && /\/v1\/appScreenshots\/old-/
 const isNewComplete = (c) => c.method === 'GET' && /\/v1\/appScreenshots\/new-/.test(c.path) && c.result === 'COMPLETE';
 const lastIndex = (arr, pred) => arr.reduce((acc, x, i) => (pred(x) ? i : acc), -1);
 
-// ---------------------------------------------------------------------------
-// Arguments
-// ---------------------------------------------------------------------------
 
 test('parseArgs reads commands, sub-commands and both option spellings', () => {
   assert.equal(parseArgs(['status']).name, 'status');
@@ -433,9 +421,6 @@ test('a usage error exits 2 without a single call', async () => {
   assert.match(r.err, /needs --dir/);
 });
 
-// ---------------------------------------------------------------------------
-// Images and Apple's sizes
-// ---------------------------------------------------------------------------
 
 test('inspectImage reads PNG and JPEG headers, alpha included', () => {
   const rgb = inspectImage(fakePng(1290, 2796));
@@ -520,9 +505,6 @@ test('screenshots replace checks every file before any call or credential', asyn
   }
 });
 
-// ---------------------------------------------------------------------------
-// Dry runs: the exact calls, and no write
-// ---------------------------------------------------------------------------
 
 test('replace --dry-run prints reserve, send, commit, wait, then the old deletes and the order, and writes nothing', async () => {
   const files = newShots(3);
@@ -698,9 +680,6 @@ test("metadata set refuses Apple's limits and non-editable states before writing
   assert.match(kw.out, /keywords is 102 bytes; Apple's limit is 100 bytes/);
 });
 
-// ---------------------------------------------------------------------------
-// The ordering rule, executed: old screenshots go only after all new succeed
-// ---------------------------------------------------------------------------
 
 test('replace --yes: every old delete comes after the last new upload is COMPLETE, and the set ends in filename order', async () => {
   const files = newShots(4);
@@ -847,9 +826,6 @@ test('planScreenshotReplace creates a missing set before uploading into it', () 
   assert.deepEqual(plan.steps.map((s) => s.kind), ['create-set', 'upload', 'order', 'verify']);
 });
 
-// ---------------------------------------------------------------------------
-// Read commands, configuration and redaction
-// ---------------------------------------------------------------------------
 
 test('status prints the four lines in the same shape as the old one-off status script', async () => {
   const fake = new FakeAsc({ versionState: 'WAITING_FOR_REVIEW', submissions: [{ id: 's1', state: 'WAITING_FOR_REVIEW', versionId: 'ver-101', submittedDate: '2026-11-05T13:30:12Z' }] });

@@ -1,8 +1,3 @@
-/**
- * A venue signup's answers survive the app being closed part way through
- * (lib/venueOnboardingDraft.js), come back only to the account that gave
- * them, and leave the device once the profile is saved.
- */
 import fs from 'fs';
 import path from 'path';
 import {

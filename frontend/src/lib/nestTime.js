@@ -1,22 +1,4 @@
-/**
- * THE NEST'S CLOCK: which night it is, and how the home tab says a time.
- *
- * The Nest is about tonight, and "tonight" does not end at midnight. A plan
- * at 8:30 PM on Friday is still Friday's plan at 12:40 AM, and the Tonight
- * answer a person gives clears at 4 AM (routes/availability.js), so the whole
- * home tab rolls its day over at 4 AM too. A NIGHT KEY is the calendar date a
- * moment belongs to under that rule: the local date, or the day before for
- * anything from midnight to 3:59.
- *
- * It is read from the local hour, not by subtracting four hours of
- * milliseconds. The two agree on every ordinary day, and they disagree on the
- * two days a year the clocks change: at 4:30 AM on the morning the clocks go
- * forward, four hours ago was 11:30 PM the night before, so a millisecond
- * subtraction would still call it last night.
- *
- * Pure (the one hook aside), so every edge is run in
- * src/__tests__/nestTime.test.js rather than pinned in App.js.
- */
+/** Which night it is, and how the home tab says a time. */
 import { useEffect, useState } from 'react';
 import { localeDate, localeTime } from './localeFormat';
 
@@ -33,8 +15,8 @@ const asDate = (value) => {
 };
 
 /**
- * The night a moment belongs to, as local [year, month, day], or null for a
- * value that is not a date. The day before for 00:00-03:59.
+ * The night a moment belongs to, as local [year, month, day], or null for a value that is
+ * not a date.
  */
 function nightParts(value) {
   const d = asDate(value);
@@ -53,9 +35,8 @@ export function nightKey(value) {
 }
 
 /**
- * Whole nights from the night of `from` to the night of `to`: 0 for the same
- * night, 1 for the next, -1 for the one before. Counted on the calendar, so a
- * 23- or 25-hour day is still one night.
+ * Whole nights from the night of `from` to the night of `to`: 0 for the same night, 1 for
+ * the next, -1 for the one before.
  */
 export function nightsBetween(from, to) {
   const a = nightParts(from);
@@ -72,14 +53,8 @@ export function nightWeekday(value) {
 }
 
 /**
- * The one line over "Hey, {name}": the day and the part of it, which never
- * changes while it is true. 12:40 AM on Saturday is still "Friday night",
- * the night the person is in.
- *
- *   04:00-11:59  "{Weekday} morning"
- *   12:00-16:59  "{Weekday} afternoon"
- *   17:00-21:59  "{Weekday} evening"
- *   22:00-03:59  "{Weekday} night"
+ * The one line over "Hey, {name}": the day and the part of it, which never changes while
+ * it is true.
  */
 export function dayLine(now = new Date()) {
   const d = asDate(now);
@@ -113,21 +88,7 @@ export function clockTime(value) {
   return d ? timeOf(d) : '';
 }
 
-/**
- * When a plan is, in the words a person uses for it, from the night it falls
- * on. A real clock time always, never a countdown.
- *
- *   same night, still ahead  "Tonight at 8:33 PM" (from 5 PM to 3:59 AM)
- *                            "Today at 11:00 AM"  (before 5 PM)
- *   same night, under way    "Started at 8:33 PM"
- *   the next night           "Tomorrow at 8:33 PM"
- *   two to six nights out    "Sunday at 11:00 AM"
- *   further out              "Nov 21 at 8:00 PM"
- *   the night before         "Last night at 8:33 PM" / "Yesterday at 11:00 AM"
- *   earlier still            "Nov 4 at 8:00 PM"
- *
- * '' for a plan with no readable time.
- */
+/** When a plan is, in the words a person uses for it, from the night it falls on. */
 export function whenLine(eventTime, now = new Date()) {
   const t = asDate(eventTime);
   const n = asDate(now);
@@ -144,23 +105,7 @@ export function whenLine(eventTime, now = new Date()) {
   return `${monthDay(t)} at ${at}`;
 }
 
-/**
- * The same facts, short, for everything below the hero: the Needs you rows
- * and the Coming up cards say a plan's time one way, where the rows said
- * "Sunday at 11:00 AM" over a card that said "Sun 11:00 AM" (and at 320 the
- * long form took every row to three or four lines). The sentence form stays
- * in the hero, the one place a plan is read as a sentence.
- *
- *   same night, still ahead  "Tonight 8:33 PM" / "Today 11:00 AM"
- *   same night, under way    "Started 8:33 PM"
- *   the next night           "Tomorrow 7:00 PM"
- *   two to six nights out    "Sun 11:00 AM"
- *   further out              "Nov 15, 8:00 PM"
- *   the night before         "Last night 8:00 PM" / "Yesterday 11:00 AM"
- *   earlier still            "Nov 4, 8:00 PM"
- *
- * '' for a plan with no readable time.
- */
+/** '' for a plan with no readable time. */
 export function shortWhen(eventTime, now = new Date()) {
   const t = asDate(eventTime);
   const n = asDate(now);
@@ -177,11 +122,6 @@ export function shortWhen(eventTime, now = new Date()) {
   return `${monthDay(t)}, ${at}`;
 }
 
-/**
- * The line on another plan the same night as the hero: "Also tonight at
- * 8:00 PM", "Also tomorrow at 8:00 PM", or "Started at 8:00 PM" once it is
- * under way (never "also tonight" about a plan that began an hour ago).
- */
 export function alsoLine(eventTime, now = new Date()) {
   const w = whenLine(eventTime, now);
   if (!w || w.startsWith('Started')) return w;
@@ -189,29 +129,7 @@ export function alsoLine(eventTime, now = new Date()) {
   return `Also ${w}`;
 }
 
-/**
- * THE HERO: which plan leads the Nest.
- *
- * Candidates are live plans with a time that are not "time passed" (still
- * voting twelve hours on). The earliest night from tonight on wins, and
- * within that night a locked-in plan comes before one still voting, then the
- * soonest. A plan holds the hero until the 4 AM after its night, so at
- * 12:40 AM Friday's plan is still the one on top, asking how it was.
- *
- * ONLY TONIGHT, TOMORROW, OR A PLAN THAT NEEDS THE READER. The filled navy
- * card is the one thing the eye finds first, so it is spent on what is near
- * or what needs a tap: on a Tuesday, a plan three weeks out with nothing to
- * do took it, above the Needs you rows that did need action. Two nights out
- * or more, the hero is the first plan on that night that carries an ask
- * (`hasAsk`, the caller's: a share, a budget or a vote), and with none the
- * slot stays empty, so Needs you leads and the plan waits in Coming up. The
- * bands keep their order; only whether the hero slot is filled changes.
- *
- * Returns { hero, sameNight }: the hero, and the other plans on its night in
- * the list's own order. Both are taken from `liveFlocks` as given, which
- * App.js has already filtered and sorted once; nothing here re-sorts the list
- * the rest of the page reads.
- */
+/** Which plan leads the Nest. */
 export const HERO_NEAR_NIGHTS = 1;
 
 export function pickHero(liveFlocks, now = new Date(), { hasAsk } = {}) {
@@ -237,21 +155,7 @@ export function pickHero(liveFlocks, now = new Date(), { hasAsk } = {}) {
   return { hero, sameNight: onNight.filter((f) => f !== hero) };
 }
 
-/**
- * COMING UP: the plans after the hero's night, in bands of when. A partition
- * of `rest` in its own order (App.js's one sort), never a re-sort.
- *
- *   "Tonight"      a plan on tonight's night the hero did not take (rare)
- *   "Tomorrow"     the next night
- *   "This week"    two to six nights out
- *   "Later"        a week or more
- *   "No date yet"  no time set
- *
- * Empty bands are left out. Past nights still open (still voting long after,
- * or a night over and not yet finished) are not coming up, and were a group
- * called Earlier under the heading Coming up: they are their own band after
- * it, Still open (stillOpen below).
- */
+/** The plans after the hero's night, in bands of when. */
 export const COMING_GROUPS = ['Tonight', 'Tomorrow', 'This week', 'Later', 'No date yet'];
 
 export function comingGroupOf(f, now = new Date()) {
@@ -280,28 +184,14 @@ export function stillOpen(rest, now = new Date()) {
   return list.filter((f) => comingGroupOf(f, now) === 'Earlier');
 }
 
-/**
- * Whether Coming up names its bands. A label over one card is scaffolding:
- * three labels (Tomorrow, This week, Later) each over a single card made two
- * levels of heading for three plans. The labels show when one band holds two
- * or more plans, or when there are four or more in all; otherwise each card
- * says its whole day itself (cardTime, unlabelled).
- */
+/** Whether Coming up names its bands. */
 export function showComingLabels(groups) {
   const list = Array.isArray(groups) ? groups : [];
   const count = (g) => (g.flocks || g.cards || []).length;
   return list.some((g) => count(g) >= 2) || list.reduce((n, g) => n + count(g), 0) >= 4;
 }
 
-/**
- * The time on a plan card: the clock alone under a Tonight or Tomorrow label,
- * where the label already says the day, and shortWhen's words everywhere
- * else, the same words a Needs you row uses for the same plan: "Tomorrow
- * 7:00 PM" with no label over it, "Sun 11:00 AM" in This week, "Nov 21,
- * 8:00 PM" under Later, and for a night gone by "Last night 8:00 PM" or
- * "Nov 4, 8:00 PM", never a weekday that could be weeks old. '' with no time.
- * `labelled` is false when Coming up shows no band labels (showComingLabels).
- */
+/** `labelled` is false when Coming up shows no band labels (showComingLabels). */
 export function cardTime(eventTime, group, now = new Date(), { labelled = true } = {}) {
   const t = asDate(eventTime);
   if (!t) return '';
@@ -310,11 +200,8 @@ export function cardTime(eventTime, group, now = new Date(), { labelled = true }
 }
 
 /**
- * A line of text that follows the clock: `read(new Date())`, read again every
- * `everyMs`, with state set only when the words change. The day line changes
- * four times a day, so the component holding it renders four times a day,
- * not once a minute. Nothing about it moves on screen: the words are swapped,
- * not animated.
+ * A line of text that follows the clock: `read(new Date())`, read again every `everyMs`,
+ * with state set only when the words change.
  */
 export function useNow(everyMs = 60000, read = dayLine) {
   const [text, setText] = useState(() => read(new Date()));

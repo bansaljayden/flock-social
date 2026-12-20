@@ -1,37 +1,6 @@
 /**
- * A NEW APPLE ACCOUNT FINISHES ON ONE APPLE SHEET.
- *
- * App Review's first action on build 38 was Continue with Apple as a brand-new
- * user. The server answers that first post 403 {needsDob, dobGranularity:
- * 'year'}, because Apple never sends a birth year. The sign-in screen used to
- * answer with a red error ("date of birth", over a field labelled "Year of
- * birth", because the copy read the previous render's state), put the field at
- * the top of a form the person had scrolled past, and ask them to go through
- * Apple's sheet a second time.
- *
- * Now the credentials from that first sheet are held in memory, the year field
- * appears where the Apple button was, focused, and Continue posts the SAME
- * credentials with the year. The sign-in screen's first post now says intent
- * 'signin' and is answered that there is no account, so there the year is
- * asked of Create account's 'create', the same credentials again (NO FLOCK
- * ACCOUNT YET in LoginScreen.js); the sign-up screen's 'create' is asked
- * straight away. The server side of why that is allowed is pinned
- * in backend/__tests__/oauthReplayAtomicity.test.js ("the year 403 spends
- * nothing"). What is pinned here:
- *   - one sheet, same identity token, same code, same name, plus the year;
- *   - the copy follows the server's granularity, not stale screen state;
- *   - past Apple's five minutes the held code is never sent: the same Continue
- *     opens Apple's sheet itself and sends the new credentials with the year,
- *     so it is still one step; a dismissed sheet keeps Continue and says why
- *     Apple asked again;
- *   - on a 401/503 the screen falls back to the Apple button with a plain
- *     sentence, and the year stays filled in;
- *   - a refusal such as under 13 is shown in the server's own words, and the
- *     held credentials are not tried again;
- *   - a request that never reached the server keeps Continue usable.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=appleOneSheet
+ * The server answers that first post 403 {needsDob, dobGranularity: 'year'}, because
+ * Apple never sends a birth year.
  */
 
 const React = require('react');
@@ -105,11 +74,6 @@ const firstTap = async (utils) => {
   await waitFor(() => expect(continueButton(utils)).not.toBeNull());
 };
 
-// The sign-in screen's way to the same step, the way the server leads there:
-// its tap says 'signin', which is answered that there is no account ahead of
-// any year question (`intent` in backend/routes/auth.js), and Create account
-// sends the same credentials with 'create', which is asked for the year. One
-// sheet, and the step's Continue is the third post.
 const toYearStep = async (utils) => {
   mockAppleAuthorize.mockResolvedValueOnce({ response: { ...SHEET } });
   api.appleLogin.mockRejectedValueOnce(Object.assign(
@@ -210,10 +174,8 @@ describe('the copy follows the server, not the previous render', () => {
 });
 
 describe('when the held credentials cannot be used', () => {
-  // This pinned a Continue that posted nothing, a sentence, and the Apple
-  // button back, which cost the person a dead tap before the second sheet.
-  // Apple's code is still never sent past its few minutes; the Continue they
-  // pressed now opens the sheet itself.
+  // This pinned a Continue that posted nothing, a sentence, and the Apple button back,
+  // which cost the person a dead tap before the second sheet.
   it("past Apple's five minutes: Continue opens Apple's sheet itself and finishes with the year, in one step", async () => {
     const utils = open();
     const t0 = Date.now();
@@ -360,10 +322,6 @@ describe('when the held credentials cannot be used', () => {
   });
 });
 
-// The iPhone app asks for no date of birth (App Review, 2026-10-18, guideline
-// 5.1.1(v); lib/nativeShell.js asksForAge): the sign-up screen there has no
-// year field, so nothing can be typed before the sheet, and the server creates
-// the account without a date (backend/__tests__/iosAppNoDateOfBirth.test.js).
 describe('the signup screen in the iPhone app has no year to type before the sheet', () => {
   it('draws no year field, and the first post carries no year', async () => {
     const utils = render(React.createElement(SignupScreen, { onSignupSuccess: jest.fn(), onSwitchToLogin: jest.fn() }));
@@ -379,17 +337,6 @@ describe('the signup screen in the iPhone app has no year to type before the she
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// THE SIGNUP SCREEN, ON THE IPHONE.
-//
-// "New here? Create an account" used to put Apple at the very bottom, under
-// four fields, Create account, the legal line and Google, and a tap on it with
-// the year empty was refused with a sentence sending the person back up the
-// form. Apple is the fastest way in and the one that skips the confirmation
-// email, so on iOS the providers come first, and a new Apple account finishes
-// with the same step the sign-in screen uses: one sheet, then the year in the
-// Apple button's place.
-// ─────────────────────────────────────────────────────────────────────────────
 
 const openSignup = (onSignupSuccess = jest.fn()) => {
   const utils = render(React.createElement(SignupScreen, { onSignupSuccess, onSwitchToLogin: jest.fn() }));
@@ -453,9 +400,8 @@ describe('the signup screen on iOS puts the providers first', () => {
     const google = utils.getByRole('button', { name: /continue with google/i });
     expect(before(password, consent)).toBe(true);
     expect(before(consent, google)).toBe(true);
-    // Create account moved from under the form to the actions bar after the
-    // sheet (AuthShell.js). The agreement is still ahead of it, as it is ahead
-    // of Google, and it stays in the sheet, so it cannot move the button.
+    // Create account moved from under the form to the actions bar after the sheet
+    // (AuthShell.js).
     expect(before(consent, create)).toBe(true);
     expect(create.closest('.auth-actions')).not.toBeNull();
     expect(consent.closest('.auth-actions')).toBeNull();
@@ -463,9 +409,6 @@ describe('the signup screen on iOS puts the providers first', () => {
     expect(utils.getByText('or sign up with')).toBeTruthy();
   });
 
-  // This pinned "Add the year you were born below first", then a half-typed
-  // year beside the providers. The iPhone app now asks for no year at all, so
-  // the form has no year field and Google is never stopped for one.
   it('the form under the providers has no year field', () => {
     const utils = openSignup();
     expect(utils.queryByLabelText('Year of birth')).toBeNull();
@@ -578,9 +521,8 @@ describe('a new Apple account on the signup screen finishes on one sheet', () =>
   });
 
   it('an account that exists with no birth date on file is sent to sign in, not left at a dead end', async () => {
-    // The only needsDob with no granularity is the server backfilling an
-    // account that already exists, which needs the full date and the
-    // sign-in screen's read-back. This screen has neither.
+    // The only needsDob with no granularity is the server backfilling an account that
+    // already exists, which needs the full date and the sign-in screen's read-back.
     const utils = openSignup();
     mockAppleAuthorize.mockResolvedValueOnce({ response: { ...SHEET } });
     api.appleLogin.mockRejectedValueOnce(httpError(403, 'Add your date of birth to continue.', { needsDob: true }));

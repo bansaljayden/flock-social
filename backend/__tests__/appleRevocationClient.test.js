@@ -1,19 +1,4 @@
-// Run: node --test __tests__/appleRevocationClient.test.js  (from backend/)
-//
-// APPLE TOKENS ARE EXCHANGED AND REVOKED AS THE CLIENT THAT ISSUED THEM.
-//
-// Sign in with Apple runs under two clients: the iPhone app's bundle id
-// (com.flockcorp.flock) and the website's Services ID (com.flockcorp.flock.web).
-// Apple ties every authorization code and refresh token to the client that
-// asked for it, and refuses an exchange or a revocation sent as the other one.
-// Account deletion revokes the stored refresh token (App Store Guideline
-// 5.1.1(v)) and refuses to delete while that fails, so a website token revoked
-// as the app would hold an account deletion for ever.
-//
-// This file runs the REAL services/appleAuth.js with a generated signing key
-// and stands in only for Apple's two endpoints, so what is pinned is the form
-// body Apple would receive: client_id, and a client secret whose `sub` names
-// the same client and whose signature verifies against the one key.
+// Run: node --test __tests__/appleRevocationClient.test.js (from backend/)
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-apple-revocation';
 delete process.env.APPLE_CLIENT_ID;
@@ -39,10 +24,7 @@ const jwt = require('jsonwebtoken');
 const APP_CLIENT = 'com.flockcorp.flock';
 const WEB_CLIENT = 'com.flockcorp.flock.web';
 
-// ---------------------------------------------------------------------------
-// Apple's endpoints. Everything else (this file's own requests to the test
-// server) goes to the real fetch.
-// ---------------------------------------------------------------------------
+// Everything else (this file's own requests to the test server) goes to the real fetch.
 const realFetch = globalThis.fetch;
 const appleCalls = [];
 let appleAnswersOk = true;
@@ -67,17 +49,12 @@ function secretClaims(call) {
   return { kid: header.kid, ...payload };
 }
 
-// ===========================================================================
-// services/appleAuth.js on its own
-// ===========================================================================
 test('the module is configured from the three signing variables and knows both clients', () => {
   assert.strictEqual(appleAuth.isConfigured(), true);
   assert.strictEqual(appleAuth.CLIENT_ID, APP_CLIENT);
   assert.strictEqual(appleAuth.WEB_CLIENT_ID, WEB_CLIENT);
   assert.strictEqual(appleAuth.knownClientId(WEB_CLIENT), WEB_CLIENT);
-  // NULL (every token stored before the website had Apple), nothing, and any
-  // id this server does not know all mean the app. The key's secret is never
-  // sent out under a client id nobody registered.
+  // The key's secret is never sent out under a client id nobody registered.
   for (const other of [null, undefined, '', APP_CLIENT, 'com.example.other', 'com.flockcorp.flock.web.evil']) {
     assert.strictEqual(appleAuth.knownClientId(other), APP_CLIENT, String(other));
   }
@@ -115,9 +92,6 @@ test('a refresh token is revoked as the client that issued it, and never as an u
   assert.deepStrictEqual(appleCalls.map((c) => secretClaims(c).sub), [WEB_CLIENT, APP_CLIENT, APP_CLIENT]);
 });
 
-// ===========================================================================
-// DELETE /api/users/me, through the real revocation
-// ===========================================================================
 const pool = require('../config/database');
 const realQuery = pool.query;
 const realConnect = pool.connect;
@@ -146,9 +120,8 @@ function resetUsers() {
 }
 resetUsers();
 
-// The statements deleteAccount runs, modelled the way banEvasion.test.js
-// models them; anything else is answered empty, which every one of its other
-// writers tolerates.
+// The statements deleteAccount runs, modelled the way banEvasion.test.js models them;
+// anything else is answered empty, which every one of its other writers tolerates.
 function handle(text, params = []) {
   const has = (s) => text.includes(s);
   if (has('is_banned, token_version FROM users WHERE id = $1')) {

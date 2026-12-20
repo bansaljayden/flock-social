@@ -8,46 +8,15 @@ import PhoneDevice from './PhoneDevice';
 import AppStoreBadge from './AppStoreBadge';
 import { shareThisPage } from './shareCard';
 
-// /how-it-works: one plan from the first invite to the bill, then the venue
-// side and the four AIs, with the app's three-minute video at the top. Built on the
-// landing page's stylesheet (.lp tokens, Fraunces display, Hanken body) like
-// /research, so it reads as the same site.
-//
-// Every step below was checked against the code it describes (and the budget
-// line against getMaxPriceLevel, which drops places priced over the ceiling):
-//   guests answer, vote and add a budget without an account   routes/guest.js, migration 071
-//   the budget publishes one rounded-down figure, once        routes/budget.js bandCeiling + settledCeiling
-//   "Still in?" before a deadline on the night                ChatDetail.js reconfirm strip, migration 072
-//   events on a venue card only for a verified venue          routes/venueDashboard.js GET /public-events
-//   Roost's forecast and advisor sit behind the venue plan    routes/advisor.js, GET /intelligence (requirePro)
-// The four AI lines began as the video's own description and were rewritten
-// in plain sentences on 2026-10-21, with the same facts.
-// Starling's line changed on 2026-11-26 to say what the model predicts, how
-// far an hour moves from the venue's usual week (model_metadata.json
-// label_type delta). The 800 trees it used to name were v2.6.0's;
-// 2.8.0-starling, which replaced it, has 2,000 (model_metadata.json
-// best_params), so the line names no size.
-// The held-out cities are model_metadata.json evaluation.holdout_cities.
+// /how-it-works: one plan from the first invite to the bill, then the venue side and the
+// four AIs, with the app's three-minute video at the top.
 
 // The app's three-minute video (2:57), the Congressional App Challenge entry.
 const VIDEO_ID = 'zpujGx88coU';
 const VIDEO_TITLE = 'Flock: Nurturing friendship, one flock at a time';
-// The video, and its poster below (a frame of it, this page's first image),
-// show the app on real places' Google Maps photos. The site's captures no
-// longer do, so the footer every page shares stopped crediting Google, and
-// this page credits its video in its own footer, where that line used to be.
+// The video, and its poster below (a frame of it, this page's first image), show the app
+// on real places' Google Maps photos.
 const VIDEO_PHOTO_CREDIT = 'Venue photos in the video: Google Maps and its contributors.';
-// The video is dated in the hero's lead, right above the player (a caption
-// under it until 2026-11-28). Its narration at 1:56-2:17 says Flock adds
-// readings every hour and that each place's number updates with every
-// reading. That was true of the real live readings, read hourly from
-// 2026-09-03 (the research paper's section 4) until the provider's outage
-// of 12 October. The provider returned almost nothing from 12 to 23 October,
-// and every reading it sent as live from 23 October until the subscription
-// ended on 25 November was generated from its own weekly forecast (paper
-// 7.2), so the lead ends the live readings on October 12 and says Flock has
-// had none since. The video is the entry as it was submitted, so the page
-// carries the dates instead of a new cut.
 
 // The video's own chapter list, from its YouTube description; each button
 // starts the player at its time.
@@ -66,17 +35,7 @@ const stamp = (t) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 
 const DESCRIPTION = 'How a plan comes together in Flock, from the first invite to splitting the bill, plus a three-minute video of the app.';
 
-/* The video is a poster until someone asks for it. A YouTube embed loads about
-   a megabyte of player script and opens connections to Google the moment it
-   renders, on a page whose point is to be quick to read. The poster is the
-   video's own title card, served from this site, so nothing reaches YouTube
-   until the visitor presses play; then the player comes from
-   youtube-nocookie.com, which sets no cookie until playback. The chapter
-   buttons start the player at their time.
-   Inside the iPhone app's WebView the page origin is capacitor://localhost,
-   which sends YouTube no usable Referer, and the embed answers with error
-   153. The App Store build leaves this page out (src/index.js), but if it is
-   ever mounted there, the poster becomes a plain link to watch on YouTube. */
+/* The video is a poster until someone asks for it. */
 function PitchVideo() {
   const [start, setStart] = useState(null);
   if (isNativeShell()) {
@@ -131,14 +90,8 @@ function PitchVideo() {
   );
 }
 
-// The plan, in order, one band per step, paper and navy in turn. Each `shot` is a real capture of the web app against seeded
-// demo data (scripts/capture-screenshots.mjs --story=site, 2026-11-07), the
-// same Friday Night Crew flock the home page follows, its places invented and
-// drawn, in the dark theme every capture on the site uses. The navy bands'
-// vignettes are the robin and a sparrow: their pale and orange breasts read
-// on navy, where the navy wrens would vanish.
-// Paths are written out in full
-// so publicScreenshotsShipped.test.js can see what ships.
+// The navy bands' vignettes are the robin and a sparrow: their pale and orange breasts
+// read on navy, where the navy wrens would vanish.
 const STEPS = [
   {
     id: 'start',
@@ -352,10 +305,6 @@ export default function HowItWorksPage() {
                 that shows which tables are free, seated, waiting on a server or
                 ready to clear.
               </p>
-              {/* Roost has been on sale in the venue dashboard since venue
-                  billing went on (2026-11-10), and this asked a venue to write
-                  in early until 2026-11-18. It now says where Roost is sold,
-                  in the homepage venue card's words. */}
               <p>
                 Roost, the paid plan, adds your own hour-by-hour forecast and the
                 advisor above. It is sold in the venue dashboard.

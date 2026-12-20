@@ -1,24 +1,4 @@
-// ---------------------------------------------------------------------------
 // Honesty pins for the numbers shown to venue owners and admins (TASKS.md B2).
-//
-// Three failures used to live on these screens, all of the class DESIGN-STANDARD
-// bans hardest (H13: invented metrics):
-//   1. The promotions tab shipped invented statistics ("Happy Hour promos get
-//      3x more engagement") that nothing in Flock measures. Cut 2026-08-14.
-//   2. The revenue simulator labelled monthly-total-times-twelve "Annual
-//      (ARR)". It folds in one-time transaction revenue and assumes zero
-//      churn, so ARR is exactly the wrong word. Relabelled and caveated.
-//   3. Break-even rendered raw: zeroing the subscription price put "Infinity
-//      venues" and "Need Infinity more venues" on screen.
-//
-// This suite exists so none of them can come back quietly. Half of it pins
-// App.js source (same visible-text stripping rule as venuePricingDecision
-// .test.js: comments carry reasoning and may quote the banned strings; only
-// what can reach a screen is under test). The other half unit-tests
-// lib/finance.js on the edge inputs that used to render Infinity and NaN.
-//
-// If a test here fails, the honest fix is almost never to edit this file.
-// ---------------------------------------------------------------------------
 const fs = require('fs');
 const path = require('path');
 
@@ -33,12 +13,8 @@ import {
   formatCurrency,
 } from '../lib/finance';
 
-// The revenue simulator and the whole admin console left App.js on 2026-08-27
-// for screens/RevenueScreen.js and its own lazily loaded chunk. The simulator
-// state (the seeds this suite pins) stayed in FlockAppInner, so App.js still
-// carries it; the render, the labels and the break-even copy moved. Both files
-// are read and joined so every string this suite pins is in view, in the order
-// they used to be one file.
+// The simulator state (the seeds this suite pins) stayed in FlockAppInner, so App.js
+// still carries it; the render, the labels and the break-even copy moved.
 const app = fs.readFileSync(path.resolve(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.resolve(__dirname, '..', 'screens', 'RevenueScreen.js'), 'utf8');
 
@@ -82,12 +58,8 @@ describe('revenue simulator: projections labelled as projections', () => {
   });
 
   test('the simulator seed is the one venue price there is', () => {
-    // Roost at $99 is the only venue plan since the tiers collapsed to a free
-    // account and Roost. Three seeds have been wrong here: 50 captioned "the
-    // average", which it was not, then 55, the midpoint of a retired $75 Pro,
-    // then 67, the midpoint of Roost and the retired $35 middle plan. A seed
-    // off a price no venue can be charged opens the simulator on fiction, so
-    // this pin moves whenever the plans do.
+    // Roost at $99 is the only venue plan since the tiers collapsed to a free account and
+    // Roost.
     expect(app).toContain('const [subscriptionPrice, setSubscriptionPrice] = useState(99)');
     expect(app).toMatch(/const VENUE_PLAN_PRICE = \{ pro: 99 \};/);
   });
@@ -110,18 +82,8 @@ describe('break-even: impossible inputs read as a sentence, not Infinity', () =>
   });
 });
 
-// ---------------------------------------------------------------------------
-// THE RESEARCH TAB SAYS WHAT EACH FIGURE COUNTS.
-//
-// Three of its figures read as something they were not. "Completion Rate" was
-// every plan that ended, closed by a host or by the sweep once its time
-// passed, while "Where Flocks Stall" beside it counts only the plans a host
-// closed by hand, so the two disagreed without saying why. "Time to Confirm"
-// printed the minutes from creation to the host closing a plan after the
-// night, with an "m" after it. And both user counts counted venue owners and
-// admins. The time now comes from flocks.confirmed_at (migration 102) and
-// waits, in words, for enough plans confirmed since it was recorded.
-// ---------------------------------------------------------------------------
+// "Time to Confirm" printed the minutes from creation to the host closing a plan after
+// the night, with an "m" after it.
 jest.mock('../services/api', () => ({
   __esModule: true,
   saveAdminReconciled: jest.fn(),

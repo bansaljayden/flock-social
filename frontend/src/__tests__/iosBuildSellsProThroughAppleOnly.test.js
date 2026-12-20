@@ -1,30 +1,6 @@
 /**
- * THE APP STORE BUILD SELLS FLOCK PRO THROUGH APPLE ONLY, AND NOTHING THROUGH
- * STRIPE. THE WEB IS UNCHANGED.
- *
  * codemagic.yaml builds the iOS web bundle with REACT_APP_PURCHASES=iap
- * (lib/purchasesBuild.js has the three modes). With iap the Pro sheet sells
- * the App Store plans through RevenueCat, the You tab has its Flock Pro row and
- * Restore purchases, and RevenueCat is configured; and every way to pay on the
- * web is compiled out exactly as off compiles it out: Stripe's checkout and
- * portal calls, /pro, the landing page, the venue plans sheet, Roost's prices
- * and buttons, and every line that points to buying somewhere else. Roost is
- * never sold in the app. With off nothing is sold at all (no Pro sheet, no Pro
- * row, no RevenueCat, a server limit stated without an offer). With it unset,
- * which is the web, every one of those behaves as before.
- *
- * Two kinds of check. Where a surface can be mounted on its own (the Pro row,
- * the RevenueCat wrapper, the billing calls, the venue verification line) it
- * is run in each mode. The rest live in App.js and the lazy screens with dozens
- * of props, so they are read as source, the way crowdDialCovered.test.js reads
- * the venue card, and what is pinned is that each gate is the literal
- * comparison: that is what lets the build drop the code and its strings, not
- * only hide them (lib/purchasesBuild.js says why a function call does not).
- * The built output is checked by scripts/check-purchase-bundle.js:
- * `node scripts/check-purchase-bundle.js iap --build` builds with
- * REACT_APP_PURCHASES=iap and fails unless the RevenueCat SDK is in the bundle
- * and no Stripe or web checkout string is (purchaseBundleCheck.test.js pins
- * what it looks for).
+ * (lib/purchasesBuild.js has the three modes).
  */
 import fs from 'fs';
 import path from 'path';
@@ -37,9 +13,8 @@ jest.mock('../services/firebase', () => ({
   requestNotificationPermission: jest.fn(),
 }));
 
-// A fake RevenueCat plugin. Plain functions, because react-scripts resets
-// jest.fn() implementations before every test. The name starts with "mock"
-// for jest's hoisting.
+// Plain functions, because react-scripts resets jest.fn() implementations before every
+// test.
 const mockRc = { calls: [], loads: 0 };
 jest.mock('@revenuecat/purchases-capacitor', () => ({
   get Purchases() {
@@ -327,9 +302,7 @@ describe('the You tab', () => {
     expect(src).toMatch(/deleteAccount\(/);
   });
 
-  // The crowd alerts row: from the "Crowd alerts" label to the end of its
-  // control. The backend sends that push only to Pro while the paywall is on
-  // (services/crowdAlerts.js), so an account without it never gets a switch.
+  // The crowd alerts row: from the "Crowd alerts" label to the end of its control.
   const alertsRow = () => {
     const src = read('screens', 'ProfileSettings.js');
     const at = src.indexOf('>Crowd alerts</span>');
@@ -343,9 +316,7 @@ describe('the You tab', () => {
     expect(row).toContain(`{entitlements?.paywallEnabled && !isPro ? (\n                  ${ON} ? (\n                    <button type="button" className="hit44" aria-label="Crowd alerts come with Flock Pro" onClick={() => setPaywallTrigger('settings')}`);
     // Off, that branch renders nothing where the switch would be...
     expect(row).toContain('Pro\n                    </button>\n                  ) : null\n                ) : (\n                  <Toggle label="Crowd alerts" on={crowdAlertsOn}');
-    // ...and the line under the label says the alerts are not available. It
-    // is the only line the row has (its description went with the fine
-    // print on 2026-11-28), shown only where there is no control.
+    // ...and the line under the label says the alerts are not available.
     expect(row).toContain(`{entitlements?.paywallEnabled && !isPro && process.env.REACT_APP_PURCHASES === 'off' && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>Crowd alerts aren't available on this account</span>}`);
     expect("Crowd alerts aren't available on this account").not.toMatch(/Pro|upgrade|\$\d|price|buy/i);
     // Exactly one switch, reached only when the account gets the alerts.
@@ -382,9 +353,6 @@ describe('the You tab', () => {
 
   test('deletion, off: an account whose entitlement read failed is warned too, since it may be paying', () => {
     const app = read('App.js');
-    // Unknown means no answer from the server, which is also what a failed
-    // read leaves behind: refreshEntitlements swallows the error and the
-    // snapshot stays null, so isPro reads false for a real subscriber.
     expect(app).toContain("const entitlementsUnknown = typeof entitlements?.isPremium !== 'boolean';");
     expect(app).toContain("(takeBootRead('entitlements') || getEntitlements()).then((data) => applyEntitlements(seq, data)).catch(() => {});");
     expect(app).toMatch(/\n {10}entitlements,\n {10}entitlementsUnknown,\n/);
@@ -479,9 +447,8 @@ describe('the venue dashboard', () => {
     // No Roost gate on the dashboard is the Pro gate alone any more.
     expect(src).not.toContain(`${ON} &&`);
     expect(src).not.toContain(`${ON} ?`);
-    // Four buttons open the plans sheet: the locked tab's and the events
-    // feed's (both gated above) and two inside the Subscription card. A fifth
-    // is a new one to gate.
+    // Four buttons open the plans sheet: the locked tab's and the events feed's (both
+    // gated above) and two inside the Subscription card.
     const openers = src.split('setShowUpgradeModal(true)').length - 1;
     expect(openers).toBe(4);
   });
@@ -586,12 +553,7 @@ describe('Birdie and the venue card', () => {
     const src = read('components', 'venue', 'ConsumerVenueCard.js');
     expect(src).toContain(`{${ON} ? 'Crowd level is part of Flock Pro' : "You've reached this month's limit"}`);
     expect(src).toContain("You've reached this month's limit for hourly charts.");
-    // Five offers (the covered dial, two best-time lines, the chart row and the
-    // busiest-hours tile), each behind a condition that also needs the flag,
-    // so the minifier can drop it: seven such conditions, because each
-    // best-time line is gated twice (its row and its button). A new offer, or
-    // a lost gate, changes one of the two counts. Each opens the Pro sheet,
-    // which sells through the App Store in an iap build.
+    // A new offer, or a lost gate, changes one of the two counts.
     const offers = src.split("setPaywallTrigger('forecast'").length - 1;
     const gates = src.split(`locked && ${ON}`).length - 1 + src.split(`!venueOwnerView && ${ON} && (`).length - 1;
     expect(offers).toBe(5);
@@ -665,9 +627,8 @@ describe('where the flag is set', () => {
     return /\n\s+script: (.*)\n/.exec(block.slice(step))[1];
   };
 
-  // OFF UNTIL THE DEVELOPER ACCOUNT BELONGS TO FLOCK SOCIAL LLC (2026-11-14,
-  // codemagic.yaml says why). The release that sells Pro through Apple puts
-  // iap back on both lines and these four tests with it.
+  // The release that sells Pro through Apple puts iap back on both lines and these four
+  // tests with it.
   test('the App Store workflow builds the web app to sell nothing for now', () => {
     expect(buildLine(workflow('ios-capacitor'))).toBe('REACT_APP_PURCHASES=off npm run build');
   });

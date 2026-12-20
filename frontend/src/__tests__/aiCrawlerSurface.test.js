@@ -1,36 +1,6 @@
 /**
- * The AI-crawler surface: api/marketing-page.js against the React pages it
- * mirrors, and the vercel.json wiring that routes bots to it.
- *
- * WHY THIS SUITE EXISTS
- * AI and answer-engine crawlers do not execute JavaScript, so vercel.json
- * rewrites five marketing routes (/, /about, /support, /privacy, /terms) to
- * api/marketing-page.js when the user agent is one of the named AI crawlers.
- * Humans keep the React app at the same URLs. Serving bots a different
- * document is legitimate exactly as long as it says what the rendered page
- * says, and becomes cloaking the moment it diverges. This suite is the line:
- *
- *   1. It renders the five components with ReactDOMServer, extracts their
- *      content blocks with fixed rules, and requires DEEP EQUALITY with the
- *      blocks the function serves. A copy edit in src/website that is not
- *      mirrored into api/marketing-page.js fails here, and the jest diff
- *      prints the exact new text to carry over.
- *   2. It pins the function's JSON-LD @graph to the copy in public/index.html
- *      so the site describes one Organization everywhere.
- *   3. It checks the user-agent pattern routes the AI crawlers and does NOT
- *      route Googlebot, Bingbot or Applebot, which render JavaScript and must
- *      keep seeing exactly what humans see.
- *
- * WHEN THE BLOCK-EQUALITY TESTS FAIL after a deliberate copy change: update
- * the strings in api/marketing-page.js PAGE_BLOCKS to the freshly extracted
- * text shown in the diff. Do NOT paste in anything from a mock or example
- * element (the hygiene test below backstops that); if a new illustration or
- * form appears on a page, add its selector to EXCLUDE here instead.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- *
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
+ * The AI-crawler surface: api/marketing-page.js against the React pages it mirrors, and
+ * the vercel.json wiring that routes bots to it.
  */
 
 const fs = require('fs');
@@ -38,12 +8,8 @@ const path = require('path');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 
-// Same stubs as marketingSiteAccessibility.test.js: LiveDemo pulls a 1 MB map
-// engine and BirdieBird runs a rAF loop over photographs. Neither carries
-// marketing copy (LiveDemo's content is fetched at runtime and is excluded
-// from the bot document for the same reason the mocks are excluded: it is
-// illustration, not claims), so stubbing them is consistent with what the
-// function serves.
+// Same stubs as marketingSiteAccessibility.test.js: LiveDemo pulls a 1 MB map engine and
+// BirdieBird runs a rAF loop over photographs.
 jest.mock('../website/LiveDemo', () => ({
   __esModule: true,
   default: () => null,
@@ -67,46 +33,18 @@ const FRONTEND = path.join(__dirname, '..', '..');
 const WEBSITE = path.join(__dirname, '..', 'website');
 const read = (p) => fs.readFileSync(p, 'utf8');
 
-// ───────────────────────────────────────────────────────────────────────────
-// Extraction. These rules define what "the same content" means, so changing
-// them changes the cloaking guarantee — think before touching.
-//
-// Included: h1/h2/h3, paragraphs, list items, and the privacy contact email
-// link (its only wrapper is a div). Excluded, per page:
-//   - navigation chrome: skip links, header nav, the menu panel, the legal
-//     pages' contents rail and back link, footers (the bot document has its
-//     own nav block instead);
-//   - form controls and their live regions (nothing a bot can submit);
-//   - the three synthetic illustrations on the landing page (dead-chat mock,
-//     example bill split, example SOS email) so example numbers can never be
-//     quoted as data;
-//   - aria-hidden decoration and the pp section numbers.
-// ───────────────────────────────────────────────────────────────────────────
+// Included: h1/h2/h3, paragraphs, list items, and the privacy contact email link (its
+// only wrapper is a div).
 const EXCLUDE = {
   home: [
     '.lp-skip', 'header.lp-nav', '#lp-menu', '.lp-chat', '.lp-split',
-    // `.lp-appstore` was in this list and is not any more. Everything else
-    // here is navigation chrome or a synthetic illustration; that one was a
-    // status badge whose visible text was "Coming soon to the App Store".
-    // Stripping it left the bot document saying nothing at all about
-    // availability, beside a Terms heading that used to assert the app WAS on
-    // the store. An answer engine read the claim and never read the caveat,
-    // which is the cloaking line this file exists to hold. Since 2026-11-04
-    // `.lp-appstore` is Apple's badge, an image link with no text of its own,
-    // and the availability claim is in the paragraphs beside it, which this
-    // extraction carries ("Now on the App Store").
-    // `form.lp-form` and `.lp-form-status` left with the waitlist form
-    // (2026-11-05); the page has no form now.
+    // An answer engine read the claim and never read the caveat, which is the cloaking
+    // line this file exists to hold.
     '.lp-sos-mail',
     'figure', 'footer.lp-footer',
-    // The accuracy caption that sat over LiveDemo (`.lp-demo-proof`) was cut
-    // from the page on 2026-10-03, and from api/marketing-page.js with it, so
-    // there is nothing here to exclude. The measured figures remain on /about.
+    // The measured figures remain on /about.
   ],
   pp: ['.pp-skip', '.pp-back', 'nav', 'footer'],
-  // Pages built on the landing page's system with SiteNav (/about since
-  // 2026-10-21): the skip link, the bar, the menu panel, the photo plates and
-  // the footer.
   lpPage: ['.lp-skip', 'header.lp-nav', '#lp-menu', 'figure', 'footer'],
 };
 
@@ -159,17 +97,15 @@ describe('the bot document is the rendered page, block for block', () => {
   });
 
   test('no block carries text from a mock or example element', () => {
-    // Backstop for the exclusion list: these strings live in the landing
-    // page's synthetic illustrations and must never reach a bot as data. If
-    // one shows up here, a mock element changed class names and escaped the
-    // EXCLUDE list — fix the list, not this test.
+    // Backstop for the exclusion list: these strings live in the landing page's synthetic
+    // illustrations and must never reach a bot as data.
     const all = Object.values(api.PAGE_BLOCKS).flat().map(([, text]) => text).join('\n');
     expect(all).not.toMatch(/\$116\.82|\$23\.3[67]/);
     expect(all).not.toMatch(/needs help|View location on map|Accurate to about|Alert sent at/i);
     expect(all).not.toMatch(/Seen by 6/);
   });
 
-  test('no em dash anywhere in the served copy (DESIGN-STANDARD rule 1)', () => {
+  test('no em dash anywhere in the served copy (house rule 1)', () => {
     const all = Object.values(api.PAGE_BLOCKS).flat().map(([, text]) => text).join('\n')
       + Object.values(api.PAGE_META).map((m) => m.title + m.description).join('\n');
     expect(all).not.toMatch(/—/);
@@ -187,9 +123,6 @@ describe('structured data', () => {
   });
 
   test('with Flock Pro on sale the app offers Free and Pro, at the prices Pro is sold for', () => {
-    // index.html's own rule: the price 0 Offer alone was true only while
-    // PAYWALL_ENABLED was unset. It went on 2026-11-13 and the Offer stayed
-    // 0 alone, so the one machine-readable price said Flock costs nothing.
     // The Pro amounts are held to the stated-price registry
     // (backend/services/statedPrices.js), not restated here.
     const html = read(path.join(FRONTEND, 'public', 'index.html'));
@@ -256,10 +189,7 @@ describe('vercel.json wiring', () => {
   test('two rewrite rules route AI crawlers to the function', () => {
     expect(botRules).toHaveLength(2);
     const sources = botRules.map((r) => r.source).sort();
-    // /landing, not /: Vercel gives the filesystem precedence over rewrites,
-    // so a rewrite on / lost to the built index.html and crawlers got the
-    // empty shell (verified against production 2026-09-04). A bot-only
-    // redirect below carries / to /landing first.
+    // A bot-only redirect below carries / to /landing first.
     expect(sources).toEqual(['/:page(about|support|privacy|terms)', '/landing']);
   });
 
@@ -323,12 +253,8 @@ describe('vercel.json wiring', () => {
   });
 
   test('direct hits on /api/marketing-page are noindex; rewritten routes are not', () => {
-    // Header source patterns match the ORIGINAL request path (that is how the
-    // /i/(.*) rules already reach responses the invite rewrite hands to a
-    // function), so this rule only touches someone fetching the function URL
-    // itself: a duplicate-content address whose canonical points at the real
-    // route. The five marketing routes must NOT carry an X-Robots-Tag, or the
-    // bot surface would be asking answer engines to forget it.
+    // The five marketing routes must NOT carry an X-Robots-Tag, or the bot surface would
+    // be asking answer engines to forget it.
     const headerRules = config.headers || [];
     const direct = headerRules.find((h) => h.source === '/api/marketing-page');
     expect(direct).toBeDefined();
@@ -407,8 +333,6 @@ describe('llms.txt stays true to the shipped model', () => {
   )));
 
   test('the five crowd-model figures match model_metadata.json', () => {
-    // Same pinning AboutPage and the landing proof line get. A retrain that
-    // changes the corpus must change llms.txt in the same commit.
     // Re-recorded 2026-11-28 from 3.0.0-starling's metadata (2.8.0's were
     // 3,533,480 rows, 367,007 held out, 31 cities and 104 signals, and
     // v2.6.0's 1,934,988, 395,464, 30 and 106; llms.txt gives those as the
@@ -423,19 +347,8 @@ describe('llms.txt stays true to the shipped model', () => {
     expect(llms).toContain('103 input signals');
   });
 
-  // llms.txt also states the serving model's size, how the corpus splits and
-  // which rows the point gate scores, so those are held to the same file.
-  //
-  // Which of the corpus's provider readings are real is not in the metadata:
-  // it is the count of the investigation of 2026-11-27 (research paper 7.2),
-  // made on the registered training frame. Of the 1,481,472 provider readings
-  // 2.8.0 trained on, 158,262 are real live readings of 1 September to 12
-  // October (Philadelphia and the Lehigh Valley), 6 trickled in on 14 and 15
-  // October, and 1,323,204, from 23 October on, were generated by the
-  // provider from its own weekly forecast. Its point gate's 39,752 Miami rows
-  // are 9,912 real readings and 29,840 generated ones. The sums are held to
-  // the metadata, so a retrain that changes the corpus fails here until the
-  // split is counted again.
+  // llms.txt also states the serving model's size, how the corpus splits and which rows
+  // the point gate scores, so those are held to the same file.
   const REAL_TRAINING_READINGS = 158262;
   const TRICKLE_READINGS = 6;
   const GENERATED_TRAINING_READINGS = 1323204;
@@ -464,9 +377,7 @@ describe('llms.txt stays true to the shipped model', () => {
     expect(flat).toContain(`the ${MIAMI_REAL.toLocaleString('en-US')} realtime rows among them that have a usable curve, all of them real live readings in Miami from September 5 to October 12, 2026.`);
   });
 
-  // The November gate (ship_gate.band_gate) was scored on readings the
-  // provider may have generated from its forecast. Report the measured
-  // agreement, version and population, with the scope visible.
+  // Report the measured agreement, version and population, with the scope visible.
   test('the November provider benchmark is stated directly with its measurement scope', () => {
     const flat = llms.replace(/\s+/g, ' ');
     expect(meta.ship_gate.band_gate.status).toBe('set_aside');
@@ -489,11 +400,6 @@ describe('llms.txt stays true to the shipped model', () => {
     expect(flat).not.toMatch(/next version of Starling|is not trained|not trained yet/);
   });
 
-  // The no-reading figure is the one the server publishes as the confidence of
-  // a 2.8.0 number (backend/services/mlPredictor.js REAL_READINGS_MEASURED):
-  // since the label quarantine of 2026-11-28 the app serves with no reading
-  // input, and the paragraph that says "how the app runs today" quotes that
-  // state, not the older as-served figure with offsets (38.3).
   test('the paragraph on how the app runs today quotes the figure the server publishes', () => {
     const src = read(path.join(FRONTEND, '..', 'backend', 'services', 'mlPredictor.js'));
     const table = src.slice(src.indexOf('const REAL_READINGS_MEASURED'));
@@ -514,19 +420,11 @@ describe('llms.txt stays true to the shipped model', () => {
     expect(flat).not.toMatch(/With no reading from the hour before, which is how the app runs today/);
   });
 
-  // The served-number figures have their own section, after Starling's, and
-  // they are pinned to the file that records what the serving configuration
-  // measured, the same way the corpus figures are pinned to the model's
-  // metadata.
   test('the served-number figures match servedAccuracy.json', () => {
     const served = JSON.parse(read(path.join(
       FRONTEND, '..', 'backend', 'services', 'servedAccuracy.json'
     )));
     const flat = llms.replace(/\s+/g, ' ');
-    // The public copy quotes the month's out-of-sample test, which measured the
-    // nowcast weights served until 2026-10-14 (previous_weights). The weights
-    // served since were chosen on that same window, so their figures on it are
-    // not quoted as a test result; the October holdout scores them first.
     const tested = served.previous_weights;
     expect(served.rows).toBe(119939);
     expect(tested.rows).toBe(119939);
@@ -542,49 +440,18 @@ describe('llms.txt stays true to the shipped model', () => {
     // pre-upgrade figures are on the whole set, as /about now says too.
     expect(flat).toContain(`which ${served.reading_one_hour_earlier.rows.toLocaleString('en-US')} of those 119,939 readings did`);
     expect(flat).toContain('119,939 real live readings at venues in Philadelphia, the Lehigh Valley and Miami');
-    // The horizon and the target are stated with the figures, and so is WHICH
-    // forecast they measure and over what. They are previous_weights: the
-    // forecast served from 2026-09-26, when the two serving switches went
-    // live, until its nowcast weights changed on 2026-10-14. The readings run
-    // from 09-09, so the first 39,000 of them were replayed, not served: the
-    // app showed v2.6.0's numbers then, the `before` figures below
-    // (backend/scripts/ml/MODEL-METRICS.md, the month section). "How the crowd
-    // numbers in the app performed ... from September 9" said the app showed
-    // these numbers over the whole window, and it did not.
+    // The horizon and the target are stated with the figures, and so is WHICH forecast
+    // they measure and over what.
     expect(flat).toContain('How the crowd forecast Flock served from September 26 to mid-October 2026 scored one hour ahead, replayed on 119,939 real live readings at venues in Philadelphia, the Lehigh Valley and Miami from September 9 to October 8, 2026, none of which was used to set it');
     expect(flat).toContain("relative 0 to 100 scores, not headcounts");
     expect(flat).not.toMatch(/crowd numbers in the app perform/);
-    // Both ends of the served period are the records' own: the end is the
-    // one servedAccuracy.json gives previous_weights, and the start is the
-    // date RETRAIN.md gives the switches the incumbent is scored with.
     expect(tested.what).toMatch(/served until 2026-10-14/);
     expect(served.before.configuration).toMatch(/as served before the two switches/);
     const retrain = read(path.join(FRONTEND, '..', 'backend', 'scripts', 'ml', 'RETRAIN.md')).replace(/\s+/g, ' ');
     expect(retrain).toMatch(/Production served curve_offset \+ #? ?nowcast from 2026-09-26/);
-    // Not held out of the forecast served now: the nowcast weights served
-    // since 2026-10-14 were chosen on these same readings, so the sentence
-    // names the forecast it is true of.
     expect(flat).not.toMatch(/held out from September/);
   });
 
-  // A venue with no pattern is answered by its kind's pattern or the rule
-  // engine, so no sentence that describes every venue's number may credit it
-  // to Starling or to the provider's readings. Production has served the
-  // model since the evening of 2026-11-01 (CROWD_SERVE_MODE=model). Under
-  // v2.6.0 model mode added half the venue's trailing offset, the median gap
-  // of its readings in the 28 days before the hour
-  // (backend/services/mlPredictor.js DEVIATION_WEIGHT, trailingOffsetBefore),
-  // to Starling's forecast. 2.8.0-starling lists that offset among its inputs
-  // (recent_offset), so nothing is added after the model
-  // (artifactLearnsOffset). The input is empty today: since the label
-  // quarantine of 2026-11-28 (backend/services/labelQuarantine.json) the
-  // readings of 23 October to 25 November, which the provider generated from
-  // its own weekly forecast, reach no offset, and no reading has arrived since
-  // 2026-11-25 15:59 UTC (the provider's subscription was cancelled at 11:08
-  // EST, 16:08 UTC, that day). So the sentence says the input is empty and
-  // calls those the provider's readings, never live ones. The pattern-plus-live-readings sentence is the forecast the
-  // September to October figures measured, in the past tense, and it ends the
-  // real live readings on 12 October.
   test('the crowd sentences limit live readings to the venues and the weeks Flock had them', () => {
     const flat = llms.replace(/\s+/g, ' ');
     expect(flat).not.toMatch(/Each venue's number/);
@@ -605,13 +472,7 @@ describe('llms.txt stays true to the shipped model', () => {
     expect(flat).not.toMatch(/Flock collects live busyness readings/);
   });
 
-  // AUDIT 2026-08-26. The five figures above were pinned; the sentence that
-  // ATTRIBUTES them was not, and it drifted. llms.txt read "as of the August
-  // 12, 2026 training run (version 2.5.0 \"Starling\")" over numbers that had
-  // all been updated to the 2.6.0 corpus. 2.5.0 is named inside this same
-  // metadata as ship_gate.incumbent_version, i.e. the model the shipping one
-  // beat, so the file was crediting the losing model with the winner's
-  // numbers. A version string is a claim like any other.
+  // A version string is a claim like any other.
   test('llms.txt credits the model version and training date that actually shipped', () => {
     const version = meta.model_version.replace(/-starling$/i, '');
     expect(llms).toContain(`version ${version} "Starling"`);

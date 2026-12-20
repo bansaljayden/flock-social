@@ -1,21 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// DEMO-ACCOUNT REVIEWS STAY OUT OF EVERYONE ELSE'S VIEW (utils/demoAccounts.js)
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// The recording workflow stages two persistent accounts before it films:
-// they become friends, make plans, and post five-star reviews on real bars
-// so the venue card is not an empty state on tape. Those reviews are real
-// rows in venue_reviews and they were counted like any other, so a scripted
-// opinion moved the average that real users compare venues on. DEMO_USER_IDS
-// names those accounts; hideDemoReviews(viewer) is the clause every reader
-// of venue_reviews adds, and it is empty only when nothing is configured or
-// the viewer is one of the demo accounts (the recording itself).
-//
-// The second half pins the wiring: every review query in the dashboard that
-// already carries NOT_OWNER_OF_THE_PLACE carries the demo clause too, so the
-// owner's tab, the public card, and the weekly summary cannot disagree.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -47,9 +30,9 @@ test('unset, there are no demo accounts and no clause: nothing changes', () => {
 
 test('only whole decimal ids inside int4 survive parsing; nothing else can reach a query', () => {
   withEnv(' 98, 99 ,abc,-4,0,7.5,12junk,99,2147483648,;DROP TABLE users;', () => {
-    // "7.5" and "12junk" are dropped, not rounded into somebody else's id;
-    // 2147483648 does not fit a Postgres int4 and would fail the query;
-    // a repeated id is listed once.
+    // "7.5" and "12junk" are dropped, not rounded into somebody else's id; 2147483648
+    // does not fit a Postgres int4 and would fail the query; a repeated id is listed
+    // once.
     assert.deepEqual(demoUserIds(), [98, 99]);
     const clause = hideDemoReviews(1);
     assert.equal(clause, 'AND vr.user_id <> ALL(ARRAY[98,99]::int[])');
@@ -71,9 +54,6 @@ test('every dashboard review query that excludes the owner excludes the demo acc
   const owner = src.match(/\$\{NOT_OWNER_OF_THE_PLACE\}/g) || [];
   const demo = src.match(/\$\{hideDemoReviews\((req\.user\.id|null)\)\}/g) || [];
   assert.ok(owner.length >= 5, 'the five review readers are still there');
-  // Every carrier of the owner clause carries the demo clause, including the
-  // one write that reads a review back: the owner's reply (RETURNING *), which
-  // otherwise let an owner answer a review they are not shown.
   assert.equal(demo.length, owner.length, 'one demo clause per owner clause, the reply included');
   assert.match(src, /UPDATE venue_reviews vr SET venue_reply[\s\S]{0,700}\$\{hideDemoReviews\(req\.user\.id\)\}[\s\S]{0,40}RETURNING \*/);
   assert.match(src, /UPDATE venue_reviews vr SET venue_reply[\s\S]{0,400}bu\.is_banned IS TRUE[\s\S]{0,200}\$\{NOT_OWNER_OF_THE_PLACE\}/,

@@ -1,32 +1,4 @@
-/* Signup, the age gate, and the first five minutes of a brand new account.
- *
- * Everything here is driven through the screen. Nothing calls the API to set up
- * state and then asserts on the UI, because the wiring between the two halves is
- * exactly what has broken repeatedly in this codebase.
- *
- * ---------------------------------------------------------------------------
- * WHY EVERY TEST SETS AN X-Forwarded-For HEADER. READ THIS BEFORE REMOVING IT.
- * ---------------------------------------------------------------------------
- * The under-13 refusal in backend/routes/auth.js writes THREE memories, and one
- * of them is keyed on the caller's IP alone for fifteen minutes
- * (UNDERAGE_IP_TTL_MS). While that key is live, `underageBlocked` refuses every
- * signup from that IP even with a perfectly good date of birth.
- *
- * Every browser on this machine reaches the local API from 127.0.0.1. So a
- * single under-13 test, run bare, would refuse every signup in every other spec
- * file for the next fifteen minutes, and the failures would look like a broken
- * signup route rather than like this file.
- *
- * server.js sets `app.set('trust proxy', 1)`, which is how it reads a real
- * client address behind Railway's proxy. With one trusted hop, Express takes
- * req.ip from the last entry of X-Forwarded-For. Giving each test its own
- * synthetic address is therefore not a trick: it is closer to production than
- * sharing one loopback address is, because in production every user has their
- * own IP. It also makes the lockout assertions deterministic instead of
- * dependent on what some other spec did a minute ago.
- *
- * 198.18.0.0/15 is the benchmarking range from RFC 2544. It routes nowhere.
- */
+/* Signup, the age gate, and the first five minutes of a brand new account. */
 'use strict';
 
 const { test, expect } = require('@playwright/test');
@@ -52,26 +24,14 @@ async function openSignupForm(page) {
 async function submitSignup(page, { name = 'Ada Tester', email, dob = adultDob(), password = PASSWORD }) {
   await page.getByLabel('Name', { exact: true }).fill(name);
   await page.getByLabel('Email', { exact: true }).fill(email);
-  // ACCOUNT CREATION ASKS FOR A YEAR, NOT A DATE. The screen collects four
-  // digits and derives YYYY-12-31 before sending, so the server, the validator
-  // and the age arithmetic never moved. Callers still hand this helper a full
-  // date because that reads clearly at the call site, and only the year is
-  // typed. December 31 is why a "nine years ago" year is still refused: a year
-  // spans two ages and the gate takes the younger one.
+  // The screen collects four digits and derives YYYY-12-31 before sending, so the server,
+  // the validator and the age arithmetic never moved.
   await page.getByLabel('Year of birth', { exact: true }).fill(String(dob).slice(0, 4));
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: /^create account$/i }).click();
 }
 
-/**
- * The real path a new account takes into the app.
- *
- * Signup ends on "Confirm your email", not inside the product, because the
- * server answers every /signup with emailVerificationRequired. The screen's own
- * way onward is its "Sign in" link, and that is what a person taps when the
- * email has not arrived yet. So this signs up and then signs in, which is how
- * most new accounts actually reach the first screen.
- */
+/** The real path a new account takes into the app. */
 async function signUpAndSignIn(page, tag, name = 'Ada Tester') {
   const email = newEmail(tag);
   await openSignupForm(page);
@@ -92,9 +52,6 @@ const normalise = (s) => s.replace(/\s+/g, ' ').trim();
 // character it is here to keep out of the product.
 const EM_DASH = '\u2014';
 
-// ---------------------------------------------------------------------------
-// Getting an account
-// ---------------------------------------------------------------------------
 
 test('a good signup lands somewhere that names the address and says what to do next', async ({ page }) => {
   const errors = [];
@@ -105,16 +62,11 @@ test('a good signup lands somewhere that names the address and says what to do n
   await openSignupForm(page);
   await submitSignup(page, { email });
 
-  // Not "a screen appeared". The person has to be able to tell WHICH mailbox
-  // this account is waiting on, otherwise a typo in the address is unrecoverable
-  // and invisible.
+  // The person has to be able to tell WHICH mailbox this account is waiting on, otherwise
+  // a typo in the address is unrecoverable and invisible.
   await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(email, { exact: false })).toBeVisible();
-  // And a way onward, not a cul de sac. The button reads "Send the link again"
-  // when the mail left and "Send the link" when it did not (linkSent, from
-  // data.verificationSent). This stack sets no Resend key on purpose, so it
-  // lands on the honest did-not-go-out branch; both are the same onward path and
-  // the test defends its presence, not which of the two truths it is telling.
+  // And a way onward, not a cul de sac.
   await expect(page.getByRole('button', { name: /send the link( again)?/i })).toBeEnabled();
   await expect(page.getByRole('button', { name: /^sign in$/i })).toBeEnabled();
 
@@ -143,10 +95,7 @@ test('the password rules printed on the screen are the rules the server enforces
   await expect(page.getByText(/password is missing a requirement/i)).toBeVisible();
   await expect(page.getByRole('heading', { name: /create your account/i })).toBeVisible();
 
-  // Now the weakest password the checklist is willing to call complete. This is
-  // the half that matters: a checklist that turns green over a password the
-  // server then bounces is the defect. Eight characters, one capital, one digit,
-  // nothing else.
+  // Now the weakest password the checklist is willing to call complete.
   const email = newEmail('pwmin');
   await page.getByLabel('Password', { exact: true }).fill('Aaaaaaa1');
   await expect(checklist).toContainText(/8 characters, met/i);
@@ -195,9 +144,6 @@ test('a throwaway mailbox is refused, and the refusal says what to use instead',
   expect(errors).toEqual([]);
 });
 
-// ---------------------------------------------------------------------------
-// The age gate. It is deliberately neutral, and the tests are about that.
-// ---------------------------------------------------------------------------
 
 test('a plainly under 13 date is refused, and the refusal teaches no age', async ({ page }) => {
   const errors = [];
@@ -205,9 +151,7 @@ test('a plainly under 13 date is refused, and the refusal teaches no age', async
 
   await openSignupForm(page);
 
-  // Nothing on the form may print the threshold or cap the picker. A screen that
-  // does either tells a child which birthday to type instead of turning them
-  // away, which is the whole point of the neutral screen.
+  // Nothing on the form may print the threshold or cap the picker.
   const dobField = page.getByLabel('Year of birth', { exact: true });
   expect(await dobField.getAttribute('max')).toBeNull();
   expect(await dobField.getAttribute('min')).toBeNull();
@@ -260,10 +204,7 @@ test('typing an older date straight after being refused does not get in', async 
   await expect(page.getByText(/can't create a flock account for you/i)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('heading', { name: /confirm your email/i })).toHaveCount(0);
 
-  // And the other half of the same rule: the lockout is scoped to the device
-  // that was refused. A different person on a different connection is not swept
-  // up in it. If this ever fails, one refused child takes the whole product
-  // down for everyone behind the same address.
+  // A different person on a different connection is not swept up in it.
   await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientIp() });
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   await page.goto('/app');
@@ -274,24 +215,12 @@ test('typing an older date straight after being refused does not get in', async 
   expect(errors).toEqual([]);
 });
 
-// ---------------------------------------------------------------------------
-// What the confirmation screen claims
-// ---------------------------------------------------------------------------
 
 test('the confirm screen claim about the email matches what the server actually did', async ({ page }) => {
   const errors = [];
   failOnPageErrors(page, errors);
 
-  // The signup response carries `verificationSent`, which is the server's own
-  // answer to "did the mail go out". It is false whenever the provider is
-  // missing or erroring, and also whenever the per-IP hourly send budget is
-  // spent, which on a shared school or campus connection is an ordinary
-  // Wednesday (RESEND_MAX_PER_HOUR_IP is 30).
-  //
-  // Whatever that answer is, the screen has to agree with it. Telling somebody a
-  // link is in their inbox when nothing was sent leaves them refreshing mail
-  // that will never arrive, unable to start a flock or add a friend, with the
-  // only button on the screen repeating the same claim.
+  // Whatever that answer is, the screen has to agree with it.
   let signupBody = null;
   page.on('response', async (res) => {
     if (res.url().includes('/api/auth/signup') && res.request().method() === 'POST') {
@@ -312,9 +241,6 @@ test('the confirm screen claim about the email matches what the server actually 
   expect(errors).toEqual([]);
 });
 
-// ---------------------------------------------------------------------------
-// The first screen
-// ---------------------------------------------------------------------------
 
 test('nothing on the way in spins forever or flashes an error before the data lands', async ({ page }) => {
   const errors = [];
@@ -342,9 +268,8 @@ test('nothing on the way in spins forever or flashes an error before the data la
   await page.getByRole('button', { name: /^sign in$/i }).click();
 
   await expect(page.getByText(/no flocks yet/i)).toBeVisible({ timeout: 25_000 });
-  // Give every first-screen fetch time to finish, then insist nothing is still
-  // pretending to load. A skeleton that never resolves is the failure this is
-  // looking for.
+  // Give every first-screen fetch time to finish, then insist nothing is still pretending
+  // to load.
   await page.waitForTimeout(6_000);
   const settled = normalise(await page.locator('body').innerText());
   expect(settled).not.toMatch(/loading|please wait|…$/i);
@@ -377,25 +302,12 @@ test('every empty panel a brand new account meets explains itself', async ({ pag
 
   // Discover with location declined, which is the state the app must work in.
   await page.getByRole('button', { name: 'Discover', exact: true }).click();
-  // TWO elements say "location is off" on this screen now: the map's own status
-  // line ("Location is off, so this is Philadelphia, not you") and the banner
-  // offering to turn it on. Either satisfies what these tests are about, which
-  // is that the empty state EXPLAINS ITSELF, so they take the first rather than
-  // failing strict mode on an app that got more helpful, not less.
   await expect(page.getByText(/location is off/i).first()).toBeVisible({ timeout: 20_000 });
-  // TWO BANNERS CAN CARRY THIS INSTRUCTION and neither says "for a place" any
-  // more. The location banner offers "search any place by name" and the
-  // no-venues status line offers "Search a place by name"; which one is up
-  // depends on whether the map has anything on it, and on this stack, with no
-  // Places key, it can be either. The claim is unchanged: the empty state says
-  // what to do next instead of just being empty.
+  // The claim is unchanged: the empty state says what to do next instead of just being
+  // empty.
   await expect(page.getByText(/search (a|any) place by name/i)).toBeVisible();
 
-  // Past flocks is offered from home only once there is history to see. On a
-  // brand-new account it opened an empty list, so the Nest no longer draws
-  // it there (App.js, the empty state and the footer both gate on a finished
-  // plan existing). Its own empty state is unchanged and still reachable for
-  // anyone whose last plan was cancelled.
+  // Past flocks is offered from home only once there is history to see.
   await page.getByRole('button', { name: 'Nest', exact: true }).click();
   await expect(page.getByText(/no flocks yet/i)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('button', { name: /past flocks/i })).toHaveCount(0);
@@ -404,9 +316,6 @@ test('every empty panel a brand new account meets explains itself', async ({ pag
 });
 
 test('the first screens carry no em dashes', async ({ page }) => {
-  // DESIGN-STANDARD rule A2, and section H18 calls this the number one regression
-  // risk on any new copy. These are the screens a first-time user reads, so
-  // this is where it is worth pinning.
   const errors = [];
   failOnPageErrors(page, errors);
 
@@ -432,31 +341,22 @@ test('the first screens carry no em dashes', async ({ page }) => {
 });
 
 test('the two things the first screen offers cannot be done yet, and the app says so', async ({ page }) => {
-  // A brand new account is unverified, and both buttons on its empty home screen
-  // are on the UNVERIFIED_DENY list in backend/middleware/auth.js. Offering them
-  // anyway is fine ONLY as long as the refusal names the reason and offers the
-  // fix. A bare 403 toast here would be the worst first minute in the product.
+  // A brand new account is unverified, and both buttons on its empty home screen are on
+  // the UNVERIFIED_DENY list in backend/middleware/auth.js.
   const errors = [];
   failOnPageErrors(page, errors);
   await signUpAndSignIn(page, 'gated');
 
   await page.getByRole('button', { name: /start a flock/i }).first().click();
   await page.locator('#flock-name-input').fill('Taco night');
-  // The pause is not padding. The plan name is a SearchInputLocal, which holds
-  // what you type locally and only hands it to the parent after a 120ms
-  // debounce, so tapping Create Flock inside that window submits an empty name
-  // and the screen answers "Name your plan first" over a field that visibly
-  // reads Taco night. That is its own defect and it belongs to whoever owns the
-  // create screen. This spec is about the verification gate, so it waits the
-  // debounce out rather than tripping over it.
+  // The pause is not padding.
   await page.waitForTimeout(300);
   await page.getByRole('button', { name: /^create flock$/i }).click();
 
   await expect(page.getByRole('heading', { name: /confirm your email first/i })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/you can start a flock right away/i)).toBeVisible();
-  // This stack has no mail provider, so the signup mail never left. The
-  // sheet said "We sent a link to <address> when you signed up" with "Send
-  // the link again" anyway; it says where the link goes now, and asks for it.
+  // The sheet said "We sent a link to <address> when you signed up" with "Send the link
+  // again" anyway; it says where the link goes now, and asks for it.
   const sheet = page.getByRole('heading', { name: /confirm your email first/i }).locator('..');
   await expect(sheet).toContainText(/the link goes to/i);
   await expect(sheet).not.toContainText(/we sent|when you signed up/i);
@@ -479,9 +379,6 @@ test('the two things the first screen offers cannot be done yet, and the app say
   expect(errors).toEqual([]);
 });
 
-// ---------------------------------------------------------------------------
-// The first thing a new account edits
-// ---------------------------------------------------------------------------
 
 async function openEditProfile(page) {
   await page.getByRole('button', { name: 'You', exact: true }).click();
@@ -518,12 +415,6 @@ test('the profile has no Username field, because there is no column behind one',
   await signUpAndSignIn(page, 'username');
 
   await openEditProfile(page);
-  // The field was a dead control: it prefilled with the email's local part,
-  // took whatever you typed, sent none of it to the server, and reset itself on
-  // save. There is no username column in the schema (no migration
-  // adds one), so an editable field for it could only ever lie about persisting.
-  // A field that cannot keep what you type is worse than no field, so it is
-  // gone rather than pretending.
   await expect(page.getByLabel(/username/i)).toHaveCount(0);
   // The fields that actually persist are still here.
   await expect(page.getByLabel(/display name/i)).toBeVisible();
@@ -533,10 +424,6 @@ test('the profile has no Username field, because there is no column behind one',
 });
 
 test('Try again on the Discover banner answers the tap', async ({ page }) => {
-  // Location is declined in this suite on purpose: DESIGN-STANDARD section K3 says
-  // the app has to work when every permission is refused, and an App Store
-  // reviewer refuses them. So this is the state a reviewer sees, and K1 is that
-  // one dead button rejects the app.
   const errors = [];
   failOnPageErrors(page, errors);
   await signUpAndSignIn(page, 'retry');
@@ -546,10 +433,7 @@ test('Try again on the Discover banner answers the tap', async ({ page }) => {
   await page.waitForTimeout(2_000);
 
   const retry = page.getByRole('button', { name: /try again/i }).first();
-  // Everything a person could possibly notice, in one string. The live regions
-  // are read rather than counted, because the location banner is ITSELF a
-  // role="status" element: counting them would make this assertion pass no
-  // matter what the button did.
+  // Everything a person could possibly notice, in one string.
   const observable = async () => JSON.stringify({
     live: (await page.getByRole('status').allInnerTexts()).map(normalise).filter(Boolean).sort(),
     label: normalise(await retry.innerText().catch(() => 'gone')),
@@ -558,10 +442,7 @@ test('Try again on the Discover banner answers the tap', async ({ page }) => {
   const before = await observable();
   await retry.click();
 
-  // One second later, not one frame later. The busy state this button does set
-  // is gone again inside a single frame when the permission was already
-  // refused, which is not a length of time a person can read. What is left is
-  // the identical sentence, so nothing on the screen acknowledges the tap.
+  // One second later, not one frame later.
   await page.waitForTimeout(1_000);
   const after = await observable();
   expect(

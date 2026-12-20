@@ -1,21 +1,4 @@
-/**
- * A SCROLL BOX'S FIELDS STAY ABOVE THE KEYBOARD (hooks/useScrollBoxKeyboard.js).
- *
- * capacitor.config.ts sets the keyboard plugin to resize 'none', so the
- * WebView never shrinks for the keys and WebKit cannot scroll a covered field
- * into view. Add Friends' three fields sat under the keys with no scroll left
- * to free them, and no test looked at a full screen's fields, which is how it
- * shipped (Add Friends keyboard audit, 2026-11-23, kb-6). This runs the hook
- * against a box with a laid-out geometry: an iPhone 15 Pro (852pt tall), a box
- * under a 149pt header, and the keyboard sent the way the native bridge sends
- * it, as a window event carrying its height.
- *
- * Also here: lib/keyboardMotion.js, the curve and timings the hook moves on,
- * which the chat composer's hook re-exports.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test scrollBoxKeyboard --watchAll=false
- */
+/** A scroll box's fields stay above the keyboard (hooks/useScrollBoxKeyboard.js). */
 import React, { useRef } from 'react';
 import { render, act, fireEvent } from '@testing-library/react';
 import useScrollBoxKeyboard, { revealInBox, isTextField, KEYS_GAP, TOP_GAP, DRAG_BLUR_PX } from '../hooks/useScrollBoxKeyboard';
@@ -64,12 +47,8 @@ function Screen({ keep = '' }) {
 }
 
 /**
- * Lays the box out the way WebKit does: `content` is its content's height up
- * to the room element, `pad` its bottom padding, the region sits at
- * `regionTop` in the content for `regionHeight`, and the field is the region's
- * last 44pt (or its first, with fieldFirst). Rects follow the box's scroll,
- * scrollHeight is never less than the box, and scrollTop is clamped to the
- * scroll range and held to whole points.
+ * Rects follow the box's scroll, scrollHeight is never less than the box, and scrollTop
+ * is clamped to the scroll range and held to whole points.
  */
 function laidOut(ui, { content = 1000, pad = 0, regionTop = 900, regionHeight = 90, keep = '', fieldFirst = false } = {}) {
   const utils = render(ui || <Screen keep={keep} />);
@@ -125,10 +104,7 @@ describe('the keys come up', () => {
   });
 
   test('a room that reflows the content above the region is measured again before the lift', () => {
-    // WebKit for Windows, measured on the Contacts tab: once the box can
-    // scroll it gains a classic scrollbar, the column narrows by 5pt and the
-    // card above the phone field wraps one more line, 20pt. Lifted by the
-    // distance read before the room existed, the field ended 20pt short.
+    // Lifted by the distance read before the room existed, the field ended 20pt short.
     const { box, room, region, field } = laidOut(null, { content: 485, regionTop: 377, regionHeight: 69 });
     const roomHeight = () => parseFloat(room.style.height) || 0;
     const shift = () => (roomHeight() > 0 ? 20 : 0);
@@ -178,10 +154,8 @@ describe('the keys come up', () => {
   });
 
   test('a tab shorter than the box, on fractional points, still brings its field the whole way up', () => {
-    // The QR code tab: its content ends above the box's bottom padding, and
-    // the code box is its last block. Measured in WebKit before this was
-    // fixed: the region ended at 505, a point under its line, because the
-    // scroll range ran out a fraction short and WebKit scrolls in whole points.
+    // The QR code tab: its content ends above the box's bottom padding, and the code box
+    // is its last block.
     const { region, field } = laidOut(null, { content: 497.6, pad: 58, regionTop: 417.6, regionHeight: 80 });
     act(() => { field.focus(); });
     keysUp();
@@ -434,15 +408,7 @@ describe('what counts as a field', () => {
   });
 });
 
-/* ── The sweep ───────────────────────────────────────────────────────────
-   A field in a scroll box with nothing to bring it up shipped under the keys
-   on Add Friends with every test green (keyboard audit, kb-6). Every text
-   field in screens/ that sits inside an element scrolling on its own must be
-   in a box this hook keeps (data-kb-scroll), in the Nest's (data-nest-scroll),
-   or inside a sheet that rises with the keys (.kb-lift, or a style padded by
-   the keyboard variables). Other screens had fields like that before this
-   hook existed; they are counted per file below, and a count may only come
-   down. A new one fails here: register its box with the hook. */
+/* A new one fails here: register its box with the hook. */
 describe('a field in a full screen\'s scroll box is kept above the keys', () => {
   const fs = require('fs');
   const path = require('path');

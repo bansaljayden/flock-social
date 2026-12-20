@@ -1,17 +1,4 @@
-/**
- * NEEDS YOU (lib/nestAsks.js nestRows, components/nest/NestRows.js).
- *
- * Every open loop on the Nest is its own row that closes in one tap: invites
- * first, then nestAsks()'s order (owe, budget, vote), then nights to rate.
- * Only the ask on the hero card's button is left out. Three rows show and the rest
- * wait behind "Show N more". An invite from a host whose name did not come
- * through is "You're invited to", never "Unknown invited you". A plan whose
- * tally this session has not read is never in the vote asks, so it is never a
- * row: an unread [] is not evidence the reader has not voted.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test nestRows --watchAll=false
- */
+/** Needs you (lib/nestAsks.js nestRows, components/nest/NestRows.js). */
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { nestAsks, nestRows, NEST_ROWS_CAP } from '../lib/nestAsks';
@@ -81,9 +68,8 @@ describe('nestRows', () => {
   });
 
   test('a vote this session has not read is not a row: only the asks handed in are', () => {
-    // App.js hands in needsAction, which holds a plan only when its tally was
-    // read, or the list read said i_voted false. A voting plan with neither
-    // is not in it, so nothing here can accuse the reader of not voting.
+    // A voting plan with neither is not in it, so nothing here can accuse the reader of
+    // not voting.
     const unread = plan(9, { status: 'voting', votes: [] });
     expect(nestRows({ asks: nestAsks([unread], []) })).toEqual([]);
   });
@@ -127,9 +113,6 @@ describe('the Nest builds the rows', () => {
   });
 
   test('a plan beside the hero is a state and opens the plan: its asks are Needs you rows', () => {
-    // It used to carry the ask on its chip and open the money sheet, so a
-    // same-night vote or money ask showed only as a chip on a row titled with
-    // the plan's name.
     const at0 = HOME.indexOf('sameNight={heroNight.filter((f) => !rowPlanIds.has(f.id)).map((f) => ({');
     const block = HOME.slice(at0, HOME.indexOf('}))}', at0));
     expect(block).toMatch(/chip: planChip\(f, \{ needsVote: f\.status === 'voting' && !f\.timePassed && needsMyVote\(f\), voted: iHaveVoted\(f\) \}\),/);
@@ -173,9 +156,6 @@ describe('NestRows', () => {
   });
 
   test('the keyboard ring is drawn inside each row, where the boxes that clip around it cannot cut it away', () => {
-    // Each row's button sits in its fold's box (overflow: hidden) inside the
-    // group, which clips its own corners: the app's ring, 2px outside the
-    // button, was cut away on every side and a keyboard user saw no focus.
     const css = fs.readFileSync(path.join(__dirname, '..', 'index.css'), 'utf8').replace(/\r\n/g, '\n');
     expect(css).toMatch(/\n:focus-visible \{\n  outline: 2px solid var\(--focus-ring\);\n  outline-offset: 2px;/);
     expect(css).toMatch(/\n\.nest-row-btn:focus-visible \{\n  outline-offset: -3px;\n  border-radius: 10px;\n\}/);

@@ -1,22 +1,4 @@
-/**
- * WHICH SOCKET REFUSALS A PERSON IS SHOWN.
- *
- * The server's generic socket 'error' channel carries two kinds of text. Some
- * of it is a sentence written for the person who tapped ("Slow down a
- * moment.", "That doesn't fit our community guidelines. Rephrase and try
- * again."), and some is a line written for a log ("Failed to vote", "Not a
- * member of this flock", "Invalid venue id"). App.js toasted all of it, and an
- * error toast stays until it is closed (showToast), so a log line sat on the
- * screen until somebody dismissed it. join_flock was the worst of it: App.js
- * sends it again on every reconnect, so a refused join came back as a fresh
- * toast every time the socket dropped.
- *
- * So only the sentences below are shown, exactly as the server writes them
- * (backend/sockets/handlers.js and the modules it takes them from), and the
- * rest is logged. __tests__/socketRefusals.test.js reads the backend source
- * and fails when one of these stops being something the server says, and
- * when join_flock gains a refusal this file does not know about.
- */
+/** The server's generic socket 'error' channel carries two kinds of text. */
 
 // Matched whole, never by phrase: a log line that happens to contain a word
 // from one of these is still a log line.
@@ -51,9 +33,7 @@ export const SOCKET_REFUSALS_FOR_PEOPLE = new Set([
   "You're no longer in this plan.",
 ]);
 
-// What a refused join_flock says. Never shown, whatever the list above ever
-// comes to hold: the join is sent again on every reconnect, so a toast for it
-// would come back each time the connection does.
+// What a refused join_flock says.
 export const JOIN_FLOCK_REFUSALS = new Set([
   'Not a member of this flock',
   'Failed to join flock room',

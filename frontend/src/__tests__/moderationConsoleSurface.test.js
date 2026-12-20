@@ -1,71 +1,6 @@
 /**
- * The moderation SURFACES: the admin console, the user-facing report/block
- * sheet, and the venue portal's front door.
- *
- *   src/website/ModerationDashboard.js
- *   src/components/ModerationSheet.js
- *   src/components/auth/VenueLoginScreen.js
- *   src/components/ui/Icons.js   (the `ban` glyph only)
- *
- * WHY THESE THREE ARE ONE TEST FILE
- * They are the whole of Apple Guideline 1.2 as a user and a reviewer meet it:
- * the sheet is where a report is filed, the console is where it is actioned,
- * and the venue portal is the third front door into the same binary. The
- * console in particular is reachable in production by exactly ONE account
- * (ADMIN_USER_IDS names one id and was confirmed set on Railway 2026-08-18;
- * this comment said it was unset, which was true when it was written), and it
- * has no in-app entry on iOS at all, which means it has had far less real use
- * than the rest of the app and cannot be checked by hand.
- * Everything below therefore has to be checked mechanically.
- *
- * WHAT IT COVERS, and why each part is shaped the way it is
- *
- *   1. THE iOS FOCUS ZOOM, MEASURED. iOS Safari and every iOS WKWebView — the
- *      launch target, since this ships as a Capacitor shell — zoom the entire
- *      viewport when the user focuses an input, select or textarea whose
- *      computed font-size is under 16px. The report sheet's details box was
- *      13px. The assertion reads the size off the RENDERED control rather than
- *      off the source, and a second sweep walks every input/textarea/select in
- *      all three files so the next one cannot be added under 16px either.
- *
- *      Two non-fixes are pinned as non-fixes: public/index.html must keep a
- *      viewport with no `maximum-scale` and no `user-scalable=no` (modern iOS
- *      ignores them and they fail WCAG 1.4.4 where they are honoured), and
- *      touch-action: manipulation is not a fix for this at all.
- *
- *   2. HORIZONTAL OVERFLOW AT 320px, ARITHMETIC RATHER THAN LAYOUT. jsdom does
- *      no layout, so the console's style object is lifted out of the source and
- *      the width of the counts row is computed from it, including the fact that
- *      nothing in this app resets box-sizing.
- *
- *   3. THE TWO READS ARE INDEPENDENT. The console fetches the queue and the
- *      audit log separately, and used to fail them together in both directions.
- *      Rendered against a stubbed fetch, not scanned.
- *
- *   4. REFRESH IS NOT LOAD. A refresh used to replace the queue with the word
- *      "Loading…", taking the moderator's place in a 200-row list and every
- *      image and body they had opened with it.
- *
- *   5. THE ACTION ROW. Pins the fix made earlier today — every button is gated
- *      on what the SERVER can honour, never on the report still being open —
- *      so the one-action-per-report bug cannot come back by accident.
- *
- *   6. THE ICON SYSTEM. All three files used hand-rolled inline SVG, drawn to
- *      whatever geometry the author felt like that day rather than the one
- *      components/ui/Icons.js is built on. The `ban` glyph added for the Block
- *      control is checked against the system's own rules by computing them,
- *      not by matching the string it was drawn with.
- *
- *   7. DRIFT. NOUNS in the sheet is diffed against VALID_CONTENT_TYPES in
- *      backend/routes/moderation.js. This repo has shipped "a route widened a
- *      set of values and the thing behind it did not" three separate times
- *      (migrations 003, 016 and 017 each undo an instance), and venue_event was
- *      a fourth, mild one: a reported venue event read "Report this content".
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- *
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
+ * The moderation SURFACES: the admin console, the user-facing report/block sheet, and the
+ * venue portal's front door.
  */
 
 const fs = require('fs');
@@ -73,14 +8,7 @@ const path = require('path');
 const React = require('react');
 const { render, screen, fireEvent, waitFor, act } = require('@testing-library/react');
 
-// ───────────────────────────────────────────────────────────────────────────
-// services/api opens PostHog and a fetch wrapper on import. The three surfaces
-// need four names off it and nothing else.
-//
-// Plain functions, not jest.fn(): react-scripts sets resetMocks: true, which
-// strips the implementation off every jest mock before each test, so a jest.fn()
-// factory returns undefined from the second test on.
-// ───────────────────────────────────────────────────────────────────────────
+// services/api opens PostHog and a fetch wrapper on import.
 jest.mock('../services/api', () => ({
   BASE_URL: 'https://api.test',
   getToken: () => 'test-token',
@@ -100,9 +28,6 @@ const ModerationSheet = require('../components/ModerationSheet').default;
 const Icons = require('../components/ui/Icons').default;
 
 const SRC = path.join(__dirname, '..');
-// Normalised to LF: these files are CRLF on disk, and a multi-line assertion
-// written with \n would pass on a checkout with one convention and fail on the
-// other, which is a failure that says nothing about the code.
 const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
 
 const CONSOLE_FILE = path.join(SRC, 'website', 'ModerationDashboard.js');
@@ -123,15 +48,8 @@ const OWNED = [
 ];
 
 /**
- * Pull `const <name> = …;` out of a source file, from a module-scope
- * declaration (column 0) to the semicolon that closes it. Strings, template
- * literals and both comment styles are skipped so a `;` or a brace inside one
- * cannot end the scan early — every declaration read here carries long prose
- * comments with apostrophes and braces in them.
- *
- * Same helper as contentTakedownWiring.test.js, for the same reason: these
- * modules cannot be imported for their internals, so the internals are lifted
- * out by name and evaluated.
+ * Pull `const <name> = …;` out of a source file, from a module-scope declaration (column
+ * 0) to the semicolon that closes it.
  */
 function extractDeclaration(source, name) {
   const start = source.search(new RegExp(`^const ${name} = `, 'm'));
@@ -174,10 +92,7 @@ const evalDeclaration = (source, name) => {
   return new Function(`${extractDeclaration(source, name)}\nreturn ${name};`)();
 };
 
-// ───────────────────────────────────────────────────────────────────────────
-// A stubbed fetch for the admin router. adminFetch does res.json().catch(...),
-// so a response only needs { ok, status, json }.
-// ───────────────────────────────────────────────────────────────────────────
+// A stubbed fetch for the admin router.
 const REPORTS = '/api/admin/reports';
 const ACTIONS = '/api/admin/moderation-actions';
 // Both the unverified list and a decision PUT sit under this prefix, and the
@@ -237,10 +152,6 @@ beforeEach(() => {
     return Promise.resolve(handler(p, options));
   };
   // jsdom implements neither, and the console calls both.
-  // The console reads THREE lists on mount: the queue, the audit log and the
-  // unverified venue claims. A default stub for the third so every test written
-  // before it existed still describes a console whose other two reads worked;
-  // any test that cares overrides this key.
   routes[VENUES] = () => respond({ venues: [] });
   window.confirm = () => true;
   window.alert = () => {};
@@ -256,16 +167,10 @@ const renderConsole = async () => {
 const countCalls = (prefix, method) =>
   calls.filter((c) => c.path.startsWith(prefix) && (!method || c.method === method)).length;
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. The iOS focus zoom
-// ═══════════════════════════════════════════════════════════════════════════
 describe('iOS focus zoom: no focusable control renders under 16px', () => {
   /**
-   * Every `<input>`, `<textarea>` and `<select>` element in a source file, as
-   * raw text from the tag name to the `>` that closes the opening tag. A naive
-   * /<textarea[^>]*>/ cannot be used: the handlers inside carry arrow functions,
-   * so `>` appears well before the tag ends. Brace depth and quotes are tracked
-   * for the same reason extractDeclaration tracks them.
+   * Every `<input>`, `<textarea>` and `<select>` element in a source file, as raw text
+   * from the tag name to the `>` that closes the opening tag.
    */
   function focusableTags(source) {
     const found = [];
@@ -298,11 +203,6 @@ describe('iOS focus zoom: no focusable control renders under 16px', () => {
     // is the failure mode of every "grep for the bad thing" test.
     expect(focusableTags(sheetSrc).map((t) => t.tag)).toEqual(['textarea']);
     expect(focusableTags(venueSrc).filter((t) => t.tag === 'input').length).toBeGreaterThanOrEqual(4);
-    // The console has exactly two controls: the per-report audit-reason input
-    // and the per-claim one on a venue verification card. BOTH take their
-    // font-size from S.reasonInput rather than inline in the tag, so the
-    // inline sweep below cannot see either; the 16px floor for that one style
-    // is asserted by name in section 2, where S is already evaluated.
     expect(focusableTags(consoleSrc).map((t) => t.tag)).toEqual(['input', 'input']);
   });
 
@@ -332,12 +232,8 @@ describe('iOS focus zoom: no focusable control renders under 16px', () => {
 
   test('the venue portal fields inherit 16px from .auth-field, not from a local style', () => {
     // VenueLoginScreen carries no inline font-size on any input; all four are
-    // className="auth-field". jsdom resolves no cascade, so the rule itself is
-    // the thing under test, in the file that owns it.
+    // className="auth-field".
     const shell = read(SHELL_FILE);
-    // Closed on `\n}` rather than the first `}`: AUTH_CSS is a template literal
-    // and its declarations carry ${AUTH.cream} interpolations, whose closing
-    // brace would end a lazy match three lines above the font-size.
     const rule = /\.auth-field\s*\{([\s\S]*?)\n\}/.exec(shell);
     expect(rule).not.toBeNull();
     const size = /font-size:\s*([\d.]+)px/.exec(rule[1]);
@@ -360,9 +256,6 @@ describe('iOS focus zoom: no focusable control renders under 16px', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. Horizontal overflow at a 320px viewport
-// ═══════════════════════════════════════════════════════════════════════════
 describe('the console fits a 320px viewport', () => {
   const S = evalDeclaration(consoleSrc, 'S');
 
@@ -372,8 +265,6 @@ describe('the console fits a 320px viewport', () => {
 
   test('the page wrapper is border-box, so max-width + padding is not 920px', () => {
     // There is no `* { box-sizing: border-box }` anywhere in src/ — checked.
-    // Content-box, a maxWidth of 880 plus 40px of padding is a 920px element,
-    // which scrolls sideways on any viewport between 880 and 920.
     expect(S.wrap.boxSizing).toBe('border-box');
     expect(num(S.wrap.maxWidth)).toBeLessThanOrEqual(880);
   });
@@ -387,9 +278,7 @@ describe('the console fits a 320px viewport', () => {
       ? num(S.badge.minWidth)
       : num(S.badge.minWidth) + 2 * padX + border;
 
-    // Wrapping only helps if a single badge fits. Four of these at 126px each
-    // plus three 12px gaps was 540px inside a 280px column: ~260px of overflow
-    // on the header of the moderation console.
+    // Wrapping only helps if a single badge fits.
     expect(badgeWidth).toBeLessThanOrEqual(CONTENT);
   });
 
@@ -430,9 +319,6 @@ describe('the console fits a 320px viewport', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. The queue read and the audit-log read are independent
-// ═══════════════════════════════════════════════════════════════════════════
 describe('two lists, two verdicts', () => {
   test('an audit-log failure never prints "the queue could not be loaded" over a queue that loaded', async () => {
     routes[REPORTS] = () => respond(queueBody([]));
@@ -455,9 +341,6 @@ describe('two lists, two verdicts', () => {
 
     await renderConsole();
 
-    // Chained inside one try, the second fetch never happened and the screen
-    // then reported the audit log as having failed — about a request it never
-    // made.
     expect(countCalls(ACTIONS)).toBe(1);
     expect(screen.getByText('user banned', { exact: false })).toBeInTheDocument();
     expect(screen.queryByText('The audit log could not be loaded.')).toBeNull();
@@ -502,10 +385,6 @@ describe('two lists, two verdicts', () => {
   });
 
   test('the signed-out arrival gets the hint too, not just the 403', async () => {
-    // The likeliest way to reach this page is a browser that has never had the
-    // Flock app open, which is middleware/auth.js answering 401 "No token
-    // provided". The hint used to match on 403 alone, so the arrival that most
-    // needed the next step was the one that never got it.
     for (const msg of ['No token provided', 'Token expired', 'Session expired, please sign in again', 'Invalid token']) {
       routes[REPORTS] = () => respond({ error: msg }, { ok: false, status: 401 });
       routes[ACTIONS] = () => respond({ error: msg }, { ok: false, status: 401 });
@@ -523,10 +402,8 @@ describe('two lists, two verdicts', () => {
   });
 
   test('one failure that takes out both reads is stated once, not keyed twice', async () => {
-    // An offline tab, a dropped VPN and a CORS refusal all fail BOTH reads with
-    // the identical message. Two banners keyed on the same string is a React key
-    // collision on the error path of a moderation console, and the sentence is
-    // about the network rather than about either list, so it belongs once.
+    // An offline tab, a dropped VPN and a CORS refusal all fail BOTH reads with the
+    // identical message.
     const dead = () => { throw new TypeError('Failed to fetch'); };
     routes[REPORTS] = dead;
     routes[ACTIONS] = dead;
@@ -542,9 +419,6 @@ describe('two lists, two verdicts', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. Refreshing is not loading
-// ═══════════════════════════════════════════════════════════════════════════
 describe('refresh keeps the queue on screen', () => {
   test('the rows and the opened evidence survive a refresh in flight', async () => {
     routes[REPORTS] = () => respond(queueBody([aReport({ content_excerpt: 'the reported words' })]));
@@ -559,9 +433,6 @@ describe('refresh keeps the queue on screen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Refresh/ }));
 
-    // setLoading(true) on a refresh replaced all of this with the word
-    // "Loading…", so a moderator lost their place in a 200-row list and every
-    // image and body they had opened from it.
     expect(screen.queryByText('Loading…')).toBeNull();
     expect(screen.getByText('the reported words')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Refreshing…/ })).toBeDisabled();
@@ -602,9 +473,6 @@ describe('refresh keeps the queue on screen', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4b. The reported evidence
-// ═══════════════════════════════════════════════════════════════════════════
 describe('the opened evidence', () => {
   const withImage = aReport({
     content_has_image: true,
@@ -621,10 +489,6 @@ describe('the opened evidence', () => {
   };
 
   test('a hosted image is fetched without telling its host who is looking', async () => {
-    // content_image_url is a string the reported user chose. Without this, the
-    // browser sends the admin console's URL in a Referer header to whoever is
-    // hosting it — which tells the person being moderated that a moderator is
-    // reading their report, and from where.
     const img = await openTheImage();
     expect(img.getAttribute('referrerpolicy')).toBe('no-referrer');
   });
@@ -638,10 +502,6 @@ describe('the opened evidence', () => {
     fireEvent.click(screen.getByRole('button', { name: /Refresh/ }));
     await screen.findByText('Queue is clear.');
 
-    // …and comes back. Unpruned, the image state survived by report id and the
-    // picture would paint again unasked — reported UGC, sometimes posted by a
-    // minor, held in memory for the life of the tab on a response the server
-    // marks no-store.
     routes[REPORTS] = () => respond(queueBody([withImage]));
     fireEvent.click(screen.getByRole('button', { name: /Refresh/ }));
 
@@ -659,9 +519,6 @@ describe('the opened evidence', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. The action row
-// ═══════════════════════════════════════════════════════════════════════════
 describe('every action the server can still honour is on the card', () => {
   const onlyReport = (over) => {
     routes[REPORTS] = () => respond(queueBody([aReport(over)]));
@@ -669,9 +526,6 @@ describe('every action the server can still honour is on the card', () => {
   };
 
   test('a RESOLVED report still offers hide and ban', async () => {
-    // The bug this pins: every action resolves the report, and the whole row was
-    // gated on the report being open, so banning an account made the Hide
-    // button vanish with the content still live.
     onlyReport({ status: 'resolved', content_is_hidden: false, reported_user_banned: false });
     await renderConsole();
 
@@ -692,9 +546,8 @@ describe('every action the server can still honour is on the card', () => {
   });
 
   test('a profile report offers no takedown, because the server refuses one', async () => {
-    // TAKEDOWN_TARGETS in backend/routes/admin.js has no 'profile' entry: there
-    // is no row to hide. A button that can only produce a refusal is worse than
-    // no button on the screen where takedowns happen.
+    // TAKEDOWN_TARGETS in backend/routes/admin.js has no 'profile' entry: there is no row
+    // to hide.
     onlyReport({ content_type: 'profile', content_id: null, content_is_hidden: false });
     await renderConsole();
 
@@ -704,12 +557,7 @@ describe('every action the server can still honour is on the card', () => {
   });
 
   test('…and still offers none if a profile report ever arrives carrying a content id', async () => {
-    // Belt to the absent content_id above. content_reports has no path that
-    // writes one for a profile report today, so the two gates are separate
-    // claims: "there is nothing to hide" and "the server has no takedown for
-    // this type". HIDEABLE.profile is the second, and it must hold on its own.
-    // (backend/__tests__/moderationConsoleContract.test.js pins the same value
-    // against TAKEDOWN_TARGETS; this pins what the screen does with it.)
+    // Belt to the absent content_id above.
     onlyReport({ content_type: 'profile', content_id: 77, content_is_hidden: false });
     await renderConsole();
 
@@ -726,10 +574,6 @@ describe('every action the server can still honour is on the card', () => {
   });
 
   test('a copy kept from a deleted plan is shown, with no takedown and the reason why', async () => {
-    // The plan was deleted after the report came in and the server kept the
-    // reported message for review (migration 110). The words are evidence and
-    // stay on the card; Hide is gone, because there is no live row to hide and
-    // the server refuses it; the ban stays, because the author still exists.
     onlyReport({ content_preserved: true, content_excerpt: 'kept words' });
     await renderConsole();
 
@@ -758,10 +602,7 @@ describe('every action the server can still honour is on the card', () => {
   });
 
   // A guest answer retired because its person joined the plan
-  // (backend/utils/guestRsvp.js) is hidden, and no moderator hid it. Restore
-  // un-retires it, so the person counts as a member and as a guest; Hide makes
-  // it a takedown (backend/routes/admin.js, alsoDue). The queue says which
-  // (content_retired), and the card offers the one that fits.
+  // (backend/utils/guestRsvp.js) is hidden, and no moderator hid it.
   const guestAnswer = (over) => ({
     content_type: 'guest_rsvp', reported_user_id: null, reported_user_name: null, ...over,
   });
@@ -812,13 +653,9 @@ describe('every action the server can still honour is on the card', () => {
   });
 
   test('a truncated queue is stated AND navigable: hasMore renders a working Load more', async () => {
-    // The guarded property this test used to pin was "the 200-row cap is
-    // stated". The cap is now a window the server reports the edge of
-    // (hasMore) and the console can extend, so the pin moved with it: the
-    // truncation must still be STATED (counts are of the whole table) and must
-    // now also be NAVIGABLE. The old harm — the oldest open reports silently
-    // falling off — is closed on the server by the oldest-unhandled-first
-    // ordering, which the new backend test file pins.
+    // The old harm — the oldest open reports silently falling off — is closed on the
+    // server by the oldest-unhandled-first ordering, which the new backend test file
+    // pins.
     const many = Array.from({ length: 200 }, (_, i) => aReport({ id: i + 1, content_id: i + 1 }));
     routes[REPORTS] = (p) => {
       if (/limit=400/.test(p)) {
@@ -867,9 +704,6 @@ describe('every action the server can still honour is on the card', () => {
   }, 60000);
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5b. The reason loop: typed on the card, sent with the action, read in the log
-// ═══════════════════════════════════════════════════════════════════════════
 describe('the audit reason travels from the card to the log', () => {
   const onlyReport = (over) => {
     routes[REPORTS] = () => respond(queueBody([aReport(over)]));
@@ -899,9 +733,7 @@ describe('the audit reason travels from the card to the log', () => {
     // disabled while it is in flight) before the next action can be clicked.
     await waitFor(() => expect(screen.getByRole('button', { name: 'Dismiss' })).toBeEnabled());
 
-    // No reason typed -> no reason key at all. The route treats undefined and
-    // null as absent, but an empty string would be stored as a moderator who
-    // wrote nothing on purpose.
+    // No reason typed -> no reason key at all.
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     await waitFor(() => expect(puts).toHaveLength(2));
     expect(puts[1]).toEqual({ action: 'dismiss' });
@@ -939,9 +771,6 @@ describe('the audit reason travels from the card to the log', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5c. The evidence-access toggle
-// ═══════════════════════════════════════════════════════════════════════════
 describe('the audit log can show evidence access, clearly marked', () => {
   test('the toggle asks the server by name and re-reads only the log', async () => {
     routes[REPORTS] = () => respond(queueBody([]));
@@ -965,9 +794,6 @@ describe('the audit log can show evidence access, clearly marked', () => {
     const queueReads = countCalls(REPORTS, 'GET');
     fireEvent.click(screen.getByRole('button', { name: 'Show evidence access' }));
 
-    // The access row arrives, labelled and marked as reading rather than
-    // deciding, with the server's 'image' / 'full text' reason folded into a
-    // sentence instead of rendered like a moderator's own words.
     expect(await screen.findByText('Evidence viewed')).toBeInTheDocument();
     expect(screen.getByText('ACCESS')).toBeInTheDocument();
     expect(screen.getByText('Opened the full text.')).toBeInTheDocument();
@@ -984,9 +810,6 @@ describe('the audit log can show evidence access, clearly marked', () => {
 });
 
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 6. The icon system
-// ═══════════════════════════════════════════════════════════════════════════
 describe('icons come from components/ui/Icons.js', () => {
   test.each(OWNED)('%s hand-rolls no <svg> of its own', (name, source) => {
     // Comments talk ABOUT the old glyphs; the code must not contain them.
@@ -1017,9 +840,7 @@ describe('icons come from components/ui/Icons.js', () => {
     expect(svgs).toHaveLength(2);
     for (const el of svgs) {
       expect(el.getAttribute('class')).toContain('flock-icon');
-      // The geometry contract: round caps, round joins (the 2026-08
-      // modernization — butt/miter was the set's 2015 tell). A glyph carrying
-      // different caps beside these reads as a different product.
+      // A glyph carrying different caps beside these reads as a different product.
       expect(el.getAttribute('stroke-linecap')).toBe('round');
       expect(el.getAttribute('stroke-linejoin')).toBe('round');
       // Each sits beside its own text label, so it must not be announced.
@@ -1034,9 +855,8 @@ describe('icons come from components/ui/Icons.js', () => {
   test('the venue password checklist uses system glyphs for both states', () => {
     expect(venueSrc).toContain('Icons.check');
     expect(venueSrc).toContain('Icons.minus');
-    // The set has no bare circle, and the two circles it does have say the
-    // wrong thing: alertCircle reads as an error against a rule the user has
-    // simply not reached yet.
+    // The set has no bare circle, and the two circles it does have say the wrong thing:
+    // alertCircle reads as an error against a rule the user has simply not reached yet.
     expect(venueSrc).not.toContain('Icons.alertCircle');
   });
 
@@ -1055,9 +875,6 @@ describe('icons come from components/ui/Icons.js', () => {
       expect(typeof Icons.ban).toBe('function');
       const { circles, paths } = parts();
       // A full circle struck by a bar is the international prohibition sign.
-      // The ring used to carry the set's 30deg signature gap; the 2026-08
-      // geometry retired the open-container signature and the ring closed
-      // with it, drawn as a real <circle> at r=9.
       expect(circles).toHaveLength(1);
       expect(circles[0].getAttribute('cx')).toBe('12');
       expect(circles[0].getAttribute('cy')).toBe('12');
@@ -1079,11 +896,6 @@ describe('icons come from components/ui/Icons.js', () => {
     });
 
     test('the bar runs upper-left to lower-right, the prohibition orientation', () => {
-      // Replaces the retired ring-gap test: the 30deg gap that test protected
-      // the bar from no longer exists (the ring is closed), but the diagonal
-      // it forced is still the one that matters — upper-left to lower-right is
-      // how the real prohibition sign draws its slash, and the mirrored
-      // diagonal reads as a struck-through zero.
       const { paths } = parts();
       const [x1, y1, x2, y2] = paths[0].replace('M', '').split(/\s+/).map(Number);
       const [sx, sy, ex, ey] = x1 < x2 ? [x1, y1, x2, y2] : [x2, y2, x1, y1];
@@ -1109,9 +921,6 @@ describe('icons come from components/ui/Icons.js', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 7. Drift between the sheet and the server
-// ═══════════════════════════════════════════════════════════════════════════
 describe('the sheet names every content type the server accepts', () => {
   const VALID_CONTENT_TYPES = (() => {
     const src = read(MODERATION_ROUTE);
@@ -1125,9 +934,6 @@ describe('the sheet names every content type the server accepts', () => {
   test('NOUNS has an entry for each one', () => {
     const NOUNS = evalDeclaration(sheetSrc, 'NOUNS');
     for (const type of VALID_CONTENT_TYPES) {
-      // Missing, the button says "Report this content" over a named thing — the
-      // same route-widened-and-the-thing-behind-it-did-not shape as migrations
-      // 003, 016 and 017, in its mildest form. venue_event was the instance.
       expect(Object.prototype.hasOwnProperty.call(NOUNS, type)).toBe(true);
       expect(typeof NOUNS[type]).toBe('string');
       expect(NOUNS[type].length).toBeGreaterThan(0);
@@ -1160,24 +966,6 @@ describe('the sheet names every content type the server accepts', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// THE CARD'S MEMORY, THE CHILD-SAFETY NOTICE, AND THE MIDDLE RUNG
-//
-// Three gaps found by walking a report from the tap that files it to the click
-// that closes it, rather than by reading the file:
-//
-//   * the card carried no record at all, so a moderator could not tell a first
-//     complaint from an eleventh, could not see that nine other people were
-//     waiting on the same message, and could not see that a colleague had
-//     already handled the report they were looking at;
-//   * a report under 'sexual' rendered exactly like a spam report, beside the
-//     buttons MODERATION-LEGAL.md section 4 step 2 says not to press until the
-//     evidence is preserved;
-//   * the only account-level outcomes were "leave it alone" and "banned
-//     forever", on an app whose floor is 13.
-//
-// The server halves are pinned in backend/__tests__/adminQueueContextAndWarning.
-// ═══════════════════════════════════════════════════════════════════════════
 describe('the card carries the account record', () => {
   test('a crowd reporting one message is stated, and hiding it is said to close the rest', async () => {
     routes[REPORTS] = () => respond(queueBody([aReport({ content_open_reports: 10 })]));
@@ -1311,19 +1099,6 @@ describe('a takedown says what it closed', () => {
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// 12. VENUE VERIFICATION, which had a backend and no screen at all
-// ════════════════════════════════════════════════════════════════════════════
-//
-// GET /api/admin/venues/unverified and PUT /api/admin/venues/:id/verify have
-// existed since migration 020, migration 047 gave the owner a button that asks,
-// and until now NO FRONTEND CALLED EITHER ROUTE. The only notice of a request
-// was an operator email telling somebody to run the PUT by hand.
-//
-// The two assertions that matter most here are the ones about lying: a decline
-// must send verified:false explicitly (the route defaults an absent key to
-// TRUE, so a decline that forgot would grant the badge it meant to withhold),
-// and a failed read must never render as "no venue claims are waiting".
 
 const aClaim = (over = {}) => ({
   id: 7,
@@ -1369,9 +1144,7 @@ describe('the venue verification queue is on the screen that decides it', () => 
   });
 
   test('Verify PUTs verified:true to that claim, naming the place the card showed', async () => {
-    // The place id is what binds the grant to what the admin checked. Without
-    // it the server verified whatever the claim named by the time of the
-    // click, and an owner can re-point a claim at a competitor at any moment.
+    // The place id is what binds the grant to what the admin checked.
     routes[REPORTS] = () => respond(queueBody([]));
     routes[ACTIONS] = () => respond({ actions: [] });
     routes['/api/admin/venues/unverified'] = () => respond({ venues: [aClaim()] });

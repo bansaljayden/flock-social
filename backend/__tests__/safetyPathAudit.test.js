@@ -1,31 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE SAFETY PATH, AUDITED AS ONE SYSTEM
-// ---------------------------------------------------------------------------
-// Four files decide what happens when something goes wrong in Flock:
-//
-//   routes/safety.js          the SOS and the trusted-contact list
-//   services/emailService.js  the only way anything leaves this server by mail
-//   services/moderationAlerts.js  how a report reaches a person
-//   utils/blocks.js           who cannot reach whom
-//
-// __tests__/safetyFlow.test.js already walks the journey (report -> block ->
-// takedown -> SOS) and __tests__/moderationTooling.test.js pins the reach of
-// the alerting legs. This file does NOT repeat either. It covers the seams
-// between those four files, which is where the defects in this round lived:
-//
-//   * an SOS whose Resend client was captured at require time, so a process
-//     that learned its API key one millisecond later could never send;
-//   * a trusted-contact address that passes validation and can never receive
-//     mail, which is a Safety screen listing somebody who will never be told;
-//   * a block check that answers "not blocked" for an id it could not parse;
-//   * third parties' email addresses in stderr;
-//   * a per-hour email ceiling that counted reports rather than emails.
-//
-// No database and no network. pool.query / pool.connect are replaced per test,
-// and the `resend` module itself is replaced in require.cache so every field
-// that would have gone to the provider is observable.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -38,9 +11,6 @@ const pool = require('../config/database');
 
 const ME = { id: 7, email: 'me@example.com', name: 'Me', role: 'user', is_banned: false, token_version: 0 };
 
-// ---------------------------------------------------------------------------
-// Harnesses
-// ---------------------------------------------------------------------------
 async function call(router, method, urlPath, body) {
   const app = express();
   app.use(express.json());
@@ -85,11 +55,7 @@ function stubPool(handler) {
   return { calls, restore: () => { pool.query = realQuery; pool.connect = realConnect; } };
 }
 
-// Replace the `resend` package itself. Everything the provider would have been
-// handed is captured, so a test can assert on the recipient, the subject and
-// the body without a network call and without trusting a wrapper's return
-// value. This is also the only way to prove a module captured a null client at
-// require time: a stub installed afterwards is simply never consulted.
+// Replace the `resend` package itself.
 const RESEND_PATH = require.resolve('resend');
 function stubResend({ error = null, throws = null } = {}) {
   const realEntry = require.cache[RESEND_PATH];
@@ -156,26 +122,10 @@ const emailService = require('../services/emailService');
 const blocks = require('../utils/blocks');
 const moderationAlerts = require('../services/moderationAlerts');
 
-// ===========================================================================
-// A. utils/blocks.js — a block check may never fail open
-// ===========================================================================
 
 test('blocks: an id that cannot be parsed is never answered "not blocked"', async () => {
-  // THE BUG. `isBlockedBetween(a, b)` guards with `!a || !b`, and `!NaN` is
-  // true, so every unparseable counterparty returned FALSE — which every caller
-  // reads as "these two are allowed to reach each other".
-  //
-  // That is not theoretical. routes/messages.js calls
-  // `isBlockedBetween(req.user.id, parseInt(req.params.userId))`, and
-  // `parseInt` answers NaN for anything non-numeric. A validator sits in front
-  // of it today, so the hole is currently closed by a caller rather than by the
-  // control itself — which is exactly the arrangement this module's own header
-  // ("the single source of truth for that enforcement") says it is not.
-  //
-  // "I could not tell" and "they are not blocked" are different answers and the
-  // safe one is not the second. Absence of a counterparty is still false (see
-  // the control below); a counterparty we cannot read is now an error the
-  // caller has to handle, and every caller already fails closed on a throw.
+  // routes/messages.js calls `isBlockedBetween(req.user.id,
+  // parseInt(req.params.userId))`, and `parseInt` answers NaN for anything non-numeric.
   await assert.rejects(() => blocks.isBlockedBetween(7, NaN), /id/i,
     'NaN must not be reported as "not blocked"');
   await assert.rejects(() => blocks.isBlockedBetween(7, 'abc'), /id/i);
@@ -186,12 +136,8 @@ test('blocks: an id that cannot be parsed is never answered "not blocked"', asyn
 });
 
 test('blocks: an ABSENT counterparty is still simply "not blocked"', async () => {
-  // The control in the other direction, and the reason the fix above is not
-  // just "throw on anything odd". Callers legitimately pass a missing id
-  // (services/pushHelper.js gates on `actorId &&`, several socket handlers pass
-  // a value that may not be there yet) and mean "there is nobody on the other
-  // side of this". Turning that into a throw would fail those closed for no
-  // safety gain, and would suppress notifications that name nobody.
+  // The control in the other direction, and the reason the fix above is not just "throw
+  // on anything odd".
   assert.strictEqual(await blocks.isBlockedBetween(null, 7), false);
   assert.strictEqual(await blocks.isBlockedBetween(7, undefined), false);
   assert.strictEqual(await blocks.isBlockedBetween('', 7), false);
@@ -200,20 +146,6 @@ test('blocks: an ABSENT counterparty is still simply "not blocked"', async () =>
 });
 
 // A block is MUTUAL, and the pair check is the one place that has to say so.
-// Nothing asserted it. A mutation pass dropped
-// `OR (blocker_id = $2 AND blocked_id = $1)` from isBlockedBetween and the whole
-// suite stayed green, because every mock of this query in the repo dispatches on
-// the PREFIX `FROM user_blocks WHERE (blocker_id = $1 AND blocked_id = $2)`,
-// which a one-directional query still contains. What that would ship is A
-// blocking B, A stops reaching B, and B goes on reaching A through DMs, invites
-// and every other caller of this function. That is the failure Apple 1.2 is
-// about, and getInvisibleUserIds is pinned for it while the pair check was not.
-//
-// Asserted as a PROPERTY rather than a spelling, so it survives reformatting,
-// renaming the alias and reordering the terms: swapping the two bind
-// placeholders must leave the set of OR-terms unchanged. A query naming one
-// direction is not symmetric under that swap. A query naming both is, however
-// it is written.
 function orTerms(sql) {
   const flat = String(sql).replace(/\s+/g, ' ').trim();
   const at = flat.toUpperCase().indexOf(' WHERE ');
@@ -248,10 +180,6 @@ test('blocks: the pair probe is symmetric, so a block bites in both directions',
 });
 
 test('blocks: the cached check refuses an unreadable id rather than caching "allowed"', async () => {
-  // The cached variant is the one on live location and typing, where a false
-  // "not blocked" is a stream of coordinates to somebody who was just blocked.
-  // It must not soften the answer the uncached check gives, and it must not
-  // write a `blocked: false` entry that then stands for 30 seconds.
   const B = blocks.__test;
   B.blockCache.clear();
   await assert.rejects(() => blocks.isBlockedBetweenCached(7, NaN), /id/i);
@@ -259,35 +187,16 @@ test('blocks: the cached check refuses an unreadable id rather than caching "all
 });
 
 test('blocks: the cache key is the same string whatever the ids look like', async () => {
-  // safetyFlow.test.js pins the string-vs-number half of this. The half it does
-  // not cover is a key built from a value Number() cannot read: `[NaN, 5]`
-  // and `[5, NaN]` both survive `.sort((m, n) => m - n)` unchanged, because the
-  // comparator returns NaN and V8 treats that as "leave them alone". So the
-  // same pair produced "NaN_5" from one call site and "5_NaN" from the other,
-  // and an invalidation could never find what the other one wrote.
+  // safetyFlow.test.js pins the string-vs-number half of this.
   const { pairKey } = blocks.__test;
   assert.strictEqual(pairKey(NaN, 5), pairKey(5, NaN), 'a key must not depend on argument order');
   assert.strictEqual(pairKey('x', 5), pairKey(5, 'x'));
   assert.strictEqual(pairKey(9, 10), pairKey('10', '9'), 'the case safetyFlow pins, kept');
 });
 
-// ===========================================================================
-// B. Trusted contacts — a saved contact must be a REACHABLE contact
-// ===========================================================================
 
 test('contacts: an address that can never receive mail is refused when it is saved', async () => {
-  // An earlier change established the rule this extends: email is the ONLY channel an
-  // SOS has, so a contact who cannot be mailed is a contact who will never be
-  // told anything, and the Safety screen must not list one.
-  //
   // It enforced that with `EMAIL_RE`, which is a shape test and nothing more.
-  // `.invalid` is reserved by RFC 2606 and can never be delivered to, and this
-  // codebase already knows it: routes/auth.js mints @apple-signin.invalid for
-  // Sign in with Apple's private relay and @unclaimed.invalid for evicted
-  // squats, and services/moderationAlerts.js refuses both. The SOS path did
-  // not. A user who typed (or pasted from their own Apple account) an .invalid
-  // address got a contact row that looks identical to a working one on the
-  // Safety screen, and an SOS that reaches nobody.
   for (const bad of [
     'mum@apple-signin.invalid',
     'mum@unclaimed.invalid',
@@ -299,20 +208,6 @@ test('contacts: an address that can never receive mail is refused when it is sav
 });
 
 test('contacts: one contact is one recipient, not a list and not a display name', async () => {
-  // EMAIL_RE is `/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/`. Its character class excludes
-  // whitespace and `@` and nothing else, so it accepts a comma, a semicolon and
-  // angle brackets. Three consequences, all on the field whose value is handed
-  // straight to the provider as `to`:
-  //
-  //   "a@b.co,x.co"    one contact row, two addresses in the header
-  //   "Mum<a@b.co>"    an RFC 5322 display name chosen by the user, which is
-  //                    the part a mail client renders instead of the address
-  //   "a@b.co>"        junk that a strict provider rejects at send time, i.e.
-  //                    an SOS that fails only when it is finally needed
-  //
-  // services/moderationAlerts.js got this right for the operator-facing list
-  // (its class is `[^\s@,;]`). The user-facing one, on the emergency path, did
-  // not.
   for (const bad of ['a@b.co,x.co', 'a@b.co;x.co', 'Mum<a@b.co>', 'a@b.co>', 'a@b.co"', 'a@b']) {
     const r = S.readContactFields({ name: 'Mum', phone: '5550100', email: bad });
     assert.ok(r.error, `${JSON.stringify(bad)} must not be accepted as one deliverable address`);
@@ -335,11 +230,6 @@ test('contacts: ordinary addresses still save unchanged', () => {
 });
 
 test('sos: an existing contact row that cannot be mailed counts as unreachable', async () => {
-  // Rows saved before the rule above exist and are not deleted (an earlier change chose
-  // that deliberately). The pre-claim gate asked only whether contact_email was
-  // truthy, so an .invalid row read as reachable: the alert claimed a slot,
-  // fanned out, failed, and answered 502 — instead of the 400 that says what to
-  // actually do about it and costs no retry window.
   const { calls, restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) return { rows: [] };
     if (sql.includes('FROM trusted_contacts')) {
@@ -357,31 +247,9 @@ test('sos: an existing contact row that cannot be mailed counts as unreachable',
   } finally { restore(); }
 });
 
-// ===========================================================================
-// C. The SOS send path
-// ===========================================================================
 
 test('sos: an alert still goes out when the API key arrived after this module loaded', async () => {
-  // THE BUG. routes/safety.js built its Resend client at REQUIRE time:
-  //
-  //     const resend = process.env.RESEND_API_KEY ? new Resend(...) : null;
-  //
-  // and then guarded each send with `if (!process.env.RESEND_API_KEY)`. The two
-  // read the key at different moments. Any process that loaded this router
-  // before the key was in the environment held `resend === null` for its whole
-  // life, sailed past the guard, and hit `null.emails` — a TypeError, caught by
-  // the local handler, reported as "this contact could not be reached". Every
-  // contact. Forever. On the SOS route.
-  //
-  // services/emailService.js was written for exactly this ("the client is built
-  // lazily, not at require time, so a module loaded before dotenv (or in a
-  // test) does not permanently capture a missing key") and its own header names
-  // routes/safety.js as one of the two callers that should stop hand-rolling
-  // it. This test is that migration, pinned: the send has to be resolved when
-  // the alert is sent, not when the file was read.
-  //
-  // The trigger in production is a key rotation or a require-order change, both
-  // of which are one-line events that nothing would report.
+  // const resend = process.env.RESEND_API_KEY ?
   const r = stubResend();
   const { restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) return { rows: [] };
@@ -423,9 +291,7 @@ test('sos: the alert email carries a deadline, a safety sender and a header-safe
       assert.strictEqual(r.sends.length, 1);
       const { payload, options } = r.sends[0];
       assert.match(payload.from, /alerts@flockcorp\.com/, 'an SOS is not sent from the marketing address');
-      // The display name is what a parent reads in the inbox list. "Flock
-      // Safety" is a licence-plate camera company, so the sender is Flock and
-      // nothing after it.
+      // The display name is what a parent reads in the inbox list.
       assert.strictEqual(payload.from, 'Flock <alerts@flockcorp.com>');
       assert.ok(!/[\r\n]/.test(payload.subject), `subject carried a newline: ${JSON.stringify(payload.subject)}`);
       assert.ok(options && options.signal, 'an earlier change: an undeadlined send parks the SOS for minutes');
@@ -436,16 +302,8 @@ test('sos: the alert email carries a deadline, a safety sender and a header-safe
 });
 
 test('sos: no trusted contact address is written to a log line', async () => {
-  // A trusted contact is a THIRD PARTY who never signed up for Flock, and on a
-  // teen safety feature they are typically a parent. Their address is the most
-  // identifying thing in the request. routes/safety.js logged it in full on
-  // four paths (skip, provider error, success, throw), and every one of those
-  // lands in Railway's log retention, which is not a system anybody has agreed
-  // to store a minor's parent's address in.
-  //
-  // The failure being diagnosed is "did this go out and to which contact", and
-  // a masked local part with the domain intact answers that. The address itself
-  // is not needed to answer it.
+  // A trusted contact is a THIRD PARTY who never signed up for Flock, and on a teen
+  // safety feature they are typically a parent.
   const r = stubResend({ error: { message: 'rate_limit_exceeded' } });
   const { restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) return { rows: [] };
@@ -473,9 +331,7 @@ test('sos: no trusted contact address is written to a log line', async () => {
 });
 
 test('sos: a delivery failure is still reported to the user, in full', async () => {
-  // The control for the masking above: hiding the address must not hide the
-  // failure. The caller owns these contacts, so the response says exactly who
-  // was and was not reached.
+  // The control for the masking above: hiding the address must not hide the failure.
   const r = stubResend({ error: { message: 'rate_limit_exceeded' } });
   const { restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) return { rows: [] };
@@ -500,19 +356,10 @@ test('sos: a delivery failure is still reported to the user, in full', async () 
   }
 });
 
-// ===========================================================================
-// D. services/emailService.js — the one outbound path
-// ===========================================================================
 
 test('email: a recipient that is not one deliverable address is refused, not sent', async () => {
-  // This module is the single outbound mail path, so it is the right and only
-  // place to be certain about what `to` means. It passed the value through
-  // untouched: an array fanned out to every element, a comma-joined string
-  // became a header with several recipients, and `undefined` produced a
-  // provider error at the far end of an 8s deadline rather than a refusal here.
-  //
-  // Every caller today sends exactly one address, which is precisely why this
-  // costs nothing and closes the class.
+  // This module is the single outbound mail path, so it is the right and only place to be
+  // certain about what `to` means.
   const r = stubResend();
   try {
     await withEnv({ RESEND_API_KEY: 'k' }, async () => {
@@ -530,10 +377,8 @@ test('email: a recipient that is not one deliverable address is refused, not sen
 });
 
 test('email: a subject can never carry a header break', async () => {
-  // A subject IS a header. services/moderationAlerts.js strips CR/LF in its own
-  // copy and routes/safety.js strips it in a second copy; the shared sender,
-  // which is the only thing both of them go through, did not. A third caller
-  // that forgets is the whole failure mode, and there is now a third caller.
+  // A third caller that forgets is the whole failure mode, and there is now a third
+  // caller.
   const r = stubResend();
   try {
     await withEnv({ RESEND_API_KEY: 'k' }, async () => {
@@ -549,11 +394,8 @@ test('email: a subject can never carry a header break', async () => {
 });
 
 test('email: recipients are masked in the log on every path', async () => {
-  // The same rule as the SOS path, applied where it actually belongs: this
-  // module logs a line for the skip, the provider error and the success, and
-  // every caller of it mails a real person. Password reset and email
-  // verification go through here too, so this is every address the product
-  // touches, not just the safety ones.
+  // Password reset and email verification go through here too, so this is every address
+  // the product touches, not just the safety ones.
   const cases = [
     { stub: () => stubResend(), key: undefined },                                  // skipped
     { stub: () => stubResend({ error: { message: 'boom' } }), key: 'k' },          // provider error
@@ -576,14 +418,8 @@ test('email: recipients are masked in the log on every path', async () => {
 });
 
 test('email: a link-local or unique-local base URL is never mailed to anyone', async () => {
-  // isUnmailableBase's own comment says it refuses "a loopback / link-local /
-  // .local host". It refused 127/8, 10/8, 192.168/16, 172.16/12 and ::1 — and
-  // not one actual link-local address. 169.254.0.0/16 is the range that carries
-  // the cloud metadata endpoint, fe80::/10 is its IPv6 counterpart, and
-  // fc00::/7 is the IPv6 private range with no v4 equivalent in the list at
-  // all. A base URL is put into a verification and a password-reset link, so
-  // one of these is a dead link mailed to a real person for the one action that
-  // unlocks their account.
+  // isUnmailableBase's own comment says it refuses "a loopback / link-local / .local
+  // host".
   for (const bad of [
     'https://169.254.169.254', 'https://169.254.1.1',
     'https://[fe80::1]', 'https://[fc00::1]', 'https://[fd00::1]', 'https://[::]',
@@ -597,11 +433,8 @@ test('email: a link-local or unique-local base URL is never mailed to anyone', a
 });
 
 test('email: one definition of "can this address receive mail", not three', () => {
-  // routes/auth.js has isMailableAddress, services/moderationAlerts.js has
-  // isMailable, routes/safety.js had EMAIL_RE, and the three disagreed — which
-  // is how an .invalid address became a trusted contact while being refused as
-  // a moderation recipient. The shared sender is where the answer belongs,
-  // because it is the thing that would have to deliver to the address.
+  // The shared sender is where the answer belongs, because it is the thing that would
+  // have to deliver to the address.
   assert.strictEqual(typeof emailService.isMailableAddress, 'function',
     'services/emailService.js must export the shared predicate');
   const fs = require('node:fs');
@@ -613,9 +446,6 @@ test('email: one definition of "can this address receive mail", not three', () =
   }
 });
 
-// ===========================================================================
-// E. services/moderationAlerts.js
-// ===========================================================================
 
 function alertHarness({ admins = [], resendKey = 'k', alertEnv = undefined } = {}) {
   const realQuery = pool.query;
@@ -649,16 +479,7 @@ function alertHarness({ admins = [], resendKey = 'k', alertEnv = undefined } = {
 const REPORT = { reportId: 42, content_type: 'dm', reason: 'harassment', reporter: 'Ava' };
 
 test('alerting: an unset MODERATION_ALERT_EMAIL is named, not merely implied', async () => {
-  // TASKS.md records MODERATION_ALERT_EMAIL as unset in production, and this is
-  // what that actually looks like in the log today: the fallback address is
-  // named, and nothing says it IS the fallback. An operator reading
-  // "Email went to hello@flockcorp.com (1 delivered)" cannot tell whether that
-  // is the address they configured or the last resort standing in for it.
-  //
-  // moderationTooling.test.js already pins that zero admins is loud. This is
-  // the other half of the same sentence and it was silent: the variable that
-  // fixes it has to appear in the line that reports the problem, the way
-  // ADMIN_USER_IDS already does.
+  // moderationTooling.test.js already pins that zero admins is loud.
   const h = alertHarness({ admins: [], alertEnv: undefined });
   try {
     const s = await moderationAlerts.alertModerators(null, REPORT);
@@ -679,15 +500,8 @@ test('alerting: a CONFIGURED address is not reported as a fallback', async () =>
 });
 
 test('alerting: the hourly ceiling counts EMAILS, which is what it is named for', async () => {
-  // The constant is EMAILS_PER_HOUR and its comment is about Resend quota
-  // during a brigading incident. The counter was charged once per REPORT and
-  // then fanned out to up to MAX_RECIPIENTS addresses, so the real ceiling was
-  // ten times the stated one — 400 sends an hour from a limiter that says 40.
-  //
-  // moderationTooling.test.js pins the single-recipient case at exactly
-  // EMAILS_PER_HOUR, and that stays true: charging per recipient changes
-  // nothing for the production deployment (one fallback address) and makes the
-  // number mean what it says for every other one.
+  // The constant is EMAILS_PER_HOUR and its comment is about Resend quota during a
+  // brigading incident.
   const { EMAILS_PER_HOUR } = moderationAlerts.__testing;
   const list = Array.from({ length: 5 }, (_, i) => `mod${i}@flockcorp.com`).join(',');
   const h = alertHarness({ admins: [], alertEnv: list });
@@ -717,15 +531,7 @@ test('alerting: a report that is held back by the ceiling still says so, with it
 });
 
 test('alerting: an unbounded reporter name cannot reach a subject, a push body or a log line', async () => {
-  // `reporter` is req.user.name, straight off the profile, and it is
-  // interpolated into three places with no length of its own: the log line, the
-  // `label` that becomes a PUSH BODY on a moderator's lock screen, and (through
-  // the subject builder) a mail header. safeSubject caps the finished subject;
-  // nothing capped the label or the log.
-  //
-  // A 4000-character display name is not the interesting case. A 300-character
-  // one that pushes the report id off the end of a truncated lock-screen
-  // notification is, because the id is the only actionable thing in it.
+  // safeSubject caps the finished subject; nothing capped the label or the log.
   const h = alertHarness({ admins: [], alertEnv: 'mods@flockcorp.com' });
   try {
     await moderationAlerts.alertModerators(null, { ...REPORT, reporter: 'A'.repeat(4000) });
@@ -737,11 +543,8 @@ test('alerting: an unbounded reporter name cannot reach a subject, a push body o
 });
 
 test('alerting: a moderator address is not written to the log in full either', async () => {
-  // Two lines name every recipient verbatim: the truncation warning and the
-  // "EMAIL FAILED for every recipient" line. These are staff addresses rather
-  // than a minor's parent's, so the stakes are lower than on the SOS path, but
-  // the rule is the same one and there is no reason for this file to be the
-  // exception to it.
+  // Two lines name every recipient verbatim: the truncation warning and the "EMAIL FAILED
+  // for every recipient" line.
   const h = alertHarness({ admins: [], alertEnv: 'duty.officer@flockcorp.com' });
   emailService.sendEmail = async () => ({ sent: false, error: 'boom' });
   try {
@@ -752,12 +555,8 @@ test('alerting: a moderator address is not written to the log in full either', a
 });
 
 test('alerting: nothing it is handed can make it throw', async () => {
-  // Its header states the contract ("nothing in here is allowed to throw") and
-  // its one caller relies on it: routes/moderation.js fires it without
-  // awaiting. The log line and the `label` above it were built OUTSIDE the try,
-  // so a null report — or one whose fields are not strings — rejected the
-  // promise instead of degrading. The report is already in the database at that
-  // point; losing the notification is survivable, losing the process is not.
+  // Its header states the contract ("nothing in here is allowed to throw") and its one
+  // caller relies on it: routes/moderation.js fires it without awaiting.
   const h = alertHarness({ admins: [], alertEnv: 'mods@flockcorp.com' });
   try {
     for (const bad of [null, undefined, 'report', 42, [], { reportId: { a: 1 }, reason: ['x'] }]) {
@@ -768,27 +567,10 @@ test('alerting: nothing it is handed can make it throw', async () => {
   } finally { h.restore(); }
 });
 
-// ===========================================================================
-// F. The SOS route as a mail relay
-// ===========================================================================
 
 test('contacts: the recipient list cannot be rewritten fast enough to be a mail relay', async () => {
-  // WHAT THIS CLOSES. A trusted contact is an address the user types, and it is
-  // never verified — nobody asks Mum whether she agreed to this. The alert
-  // route is well bounded per USER (MAX_ATTEMPTS_PER_WINDOW attempts per 15
-  // minutes) but says nothing about which ADDRESSES those attempts reach, and
-  // nothing throttled the contact form at all. So five slots rewritten between
-  // alerts turned a bounded 6-attempts-per-quarter-hour into roughly 120
-  // Flock-branded emails an hour aimed at 120 DIFFERENT strangers, each with a
-  // subject line ending in a display name the sender chose.
-  //
-  // The lever is deliberately the contact FORM and not the alert. Throttling
-  // /alert would be delaying an SOS to slow down a spammer, which is not a
-  // trade this file is allowed to make. Changing who your emergency contacts
-  // are is not something anyone does thirty times an hour; sending an SOS
-  // might be. DELETE is left alone on purpose — removing a recipient cannot
-  // send mail to anybody, and taking someone off your emergency list is not an
-  // action to put a speed limit on.
+  // A trusted contact is an address the user types, and it is never verified — nobody
+  // asks Mum whether she agreed to this.
   const S2 = safetyRoutes.__test;
   assert.ok(S2.MAX_CONTACT_WRITES_PER_HOUR >= 15,
     'a real user setting up five contacts and fixing typos must never meet this');
@@ -817,8 +599,6 @@ test('contacts: the recipient list cannot be rewritten fast enough to be a mail 
 
 test('contacts: the throttle never touches the alert itself', async () => {
   // The control, and the only property of the throttle that actually matters.
-  // A user who has just spent their contact-write budget must still be able to
-  // send an SOS, because the two have nothing to do with each other.
   const S2 = safetyRoutes.__test;
   S2.resetContactWrites();
   const { calls, restore } = stubPool(async (sql) => {
@@ -861,25 +641,9 @@ test('contacts: DELETE is not throttled, because removing a recipient cannot sen
   } finally { restore(); S2.resetContactWrites(); }
 });
 
-// ===========================================================================
-// G. An earlier change — what the round-2 read found
-// ===========================================================================
 
 test('sos: a bookkeeping failure after a successful send is not reported as a failed alert', async () => {
-  // THE ASYMMETRY. After the emails settle, the route writes the confirmed
-  // count back to the claim row. The TOTAL-FAILURE branch guards that write
-  // with `.catch()`; the SUCCESS branch did not. So a database blip on a
-  // one-row UPDATE — after every contact had ALREADY been emailed — threw into
-  // the outer catch and answered `500 Failed to send alert`.
-  //
-  // That is an earlier change's bug pointing the other way, and this direction is worse.
-  // The user is told nobody was reached when everybody was, so they re-tap; the
-  // row is still sitting at contacts_alerted = 0, so it reads as in flight and
-  // the retry is refused for the next sixty seconds with "an alert is already
-  // going out". Delivered, disbelieved, and locked out.
-  //
-  // The write is bookkeeping for the COOLDOWN. It is not the thing the user
-  // asked for, and its failure is not theirs to hear about.
+  // After the emails settle, the route writes the confirmed count back to the claim row.
   const r = stubResend();
   const realQuery = pool.query;
   const realConnect = pool.connect;
@@ -923,16 +687,6 @@ test('sos: a bookkeeping failure after a successful send is not reported as a fa
 });
 
 test('test email: the daily allowance is not spent on an account that has no address', async () => {
-  // The allowance is three per day and it was charged BEFORE the route looked
-  // at whether there was anywhere to send to. An account with no mailable
-  // address (an Apple private-relay signup, before the user adds a real one)
-  // therefore burned its whole day's budget on three refusals, and the button
-  // that exists to answer "are my emergency alerts set up" stopped answering
-  // anything for 24 hours.
-  //
-  // Nothing is spent by asking a question whose answer cannot change within the
-  // window, and no mail can be sent down this path either way, so there is
-  // nothing here to abuse.
   const { restore } = stubPool(async (sql) => {
     if (sql.includes('SELECT name, email FROM users')) return { rows: [{ name: 'Me', email: 'me@apple-signin.invalid' }] };
     return null;
@@ -950,9 +704,7 @@ test('test email: the daily allowance is not spent on an account that has no add
 });
 
 test('test email: it comes from Flock and says what it is testing', async () => {
-  // The subject read "Flock Safety: test email". Flock Safety is an unrelated
-  // licence-plate camera company, and this is the first mail from the SOS
-  // sender a user ever sees, so it is where the name has to be right.
+  // The subject read "Flock Safety: test email".
   const r = stubResend();
   const { restore } = stubPool(async (sql) => {
     if (sql.includes('SELECT name, email FROM users')) return { rows: [{ name: 'Me', email: 'me@example.com' }] };
@@ -989,21 +741,11 @@ test('copy: nothing routes/safety.js sends is signed "Flock Safety"', () => {
 });
 
 test('copy: no em dash reaches anything routes/safety.js sends or says', () => {
-  // DESIGN-STANDARD.md rule 1, applied to the file rather than to one string. The
-  // test-email subject shipped as "Flock Safety — Test Email", which is a
-  // user-visible line in somebody's inbox, and it survived every previous round
-  // because nothing looked at this file for it. moderationTooling.test.js
-  // already holds the alert email to the same rule; the SOS route was not held
-  // to anything.
-  //
-  // Comments are stripped first: an em dash in a comment is prose for the next
-  // person reading the code, which is the one place the rule does not apply.
+  // Comments are stripped first: an em dash in a comment is prose for the next person
+  // reading the code, which is the one place the rule does not apply.
   const fs = require('node:fs');
   const path = require('node:path');
   for (const f of ['routes/safety.js', 'services/moderationAlerts.js', 'services/emailService.js']) {
-    // \r is stripped first on purpose: JS's `.` does not match a carriage
-    // return, so on CRLF sources `//.*$` never reaches the end of the line and
-    // the comment stripper silently strips nothing.
     const src = fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r/g, '');
     const code = src
       .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -1018,23 +760,10 @@ test('copy: no em dash reaches anything routes/safety.js sends or says', () => {
   }
 });
 
-// ===========================================================================
-// H. An earlier change — what the round-3 read found
-// ===========================================================================
 
 test('blocks: a value that COERCES to a user id is not a user id', async () => {
-  // Number() is happy to turn things into a plausible id, and the guard only
-  // asked whether the result was a positive integer. So:
-  //
-  //   Number(true)  === 1   -> a block check answered about USER 1
-  //   Number(['5']) === 5   -> a block check answered about USER 5
-  //
-  // Both are silently WRONG ANSWERS rather than refusals, and on this control a
-  // wrong answer is indistinguishable from a correct one at every call site.
-  // The array case is not hypothetical: socket payloads are attacker-shaped
-  // JSON, and `{"receiverId": ["5"]}` is exactly the coerced-non-scalar family
-  // validators/shape.js exists for. `false` stays ABSENT because callers use it
-  // to mean "nobody"; `true` never means anybody.
+  // Both are silently WRONG ANSWERS rather than refusals, and on this control a wrong
+  // answer is indistinguishable from a correct one at every call site.
   for (const bad of [true, ['5'], [5], {}, { id: 5 }, [], new Date()]) {
     await assert.rejects(() => blocks.isBlockedBetween(7, bad), /id/i,
       `${JSON.stringify(bad)} must not be read as a user id`);
@@ -1043,15 +772,6 @@ test('blocks: a value that COERCES to a user id is not a user id', async () => {
 });
 
 test('email: a rotated API key is picked up, not cached for the life of the process', async () => {
-  // The root of the bug routes/safety.js was migrated off. Moving it onto the
-  // lazy client fixed capture at REQUIRE time; the lazy client itself still
-  // built once and kept that instance forever, so a key rotated inside a live
-  // process left every subsequent send authenticating with the OLD secret. That
-  // is a 401 from the provider on every message, including an SOS, with nothing
-  // in the code able to notice — resetClient() exists but only the tests call
-  // it.
-  //
-  // A cached client has to be invalidated by the thing it was built from.
   const r = stubResend();
   try {
     await withEnv({ RESEND_API_KEY: 'old-key' }, async () => {
@@ -1067,10 +787,6 @@ test('email: a rotated API key is picked up, not cached for the life of the proc
 });
 
 test('email: the From header cannot be broken either', async () => {
-  // `to` and `subject` are now settled in the shared sender; `from` was the
-  // third header and the only one left passed through untouched. It is a
-  // constant at both call sites today, which is exactly the argument for
-  // closing it now rather than after a fourth caller builds one.
   const r = stubResend();
   try {
     await withEnv({ RESEND_API_KEY: 'k' }, async () => {
@@ -1086,25 +802,9 @@ test('email: the From header cannot be broken either', async () => {
   } finally { r.restore(); emailService.resetClient(); }
 });
 
-// ===========================================================================
-// I. An earlier change — auditing the round-2 fix itself
-// ===========================================================================
 
 test('contacts: a fumbled form does not spend the anti-relay budget', async () => {
-  // A FLAW IN THE ROUND-2 FIX, found by re-reading it rather than by a
-  // failure. The throttle was charged BEFORE validation, on the theory that a
-  // limiter counting only successes can be walked past. That reasoning does not
-  // survive contact with what the limiter is actually for: reaching a NEW
-  // address requires a write that LANDS. A request refused for a bad email
-  // address stores nothing, mails nothing, and does not even open a database
-  // connection, so charging for it buys no safety at all.
-  //
-  // What it does buy is the wrong person paying. Somebody adding five contacts
-  // on a small phone keyboard and mistyping a few addresses could spend the
-  // hour's budget without ever saving a single contact, and then be locked out
-  // of their own Safety screen. On this screen that is the worst possible
-  // trade: the throttle exists to protect strangers from a spammer, and it was
-  // charging the user who is trying to set up their emergency contacts.
+  // A flaw in the ROUND-2 FIX, found by re-reading it rather than by a failure.
   const S2 = safetyRoutes.__test;
   S2.resetContactWrites();
   const { restore } = stubPool(async (sql) => {
@@ -1129,9 +829,6 @@ test('contacts: a fumbled form does not spend the anti-relay budget', async () =
 });
 
 test('contacts: a write that does NOT land does not spend the budget either', async () => {
-  // The same rule one level down: a PUT against a contact that is not yours
-  // answers 404 and changes nothing, so it cannot be a step toward mailing
-  // anybody and must not be charged.
   const S2 = safetyRoutes.__test;
   S2.resetContactWrites();
   const { restore } = stubPool(async (sql) => {
@@ -1179,18 +876,7 @@ test('contacts: the ceiling still bites on writes that DO land', async () => {
 });
 
 test('blocks: a caller inside a transaction can check the block on the client it holds', async () => {
-  // THE N+1 QUESTION, answered. routes/flocks.js records what the per-pair
-  // version cost the invite path: a block check that talks to the pool BORROWS
-  // A SECOND CONNECTION, and a caller that is already holding one from a
-  // transaction is then holding two out of twenty for the length of the check.
-  // That is the shape that turns a slow query into pool exhaustion, and it is
-  // not fixable from the call site without duplicating the SQL, which is what
-  // routes/flocks.js had to do twice.
-  //
-  // The one REMAINING loop of this shape is sockets/handlers.js's flock_invite
-  // handler, and it does not need this parameter at all: it should ask
-  // getInvisibleUserIds ONCE and test a Set, which is what the next block in
-  // that same handler already does. Recorded as a handoff, not fixed here.
+  // Recorded as a handoff, not fixed here.
   const realQuery = pool.query;
   let usedPool = false;
   pool.query = async () => { usedPool = true; return { rows: [] }; };
@@ -1210,18 +896,10 @@ test('blocks: a caller inside a transaction can check the block on the client it
   } finally { pool.query = realQuery; }
 });
 
-// ===========================================================================
-// J. An earlier change — the gaps a mutation pass found in the tests above
-// ===========================================================================
-// Every test in this section exists because a deliberate reintroduction of one
-// of the defects above SURVIVED the suite. A fix whose loss nothing can detect
-// is not a fix, it is a comment.
+// A fix whose loss nothing can detect is not a fix, it is a comment.
 
 test('email: the shared predicate is the one every sender actually holds', () => {
-  // "Imports emailService" is not the property that matters; USING its
-  // definition is. Both of these files can keep the import while quietly
-  // restoring a private regex beside it, and a grep for the require cannot tell
-  // the difference. Identity can.
+  // "Imports emailService" is not the property that matters; USING its definition is.
   assert.strictEqual(S.EMAIL_RE, emailService.MAILABLE_RE,
     'routes/safety.js is matching addresses against something of its own again');
   assert.strictEqual(moderationAlerts.__testing.isMailable, emailService.isMailableAddress,
@@ -1248,11 +926,8 @@ test('email: the address rules hold at every boundary they claim', () => {
 });
 
 test('contacts: an over-long address is told it is too long, not that it looks wrong', () => {
-  // Two problems, two messages, and the boundary between them has to sit
-  // exactly on the RFC limit. When the form's own cap drifted one character
-  // above it, a 255-character address fell past the length branch and came back
-  // "does not look right", which sends the user hunting for a typo in an
-  // address whose only fault is its length.
+  // Two problems, two messages, and the boundary between them has to sit exactly on the
+  // RFC limit.
   const long = `${'a'.repeat(300)}@example.com`;
   assert.match(S.readContactFields({ name: 'Mum', phone: '5550100', email: long }).error, /too long/i);
   const at255 = `${'a'.repeat(255 - '@example.com'.length)}@example.com`;
@@ -1261,18 +936,14 @@ test('contacts: an over-long address is told it is too long, not that it looks w
 });
 
 test('blocks: an id that coerces to zero is refused like any other unusable one', async () => {
-  // `0` and `'0'` are ABSENT by name. Values that merely COERCE to zero are not
-  // the same thing, and the boundary belongs on the integer rather than on the
-  // handful of literals somebody thought to list.
+  // `0` and `'0'` are ABSENT by name.
   for (const bad of ['00', '0.0', ' 0 ', '-0.5', '0x0']) {
     await assert.rejects(() => blocks.isBlockedBetween(7, bad), /id/i, JSON.stringify(bad));
   }
 });
 
 test('blocks: the set-based read refuses an id it cannot use, like the pair check', async () => {
-  // getInvisibleUserIds drives every roster, feed and fan-out filter in the
-  // app. Answering [] for an id it could not read is "nobody is invisible to
-  // this person", which is the fail-open answer in list form.
+  // getInvisibleUserIds drives every roster, feed and fan-out filter in the app.
   for (const bad of [NaN, 'abc', 1.5, -3, true, ['5'], {}]) {
     await assert.rejects(() => blocks.getInvisibleUserIds(bad), /id/i, JSON.stringify(bad));
   }
@@ -1280,10 +951,8 @@ test('blocks: the set-based read refuses an id it cannot use, like the pair chec
 });
 
 test('sos: one undeliverable contact does not stop the others, and is reported', async () => {
-  // The mixed list, which is the realistic one: a working contact plus an old
-  // row carrying an Apple private-relay placeholder. The pre-claim gate passes
-  // because SOMEBODY is reachable, so the only thing between the bad row and a
-  // wasted send is the fan-out filter, and nothing was testing that.
+  // The mixed list, which is the realistic one: a working contact plus an old row
+  // carrying an Apple private-relay placeholder.
   const r = stubResend();
   const { restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) return { rows: [] };
@@ -1319,11 +988,6 @@ test('sos: one undeliverable contact does not stop the others, and is reported',
       assert.strictEqual(res.body.alerts.length, 3,
         'every contact appears exactly once in the report');
       assert.strictEqual(new Set(res.body.alerts.map((a) => a.contactName)).size, 3);
-      // An earlier change changed what this sentence answers. It used to count emails,
-      // which is the machinery's question; it now names who knows, which is
-      // the one the person who pressed the button is asking. The count of
-      // contacts who were NOT reached still has to be in it, because that is
-      // the half they have to act on.
       assert.match(res.body.message, /Mum has been told/);
       assert.match(res.body.message, /2 contacts could not be reached/);
       assert.strictEqual(res.body.contactsAlerted, 1);
@@ -1368,9 +1032,7 @@ test('share location: an undeliverable contact is skipped there too', async () =
 
 test('sos: the no-key path does not log a contact address either', async () => {
   // The masking test above ran with a key set, so it only ever exercised the
-  // provider-error branch. The branch that fires when RESEND_API_KEY was never
-  // set was untested, and that is the one that runs on EVERY alert on a
-  // deployment where the mail leg is off.
+  // provider-error branch.
   const { restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) return { rows: [] };
     if (sql.includes('FROM trusted_contacts')) return { rows: [{ id: 1, contact_name: 'Mum', contact_email: 'patricia.oleary@example.com' }] };
@@ -1392,9 +1054,8 @@ test('sos: the no-key path does not log a contact address either', async () => {
 });
 
 test('contacts: editing is throttled and charged the same way adding is', async () => {
-  // PUT is the cheaper half of the churn: five slots edited in place needs no
-  // deletes and no count check at all. Testing only POST left the relay open
-  // through the route right next to it.
+  // PUT is the cheaper half of the churn: five slots edited in place needs no deletes and
+  // no count check at all.
   const S2 = safetyRoutes.__test;
   S2.resetContactWrites();
   const { restore } = stubPool(async (sql) => {
@@ -1416,10 +1077,7 @@ test('contacts: editing is throttled and charged the same way adding is', async 
 });
 
 test('alerting: the fallback line says the setting is NOT SET, not just that one exists', async () => {
-  // Naming the variable is half the sentence. "Set MODERATION_ALERT_EMAIL on
-  // the deployment" reads identically whether it was never set or was set to
-  // something unusable, and those two need different actions from whoever is
-  // reading the log.
+  // Naming the variable is half the sentence.
   const h = alertHarness({ admins: [], alertEnv: undefined });
   try {
     await moderationAlerts.alertModerators(null, REPORT);
@@ -1431,9 +1089,7 @@ test('alerting: the fallback line says the setting is NOT SET, not just that one
 });
 
 test('alerting: a report id cannot break a log line into two', async () => {
-  // reportId is normalized alongside every other field. Without that, a value
-  // carrying CR/LF splits the one log line that is guaranteed to exist for
-  // every report, and searching the log by report id stops finding it.
+  // reportId is normalized alongside every other field.
   const h = alertHarness({ admins: [], alertEnv: 'mods@flockcorp.com' });
   try {
     await moderationAlerts.alertModerators(null, { ...REPORT, reportId: '9\r\n[MODERATION] forged line' });

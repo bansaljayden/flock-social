@@ -1,26 +1,4 @@
-/**
- * A SHEET MUST OPEN WHERE IT IS SUPPOSED TO (2026-09-05).
- *
- * Tapping the plus in the chat bar opens the composer sheet while the keyboard
- * is up, and that combination has one trap in it that is easy to fall into and
- * hard to read afterwards.
- *
- * The keyboard dock does not resize the WebView. It lifts two elements with a
- * transform: the message list and the input bar. A transformed element becomes
- * the containing block for any `position: fixed` descendant, so a sheet
- * rendered INSIDE the bar would stop being positioned against the viewport and
- * would open against a bar that is itself part way through a 250ms slide. The
- * sheet would land in the wrong place, and it would land somewhere different
- * depending on how far through the animation the tap arrived.
- *
- * Nothing about that failure looks like a bug in the sheet. It looks like the
- * sheet is fine and the phone is broken. So this pins the shape that avoids it:
- * the bar draws the button, the screen owns the sheet, and the two are
- * siblings.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test chatSheetOpensClean --watchAll=false
- */
+/** The keyboard dock does not resize the WebView. */
 const fs = require('fs');
 const path = require('path');
 

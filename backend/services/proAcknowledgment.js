@@ -1,35 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE PURCHASE ACKNOWLEDGMENT: one email per completed web checkout of Flock
-// Pro, the record California's automatic renewal law asks a buyer to be given
-// (what renews, at what price, how to cancel, the refund window). Stripe's
-// receipt covers what was paid and nothing about stopping, so this is Flock's.
-//
-// Two chances, one email. The signed Stripe webhook sends it
-// (routes/stripeWebhook.js), and the buyer's return to the app
-// (POST /api/pro/confirm) tries again if that send did not go through.
-//
-// THE ROW IS CLAIMED BEFORE THE SEND (backend audit 2026-10-03). It used to be
-// written only after the provider accepted the message, and both paths checked
-// for it first, so the two running together (the buyer lands back in the app a
-// second or two after Stripe calls the webhook, which is the ordinary case)
-// both found nothing and both sent. Now a path claims the session's row in
-// pro_purchase_acknowledgments (migration 078) with emailed_at = -infinity,
-// sends only if the claim was its own, stamps emailed_at on success, and
-// deletes the claim on any failure so the other path can still try. A claim
-// whose sender died between the two (the process restarted mid-send) is taken
-// over once it is CLAIM_STALE_MINUTES old, so it cannot hold the email back
-// for good. No lock is held across the send: the provider call has no timeout
-// of its own, and a stuck one must not hold a pool connection with it.
-//
-// NEVER IN THE WAY OF THE PURCHASE. Both callers catch everything this throws:
-// a mail outage must not turn a paid checkout into a failed webhook or a
-// failed confirm, because either would read to the buyer as not getting Pro.
-//
-// TRANSACTIONAL. It is about the buyer's own purchase, so an unsubscribe from
-// marketing mail does not stop it; a bounce or a spam complaint does, inside
-// sendEmail, like every other message (services/emailSuppression.js).
-// ---------------------------------------------------------------------------
+// No lock is held across the send: the provider call has no timeout of its own, and a
+// stuck one must not hold a pool connection with it.
 
 const pool = require('../config/database');
 // Held as the module, not destructured, so a test can stand in for the send.
@@ -56,25 +27,16 @@ async function acknowledgmentState(sessionId) {
   return (row && row.state) || 'open';
 }
 
-// A PATH THAT STOOD ASIDE COMES BACK TO CHECK (review 2026-10-03). The path
-// holding the claim gives it back when its send fails, but the path that saw
-// the claim and skipped had already finished: the webhook had answered 200,
-// so Stripe would not ask again, and the confirm runs once. A provider error
-// at that moment meant no acknowledgment at all. So the one that stands aside
-// looks again later: after a minute, by which time the other send has either
-// stamped the row or given it back, and once more past the stale window, for
-// a sender that died holding it. In process, so a restart in between loses
-// the second look; the webhook redelivery and the next confirm still cover
-// that case.
+// In process, so a restart in between loses the second look; the webhook redelivery and
+// the next confirm still cover that case.
 const RECHECK_DELAYS_MS = [60 * 1000, (CLAIM_STALE_MINUTES + 1) * 60 * 1000];
 let scheduleRecheck = (fn, ms) => {
   const t = setTimeout(fn, ms);
   if (t && typeof t.unref === 'function') t.unref();
 };
 
-// True when this call now holds the session's claim: a fresh row, or a stale
-// claim taken over. False when the email went out already or the other path
-// is sending it.
+// True when this call now holds the session's claim: a fresh row, or a stale claim taken
+// over.
 async function claim(sessionId, userId) {
   const r = await pool.query(
     `INSERT INTO pro_purchase_acknowledgments (session_id, user_id, emailed_at)
@@ -101,9 +63,7 @@ async function acknowledgePurchase(userId, session, attempt = 0) {
   if (!SESSION_RE.test(sessionId)) return { skipped: 'no_session' };
   if (session.status && session.status !== 'complete') return { skipped: 'not_complete' };
   if (session.mode && session.mode !== 'subscription') return { skipped: 'not_subscription' };
-  // Recheck number `n` (1-based) runs after RECHECK_DELAYS_MS[n - 1]. One that
-  // throws, a database blip at the moment it runs, schedules the next, so a
-  // single transient error cannot spend every remaining chance at once.
+  // Recheck number `n` (1-based) runs after RECHECK_DELAYS_MS[n - 1].
   const recheck = (n) => {
     if (n > RECHECK_DELAYS_MS.length) return;
     scheduleRecheck(() => {

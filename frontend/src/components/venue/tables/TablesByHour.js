@@ -1,24 +1,11 @@
-/**
- * TABLES IN USE BY HOUR, OVER THE LAST 7 DAYS.
- *
- * A section of the Tables tab, for staffing: the average number of tables in
- * use at each hour of the day, on the venue's own clock when its zone is known
- * (the clock the Analytics hourly chart keeps) and on this device's when it is
- * not. The title says the bars are a 7-day average. The stretch near the
- * busiest hour is drawn in the accent and the peak named in words under it.
- * A skeleton while the hours read is out; one line while that read has failed
- * (App.js asks again every few minutes); then the chart, drawn only when the
- * week brought something to draw. The averaging is lib/venueTables.js.
- */
+/** The title says the bars are a 7-day average. */
 import React from 'react';
 import TablesSection from './TablesSection';
 import { busiestText, hourLabel, hourOfIn, tableHoursChart } from '../../../lib/venueTables';
 
 const TITLE = 'Tables in use by hour (7-day average)';
 
-// The bar well when the dashboard does not hand one down. It hands down
-// HOUR_BAR_WELL_PX, the well "Today, Hour by Hour" uses on Analytics, so the
-// two hourly charts stand the same height.
+// The bar well when the dashboard does not hand one down.
 const DEFAULT_WELL_PX = 50;
 
 // At most this many hour labels under the chart, which keeps "12 PM" clear of
@@ -30,12 +17,7 @@ const MAX_HOUR_LABELS = 5;
 const LOADING_HEIGHT_PX = 170;
 
 export default function TablesByHour({ hours, colors, wellPx, timeZone }) {
-  // `undefined` is a read that has not answered yet: the shape of the card
-  // in the global shimmer (DESIGN-STANDARD rule 10, skeletons for page loads).
-  // Null is a read that failed, said in the card rather than hidden, because
-  // a chart that is simply absent reads as "no data" when the truth is "not
-  // loaded", and the owner would never know a retry was coming. An empty
-  // week or nothing usable draws nothing: there is nothing to say.
+  // An empty week or nothing usable draws nothing: there is nothing to say.
   if (hours === undefined) {
     return <div aria-hidden="true" data-testid="tables-hours-loading" className="skeleton" style={{ height: `${LOADING_HEIGHT_PX}px`, borderRadius: 'var(--r-md)', marginBottom: '12px' }} />;
   }
@@ -60,12 +42,8 @@ export default function TablesByHour({ hours, colors, wellPx, timeZone }) {
   const busiest = busiestText(chart);
   return (
     <TablesSection title={TITLE} colors={colors}>
-      {/* Built like "Today, Hour by Hour": each bar in a fixed well with its
-          label under the well, in flow, so nothing has a height its contents
-          can exceed, and minWidth 0 so a labelled column shrinks like the
-          rest. The first label starts at its bar and the last ends at its
-          bar, so neither hangs past the card. Hidden from screen readers:
-          the title and the line under it say what the bars show. */}
+      {/* The first label starts at its bar and the last ends at its bar, so neither hangs
+          past the card. */}
       <div aria-hidden="true" data-testid="tables-hours-chart" style={{ display: 'flex', gap: '2px', alignItems: 'flex-start', marginTop: '8px' }}>
         {chart.bars.map((slot, i) => {
           const busy = chart.busy.has(slot.hour);

@@ -1,20 +1,5 @@
 #!/usr/bin/env node
-/**
- * make-readme-art.mjs: the two 3D drawings in the README's research section.
- *
- *   .github/readme/starling-3d.png  the Starling drawing from /ai (StarlingGraphic.js),
- *                                   captured from the live page, so it is the same
- *                                   drawing the site shows
- *   .github/readme/owl-3d.png       Owl, drawn here in the same isometric style: one
- *                                   thermal frame, the network's layers, and the
- *                                   counted room
- *
- * Run:  node scripts/make-readme-art.mjs        (from frontend/; the Starling capture
- *       needs the network, the Owl drawing does not)
- *
- * The Owl frame is drawn, not recorded: three warm people and a hot mug in a cool
- * room, in a thermal palette, at the camera's 4:3 shape.
- */
+/** make-readme-art.mjs: the two 3D drawings in the README's research section. */
 
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';

@@ -1,34 +1,12 @@
-/**
- * WHO IS HERE, THE LINES UNDER THE SENTENCE.
- *
- * "2 on the way" is a count the parent derives from positions. "Sam · about
- * 8 min · driving, 2 seats" is a person who said so, and the card prints one
- * line per such person from a `travellers` prop the parent has already turned
- * into words (lib/travel.js does the arithmetic, ChatDetail builds the
- * entries, this card renders them). What this pins is the wording of those
- * lines and the two rules that keep them honest: the list never speaks for
- * somebody who said nothing, and the counts still decide whether there is a
- * card at all.
- *
- * These are real renders. The card is presentational and takes its whole
- * world as props, so there is nothing to scan for; the parent-side rules
- * (who is in the list, the freshness window, the viewer skipped) live in
- * whoIsHereWiring, which reads ChatDetail's source.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false whoIsHereCardTravel
- */
+/** "2 on the way" is a count the parent derives from positions. */
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 
 import WhoIsHereCard from '../components/chat/cards/WhoIsHereCard';
 
-// The list is the group labelled "On the way"; a line is the truncating span
-// inside it, and its textContent is the whole line including the name, which
-// the card draws as a nested span. A getByText on the line would see only the
-// text after the name (testing-library matches direct text nodes), so the
-// lines are read whole here instead.
+// A getByText on the line would see only the text after the name (testing-library matches
+// direct text nodes), so the lines are read whole here instead.
 const list = () => screen.queryByRole('group', { name: 'On the way' });
 const lines = () => Array.from(list().querySelectorAll('.chat-truncate')).map((el) => el.textContent);
 
@@ -138,9 +116,8 @@ describe('the rules that keep the list honest', () => {
   });
 
   test('the sentence is built from the counts, not from the list', () => {
-    // Two travellers, but the parent counted five on the way: three of them
-    // are plain shares with no intent, counted and not listed. The sentence
-    // reads the count.
+    // Two travellers, but the parent counted five on the way: three of them are plain
+    // shares with no intent, counted and not listed.
     render(<WhoIsHereCard
       venueName="Kome"
       nearCount={1}

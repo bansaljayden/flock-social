@@ -1,52 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 
-// ---------------------------------------------------------------------------
-// Birdie — the photoreal mascot, in two stacked cutouts on one canvas:
-//
-//   /birdie/birdie-body-400.png   the whole bird (1x, 631x800 as 2x)
-//   /birdie/birdie-head-400.png   just the head, feathered at the neck, on an
-//                                 identical canvas, so the two line up exactly
-//                                 at rest with no offset math
-//
-// Every one of those files now has a .webp sibling, served through <picture>
-// with the PNG left in place as the fallback for an engine that cannot decode
-// WebP. The saving is not a web nicety here: this is a Capacitor app, so the
-// photographs are bytes in the download. Retina was the expensive case, because
-// the 2x entry of every srcSet was an uncompressed master. Per bird at 2x:
-// body 176KB -> 74KB, head 68KB -> 48KB, wings 304KB -> 104KB.
-//
-// The body deliberately keeps its own head underneath. As the head layer
-// swings away, what shows through is more bird rather than a hole.
-//
-// He watches you with his HEAD, not his whole body. The head turns around a
-// neck pivot; the body stays planted and only breathes, rises, and hops. One
-// rAF loop drives all of it:
-//
-//   • the head turns toward the cursor anywhere in the window, far enough to
-//     read as "he is looking at me"
-//   • when the cursor comes close he perks up: a quick rise, then a settle
-//   • tap or click him and he hops, with squash on the crouch and the landing
-//   • with no pointer around (touch, or an idle desktop) he holds still and
-//     then makes one deliberate look every few seconds. He never wobbles.
-//   • a slow breath underneath all of it, ~4s a cycle
-//
-// Three elements: the body, a head carrier that copies the body transform
-// exactly (so the head rides the hop and the breath), and the head itself,
-// which rotates about the neck inside that carrier. Copying the body
-// transform onto the carrier is what keeps the neck seam closed — if the head
-// rotated about the neck AND scaled about the feet in one transform list, the
-// two layers would drift apart.
-//
-// No CSS filters (they re-rasterize every frame in the Capacitor WebView) and
-// nothing painted on top of the photo.
-//
-// Everything this component costs is scoped to "on screen, awake, and allowed
-// to move". The loop, the window listeners, the compositor layers and the
-// wings-spread image all appear when he scrolls into view and all go away
-// again when he leaves, when the tab or the app goes to the background, or
-// when prefers-reduced-motion is on, where the two layers simply stack into
-// the original bird and stand still.
-// ---------------------------------------------------------------------------
+// The saving is not a web nicety here: this is a Capacitor app, so the photographs are
+// bytes in the download.
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -54,10 +9,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const easeOut = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -9 * t));
 const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
 
-// Wing flap. A separate photographed frame of the same bird with its wings
-// spread, scaled and aligned so the torso and the feet land exactly where the
-// perched bird's are, then padded out so the wingspan is not clipped. The pad
-// is why this layer is bigger than its box and offset negatively: those four
+// The pad is why this layer is bigger than its box and offset negatively: those four
 // numbers come straight from the alignment pass and must not be nudged by eye.
 const FLAP = { width: '159.43%', height: '113.38%', left: '-19.02%', top: '-13.38%' };
 const FLAP_IN = 90;    // ms to open the wings
@@ -65,47 +17,25 @@ const FLAP_HOLD = 190; // ms spread
 const FLAP_OUT = 190;  // ms to fold them back
 
 const MAX_TURN = 12;       // degrees of head turn. Past ~15 the neck breaks.
-// Head travel with the turn, as a fraction of his width. Kept small: the body
-// underneath still has its own head, and sliding the head layer far off it
-// uncovers that second beak.
+// Head travel with the turn, as a fraction of his width.
 const HEAD_SLIDE = 0.014;
 const HOP_HEIGHT = 0.26;   // hop apex, fraction of his width
 const HOP_MS = 700;
 const PERK_MS = 1100;
 const IDLE_AFTER = 2600;   // ms of pointer silence before he entertains himself
 
-// Frame budget, in ms between rendered frames. Nothing here needs 120Hz: on a
-// ProMotion iPhone an uncapped rAF loop writes twice the styles for motion no
-// eye resolves. 14 caps him at 60 while he is reacting to something; 28 caps
-// him at 30 while the only thing moving is a 4-second breath at 0.8% scale.
-// Both sit just under a real frame interval so a 60Hz panel never beats
-// against the gate and drops to half rate by accident.
+// Frame budget, in ms between rendered frames.
 const STEP_BUSY = 14;
 const STEP_CALM = 28;
-// How long a cached rect is trusted before it is re-read anyway. Scroll,
-// resize and element-resize all invalidate it immediately; this only catches
-// layout that moved for a reason nothing told us about: a lazy image above him
-// arriving, a font swapping, or the AI panel transitioning its own `bottom`
-// and carrying him with it. Four reads a second against sixty.
+// How long a cached rect is trusted before it is re-read anyway.
 const REMEASURE_MS = 250;
 
 // Where the head meets the shoulders, in the head layer's own box. The head
 // sits right of centre on the canvas, so the pivot does too.
 const NECK = '66% 37%';
 
-// The two photographed birds. Same loop drives both: each supplies a body, a
-// head feathered at its own neck line on an identical canvas, and the pivot
-// that neck sits on. Birdie also has a wings-spread frame; the warm bird does
-// not, so the flap layer is optional and the hop simply runs without it.
-//
-// Each path below is a STEM, and every stem needs four files on disk:
-// `-400.png`, `.png`, `-400.webp`, `.webp`. <picture> falls back to the <img>
-// when the browser cannot decode the source's TYPE, never when the chosen URL
-// 404s, so a missing .webp is a broken bird rather than a quiet downgrade to
-// the PNG.
-//
-// These are module constants on purpose — the effect keys off the flap path,
-// but the render reads the whole object every time.
+// Birdie also has a wings-spread frame; the warm bird does not, so the flap layer is
+// optional and the hop simply runs without it.
 export const BIRDIE = {
   body: '/birdie/birdie-body',
   head: '/birdie/birdie-head',
@@ -119,17 +49,14 @@ export const WARM_BIRD = {
   neck: '62% 32%',
 };
 
-// --- shared pointer --------------------------------------------------------
-// One set of window listeners for the whole page however many birds are on it.
-// The pricing section alone renders two, and a per-instance pointermove
-// handler is work charged to the same thread that is running the animation.
+// shared pointer One set of window listeners for the whole page however many birds are on
+// it.
 const pointer = { x: 0, y: 0, seen: false, at: -Infinity };
 let pointerRefs = 0;
 
 const onWindowPointer = (e) => {
-  // Touch has no hover. A finger dragging the page is not a cursor to follow,
-  // and tracking it would turn every scroll into head motion. Taps still make
-  // him hop; that listener is separate and lives on the bird itself.
+  // A finger dragging the page is not a cursor to follow, and tracking it would turn
+  // every scroll into head motion.
   if (e.pointerType === 'touch') return;
   pointer.x = e.clientX;
   pointer.y = e.clientY;
@@ -137,9 +64,6 @@ const onWindowPointer = (e) => {
   pointer.at = performance.now();
 };
 
-// Cursor left the window, or the window lost focus. Either way there is no
-// longer anything to look at, so he goes idle now instead of staring at the
-// edge the cursor left through for another two and a half seconds.
 const onWindowPointerGone = (e) => {
   if (e && e.type === 'pointerout' && e.relatedTarget) return;
   pointer.at = -Infinity;
@@ -168,9 +92,6 @@ const idleIn = (fn) =>
 const idleCancel = (h) =>
   window.requestIdleCallback ? window.cancelIdleCallback(h) : window.clearTimeout(h);
 
-// The <picture> elements are pure transport for the WebP <source>: they must
-// not exist as far as layout is concerned, or the absolutely positioned layers
-// below would resolve against a new inline box instead of the wrapper.
 const PICTURE = { display: 'contents' };
 
 const layer = {
@@ -188,7 +109,6 @@ const layer = {
   willChange: 'auto',
 };
 
-// ---------------------------------------------------------------------------
 // BirdieStill — the same photographed bird, standing still.
 //
 // For the dashboards and other work surfaces: they get the mark, not the
@@ -201,11 +121,6 @@ const layer = {
 // it, and what shows through mid-turn should be more bird rather than a
 // hole), so the bare body image reads as a blurry face at ANY size. If you
 // want the bird without the head layer, you want a different asset.
-//
-// The wrapper carries explicit width/height, so the box is reserved before
-// either photo arrives and nothing below it shifts when they do. WebP through
-// <picture> with the PNG fallback, same as everything else here.
-// ---------------------------------------------------------------------------
 export function BirdieStill({ size = 96, bird = BIRDIE, style, eager = false }) {
   const loading = eager ? 'eager' : 'lazy';
   return (
@@ -238,40 +153,8 @@ export function BirdieStill({ size = 96, bird = BIRDIE, style, eager = false }) 
   );
 }
 
-// ---------------------------------------------------------------------------
-// BirdNote — the one shape every bird-carrying empty and error state shares.
-//
-// From the build 26 review (2026-08-21): "Any error page or no-content page
-// needs a bird. We have five birds, and we can add multiple of them." This is
-// the reusable form of that instruction, so the sweep is one component reused
-// rather than twenty pasted <img> stacks.
-//
-// Two layouts, chosen by what the state is:
-//
-//   stack   a centered column — bird, then the words. For states that own
-//           their card or page (a true-empty inbox, a body with nothing in
-//           it). The bird gets room here, 64px and up.
-//   row     the bird beside the words, feet level with the text block. For
-//           error banners and notice cards, where a full-height centered
-//           stack would shout about a failure the copy states quietly.
-//
-// The honesty rule survives the sweep: the bird DECORATES a state, it never
-// relabels one. Error copy still says the load failed; the bird beside it is
-// company, not a claim that the list is empty. (The old rule — birds only on
-// genuine-empty — was superseded by the instruction quoted above, and
-// birdBrandMoments.test.js records the handover.)
-//
 // `title`/`body` are plain strings styled off the app tokens; `action` is a
 // ready ReactNode (usually the Try again button the call site already had).
-//
-// `role` is opt-in and defaults to nothing, because the two states this
-// component serves need opposite things. An EMPTY state is already on screen
-// when the screen arrives, so a screen reader reads it in normal order and a
-// live region would only make it interrupt. An ERROR state replaces a
-// skeleton some seconds after a request loses, with no keypress behind it, so
-// nothing announces it and the user is left listening to a list that never
-// arrives. Error call sites pass role="alert"; empty ones pass nothing.
-// ---------------------------------------------------------------------------
 export function BirdNote({
   bird = BIRDIE,
   size = 64,
@@ -310,28 +193,17 @@ export function BirdNote({
   );
 }
 
-// `dark` is accepted so existing call sites keep working. The photo carries
-// its own light and reads on both surfaces, so no per-theme treatment.
-//
-// `eager` is the escape hatch for a call site that puts him above the fold.
-// Every current one is below it (the landing page's Birdie and pricing
-// sections, and the AI panel, which does not exist until you open it), so the
-// default defers ~122KB of WebP at 2x per bird (245KB before the conversion)
-// until he is actually scrolled to.
+// `dark` is accepted so existing call sites keep working.
 export default function BirdieBird({ size = 200, dark = false, style, bird = BIRDIE, eager = false }) {
   const wrapRef = useRef(null);
   const bodyRef = useRef(null);
   const carrierRef = useRef(null);
   const headRef = useRef(null);
   const flapRef = useRef(null);
-  // The flap's WebP <source>. The flap is armed imperatively (see armFlap), and
-  // a <source> is only consulted if it HAS a srcset attribute, so this one is
-  // rendered bare and filled in at the same moment as the <img> beneath it.
   const flapWebpRef = useRef(null);
 
-  // Read through a ref inside the loop rather than closed over, so resizing
-  // him (the AI panel does, on expand) does not tear the loop down and rebuild
-  // every listener.
+  // Read through a ref inside the loop rather than closed over, so resizing him (the AI
+  // panel does, on expand) does not tear the loop down and rebuild every listener.
   const sizeRef = useRef(size);
   sizeRef.current = size;
 
@@ -366,17 +238,13 @@ export default function BirdieBird({ size = 200, dark = false, style, bird = BIR
 
     let last = 0, raf = 0, running = false, inView = false, holding = false;
 
-    // Last pose actually written, quantised to what survives the trip to the
-    // screen. A frame that rounds to the same pose writes no style and builds
-    // no string, so the calm 30Hz loop mostly allocates nothing at all.
+    // Last pose actually written, quantised to what survives the trip to the screen.
     let qBY = NaN, qBX = NaN, qBSY = NaN;
     let qHX = NaN, qHY = NaN, qHR = NaN;
     let qFA = NaN;
 
-    // --- cached geometry ---------------------------------------------------
-    // getBoundingClientRect in the frame callback forces a synchronous layout
-    // every frame, per bird, right after that same frame wrote transforms.
-    // Cache it and re-read only when something could have moved him.
+    // cached geometry getBoundingClientRect in the frame callback forces a synchronous
+    // layout every frame, per bird, right after that same frame wrote transforms.
     let mx = 0, my = 0, mw = 0, mh = 0;
     let measuredAt = -Infinity;
     let stale = true;
@@ -427,10 +295,8 @@ export default function BirdieBird({ size = 200, dark = false, style, bird = BIR
       const step = now - last;
       if (step < (busy ? STEP_BUSY : STEP_CALM)) return;
 
-      // rAF timestamps are taken at the top of the frame and can read slightly
-      // earlier than a performance.now() called just before scheduling, so the
-      // first step of a run can be negative. Clamped at both ends: a negative
-      // dt would drive the smoothing backwards, a huge one would teleport him.
+      // Clamped at both ends: a negative dt would drive the smoothing backwards, a huge
+      // one would teleport him.
       const dt = clamp(step, 0, 64);
       last = now;
 
@@ -539,9 +405,8 @@ export default function BirdieBird({ size = 200, dark = false, style, bird = BIR
         }
       }
 
-      // --- wings: spread on the way up, folded by the landing --------------
-      // Cross-faded rather than cut, so the swap reads as motion blur instead
-      // of a jump between two photographs.
+      // wings: spread on the way up, folded by the landing Cross-faded rather than cut,
+      // so the swap reads as motion blur instead of a jump between two photographs.
       let flapA = 0;
       const fe = now - hopT0;
       if (fe >= 0 && fe < FLAP_IN + FLAP_HOLD + FLAP_OUT) {
@@ -607,17 +472,8 @@ export default function BirdieBird({ size = 200, dark = false, style, bird = BIR
       }
     };
 
-    // --- promotion ---------------------------------------------------------
-    // will-change costs a compositor texture for as long as it is set: at 3x
-    // on a phone each of these layers is a megabyte or so, and the landing
-    // page mounts three birds. So it is set for exactly as long as the loop is
-    // running and taken straight back when it stops.
-    //
-    // This is also why the transforms above are 2D translate() and not the
-    // usual translate3d() hack: translate3d pins a layer whatever will-change
-    // says, so turning promotion off would have freed nothing. will-change is
-    // what promotes here, which means dropping it genuinely hands the texture
-    // back for an off-screen, backgrounded or reduced-motion bird.
+    // will-change is what promotes here, which means dropping it genuinely hands the
+    // texture back for an off-screen, backgrounded or reduced-motion bird.
     const promote = (on) => {
       const v = on ? 'transform' : 'auto';
       body.style.willChange = v;
@@ -643,19 +499,12 @@ export default function BirdieBird({ size = 200, dark = false, style, bird = BIR
       body.style.transform = '';
       carrier.style.transform = '';
       head.style.transform = '';
-      // The flap rides the body transform, so it has to come home too. It is
-      // transparent at rest, but leaving it a fraction of a pixel off the
-      // body is exactly the kind of thing that shows up later.
+      // The flap rides the body transform, so it has to come home too.
       if (flap) flap.style.transform = '';
       clearFlap();
     };
 
-    // --- the wings-spread frame, deferred ----------------------------------
-    // 104KB at 2x as WebP (it was 303KB as PNG) for a photograph that only
-    // appears if you tap him, which most visitors never do. It is not on the
-    // path to seeing the bird at all, so it is requested only once he is on
-    // screen and only when the main thread has nothing better to do. React
-    // never sets src/srcSet on either element here, so it will not fight these
+    // React never sets src/srcSet on either element here, so it will not fight these
     // writes on a re-render.
     let flapArmed = false;
     let idleHandle = 0;
@@ -664,10 +513,7 @@ export default function BirdieBird({ size = 200, dark = false, style, bird = BIR
       flapArmed = true;
       idleHandle = idleIn(() => {
         idleHandle = 0;
-        // The <source> first, then the <img>. Selection re-runs when either
-        // changes, but writing the source first means the very first pass
-        // already sees the WebP and no browser is given the chance to commit
-        // to the PNG and then throw it away.
+        // The <source> first, then the <img>.
         if (flapWebp) flapWebp.srcset = `${flapSrc}-400.webp 1x, ${flapSrc}.webp 2x`;
         flap.srcset = `${flapSrc}-400.png 1x, ${flapSrc}.png 2x`;
         flap.src = `${flapSrc}-400.png`;
@@ -753,11 +599,7 @@ export default function BirdieBird({ size = 200, dark = false, style, bird = BIR
       style={{ width: size, height: size, position: 'relative', touchAction: 'manipulation', ...style }}
       aria-hidden="true"
     >
-      {/* display:contents on every <picture> here is deliberate. These images
-          are absolutely positioned inside the wrapper and the loop writes
-          transforms straight onto them, so the WebP wrapper must add no box of
-          its own. An engine too old for display:contents is also too old for
-          <picture>, and gets the plain PNG <img> it always got. */}
+      {/* display:contents on every <picture> here is deliberate. */}
       <picture style={PICTURE}>
         <source type="image/webp" srcSet={`${bird.body}-400.webp 1x, ${bird.body}.webp 2x`} />
         <img
@@ -791,12 +633,8 @@ export default function BirdieBird({ size = 200, dark = false, style, bird = BIR
           />
         </picture>
       </div>
-      {/* Wings-spread frame. Bigger than the box and offset negatively so the
-          wingspan is not clipped; hidden until he hops, and deliberately
-          rendered with no src AND a bare <source> — the effect fills both in
-          once he is on screen and the thread is idle. A <source> carrying no
-          srcset is skipped by the picture algorithm, so until then this is
-          exactly the empty <img> it has always been. */}
+      {/* A <source> carrying no srcset is skipped by the picture algorithm, so until then
+          this is exactly the empty <img> it has always been. */}
       {bird.flap && <picture style={PICTURE}>
         <source ref={flapWebpRef} type="image/webp" />
         <img

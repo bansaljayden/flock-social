@@ -1,7 +1,4 @@
-// utils/liveReadingsClock.js: a cached crowd answer never lives past the next
-// turn of the hour, and one made in the first minutes after a turn lives no
-// further than the minute that hour's live readings are in by.
-// No database, no network. Run: node --test  (from backend/)
+// Run: node --test (from backend/)
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

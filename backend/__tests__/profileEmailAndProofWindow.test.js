@@ -1,27 +1,4 @@
-// Run: node --test __tests__/profileEmailAndProofWindow.test.js  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// Two account-lifecycle defects in routes/users.js, traced 2026-09-04.
-// ---------------------------------------------------------------------------
-// 1. THE DISPOSABLE-DOMAIN BLOCK WAS SKIPPED ON EMAIL CHANGE.
-//    All three account-creation paths in routes/auth.js refuse a throwaway
-//    address. PUT /api/users/profile did not, so the block was one profile
-//    save away: create the account on an address you keep, then move it to
-//    the disposable one. Pinned here as a validation refusal, before any SQL.
-//
-// 2. THE PASSWORD-PROOF LOCKOUT NAMED THE WRONG WINDOW.
-//    proofFailures is five attempts in fifteen minutes, and lockedFor() has
-//    always returned the milliseconds left. The three routes behind it
-//    answered "Try again in a few minutes", which utils/retryAfter.js exists
-//    to stop: the person came back at three minutes, was refused again, and
-//    read the feature as broken. /login already says the real window. Each
-//    429 must now carry the sentence built from the real window, the
-//    retryAfterSeconds and resetsAt fields, and the Retry-After header.
-//
-// Same harness shape as __tests__/usersBcryptAndProofEviction.test.js: the
-// routes are driven only as far as the point under test, so the fake answers
-// the account row and nothing else.
-// ---------------------------------------------------------------------------
+// Run: node --test __tests__/profileEmailAndProofWindow.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -116,9 +93,6 @@ async function req(method, url, { body, headers = {} } = {}) {
   return { status: res.status, body: json, headers: res.headers };
 }
 
-// ===========================================================================
-// 1. disposable domains on email change
-// ===========================================================================
 
 const DISPOSABLE = 'throwaway@mailinator.com';
 
@@ -137,10 +111,7 @@ test('PUT /profile refuses a move to a disposable address with the same sentence
 });
 
 test('an unchanged address on a grandfathered account is not a move, so it is not refused', async () => {
-  // The form sends the current address on every save. An account that signed
-  // up before its domain joined the list, and sends that same address back
-  // with a new bio, is not moving anywhere; refusing it locked such accounts
-  // out of every edit (audit, 2026-09-05).
+  // The form sends the current address on every save.
   reset();
   USER.email = DISPOSABLE;
   const res = await req('PUT', '/api/users/profile', {
@@ -159,15 +130,6 @@ test('an address that is not disposable is not caught by the new rule', async ()
   assert.notStrictEqual(res.status, 400, JSON.stringify(res.body));
 });
 
-// ===========================================================================
-// 1b. a Google or Apple account's own address is not a change
-// ===========================================================================
-// The route runs .normalizeEmail() (validator 13) on the submitted address, and
-// that rewrites more than Gmail: a Yandex domain becomes yandex.ru, iCloud,
-// Outlook, Hotmail and Live drop a +tag, Yahoo drops a -tag. The comparison
-// mirrored Gmail alone, so the form sending the stored address back read as a
-// change, an OAuth row is refused every change, and no field could ever be
-// saved on these accounts.
 
 const OAUTH_ADDRESSES = [
   ['google', 'ivan@yandex.com'],
@@ -194,11 +156,6 @@ for (const [provider, address] of OAUTH_ADDRESSES) {
 }
 
 test('a move to a several-tag Yahoo address is a change, not read back as the old one', async () => {
-  // normalizeEmail drops Yahoo's LAST -tag per call, so the sanitizer makes
-  // sam-work-tag@yahoo.com into sam-work@yahoo.com, and a second pass in the
-  // comparison made it sam@yahoo.com: the stored address, so the move read as
-  // no change and the new address was dropped. Only the stored side is
-  // normalized now. An OAuth row refuses the move, which proves it was seen.
   oauthRow('google', 'sam@yahoo.com');
   const res = await req('PUT', '/api/users/profile', { body: { email: 'sam-work-tag@yahoo.com', bio: 'x' } });
   assert.strictEqual(res.status, 400, JSON.stringify(res.body));
@@ -214,9 +171,6 @@ test('a real change on a Google or Apple account is still refused', async () => 
   assert.strictEqual(lastUpdate, null);
 });
 
-// ===========================================================================
-// 2. the proof lockout names its real window
-// ===========================================================================
 
 const LOCKED = [
   {
@@ -245,9 +199,6 @@ for (const route of LOCKED) {
 
     const res = await route.call();
     assert.strictEqual(res.status, 429, JSON.stringify(res.body));
-    // The window is fifteen minutes and the lock was taken a moment ago, so
-    // the only honest phrase is about fifteen minutes. "a few minutes" was the
-    // advice that could not work.
     assert.match(res.body.error, /^Too many incorrect passwords\. You can try again in about 1[45] minutes\.$/,
       `got: ${res.body.error}`);
     assert.ok(Number.isInteger(res.body.retryAfterSeconds) && res.body.retryAfterSeconds > 0,

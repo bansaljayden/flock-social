@@ -1,11 +1,4 @@
 // The trip back from Stripe for a venue buying Roost.
-//
-// Stripe sends the owner to /app?venue_billing=success&session_id=cs_... after
-// checkout, /app?venue_billing=manage after the billing portal, and
-// /app?venue_billing=cancelled if they backed out (backend/services/venueBilling.js).
-// Read once at module evaluation and taken off the address bar in the same
-// step, for the reason lib/proReturn.js gives: a refresh or a bookmark must not
-// replay a purchase confirmation.
 
 const SESSION_ID = /^cs_[A-Za-z0-9_]+$/;
 
@@ -32,18 +25,8 @@ export function readVenueBillingReturn(win = typeof window === 'undefined' ? und
   }
 }
 
-// The confirm call writes the subscription on the server before it answers,
-// so one call is normally enough. The webhook covers the rest: if the confirm
-// fails, the dashboard still reloads its plan, and the tier arrives when
-// Stripe's event does.
-// Resolves to 'roost' | 'pending' | 'incomplete' | 'refused' | 'unknown'. Only
-// 'pending' and 'roost' mean Stripe called the checkout complete and the plan
-// is ours to deliver. 'refused' is a checkout that completed against a claim
-// no longer verified for its listing: the server cancelled it and refunded
-// what it took (backend/services/venueBilling.js fulfillVenueCheckout), so
-// nothing is coming. 'unknown' is anything this call could not confirm, a
-// confirm that threw included (a session that belongs to another account
-// answers 404), so a caller must not say on it that a payment went through.
+// The confirm call writes the subscription on the server before it answers, so one call
+// is normally enough.
 export async function settleVenueCheckout({ sessionId, confirm }) {
   try {
     const r = await confirm(sessionId);

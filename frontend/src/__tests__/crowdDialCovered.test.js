@@ -1,13 +1,3 @@
-/**
- * THE DIAL IS COVERED ONCE A FREE MONTH IS SPENT (2026-09-24).
- *
- * The server withholds every crowd number for a venue a spent account has not
- * opened this month (backend/routes/crowd.js lockedCard, crowdVisibility), and
- * the backend tests pin that. These pin the client half: nothing on screen
- * invents a number the server did not send. The card is read as source, the
- * way venueDashboardMapTab.test.js reads it, because it is mounted only as a
- * lazy chunk with forty props from App.js.
- */
 const fs = require('fs');
 const path = require('path');
 

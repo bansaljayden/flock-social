@@ -1,29 +1,8 @@
-/**
- * WHAT A SIGN-OUT TAKES WITH IT, AND AN ALARM THAT WAS CALLED OFF.
- *
- *   1. The device's push registration goes with the request that ends the
- *      session. POST /api/auth/logout now carries this device's push token and
- *      the server deletes its row there; DELETE /api/notifications/unregister
- *      still follows as a second line. Either landing is enough.
- *   2. A sign-out that could not reach the network keeps owing the token's
- *      deletion on the device, and pays it on the next launch, focus or
- *      reconnect while nobody is signed in. Until now it was one attempt, so
- *      a sign-out on the subway left the phone registered to the account.
- *   3. An SOS alarm still in the tray after its sender stood down no longer
- *      redraws the alarm when tapped. The all-clear now replaces it in the tray
- *      (one slot per sender, server side); this covers an all-clear that
- *      arrived live while the alarm's notification stayed.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false pushSignOutAndStandDowns
- */
+/** The device's push registration goes with the request that ends the session. */
 const fs = require('fs');
 const path = require('path');
 
-// The real @capacitor/app, the Google sign-in plugin and the purchases module
-// each load @capacitor/core, which rewrites window.Capacitor.isNativePlatform
-// to answer false in jsdom and turns the "native" tests below into web ones
-// (lib/nativeShell.js explains the rewrite). A sign-out reaches the last two.
+// A sign-out reaches the last two.
 jest.mock('@capacitor/app', () => ({
   App: {
     addListener: () => Promise.resolve({ remove: () => {} }),
@@ -98,13 +77,7 @@ const requestsTo = (fragment) => global.fetch.mock.calls
     body: opts.body ? JSON.parse(opts.body) : undefined,
   }));
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. The token's deletion is owed until one lands
-// ═══════════════════════════════════════════════════════════════════════════
-// FIRST IN THE FILE ON PURPOSE. Every test re-requires the push module, and
-// each instance keeps the window listeners it added, so an 'online' event
-// reaches every earlier instance too. The exact count of deletions below
-// holds only while this is the first instance to exist.
+// The token's deletion is owed until one lands FIRST IN THE FILE ON PURPOSE.
 describe('a sign-out with no network keeps owing the token deletion', () => {
   async function signOutOffline() {
     window.Capacitor = NATIVE();
@@ -159,9 +132,6 @@ describe('a sign-out with no network keeps owing the token deletion', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. The device goes with the request that ends the session
-// ═══════════════════════════════════════════════════════════════════════════
 describe('a sign-out names this device to the server', () => {
   test('the push token rides on POST /api/auth/logout, and the unregister still goes as a second line', async () => {
     localStorage.setItem('flockToken', 'tok-abc');
@@ -223,9 +193,6 @@ describe('a sign-out names this device to the server', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. An alarm already called off does not open again
-// ═══════════════════════════════════════════════════════════════════════════
 describe('an SOS alarm tapped after its sender stood down', () => {
   const minutesAgo = (m) => new Date(Date.now() - m * 60 * 1000).toISOString();
   const alarmAt = (at, from = '7') => ({
@@ -275,8 +242,6 @@ describe('an SOS alarm tapped after its sender stood down', () => {
   });
 
   // A stand-down calls off the alarms raised before it and never a newer one.
-  // Both times are the server's (backend routes/safety.js, WHICH ALARM A
-  // STAND-DOWN CALLS OFF); this device's clock is never one of them.
   test('a stand-down calls off an alarm no later than itself, and only one whose time it can read', () => {
     // eslint-disable-next-line global-require
     const nav = require('../services/pushNavigation');

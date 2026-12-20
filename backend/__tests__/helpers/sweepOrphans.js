@@ -1,26 +1,6 @@
 'use strict';
-// Sweep what earlier test runs left behind, before this one starts.
-//
-// WHY. An embedded-Postgres suite ends by stopping its postmaster and
-// removing its data directory (embeddedPgPort.js). On a loaded machine
-// that path can fail open: the process-table probe it needs answers empty
-// when PowerShell is too slow, the sweep then sweeps nothing, and a forked
-// child of the dead postmaster (a bgwriter, a checkpointer) stays alive with
-// the data directory open. The suite still exits, because its pipe ends are
-// closed, so this is a leak and not a hang: one process and one directory
-// per unlucky run, accumulating in %TEMP% and in the process table.
-//
-// WHAT IT KILLS, AND WHAT IT LEAVES ALONE. Only a postgres.exe that runs
-// out of this repository's embedded-postgres binary, whose parent process no
-// longer exists, and that is older than a few minutes. A live suite's server
-// has a live parent (the node test process) and is seconds old; a Postgres
-// installed on the machine for real runs from somewhere else. Killing on
-// sight cost a refused push once (2026-09-12): the children of a live suite
-// looked like orphans to a hurried eye. The three conditions together are
-// what "orphan" means.
-//
-// Runs as npm's pretest, so every `npm test` starts clean; a direct
-// `node --test` does not run it, and does not need to.
+// An embedded-Postgres suite ends by stopping its postmaster and removing its data
+// directory (embeddedPgPort.js).
 
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -31,23 +11,8 @@ const MIN_AGE_MS = 5 * 60 * 1000;           // a live suite's server is seconds 
 const DIR_MIN_AGE_MS = 30 * 60 * 1000;      // a live suite's directory is minutes old
 const BINARY_MARK = '@embedded-postgres';   // the path every one of ours runs from
 
-// PowerShell that prints one line per process matching `filter` (a WQL
-// condition on Win32_Process): pid, parent, creation time, and the command
-// line (which holds the path). The creation time is Unix epoch milliseconds,
-// the count Date.now() is in, so an age is one subtraction in one time base.
-//
-// It used to print CreationDate.Ticks, and that put every age off by the
-// machine's UTC offset. CIM hands CreationDate back as LOCAL wall-clock time,
-// so its ticks counted local time, and they were subtracted from a "now"
-// built out of Date.now(), which counts UTC. On a machine in EDT every process
-// was four hours old the moment it started, the age guard passed for all of
-// them, and only the parent check stood between a live suite and taskkill;
-// that is how two 2-minute-old processes of a running suite were killed. The
-// cast to DateTimeOffset applies the zone's offset at the creation instant.
-// In the hour a fall-back repeats, .NET reads the ambiguous local time as
-// standard time, which can only make a process look younger than it is, so
-// an orphan from that hour waits an hour longer to be swept. A process with
-// no creation time prints nothing and is never swept.
+// The creation time is Unix epoch milliseconds, the count Date.now() is in, so an age is
+// one subtraction in one time base.
 function processRowsScript(filter) {
   return `Get-CimInstance Win32_Process -Filter "${filter}" | ` +
     'ForEach-Object { if ($_.CreationDate) { "PG $($_.ProcessId) $($_.ParentProcessId) ' +

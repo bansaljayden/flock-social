@@ -1,35 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// A STAND-DOWN IS FINAL, AND IT REACHES EVERYONE THE ALARM DID
-// ---------------------------------------------------------------------------
-// Two defects found on 2026-09-25, both in the gap between "the person said
-// they are OK" and what the server did next.
-//
-// 1. THE CHASE OUTLIVED THE STAND-DOWN. An SOS pressed indoors goes out with
-//    no position, and the app posts the fix as a second alert when it lands.
-//    The server let that second alert through its sixty second floor because
-//    "the last alert had no location and this one does", and nothing on the
-//    alert row said it had been withdrawn. So a fix that landed after "Tell
-//    them I'm OK" went out as a new emergency email and a new flock alarm
-//    with a map. The stand-down now marks every alert in its window
-//    withdrawn (migration 084) under the alert's own lock, and /alert refuses
-//    a follow-up to a withdrawn alert: tagged ones outright, an older build's
-//    untagged ones by holding off anything shaped like its chase for as long
-//    as that chase can still land (STOOD_DOWN_CHASE_HOLD_MS, two minutes; the
-//    sixty second floor it replaced was too short).
-//
-// 2. THE STAND-DOWN READ ONLY THE NEWEST ALERT. Each SOS, follow-up and
-//    escalation is its own row with its own recipients, and anybody an
-//    earlier one reached but the newest did not kept their alarm. The
-//    stand-down now covers every alert still standing in its window. And a
-//    follow-up read the LIVE contact list, so an address added or edited in
-//    the seconds after the SOS was mailed the map under the emergency
-//    category; it now goes only to the addresses the first alert went to.
-//
-// The same guarantees run end to end on a real Postgres in
-// sosStandDownEndsTheChase.test.js. This file drives the route's branches
-// with scripted statements, which is how the edge cases get exact timing.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -152,9 +121,6 @@ function alertFixtures({ last = lastAlert(), target = null, contacts = [MUM], me
   };
 }
 
-// ===========================================================================
-// 1. Nothing goes out after "I am OK"
-// ===========================================================================
 
 test('a follow-up that names a withdrawn alert is refused: nothing claimed, mailed or rung', async () => {
   resetLegs();
@@ -184,9 +150,6 @@ test('a follow-up that names a withdrawn alert is refused: nothing claimed, mail
 });
 
 test('an older build\'s untagged follow-up after a stand-down is refused for the two minute hold', async () => {
-  // It does not name the alert, so the withdrawn row itself has to refuse it,
-  // and its fix can land as late as 106 seconds after the alert: the hold, not
-  // the sixty second floor, is what the wait counts down.
   resetLegs();
   const mail = stubMail();
   const { calls, restore } = stubPool(alertFixtures({
@@ -209,10 +172,7 @@ test('an older build\'s untagged follow-up after a stand-down is refused for the
 });
 
 test('the hold after a stand-down is two minutes only where an older build\'s chase can exist', () => {
-  // The chase runs only after an alert that went out without a location and
-  // reached a contact (it starts on a 200), it posts only a fix, and the
-  // current app marks its own presses. Anything else keeps the sixty second
-  // floor.
+  // Anything else keeps the sixty second floor.
   const noFix = { latitude: null, longitude: null, contacts_alerted: 1 };
   const noFixNobodyMailed = { latitude: null, longitude: null, contacts_alerted: 0 };
   const hadFix = { latitude: 40.7, longitude: -74, contacts_alerted: 1 };
@@ -245,10 +205,6 @@ test('a withdrawn alert is never the thing a location follows up', () => {
 });
 
 test('past the floor, a new press after a stand-down is a NEW alert, not an update to the withdrawn one', async () => {
-  // Everybody it reaches was told the person is OK, so it is not a duplicate
-  // of anything. The old cooldown would have refused it for five minutes
-  // ("your alert already went out"), and the update framing would have told
-  // a contact holding an all-clear that this was "an update".
   resetLegs();
   const mail = stubMail();
   const { calls, restore } = stubPool(alertFixtures({
@@ -331,9 +287,6 @@ test('a tag that is not a plausible id is ignored, so it can never cost a delive
   }
 });
 
-// ===========================================================================
-// 2. A follow-up goes only to the people the alert it follows was sent to
-// ===========================================================================
 
 test('a follow-up reads only the addresses that were on the list when the first alert went out', async () => {
   resetLegs();
@@ -390,9 +343,6 @@ test('with nobody left from the first alert, the follow-up says so rather than "
   } finally { mail.restore(); restore(); }
 });
 
-// ===========================================================================
-// 2. The stand-down reaches everyone any still-standing alert reached
-// ===========================================================================
 
 const row = (over) => ({
   id: 1,
@@ -462,9 +412,6 @@ test('coverage: a repeat covers what the last stand-down covered, not an alert w
 });
 
 test('an alert\'s pushes are looked after, and its devices\' corrections counted, as long as a stand-down can reach back', () => {
-  // pushHelper cannot require a route, so it keeps its own copy of
-  // routes/safety.js's window, and the two are held together here: rule 5's
-  // deadline and the life of a count in sosCorrections both run on it.
   assert.strictEqual(pushHelper.SOS_ALERT_WINDOW_MS, S.CANCEL_WINDOW_MS);
 });
 
@@ -601,9 +548,6 @@ test('a refused stand-down marks nothing', async () => {
   } finally { over.restore(); mail.restore(); S.resetCancels(); }
 });
 
-// ===========================================================================
-// The flock leg of an alert withdrawn while its emails were going out
-// ===========================================================================
 
 test('a flock leg whose alert was stood down during the email fan-out tells nobody', async () => {
   resetLegs();
@@ -640,9 +584,6 @@ test('a flock leg whose alert is still standing rings as before', async () => {
   } finally { restore(); }
 });
 
-// ===========================================================================
-// Share location reports a failed send, the way /alert does
-// ===========================================================================
 
 test('share location: a send that was attempted and failed is counted, not dropped', async () => {
   // Two provider failures and one success used to come back as "Location

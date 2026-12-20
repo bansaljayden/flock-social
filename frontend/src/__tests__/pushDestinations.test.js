@@ -1,31 +1,4 @@
-/**
- * WHERE A NOTIFICATION TAP LANDS — the client half.
- *
- * `backend/__tests__/pushDelivery.test.js` pins the LINK the server builds.
- * This file pins what the app does with it, on both paths a tap can arrive on:
- * the data payload (what a native tap carries, and the authoritative one) and
- * the URL (the web query form, and a universal link once associated domains
- * are on).
- *
- * The defect this file was written against, in order of how much it cost:
- *
- *   1. AN INVITE COULD NOT LAND ANYWHERE CORRECT, and the invite is the growth
- *      loop. `flock_invite` resolved to { screen: 'flock' }, which App.js turns
- *      into 'chatDetail', which resolves through getSelectedFlock against
- *      `flocks` — a list filtered to memberStatus === 'accepted'. An invited
- *      flock is by definition not in it. So the tap either opened AN UNRELATED
- *      PLAN (getSelectedFlock ended `|| flocks[0]`) or, for the normal case of
- *      a first invite, showed a panel saying the plan was deleted or that you
- *      are no longer in it, about a live invite you had not answered.
- *   2. FIVE TYPES LANDED ONE SCREEN AWAY. "You owe Ava $12", "Budget set",
- *      "Submit your budget", "Your reliability score updated" and "Tonight
- *      looks busy" all opened the flock CHAT.
- *   3. THREE LANDED NOWHERE. moderation_report resolved to '/' and to a null
- *      intent, so tapping it did nothing at all.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
+/** WHERE a notification tap lands — the client half. */
 
 const fs = require('fs');
 const path = require('path');
@@ -37,16 +10,11 @@ const REPO = path.resolve(__dirname, '..', '..', '..');
 // written with \n would pass on one checkout convention and fail on the other.
 const readSource = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = readSource('frontend', 'src', 'App.js');
-// The Messages tab moved to screens/ChatListScreen.js on 2026-09-13 and is a
-// fetched chunk now. The intent that sets highlightedInviteId is still App.js's;
-// the card that reads it and calls itself out is in the list, so the pin on the
-// card reads this file.
+// The intent that sets highlightedInviteId is still App.js's; the card that reads it and
+// calls itself out is in the list, so the pin on the card reads this file.
 const CHAT_LIST = readSource('frontend', 'src', 'screens', 'ChatListScreen.js');
 const FIREBASE_SERVICE = readSource('backend', 'services', 'firebaseService.js');
 
-// ───────────────────────────────────────────────────────────────────────────
-// 1. The invite
-// ───────────────────────────────────────────────────────────────────────────
 describe('a tapped invite lands on the invite', () => {
   test('flock_invite is its own destination, never the chat', () => {
     expect(intentFromData({ type: 'flock_invite', flockId: '12', fromUserId: '3' }))
@@ -66,10 +34,8 @@ describe('a tapped invite lands on the invite', () => {
   });
 
   test('App.js routes the invite intent to the plans list, not to a chat', () => {
-    // The pending-invite card is on the plans list and already carries Accept,
-    // Decline, the plan name and the host name, so it IS the decision. A
-    // dedicated screen would be a second copy of two buttons, built for one
-    // notification, with its own empty and error states to get wrong.
+    // The pending-invite card is on the plans list and already carries Accept, Decline,
+    // the plan name and the host name, so it IS the decision.
     expect(APP).toMatch(/intent\.screen === 'flockInvite'/);
     expect(APP).toMatch(/setPushInviteFlockId\(intent\.flockId\)/);
   });
@@ -86,9 +52,8 @@ describe('a tapped invite lands on the invite', () => {
   });
 
   test('a failed list read holds the tap, rather than calling a live invite closed', () => {
-    // On a cold start whose GET /api/flocks fails, loading ends with both
-    // lists empty and flocksError set. The tap is kept and nothing is said
-    // until a read answers; the plans list's error card offers that retry.
+    // On a cold start whose GET /api/flocks fails, loading ends with both lists empty and
+    // flocksError set.
     const at = APP.indexOf('if (!pushInviteFlockId || flocksLoading) return;');
     const start = APP.lastIndexOf('useEffect(() => {', at);
     const end = APP.indexOf('\n  }, [', at);
@@ -120,25 +85,18 @@ describe('a tapped invite lands on the invite', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 2. The dangerous fallback
-// ───────────────────────────────────────────────────────────────────────────
 describe('a chat screen opened for a flock we do not have is honest about it', () => {
   test('getSelectedFlock no longer falls back to somebody else\'s plan', () => {
     const line = APP.split('\n').find((l) => l.includes('const getSelectedFlock ='));
     expect(line).toBeTruthy();
-    // `|| flocks[0]` silently rendered a DIFFERENT plan: its venue, its roster,
-    // its messages, with every control on the screen wired to it. Opening the
-    // wrong plan is worse than an empty state, and it got worse the more plans
-    // you had, which is exactly backwards.
+    // `|| flocks[0]` silently rendered a DIFFERENT plan: its venue, its roster, its
+    // messages, with every control on the screen wired to it.
     expect(line).not.toMatch(/\|\|\s*flocks\[0\]/);
     expect(line).toMatch(/flocks\.find\(f => f\.id === selectedFlockId\)/);
   });
 
   test('the selectedFlock the read cursor and Opened receipt use has no fallback either', () => {
-    // The receipts take their message id from this memo. With `|| flocks[0]`
-    // a plan opened from a push before the list held it sent the FIRST plan's
-    // newest message id as this plan's read and opened marks (2026-10-03).
+    // The receipts take their message id from this memo.
     const start = APP.indexOf('const selectedFlock = useMemo(');
     expect(start).toBeGreaterThan(-1);
     const memo = APP.slice(start, APP.indexOf(');', start));
@@ -150,11 +108,6 @@ describe('a chat screen opened for a flock we do not have is honest about it', (
   });
 
   test('the empty state does not call a plan deleted while the list is still loading', () => {
-    // With no fallback, a tap during a cold start reaches this panel for a
-    // second or two while GET /api/flocks is in flight, and "it was deleted" is
-    // a lie about a plan that is on its way. While the list loads the panel is
-    // the opening screen's skeleton, named "Opening your plan" for a screen
-    // reader, and the deleted sentence only comes after the list answered.
     const start = APP.indexOf('const MissingFlockPanel = useCallback(() => (flocksLoading ? (');
     expect(start).toBeGreaterThan(-1);
     const panel = APP.slice(start, APP.indexOf('[flocksLoading, currentScreen, colors]);', start));
@@ -163,9 +116,6 @@ describe('a chat screen opened for a flock we do not have is honest about it', (
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 3. The five that landed one screen away
-// ───────────────────────────────────────────────────────────────────────────
 describe('a notification opens the surface it names', () => {
   const cases = [
     ['bill_created', 'bill'],
@@ -218,9 +168,6 @@ describe('a notification opens the surface it names', () => {
   });
 
   test('the client map and the server map name the same surfaces', () => {
-    // Two tables, one contract. The data payload is what a native tap carries,
-    // so the client cannot simply trust a query string it may never see, which
-    // is why the map exists twice — and why it has to be checked twice.
     const serverBlock = FIREBASE_SERVICE.slice(
       FIREBASE_SERVICE.indexOf('const FLOCK_VIEW = {'),
       FIREBASE_SERVICE.indexOf('function deepLinkPath')
@@ -231,9 +178,6 @@ describe('a notification opens the surface it names', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 4. The ones that used to land nowhere
-// ───────────────────────────────────────────────────────────────────────────
 describe('every type the app declares has somewhere to go', () => {
   test('a moderation alert reaches the moderation surface', () => {
     expect(intentFromData({ type: 'moderation_report', reportId: '3' }))
@@ -244,14 +188,7 @@ describe('every type the app declares has somewhere to go', () => {
   });
 
   test('an SOS tap opens the alert modal from its own payload, with the location it carries', () => {
-    // The one notification that may not land on the home screen: the member who
-    // was offline when the socket fired is exactly who taps it, and the socket
-    // emit is never replayed to them. The payload carries who and where, so the
-    // tap resolves with no server round trip. Coordinates arrive as STRINGS on
-    // the wire (FCM data values are strings, and the service worker stringifies
-    // on relay), so this passes strings on purpose and expects finite numbers
-    // back, dropped to null when absent so a missing location is never a pin at
-    // 0,0.
+    // The payload carries who and where, so the tap resolves with no server round trip.
     expect(intentFromData({
       type: 'safety_alert', fromUserId: '7', fromUserName: 'Ava',
       latitude: '40.05', longitude: '-75.12', at: '2026-08-27T04:00:00.000Z',
@@ -273,17 +210,13 @@ describe('every type the app declares has somewhere to go', () => {
     expect(intentFromData({ type: 'safety_alert_cancelled', fromUserId: '7', fromUserName: 'Ava' }))
       .toEqual({ screen: 'safety', cancelled: true, userId: 7, name: 'Ava', type: 'safety_alert_cancelled' });
     expect(intentFromData({ type: 'safety_alert_cancelled', fromUserName: 'Ava' })).toBeNull();
-    // App.js consumes it by clearing the same modal by the same id, when the
-    // alarm on it is no newer than the stand-down (standDownCovers: a newer
-    // alarm from the same person stays up; pushSignOutAndStandDowns pins why).
     const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
     const branch = APP.slice(APP.indexOf("intent.screen === 'safety' && intent.cancelled"), APP.indexOf("} else if (intent.screen === 'safety') {"));
     expect(branch).toMatch(/const from = String\(intent\.userId\);/);
     expect(branch).toMatch(/setSafetyAlert\(\(prev\) => \(prev && prev\.userId === from && standDownCovers\(prev\.at, intent\.at\) \? null : prev\)\);/);
     expect(branch).toMatch(/says they are OK/);
-    // Its live fields are a name and a location, so it deliberately gets NO
-    // deep-link URL: a cold web tap lands on the app, never a coordinate in the
-    // address bar. The backend records that decision explicitly.
+    // Its live fields are a name and a location, so it deliberately gets NO deep-link
+    // URL: a cold web tap lands on the app, never a coordinate in the address bar.
     expect(FIREBASE_SERVICE).toMatch(/if \(type === 'safety_alert'\) return '\/';/);
   });
 
@@ -297,11 +230,6 @@ describe('every type the app declares has somewhere to go', () => {
   test('the admin intent is role-checked, waits for the account, and opens the queue itself', () => {
     expect(APP).toMatch(/if \(!pushAdminIntent \|\| !authUser\) return;/);
     // The destination is the moderation console, not the analytics dashboard.
-    // adminRevenue is where this tap used to land, and on iOS its only pointer
-    // onward was a span that could be neither tapped nor copied, so a
-    // child-safety alert's tap could not reach the queue on the one device
-    // that receives it. The backend link agrees, so a web push with no open
-    // client lands on the console directly.
     expect(APP).toMatch(/if \(authUser\.role === 'admin'\) window\.location\.assign\('\/admin\/moderation'\);/);
     expect(FIREBASE_SERVICE).toContain("if (type === 'moderation_report') return '/admin/moderation';");
   });
@@ -323,9 +251,7 @@ describe('every type the app declares has somewhere to go', () => {
   });
 
   test("the new friend's chat is opened by the one opener that names it, and only for a friend", () => {
-    // Straight to { screen: 'dm' } drew a thread nobody had written in under
-    // the name "Unknown": a thread is named after its messages. The browser
-    // suite (tools/e2e/chat.spec.js) drives the tap itself.
+    // The browser suite (tools/e2e/chat.spec.js) drives the tap itself.
     const start = APP.indexOf('if (!pushNewFriendId || !authUser?.id) return undefined;');
     expect(start).toBeGreaterThan(-1);
     const effect = APP.slice(start, APP.indexOf('}, [pushNewFriendId, authUser?.id, onYouPage]);', start));
@@ -339,9 +265,7 @@ describe('every type the app declares has somewhere to go', () => {
     // It used to stop at the You page, two taps short of the request.
     expect(intentFromData({ type: 'friend_request', fromUserId: '4' }))
       .toEqual({ screen: 'addFriends', tab: 'requests', type: 'friend_request' });
-    // The link form, for a web tap with no Flock tab open. The server's link
-    // and the service worker's fallback for a push with no link both send it
-    // there, so the cold tap lands on the request too.
+    // The link form, for a web tap with no Flock tab open.
     expect(intentFromUrl('/?tab=requests')).toEqual({ screen: 'addFriends', tab: 'requests', type: 'link' });
     expect(FIREBASE_SERVICE).toContain("if (type === 'friend_request') return '/?tab=requests';");
     expect(readSource('frontend', 'public', 'firebase-messaging-sw.js')).toContain("friend_request: '/?tab=requests',");
@@ -380,8 +304,6 @@ describe('every type the app declares has somewhere to go', () => {
 
   test('a table alert opens the venue dashboard\'s Tables tab, on both paths a tap can arrive on', () => {
     // The owner's push that a table has waited for a server or needs clearing.
-    // It names no plan and no person, so it used to fall through to null and
-    // the tap opened whatever screen the app was last on.
     expect(intentFromData({ type: 'table_alert', table: '3', state: 'w' }))
       .toEqual({ screen: 'venueTables', type: 'table_alert' });
     expect(intentFromUrl('/?venue=tables')).toEqual({ screen: 'venueTables', type: 'link' });
@@ -411,25 +333,14 @@ describe('every type the app declares has somewhere to go', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// 5. The same list, in three files
-//
-// The set of flock-scoped push types is written out three times: the backend
-// builds the link from it, pushNavigation.js parses a native tap with it, and
-// the service worker falls back to it when a notification carries no `link`.
-// They went one type out of step (`flock_cancelled` reached two of the three),
-// and the only reason that was survivable is that `data.link` wins whenever it
-// is present and the backend now always sets it. A type missing from the third
-// copy is a tap that lands on the home screen instead of on the thing it names,
-// and nothing failed when it happened.
-// ───────────────────────────────────────────────────────────────────────────
+// A type missing from the third copy is a tap that lands on the home screen instead of on
+// the thing it names, and nothing failed when it happened.
 describe('the flock-scoped type list does not drift between its three copies', () => {
   const PUSH_NAV = readSource('frontend', 'src', 'services', 'pushNavigation.js');
   const SW = readSource('frontend', 'public', 'firebase-messaging-sw.js');
 
-  // Slice between the declaration and the first `]`, and then REFUSE a slice
-  // that is not list-shaped. An anchor that moves hands back most of the file,
-  // and every assertion below would pass on text from somewhere else.
+  // Slice between the declaration and the first `]`, and then REFUSE a slice that is not
+  // list-shaped.
   const typeList = (source, declaration) => {
     const start = source.indexOf(declaration);
     expect(start).toBeGreaterThan(-1);

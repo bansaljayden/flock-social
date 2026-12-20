@@ -1,11 +1,3 @@
-/**
- * BIRDIE AND ROOST (chat audit, 2026-09-05): the chirp box unlocks at the
- * reset it prints, a dropped reply is said in voice, and Roost keeps the
- * server's sentence for a refusal.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test aiChatLaneAudit --watchAll=false
- */
 const fs = require('fs');
 const path = require('path');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');

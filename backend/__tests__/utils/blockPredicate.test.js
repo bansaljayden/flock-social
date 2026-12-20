@@ -1,57 +1,4 @@
-// ---------------------------------------------------------------------------
-// THE BLOCK PROBE IS EVALUATED, NOT DESCRIBED.
-//
-// `isBlockedBetween` is the control Apple 1.2 is tested on, and the only thing
-// standing between a block and the blocker's DMs, invites, live location and
-// group surfaces. On 2026-08-26 a mutation dropped
-// `OR (blocker_id = $2 AND blocked_id = $1)` from it and all 4,676 tests stayed
-// green, because every mock of that query in the repo dispatches on a prefix
-// the one-directional query still contains. `safetyPathAudit.test.js` closed
-// that by asserting a PROPERTY: swapping the two bind placeholders must leave
-// the set of OR-terms unchanged, which a one-directional clause fails. That
-// assertion works. Dropping either direction turns it red and a reorder does
-// not, both measured.
-//
-// WHAT SYMMETRY DOES NOT SAY. It says the clause treats the two people alike.
-// It does not say the clause matches anybody. A predicate that matches NOTHING
-// is perfectly symmetric, and two of them survive it:
-//
-//   WHERE (blocker_id = $1 AND blocked_id = $1)
-//      OR (blocker_id = $2 AND blocked_id = $2)   -- both terms self-paired
-//
-//   ... LIMIT 0                                   -- the row cap zeroed
-//
-// Both were run on 2026-08-26. The first is symmetric under the swap, because
-// the two terms exchange places and the SET is unchanged, and it has two
-// OR-terms so it clears the `terms.size >= 2` floor as well: green across
-// safetyPathAudit and moderationReach. The second is green across every
-// block-related suite in the repo, because the helper that reads the terms
-// strips a trailing `LIMIT n` before comparing, and that is exactly the token
-// deciding whether the query can return a row at all. Neither would ever
-// report a block. What ships is A blocks B, and B keeps reaching A, and A keeps
-// reaching B.
-//
-// So this file asks the question symmetry cannot: WHO DOES THE PREDICATE
-// SELECT. The WHERE clause the function actually sends is translated into a
-// boolean over a `user_blocks` row and evaluated against fixture rows. A block
-// written either way round must match. A self-referential row, a row about one
-// of the two and a stranger, and a row about two strangers must not.
-//
-// THE TRANSLATION IS ALLOWLISTED, AND THAT IS THE POINT. A clause containing
-// any token this evaluator does not recognise is a HARD FAILURE with the token
-// named, never a skipped case and never a pass. The failure this whole file
-// exists to prevent is a check that quietly stops checking, so a predicate that
-// grows a construct nobody taught it about has to be read by a person.
-//
-// WHAT IT STILL CANNOT SEE. Nothing here executes SQL, so this judges the text
-// the function sends rather than what Postgres does with it. That is the same
-// boundary every other suite in this repo works inside, and it is why the row
-// cap is asserted separately: `LIMIT 0` is not a WHERE clause defect and no
-// evaluation of the predicate would ever find it.
-//
-// HOW TO RUN
-//   cd backend && node --test __tests__/utils/blockPredicate.test.js
-// ---------------------------------------------------------------------------
+// Dropping either direction turns it red and a reorder does not, both measured.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -75,10 +22,7 @@ function recordingDb() {
 
 const flatten = (sql) => String(sql).replace(/\s+/g, ' ').trim();
 
-/**
- * The row cap, or null when there is none. `LIMIT 0` is a query that can never
- * answer "blocked", whatever its WHERE clause says.
- */
+/** The row cap, or null when there is none. */
 function rowCap(sql) {
   const m = /\bLIMIT\s+(\d+)\b/i.exec(flatten(sql));
   return m ? Number(m[1]) : null;
@@ -110,13 +54,7 @@ const OPERATOR = {
   '!=': '!==',
 };
 
-/**
- * Turns the WHERE clause into a predicate over (row, a, b).
- *
- * Deliberately small and deliberately strict: every token is either an operand
- * or an operator from the two tables above, and the scan must consume the whole
- * clause. A clause this cannot read throws by name.
- */
+/** Turns the WHERE clause into a predicate over (row, a, b). */
 function compile(clause) {
   const pattern = /\s*(\(|\)|<>|!=|=|\$\d+|[A-Za-z_][A-Za-z0-9_]*)/g;
   const pieces = [];
@@ -143,9 +81,8 @@ function compile(clause) {
     match = pattern.exec(clause);
   }
   assert.equal(cursor, clause.length, `trailing text in the block predicate: "${clause.slice(cursor)}"`);
-  // Eleven pieces is the smallest two-direction clause: ( x = y && x = y ) || ( ... ).
-  // A shorter one cannot be naming both directions, so it is refused before it
-  // is run rather than quietly evaluated.
+  // A shorter one cannot be naming both directions, so it is refused before it is run
+  // rather than quietly evaluated.
   assert.ok(pieces.length >= 11, `the block predicate is too short to name two directions: "${clause}"`);
   // eslint-disable-next-line no-new-func
   return new Function('row', 'a', 'b', `return !!(${pieces.join(' ')});`);
@@ -159,12 +96,7 @@ const CASES = [
   [{ blocker_id: B, blocked_id: B }, false, 'nor is a row about B alone'],
   [{ blocker_id: A, blocked_id: STRANGER }, false, 'A blocking a third person says nothing about B'],
   [{ blocker_id: STRANGER, blocked_id: B }, false, 'nor does a third person blocking B'],
-  // The other two orientations of the same shape. Without these the file tested
-  // A-as-blocker and B-as-blocked against a stranger but never B-as-blocker or
-  // A-as-blocked, so an over-blocking predicate that fires on "B blocked anyone"
-  // or "anyone blocked A" passed every case here while treating an unrelated
-  // block as a block between A and B. They catch the over-block that the two
-  // above catch the under-block.
+  // The other two orientations of the same shape.
   [{ blocker_id: B, blocked_id: STRANGER }, false, 'B blocking a third person says nothing about A'],
   [{ blocker_id: STRANGER, blocked_id: A }, false, 'nor does a third person blocking A'],
   [{ blocker_id: STRANGER, blocked_id: STRANGER + 1 }, false, 'two strangers are two strangers'],
@@ -196,10 +128,7 @@ test('blocks: the pair probe SELECTS a block written either way round, and nothi
 });
 
 test('blocks: the evaluator above says no to the predicates that got past symmetry', () => {
-  // The evaluator is the instrument, so it is calibrated here rather than
-  // trusted. Each clause below either survived the symmetry assertion or is the
-  // defect symmetry was written for, and each one must fail at least one of the
-  // cases the live probe passes.
+  // The evaluator is the instrument, so it is calibrated here rather than trusted.
   const wrongOnes = [
     ['one direction only', '(blocker_id = $1 AND blocked_id = $2)'],
     ['both terms self-paired', '(blocker_id = $1 AND blocked_id = $1) OR (blocker_id = $2 AND blocked_id = $2)'],
@@ -227,9 +156,6 @@ test('blocks: the evaluator above says no to the predicates that got past symmet
 });
 
 test('blocks: a predicate the evaluator cannot read is a failure, not a skip', () => {
-  // The quiet way this file could stop working: the clause grows a construct
-  // nobody taught the translator, the translator shrugs, and the suite goes
-  // green over a predicate nothing judged.
   assert.throws(
     () => compile('(blocker_id = $1 AND created_at > NOW()) OR (blocker_id = $2 AND blocked_id = $1)'),
     /cannot read|does not know/,

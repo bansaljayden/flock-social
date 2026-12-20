@@ -1,17 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE CHANNEL THAT ACTUALLY REACHES A PERSON.
-//
-// utils/placesHealth.js detects the outage and server.js says so with
-// console.error and Sentry.captureMessage. On this deployment both are dead
-// ends: the Railway log carried "[PublicDemo] Places search failed: HTTP 429"
-// for five days in September while nobody read it, and Sentry is disabled
-// because SENTRY_DSN is unset — the boot log prints that on every deploy.
-//
-// So the detection was worth nothing without this file, and the thing worth
-// testing here is not "does it send an email" but the two rules that decide
-// whether the operator's inbox tells the truth: one mail a day, and NEVER a
-// silent day bought by a send that failed.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -24,9 +11,7 @@ let queries = [];
 let sent = [];
 let claimTaken = false;    // has today's ledger row already been claimed?
 let sendShouldFail = false;
-// What a real failed send looks like. sendEmail never throws; it RESOLVES
-// { sent: false, ... }, and a stub that only threw hid a claim that no real
-// failure ever released.
+// What a real failed send looks like.
 let sendResult = null;
 
 pool.query = async (sql, params) => {
@@ -128,10 +113,8 @@ test('the claim is taken BEFORE the mail, not after', async () => {
 });
 
 test('A FAILED SEND RELEASES THE CLAIM, or one bad minute buys a silent day', async () => {
-  // THE RULE THIS FILE EXISTS FOR, and the one services/collectionHeartbeat.js
-  // learned first. Holding a claim after the send threw would mean the one
-  // service whose entire job is to break silence goes quiet for 24 hours
-  // because Resend blipped. A duplicate email costs nothing by comparison.
+  // The rule this file exists for, and the one services/collectionHeartbeat.js learned
+  // first.
   sendShouldFail = true;
   const out = await runPlacesOutageAlert(UNHEALTHY);
   assert.deepStrictEqual(out, { failed: true }, 'it swallows the throw rather than taking the app down');
@@ -145,10 +128,8 @@ test('A FAILED SEND RELEASES THE CLAIM, or one bad minute buys a silent day', as
 });
 
 test('a send that RESOLVES as failed releases the claim and is not reported as mailed', async () => {
-  // The shape every real failure takes: Resend answering 429 or 5xx, the 8s
-  // deadline aborting, or no key. The release used to sit only in a catch, so
-  // these kept the claim, answered { mailed: true }, and every run for the
-  // rest of the UTC day said 'already-sent-today' during a Places outage.
+  // The shape every real failure takes: Resend answering 429 or 5xx, the 8s deadline
+  // aborting, or no key.
   for (const failure of [
     { sent: false, error: 'Too many requests', refused: true },
     { sent: false, error: 'This operation was aborted' },

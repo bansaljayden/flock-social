@@ -1,70 +1,6 @@
 /**
- * useScrollBoxKeyboard - keeps the field being typed in, and what it answers
- * with, above the keyboard, in a screen whose content is one scroll box.
- *
- * WHY THIS EXISTS. capacitor.config.ts sets the keyboard plugin to
- * `resize: 'none'` for the whole app. The WebView then never shrinks for the
- * keys, and the plugin removes WKWebView's own keyboard observers, so WebKit
- * cannot scroll a covered field into view either. Sheets rise with `.kb-lift`
- * (hooks/useKeyboardInset.js) and the chat composer has its own dock
- * (useKeyboardComposer.js), but a full screen with fields in an ordinary
- * scroll box had nothing: on Add Friends the friend code and phone fields sat
- * under the keys with no scroll left to free them, search results landed
- * under the keys, and the phone pad, which has no Return key, could not be
- * put away at all.
- *
- * WHAT IT DOES, on the plugin's own window events (the ones useKeyboardInset
- * already hears), and with no React state, so a focus never re-renders the
- * screen:
- *
- *   1. keyboardWillShow, with a field inside the box focused: the box gains
- *      room at its end (the spacer element passed in, the box's last child) so
- *      it can scroll far enough, and the field's REGION is brought into view
- *      over the keyboard's own 250ms on its own curve, so it rises with the
- *      keys rather than after them. The region is the field's nearest
- *      ancestor marked data-kb-keep (the field, its button and its answer), or
- *      the field alone:
- *        data-kb-keep="top"  the region goes to 8px under the box's top, once
- *                            per focus. For a search field: its results get
- *                            the room under it.
- *        data-kb-keep        the region's bottom goes to 12px above the keys,
- *                            and never further than would push its top out of
- *                            the box (then the field's own bottom is used). A
- *                            shorter keyboard never scrolls anything down.
- *      The room only grows while the keys are up. iOS sends another show each
- *      time the QuickType bar or the emoji keyboard changes the height, and a
- *      room that shrank under the scroll position would clamp it.
- *   2. Focus moving to another field while the keys are up: the same, at the
- *      height already known.
- *   3. keyboardWillHide (keyboardDidHide is a backstop, as it is in
- *      useKeyboardInset): the room collapses over the keyboard's 200ms, so the
- *      content slides down with the keys instead of jumping in one frame.
- *   4. A drag of more than 10px in the box blurs the field, unless the touch
- *      began on the field itself, like a native scroll view's dismiss on drag.
- *      It has to be the touch: the lift itself scrolls the box, so a blur on
- *      scroll would close the very keys it was answering.
- *   5. A tap on blank space in the box (not a field, a button, a link or a
- *      label) blurs the field.
- *
- * In a browser no plugin event fires: the room stays 0, nothing moves, and
- * the browser keeps its own way of showing a focused field.
- *
- * revealInBox is the other half, for an answer that lands after the field was
- * put away (Look up's result): it scrolls the box by hand so the element ends
- * above the keys, or above the box's own bottom padding when they are down.
- * Not scrollIntoView, which can also scroll the overflow-hidden shell
- * containers above the box.
- *
- *   const box = useRef(null);
- *   const room = useRef(null);
- *   useScrollBoxKeyboard(box, room);
- *   <div ref={box} style={{ overflowY: 'auto' }}>
- *     ...content, with data-kb-keep on each field's region...
- *     <div ref={room} aria-hidden="true" />   // last child, and no style prop
- *   </div>
- *
- * The room element must carry no style prop: React would put its height back
- * on the next render and drop the scroll position.
+ * useScrollBoxKeyboard - keeps the field being typed in, and what it answers with, above
+ * the keyboard, in a screen whose content is one scroll box.
  */
 import { useEffect } from 'react';
 import { keyboardHeightFromEvent } from './useKeyboardInset';
@@ -125,9 +61,8 @@ export const keyboardHeightNow = () => {
 };
 
 /**
- * Scroll `box` so `el` ends `gap` px above the keys, or above the box's bottom
- * padding while they are down. Its top is never pushed out of the box, and a
- * box that cannot scroll that far scrolls as far as it can.
+ * Scroll `box` so `el` ends `gap` px above the keys, or above the box's bottom padding
+ * while they are down.
  */
 export function revealInBox(box, el, gap = KEYS_GAP) {
   if (!box || !el || typeof window === 'undefined') return;
@@ -166,13 +101,8 @@ export default function useScrollBoxKeyboard(boxRef, spacerRef) {
 
     const spacerHeight = (spacer) => px(spacer.style.height);
 
-    /* Room at the end of the box: enough to scroll `target` into reach, and
-       enough for the end of the content to clear the keys. Never less than it
-       already has while the keys are up. Where the content ends is read off
-       the room element itself (its top, in the box's own coordinates), not off
-       scrollHeight, which cannot say how tall the content is when it is
-       shorter than the box: the QR code tab is, and the code box came up a
-       pixel short of its line. */
+    /* Room at the end of the box: enough to scroll `target` into reach, and enough for
+       the end of the content to clear the keys. */
     const makeRoom = (box, spacer, keysTop, target) => {
       const current = spacerHeight(spacer);
       const boxRect = box.getBoundingClientRect();
@@ -236,11 +166,6 @@ export default function useScrollBoxKeyboard(boxRef, spacerRef) {
       const keysTop = window.innerHeight - keys;
       makeRoom(box, spacer, keysTop, box.scrollTop + deltaFor(box, field, region, toTop, keysTop));
       // Measured again in the layout the room made, before anything moves.
-      // Growing the room can reflow what sits above the region: a box that
-      // starts to scroll gains a classic scrollbar in a desktop engine, the
-      // column narrows and a card wraps one more line, which left the phone
-      // field 20pt under the keys in WebKit for Windows. iOS draws its
-      // scrollbar over the content, but nothing here should depend on that.
       const delta = deltaFor(box, field, region, toTop, keysTop);
       const target = box.scrollTop + delta;
       makeRoom(box, spacer, keysTop, target);

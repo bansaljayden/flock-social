@@ -1,16 +1,6 @@
 /**
- * THE CHILDREN A POSTMASTER FORKS ON ITS WAY OUT.
- *
- * helpers/embeddedPgPort.js lists a postmaster's family before it stops it and
- * ends whatever of that family is left afterwards. On Windows the stop ends
- * the children first, and a postmaster that sees a child die starts recovery
- * and forks a new set before its own end arrives. That set was born after the
- * list was made, so the sweep never knew it: it stayed, with no parent,
- * holding the suite's data directory. `lateBorn` names that set from a table
- * read after the stop. These are its rules, on plain tables.
- *
- * HOW TO RUN
- *   cd backend && node --test __tests__/embeddedPgLateBorn.test.js
+ * On Windows the stop ends the children first, and a postmaster that sees a child die
+ * starts recovery and forks a new set before its own end arrives.
  */
 
 const test = require('node:test');

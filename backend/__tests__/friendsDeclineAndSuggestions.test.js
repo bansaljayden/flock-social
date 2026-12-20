@@ -25,9 +25,7 @@ test('reviving a declined request never pushes; the decliner asking back after a
   const request = src.slice(src.indexOf("router.post('/request'"), src.indexOf("router.post('/accept'"));
   const revive = request.slice(request.indexOf('const revived = await reRequestDeclined('), request.indexOf('ON CONFLICT DO NOTHING, because'));
   assert.match(revive, /announceRequest\(io, req\.user, /);
-  // One push in the revive, and only when the row's requester was the OTHER
-  // person: the caller is the one who declined, asking for the first time. A
-  // requester asking again never rings the person who said no.
+  // A requester asking again never rings the person who said no.
   assert.strictEqual((revive.match(/pushIfOffline\(/g) || []).length, 1);
   assert.match(revive, /if \(Number\(row\.requester_id\) === Number\(user_id\)\) \{\s*pushIfOffline\(io, user_id, 'New friend request'/);
 });
@@ -40,9 +38,6 @@ test('suggestions walk both directions of a friend\'s friendships', () => {
 
 
 test('a decline is masked on every read the requester can make, and a revive is one a day', () => {
-  // /outgoing masked a declined row as pending; /status, find-by-phone and
-  // the request responses did not, and a revive was free and unbounded
-  // (friends audit, 2026-09-05).
   const fs = require('node:fs');
   const path = require('node:path');
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'friends.js'), 'utf8');
@@ -51,20 +46,16 @@ test('a decline is masked on every read the requester can make, and a revive is 
   // A row that masks to no relationship answers exactly like no row: no
   // requester_id on /status, and null (never 'none') in contact discovery.
   assert.match(src, /const status = maskedStatus\(f, req\.user\.id\);\s+if \(status !== 'none'\) friendshipMap\[f\.friend_id\] = status;/);
-  // What each answer says, its place in Sent and what it costs are compared
-  // whole, declined against pending, in friendFirstMessageRealDb. Here: both
-  // doors (request and add-by-code) decide it by the one rule.
+  // What each answer says, its place in Sent and what it costs are compared whole,
+  // declined against pending, in friendFirstMessageRealDb.
   assert.strictEqual((src.match(/reRequestDeclined\(row\.id/g) || []).length, 2);
   assert.strictEqual((src.match(/const mine = ownOpenRequest\(existing\.rows\[0\], req\.user\.id\);\s+const renewing = mine && await askedOverADayAgo\(existing\.rows\[0\]\.id\)/g) || []).length, 2);
   assert.strictEqual((src.match(/if \(mine && !renewing\) \{/g) || []).length, 2);
-  // One revive a day for whoever is asking again, on the naive column read the
-  // way the codebase reads them. The person who declined, asking back after the
-  // request was withdrawn, is not asking again (friendWithdrawnRealDb).
+  // One revive a day for whoever is asking again, on the naive column read the way the
+  // codebase reads them.
   assert.match(src, /AND \(requester_id <> \$1 OR COALESCE\(asked_at, created_at\) < \(NOW\(\) AT TIME ZONE 'UTC'\) - INTERVAL '24 hours'\)/);
   assert.match(src, /SET status = 'pending', requester_id = \$1, addressee_id = \$2, created_at = NOW\(\)/);
   // And it is charged like a probe.
-  // A withdrawn row (migration 113) revives on the same terms and is charged
-  // the same way.
   assert.strictEqual((src.match(/const untouched = existing\.rows\.length > 0 && !existing\.rows\.some\(\(r\) => r\.status === 'declined' \|\| r\.status === 'withdrawn'\);/g) || []).length, 2);
 });
 

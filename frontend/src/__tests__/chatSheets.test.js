@@ -1,67 +1,4 @@
-/**
- * THE CHAT FEATURE HOMES: the two sheets and the two strips that replace the
- * header "Features" drawer.
- *
- *   src/components/chat/sheets/FlockProfileSheet.js
- *   src/components/chat/sheets/ComposerPlusSheet.js
- *   src/components/chat/sheets/PinStrip.js
- *   src/components/chat/sheets/PinnedMessageBar.js
- *   src/components/chat/sheets/sheets.css
- *
- * WHAT THIS FILE HOLDS SHUT, AND WHY EACH ONE IS HERE
- *
- *   1. SECTION ORDER. Plan, People, Money, Pins, Media and search, Settings.
- *      That order is a product decision (it runs from what the chat is about
- *      out to housekeeping) and it is invisible to a reviewer reading a diff,
- *      because JSX reorders cleanly. Asserted from data-chat-section in DOM
- *      order, so the headings stay free to be reworded.
- *
- *   2. A DM IS NOT A SMALL FLOCK. The two surfaces differ in four places and
- *      each difference exists for a reason: a DM has no plan, nobody to
- *      invite, "Suggest a place" rather than a vote, and "Request cash"
- *      rather than a bill split. Every one of those is a one-line ternary
- *      that a later edit can flatten by accident.
- *
- *   3. EXACTLY ONE STRIP. The stack this replaced could show a venue banner
- *      over a vote banner over a plan bar, all three at once. PinStrip takes
- *      one already-decided model, and the assertion is a count of rendered
- *      strips, which is the only form of that guarantee a test can express.
- *
- *   4. THE ACCESSIBILITY FLOOR. Every icon-only control carries an aria-label
- *      and the hit44 class; the sheets are dialogs, trap focus, close on
- *      Escape and drop the keyboard on the way in; the switch reports its
- *      state; motion is collapsed under prefers-reduced-motion; and no
- *      surface in this folder renders a text input, which is what keeps the
- *      iOS 16px zoom floor out of the question here.
- *
- *   4b. THE THINGS A SYNTHETIC CLICK CANNOT SEE. Three of the defects in this
- *      folder were invisible to a fireEvent.click and needed the real gesture
- *      spelled out: the pinned bar's swipe also fired the tap underneath it,
- *      the pin strip's options button opened a menu it could never close
- *      (the press closed it and the click reopened it), and closing that menu
- *      dropped focus on <body> with the way back in clipped to 1x1. They are
- *      driven here with MouseEvents named pointerdown and pointerup, because
- *      jsdom has no PointerEvent and the fallback drops clientX.
- *
- *   4c. THE STACK. This sheet binds its trap on WINDOW in the capture phase,
- *      which runs before the document listeners ModerationSheet and
- *      PaywallSheet use, and Report opens from a member row here. A key that
- *      came from an element outside this sheet is not this sheet's to take.
- *      The same section covers the integrated path, where App.js's
- *      DialogBehavior replaces the local trap: the ARIA has to land on the
- *      sheet rather than the backdrop, and the keyboard dismissal has to
- *      survive, because that helper does not blur.
- *
- *   5. NO FAKE STATES. A money section with no pool and no bill does not
- *      render. A media count renders only when somebody counted. A presence
- *      dot renders only for a presence string the caller supplied. Each of
- *      those is one line of the component and each was once shipped the other
- *      way somewhere in this app.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- */
+/** The two sheets and the two strips that replace the header "Features" drawer. */
 
 import React from 'react';
 import { act, render, fireEvent, within } from '@testing-library/react';
@@ -79,11 +16,6 @@ const read = (f) => fs.readFileSync(path.join(SHEET_DIR, f), 'utf8');
 const CSS = read('sheets.css');
 const FILES = ['FlockProfileSheet.js', 'ComposerPlusSheet.js', 'PinStrip.js', 'PinnedMessageBar.js', 'sheets.css'];
 
-/* Shared fixtures. Shapes match what App.js already holds: members carry the
-   colour the message stream draws their bar in, invited rows carry an
-   availability pulse the shell has already expired-checked, money lines
-   arrive pre-formatted because only the shell knows whether a budget has
-   settled. */
 const MEMBERS = [
   { id: 1, name: 'Maya', color: '#2d5a87', presence: 'in_chat' },
   { id: 2, name: 'Sam', color: '#F59E0B', presence: 'online' },
@@ -149,21 +81,14 @@ const composerProps = (over = {}) => ({
   ...over,
 });
 
-/* jsdom has no PointerEvent, and testing-library falls back to a bare Event
-   when the constructor is missing, which drops clientX and makes every drag
-   read as zero pixels. A MouseEvent carries the coordinate and React dispatches
-   on the event NAME, so onPointerDown and onPointerUp still receive it. */
+/* A MouseEvent carries the coordinate and React dispatches on the event NAME, so
+   onPointerDown and onPointerUp still receive it. */
 const pointer = (el, type, clientX) => {
   fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, clientX }));
 };
 
-/* A stand-in for App.js's DialogBehavior, which is declared at module scope
-   there and never exported, which is why the components in this folder take it
-   as a prop. It does to the DOM what the real one does: it resolves its target
-   as its own marker's parentElement and stamps the dialog ARIA onto it. What
-   it does NOT do is blur anything, and that is the point of two of the tests
-   below: the keyboard dismissal cannot live inside the local focus trap,
-   because the trap stands aside on exactly this path. */
+/* A stand-in for App.js's DialogBehavior, which is declared at module scope there and
+   never exported, which is why the components in this folder take it as a prop. */
 function FakeDialogBehavior({ label }) {
   const markerRef = React.useRef(null);
   React.useEffect(() => {
@@ -187,9 +112,6 @@ const sectionsOf = (container) =>
 const labelOf = (btn) => (btn.getAttribute('aria-label') || btn.textContent || '').trim();
 const buttonLabels = (container) => Array.from(container.querySelectorAll('button')).map(labelOf);
 
-/* ══════════════════════════════════════════════════════════════════════
-   1. SECTION ORDER
-   ══════════════════════════════════════════════════════════════════════ */
 describe('FlockProfileSheet section order', () => {
   test('a flock sheet runs Plan, People, Money, Pins, Media and search, Settings', () => {
     const { container } = render(<FlockProfileSheet {...flockProps()} />);
@@ -225,9 +147,6 @@ describe('FlockProfileSheet section order', () => {
   });
 });
 
-/* ══════════════════════════════════════════════════════════════════════
-   2. A DM IS NOT A SMALL FLOCK
-   ══════════════════════════════════════════════════════════════════════ */
 describe('the DM sheet and the flock sheet differ in the right rows', () => {
   test('a DM has no Plan section, because a DM has no plan', () => {
     const { container } = render(<FlockProfileSheet {...dmProps()} />);
@@ -301,9 +220,6 @@ describe('the DM sheet and the flock sheet differ in the right rows', () => {
   });
 });
 
-/* ══════════════════════════════════════════════════════════════════════
-   3. EXACTLY ONE STRIP
-   ══════════════════════════════════════════════════════════════════════ */
 describe('PinStrip renders exactly one model', () => {
   test('no model renders nothing at all', () => {
     const { container } = render(<PinStrip model={null} onOpen={jest.fn()} />);
@@ -368,10 +284,6 @@ describe('PinStrip renders exactly one model', () => {
       <PinStrip model={{ kind: 'venue', name: 'Kome' }} onChangePlace={jest.fn()} onUnpin={jest.fn()} />
     );
     const more = getByRole('button', { name: 'Options for Kome' });
-    // The real gesture, which a bare fireEvent.click does not reproduce: a
-    // press lands before the click, and the press-outside-the-menu handler
-    // used to see the trigger itself as "outside" and close the menu, so the
-    // click that followed reopened it and the button could never shut it.
     pointer(more, 'pointerdown', 0);
     fireEvent.click(more);
     expect(container.querySelector('[role="menu"]')).not.toBeNull();
@@ -414,11 +326,8 @@ describe('PinStrip renders exactly one model', () => {
     expect(queryByRole('button', { name: /Options for/ })).toBeNull();
   });
 
-  /* The release order on a device with no hover: pointerup, then pointerout,
-     then the compatibility click. React synthesizes onPointerLeave from that
-     pointerout, so a handler there that clears the suppression runs BEFORE the
-     click and the strip navigates to the venue under the menu the same hold
-     just opened. That shipped once. */
+  /* The release order on a device with no hover: pointerup, then pointerout, then the
+     compatibility click. */
   test('a touch long press opens the menu and does not also fire the tap', () => {
     jest.useFakeTimers();
     try {
@@ -434,11 +343,7 @@ describe('PinStrip renders exactly one model', () => {
       expect(container.querySelector('[role="menu"]')).not.toBeNull();
 
       pointer(strip, 'pointerup', 0);
-      // pointerOut, not pointerLeave. React 19 registers no listener for the
-      // native pointerleave event: it synthesizes onPointerLeave from
-      // pointerout, so firing pointerleave here reaches nothing and the test
-      // would pass just as happily with the regression in place. relatedTarget
-      // null is what a real release outside the element carries.
+      // relatedTarget null is what a real release outside the element carries.
       fireEvent.pointerOut(strip, { relatedTarget: null });
       fireEvent.click(strip);
 
@@ -463,9 +368,8 @@ describe('PinStrip renders exactly one model', () => {
       act(() => { jest.advanceTimersByTime(0); });
       expect(container.querySelector('[role="menu"]')).not.toBeNull();
 
-      // Nobody touched the options button on this route, and sending focus
-      // there flips it from clipped 1x1 to a 32 square button that reflows the
-      // 36pt strip around it.
+      // Nobody touched the options button on this route, and sending focus there flips it
+      // from clipped 1x1 to a 32 square button that reflows the 36pt strip around it.
       pointer(document.body, 'pointerdown', 0);
       expect(container.querySelector('[role="menu"]')).toBeNull();
       expect(document.activeElement).not.toBe(more);
@@ -492,9 +396,6 @@ describe('PinStrip renders exactly one model', () => {
   });
 });
 
-/* ══════════════════════════════════════════════════════════════════════
-   3b. THE PINNED MESSAGE BAR
-   ══════════════════════════════════════════════════════════════════════ */
 describe('PinnedMessageBar', () => {
   const PINS = [
     { id: 'a', preview: 'Venmo @maya $12' },
@@ -586,9 +487,6 @@ describe('PinnedMessageBar', () => {
   });
 });
 
-/* ══════════════════════════════════════════════════════════════════════
-   4. THE ACCESSIBILITY FLOOR
-   ══════════════════════════════════════════════════════════════════════ */
 describe('accessibility floor', () => {
   const surfaces = () => [
     ['flock profile sheet', render(<FlockProfileSheet {...flockProps()} />)],
@@ -632,10 +530,6 @@ describe('accessibility floor', () => {
     }
   });
 
-  // Focus landing on the sheet is deferred one tick (the sheet animates in and
-  // some rows settle late), so it is not asserted here: a fake-timer flush
-  // would test the timer rather than the behaviour. What is asserted is the
-  // part a keyboard user cannot work around, which is the way out.
   test('a sheet is a dialog and closes on Escape', () => {
     const onClose = jest.fn();
     const { getByRole, unmount } = render(<FlockProfileSheet {...flockProps({ onClose })} />);
@@ -648,11 +542,8 @@ describe('accessibility floor', () => {
   });
 
   test('a dialog stacked above this sheet keeps its own Escape and its own Tab', () => {
-    // Report and Block open from a member row here and land at z-index 200, on
-    // top of this sheet. ModerationSheet binds its keydown on DOCUMENT in the
-    // capture phase; this sheet binds on WINDOW, which runs first. Without a
-    // target check the covered sheet ate the visible modal's Escape and cycled
-    // Tab through controls nobody could see.
+    // Report and Block open from a member row here and land at z-index 200, on top of
+    // this sheet.
     const onClose = jest.fn();
     const above = document.createElement('button');
     document.body.appendChild(above);
@@ -694,9 +585,7 @@ describe('accessibility floor', () => {
     const { unmount } = render(
       <ComposerPlusSheet {...composerProps({ DialogBehavior: FakeDialogBehavior })} />
     );
-    // The helper App.js hands down traps focus and sets ARIA. It does not
-    // blur, so a dismissal that lived inside the local trap would vanish on
-    // the one path that ships and the sheet would rise into an open keyboard.
+    // The helper App.js hands down traps focus and sets ARIA.
     expect(document.activeElement).not.toBe(field);
 
     unmount();
@@ -765,9 +654,6 @@ describe('accessibility floor', () => {
   });
 });
 
-/* ══════════════════════════════════════════════════════════════════════
-   5. NO FAKE STATES, AND THE COPY RULES
-   ══════════════════════════════════════════════════════════════════════ */
 describe('no fake states', () => {
   test('the Money section is absent when there is neither a pool nor a bill', () => {
     const { container } = render(<FlockProfileSheet {...flockProps({ pool: null, bill: null })} />);
@@ -819,9 +705,6 @@ describe('no fake states', () => {
   });
 
   test('every colour comes from a token, never a literal hex, except the two new ones', () => {
-    // The only hex literals allowed in this folder are the four values of the
-    // two new colour tokens, which have to be written out somewhere, plus the
-    // rgba shadows and the backdrop.
     const declarations = CSS.split('\n').filter((l) => /#[0-9a-fA-F]{3,8}\b/.test(l));
     declarations.forEach((line) => {
       expect(line).toMatch(/--chat-strip-bg|--chat-presence/);
@@ -856,23 +739,13 @@ describe('no fake states', () => {
   });
 
   test('a split row hands its inset to its child instead of doubling it', () => {
-    // .cs-row-split also carries .cs-row, whose 10px 16px would otherwise
-    // stand: the pin glyph started at 32px and the row measured 64 tall
-    // against every other row's 44, with the inset hairline no longer lining
-    // up with its own content.
     expect(CSS).toMatch(/\.cs-row-split\s*\{[^}]*padding:\s*0 6px 0 0/);
     expect(CSS).not.toMatch(/\.cs-row-split\s*\{[^}]*padding-right:\s*6px/);
   });
 
   test('the two pinned-bar controls have a real 44px box and overlays that stay inside the bar', () => {
-    // At 28 square with .hit44 their invisible 44px overlays overlapped by
-    // 16px and the destructive one, being later in the DOM, won the hit test:
-    // a tap on the right of Next unpinned a message everyone can see.
     expect(CSS).toMatch(/\.cs-pinbar-next,\s*\.cs-pinbar-unpin\s*\{[^}]*width:\s*44px/);
     expect(CSS).not.toMatch(/\.cs-pinbar-next[^{]*\{[^}]*width:\s*28px/);
-    // The bar is 32 by measurement, so the overlay's vertical half is held to
-    // the bar rather than spilling 6px into the strip above and the stream
-    // below and taking their taps.
     expect(CSS).toMatch(/\.cs-pinbar \.cs-pinbar-next::after,\s*\.cs-pinbar \.cs-pinbar-unpin::after\s*\{[^}]*height:\s*100%/);
   });
 });

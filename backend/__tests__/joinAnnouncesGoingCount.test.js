@@ -1,15 +1,6 @@
 /**
- * THE "SOMEBODY JOINED" EVENT SAYS HOW MANY ARE GOING.
- *
- * Its readers used to add one to the count they held. For a joiner who had
- * already answered the invite link as a guest that counted one person twice
- * on every card that had never loaded the plan's guest rows: the retired
- * guest row is announced as removed first, and such a card has nothing to
- * remove. utils/guestRsvp.js goingCount reads the number after the join and
- * both doors that announce a join send it.
- *
- * HOW TO RUN
- *   cd backend && node --test __tests__/joinAnnouncesGoingCount.test.js
+ * utils/guestRsvp.js goingCount reads the number after the join and both doors that
+ * announce a join send it.
  */
 
 const test = require('node:test');

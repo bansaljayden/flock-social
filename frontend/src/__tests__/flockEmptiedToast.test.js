@@ -1,8 +1,3 @@
-// When the last member leaves, the backend deletes the plan and tells the host
-// with a flock_deleted event whose payload carries reason: 'emptied' and,
-// deliberately, no name: nobody deleted the plan, and the leaver's name would
-// be a block leak. The toast has to word that case by reason rather than fall
-// through to "was deleted by undefined".
 const fs = require('fs');
 const path = require('path');
 

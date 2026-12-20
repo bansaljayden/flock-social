@@ -1,16 +1,3 @@
-// HOW BUSY A PLACE USUALLY IS ON A LATER DAY, IN WORDS (2026-11-06).
-//
-// Asked about a plan on another day, Birdie's crowd tool answers with how busy
-// the venue usually is on that weekday (backend routes/ai.js A LATER DAY), and
-// the card under the answer carries it as `usual`:
-//   { date: '2026-11-13', weekday: 5, source: 'venue_pattern' | 'category_typical',
-//     busiest: { start: 19, end: 21 }, hours: [{ h: 17, v: 44 }, ...] }
-// `busiest` is the venue's busiest open stretch that night in clock hours,
-// `end` the hour it closes at, and `hours` the night's open hours in order
-// with how busy each usually is, for the bars. Nothing here is a forecast for
-// that night, so every line says "usually", and a number from the category
-// table is said as what places like it do, never as this venue's.
-
 const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -51,10 +38,8 @@ export function isLaterDay(iso, now = new Date()) {
   return typeof iso === 'string' && ISO_DAY.test(iso) && iso > localDayIso(now);
 }
 
-// The one line a card draws: "Usually busiest 7-9 PM Fri", or for the
-// category table "Places like this: busiest 7-9 PM Fri". `withDay: false`
-// leaves the weekday off, for a line that already starts with the date. Null
-// when there is no busiest stretch to name.
+// The one line a card draws: "Usually busiest 7-9 PM Fri", or for the category table
+// "Places like this: busiest 7-9 PM Fri".
 export function usualNightText(usual, { withDay = true } = {}) {
   if (!usual) return null;
   const when = busiestWords(usual.busiest);

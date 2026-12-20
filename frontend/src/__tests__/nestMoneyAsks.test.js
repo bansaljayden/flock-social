@@ -1,26 +1,4 @@
-// ---------------------------------------------------------------------------
-// THE NEST ASKS FOR MORE THAN A VOTE.
-//
-// The card at the top of the Nest knew one thing, a missing vote. A budget the
-// reader had not answered reached them only through the host's manual
-// reminder, and a share of a bill only through the one push sent when the bill
-// was posted, so people who owed money had nothing on Home at all. GET
-// /api/flocks now says, for the reader alone, whether their budget answer is
-// missing (i_budget_open) and whether they still owe on a bill (i_owe): two
-// booleans, no amount (budgetBillIntegrity.test.js runs the SQL for real).
-//
-// What is pinned:
-//   1. lib/nestAsks.js, run: what is asked, in what order, in what words.
-//      Since 2026-11-06 each ask is its own row under Needs you (nestRows),
-//      where one card named the first ask and counted the rest.
-//   2. The list read maps both flags and the rows read them from the whole
-//      list, finished plans included, and open the money sheet for them.
-//   3. The flags follow the reader's own actions between two list reads, so
-//      the card never asks for something already done.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test nestMoneyAsks --watchAll=false
-// ---------------------------------------------------------------------------
+// The card at the top of the Nest knew one thing, a missing vote.
 
 import fs from 'fs';
 import path from 'path';
@@ -65,9 +43,6 @@ describe('what the Nest asks for, and in what order', () => {
 });
 
 describe('the words on each row', () => {
-  // One row per ask, worded as what to do, with no count of what else is
-  // waiting: "2 more waiting on you" was a number to feel behind on, and the
-  // second and third ask could not be tapped.
   const titles = (asks) => nestRows({ asks }).map((r) => r.title);
 
   test('each ask is its own row, in nestAsks order, verb first', () => {

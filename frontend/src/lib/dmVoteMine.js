@@ -1,19 +1,5 @@
-/* WHOSE VOTE IS WHOSE IN A DM'S VENUE VOTE (2026-11-17).
-
-   Each option in a DM tally lists who voted for it, and the screen found your
-   own vote by looking for your display name in that list. A name is not an
-   account: with somebody who shares your name, their vote was drawn as yours,
-   the two of you counted as one voter, and a tap on their option was taken for
-   an un-vote of your own. The server now sends `voter_ids` beside `voters`, in
-   the same order (backend sockets/handlers.js DM_VOTE_TALLY_SQL), so the i-th
-   id is the i-th name's account, and a vote is matched on the id.
-
-   An option that carries no `voter_ids` (an answer from a server before then)
-   is matched on the name, as it always was, and is rewritten by name, so no id
-   the server never sent is invented for it. `voters` stays the display list
-   either way.
-
-   `me` is { id, name }: the signed-in account. */
+/* Each option in a DM tally lists who voted for it, and the screen found your own vote by
+   looking for your display name in that list. */
 
 const sameAccount = (a, b) => a != null && b != null && String(a) === String(b);
 const carriesIds = (option) => Array.isArray(option?.voter_ids);
@@ -53,12 +39,7 @@ export function myNewOption(venueName, venueId, me) {
 
 const countOf = (option) => parseInt(option.vote_count || 0, 10) || 0;
 
-/**
- * The tally after my vote moves to `venueName`, optimistically, until the next
- * tally answers: mine comes off whichever option held it, an option left with
- * no votes goes, and the one I picked gains mine, made new if nobody had voted
- * for it. Every count comes back a number.
- */
+/** Every count comes back a number. */
 export function moveMyVote(options, venueName, venueId, me) {
   const moved = (options || []).map((o) => {
     if (o.venue_name === venueName) return { ...withMyVote(o, me), vote_count: countOf(o) + 1 };

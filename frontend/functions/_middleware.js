@@ -1,17 +1,5 @@
-// The vercel.json rules that look at the User-Agent or the query string, and
-// the security headers on every response a Function builds.
-//
-// Runs only for the paths in cloudflare/_routes.json. Everything else (JS,
-// CSS, images, fonts, every other SPA route) is served by Pages straight from
-// build/: free, unmetered, with _headers applied. _redirects and _headers
-// match on the path alone, which is why these rules live in code.
-//
-// Rule order follows vercel.json: the crawler rule on "/" first, then the
-// rewrites in their listed order. vercel.json's last rewrite, "/(.*)" to /index.html, is gone on
-// purpose: a path that is neither a file nor a _redirects rule gets
-// build/404.html, the app shell, with a 404 (scripts/build-cloudflare.js).
-// Pages does not apply _redirects to "requests served by Pages Functions",
-// so every path here that the app answers is a file or is answered here.
+// The vercel.json rules that look at the User-Agent or the query string, and the security
+// headers on every response a Function builds.
 import SECURITY from '../cloudflare/security-headers.json';
 import USER_AGENTS from '../cloudflare/user-agents.json';
 import { marketingPage, invitePreview, demoRelay } from './_lib/handlers.js';
@@ -42,11 +30,6 @@ const ROOT_HEADERS = {
   'Cache-Control': 'public, max-age=0, must-revalidate',
 };
 
-// What Vercel did to a Function's response on its way out:
-// - the /(.*) security headers, unless the handler set its own value;
-// - X-Robots-Tag: noindex on the marketing function's own URL (vercel.json:256-261);
-// - a Cache-Control carrying s-maxage went to the client as
-//   "public, max-age=0, must-revalidate" (vercel.com/docs/headers/response-headers).
 // Plus noindex on any *.pages.dev host, which is a duplicate of the site.
 function finish(response, url) {
   const res = new Response(response.body, response);
@@ -77,10 +60,7 @@ function inviteShell(context, request) {
   return context.env.ASSETS.fetch(new Request(new URL('/i', request.url), request));
 }
 
-// build/404.html at its own two URLs. Pages answers /404 with that file and
-// a 200 (and /404.html with a 308 to /404), which would make the not-found
-// page the one unknown path that says 200. Fetched fresh, without the
-// visitor's conditional headers, so it always comes back with its body.
+// build/404.html at its own two URLs.
 async function notFoundPage(context, url) {
   const page = await context.env.ASSETS.fetch(new Request(new URL('/404', url)));
   const res = new Response(page.body, { status: 404, statusText: 'Not Found', headers: page.headers });
@@ -90,10 +70,6 @@ async function notFoundPage(context, url) {
 }
 
 export async function onRequest(context) {
-  // If anything below throws, Pages serves the static answer for this path:
-  // the file there, which for "/", /i and the marketing paths is the page
-  // they served before the bot rules, or for a path with no file, an invite
-  // token included, the 404 page: the app shell, under a 404.
   context.passThroughOnException();
 
   const { request } = context;
@@ -101,22 +77,12 @@ export async function onRequest(context) {
   const path = url.pathname;
   const ua = request.headers.get('User-Agent') || '';
 
-  // The home page for an AI crawler, at "/" itself. vercel.json:265-276 sent
-  // it to /landing with a 307, only because Vercel could not rewrite a path
-  // that is a file. Here that was an empty answer a crawler had to follow
-  // (2026-12-16), so "/" answers the way the other marketing paths do.
+  // The home page for an AI crawler, at "/" itself.
   if (path === '/' && AI_CRAWLER_UA.test(ua)) {
     return finish(await marketingPage(request, 'home', url.searchParams), url);
   }
 
-  // "/" for everyone else: the home page as real HTML. The Pages build writes
-  // it to build/landing.html (scripts/build-cloudflare.js prerender), because
-  // index.html has to stay the empty shell every app route is answered with,
-  // so "/" is answered with the /landing asset under "/"'s own headers. The
-  // build writes the shell there when the snapshot fails, so the file is
-  // always present; if it is not, Pages answers /landing with its 404 page,
-  // and "/" takes index.html instead, which is what it served before. If this
-  // throws, passThroughOnException serves the shell too.
+  // "/" for everyone else: the home page as real HTML.
   if (path === '/') {
     let home = await context.env.ASSETS.fetch(new Request(new URL('/landing', url), request));
     if (home.status === 404) home = await context.env.ASSETS.fetch(new Request(new URL('/', url), request));
@@ -148,10 +114,6 @@ export async function onRequest(context) {
   // The background video: byte ranges for Safari (see _lib/range.js).
   if (path === '/bg-city.mp4') return withByteRanges(request, await context.next());
 
-  // /api/* reaches its file in functions/api/ (or the 404 page, for a name
-  // with no file); every other listed path reaches the static asset server,
-  // which applies _headers, and finds its file there: /i, /landing and the
-  // four marketing paths are all files in build/.
   const res = await context.next();
   return path.startsWith('/api/') ? finish(res, url) : res;
 }

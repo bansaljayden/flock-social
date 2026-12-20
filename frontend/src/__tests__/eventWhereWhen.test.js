@@ -1,24 +1,6 @@
 /**
- * How far an event is, and whose clock its time is on (lib/eventWhereWhen.js),
- * on the Discover events card and the event detail screen.
- *
- * WHAT WAS WRONG (2026-10-06)
- *
- *   * The detail screen showed `distance_miles` from the server. The server
- *     caches events per 0.1-degree cell and had asked Ticketmaster at the
- *     exact point of whoever missed that cache first, so the number was that
- *     person's distance, up to about 14 km off for everyone else, under a card
- *     that worked out its own and said something different.
- *   * The card printed the venue's wall-clock time with no zone, while Start
- *     Flock printed the same moment on the device's clock, so a viewer two
- *     zones away read 7:00 PM on one and 9:00 PM on the other.
- *
- * Both surfaces now measure from the viewer with one function, and the time
- * carries the venue's zone exactly when the two clocks differ.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
+ * How far an event is, and whose clock its time is on (lib/eventWhereWhen.js), on the
+ * Discover events card and the event detail screen.
  */
 
 const fs = require('fs');
@@ -51,9 +33,6 @@ const DENVER_SHOW = {
   location: { latitude: 39.6654, longitude: -105.2057 },
 };
 
-// ===========================================================================
-// The distance
-// ===========================================================================
 
 describe('the distance is from the viewer', () => {
   it('is the great-circle distance, in kilometres', () => {
@@ -83,9 +62,6 @@ describe('the distance is from the viewer', () => {
   });
 });
 
-// ===========================================================================
-// The zone
-// ===========================================================================
 
 describe("the time says the venue's zone when the clocks differ", () => {
   it('names the zone for a viewer on another clock', () => {
@@ -125,9 +101,6 @@ describe("the time says the venue's zone when the clocks differ", () => {
   });
 });
 
-// ===========================================================================
-// The detail screen
-// ===========================================================================
 
 const DialogBehavior = () => null;
 const colors = { navy: '#1f2f45', navyBg: '#1f2f45', steel: '#5b6b7f' };
@@ -215,10 +188,6 @@ describe('the event detail screen', () => {
   });
 });
 
-// ===========================================================================
-// The events card (screens/ExploreScreen.js, read as source: the screen takes
-// eighty-odd props and the card is a few lines of it)
-// ===========================================================================
 
 describe('the events card', () => {
   const explore = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ExploreScreen.js'), 'utf8');

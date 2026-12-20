@@ -1,14 +1,4 @@
-/**
- * A position belongs to a flock, and a flock's chat counts only its own.
- *
- * The client keeps one map of member positions for the whole session (the
- * Discover map draws everyone sharing with you, which is the point of it),
- * and location_update carried no flock, so a member of two flocks saw the
- * people sharing in one of them counted as "here" and "sharing" in the
- * other's chat. The server now names the flock on every position, the
- * client keeps it on the entry, ChatDetail filters on it, and a stop in one
- * flock cannot clear a position that belongs to another.
- */
+/** A position belongs to a flock, and a flock's chat counts only its own. */
 const fs = require('fs');
 const path = require('path');
 

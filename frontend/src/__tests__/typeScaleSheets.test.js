@@ -1,18 +1,3 @@
-/**
- * THE TYPE SCALE REACHES THE SHEETS AND CARDS (2026-11-07).
- *
- * The audit counted raw pixel font sizes that bypassed the six --t-* roles:
- * PaywallSheet 16, ModerationSheet 12, PollCard 10, BillCard 10, and a tail
- * in the other chat cards. They read the roles now. What may stay literal:
- *   - 16px on a text field, the iOS focus-zoom floor (iosFocusZoomFontFloor);
- *   - 12px on the Google Maps credit, Google's own floor for its mark, which
- *     googlePhotoCredit and staticMapUrl read off the element;
- *   - the chat thread's measured 9 and 10px geometry (reaction count, time
- *     slot, a 22px avatar's initial) in MessageRow and TypingRow.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test typeScaleSheets --watchAll=false
- */
 const fs = require('fs');
 const path = require('path');
 

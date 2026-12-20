@@ -1,16 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE REVIEW ACCOUNT CAN SEE THE BUDGET WORK (2026-10-03).
-//
-// Budget matching is a headline of the listing, and no group figure is
-// published until every accepted member has answered and at least three have
-// shared an amount. The seeded demo flock had two members, so a reviewer could
-// never see one. The seed now adds a third member, and two amounts are already
-// in; the reviewer's own answer publishes the ceiling.
-//
-// The real seed script is run as a child process against an embedded Postgres
-// (its production guard sees a local host), then the real budget router is
-// called as the reviewer.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

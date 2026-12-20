@@ -1,23 +1,6 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE UNMETERED FIRST WEEK IS ONCE PER IDENTITY, AND ONLY FOR A PROVED ADDRESS.
-//
-// services/entitlements.js gives an account younger than NEW_ACCOUNT_GRACE_DAYS
-// the limits Pro has. A review on 2026-09-24 showed two ways to keep
-// that week forever: delete the account and sign straight back up on the same
-// address (a fresh created_at, and the old month's usage_meters rows gone with
-// the old row), or never confirm the address at all. Migration 076 and the
-// signup/deletion paths close both, and this suite walks the real routes
-// (signup, DELETE /api/users/me) against a real migrated Postgres to prove it:
-//
-//   * an unverified account has no first week;
-//   * a deleted account leaves keyed one-way digests of what it PROVED, and a
-//     new account on that address, or on that Apple/Google identity, is created
-//     with grace_forfeited set;
-//   * an address a squatter only typed leaves no mark on its real owner;
-//   * the digests hold no plaintext, are not the ban tombstone's values, and
-//     expire.
-// ---------------------------------------------------------------------------
+// services/entitlements.js gives an account younger than NEW_ACCOUNT_GRACE_DAYS the
+// limits Pro has.
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
@@ -146,11 +129,6 @@ test('deleting the account and signing up again on the same address does not bri
 });
 
 test('moving the account off the address it proved spends that address, so a delete and re-signup gets no second week', async () => {
-  // THE HOLE THIS PINS. PUT /api/users/profile un-verifies a row that changes
-  // its address (verified_email NULL, email_verified FALSE), and the deletion
-  // records only the address a row still proves. Confirm, take the week, move
-  // to any other address, delete, sign up on the first address again: nothing
-  // had recorded it, so the week came back every time.
   const first = await signup('pat.moves@example.com');
   assert.strictEqual(first.status, 201, first.text);
   const oldId = first.body.user.id;

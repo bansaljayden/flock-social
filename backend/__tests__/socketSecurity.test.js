@@ -1,20 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Realtime security audit (2026-08-14). Every test here is a regression guard
-// for something that was exploitable over a plain Socket.io connection:
-//
-//   1. Rate limits were per SOCKET only. A socket id is free, nothing capped
-//      how many an account could hold, and a reconnect started a fresh bucket —
-//      so every write limit could be multiplied at will.
-//   2. Authentication happened ONCE, at the handshake, and a connection has no
-//      maximum lifetime. Password changes, account claims and deletions all
-//      bump/remove the row the token points at, and none of them reached an
-//      already-open socket.
-//   3. Flock room membership was checked at join_flock and then trusted for the
-//      life of the connection, while `flock:{id}` carries the budget ceiling
-//      and per-person bill shares.
-//   4. flock_invite echoed the client's own `invitedUserIds` array back into
-//      the room without validation.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -70,9 +54,7 @@ function fakeIo() {
   };
 }
 
-// Route mocked SQL by pattern. First match wins, so order the specific
-// patterns first. An unmatched query is a loud failure, not an empty result —
-// a silent {rows: []} would make a broken test look like a passing one.
+// Route mocked SQL by pattern.
 function mockPool(routes, calls) {
   const real = pool.query;
   pool.query = async (text, params) => {
@@ -194,9 +176,6 @@ test('evaluateSession: a ban applied mid-connection is fatal', () => {
 });
 
 test('evaluateSession: a token_version bump kills a socket opened before it', () => {
-  // This is the whole point of the bump: a password change or an OAuth account
-  // claim is meant to evict whoever is holding a stolen token. It did not, over
-  // an established socket.
   assert.strictEqual(
     evaluateSession({ tv: 0 }, { id: 1, is_banned: false, token_version: 1 }),
     'session_revoked'
@@ -413,9 +392,6 @@ test('join_flock presence does not double-count a client that sends 5 and "5"', 
     assert.strictEqual(roster.members.length, 2, 'one entry per user, not per id spelling');
 
     // Disconnecting announces each departure once, not once per spelling.
-    // (awaited: the handler became async in an earlier change, when the departure
-    // broadcast started excluding the leaver's blocked users — the presence
-    // bookkeeping it asserts on is still decided synchronously.)
     await a.handlers.get('disconnect')();
     const offline = io.emitted.filter((e) => e.event === 'member_offline');
     assert.strictEqual(offline.length, 1);
@@ -523,9 +499,8 @@ test('crowd_update publishes no user identifier into the public venue room', asy
     const update = io.emitted.find((e) => e.event === 'crowd_update');
     assert.strictEqual(update.room, 'venue:ChIJownedVenue0001');
     assert.deepStrictEqual(Object.keys(update.payload).sort(), ['level', 'timestamp', 'venue_id']);
-    // The room is not block filtered: "user 33 is at this venue right now"
-    // must not be derivable from anything in here. (The timestamp is exempt —
-    // it is a clock reading, and it may contain any digits at all.)
+    // The room is not block filtered: "user 33 is at this venue right now" must not be
+    // derivable from anything in here.
     const { timestamp, ...identifying } = update.payload;
     assert.strictEqual(typeof timestamp, 'number');
     assert.ok(!JSON.stringify(identifying).includes('33'));
@@ -566,9 +541,8 @@ test('handlers survive null, wrong-typed and missing payloads', async () => {
       await fire(s, 'select_venue', payload);
       await fire(s, 'crowd_update', payload);
     }
-    // Reaching here at all is the assertion: every one of those is a rejected
-    // promise inside a handler, and an unhandled rejection exits the process
-    // on Node 18+.
+    // Reaching here at all is the assertion: every one of those is a rejected promise
+    // inside a handler, and an unhandled rejection exits the process on Node 18+.
     assert.ok(true);
   } finally {
     restore();

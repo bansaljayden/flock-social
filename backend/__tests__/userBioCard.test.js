@@ -1,22 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// GET /api/users/:id/card — the mini profile card (bio rotation)
-// ---------------------------------------------------------------------------
-// The card is the one route that serves a fact about ANOTHER user by bare id,
-// so what this file pins is mostly refusals:
-//
-//   * exactly four fields come back — id, name, profile_image_url, bio — and
-//     nothing that merely lives on the row (email, phone, is_banned, score);
-//   * a block in EITHER direction is a 404, indistinguishable from a missing
-//     id (sequential ids make any distinction an oracle);
-//   * banned reads as deleted;
-//   * a malformed or out-of-range id is a 400 before any query.
-//
-// No database. pool.query is a fixture dispatcher keyed on the SQL CLAUSE
-// UNDER TEST (never a bare prefix — the mutation-testing lesson: a prefix
-// match pins the mock, not the code), and an unrecognised statement is
-// RECORDED and asserted against rather than silently answered with zero rows.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -28,11 +10,6 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-user-bio-car
 const pool = require('../config/database');
 const { signUserToken } = require('../middleware/auth');
 
-// ── Cast ────────────────────────────────────────────────────────────────────
-// 1 Alice   — ordinary user with a bio
-// 2 Bob     — ordinary user, NO bio (column is null)
-// 3 Mallory — banned
-// 4 Carol   — ordinary user; block scenarios run between her and Alice
 const SECRET_EMAIL = 'alice-secret@example.com';
 const SECRET_PHONE = '+12025550199';
 
@@ -86,9 +63,6 @@ async function dispatch(text, params = []) {
     return { rows: u ? [{ ...u }] : [], rowCount: u ? 1 : 0 };
   }
 
-  // The card's own SELECT — matched on its full projection, which IS the
-  // clause under test: the four public fields plus the ban flag the route
-  // gates on, and nothing else.
   if (has('SELECT id, name, profile_image_url, bio, is_banned FROM users WHERE id = $1')) {
     const u = USERS[params[0]];
     if (!u) return { rows: [], rowCount: 0 };

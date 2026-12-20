@@ -3,20 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 
-// ---------------------------------------------------------------------------
 // The public demo warms the photos its own answer named.
-//
-// A browser only fetches the pins it paints, so venues below the fold and
-// cards nobody taps stay uncached, and the first request for one of those is
-// the one that can fail and fall back to a letter or the placeholder bird.
-// Warming them after the response closes that window.
-//
-// This file exists because the warm SPENDS MONEY. Every assertion below is a
-// bound on that, and they are asserted against the source because the failure
-// they guard against is a future edit removing a guard, not a wrong value at
-// runtime. A behavioural suite would not notice a deleted budget check until
-// the bill arrived.
-// ---------------------------------------------------------------------------
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'publicCrowd.js'), 'utf8');
 const VENUE_SEARCH = fs.readFileSync(path.join(__dirname, '..', 'routes', 'venueSearch.js'), 'utf8');
 
@@ -65,12 +52,8 @@ test('every failure inside the warm is swallowed', () => {
 });
 
 test('the warm reuses the photo route rather than reimplementing the spend', () => {
-  // fetchPhotoOnce is where the Postgres cache is read, the dead-name memo is
-  // consulted, the charge is made and both tiers are written. A warmer with
-  // its own copy of any of that would be a second opinion on money. It goes
-  // through photoFlight, which runs fetchPhotoOnce once per key, so a pin
-  // asking for the same photo joins the warm's purchase
-  // (__tests__/photoHeal.test.js has the race).
+  // fetchPhotoOnce is where the Postgres cache is read, the dead-name memo is consulted,
+  // the charge is made and both tiers are written.
   assert.match(VENUE_SEARCH, /module\.exports\.warmPhoto = \(photoRef, maxWidth, req\) =>\s*\n\s*photoFlight\(photoRef, maxWidth, photoCacheKey\(photoRef, maxWidth\), req\);/);
   assert.match(VENUE_SEARCH, /function photoFlight\([^)]*\) \{\s*\n\s*let flight = photoInflight\.get\(cacheKey\);\s*\n\s*if \(!flight\) \{\s*\n\s*flight = fetchPhotoOnce\(/);
   assert.match(warmBlock, /require\('\.\/venueSearch'\)/);

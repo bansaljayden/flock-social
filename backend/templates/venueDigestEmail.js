@@ -1,59 +1,17 @@
-// ---------------------------------------------------------------------------
 // Monday venue digest: the email rendering, and nothing else.
-//
-// This file turns the advisor card stack (services/advisorFacts.js, the same
-// four cards the advisor cards route serves) into one plain email, HTML and
-// text. It is deliberately a renderer with no opinions of its own: every
-// figure in the output comes out of a fact object built by the fact engine,
-// because the fabricated Pro Tips box deleted from this dashboard on
-// 2026-08-14 is what a renderer that composes its own numbers turns into.
-// __tests__/venueDigest.test.js pins that no digit appears in a rendered
-// digest that is absent from the fact fixtures.
-//
-// Shape (the "night audit"): a recap of last week from the owner's own
-// numbers, at most ONE anomaly block when a card's gate fired (hedged,
-// benchmarked wording is the fact engine's job; this file only decides
-// placement), then the next seven days (events, weather, projected peaks).
-// Five-ish lines a section. A quiet week reads "quiet week". No urgency, no
-// upsell, per the digest rules in ADVISOR-PRODUCT-SHAPE.md section 4.
-//
-// DESIGN-STANDARD rules that bind here: no em dashes anywhere in the output, no
-// class words, nothing claimed that a route does not serve, every number
-// carries its source and date.
-// ---------------------------------------------------------------------------
 const { escapeHtml, baseWebUrl } = require('../services/emailService');
 const { KIND_FORECAST, isKindForecast, saysWhose } = require('../services/kindForecast');
 
-// Which card goes where in the audit. RECAP looks backward (the owner's own
-// readings against what Flock published, the intake read-back), HEADS_UP looks
-// forward (events and weather near the venue, projected peaks). A card id this
-// file has never met renders in the recap, in the order the fact engine sent
-// it, rather than being dropped on the floor. Ids are the ones
-// routes/advisor.js serves and __tests__/advisorCards.test.js pins.
+// A card id this file has never met renders in the recap, in the order the fact engine
+// sent it, rather than being dropped on the floor.
 const HEADS_UP_CARD_IDS = ['around_you', 'week_ahead'];
 const RECAP_CARD_IDS = ['last_night_verdict', 'readings_vs_estimates', 'listing_read_back'];
 
 // The block that opens the email, whatever else is in the stack.
-//
-// This email used to open on whatever the fact engine sent first, which in
-// practice was the week ahead: a forecast. Operator telemetry across 125,000+
-// locations puts explicit forecasting at one percent of prompts and the daily
-// recap at the top (ROOST-OWNER-INPUT.md), so the first thing an owner reads on
-// a Monday morning is the verdict on the day that just closed, against their
-// own numbers. Pinned here rather than left to arrival order, and excluded
-// from the anomaly slot below so nothing can relocate it.
 const LEAD_CARD_ID = 'last_night_verdict';
 
-// An email renders only cards that carry something to read: 'locked' cards
-// are dropped (an upsell row in a digest is the dark pattern the product
-// shape bans), and 'refused' cards are dropped too. The dashboard is where a
-// refusal-with-a-path earns its screen; a weekly email restating what Flock
-// cannot say is nagware.
-//
-// The digest is Roost, whole or not at all (VENUE-PRICING.md section 4).
-// 'pro' is Roost's stored name, and a stored 'premium' means Roost too
-// (services/venueEntitlements.js planOf); there is no cut-down email for a
-// lower plan, because there is no lower paid plan.
+// The dashboard is where a refusal-with-a-path earns its screen; a weekly email restating
+// what Flock cannot say is nagware.
 function cardsForTier(cards, tier) {
   const list = Array.isArray(cards)
     ? cards.filter((c) => c && Array.isArray(c.facts) && c.status !== 'locked' && c.status !== 'refused')
@@ -62,19 +20,7 @@ function cardsForTier(cards, tier) {
   return [];
 }
 
-// The one anomaly slot. Two gates exist in the T0 fact set, both computed by
-// the fact engine and shipped as structured values (never recomputed here):
-// the projected peak landing at or after last orders (kitchen_vs_peak), and
-// the owner's busy days not lining up with the venue's own Google curve
-// (busy_days_agreement with no shared days). The FIRST card carrying a
-// firing gate moves into its own "Worth a look" block; every later one stays
-// a plain line, because a digest with three alarms is a digest with none.
 // The wording stays the fact engine's hedged label; only placement changes.
-//
-// The id and field are the fact engine's own (services/advisorFacts.js,
-// buildListingReadBack). This matched busy_nights_agreement and sharedNights,
-// names the engine does not emit, so a week where the owner's busy days and
-// the curve disagreed never got its block.
 function factGateFires(fact) {
   if (!fact || fact.status === 'refused' || !fact.value || typeof fact.value !== 'object') return false;
   if (fact.id === 'kitchen_vs_peak') return fact.value.peakAtOrAfterLastOrder === true;
@@ -86,9 +32,6 @@ function factGateFires(fact) {
 }
 
 function splitAnomaly(cards) {
-  // The lead card is never the anomaly block: it is the email's opening
-  // verdict, and a verdict moved into a "worth a look" box has stopped being
-  // the first thing read.
   const idx = cards.findIndex((c) => c.id !== LEAD_CARD_ID
     && (c.status === 'anomaly' || c.facts.some(factGateFires)));
   if (idx === -1) return { anomaly: null, rest: cards };
@@ -109,14 +52,6 @@ function sortForAudit(cards) {
     .map((x) => x[2]);
 }
 
-// One line per fact: the sentence the fact engine wrote (label, plus its
-// hedge note when one rides along), then the source and its as-of date. asOf
-// can be an ISO timestamp or already-worded text ("owner-set 2026-08-18"); a
-// date-like value is trimmed to its day, anything else is quoted as sent. No
-// wording is invented around the value: the label IS the line, refused facts
-// render nothing here, and a fact whose value is an object with no label
-// renders nothing rather than "[object Object]".
-//
 // It reads "Aug 19", not "2026-08-19". advisorFacts.js already exports
 // shortDate for exactly this, and its own comment says why: "a date helper that
 // lives in one of three files that all print dates is a raw ISO string waiting
@@ -126,10 +61,6 @@ function sortForAudit(cards) {
 // while the SAME dates inside the fact labels were formatted properly, so one
 // line could read "Your highest reading on Aug 17 ... (your reading,
 // 2026-08-19)".
-//
-// The require is lazy and guarded for the same reason the fact engine is
-// required lazily in services/venueDigest.js: a build without it should lose
-// formatting, not the whole email.
 let shortDateFn;
 function shortDate(value) {
   if (shortDateFn === undefined) {
@@ -147,16 +78,10 @@ function factAsOf(asOf) {
   if (typeof asOf !== 'string' || !asOf.trim()) return '';
   const m = asOf.match(/^(\d{4}-\d{2}-\d{2})(?:T|$)/);
   if (m) return shortDate(m[1]);
-  // Already-worded text ("owner-set 2026-08-18") still carries an ISO date
-  // inside a sentence the fact engine wrote, so the same substitution applies
-  // rather than only to values that are a bare date.
   return asOf.trim().replace(/\d{4}-\d{2}-\d{2}/g, (d) => shortDate(d));
 }
 
-// The fact engine's source vocabulary, worded for a person. An id this map
-// has never met renders as itself rather than being dropped: a raw token is
-// still a source, and a figure with no source is the thing this whole build
-// forbids.
+// The fact engine's source vocabulary, worded for a person.
 const SOURCE_WORDS = {
   owner_report: 'your reading',
   intake: 'from your intake',
@@ -180,10 +105,8 @@ function sourceWord(source) {
   return SOURCE_WORDS[source] || source;
 }
 
-// The forecast's own closing words on a day's label ("..., at 51 on our 0 to
-// 100 index, in Flock's forecast for places like yours."). Under a heading
-// that already says whose forecast the section is, a line ending on exactly
-// these words drops them; any other ending is left as written.
+// The forecast's own closing words on a day's label ("..., at 51 on our 0 to 100 index,
+// in Flock's forecast for places like yours.").
 const KIND_FORECAST_CLAUSE = `, in ${KIND_FORECAST}.`;
 
 function factSentence(fact, { underNote = false } = {}) {
@@ -202,13 +125,6 @@ function factSentence(fact, { underNote = false } = {}) {
     || null;
 }
 
-// SAID ONCE (2026-11-05). A line that is Flock's forecast for places like
-// this venue (services/kindForecast.js), and already says so in its own
-// words, does not say it again in its source note: the note keeps the date
-// alone, "(as of Nov 9)". `chip: false` is a section whose every line is that
-// forecast, whose source and date are said once under its heading instead
-// (sectionNote below), so its lines drop the forecast's closing words too.
-// Every other line keeps its note exactly as it was.
 function factLineText(fact, { chip = true } = {}) {
   const sentence = factSentence(fact, { underNote: !chip });
   if (!sentence) return null;
@@ -221,10 +137,7 @@ function factLineText(fact, { chip = true } = {}) {
   return chips ? `${sentence} (${chips})` : sentence;
 }
 
-// The one note under a section's heading when every line in it is Flock's
-// forecast for places like this venue: "Flock's forecast for places like
-// yours, as of Nov 9.", with the latest date its lines speak for. Null for
-// every other section, which keeps its notes line by line.
+// Null for every other section, which keeps its notes line by line.
 function sectionNote(card) {
   const shown = (card.facts || []).filter((f) => factSentence(f));
   if (!shown.length || !shown.every(isKindForecast)) return null;
@@ -245,17 +158,9 @@ function sectionsFor(cards, tier) {
   return { recap, anomaly, headsUp };
 }
 
-// ---------------------------------------------------------------------------
-// Text
-// ---------------------------------------------------------------------------
-// The advisor surface's product name (decided 2026-08-19). One constant, so a
-// rename is one line; used only where the name helps a reader find the thing,
-// never as decoration. The subject line stays plain on purpose.
+// The subject line stays plain on purpose.
 const ADVISOR_FEATURE_NAME = 'Roost';
 
-// Five-ish lines a section: a card with a long week of rows gets its first
-// MAX_LINES_PER_CARD and a pointer to the full surface, with no invented
-// count of what was trimmed (a count would be a digit from nowhere).
 const MAX_LINES_PER_CARD = 6;
 const MORE_LINE = `More in ${ADVISOR_FEATURE_NAME}, in your venue dashboard.`;
 
@@ -298,9 +203,7 @@ function renderDigestText({ businessName, cards, tier, optOutUrl, weekLabel }) {
 
   parts.push(
     [
-      // "the Monday email", the switch's own name in the dashboard. This said
-      // "weekly reports" while the switch, the unsubscribe page and the legal
-      // pages each used a different name for the same send.
+      // "the Monday email", the switch's own name in the dashboard.
       `You are getting this because the Monday email is turned on for ${businessName} in your Flock venue dashboard.`,
       optOutUrl ? `Stop these emails: ${optOutUrl}` : null,
     ].filter(Boolean).join('\n')
@@ -309,20 +212,12 @@ function renderDigestText({ businessName, cards, tier, optOutUrl, weekLabel }) {
   return parts.join('\n\n');
 }
 
-// ---------------------------------------------------------------------------
-// HTML. Same palette the other transactional mail uses; inline styles only,
-// because venue owners read this in whatever mail client the bar office
-// computer has.
-// ---------------------------------------------------------------------------
 function renderCardHtml(card, opts) {
   const headline = opts && opts.headline;
   const lines = cardLines(card);
   if (!lines.length) return null;
   const title = escapeHtml(headline || card.title || card.id || '');
-  // The pointer line names a dashboard, so it links it. The text render keeps
-  // the prose; this was the only line in the mail that told the reader to go
-  // somewhere and gave them nothing to click. ?venue=true is the query the
-  // app boots the venue dashboard off (frontend/src/App.js).
+  // The pointer line names a dashboard, so it links it.
   const items = lines
     .map((l) => (l === MORE_LINE
       ? `<li style="margin: 0 0 8px 0;">More in ${escapeHtml(ADVISOR_FEATURE_NAME)}, in <a href="${escapeHtml(baseWebUrl())}/app?venue=true" style="color: #0d2847;">your venue dashboard</a>.</li>`

@@ -1,49 +1,4 @@
-/**
- * BIRD BRAND MOMENTS — the photoreal mascots are the brand identity now
- * (decided 2026-08-14: "just use the new ones that we made... the warm one
- * and the cobalt one"), and this file locks the rules that placement pass
- * followed so a later edit cannot silently unwind them:
- *
- *   1. A still bird is a COMPOSITE. The body file's own head is deliberately
- *      soft (the sharp turning head normally sits over it), so a bare body
- *      <img> is a blurry-faced bird at any size. BirdieStill must render the
- *      head layer over the body, both through <picture> with a WebP source
- *      and the PNG kept as the fallback, inside a wrapper whose box is
- *      reserved before the photos arrive.
- *
- *   2. Still means STILL. BirdieStill must cost nothing: no window listeners,
- *      no observers, no rAF. The animated BirdieBird stays where it is — the
- *      Birdie AI chat surface — and nowhere else in App.js, because the
- *      dashboards are work tools and the rAF loop is a per-instance cost.
- *
- *   3. RETIRED 2026-08-25, and replaced, not deleted. The rule used to be
- *      "the bird marks genuine-empty, never an error". From the review of
- *      TestFlight build 26: "Birds on empty and error states. Yes. It should
- *      be everywhere." So errors get birds now.
- *
- *      What that rule was protecting is still protected, and it is the half
- *      worth keeping: a failed read is not an empty list, and no bird may
- *      make it look like one. So the successor rule is about WORDS, not
- *      about the bird. An error state's copy must still say the read failed,
- *      and its retry must still be there. The venue dashboard's four banners
- *      are the case that taught this: each one keeps its verbatim sentence
- *      and its Try again, and the bird now sits beside them.
- *
- *      The one thing that must never happen is the reason the old rule
- *      existed: an error rendered with empty-state copy. That is tested
- *      below by pinning the sentences themselves, which is a stronger check
- *      than counting mascots ever was.
- *
- *   4. Both birds, on purpose. Cobalt where the subject is Flock users, warm
- *      where it is the owner's or the flock's own space. If one of them drops
- *      to zero uses, the mix asked for twice is gone.
- *
- *   5. Never a tiny functional glyph. Below ~40px the photograph is a smudge;
- *      that register belongs to Icons.birdie.
- *
- * Source-scanning wherever the thing under test is a call-site CHOICE, and a
- * real render where the thing under test is what BirdieStill actually mounts.
- */
+/** A still bird is a COMPOSITE. */
 
 const fs = require('fs');
 const path = require('path');
@@ -55,28 +10,6 @@ const {
   WARM_BIRD,
 } = require('../components/ui/BirdieBird');
 
-// The venue owner dashboard left App.js on 2026-08-26: it is its own lazily
-// loaded chunk now (screens/VenueDashboard.js), and about 2,000 lines of what
-// this file scans went with it. Nothing asserted below changed. The app source
-// is simply in two files, so both are read, in the order they used to be one.
-// The flock chat screen left App.js in the same sweep, on the same day
-// (screens/ChatDetail.js), and the message list, the composer, the reaction
-// row and the report entry went with it. Same treatment: nothing asserted
-// below changed, the app source is simply in three files now, and all three
-// are read in the order they used to be one.
-// The profile and settings screen (the You tab) left App.js on 2026-08-27 for
-// screens/ProfileSettings.js, and the blocked-accounts empty and failed-read
-// states, each with their bird, went with it, so it is read here too.
-// The admin costs and revenue console left on 2026-08-27 too, for
-// screens/RevenueScreen.js, and the cobalt Birdie beside the "Admin Dashboard"
-// title and the two warm birds in its empty states went with it, so it is read
-// here as well.
-// The flock plan detail screen left on 2026-09-01 for screens/FlockDetail.js,
-// and the warm bird beside the just-you roster and the cobalt Birdie in its
-// no-venue-yet empty state went with it, so it is read here too.
-// The create screen left on the same day for screens/CreateScreen.js, and it
-// draws three birds: the one that opens the screen, the warm bird for a
-// search that found nobody, and the one for having nobody to suggest yet.
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'ChatDetail.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'VenueDashboard.js'), 'utf8')
@@ -85,37 +18,16 @@ const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'RevenueScreen.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'FlockDetail.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'CreateScreen.js'), 'utf8')
-  // The past flocks screen left on 2026-09-13 for screens/PastFlocksScreen.js
-  // and took both of its birds with it: the warm one beside a history read
-  // that failed, and the one on a history with nothing in it yet.
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'PastFlocksScreen.js'), 'utf8')
-  // The DM thread (screens/DmDetail.js) had no bird at all until the
-  // 2026-09-01 sweep; the empty thread, the votes panel and the venue sheet
-  // each carry one now, so it is read here too.
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'DmDetail.js'), 'utf8')
-  // Both pay sheets left on 2026-09-13 for components/PaymentSheets.js and
-  // took their one bird with it: the still mascot beside the line that says
-  // the payee has saved no way to be paid.
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'PaymentSheets.js'), 'utf8')
-  // Birdie's panel left on 2026-09-13 for components/birdie/BirdiePanel.js and
-  // took BOTH animated mounts with it, the empty-state bird and the whisper
-  // behind the transcript, plus the warm still bird on the share sheet. The
-  // count below is about those two mounts, so this file is read here.
+  // The count below is about those two mounts, so this file is read here.
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'birdie', 'BirdiePanel.js'), 'utf8')
   // Two components that render their own empty and error states: the New
   // Message sheet and the Roost insight cards.
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'NewDmModal.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'VenueInsightCards.js'), 'utf8')
-  // The venue detail sheet left App.js on 2026-09-13 for
-  // components/overlays/VenueDetailSheet.js and took both of its birds with it:
-  // the warm one beside a reviews read that failed, and the one on a venue
-  // nobody has reviewed yet.
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'overlays', 'VenueDetailSheet.js'), 'utf8')
-  // The Discover tab left App.js on 2026-09-13 for screens/ExploreScreen.js and
-  // took eight of the swept states with it: the location and venue-load banner,
-  // the search that failed, the search that found nothing, the events list that
-  // failed, the events that need a location, no events nearby, the person search
-  // that failed and the person search that found nobody.
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'ExploreScreen.js'), 'utf8');
 // The crash nets live outside the app tree and are read on their own: a bird
 // counted in APP would not prove the error page has one.
@@ -127,10 +39,7 @@ const BIRD_SRC = fs.readFileSync(
 );
 const PUBLIC_BIRDIE = path.join(__dirname, '..', '..', 'public', 'birdie');
 
-/** The stretch of APP starting at `anchor`, `span` characters long.
- *  Anchors must be JSX-unique: the venueListErrors comment block quotes the
- *  empty-state COPY verbatim, so bare copy strings can resolve to a comment.
- *  Anchoring on `...</p>` forms keeps the match in the markup. */
+/** The stretch of APP starting at `anchor`, `span` characters long. */
 function after(anchor, span = 700) {
   const i = APP.indexOf(anchor);
   expect(i).toBeGreaterThan(-1);
@@ -191,9 +100,6 @@ describe('BirdieStill is a true composite (the blurry-face landmine)', () => {
   });
 
   test('every file the <picture> pairs can choose actually exists', () => {
-    // <picture> falls back to the <img> when the browser cannot decode the
-    // source's TYPE, never when the chosen URL 404s — a missing .webp is a
-    // broken bird, not a quiet downgrade to the PNG. Four files per stem.
     for (const bird of [BIRDIE, WARM_BIRD]) {
       for (const stem of [bird.body, bird.head]) {
         const base = path.basename(stem);
@@ -230,9 +136,8 @@ describe('BirdieStill costs nothing at rest', () => {
   });
 
   test('the animated BirdieBird stays confined to the Birdie chat surface', () => {
-    // Two mounts: the empty-state Birdie and the behind-the-thread whisper,
-    // both inside the AI panel. A third mount is a rAF loop someone put on a
-    // screen that was told to take the still image.
+    // Two mounts: the empty-state Birdie and the behind-the-thread whisper, both inside
+    // the AI panel.
     const mounts = APP.match(/<BirdieBird\b/g) || [];
     expect(mounts.length).toBe(2);
   });
@@ -240,21 +145,12 @@ describe('BirdieStill costs nothing at rest', () => {
 
 describe('empty AND error states carry a bird', () => {
   test('promotions: bird rides the branch the error guard already suppresses', () => {
-    // A wider window than the 900 default: a loading branch now sits between
-    // the error guard and this sentence, because an empty array is what both
-    // "none" and "not asked yet" look like and the owner was being told their
-    // deals were gone on the way in. Both halves this test is about are
-    // unchanged -- the error guard still suppresses the sentence, the bird
-    // still rides the true-empty branch -- so the window moves, not the rule.
     const block = before('No promotions yet. Create your first one!', 1800);
     expect(block).toContain('venueListErrors.promotions ? null');
     expect(block).toContain('BirdieStill');
   });
 
   test('incoming flocks: same structure, cobalt bird', () => {
-    // A wider window since 2026-10-03: a loading line now sits between the
-    // error check and the empty state, so a read that has not answered yet is
-    // not told it has no flocks.
     const block = before('No flock has you in its vote yet</p>', 1400);
     expect(block).toContain('!venueListLoaded.incomingFlocks ? (');
     expect(block).toContain(
@@ -270,9 +166,6 @@ describe('empty AND error states carry a bird', () => {
   });
 
   // This is the assertion that replaced "the error banners stay bird-free".
-  // Each of the venue dashboard's four failed-read banners now renders a
-  // BirdNote, and the bird is the part that changed; the words are the part
-  // that must not.
   test('the four venue banners each render a bird', () => {
     for (const banner of [
       "We couldn't load your promotions",
@@ -311,9 +204,6 @@ describe('empty AND error states carry a bird', () => {
   });
 
   test('the states named by hand in the report all have one', () => {
-    // "The Reviews tab that failed to load, lists with nothing in them,
-    // failed fetches, blocked-users-empty, no-friends, no-flocks,
-    // no-search-results, and so on."
     const anchored = [
       ['blocked accounts, failed read', '{blockedError}'],
       ['blocked accounts, empty', 'You have not blocked anyone'],
@@ -343,9 +233,8 @@ describe('both birds, deliberately mixed, never as glyphs', () => {
   });
 
   test('no still bird is rendered below 40px', () => {
-    // BirdNote is counted too now that the error sweep uses it: it renders a
-    // BirdieStill underneath, so a 24px BirdNote would be a smudge by another
-    // route. (Its row layout floors at 48 on its own; this catches the stack.)
+    // BirdNote is counted too now that the error sweep uses it: it renders a BirdieStill
+    // underneath, so a 24px BirdNote would be a smudge by another route.
     const stills = APP.match(/<BirdieStill\b[^>]*>/g) || [];
     expect(stills.length).toBeGreaterThan(0);
     const notes = APP.match(/<BirdNote\b[\s\S]*?\/>/g) || [];
@@ -389,20 +278,11 @@ describe('BirdieStill source hygiene', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// The 2026-09-01 sweep. From the TestFlight pass of 2026-08-21: "Any error page or
-// no-content page needs a bird. We have five birds, and we can add multiple
-// of them." The first pass covered the venue dashboard, blocked accounts,
-// past flocks and the friend search; this one covered what was left. Each
-// anchor below is a state that had no bird before the sweep. The point of
-// pinning the list is that it cannot shrink quietly: a refactor that drops
-// one of these falls red here rather than being noticed on a phone.
-// ---------------------------------------------------------------------------
 describe('the 2026-09-01 sweep: every remaining empty or error state has a bird', () => {
-  /** True when a bird is drawn within `before` chars ahead of, or `after`
-   *  chars past, the anchor. Row-layout BirdNotes carry the copy as a prop,
-   *  so the anchor is often INSIDE the tag and the bird is a few chars back.
-   *  Null when the anchor itself is gone, which fails the same way. */
+  /**
+   * True when a bird is drawn within `before` chars ahead of, or `after` chars past, the
+   * anchor.
+   */
   const birdNear = (src, anchor, before = 700, after = 400) => {
     const i = src.indexOf(anchor);
     if (i === -1) return null;
@@ -436,10 +316,6 @@ describe('the 2026-09-01 sweep: every remaining empty or error state has a bird'
       // DMs
       ['DM: votes failed', 'body={dmVenueVotesError}'],
       ['DM: no votes yet', 'of this panel that changes what the user does next. */'],
-      // Both DM anchors became ternary arms on 2026-09-03, when the screen was
-      // finally given userLocation and stopped blaming venue search for a
-      // coordinate it had never been passed. Same shape as the two flock-chat
-      // rows above, which took that fix a week earlier.
       ['DM: no votes and no location', 'No votes yet. To see places to suggest'],
       ['DM: venue sheet has nothing to pick', "? 'No venues to show here."],
       ['DM: empty thread', 'Say hi to start the conversation.'],
@@ -452,9 +328,6 @@ describe('the 2026-09-01 sweep: every remaining empty or error state has a bird'
       ['trusted contacts: empty', 'No trusted contacts yet</p>'],
       // Roost cards
       ['Roost: cards failed', 'body="These didn\'t load."'],
-      // 2026-09-02: the card's own verification path was deleted, so the
-      // anchor is the reason line alone. 2026-10-20: an unverified venue's
-      // line is the short note (the intel card says the rest).
       ['Roost: unavailable', "body={payload.unverified ? UNVERIFIED_NOTE : (payload.reason || 'Nothing to show yet.')}"],
     ];
     for (const [label, anchor] of anchored) {

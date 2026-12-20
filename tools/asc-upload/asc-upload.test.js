@@ -1,12 +1,3 @@
-// tools/asc-upload/asc-upload.test.js
-// Run: node --test tools/asc-upload/
-//
-// Everything here runs offline: JWT shape against Apple's researched spec,
-// parsing of the real APP-STORE-SUBMISSION.md (counts must match the doc's own
-// computed numbers), mutation cases (broken delimiters, oversized fields,
-// wrong display types must each fail with a message naming the fix),
-// screenshot manifest handling, and idempotency of the API-call plan.
-
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, verify as cryptoVerify } from 'node:crypto';
@@ -37,9 +28,7 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(HERE, '..', '..');
 const DOC_PATH = join(REPO_ROOT, 'APP-STORE-SUBMISSION.md');
-// The submission doc is private (gitignored), so a fresh clone does not have
-// it. Tests that read it skip there instead of failing to load; the JWT,
-// planning and review-login tests below run everywhere.
+// The submission doc is private (gitignored), so a fresh clone does not have it.
 const DOC = existsSync(DOC_PATH) ? readFileSync(DOC_PATH, 'utf8') : null;
 const NO_DOC = DOC === null && 'APP-STORE-SUBMISSION.md is private and not in this checkout';
 const docTest = (name, fn) => test(name, { skip: NO_DOC }, fn);
@@ -54,11 +43,6 @@ function makeP256Pem() {
   };
 }
 
-// ---------------------------------------------------------------------------
-// JWT: header/claims/signature must match Apple's documented requirements
-// (ES256, kid header, iss/iat/exp/aud, exp at most 20 minutes out; verified
-// against appstoreconnectapi/generating-tokens-for-api-requests 2026-08-14).
-// ---------------------------------------------------------------------------
 
 test('JWT header is exactly {alg: ES256, kid, typ: JWT}', () => {
   const { privatePem } = makeP256Pem();
@@ -107,9 +91,6 @@ test('JWT minting rejects a lifetime over the 20-minute cap', () => {
   );
 });
 
-// ---------------------------------------------------------------------------
-// Doc parsing against the real APP-STORE-SUBMISSION.md
-// ---------------------------------------------------------------------------
 
 docTest('real doc: every computed count matches the doc-declared count, zero validation errors', () => {
   const listing = parseSubmissionDoc(DOC);
@@ -154,9 +135,6 @@ docTest('real doc: screenshot plan has 6 slots, 12 files, naming convention hold
   assert.ok(manifest.missing.includes('06-birdie-dark.png'));
 });
 
-// ---------------------------------------------------------------------------
-// Mutations: each must fail with a message naming the fix
-// ---------------------------------------------------------------------------
 
 docTest('mutation: broken paste-block delimiter fails naming section 6.4', () => {
   const mutated = DOC.replace('---PASTE START---', '---PASTE-START---'); // first occurrence = 6.4
@@ -210,9 +188,6 @@ docTest('mutation: a removed section heading fails naming the section', () => {
   assert.throws(() => parseSubmissionDoc(mutated), /6\.3.*FIX/s);
 });
 
-// ---------------------------------------------------------------------------
-// Screenshots: dimensions, naming, missing files, per-set cap
-// ---------------------------------------------------------------------------
 
 function fakePng(width, height) {
   const buf = Buffer.alloc(24);
@@ -285,9 +260,6 @@ docTest('per-set cap: 12 same-size files plan 10 uploads, all lights first, 2 sk
   assert.deepEqual(set.upload.slice(6).map((s) => `${s.slot}-${s.mode}`), ['1-dark', '2-dark', '3-dark', '4-dark']);
 });
 
-// ---------------------------------------------------------------------------
-// Plan building and idempotency
-// ---------------------------------------------------------------------------
 
 function uploadsFor(listing, count = 2) {
   const files = new Map();
@@ -370,11 +342,6 @@ docTest('offline plan (no credentials) marks create-vs-update steps as resolved 
   assert.match(loc.note, /resolved live/);
 });
 
-// ---------------------------------------------------------------------------
-// --check-review-login: the demo login App Store Connect holds must sign in.
-// Both sides are mocked: ascGet answers like the ASC API, postJson like
-// POST /api/auth/login.
-// ---------------------------------------------------------------------------
 
 const DEMO_PASSWORD = 'Correct-Horse-7731';
 
@@ -529,9 +496,6 @@ test('CLI: --check-review-login without an API key exits 1 naming the missing op
   assert.match(result.stderr, /--key, --key-id and --issuer/);
 });
 
-// ---------------------------------------------------------------------------
-// CLI smoke test: full offline dry run against the real repo
-// ---------------------------------------------------------------------------
 
 test('CLI dry run exits 0, prints the plan, missing screenshots, and the never-touches checklist', { skip: NO_DOC || NO_SHOTS }, () => {
   const result = spawnSync(process.execPath, [join(HERE, 'upload.mjs'), '--dry-run'], { encoding: 'utf8' });

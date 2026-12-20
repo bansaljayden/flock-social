@@ -1,8 +1,5 @@
 import { localeTime, localeDate, localeDateTime } from '../lib/localeFormat';
 
-// The cached formatters must give exactly the text the Date methods give, for
-// every option shape the app passes and for the bare calls, or a timestamp
-// somewhere changes under a performance change.
 const DATES = [new Date(2026, 9, 13, 9, 5, 7), new Date(2026, 0, 1, 23, 59, 0), new Date(2025, 6, 4, 0, 0, 0)];
 const OPTIONS = [
   undefined,

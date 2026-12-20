@@ -1,24 +1,6 @@
 /**
- * THE STATUS BAR MATCHES WHAT IS UNDER IT.
- *
- * Nothing used to set the iOS status bar style, so it followed the phone's
- * appearance setting while the app's theme followed a clock. In the evening a
- * phone in system Light mode drew black glyphs over the dark theme, and by day
- * a phone in system Dark mode drew white ones over cream. The strip above the
- * chat, DM, plan and Add Friends headers was --bg-primary over a navy header.
- *
- * services/systemBars.js now sets the style through SystemBars (in
- * @capacitor/core 8), from the theme and from what is at the top of the screen,
- * and the shell paints the strip navy over a navy header.
- *
- * Sections:
- *   1. the service, run for real against a mocked bridge;
- *   2. which screens count as navy on top, and that each one really opens on a
- *      navy header;
- *   3. the shell and the two photo viewers wired to it.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test statusBarAndNotch --watchAll=false
+ * In the evening a phone in system Light mode drew black glyphs over the dark theme, and
+ * by day a phone in system Dark mode drew white ones over cream.
  */
 
 const fs = require('fs');
@@ -162,9 +144,6 @@ describe('which screens open on navy', () => {
       // The first element inside the root is the header.
       const firstChild = src.indexOf('<div style={{', root + key.length);
       const header = src.slice(firstChild, src.indexOf('}}>', firstChild));
-      // A plain navy header, or (the venue dashboard since 2026-10-28) a photo
-      // header whose base colour is navy and whose top layer starts at navy,
-      // so the strip above it still meets navy.
       const plain = /background: colors\.navyBg/.test(header);
       const photo = /backgroundColor: colors\.navyBg/.test(header)
         && /backgroundImage: `linear-gradient\(to bottom, \$\{colors\.navyBg\}/.test(header);

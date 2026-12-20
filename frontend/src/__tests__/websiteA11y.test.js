@@ -1,38 +1,12 @@
-/**
- * Cross-page accessibility invariants for everything in src/website/.
- *
- * The deep, page-specific behaviour (focus traps, live regions, computed
- * contrast, skip links) is owned by marketingSiteAccessibility.test.js and
- * legalPagesAccessibility.test.js. This file pins the small set of invariants
- * that must hold on EVERY public page at once, so a new page or a rewrite of
- * an old one cannot ship without them:
- *
- *   1. exactly one <h1> per page render;
- *   2. a heading outline that starts at h1 and never skips a level;
- *   3. every image on the landing page carries an alt attribute, decorative
- *      ones are explicitly empty, and the two real app captures describe the
- *      screenshots that actually ship (the dark home screen, and Birdie's
- *      Philadelphia answer);
- *   4. every form control is named by a real label association;
- *   5. no positive tabindex anywhere in src/website/, source and DOM both.
- *
- * ModerationDashboard.js is deliberately in the SOURCE scans only: it is an
- * admin console owned by another workstream, so it is not rendered here, but
- * "no positive tabindex anywhere in website/" includes it.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
+/** Cross-page accessibility invariants for everything in src/website/. */
 
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
 const { render, waitFor } = require('@testing-library/react');
 
-// Same stubs as marketingSiteAccessibility.test.js: LiveDemo pulls maplibre-gl
-// (a 1 MB WebGL bundle jest cannot parse) and BirdieBird runs a rAF loop over
-// photographs. Neither is what is under test here; LiveDemo's own control gets
-// a source-scan assertion below instead.
+// Same stubs as marketingSiteAccessibility.test.js: LiveDemo pulls maplibre-gl (a 1 MB
+// WebGL bundle jest cannot parse) and BirdieBird runs a rAF loop over photographs.
 jest.mock('../website/LiveDemo', () => ({
   __esModule: true,
   default: () => null,
@@ -64,9 +38,6 @@ const load = (name) => {
   return require(`../website/${name}`).default;
 };
 
-// ───────────────────────────────────────────────────────────────────────────
-// Shared checks
-// ───────────────────────────────────────────────────────────────────────────
 
 function expectHeadingSanity(container, page) {
   const h1s = container.querySelectorAll('h1');
@@ -98,9 +69,6 @@ function expectLabelled(container, page) {
         + 'association (label[for], wrapping label, or aria-label/labelledby)'
       );
     }
-    // A placeholder is not a label, so its presence must never be the only
-    // text; the check above already guarantees that, but pin the common
-    // regression too: an id-carrying field whose label was deleted.
     if (el.id && !byFor && !wrapped && !aria) {
       throw new Error(`${page}: #${el.id} lost its label`);
     }
@@ -147,9 +115,7 @@ describe('LandingPage: images', () => {
   });
 
   test('the app captures describe the screens that actually ship', () => {
-    // Each capture's alt says what is on that screen. If one is recaptured,
-    // its alt is rewritten with it: the src and the description move together
-    // or this goes red.
+    // Each capture's alt says what is on that screen.
     const Page = load('LandingPage');
     const { container, unmount } = render(React.createElement(Page));
 
@@ -174,10 +140,8 @@ describe('LandingPage: images', () => {
   });
 
   test('the plates load lazily, declare their size, and carry a full alt', () => {
-    // Every one sits below the fold, so none may compete with the hero for the
-    // first paint, and a plate with no box would shift the text as it loads.
-    // No plate carries a caption since 2026-11-28 (the site's fine print went),
-    // so each image's alt has to say what is on the screen.
+    // Every one sits below the fold, so none may compete with the hero for the first
+    // paint, and a plate with no box would shift the text as it loads.
     const Page = load('LandingPage');
     const { container, unmount } = render(React.createElement(Page));
     // Three beats, the venue dashboard, and since 2026-10-21 the SOS sheet.
@@ -242,9 +206,6 @@ describe('GuestInvite: the form-bearing state', () => {
     expect(label.textContent.trim().length).toBeGreaterThan(0);
     expectLabelled(container, 'GuestInvite');
 
-    // Failures are announced: the alert regions exist BEFORE they have
-    // anything to say (a live region that mounts with its first message is
-    // missed by some screen readers), and the field points at its own error.
     const alerts = container.querySelectorAll('[role="alert"]');
     expect(alerts.length).toBeGreaterThanOrEqual(1);
     expect(container.querySelector('#gi-problem-rsvp')).not.toBeNull();
@@ -253,11 +214,6 @@ describe('GuestInvite: the form-bearing state', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// The waitlist form, its labelled field and its alert region lived here until
-// 2026-11-05. Flock went on the App Store the day before, and #get offers the
-// App Store and the web sign-up instead, so what is pinned now is that the two
-// badges are links a screen reader can name, and that no form is left.
 describe('LandingPage: the App Store badges are named links, and no form is left', () => {
   test('each badge is named by the words it shows and goes to the listing', () => {
     const Page = load('LandingPage');
@@ -297,10 +253,6 @@ describe('source scans across the whole of src/website/', () => {
   });
 
   test('LiveDemo (stubbed above, so checked as source) names its search field', () => {
-    // The real component cannot mount under jest (maplibre-gl is ESM-only),
-    // so pin the two things this file's invariants would otherwise miss: the
-    // search input's accessible name, and that the locate button avoids the
-    // focus-dropping disabled attribute in favour of aria-disabled + guard.
     const src = readSource('LiveDemo.js');
     expect(src).toMatch(/aria-label="What kind of place"/);
     expect(src).toMatch(/aria-disabled=\{locating \|\| undefined\}/);
@@ -313,9 +265,7 @@ describe('source scans across the whole of src/website/', () => {
   });
 
   test('LiveDemo draws the Flock light style, with CARTO only in a keyless development build', () => {
-    // The landing demo is the product's own map. Pinned as source for the same
-    // reason as above: the component cannot mount under jest. Without a key a
-    // release gets no style at all (keylessBasemapRelease.test.js).
+    // The landing demo is the product's own map.
     const src = readSource('LiveDemo.js');
     expect(src).toMatch(/import \{ buildFlockStyle \} from '\.\.\/components\/map\/flockStyle';/);
     expect(src).toMatch(/import \{ keylessBasemapStyle \} from '\.\.\/components\/map\/keylessBasemap';/);

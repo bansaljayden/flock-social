@@ -1,26 +1,6 @@
 /**
- * ROOST ASKS BEFORE THE FIRST TYPED QUESTION GOES TO GOOGLE'S GEMINI.
- *
- * App Store Guideline 5.1.2(i): personal data goes to a third-party AI only with
- * explicit permission. A typed question goes to Gemini with the venue's name,
- * numbers and the details the owner filled in, so until the owner says yes the
- * composer is replaced by a question that names the provider and every kind of
- * data a typed question carries. The server refuses typed questions without the
- * yes on its own (backend/__tests__/advisorFreeText.test.js) and records it at
- * /api/ai/roost-consent (backend/__tests__/roostConsent.test.js).
- *
- * What is pinned here:
- *   - with no yes on record, the card is drawn in the composer's place, names
- *     Google's Gemini and what is sent, and the chips still work;
- *   - Allow records the answer and brings the box; Turn off takes it back;
- *   - Not now leaves one line that brings the question back;
- *   - a server refusal for a stale yes brings the card back and the words
- *     back into the box, with nothing added to the thread;
- *   - a yes already on record shows the box straight away;
- *   - the dashboard passes the two api calls, which go to /api/ai/roost-consent.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=roostConsentCard
+ * App Store Guideline 5.1.2(i): personal data goes to a third-party AI only with explicit
+ * permission.
  */
 
 const fs = require('fs');

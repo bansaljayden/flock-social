@@ -1,15 +1,3 @@
-/**
- * /about's people and story.
- *
- * Pinned: each person has a round portrait spot above the name, and each
- * one's is the photo he sent (a file that exists, small; the maintainer's went up on
- * 2026-12-18, in place of his initials); the story and the bios carry no "coming soon"
- * placeholder any more; the story keeps its first line and says Flock started
- * in December 2025 (the month, his answer 2026-11-15); no school is named.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test aboutPeople --watchAll=false
- */
 const fs = require('fs');
 const path = require('path');
 const React = require('react');

@@ -1,37 +1,4 @@
-/**
- * ASK BIRDIE, AS PART OF THE NEST'S PAGE (2026-11-06).
- *
- * Birdie was a disc floating over the list that opened a panel over the page:
- * on a brand-new account the open panel covered everything under the painted
- * birds, Start a flock and Add friends included, and left about 230px for the
- * answer. Now Birdie is a section of the page. At rest it says what Birdie is
- * before anyone types (the Terms' own Gemini sentence, at full strength), and
- * offers a field and a suggestion or two that are questions about the
- * person's own plans. Its answers render here, in the page, with the page's
- * full height, and the actions above stay where they are.
- *
- * This file is the resting state only, and it does not import BirdiePanel:
- * that is a fetched chunk, and the Nest's first paint must not pay for it.
- * App.js renders the panel's inline presentation into `inline` once there is
- * something to show (the consent question, or a thread), and warms the chunk
- * on the first focus or the first suggestion tap.
- *
- * The field writes the same refs Birdie's own box writes (aiInputValueRef and
- * aiInputHasTextRef), so a question typed here is the question sent.
- *
- * BEFORE THE ACCOUNT HAS SAID YES TO GEMINI the field is read-only and a tap
- * on it (or Enter, or Space) asks for that yes in its place, without the
- * field ever taking focus. It used to take focus and then be unmounted under
- * the consent question by that same focus: on iOS the keyboard started to
- * rise and dropped again, the first thing a new Birdie user saw, and a
- * keyboard user's focus fell to the top of the page. Tabbing onto it asks
- * nothing; Enter does.
- *
- * WHILE THE DAY'S MESSAGES ARE SPENT the field is off and says why, with the
- * time they come back and Get Flock Pro where it is sold: the composer's own
- * line (BirdiePanel.js OUT OF CHIRPS). The field used to take a question and
- * send nothing, with no thread open to say so.
- */
+// Birdie on the Nest: what it is, a question box and the answer.
 import React from 'react';
 import Icons from '../ui/Icons';
 import { liftNestField, dropNestField } from '../../lib/nestKeyboard';
@@ -41,11 +8,6 @@ import { BAND_HEAD, BAND_GAP } from './nestBand';
 // The Terms' own words (BirdiePanel.js's empty state carries the same
 // sentence; birdieDisclosurePinned.test.js holds the two to it).
 export const BIRDIE_STANDFIRST = "Birdie is an assistant built on Google's Gemini. Its answers are generated and can be wrong.";
-// Its first sentence alone, for while the section shows something that says
-// the second itself: the consent question ends on "Answers are generated and
-// can be wrong.", and so does the line under every answer. Said twice on one
-// screen (three times with the consent card) it read as boilerplate pasted
-// in, not something meant.
 export const BIRDIE_GEMINI_LINE = "Birdie is an assistant built on Google's Gemini.";
 
 const textLink = {
@@ -103,16 +65,10 @@ export default function NestBirdieSection({
             <button type="button" onClick={onShowLastAnswer} style={{ ...textLink, display: 'block', margin: '-6px 0 2px' }}>Show the last answer</button>
           )}
           <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', overflow: 'hidden' }}>
-            {/* The field sets no outline: its keyboard ring is drawn on this
-                row, inside the card that clips it (index.css
-                .nest-birdie-field), and the suggestions below draw theirs
-                inside themselves the same way (.nest-row-btn). */}
             <div data-nest-birdie-field="" className="nest-birdie-field" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '10px', minHeight: '52px', padding: '0 12px' }}>
               <img src={isDark ? '/birdie-avatar.png' : '/birdie-avatar-light.png'} alt="" style={{ width: '28px', height: '28px', borderRadius: 'var(--r-pill)', objectFit: 'cover', flexShrink: 0, background: isDark ? '#162046' : '#e8eaf0' }} />
-              {/* Uncontrolled, seeded from the ref: aiInputValueRef holds the
-                  typed text of record, the same as Birdie's own box. 16px on
-                  a field (the --t-body floor in index.css), so iOS does not
-                  zoom the page when it takes focus. */}
+              {/* Uncontrolled, seeded from the ref: aiInputValueRef holds the typed text
+                  of record, the same as Birdie's own box. */}
               {/* The send circle sits over the field's end rather than taking
                   room beside it, so the whole placeholder fits at 320. */}
               <input

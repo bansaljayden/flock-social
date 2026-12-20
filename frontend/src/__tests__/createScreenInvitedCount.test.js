@@ -1,24 +1,3 @@
-/**
- * WHAT START A FLOCK SAYS WHEN THE SERVER SEATS FEWER PEOPLE THAN WERE ASKED.
- *
- * POST /api/flocks answers { flock, invited_user_ids }: the flock row, and
- * beside it the ids that actually got a membership row. The server leaves out,
- * without saying which or why, a pair with a block between them, ids past the
- * hourly invite budget, and anyone who takes plan invites from friends only.
- * When that happens the creator is told "Invited 1 of 2. The rest can join
- * from the invite link." From 2026-09-04 the screen read the list off the
- * flock row, which never carries it, so the count always fell back to
- * everyone asked for and that sentence never showed; the source pin in
- * coreLoopTruth.test.js asserted the wrong line.
- *
- * So this renders the real CreateScreen with every prop it takes (read off its
- * own signature, the way invitesAndSuggestionsSettings.test.js reads
- * ProfileSettings), presses Create Flock against a createFlock that answers in
- * the server's own shape, and reads what the creator is told.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false createScreenInvitedCount
- */
 const React = require('react');
 const fs = require('fs');
 const path = require('path');

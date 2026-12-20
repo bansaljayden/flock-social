@@ -1,11 +1,5 @@
-// tools/codemagic/cm.test.mjs
-// Run: node --test tools/codemagic/cm.test.mjs
-//
-// Offline throughout: every Codemagic answer comes from FakeCodemagic below,
-// handed to main() as its fetch, and wait runs on a fake clock. Covers argument
-// parsing, the token file, the start plan (which must start nothing without
-// --yes), wait's exit codes, and the artifact download sending the token to
-// codemagic.io only.
+// Offline throughout: every Codemagic answer comes from FakeCodemagic below, handed to
+// main() as its fetch, and wait runs on a fake clock.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -54,9 +48,7 @@ const YAML = [
   '  not-a-workflow:',
 ].join('\n');
 
-// ---------------------------------------------------------------------------
 // A fake Codemagic: the v3 routes this tool calls, in the schema's shapes.
-// ---------------------------------------------------------------------------
 
 const response = (status, body, { headers = {}, bytes } = {}) => ({
   ok: status >= 200 && status < 300,
@@ -212,9 +204,6 @@ async function run(argv, fake, extra = {}) {
 
 const tempDir = (prefix) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 
-// ---------------------------------------------------------------------------
-// Arguments
-// ---------------------------------------------------------------------------
 
 test('parseArgs reads each command, its build id, both option spellings and the defaults', () => {
   assert.equal(parseArgs(['apps']).command, 'apps');
@@ -268,9 +257,6 @@ test('a usage error exits 2 without a single call', async () => {
   assert.match(r.err, /--help/);
 });
 
-// ---------------------------------------------------------------------------
-// The token
-// ---------------------------------------------------------------------------
 
 test('loadToken: --token-file beats CODEMAGIC_TOKEN, which beats the default file', () => {
   const home = tempDir('cm-home-');
@@ -313,9 +299,6 @@ test("token files: Notepad's .txt and a BOM are read; empty, two-line and NAME=v
   }
 });
 
-// ---------------------------------------------------------------------------
-// codemagic.yaml
-// ---------------------------------------------------------------------------
 
 test('parseWorkflows reads the keys and display names, and the real codemagic.yaml has ios-capacitor', () => {
   assert.deepEqual(parseWorkflows(YAML), [
@@ -329,9 +312,6 @@ test('parseWorkflows reads the keys and display names, and the real codemagic.ya
   assert.equal(resolveWorkflow(real, 'ios'), null);
 });
 
-// ---------------------------------------------------------------------------
-// start
-// ---------------------------------------------------------------------------
 
 test('start without --yes prints the app, workflow, branch and the exact POST, starts nothing and exits 4', async () => {
   const fake = new FakeCodemagic();
@@ -423,9 +403,6 @@ test('start for an app no visible team holds checks its last build instead', asy
   assert.equal(fake.writes.length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// status and wait
-// ---------------------------------------------------------------------------
 
 test('status prints the number, status, times, duration, workflow and branch; a failed build names its step', async () => {
   const r = await run(['status', B52], new FakeCodemagic());
@@ -510,9 +487,6 @@ test('wait reads a 404 just after a start as not visible yet and rides out serve
   assert.match(never.err, /HTTP 404/);
 });
 
-// ---------------------------------------------------------------------------
-// artifacts
-// ---------------------------------------------------------------------------
 
 test('artifacts lists the files and downloads nothing without --download', async () => {
   const fake = new FakeCodemagic();
@@ -557,9 +531,6 @@ test('fileNames keeps artifact names safe and distinct', () => {
   assert.deepEqual(fileNames(['build/ios/ipa/App.ipa', 'App.ipa', 'a:b?.log', '', '..']), ['App.ipa', 'App (2).ipa', 'a_b_.log', 'artifact', 'artifact (2)']);
 });
 
-// ---------------------------------------------------------------------------
-// recent and apps
-// ---------------------------------------------------------------------------
 
 test('recent lists the app\'s builds newest first, at most --limit, and only that app\'s', async () => {
   const builds = [
@@ -604,9 +575,6 @@ test('apps lists every app with its team, repository, last build and workflows',
   assert.equal(fake.writes.length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// Errors and the token in output
-// ---------------------------------------------------------------------------
 
 test("an API error exits 1 with Codemagic's own detail, and a 401 says to check the token", async () => {
   const bad = new FakeCodemagic({ errorFor: { test: (p) => p === `/builds/${B52}`, answer: () => response(403, { status_code: 403, detail: 'The caller lacks the required permission', errors: [] }) } });

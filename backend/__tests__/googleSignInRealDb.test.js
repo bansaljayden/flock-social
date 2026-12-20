@@ -1,25 +1,5 @@
 'use strict';
-// Run: node --test __tests__/googleSignInRealDb.test.js  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// GOOGLE SIGN-IN FROM THE IPHONE APP, END TO END ON A REAL POSTGRES
-// ---------------------------------------------------------------------------
-//
-// googleReplayAndThrottle.test.js pins the route's nonce and replay rules with
-// google-auth-library stubbed out, so the token it hands the route was never
-// checked by anything. This suite stubs one thing only: where Google's public
-// keys come from. Every token below is a real RS256 JWT signed with a key made
-// for the run, and the library's own verifyIdToken checks its signature, its
-// issuer, its times and its audience before routes/auth.js reads a claim. The
-// tokens are shaped the way GoogleSignIn on iOS shapes them (the server's
-// client id as the audience, the iOS client as azp, and a nonce AppAuth made
-// up, which the app never sees), and the requests carry the iPhone app's
-// Origin (utils/clientShell.js). So what runs is what an iPhone sign-in runs,
-// from the signature check to the INSERT and back out through GET /me.
-//
-// Before 2026-11-22 every one of those sign-ins was answered 401 ("carries a
-// nonce the client did not send"; THE iOS SDK'S OWN NONCE in routes/auth.js).
-// ---------------------------------------------------------------------------
+// Run: node --test __tests__/googleSignInRealDb.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -37,9 +17,6 @@ const {
 } = require('./helpers/embeddedPgPort');
 const { removeTempDir } = require('./helpers/removeTempDir');
 
-// Synchronous and before config/database is required anywhere: that module
-// builds its Pool from DATABASE_URL at require time, and backend/.env points at
-// the live database.
 const PG_PORT = pickEmbeddedPgPort('googleSignInRealDb');
 const DB_NAME = 'flock_google_signin';
 process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
@@ -56,9 +33,8 @@ const IOS_CLIENT_ID = 'flock-ios-test.apps.googleusercontent.com';
 const IOS_ORIGIN = 'capacitor://localhost';
 const IOS_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 FlockiOS';
 
-// The key Google would sign with, made for this run, and the one stub: the
-// library asks for Google's certificates and is handed this key's public half
-// under its kid. Everything after that call is the library's own code.
+// The key Google would sign with, made for this run, and the one stub: the library asks
+// for Google's certificates and is handed this key's public half under its kid.
 const KID = `test-kid-${crypto.randomBytes(4).toString('hex')}`;
 const GOOGLE_KEY = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 const OTHER_KEY = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -262,9 +238,8 @@ test('a token the library refuses is a 401, whatever it got wrong; nothing is wr
     ['expired an hour ago', (who) => idToken(who, { iat: now - 7200, exp: now - 3600 })],
     ['issued in the future', (who) => idToken(who, { iat: now + 3600, exp: now + 7200 })],
     ['carrying no issue time', (who) => idToken(who, {}, { noIat: true })],
-    // Found in review: refusals the library words in no message the route
-    // could list. ES256 fails in its joseToDer on a short signature, and a key
-    // id that is an object with no usable toString fails as a property key.
+    // ES256 fails in its joseToDer on a short signature, and a key id that is an object
+    // with no usable toString fails as a property key.
     ['an ES256 header with a short signature', (who) => handMade({ alg: 'ES256', typ: 'JWT', kid: KID }, claimsFor(who), 'AA')],
     ['a key id that is an object', (who) => handMade({ alg: 'RS256', typ: 'JWT', kid: { toString: null, valueOf: null } },
       claimsFor(who), crypto.randomBytes(256).toString('base64url'))],

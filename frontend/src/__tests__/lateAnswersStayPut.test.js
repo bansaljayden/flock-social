@@ -1,10 +1,4 @@
-/**
- * An answer is for what it was asked about (app audit 2026-10-03). Open a
- * photo or an event's details, close it, open another, and the first read's
- * late answer used to land in the second overlay: the wrong photo in the
- * viewer, the wrong event merged into the card, and its finally taking the
- * second card's spinner down. FRONTEND test (jest via react-scripts).
- */
+/** FRONTEND test (jest via react-scripts). */
 const fs = require('fs');
 const path = require('path');
 

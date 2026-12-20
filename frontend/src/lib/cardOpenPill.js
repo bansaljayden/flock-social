@@ -1,20 +1,4 @@
-// THE OPEN PILL ON BIRDIE'S VENUE CARD (S19, 2026-11-06).
-//
-// The pill said whether a place was open at the moment of the answer, and only
-// that: at 3:44 PM on a Thursday a card read "Closed" for a restaurant opening
-// at 5, under an answer about a plan on the 13th. It now says:
-//   * nothing about right now on a card about another day (`for_date`, which
-//     the server sets on every card of such an answer, and it sends is_open as
-//     null there too so builds without this file drop the pill), except
-//     "Closed Fri" when the venue's posted hours say it is shut that day;
-//   * "Opens 5 PM" for a place closed now that opens later today
-//     (`opens_at`, Google's next opening as an instant, said on the venue's
-//     clock from `opens_tz`, its zone, and on this device's clock for a card
-//     without one: a search about Los Angeles made from New York read 8 PM
-//     on the phone's clock for a 5 PM opening, and "today" was New York's);
-//   * "Open" and "Closed" otherwise, as before.
-// Returns { text, tone } with tone 'open', 'later' or 'closed', or null for
-// no pill.
+// Returns { text, tone } with tone 'open', 'later' or 'closed', or null for no pill.
 import { isLaterDay } from './usualNight';
 
 const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -35,9 +19,6 @@ function wallIn(ms, timeZone) {
   }
 }
 
-// "5 PM" or "5:30 PM" for an instant later today, else null: today and the
-// hour on the venue's clock when `timeZone` is a zone this engine knows, on
-// this device's otherwise.
 export function opensLaterToday(iso, now = new Date(), timeZone = null) {
   const t = typeof iso === 'string' ? Date.parse(iso) : NaN;
   if (!Number.isFinite(t) || t <= now.getTime()) return null;

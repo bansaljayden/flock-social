@@ -1,20 +1,6 @@
 /**
- * THE OWNER'S LIVE NUMBER LEAVES THE DASHBOARD WHEN IT EXPIRES.
- *
- * An owner's "how full are you" number is shown to users for 90 minutes and
- * then the forecast takes over again (backend, busy-now). The dashboard read
- * it only when the tab, the place or the plan changed, so the card went on
- * saying "Users see 62% full now" with "0 min left", and the insight cards
- * "Users currently see 62% full", long after users had stopped seeing it. At
- * its expiresAt the reading is dropped and busy-now read again, and a return
- * to the app reads it again too. Neither read is waited on, so each one's
- * answer is kept only if no newer read or saved number came after it
- * (busyNowSeqRef): a number set while one was out stays set.
- *
- * The effects are lifted out of App.js by source and run.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test busyNowExpires --watchAll=false
+ * An owner's "how full are you" number is shown to users for 90 minutes and then the
+ * forecast takes over again (backend, busy-now).
  */
 
 const fs = require('fs');
@@ -156,10 +142,6 @@ test('a return to the app with the card on screen reads busy-now again', async (
   expect(getVenueBusyNow).toHaveBeenCalledTimes(1);
 });
 
-// THE OWNER'S NEW NUMBER IS NOT UNDONE BY A READ THAT WAS ALREADY OUT. Both
-// refreshes are GETs the dashboard did not wait on, and the expiry one is
-// started by a timer: a number set while either was in flight landed, and then
-// the older answer replaced it, live reading, expiry timer and all.
 function submitWith(state, seq, fresh) {
   return setBusyNowHandler({
     venueBusyDraft: 70,
@@ -207,10 +189,8 @@ test('a number set while the return-to-app read is out is still there when that 
   expect(state.value).toEqual(fresh);
 });
 
-// WHAT THE TOAST SAYS AFTER A SAVE. A venue that is strike-suppressed still has
-// its number recorded, but users see the forecast, and POST busy-now answers
-// suppressed: true. The toast said "Users see your number now." either way. It
-// now says what the card says when suppressed, in the card's own words.
+// A venue that is strike-suppressed still has its number recorded, but users see the
+// forecast, and POST busy-now answers suppressed: true.
 async function toastAfterSave(answer) {
   const showToast = jest.fn();
   const state = holder({ available: true, ttlMinutes: 90, live: null });

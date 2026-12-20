@@ -1,27 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// Recheck of sockets/handlers.js. Guards the last
-// identity-bearing flock-room broadcasts that did NOT obey blocks:
-//
-//   - stop_sharing_location -> member_stopped_sharing. update_location (the pin
-//     itself) and the disconnect handler's own member_stopped_sharing both
-//     exclude blocked users; this path did not, so a blocked peer never got the
-//     pin but was still told, by user id, the instant it stopped.
-//
-//     LATER, THE OTHER HALF OF THAT RULE. A peer blocked BEFORE the share began
-//     never held the pin and still hears nothing. A peer blocked (either way)
-//     DURING the share did hold it, and the app drops a pin only on this stop,
-//     so the block filter left them the other person's last coordinates for the
-//     rest of the session. The server now records who each pin went to
-//     (sockets/handlers.js, flockPinHolders) and every end of a share reaches
-//     them: the stop, the next tick after the block, and the disconnect, which
-//     also no longer drops the stop when the block lookup fails.
-//   - flock_invite_response -> flock_invite_responded. Its REST twin
-//     (routes/flocks.js) fans out block-filtered; the socket path broadcast
-//     "<name> accepted" by name to a blocker sitting in the room.
-//
-// Also re-confirms the session revalidator still tears down / passes correctly
-// now that its jwt.verify pins the handshake's algorithm set.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const jwt = require('jsonwebtoken');
@@ -29,11 +6,6 @@ const jwt = require('jsonwebtoken');
 const pool = require('../config/database');
 const { registerHandlers, revalidateSession, __resetRateLimiters } = require('../sockets/handlers');
 
-// --- harness ---------------------------------------------------------------
-//
-// An emitter that records BOTH what was emitted and which rooms it was told to
-// exclude, so a test can prove the block filter was actually applied and did
-// not merely happen to have nothing to exclude.
 function recordingEmitter(store, room) {
   return {
     exceptRooms: null,
@@ -84,15 +56,7 @@ const fire = (socket, event, ...args) => socket.handlers.get(event)(...args);
 // --- stop_sharing_location: block-filtered like its siblings ---------------
 
 test('stop_sharing_location reaches everyone the pin reached, minus blocks', async () => {
-  // THE STOP MUST USE THE PIN'S AUDIENCE. update_location fans out to
-  // `user:{id}` for every accepted member; this used to broadcast to
-  // `flock:{id}`, which holds only the sockets currently ON that chat screen.
-  // A member sitting on the Map tab who never opened the chat therefore
-  // received every location_update - the client stores them keyed by user id
-  // with no flock scoping and renders them as markers - and was not in the
-  // room to hear the stop. The pin stayed on their map for the rest of the
-  // session. A pin that says a person is somewhere they left is the one
-  // failure this feature must not have.
+  // The pin stayed on their map for the rest of the session.
   __resetRateLimiters();
   const emitted = [];
   const restore = mockPool([
@@ -141,13 +105,8 @@ test('stop_sharing_location stays silent when the block lookup fails (fail close
   }
 });
 
-// --- the pin's holders: a block mid-share, a lookup that fails -------------
-//
-// One world for the tests below: Ava (5) shares in flock 42, whose other
-// accepted members are 7, 8 and 9. `blocked` is who is invisible to Ava right
-// now, and it can change between two events the way a block lands mid-share.
-// `blocksDown` makes the block list unreadable, and `member` says whether Ava
-// still holds an accepted row.
+// One world for the tests below: Ava (5) shares in flock 42, whose other accepted members
+// are 7, 8 and 9.
 function pinWorld() {
   const state = { blocked: [], blocksDown: false, member: true };
   const restore = mockPool([
@@ -164,11 +123,6 @@ function pinWorld() {
 const eventsTo = (emitted, event) => emitted.filter((e) => e.event === event).map((e) => e.room).sort();
 
 test('a member blocked MID-SHARE still hears the stop, because they are holding the pin', async () => {
-  // THE DEFECT. The block filter on the stop is right for somebody who never
-  // saw the pin and wrong for somebody who did: the app drops a pin only on
-  // member_stopped_sharing, so skipping 9 here left Ava's last coordinates on
-  // 9's map after 9 (or Ava) had blocked the other. The stop carries no
-  // position, and 9 was shown the position it withdraws.
   __resetRateLimiters();
   const emitted = [];
   const { state, restore } = pinWorld();
@@ -263,9 +217,6 @@ test('an explicit stop with an unreadable block list still reaches the pin\'s ho
 });
 
 test('the disconnect announces the stop even when the block lookup fails, and drops only member_offline', async () => {
-  // THE DEFECT. The disconnect returned the moment getInvisibleUserIds threw,
-  // before the location-stop loop, so a database blip at the likeliest moment
-  // a share ends (the app going to the background) left the pin on every map.
   __resetRateLimiters();
   const emitted = [];
   const { state, restore } = pinWorld();
@@ -330,10 +281,8 @@ test('a share from a socket that never held the flock room still ends on disconn
 });
 
 test('a position refused because the membership ended tells whoever still holds the pin, once', async () => {
-  // A plan can go without the leave or delete routes announcing anything: an
-  // account deletion cascades away every plan its owner created. The app keeps
-  // sending positions for a plan it no longer has, and each is refused at the
-  // membership check; the first refusal is the moment the share is over.
+  // A plan can go without the leave or delete routes announcing anything: an account
+  // deletion cascades away every plan its owner created.
   __resetRateLimiters();
   const emitted = [];
   const { state, restore } = pinWorld();
@@ -357,9 +306,8 @@ test('a position refused because the membership ended tells whoever still holds 
 });
 
 test('a stop after the membership ended reaches the people who hold the pin, and no one else', async () => {
-  // An earlier change's gate still stands for the roster: a non-member cannot fire
-  // stops at a flock's members. The recorded holders are the caller's own
-  // audience, so telling them can only ever clear the caller's own position.
+  // The recorded holders are the caller's own audience, so telling them can only ever
+  // clear the caller's own position.
   __resetRateLimiters();
   const emitted = [];
   const { state, restore } = pinWorld();

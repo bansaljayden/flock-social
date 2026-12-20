@@ -1,67 +1,24 @@
-// ---------------------------------------------------------------------------
-// Contact discovery: the screen has to keep the promises the rest of the system
-// makes for it.
-//
-// Three of the invariants below cannot fail a build or a render test, because
-// each one is a sentence rather than a behaviour, and a wrong sentence compiles
-// exactly as well as a right one:
-//
-//   - iOS asks for the address book ONCE PER INSTALL. A denial stands until the
-//     person walks into Settings. So the explanation has to come before the
-//     system dialog, which means nothing outside the button handler may reach
-//     the contacts service. A prompt moved into an effect would still pass
-//     every other test in this suite and would burn the one ask.
-//   - POST /api/friends/find-by-phone deliberately never says WHICH uploaded
-//     number produced which person. A UI that showed the contact's own name
-//     beside the Flock name would rebuild the enumeration oracle that refusal
-//     exists to remove, and it would do it in the render layer where no backend
-//     test is looking.
-//   - Somebody who has a Flock account and has not opted in to phone discovery
-//     is not "not on Flock". The server cannot tell those two apart on purpose,
-//     so no copy on this screen is allowed to.
-//
-// The fourth pins the privacy policy and the settings control to the same
-// words, because a policy that names a switch nobody can find under that name
-// is not one anybody can act on.
-// ---------------------------------------------------------------------------
+// Contact discovery: the screen has to keep the promises the rest of the system makes for
+// it.
 const fs = require('fs');
 const path = require('path');
 
 const REPO = path.resolve(__dirname, '..', '..', '..');
 const read = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8');
 
-// The Edit Profile form left App.js on 2026-08-26. It was declared inside
-// FlockAppInner's render and mounted as an element, so React rebuilt its type
-// on every render and threw away whatever had been typed into it. The phone
-// field this suite checks for went with it, so both files are read as one.
-// The profile and settings screen (the You tab) left App.js on 2026-08-27 for
-// screens/ProfileSettings.js, and the phone-discovery subscreen and its
-// settings row went with it, so that file is read into `app` as well.
 const app = read('frontend', 'src', 'App.js')
   + read('frontend', 'src', 'components', 'EditProfileForm.js')
   + read('frontend', 'src', 'screens', 'ProfileSettings.js')
-  // The card a map pin opens left App.js on 2026-09-13 for
-  // components/venue/ConsumerVenueCard.js, carrying the sensor cards and the
-  // noise bands this file reads, so it is read into `app` as well. Appended,
-  // so every negative assertion below still covers it: a decibel figure must
+  // Appended, so every negative assertion below still covers it: a decibel figure must
   // not become sayable by moving one file across.
   + read('frontend', 'src', 'components', 'venue', 'ConsumerVenueCard.js');
-// The Add Friends screen, and with it the whole Contacts tab, left App.js for
-// screens/AddFriends.js. The handlers behind it did not move, so this file now
-// reads two sources: each assertion points at whichever one holds the line it
-// is about, and every negative assertion reads BOTH, so nothing this suite used
-// to forbid became sayable by moving it one file across.
 const screen = read('frontend', 'src', 'screens', 'AddFriends.js');
 const both = `${app}\n${screen}`;
 const api = read('frontend', 'src', 'services', 'api.js');
 const contactsService = read('frontend', 'src', 'services', 'contacts.js');
 const privacy = read('frontend', 'src', 'website', 'PrivacyPolicy.js');
 
-// The Contacts tab, on its own. Several assertions below are about what this
-// screen may not render, and the rest of the app has legitimate uses of the
-// same words on screens that have nothing to do with the address book. It
-// runs to the QR code tab, which follows it; the app's tab bar, which used to
-// end it, left the screen in the rebuild of 2026-11-23.
+// The Contacts tab, on its own.
 const contactsTab = (() => {
   const start = screen.indexOf('{/* TAB: Contacts */}');
   const end = screen.indexOf('{/* TAB: QR code */}', start);
@@ -70,9 +27,6 @@ const contactsTab = (() => {
   return screen.slice(start, end);
 })();
 
-// Since the same rebuild one row shape draws every person on the screen,
-// contacts matches included, so the row and what it offers are read where they
-// are declared: personRow and relationActions, up to the invite button.
 const personRow = (() => {
   const start = screen.indexOf('const personRow = (');
   const end = screen.indexOf('// INVITE A FRIEND', start);
@@ -83,11 +37,7 @@ const personRow = (() => {
 
 describe('the address book is reached through one service, on every platform', () => {
   test('App.js never calls the web Contacts Picker itself', () => {
-    // navigator.contacts is the WEB Contacts Picker. It does not exist in
-    // WKWebView, and testing for it was exactly what made the iOS answer always
-    // "no" while the app shipped a contacts purpose string for a feature with
-    // no UI. Matched as calls rather than as the bare name, so the comment in
-    // App.js that explains this does not fail its own rule.
+    // navigator.contacts is the WEB Contacts Picker.
     expect(both).not.toMatch(/navigator\.contacts\s*\./);
     expect(both).not.toMatch(/'contacts' in navigator/);
     expect(both).not.toMatch(/ContactsManager/);
@@ -111,10 +61,6 @@ describe('the permission prompt fires only after the screen that explains it', (
   test('that one call sits inside the button handler, not an effect', () => {
     const handler = app.slice(app.indexOf('const handleSyncContacts'));
     const body = handler.slice(0, handler.indexOf('\n  const handleLookupByNumber'));
-    // With where the last check stopped in a big book (the cursor), and with
-    // nothing else that could reach the address book.
-    // It is awaited beside a read of the account's own block list, which reads
-    // no address book.
     expect(body).toMatch(/await Promise\.all\(\[syncContacts\(findFriendsByPhone, \{ cursor \}\), blocksRead\]\)/);
     // An unconfirmed address is told before the prompt, not after the book
     // was read and the server refused it.
@@ -152,9 +98,6 @@ describe('the four states of the Contacts tab', () => {
     expect(screen).toContain(
       'Flock sends only phone numbers, checks them against people who chose to be findable, and keeps nothing. Names and everything else stay on your phone.'
     );
-    // Its one button reads Continue and the card has no exit of its own: the
-    // only way forward is the system prompt, and leaving is the screen's
-    // ordinary back navigation (App Store Guideline 5.1.1(iv)).
     expect(screen).not.toContain('Check my contacts');
     const card = screen.slice(screen.indexOf('Find friends from your contacts'));
     const cardEnd = card.indexOf('STATE 3');
@@ -170,16 +113,13 @@ describe('the four states of the Contacts tab', () => {
   });
 
   test('a match shows the Flock name only, never the contact card it came from', () => {
-    // Worded as what the server knows: numbers on profiles are not verified,
-    // so a match is someone using that number, not the contact itself. Said
-    // once in the band's heading since 2026-11-28, not under every row, and
-    // never as "Contacts on Flock".
+    // Worded as what the server knows: numbers on profiles are not verified, so a match
+    // is someone using that number, not the contact itself.
     expect(contactsTab).toContain('>Using numbers from your contacts</h2>');
     expect(contactsTab).not.toContain('Contacts on Flock');
     expect(contactsTab).toMatch(/matches\.map\(\(user, i\) => personRow\(user, \{/);
-    // Scoped to the tab and its row, because trusted contacts (a different
-    // feature, on a different screen) legitimately renders a contact_name of
-    // its own.
+    // Scoped to the tab and its row, because trusted contacts (a different feature, on a
+    // different screen) legitimately renders a contact_name of its own.
     expect(`${contactsTab}\n${personRow}`).not.toMatch(/contact_name|contactName|matched_number|matchedNumber/);
     // The row is name and photo. Anything else about the person came from the
     // phone, not from the server.
@@ -191,15 +131,10 @@ describe('the four states of the Contacts tab', () => {
     // "No Flock users found" is a claim about every number on the phone, and a
     // throttled run only looked at some of them.
     expect(both).not.toContain('No Flock users found');
-    // Nobody matched is said as what the server knows: only people who turned
-    // on being found by their number can be found. "None of them are on Flock"
-    // was a false claim about friends who have accounts and the switch off.
+    // Nobody matched is said as what the server knows: only people who turned on being
+    // found by their number can be found.
     expect(screen).toContain('None of these numbers belong to someone who turned on being found by their number.');
     expect(contactsTab).not.toMatch(/are on Flock yet|is not on Flock yet/);
-    // The counts: how far through the book the checks have got, and numbers
-    // the server could not read counted apart from numbers not reached, which
-    // used to be "try the rest in an hour" for numbers that would never be
-    // checked.
     expect(screen).toContain('`Checked ${count(reached)} of ${count(total)}');
     expect(screen).toContain("couldn't be read as");
     expect(screen).not.toContain('Try the rest in an hour');
@@ -219,13 +154,6 @@ describe('the half that needs no permission', () => {
   });
 
   test('the invite control is never per contact', () => {
-    // Three ways in since the rebuild of 2026-11-23, and none is per contact:
-    // Invite in the header, on every tab; the button under a search that
-    // found nobody (addFriendsInviteOnSearch.test.js renders it), which is the
-    // only one a browser without an address book had before the header got
-    // one; and the link at the foot of the Contacts tab. What this pins is the
-    // thing that matters here: no invite hangs off a person row, and the
-    // handler takes no contact, so nothing can tell it which number matched.
     const invites = screen.match(/Invite a friend|<InviteFriendButton /g) || [];
     expect(invites).toHaveLength(3);
     expect(personRow).not.toMatch(/Invite|handleInviteFriend/);
@@ -234,9 +162,6 @@ describe('the half that needs no permission', () => {
     expect(calls.length).toBeGreaterThan(0);
     calls.forEach((c) => expect(c).toBe('handleInviteFriend()'));
     expect(app).toMatch(/navigator\.share/);
-    // Without a share sheet the invite goes to the clipboard, not an sms:
-    // link, which a desktop browser has nothing to open with
-    // (inviteFriendWithoutShareSheet.test.js runs the handler).
     expect(app).not.toMatch(/sms:&body=/);
   });
 });
@@ -262,9 +187,7 @@ describe('the switch that makes any of it possible', () => {
   });
 
   test('the number can actually be added, so the switch is reachable', () => {
-    // Signup does not accept a phone. Edit Profile is the only door, and a
-    // "add your number in Edit Profile" message pointing at a screen with no
-    // phone field would be a dead end.
+    // Signup does not accept a phone.
     expect(api).toMatch(/export async function updateProfile\(\{ name, email, phone,/);
     expect(app).toMatch(/id="profile-phone-input"/);
     expect(app).toMatch(/if \(editPhone\.trim\(\)\) payload\.phone = editPhone\.trim\(\);/);
@@ -273,13 +196,10 @@ describe('the switch that makes any of it possible', () => {
 
 describe('the sensor cards report a band, not a measurement', () => {
   test('no decibel figure reaches a user-facing screen', () => {
-    // No microphone in this project has been calibrated against a sound meter,
-    // so the reading is a relative index and a dB suffix is a unit the build
-    // cannot support. The word band is what it can honestly say.
+    // No microphone in this project has been calibrated against a sound meter, so the
+    // reading is a relative index and a dB suffix is a unit the build cannot support.
     expect(both).not.toMatch(/noiseDb\.toFixed/);
-    // Any re-added figure, whatever it is formatted from. The prose above and
-    // in App.js quotes the old string, so the unit is matched where it would
-    // land in output: straight after an interpolation or a quote.
+    // Any re-added figure, whatever it is formatted from.
     expect(both).not.toMatch(/[}'"]\s*dB\b/);
     // The bands themselves stay.
     expect(app).toContain("{ text: 'Quiet'");
@@ -287,18 +207,7 @@ describe('the sensor cards report a band, not a measurement', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // The service itself, executed rather than read.
-//
-// Everything above this line greps source text, and a grep over this boundary
-// is worth less than it looks. Measured 2026-08-26 by hand-mutating
-// services/contacts.js one defect at a time and running all 1,666 assertions:
-// never firing the iOS prompt, dropping the denial throw, treating iOS 18
-// limited access as a refusal, sending every number undeduped, removing the
-// batch ceiling and turning a 429 back into a hard failure ALL stayed green.
-// The file is the privacy boundary for the address book and it had no
-// behavioural test of any kind. These run it against a stand-in plugin.
-// ---------------------------------------------------------------------------
 
 const mockPlugin = {
   checkPermissions: jest.fn(),
@@ -331,9 +240,7 @@ describe('services/contacts, run against a stand-in address book', () => {
   });
 
   test('an unasked device is asked, exactly once, and then read', async () => {
-    // requestPermissions IS the iOS dialog. A version of this file that only
-    // ever checked would leave a fresh install stuck on "denied" forever with
-    // the user never having seen a prompt.
+    // requestPermissions IS the iOS dialog.
     mockPlugin.checkPermissions.mockResolvedValue({ contacts: 'prompt' });
     mockPlugin.requestPermissions.mockResolvedValue({ contacts: 'granted' });
     mockPlugin.getContacts.mockResolvedValue({ contacts: [{ phones: [{ type: 'mobile', number: '555-000-1111' }] }] });
@@ -409,9 +316,6 @@ describe('services/contacts, run against a stand-in address book', () => {
   });
 
   test("a number saved under the iPhone label ranks with mobile, and a fax or pager is never sent", async () => {
-    // The plugin calls the iPhone label 'iphone', which used to rank below
-    // home, work and custom, so a card with three numbers dropped the one its
-    // owner signed up with.
     mockPlugin.checkPermissions.mockResolvedValue({ contacts: 'granted' });
     mockPlugin.getContacts.mockResolvedValue({
       contacts: [
@@ -492,10 +396,8 @@ describe('syncContacts stops where the server said it would', () => {
     const out = await service.syncContacts(lookup);
     expect(lookup).toHaveBeenCalledTimes(service.MAX_BATCHES);
     lookup.mock.calls.forEach(([batch]) => expect(batch.length).toBeLessThanOrEqual(service.CONTACT_BATCH_SIZE));
-    // And it must SAY it did not look at everything, or the empty state lies:
-    // the numbers not reached are counted, and the next run knows where to
-    // start. A book bigger than one run is not a spent allowance, so it is
-    // not called throttled (that is a 429, with a time to come back).
+    // A book bigger than one run is not a spent allowance, so it is not called throttled
+    // (that is a 429, with a time to come back).
     expect(out.total).toBe(service.CONTACT_BATCH_SIZE * 5);
     expect(out.sent).toBe(service.CONTACT_BATCH_SIZE * service.MAX_BATCHES);
     expect(out.notReached).toBe(service.CONTACT_BATCH_SIZE * 2);
@@ -529,9 +431,6 @@ describe('syncContacts stops where the server said it would', () => {
   });
 
   test('a book the same size but not the same book starts over, so a number put in its place is checked', async () => {
-    // One number replaced by another the same run sorted before the cursor:
-    // carried on by size, no run of the pass would ever have sent it, and the
-    // pass ended saying nothing was left.
     const size = service.CONTACT_BATCH_SIZE * 5;
     mockPlugin.getContacts.mockResolvedValue(book(size));
     const one = await service.syncContacts(jest.fn().mockResolvedValue({ users: [], checked: service.CONTACT_BATCH_SIZE }));
@@ -559,9 +458,8 @@ describe('syncContacts stops where the server said it would', () => {
   });
 
   test('a number given its + since the last run makes the book another book, so the corrected number is checked', async () => {
-    // The same digits sort to the same place, and the server reads them apart:
-    // without its + a foreign number is unreadable, with it a number somebody
-    // can be found on.
+    // The same digits sort to the same place, and the server reads them apart: without
+    // its + a foreign number is unreadable, with it a number somebody can be found on.
     const size = service.CONTACT_BATCH_SIZE * 5;
     const before = book(size);
     before.contacts[0] = { phones: [{ type: 'mobile', number: '442079460018' }] };
@@ -613,9 +511,6 @@ describe('syncContacts stops where the server said it would', () => {
   });
 
   test('numbers the server could not read are counted apart from numbers not reached', async () => {
-    // A number saved without its area code, or a foreign one without + and its
-    // country code, used to read as "not checked yet, try the rest in an hour"
-    // for ever.
     mockPlugin.getContacts.mockResolvedValue(book(10));
     const lookup = jest.fn().mockResolvedValue({ users: [], checked: 7 });
     const out = await service.syncContacts(lookup);
@@ -691,26 +586,8 @@ describe('syncContacts stops where the server said it would', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// The web Contacts Picker path, which the last pass left open on purpose.
-//
-// TEST-EFFECTIVENESS-FRONTEND.md: "the web Contacts Picker path
-// (`navigator.contacts.select`) is untested; reading a dismissed picker as a
-// denial still passes. It is the desktop-browser path, not the launch
-// platform, which is why it is last."
-//
-// It is last, and it is also small, and the defect it hides is the one the
-// native path was fixed for. The Picker API REJECTS when the person closes it
-// without choosing anybody, and what it rejects with is a TypeError. Read that
-// as a refusal and the screen shows the permission-denied state to a user who
-// did not deny anything: on the web there is no permission to deny, because the
-// browser asks fresh every time the picker opens, so the state is unreachable
-// and unrecoverable in the same breath. `readContactPhoneNumbers` throws with a
-// `code`, and 'cancelled' versus 'denied' is the whole distinction.
-//
-// This runs on a plain-web window with a stand-in picker, so it exercises the
-// branch `contactsMode()` selects, not a mock of it.
-// ---------------------------------------------------------------------------
+// The Picker API REJECTS when the person closes it without choosing anybody, and what it
+// rejects with is a TypeError.
 describe('the browser Contacts Picker', () => {
   const asPickerWeb = (select) => {
     delete window.Capacitor;
@@ -729,10 +606,8 @@ describe('the browser Contacts Picker', () => {
   test('a browser with the picker is the web mode, and asks the plugin nothing', async () => {
     asPickerWeb(jest.fn());
     expect(service.contactsMode()).toBe('web');
-    // The browser asks every time the picker opens, so there is no stored
-    // state to read and nothing to ask the native plugin about. A mode that
-    // reported anything other than 'prompt' here would render the Contacts tab
-    // in a state the person cannot act on.
+    // The browser asks every time the picker opens, so there is no stored state to read
+    // and nothing to ask the native plugin about.
     await expect(service.contactsPermissionState()).resolves.toBe('prompt');
     expect(mockPlugin.checkPermissions).not.toHaveBeenCalled();
   });
@@ -752,8 +627,6 @@ describe('the browser Contacts Picker', () => {
 
   test('a picker that fails for any other reason is NOT reported as a cancellation', async () => {
     // And the half that keeps "always cancelled" from passing the two above.
-    // A SecurityError is a real refusal by the browser and the screen must be
-    // allowed to say so.
     const denied = new Error('blocked by permissions policy');
     denied.name = 'SecurityError';
     asPickerWeb(jest.fn().mockRejectedValue(denied));
@@ -789,9 +662,8 @@ describe('the browser Contacts Picker', () => {
   });
 
   test('a number too short to dial is dropped rather than sent', async () => {
-    // dedupe() keys on the last ten digits and discards anything shorter, so a
-    // stored extension or a short code never reaches the lookup endpoint. The
-    // native path relies on the same line; this is the web path proving it.
+    // dedupe() keys on the last ten digits and discards anything shorter, so a stored
+    // extension or a short code never reaches the lookup endpoint.
     asPickerWeb(jest.fn().mockResolvedValue([{ tel: ['611'] }, { tel: ['555-000-4444'] }]));
     const out = await service.readContactPhoneNumbers();
     expect(out.numbers).toEqual(['555-000-4444']);

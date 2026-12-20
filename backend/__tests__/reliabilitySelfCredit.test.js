@@ -1,31 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// RELIABILITY SELF-CREDIT — routes/flocks.js (the tally), routes/checkin.js
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// The anti-flake reliability score used to be self-serviceable at zero social
-// cost: create a flock at any venue with event_time = now, check in
-// (routes/checkin.js markFlockAttendance pre-sets attendance = 'attended'),
-// flip the flock to completed, and mark attendance — or skip the check-in
-// entirely, since the creator of a completed solo flock could POST
-// /api/flocks/:id/attendance naming themselves. Either way the tally counted
-// the solo flock and the score climbed with nobody else involved.
-//
-// The rule that closes it, enforced in the tally inside POST /:id/attendance
-// (the ONLY writer of users.reliability_score / total_plans_*): a flock counts
-// toward reliability — in BOTH the numerator and the denominator — only when
-// it has at least TWO accepted members. That is the app's existing "real
-// flock" evidence bar (routes/feedback.js VERIFIED_PRESENCE_SQL, the venue
-// review gate, and the reasoning around UNVERIFIED_DENY in
-// middleware/auth.js): a solo flock is one free POST and certifies nothing,
-// while a second ACCEPTED member costs a second real, email-verified account.
-//
-// These tests drive the real routers against a SEMANTIC in-memory world: the
-// pg fixture executes the meaning of each statement the routes actually send
-// (including the member-count guard, applied only when the SQL carries it), so
-// reverting the guard in routes/flocks.js makes the exploit tests go red on
-// behavior, not just on a string match.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -45,11 +18,8 @@ const pushMod = require('../services/pushHelper');
 pushMod.pushIfOffline = async () => ({ skipped: true, reason: 'test' });
 pushMod.pushIfOfflineDebounced = async () => ({ skipped: true, reason: 'test' });
 
-// ── The semantic world ───────────────────────────────────────────────────────
-// users:   id -> the last { reliability_score, total_plans_joined,
-//          total_plans_attended } the route WROTE (null until it writes).
-// flocks:  id -> { id, creator_id, status, name, venue_id, event_time }
-// members: [{ flock_id, user_id, status, attendance }]
+// The semantic world users: id -> the last { reliability_score, total_plans_joined,
+// total_plans_attended } the route WROTE (null until it writes).
 let world;
 function freshWorld() {
   return { users: new Map(), flocks: new Map(), members: [] };
@@ -85,9 +55,7 @@ async function dispatch(sql, params) {
     return { rows: [], rowCount: n };
   }
 
-  // routes/checkin.js markFlockAttendance — the check-in pre-set. Executes the
-  // statement's real meaning: accepted membership, flock at this venue, not
-  // completed/cancelled, NOW() inside [event_time - 3h, event_time + 12h].
+  // routes/checkin.js markFlockAttendance — the check-in pre-set.
   if (/UPDATE flock_members SET attendance = 'attended'/.test(flat)) {
     const now = Date.now();
     let n = 0;
@@ -111,10 +79,6 @@ async function dispatch(sql, params) {
     return { rows, rowCount: rows.length };
   }
 
-  // THE TALLY. The guard is applied exactly where the arriving SQL carries it,
-  // clause by clause — so this fixture behaves like Postgres would on whatever
-  // routes/flocks.js currently says, and a reverted guard re-opens the exploit
-  // here, in behavior.
   if (/FROM UNNEST\(\$1::int\[\]\) AS t\(uid\)/.test(flat) && /joined/.test(flat)) {
     tallySql = flat;
     const joinedClause = flat.slice(0, flat.indexOf('AS joined'));
@@ -210,15 +174,10 @@ async function call(method, p, body) {
 
 const settle = () => new Promise((r) => setImmediate(r));
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 1. The exploit, reproduced end to end
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('exploit: solo instant flock + check-in moves the score by nothing', async () => {
-  // Attacker 7 has one REAL prior plan (a completed 2-person flock) where they
-  // no-showed: score 0. If the solo flock counted, this run would lift them to
-  // 50 — so "the score must not move" is asserted against a live number, not
-  // against an empty account.
+  // Attacker 7 has one REAL prior plan (a completed 2-person flock) where they no-showed:
+  // score 0.
   CURRENT_USER = { id: 7, name: 'Mallory', email_verified: true, role: 'user' };
   world.flocks.set(1, { id: 1, creator_id: 9, status: 'completed', name: 'Real plan', venue_id: 'ChIJrealvenue001', event_time: new Date(Date.now() - 86400e3).toISOString() });
   world.members.push(
@@ -288,14 +247,10 @@ test('exploit variant: event_time in the past changes nothing', async () => {
   ]);
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 2. The honest path, pinned — and the rule's exact boundary
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('honest path: a two-person flock (the boundary: exactly 2 accepted) still credits in full', async () => {
-  // TWO accepted members is the smallest real flock and sits exactly ON the
-  // >= 2 boundary — the rule must not rob it. Normal timeline: created
-  // earlier, event happens, one member checks in, creator completes and marks.
+  // TWO accepted members is the smallest real flock and sits exactly ON the >= 2 boundary
+  // — the rule must not rob it.
   CURRENT_USER = { id: 1, name: 'Ava', email_verified: true, role: 'user' };
   world.flocks.set(200, { id: 200, creator_id: 1, status: 'confirmed', name: 'Tacos', venue_id: 'ChIJhonestvenue01', event_time: new Date(Date.now() - 3600e3).toISOString() });
   world.members.push(
@@ -324,9 +279,7 @@ test('honest path: a two-person flock (the boundary: exactly 2 accepted) still c
 });
 
 test('boundary, other side: an invited-but-never-accepted second member does not make a flock real', async () => {
-  // The bar counts ACCEPTED members. Spraying invites at strangers (or at a
-  // puppet that never answers) is still one account acting alone — 'invited'
-  // is somebody else's assertion, not participation.
+  // The bar counts ACCEPTED members.
   CURRENT_USER = { id: 10, name: 'Oscar', email_verified: true, role: 'user' };
   world.flocks.set(300, { id: 300, creator_id: 10, status: 'completed', name: 'Ghost invite', venue_id: 'ChIJinvitedonly01', event_time: new Date(Date.now() - 3600e3).toISOString() });
   world.members.push(
@@ -343,9 +296,6 @@ test('boundary, other side: an invited-but-never-accepted second member does not
   ], 'accepted_count is 1, so this is still a solo flock');
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// 3. The statement itself
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('the tally guards BOTH counts, symmetrically, without touching the round-5 scoping', async () => {
   CURRENT_USER = { id: 8, name: 'Trudy', email_verified: true, role: 'user' };
@@ -354,9 +304,8 @@ test('the tally guards BOTH counts, symmetrically, without touching the round-5 
   await call('POST', '/api/flocks/101/attendance', { attendance: [{ userId: 8, attended: true }] });
 
   assert.ok(tallySql, 'the batched tally ran');
-  // Guarding only the numerator would turn every solo plan into a recorded
-  // flake; guarding only the denominator would divide by too little. Both, or
-  // the rule is wrong.
+  // Guarding only the numerator would turn every solo plan into a recorded flake;
+  // guarding only the denominator would divide by too little.
   assert.strictEqual((tallySql.match(/mc\.accepted_count >= 2/g) || []).length, 2,
     'the two-accepted-members bar must appear in the joined AND the attended FILTER');
   const joinedClause = tallySql.slice(0, tallySql.indexOf('AS joined'));

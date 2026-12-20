@@ -1,18 +1,6 @@
 /**
- * THE YOU TAB SAYS WHERE NOTIFICATIONS GO OFF, AND SIGN OUT EVERYWHERE ANSWERS
- * THE TAP.
- *
- *   - Push Notifications read "On" once allowed. A line under it said where to
- *     turn them off until 2026-11-28, when it went with the rest of the
- *     screen's fine print; the row now says On and nothing else.
- *   - "Sign out everywhere" sat still while the server was asked and took a
- *     second tap. It says it is signing out from the tap, and one tap is one
- *     request.
- *
- * The analytics switch that moves on the tap is in usageAnalyticsSwitch.test.js
- * and the Pro row's cancel in purchaseSurfacesTruth.test.js. The real
- * ProfileSettings is rendered with a props object read off its own signature,
- * the way usageAnalyticsSwitch.test.js builds it.
+ * The analytics switch that moves on the tap is in usageAnalyticsSwitch.test.js and the
+ * Pro row's cancel in purchaseSurfacesTruth.test.js.
  */
 const React = require('react');
 const fs = require('fs');
@@ -40,8 +28,6 @@ jest.mock('../services/firebase', () => ({
   getNotificationStatus: jest.fn(),
   requestNotificationPermission: jest.fn(),
   // This device holds no registered token, so a grant alone is not set up.
-  // The real rule is pinned in pushOnNeedsRegisteredToken.test.js. A plain
-  // function: react-scripts resets jest.fn implementations between tests.
   pushSetupStatus: (permission) => (permission === 'granted' ? 'default' : permission),
 }));
 jest.mock('@react-oauth/google', () => ({
@@ -114,9 +100,8 @@ afterEach(() => {
   delete window.Capacitor;
 });
 
-// The "Turn them off in ..." line under an On row was fine print and went on
-// 2026-11-28. The row says On and nothing more; the denied note, which is the
-// only way back from a refusal, stays (notificationSettingsTruth.test.js).
+// The row says On and nothing more; the denied note, which is the only way back from a
+// refusal, stays (notificationSettingsTruth.test.js).
 describe('push notifications that are on', () => {
   test('inside the app the row says On, with no line under it', async () => {
     window.Capacitor = { isNativePlatform: () => true };
@@ -139,10 +124,8 @@ describe('push notifications that are on', () => {
     expect(screen.queryByText(/Turn them off/)).toBeNull();
   });
 
-  // Brave: the permission is granted and every FCM getToken fails, so Set up
-  // gets no token back. Re-reading the permission there said 'granted', and
-  // the row read On, said how to turn them off and took Set up away, under a
-  // toast saying they were not on.
+  // Brave: the permission is granted and every FCM getToken fails, so Set up gets no
+  // token back.
   test('a browser that said yes but could not register keeps Set up and never reads On', async () => {
     firebase.getNotificationStatus.mockReturnValue('granted');
     firebase.requestNotificationPermission.mockResolvedValue(null);

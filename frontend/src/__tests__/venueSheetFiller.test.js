@@ -1,20 +1,3 @@
-/**
- * THE VENUE SHEET SAYS SOMETHING IN EVERY ROW (2026-11-06).
- *
- * A tester's Torre and Bolete sheets carried filler: chips reading "Point Of
- * Interest" and "Establishment", a "View Menu" row that opened a Google web
- * search, and an open tile that said "Open Now" with no closing time or
- * "Closed" at 3:44 PM for a place opening at five. Now:
- *
- *   - Google's catch-all types are not drawn as chips (lib/venueTypes.js).
- *   - The menu row says "View menu" only for a real menu link, and "Find the
- *     menu online" when it is a web search.
- *   - The open tile reads "Open until 9:30 PM" or "Opens 5 PM" from the
- *     week's periods on the venue's clock (lib/venueHours.js), with Google's
- *     openNow deciding open or closed.
- *
- * FRONTEND test (jest via react-scripts).
- */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import VenueDetailSheet from '../components/overlays/VenueDetailSheet';

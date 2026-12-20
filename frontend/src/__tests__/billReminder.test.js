@@ -1,27 +1,5 @@
-// ---------------------------------------------------------------------------
-// THE PAYER'S REMINDER, RENDERED.
-//
-// Whoever covered the table had no way to chase what they were owed except to
-// type it into the group chat, while the budget has had a one-tap reminder for
-// the host all along. POST /api/billing/:flockId/remind is payer-only, refuses
-// a payerless, quarantined or settled bill, sends no amount, and allows one per
-// plan an hour (backend budgetBillIntegrity.test.js runs it on a real
-// Postgres). This file is the two places the payer reaches it:
-//
-//   1. THE BILL SHEET. "Remind the N who haven't paid", for the payer alone,
-//      while somebody still owes, on a posted bill that is not quarantined.
-//      One request per tap, however fast the taps, and once one has gone the
-//      sheet says so instead of offering a second the server would refuse.
-//   2. THE CARD IN THE STREAM. BillCard draws Remind beside "Waiting on N" for
-//      the payer when it is handed onRemind, and nothing for anybody else.
-//
-// The screen is mounted the way billSheetOwedFigures.test.js mounts it, with a
-// copy of its hand-built props object; chatComposerAndInviteSheet.test.js is
-// the one that proves that list complete against the screen's parameters.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test billReminder --watchAll=false
-// ---------------------------------------------------------------------------
+// "Remind the N who haven't paid", for the payer alone, while somebody still owes, on a
+// posted bill that is not quarantined.
 
 const React = require('react');
 const { render, screen, fireEvent, waitFor, act, cleanup } = require('@testing-library/react');

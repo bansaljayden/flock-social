@@ -1,20 +1,6 @@
 /**
- * A CAPACITOR PLUGIN MUST NEVER BE THE VALUE A PROMISE RESOLVES WITH.
- *
- * registerPlugin hands back a proxy that answers every property with a bridge
- * call, `then` included. A promise resolved with one therefore takes it for
- * another promise, calls `Plugin.then()` and waits for it, and nothing ever
- * answers. Three loaders did this (`import(...).then((m) => m.Contacts)`), and
- * on every iPhone the Contacts tab loaded for ever, each location request sat
- * out a three second silence before WebKit answered it, and the chat's message
- * box stayed under the keyboard.
- *
- * The suites were green because their stand-in plugins were plain objects,
- * which have no `then`. The stand-ins here are made by the real
- * registerPlugin.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test capacitorPluginIsNotAwaited --watchAll=false
+ * registerPlugin hands back a proxy that answers every property with a bridge call,
+ * `then` included.
  */
 import { registerPlugin } from '@capacitor/core';
 

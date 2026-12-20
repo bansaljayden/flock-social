@@ -1,100 +1,21 @@
 /**
- * THE APP MAY NOT SHOW SUCCESS IT DID NOT HAVE.
- *
- * A UI that lies about success is worse than one that fails honestly, because
- * the person acts on it. Five writes in App.js used to end in `.catch(() => {})`
- * and one of them carried a comment stating the lie out loud.
- *
- *   1. A VOTE. updateFlockVotes flipped the tile, posted nothing, rolled
- *      nothing back and said nothing. The user believed they had voted; the
- *      flock believed they had not; the tile quietly reverted on the next
- *      load. updateFlockVenue, the function directly below it, had documented
- *      the rollback shape for weeks.
- *
- *   2. A CALENDAR EVENT. addEventToCalendar kept the optimistic row on a
- *      failed write, under a comment reading "offline: keep the optimistic
- *      local copy for this session". The event looked saved, the user closed
- *      the app trusting it, and it was gone at the next launch.
- *
- *   3. A FRIEND REQUEST. startNewDmWithUser fired one on the way into a new
- *      chat and dropped every refusal. Nothing existed on either account.
- *
- *   4. THE VENUE CARD THAT STARTS THE PLAN. The create-flock flow posted it
- *      fire and forget, so a refused write left the card in the creator's own
- *      chat and nowhere else, with nothing on either screen saying so.
- *
- *   5. FAILED LOADS DRAWN AS EMPTY. Six reads swallowed their errors and let
- *      an empty state speak for them. The safety screen was the worst: "No
- *      trusted contacts yet", on the surface an emergency alert runs through.
- *
- * WHAT IS DELIBERATELY NOT CHANGED, and pinned here so the next reader does not
- * re-open it as an oversight:
- *
- *   getPublicPromotions stays silent. Its section renders only when there is at
- *   least one promotion, so a failed read hides a heading and asserts nothing.
- *   There is no sentence claiming the venue has no deals, so there is nothing
- *   dressed as emptiness. The invariant that makes the silence safe is pinned
- *   below.
- *
- *   getMyAvailability stays silent. The Tonight control is a live three-way
- *   switch in the busiest header in the app: it prints no sentence about the
- *   user's status, and the next tap writes the truth to the server regardless
- *   of what the failed read left on screen.
- *
- * Source-scanning, not rendering, like every other App.js suite in this folder:
- * each fact under test is a call-site choice inside a 20,000-line file. Most of
- * the screens that draw these states mount inside the same monolith; the DM
- * thread left it for screens/DmDetail.js on 2026-08-27 and is read alongside.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
+ * A UI that lies about success is worse than one that fails honestly, because the person
+ * acts on it.
  */
 
 const fs = require('fs');
 const path = require('path');
 
-// The venue-vote panel and its "not connected" copy below are drawn by the DM
-// screen, which left App.js for screens/DmDetail.js on 2026-08-27; its source is
-// concatenated so those call-site checks still find them. The handlers behind
-// them (loadDmVenueVotes, onDmNewVote, startNewDmWithUser) did not move.
-// The safety screen and its trusted-contacts list left App.js on 2026-08-27
-// with the profile and settings screen (the You tab), now
-// screens/ProfileSettings.js. Its handlers (loadTrustedContacts, handleSaveContact
-// and the rest) stayed in App.js, so that file is concatenated for the call-site
-// checks the same way DmDetail is.
 const APP_SRC = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'DmDetail.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'ProfileSettings.js'), 'utf8')
-  // The venue card posted into the chat by a brand new flock is written by the
-  // create screen, which left App.js for screens/CreateScreen.js on 2026-09-01;
-  // its source is appended so the pending / failed contract on that card is
-  // still read at the call site that writes it.
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'CreateScreen.js'), 'utf8')
-  // The venue detail sheet left App.js on 2026-09-13 for
-  // components/overlays/VenueDetailSheet.js, and the reviews list, its retry
-  // and the promotions section this file reads went with it. The handlers
-  // behind them (loadVenueDetailReviews, getPublicPromotions and the state they
-  // write) did not move, so App.js is still what the state assertions read and
-  // this file is appended for the call sites.
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'overlays', 'VenueDetailSheet.js'), 'utf8')
-  // The Plans tab left App.js on 2026-09-13 for screens/CalendarScreen.js, and
-  // the X on a calendar row went with it. removeCalendarEvent and
-  // deleteSavedCalendarEvent, the two handlers this section is really about,
-  // stayed in App.js, so App.js is still what the handler assertions read and
-  // this file is appended for the one call-site check.
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'CalendarScreen.js'), 'utf8')
-  // And the Discover tab on the same day, for screens/ExploreScreen.js. The two
-  // event-list calls counted below stayed in App.js inside fetchFeaturedEvents;
-  // the states drawn from their answers went with the screen, so that file is
-  // read here too. Appended last, so no window sliced below starts later than
-  // it used to.
+  // And the Discover tab on the same day, for screens/ExploreScreen.js.
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'ExploreScreen.js'), 'utf8');
 
-/**
- * Comments dropped, so prose describing a fix cannot pass for the fix. Line
- * endings normalised first: this working tree checks out CRLF, and a marker
- * written with a plain newline finds nothing in a file full of \r\n.
- */
+/** Comments dropped, so prose describing a fix cannot pass for the fix. */
 function codeOnly(src) {
   return src
     .replace(/\r\n/g, '\n')
@@ -115,9 +36,6 @@ function region(src, startMarker, endMarker) {
   return src.slice(start, end);
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. A vote
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('a vote that did not save', () => {
   const votes = () => region(APP, 'const updateFlockVotes = useCallback', 'const updateFlockVenue = useCallback');
@@ -150,10 +68,8 @@ describe('a vote that did not save', () => {
     expect(votes()).not.toMatch(/\.catch\(\(\) => \{\}\)/);
   });
 
-  // Lifted and executed. The server saved the vote and could not read the
-  // tally after it (routes/venues.js tallyAfterCommit answers votes: null,
-  // tallyUnavailable: true). It used to answer 500 there, and the tile rolled
-  // back under "Your vote didn't save" for a vote that had.
+  // The server saved the vote and could not read the tally after it (routes/venues.js
+  // tallyAfterCommit answers votes: null, tallyUnavailable: true).
   const OPEN = 'const updateFlockVotes = useCallback((flockId, newVotes) => {';
   const BODY = region(APP, OPEN, '\n  }, [showToast, loadFlockVotes]);').slice(OPEN.length);
   const runVote = async (answer) => {
@@ -198,34 +114,8 @@ describe('a vote that did not save', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1b. The same vote, in a direct message
-// ═══════════════════════════════════════════════════════════════════════════
 
-/**
- * Incident 1 was fixed in the flock and never in the DM, and the comment above
- * the DM panel is the reason it stayed hidden: it reads "Vote panel, identical
- * to flock with optimistic local updates", which stopped being true the day the
- * flock panel got its rollback.
- *
- * The DM does not vote over REST. It votes through dmVoteVenue, which was a
- * guarded emit returning nothing:
- *
- *   export function dmVoteVenue(receiverId, venueName, venueId) {
- *     if (socket?.connected) socket.emit('dm_vote_venue', { ... });
- *   }
- *
- * Over a dead socket that sent nothing and said nothing. All three vote buttons
- * on the screen (the panel's nearby list, the panel's un-vote, and Vote on a
- * venue card in the thread) rewrote the tally first and called it afterwards,
- * so the tile flipped, the count went up, the voter's own name landed in the
- * list, and the server had no vote. loadDmVenueVotes wiped it at the next open
- * with no explanation: "the tile quietly reverted on the next load", verbatim.
- *
- * A tunnel, a locked phone, or the second after a resume before the socket is
- * back are all ordinary, so this is not an edge case. The emit now answers, and
- * every one of the three buttons reconciles against the answer.
- */
+/** The DM does not vote over REST. */
 describe('a DM venue vote that never left the device', () => {
   const SOCKET = codeOnly(fs.readFileSync(path.join(__dirname, '..', 'services', 'socket.js'), 'utf8'));
   const dmVotes = () => region(APP, 'const commitDmVote = ', 'const readConnection');
@@ -249,10 +139,8 @@ describe('a DM venue vote that never left the device', () => {
   });
 
   test('all three vote buttons go through the one reconciled path', () => {
-    // The third is the Vote button on a venue card in the thread, which is a
-    // long way from the panel and was written separately. A fourth added later
-    // that calls the raw emit would put the defect straight back, so the raw
-    // emit has exactly one caller on this screen.
+    // A fourth added later that calls the raw emit would put the defect straight back, so
+    // the raw emit has exactly one caller on this screen.
     expect(APP).toMatch(/const commitDmVote = \(venueName, venueId, previousVotes, lead\) => \{/);
     const commits = APP.match(/commitDmVote\(/g) || [];
     expect(commits.length).toBe(3);
@@ -262,17 +150,11 @@ describe('a DM venue vote that never left the device', () => {
   });
 
   test('each caller captures the tally before its optimistic write', () => {
-    // Captured by the caller, not by commitDmVote, for the same reason
-    // updateFlockVotes captures its own: by the time the emit is attempted the
-    // optimistic rewrite has already happened.
     const captures = APP.match(/const previousVotes = dmVenueVotes;/g) || [];
     expect(captures.length).toBe(3);
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. A calendar event
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('a calendar event that did not save', () => {
   const cal = () => region(APP, 'const addEventToCalendar = useCallback', 'const addMessageToFlock');
@@ -288,11 +170,6 @@ describe('a calendar event that did not save', () => {
   });
 
   test('the comment that stated the lie survives only as a tombstone', () => {
-    // "offline: keep the optimistic local copy for this session" sat on the
-    // catch that caused it. It is worth keeping the sentence, because it is
-    // the clearest description of the defect anyone wrote. It is not worth
-    // keeping it anywhere it could be read as current behaviour, so the one
-    // surviving copy has to be a comment.
     const hits = APP_SRC
       .split('\n')
       .filter((line) => line.includes('keep the optimistic local copy for this session'));
@@ -302,25 +179,7 @@ describe('a calendar event that did not save', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2b. A calendar event removed
-// ═══════════════════════════════════════════════════════════════════════════
 
-/**
- * The same defect as 2, pointed the other way, and it outlived the fix for 2 by
- * three weeks because it was written inline in JSX and no region ever read it.
- *
- * The X on a calendar row was:
- *
- *   onClick={() => { setCalendarEvents(calendarEvents.filter(...));
- *                    if (typeof event.id === 'number')
- *                      deleteCalendarEvent(event.id).catch(() => {}); }}
- *
- * A refused DELETE took the row off the calendar anyway. The event looked
- * deleted, the user stopped planning around it, and the server still had it, so
- * it was back on the calendar at the next launch. Both halves of the calendar
- * now go through one delete, and a refusal puts the row back and says so.
- */
 describe('a calendar event that did not delete', () => {
   const del = () => region(APP, 'const deleteSavedCalendarEvent = useCallback', 'const addEventToCalendar = useCallback');
   const remove = () => region(APP, 'const removeCalendarEvent = useCallback', 'const addMessageToFlock');
@@ -350,10 +209,8 @@ describe('a calendar event that did not delete', () => {
   });
 
   test('a row removed while its create was in flight is deleted once the id exists', () => {
-    // The X is tappable during the create round trip, and in that window there
-    // is no server id to delete. Filtering the row and stopping there left the
-    // event on the server: gone from the screen, back at the next launch, which
-    // is the same lie by a different route.
+    // The X is tappable during the create round trip, and in that window there is no
+    // server id to delete.
     expect(remove()).toMatch(/removedTempCalendarIdsRef\.current\.add\(event\.id\)/);
     const cal = region(APP, 'const addEventToCalendar = useCallback', 'const removeCalendarEvent = useCallback');
     expect(cal).toMatch(/if \(removedTempCalendarIdsRef\.current\.delete\(tempId\)\) \{/);
@@ -361,9 +218,6 @@ describe('a calendar event that did not delete', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. A friend request
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('the friend request that goes with a first message', () => {
   // It went on the tap that opened the chat until 2026-12-16, and its refusal
@@ -381,9 +235,6 @@ describe('the friend request that goes with a first message', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. The venue card that starts the plan
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('the venue card posted when a flock is created', () => {
   const card = () => region(APP, 'const venueCardTempId', 'const invitedNames');
@@ -414,38 +265,10 @@ describe('the venue card posted when a flock is created', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4b. The avatar the server never got
-// ═══════════════════════════════════════════════════════════════════════════
 
-/**
- * One sheet, two buttons, two different ideas of the truth.
- *
- * The Profile Photo sheet offers "Choose from Library" and "Generate AI
- * Avatar". confirmCrop, the first one, has had the honest contract for weeks:
- * the success toast comes after the await and a refusal gets "That photo
- * didn't upload. Try again."
- *
- * generateAIAvatar, sixty lines below it in the same feature, did this:
- *
- *   setProfilePic(url);
- *   setShowPicModal(false);
- *   try { await saveProfileImageUrl(url); }
- *   catch (err) { console.error('Avatar save failed:', err); }
- *
- * Optimistic write, no rollback, sheet already closed so the failure had
- * nowhere to be drawn, and the only record of it in the console. The new
- * picture then sat in the header, on the profile and on the user's own chat
- * bubbles for the rest of the session while the server still held the old one,
- * and it reverted at the next cold launch with nothing having said a word. The
- * user reads that as the app losing their avatar.
- */
+/** One sheet, two buttons, two different ideas of the truth. */
 describe('an avatar that did not save', () => {
-  // The end marker was `const Toggle = `, which was only ever "whatever is
-  // declared next" -- Toggle moved to module scope on 2026-09-22 (declared in
-  // the render body, it was remounting nine switches on every App render) and
-  // took this region's floor with it, above the block instead of below. The
-  // anchor is the nav that really does follow this handler.
+  // The anchor is the nav that really does follow this handler.
   const avatar = () => region(APP, 'const generateAIAvatar = useCallback', 'const BottomNav = ');
 
   test('the picture on screen goes back to the one the server has', () => {
@@ -486,9 +309,6 @@ describe('an avatar that did not save', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. Failed loads are never drawn as empty
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('the safety screen, which is the one that matters most', () => {
   test('a failed read is recorded instead of warned about in a console nobody reads', () => {
@@ -520,12 +340,6 @@ describe('the safety screen, which is the one that matters most', () => {
   });
 
   test('an emergency send is only refused on a zero that was actually measured', () => {
-    // The 2026-08-27 safety audit moved this a step further than the pin it
-    // replaces: the old code answered an UNKNOWN list (read failed) with a
-    // toast and no request, so a failed GET stood between a person in trouble
-    // and a POST the server might have accepted. Now only a MEASURED zero is
-    // refused locally; an unknown list attempts the alert and lets the server,
-    // the authority on the list, answer (its zero-contact refusal names 911).
     const alert = region(APP, 'const handleEmergencyAlert = useCallback', 'cancelSosLocationFollowUp();');
     expect(alert).toMatch(/trustedContacts\.length === 0 && trustedContactsLoaded/);
     expect(alert).toMatch(/Add a trusted contact first\. It's under You, then SOS and safety\./);
@@ -533,10 +347,8 @@ describe('the safety screen, which is the one that matters most', () => {
   });
 
   test('opening the emergency sheet re-reads a list that never loaded, boundedly', () => {
-    // Still re-reads on open, but the retry is capped per open: fully offline
-    // the old effect refired at microtask speed for as long as the sheet was
-    // up. Three tries with a widening gap, then the sheet's contactsUnknown
-    // state carries it (the buttons stay live either way).
+    // Three tries with a widening gap, then the sheet's contactsUnknown state carries it
+    // (the buttons stay live either way).
     expect(APP).toMatch(/sosContactRetryRef\.current >= 3/);
     expect(APP).toMatch(/setTimeout\(\(\) => loadTrustedContacts\(\), attempt === 0 \? 0 : 2000 \* attempt\)/);
   });
@@ -609,10 +421,7 @@ describe('the events screen', () => {
   });
 
   test('no call site fetches events around it any more', () => {
-    // Four copies used to exist, three of them with their own private idea of
-    // what a failure meant.
-    // One call each, both of them inside fetchFeaturedEvents. The imports name
-    // the functions without calling them, so they do not match.
+    // The imports name the functions without calling them, so they do not match.
     expect(APP.match(/getFeaturedEvents\(/g)).toHaveLength(1);
     expect(APP.match(/searchEvents\(/g)).toHaveLength(1);
   });
@@ -627,24 +436,15 @@ describe('the events screen', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 6. The two silences that are correct
-// ═══════════════════════════════════════════════════════════════════════════
 
 describe('what was left silent, and why it is safe', () => {
   test('the promotions section makes no claim when it has nothing', () => {
-    // Rendering only on a non-empty list is what lets its read stay quiet: a
-    // hidden heading says nothing, and a heading that said "no deals" would be
-    // the failure this whole suite is about.
     expect(APP).toMatch(/\{venueDetailPromos\.length > 0 && \(/);
     expect(APP).not.toMatch(/No deals/);
     expect(APP).not.toMatch(/No promotions/);
   });
 
   test('the Tonight control prints no sentence about the pulse it failed to read', () => {
-    // The control is components/nest/NestPulse.js since 2026-11-06; App.js
-    // hands it the answer through livePulse, so it is lit only while the
-    // pulse has not expired (lib/pulse.js, pinned by tonightPulseExpiry).
     const PULSE = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'nest', 'NestPulse.js'), 'utf8');
     const pulse = region(PULSE, "{ key: 'down', label: 'Down',", 'aria-pressed={on}');
     expect(pulse).toMatch(/const on = active === opt\.key;/);
@@ -654,9 +454,6 @@ describe('what was left silent, and why it is safe', () => {
   });
 });
 
-// The cropped-photo upload had the honest toast but no rollback: a refused
-// upload left its preview up as if it had saved (app audit 2026-10-03). It
-// now puts back what it replaced, and only while its own preview is showing.
 describe('a cropped photo that did not upload', () => {
   const crop = () => region(APP, 'const confirmCrop = useCallback', 'const avatarRefitTriedRef = useRef(false);');
 

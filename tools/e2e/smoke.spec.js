@@ -1,12 +1,4 @@
-/* The spec that proves the harness itself works.
- *
- * Every other spec in this directory is only as trustworthy as this one. If the
- * app is not really loading, or the browser is quietly talking to production,
- * or a React crash is being swallowed by an ErrorBoundary and rendered as a
- * screen, then a suite of green specs means nothing at all.
- *
- * So this asserts the harness before it asserts the product.
- */
+/* The spec that proves the harness itself works. */
 'use strict';
 
 const { test, expect } = require('@playwright/test');

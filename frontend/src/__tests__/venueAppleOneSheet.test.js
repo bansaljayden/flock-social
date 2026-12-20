@@ -1,37 +1,3 @@
-/**
- * A NEW APPLE ID ON THE VENUE PORTAL FINISHES ON ONE APPLE SHEET.
- *
- * The consumer sign-in and sign-up screens finish a brand-new Apple account in
- * place: the server answers the first post 403 {needsDob, dobGranularity:
- * 'year'}, the credentials from that sheet are held, the year is asked where
- * the Apple button was, and Continue sends the SAME credentials with it.
- * "Run a venue? Sign in here" is inside the same iOS binary and offers the
- * same button, but dropped what was held: a new Apple ID got a red "tap
- * Continue with Apple again", a year field at the top of the form, and a
- * second Apple sheet. The review note promises one Continue and no second
- * sheet on every path a reviewer can reach, and this is one of them.
- *
- * What is pinned here:
- *   - the sign-in half: step in the Apple button's place, focused, with no
- *     red error and one year field, and Continue posts the same credentials
- *     plus the year with no second sheet;
- *   - an Apple ID that already has an account is simply signed in;
- *   - an under-13 refusal is shown as the server wrote it;
- *   - switching halves, or leaving the step for the email form, drops the
- *     step, and the form steps aside while the step is open;
- *   - the sign-up half lets an empty year through to Apple's sheet, the way
- *     the consumer screens do, and asks it afterwards in the same step, while
- *     a half-typed year is still stopped before the sheet.
- *   - a Continue still waiting when the owner switches halves does not bring
- *     the step back when its refusal lands.
- *
- * appleOneSheetSignIn.test.js pins the same step on the consumer screens,
- * including the timeouts, which this screen shares through AppleYearStep.js.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern=venueAppleOneSheet
- */
-
 const React = require('react');
 const { render, fireEvent, waitFor, act } = require('@testing-library/react');
 
@@ -254,10 +220,8 @@ describe('the venue sign-up half', () => {
   });
 
   it('Create account goes through without a year in the iPhone app, after leaving a step for the form', async () => {
-    // The app asks for no date of birth, so the email form never waits on one;
-    // the server creates the account without it. While a step is open the form
-    // is set aside, so the way to it is the step's own "Sign up with email
-    // instead", which drops the held sign-in.
+    // The app asks for no date of birth, so the email form never waits on one; the server
+    // creates the account without it.
     const utils = openSignupHalf();
     await firstTap(utils);
     expect(utils.queryByLabelText('Your name')).toBeNull();

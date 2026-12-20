@@ -1,28 +1,4 @@
-/**
- * THE APP'S OWN WORDS ARE NOT TEXT TO COPY (2026-11-06).
- *
- * On the iPhone a long press on "No suggestions yet" under Add friends raised
- * iOS's Copy / Translate / Share bar, and a drag selected every label on the
- * You screen (the name, the handle, the Flocks and Friends counts, each
- * settings row) and pasted it as one block of text. A native app's chrome is
- * not a document. index.js now marks <html> with `flock-app` when, and only
- * when, it mounts the app, and index.css turns selection and the long-press
- * callout off under that mark with an allow-list for the things people copy:
- * fields, message text, Birdie's and Roost's answers, a venue's address and
- * phone, a plan's address, review text, an invite link, the support address
- * in a sentence, the admin console. Phone and email links keep their
- * long-press sheet, which is where iOS offers Copy for a link. The website,
- * the paper and the legal pages never get the mark, so they keep ordinary
- * selection.
- *
- * jsdom applies no stylesheet, so the cascade is resolved here the way WebKit
- * resolves it: -webkit-user-select and -webkit-touch-callout are inherited, so
- * an element's value is the one declared on it or on its nearest ancestor. The
- * rules are the real ones, parsed out of index.css and chat.css.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=appChromeNotSelectable
- */
+/** A native app's chrome is not a document. */
 import React from 'react';
 import { render } from '@testing-library/react';
 import VenueDetailSheet from '../components/overlays/VenueDetailSheet';

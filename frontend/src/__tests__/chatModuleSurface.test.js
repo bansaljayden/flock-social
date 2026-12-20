@@ -1,17 +1,6 @@
 /**
- * THE MODULE'S PUBLIC SURFACE (2026-09-05).
- *
- * Four workstreams wrote components/chat in parallel and each appended to the
- * same index.js, so only the first group's exports survived: the input bar,
- * every card and every sheet were written, tested, and unreachable. The
- * integration pass imports from the barrel and nowhere else, so a missing line
- * there is a component that does not exist as far as the screens are concerned.
- *
- * This asserts the barrel covers every component file in the folder, so the
- * next component somebody adds cannot be quietly stranded.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test chatModuleSurface --watchAll=false
+ * The integration pass imports from the barrel and nowhere else, so a missing line there
+ * is a component that does not exist as far as the screens are concerned.
  */
 const fs = require('fs');
 const path = require('path');

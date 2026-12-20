@@ -1,16 +1,6 @@
 /**
- * THE FILTERS TOGGLE ON DISCOVER HAS A NAME WHEN IT IS AN X.
- *
- * Closed, the button under the map reads "Filters" (or "Filters · Food"), and
- * those words are its name. Open, it draws the category chips beside it and
- * becomes an x icon and nothing else, so it had no accessible name: a screen
- * reader said "button", and the click-through crawl of 2026-11-11 listed it as
- * an unnamed control at the Discover state its Filters tap opened. It is
- * "Close filters" now, and it says whether the row is open (aria-expanded).
- *
- * FRONTEND test (jest via react-scripts).
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test discoverFiltersToggle --watchAll=false
+ * Closed, the button under the map reads "Filters" (or "Filters · Food"), and those words
+ * are its name.
  */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';

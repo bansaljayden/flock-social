@@ -1,20 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE CHAT HISTORY READ AND ITS DECORATIONS.
-//
-// GET /api/flocks/:id/messages reads a page of history and decorates it with
-// reactions, reply quotes, the receipt roster and the pins. The four
-// decorations go out together once the page is back. The roster and the pins
-// could start sooner, but the app replaces its receipts and its pin bar with
-// this response while live events update both, so they are read last to keep
-// that snapshot fresh.
-// Pinned here:
-//   1. A full page comes back decorated.
-//   2. A failed roster, pins or quote read costs that decoration only: 200.
-//   3. A failed reactions read, or a failed history read, is the route's 500,
-//      and nothing is left as an unhandled rejection.
-//   4. No decoration is asked for before the history read answers, and all
-//      four are asked for before any of them answers.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

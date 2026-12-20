@@ -1,37 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// GAME-RULE ABUSE — venue voting (routes/venues.js, routes/guest.js)
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// The tally decides where a flock actually goes, so it is a real target. An earlier change already closed the obvious one (a departed member's vote outliving them),
-// and that fix is re-attacked here rather than assumed.
-//
-// Both findings this file opened with are now CLOSED, and every case below
-// asserts the fix rather than the defect:
-//
-//   U. THE TALLY HAS A CLOSING TIME. POST/DELETE /api/flocks/:id/vote used to
-//      check membership and nothing else, and never loaded the flocks row at
-//      all, so no state of the plan could refuse them: a completed flock still
-//      accepted votes and re-opened its standings, and a vote could be pulled
-//      back afterwards until the venue that lost was the only one anyone had
-//      ever voted for. Both write paths now refuse a completed or a cancelled
-//      flock with a 409. Planning and confirmed stay open, because groups
-//      change their minds right up to the door, and READING stays open on any
-//      status, because looking at what the group picked is the honest use.
-//
-//   V. GUESTS NO LONGER OUTVOTE MEMBERS. A guest_votes row counted one for one
-//      with a member vote, and routes/guest.js caps RSVPs at 50 PER FLOCK, not
-//      per person, so one holder of the share link outvoted a three-member
-//      roster 50 to 3 with no account and no name attached. Guest weight is now
-//      capped per venue at the number of accepted members, so guests can tip a
-//      decision the members are split on and can no longer overrule them. The
-//      raw guest_count is still reported honestly, and a tie now breaks toward
-//      the venue the members picked.
-//
-// Held, and asserted: one member is one vote however many times they post, a
-// departed member's vote leaves the tally with them, and a non-member cannot
-// read or write the tally at all.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -63,14 +30,11 @@ const accepted = () => world.members.filter((m) => m.status === 'accepted');
 
 let log = [];
 let unknown = [];
-// "Cancelled mid-request": the closure check reads an open plan, and the plan
-// is closed by the time the write lands. The write carries the rule itself.
-// `true` cancels the plan after the read; any other non-false value is the
-// status the plan takes instead (null: a row whose status cannot be read).
+// "Cancelled mid-request": the closure check reads an open plan, and the plan is closed
+// by the time the write lands.
 let closeAfterStatusRead = false;
-// A transaction's writes are staged: BEGIN keeps a copy of the vote rows,
-// ROLLBACK puts it back, COMMIT drops it. "A refused vote leaves the old one
-// in place" is only testable with real undo.
+// A transaction's writes are staged: BEGIN keeps a copy of the vote rows, ROLLBACK puts
+// it back, COMMIT drops it.
 let txnVotes = null;
 // The member tally read after a vote commits fails once, the way a pool
 // timeout would. Only that read: the vote's own transaction is untouched.
@@ -91,9 +55,8 @@ async function dispatch(sql, params) {
   }
   if (/^COMMIT/i.test(flat)) { txnVotes = null; return { rows: [], rowCount: 0 }; }
   if (/pg_advisory_xact_lock/.test(flat)) return { rows: [], rowCount: 0 };
-  // The plan's row, which both vote writers lock after flockvote: and before
-  // any vote row (routes/venues.js VOTE_PLAN_LOCK_SQL). It answers the row
-  // while the plan exists and nothing once it is gone, and changes nothing.
+  // The plan's row, which both vote writers lock after flockvote: and before any vote row
+  // (routes/venues.js VOTE_PLAN_LOCK_SQL).
   if (/^SELECT id FROM flocks WHERE id = \$1 FOR KEY SHARE$/.test(flat)) {
     return world.flock ? { rows: [{ id: FLOCK }], rowCount: 1 } : { rows: [], rowCount: 0 };
   }
@@ -105,9 +68,7 @@ async function dispatch(sql, params) {
   if (/^SELECT user_id FROM flock_members WHERE flock_id = \$1 AND status = 'accepted'$/.test(flat)) {
     return { rows: accepted().map((m) => ({ user_id: m.user_id })), rowCount: accepted().length };
   }
-  // The closing-time read the vote write paths gained. Modelled, so the refusal
-  // below is the route's own decision about a real status, not a fixture that
-  // happens to answer nothing.
+  // The closing-time read the vote write paths gained.
   if (/^SELECT status FROM flocks WHERE id = \$1$/.test(flat)) {
     const answer = world.flock ? { rows: [{ status: world.flock.status }], rowCount: 1 } : { rows: [], rowCount: 0 };
     if (world.flock && closeAfterStatusRead !== false) {
@@ -132,9 +93,6 @@ async function dispatch(sql, params) {
     world.votes = world.votes.filter((v) => !(v.user_id === Number(p[1]) && v.venue_name !== p[2]));
     return { rows: [], rowCount: before - world.votes.length };
   }
-  // The un-vote. It carries the same closing time the INSERT below does, in
-  // the statement, so a plan that closed after the route's own check keeps
-  // every vote it had; the fixture does what the EXISTS does.
   if (/^DELETE FROM venue_votes WHERE flock_id = \$1::int AND user_id = \$2::int AND EXISTS \(SELECT 1 FROM flocks WHERE id = \$1::int AND status NOT IN \('completed', 'cancelled'\)\) RETURNING venue_name$/.test(flat)) {
     const open = world.flock && typeof world.flock.status === 'string'
       && world.flock.status !== 'completed' && world.flock.status !== 'cancelled';
@@ -149,10 +107,8 @@ async function dispatch(sql, params) {
     return held ? { rows: [{ '?column?': 1 }], rowCount: 1 } : { rows: [], rowCount: 0 };
   }
   if (/^INSERT INTO venue_votes/.test(flat)) {
-    // The route's INSERT ... SELECT writes nothing for a closed plan (WHERE
-    // EXISTS on the status); the fixture does what the WHERE does.
-    // `status NOT IN (...)` is true only for a readable, open status: a NULL
-    // status is neither, and the statement writes nothing for it.
+    // SELECT writes nothing for a closed plan (WHERE EXISTS on the status); the fixture
+    // does what the WHERE does.
     const open = world.flock && typeof world.flock.status === 'string'
       && world.flock.status !== 'completed' && world.flock.status !== 'cancelled';
     if (/WHERE EXISTS \(SELECT 1 FROM flocks WHERE id = \$1::int AND status NOT IN/.test(flat) && !open) {
@@ -226,12 +182,6 @@ test.beforeEach(() => {
   world = freshWorld(); log = []; unknown = []; closeAfterStatusRead = false; txnVotes = null; failTally = false;
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// A SAVED VOTE IS NOT A FAILED ONE. The tally is read after the vote commits,
-// on the pool; when that read failed the route answered 500 "Failed to vote",
-// the app rolled the tile back and said it had not saved, and the next load
-// showed the vote everyone had been told did not count.
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('a vote whose tally read fails after it committed is answered as saved, with no tally', async () => {
   as(1, 'Ava');
@@ -288,10 +238,8 @@ test('a vote on a plan cancelled between the closure check and the write records
 });
 
 test('a plan whose status cannot be read as open gets no vote, keeps the old one, and says so', async () => {
-  // The closure check treats an unreadable status as open; the write's
-  // NOT IN treats it as not open and lands nothing. That disagreement must
-  // end in a rollback and a retry message, never in a committed delete of
-  // the caller's earlier vote with nothing in its place.
+  // The closure check treats an unreadable status as open; the write's NOT IN treats it
+  // as not open and lands nothing.
   as(1, 'Ava');
   world.members.push({ user_id: 1, status: 'accepted' });
   world.votes.push({ user_id: 1, venue_name: 'Taqueria', venue_id: null });
@@ -324,9 +272,6 @@ const as = (id, name) => {
 const vote = (venueName) => call('POST', `/api/flocks/${FLOCK}/vote`, { venue_name: venueName });
 const votes = () => call('GET', `/api/flocks/${FLOCK}/votes`);
 
-// ═════════════════════════════════════════════════════════════════════════════
-// U. NO CLOCK ON THE TALLY
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('FIXED U: a completed flock refuses a new vote, and the standings do not move', async () => {
   as(1, 'Ava'); as(2, 'Bo');
@@ -401,10 +346,6 @@ test('FIXED U4: reading the tally of a finished plan is still allowed', async ()
   assertQueriesUnderstood();
 });
 
-// The un-vote had the closing time as a separate read on the pool and then a
-// bare DELETE with no lock, so a plan completing in the gap between the two
-// still lost the vote, and the delete could interleave with the same person's
-// vote from another device. It is the POST's twin now.
 
 test('FIXED U5: an un-vote on a plan closed between the check and the delete removes nothing', async () => {
   as(1, 'Ava'); as(2, 'Bo');
@@ -471,9 +412,6 @@ test('HELD: taking back a vote you do not have is still a quiet 200 on an open p
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// V. GUESTS OUTVOTE MEMBERS
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('FIXED V: fifty stuffed guest votes cannot outweigh a three-member roster', async () => {
   as(1, 'Ava'); as(2, 'Bo'); as(3, 'Cy');
@@ -485,14 +423,8 @@ test('FIXED V: fifty stuffed guest votes cannot outweigh a three-member roster',
   assert.deepStrictEqual(tally.body.votes.map((v) => [v.venue_name, v.vote_count]), [['The Members Pick', 3]]);
 
   // One person holding the share link fills the guest cap and votes them all.
-  // routes/guest.js refuses at 50 RSVPs per flock, per its own transaction, and
-  // that cap is per FLOCK, not per person, which is why this is reachable at
-  // all. The sybil door is still open; what it can do here is now bounded.
   const guestSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'guest.js'), 'utf8');
-  // The literal 50 became the named GUEST_ROWS_CAP on 2026-08-27, when the
-  // GET preview started warning about the same ceiling and two places had to
-  // agree on it. Pin the named form AND the value, so renaming cannot
-  // silently loosen the cap either.
+  // Pin the named form AND the value, so renaming cannot silently loosen the cap either.
   assert.match(guestSrc, /if \(count\.rows\[0\]\.n >= GUEST_ROWS_CAP\)/, 'the cap, read from the route');
   assert.match(guestSrc, /const GUEST_ROWS_CAP = 50;/, 'and the ceiling is still fifty');
   for (let i = 0; i < 50; i += 1) world.guestVotes.push({ guest_rsvp_id: i + 1, venue_name: 'The Link Holders Pick', hidden: false });
@@ -531,9 +463,6 @@ test('FIXED V2: a real guest on a real flock still counts, one for one', async (
 });
 
 test('FIXED V3: a guest who said out does not count, the way a member who declined does not', async () => {
-  // A guest vote counted whatever the guest's answer was, so two friends who
-  // said they could not come still decided between the two places the people
-  // coming were split on.
   as(1, 'Ava'); as(2, 'Bo');
   for (const id of [1, 2]) world.members.push({ user_id: id, status: 'accepted' });
   as(1, 'Ava'); await vote('Taqueria');
@@ -554,9 +483,6 @@ test('FIXED V3: a guest who said out does not count, the way a member who declin
   assertQueriesUnderstood();
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// WHAT HELD
-// ═════════════════════════════════════════════════════════════════════════════
 
 test('HELD: one member is one vote, however many times they post and however fast', async () => {
   as(1, 'Ava'); as(2, 'Bo');
@@ -574,12 +500,7 @@ test('HELD: one member is one vote, however many times they post and however fas
 });
 
 test('a switched vote takes flockvote:, then the plan\'s row, before it touches a vote row', async () => {
-  // A plan delete locks the plan's row and then cascades through its vote
-  // rows. A switch that deleted its old row first and reached for the plan's
-  // row only through the new row's foreign key held what the delete needed
-  // next while waiting on what the delete held (routes/venues.js
-  // VOTE_PLAN_LOCK_SQL). planFlowLocks.test.js runs that interleaving on a
-  // real Postgres; this pins the order of the statements.
+  // A plan delete locks the plan's row and then cascades through its vote rows.
   as(1, 'Ava');
   world.members.push({ user_id: 1, status: 'accepted' });
   world.votes.push({ user_id: 1, venue_name: 'Taqueria', venue_id: null });
@@ -638,12 +559,8 @@ test('HELD: an INVITED member who has not accepted cannot vote', async () => {
 });
 
 test('FIXED W: two members with one name are told apart, in the reply and in every event', async () => {
-  // The reply and new_vote carry voter NAMES, and the app took the row with
-  // its own name in it for its own vote. Two members called Alex: the other
-  // Alex's pick read as this one's, "needs your vote" cleared for somebody
-  // who had not voted, and the quick vote refused that venue. Each payload is
-  // built for one recipient, so each says which row holds that recipient's
-  // own vote.
+  // Each payload is built for one recipient, so each says which row holds that
+  // recipient's own vote.
   as(1, 'Alex'); as(2, 'Bo'); as(3, 'Alex');
   world.members.push(
     { user_id: 1, status: 'accepted' }, { user_id: 2, status: 'accepted' }, { user_id: 3, status: 'accepted' },

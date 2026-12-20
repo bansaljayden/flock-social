@@ -1,23 +1,4 @@
-/**
- * THE SDK AFTER A SIGN-OUT, driven through the real index.js.
- *
- * A sign-out resets PostHog and switches it off (services/api.js
- * clearLocalSession), because the SDK records page views on its own and would
- * otherwise go on recording the next person on a shared phone before they had
- * been asked. Two things then have to turn it back on, and only those two:
- *
- *   - the next account's own yes (the bar calls startAnalytics). posthog-js
- *     ignores a second init on the same page, and the opt-out is remembered
- *     across launches, so init alone never did it.
- *   - the same account signing back in on the same page, which gets its answer
- *     back without being asked (services/analyticsConsent.js, WHOSE ANSWER IT
- *     IS). Nothing taps the bar then, so index.js listens for it.
- *
- * A different account signing in starts nothing and names nobody.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
+/** The SDK after a sign-out, driven through the real index.js. */
 
 process.env.REACT_APP_POSTHOG_KEY = 'phc_consent_restart_test';
 // jsdom's origin is http://localhost, which index.js refuses to report from.

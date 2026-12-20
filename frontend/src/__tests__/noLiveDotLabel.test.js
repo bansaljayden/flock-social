@@ -1,28 +1,3 @@
-/**
- * NO "LIVE" LABEL, AND NO STATUS DOT BESIDE ONE (2026-11-06).
- *
- * A dot, usually pulsing, beside the word LIVE (or ESTIMATED, or FORECAST)
- * sat on the crowd forecast, the venue sensor card, the venue dashboard's
- * sensor card, the Plans tab's weather card, the website demo's note, the
- * location sharing banners and a friend's pin on the map. It reads as a
- * template, and it was not true: a screen recording showed LIVE beside a
- * number that was the venue's reading from an hour ago. Every one of those
- * surfaces now says where a number came from and how old it is, in words
- * ("From this venue's reading taken an hour ago.", "3 min ago", "updated 2m
- * ago"), and nothing else claims it.
- *
- * Three parts. The first reads every source file under src (tests aside) with
- * its comments taken out, so a later branch cannot bring a status label or a
- * dot that never stops moving back. The second runs the same checks over the
- * shapes such a label has taken or could take ('LIVE NOW', <span>● Live</span>,
- * a "live-dot" class, a dot that blinks forever), so a check that has gone
- * blind fails here instead of passing everything. The third renders the crowd
- * forecast, the one surface where the chip used to decide LIVE from the reply,
- * with the payloads that used to earn it.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=noLiveDotLabel
- */
 import React from 'react';
 import { render } from '@testing-library/react';
 import { CrowdForecastPanel } from '../components/venue/ConsumerVenueCard';
@@ -42,10 +17,6 @@ function walk(dir, out = []) {
   return out;
 }
 
-// Comments describe what used to be there, by name, and that is allowed.
-// Only code is checked: JSX comments, block comments, whole-line // comments
-// and a // comment that follows code after a space (a URL's // has a colon
-// before it, never a space).
 const stripComments = (text, css) => {
   const lf = text.replace(/\r\n/g, '\n');
   if (css) return lf.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -61,39 +32,24 @@ const FILES = walk(SRC).map((file) => ({
   code: stripComments(fs.readFileSync(file, 'utf8'), file.endsWith('.css')),
 }));
 
-// ── The checks, each a pattern over code ──────────────────────────────────
-//
 // A word standing alone as a badge: 'LIVE', "Live", `ESTIMATED`, >FORECAST<.
-// A sentence may still use the word ("Sharing live location", "recent live
-// readings"); a label may not.
 const BARE_WORD = [
   /(['"`])\s*(LIVE|Live|ESTIMATED|Estimated|FORECAST)\s*\1/g,
   />\s*(LIVE|Live|ESTIMATED|Estimated|FORECAST)\s*</g,
 ];
-// LIVE in capitals anywhere in a string or in JSX text: 'LIVE NOW', `LIVE ·
-// ${pct}%`, <span>LIVE · {pct}%</span>. Capitals are a badge whatever sits
-// beside them; prose writes the word in lower case. The JSX half stops at a
-// character JSX text does not hold but code does (=, &, |, parentheses), so
-// `(f) => ... && LIVE(f)` in lib/nestAsks.js, a function, is not text.
+// LIVE in capitals anywhere in a string or in JSX text: 'LIVE NOW', `LIVE · ${pct}%`,
+// <span>LIVE · {pct}%</span>.
 const CAPITAL_LIVE = [
   /(['"`])[^'"`\n]*\bLIVE\b[^'"`\n]*\1/g,
   />[^<>{}\n=&|();]*\bLIVE\b(?!\s*[(=])/g,
 ];
-// Live leading a string or JSX text as a status: '● Live', 'Live now',
-// 'Live · 62%', 'Live.', 'Live:', >Live now<. "Live music", "Live Events"
-// and "Live location sharing" go on into a sentence and pass. A bare
-// lower-case 'live' is left alone, because code compares a mode or a status
-// to it; with a bullet before it, or "now" or a separator after it, it is a
-// label again.
+// Live leading a string or JSX text as a status: '● Live', 'Live now', 'Live · 62%',
+// 'Live.', 'Live:', >Live now<.
 const LIVE_STATUS = [
   /(['"`>])\s*[●•]?\s*(Live|LIVE)(\s+(now|NOW))?\s*([·•|:.!–—-]|['"`<{])/g,
   /(['"`>])\s*([●•]\s*live\b|live\s+now\b|live\s*[·•|])/g,
   /[●•]\s*(LIVE|Live|live)\b/g,
 ];
-// The two sensor cards were "Live Occupancy" (drawn in capitals) and "Live
-// Sensor", each beside a pulsing dot, and the map's sharing banner led with
-// "Live location ·". They are "Venue sensor", "Your sensor" and "Sharing your
-// location ·" now.
 const OLD_TITLES = [/Live Occupancy|LIVE OCCUPANCY|Live Sensor|LIVE SENSOR|Live location ·/g];
 // The demo note was `${live ? 'Live from' : 'From'} ${madeFrom}` and 'Live
 // from the model inside Flock', beside the green dot.
@@ -104,12 +60,8 @@ const DOT_NAMES = [
   /flock-pulse-dot|flockPulse|lpd-live-dot|@keyframes\s+lpd-live\b/g,
   /(live|status|pulse)[-_]?dot/gi,
 ];
-// `animation: 'pulse 2s ease-in-out infinite'` drew the crowd chip's dot, the
-// location sharing banners' dot and, before them, the weather badge. Named
-// skeleton shimmers (gil-pulse, gi-pulse) are not dots and keep their own
-// names, so a hyphen on either side does not count. The chip's own was
-// conditional, `animation: isLiveNow ? 'pulse 2s ...' : 'none'`, so the value
-// is read up to the end of the property.
+// `animation: 'pulse 2s ease-in-out infinite'` drew the crowd chip's dot, the location
+// sharing banners' dot and, before them, the weather badge.
 const PULSE = [
   /animation:[^,}\n]*(?<![\w-])pulse(?![\w-])/g,
   /(?<![\w-])pulse \d/g,
@@ -119,9 +71,7 @@ const PULSE = [
 // word infinite.
 const OTHER_LOOPS = [/repeat:\s*Infinity\b|iterations:\s*Infinity\b|repeatCount=\{?\s*["']indefinite/g];
 
-// Every animation that never stops, by keyframe name, and what it is. None is
-// a status dot. A new one that runs forever (a dot that blinks, pings or
-// breathes beside a word) fails until it is named here on purpose.
+// Every animation that never stops, by keyframe name, and what it is.
 const LOOPS_ALLOWED = {
   spin: 'loading spinners',
   chatTypingDot: 'the typing indicator in chat',
@@ -137,9 +87,6 @@ const LOOPS_ALLOWED = {
 const TIMING_WORDS = new Set(['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'step-start', 'step-end',
   'alternate', 'alternate-reverse', 'reverse', 'normal', 'forwards', 'backwards', 'both', 'none', 'running', 'paused']);
 
-// The keyframe name of the animation each `infinite` belongs to, read back
-// from the word to the property on the same line and past any earlier
-// animation in a comma list; null when no name can be read, which fails too.
 const foreverLoops = (code) => {
   const loops = [];
   for (const line of code.split('\n')) {

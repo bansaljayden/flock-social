@@ -1,24 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// AN INVITE ACCEPTED IN THE APP RETIRES THE SAME PERSON'S GUEST ROW
-// ---------------------------------------------------------------------------
-//
-// A plan has two doors. The share link lets somebody answer by name with no
-// account (a guest_rsvps row), and the in-app invite makes them a member
-// (POST /api/flocks/:id/join). The link's own join (POST /api/guest/:token/join)
-// has retired the guest row it is handed since 2026-09-05. The in-app accept
-// never did, so somebody who answered the link and then accepted the invite
-// was on the plan twice for good: "going", momentum, the link's roster and both
-// venue tallies counted one person as two.
-//
-// The app now sends the guest identities it holds (services/inviteHandoff.js
-// storedGuestTokens) and the accept retires this plan's matching row in its
-// own transaction, carries the row's vote across as one vote, and tells open
-// clients the row is gone before it announces the join.
-//
-// Fixture-backed pool over the real router, the house style of the other join
-// suites. An unrecognised statement is recorded, not silently answered.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -199,9 +179,7 @@ test('open clients drop the guest entry before they hear about the join', async 
   // With the joiner's face. req.user never carries the photo, so this was null
   // on every join until it was read for the event (utils/ownAvatar.js).
   assert.strictEqual(emits[joined].payload.userImage, JOINER_PHOTO);
-  // And with how many are going now. A card that never loaded the guest rows
-  // had nothing to remove above, and adding one to its count would have
-  // counted this person twice.
+  // And with how many are going now.
   assert.strictEqual(emits[joined].payload.going, 3);
   const counted = at(/::int AS members, .*::int AS guests$/);
   assert.ok(counted > at(/^COMMIT/), 'read after the join committed, not inside it');

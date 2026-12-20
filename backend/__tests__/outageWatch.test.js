@@ -1,22 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// WHO NOTICES WHEN THE WHOLE APP IS DOWN.
-//
-// Railway calls /api/health only at the start of a deployment, and every other
-// alert in this server claims its day in ops_alert_ledger, which lives in the
-// database. So a database that died mid-afternoon, or an API process that was
-// crash-looping, told nobody. Two watchers now cover it, and this file pins
-// both:
-//
-//   services/dbOutageAlert.js   the server probes Postgres once a minute and,
-//                               after three failures in a row, emails without
-//                               touching the database; one email per outage,
-//                               one "answering again" when it recovers, and
-//                               never two down emails inside an hour.
-//   services/apiUptimeCheck.js  the hourly collector, a separate service, GETs
-//                               /api/health from outside and emails on anything
-//                               but a 200, once a day through the ledger when
-//                               it can reach it and regardless when it cannot.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -72,9 +54,6 @@ function watch(initialUp = true) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// The in-process database watch
-// ---------------------------------------------------------------------------
 test('a blip is not an outage; three failed probes in a row are, and mail once', async () => {
   reset();
   const w = watch(false);
@@ -176,9 +155,6 @@ test('server.js runs the watch every minute on the health probe, and stops it on
     'Railway does not poll the healthcheck after a deploy, so the comment must not say it routes on it');
 });
 
-// ---------------------------------------------------------------------------
-// The outside check, run by the hourly collector
-// ---------------------------------------------------------------------------
 function ledgerDb({ throws = false } = {}) {
   const rows = new Set();
   const calls = [];

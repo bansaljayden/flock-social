@@ -1,18 +1,4 @@
-/**
- * THE VENUE DASHBOARD ANSWERS EVERY TAP, AND LOADS IN THE SHAPE OF ITS LISTS.
- *
- *   - Save Hours, the Venue Information Save, a review reply and the trash on
- *     a deal or an event had no pending state: each sat looking untouched
- *     until the server answered and took a second tap meanwhile. Each is a
- *     BusyButton now, held and labelled from the tap until the save settles.
- *   - The deals, events and flocks lists and the Reviews tab said "Loading
- *     your ..." in a line of text; the logo picker showed a spinner. Each
- *     draws grey shapes of what is coming now, with no figure in them.
- *
- * The switches that moved only once their save came back are in
- * venueTablesPanel.test.js and venueTablesPhase2.test.js, and the plan
- * button that opens Stripe's billing page is in roostNotSoldInApp.test.js.
- */
+/** Each is a BusyButton now, held and labelled from the tap until the save settles. */
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
@@ -91,9 +77,6 @@ function dashboard(overrides = {}) {
 }
 const settle = () => act(async () => {});
 const skeletons = (container) => [...container.querySelectorAll('.skeleton')];
-// The spoken line sits beside the busy rows, never inside them: a line in a
-// busy subtree may be held back, and these are unmounted rather than turned
-// not-busy (components/ui/Skeleton.js SkeletonStatus says why).
 const expectLineBesideBusy = (text) => {
   const line = screen.getAllByRole('status').find((s) => s.textContent === text);
   expect(line).toBeDefined();

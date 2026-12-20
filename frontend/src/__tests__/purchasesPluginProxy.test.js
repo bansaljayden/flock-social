@@ -1,27 +1,4 @@
-/**
- * THE REVENUECAT PLUGIN ANSWERS EVERY NAME, `then` INCLUDED.
- *
- * Capacitor's registerPlugin hands back a Proxy whose get trap returns a
- * method for whatever property is asked for. `then` is one more name to it,
- * so the plugin itself cannot be the value an async function returns, or a
- * value that is awaited: the promise machinery sees a thenable and calls
- * Purchases.then(resolve, reject), which goes to the native side as a method
- * the plugin does not have. On iOS that call never answers. loadPlugin used to
- * return the plugin from an async function, so every one of its six callers
- * (initPurchases, endPurchasesSession, getProOffering, introEligibleProducts,
- * purchase, restore) waited forever, and the Pro sheet sat on its loading
- * shapes. services/purchases.js now hands it back inside { Purchases }, an
- * object with no `then`.
- *
- * The plugin here is built the way Capacitor builds it: a Proxy that answers
- * every string property with a method. A method the store has resolves with
- * its answer; any other, `then` among them, is recorded and never settles,
- * which is what the bridge did. The older mocks in this folder are plain
- * objects with no `then`, which is why none of them could see this.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test purchasesPluginProxy --watchAll=false
- */
+/** On iOS that call never answers. */
 
 // Plain functions over one state object, not jest.fn(): react-scripts sets
 // resetMocks: true. The name starts with "mock" for jest's hoisting.

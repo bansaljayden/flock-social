@@ -1,35 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// THE ALARM ON THE SPEND CEILINGS
-// ---------------------------------------------------------------------------
-// Every paid or quota-limited upstream in this app has a global daily ceiling,
-// and until the money watch in server.js existed, five of the six reached that
-// ceiling in complete silence:
-//
-//   utils/placesBudget.js    no console call anywhere in the file
-//   services/birdieUsage.js  no console call anywhere in the file
-//   services/mlPredictor.js  event budget, silent
-//   services/nightContext.js background sweep, silent by definition
-//   services/photoStore.js   one line an hour, to stdout
-//   utils/visionBudget.js    the only one that talks properly
-//
-// So the first evidence of a spent budget was a user reporting that venues had
-// stopped loading, or the invoice. utils/visionBudget.js's own inventory row
-// says the missing piece out loud — "what is missing is still not a different
-// policy but an alarm" — and names the fix.
-//
-// This file holds that alarm to two promises:
-//
-//   1. IT CANNOT GO STALE. Any module that exports a spend-status reader has to
-//      be read by runMoneyWatch. A seventh paid upstream cannot land unwatched,
-//      which is the same forcing function utils/cacheKeyInventory.js applies to
-//      caches — and it is needed for the same reason: the four rounds that each
-//      fixed the reported instance rather than the class.
-//   2. IT FIRES ONCE, AT THE RIGHT TIME. Below 80% it says nothing, at 80% it
-//      warns, at the ceiling it escalates, and it does not repeat itself inside
-//      one day. An alarm that repeats every fifteen minutes trains its reader to
-//      ignore it, which lands in exactly the same place as no alarm at all.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -105,9 +74,6 @@ test('every watched leg says what stops working, not just that a number was reac
 
 // ── 2. The alarm fires once, at the right time ──────────────────────────────
 
-// Lifted from server.js rather than restated: a copy of the thresholds here
-// would pass forever while the real ones drifted, which is the failure this
-// whole area of the codebase keeps finding.
 function loadAlarm() {
   const pieces = [
     /const MONEY_WARN_FRACTION = [^\n]+;/,
@@ -164,11 +130,6 @@ test('a spent ceiling pages the admins once, and the 80% warning stays in the lo
 });
 
 test('a page that reached nobody is tried again on a later run the same day', async () => {
-  // opsAlert answers { failed: true } when neither the email nor any admin
-  // device took the alert, and gives its ledger claim back so a later run can
-  // try again. A page marked done before that answer came back blocked the
-  // retry until 00:00 UTC, which is when the ceiling resets anyway, so a spent
-  // Vision or Gemini budget could reach nobody for the whole day it was spent.
   const a = loadAlarm();
   const realNow = Date.now;
   const t0 = realNow();
@@ -306,9 +267,8 @@ test('80% warns, the ceiling escalates, and neither repeats inside the same day'
 
 test('a leg with an unreadable status is skipped rather than throwing', () => {
   const a = loadAlarm();
-  // What a failed status read looks like: undefined numbers, or a ceiling of 0
-  // from a module that has not initialised. A watchdog that can break the thing
-  // it watches is worse than no watchdog.
+  // What a failed status read looks like: undefined numbers, or a ceiling of 0 from a
+  // module that has not initialised.
   a.checkMoneyLeg({ leg: 'x', day: 'd', used: undefined, ceiling: 100, noun: 'n', atCeiling: 'c', atWarn: 'w' });
   a.checkMoneyLeg({ leg: 'y', day: 'd', used: 5, ceiling: 0, noun: 'n', atCeiling: 'c', atWarn: 'w' });
   a.checkMoneyLeg({ leg: 'z', day: 'd', used: NaN, ceiling: NaN, noun: 'n', atCeiling: 'c', atWarn: 'w' });
@@ -316,14 +276,8 @@ test('a leg with an unreadable status is skipped rather than throwing', () => {
 });
 
 test('a status reader that returns no day still gets its leg heard', () => {
-  // The dedupe is `moneyWatchSaid.get(key) === day`, and before a leg has ever
-  // spoken that get() is undefined. So a reader that came back without a `day`
-  // (a new module, a rename, a status object built in a hurry) compared equal
-  // to "already said this today" on its very FIRST call, and that leg was
-  // silent for the life of the process. Every one of the six readers returns a
-  // day today. The point is what happens to the seventh: the alarm built to
-  // stop money ceilings failing quietly would itself have failed quietly, and
-  // nothing anywhere would have said so.
+  // The dedupe is `moneyWatchSaid.get(key) === day`, and before a leg has ever spoken
+  // that get() is undefined.
   for (const day of [undefined, null, '', 0]) {
     const a = loadAlarm();
     a.checkMoneyLeg({ leg: 'new-upstream', day, used: 100, ceiling: 100, noun: 'calls', atCeiling: 'It is off.', atWarn: 'w' });
@@ -331,9 +285,8 @@ test('a status reader that returns no day still gets its leg heard', () => {
       `a leg whose status reader returned day=${JSON.stringify(day)} said nothing at its ceiling. `
       + 'A missing day means the reader is broken, which is a reason to talk more rather than less.');
 
-    // And it does not then repeat on every fifteen-minute sweep either, which
-    // is the failure the dedupe exists to prevent. Once the leg has spoken, the
-    // stored value is that same missing day.
+    // And it does not then repeat on every fifteen-minute sweep either, which is the
+    // failure the dedupe exists to prevent.
     a.checkMoneyLeg({ leg: 'new-upstream', day, used: 100, ceiling: 100, noun: 'calls', atCeiling: 'It is off.', atWarn: 'w' });
     assert.strictEqual(a.captured.length, 2,
       'a leg with no day cannot dedupe on one, so it speaks every sweep. That is the deliberate '

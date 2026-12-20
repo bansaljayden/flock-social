@@ -1,16 +1,4 @@
-/**
- * A DEVELOPMENT BUILD WITH NO MAPTILER KEY STILL DRAWS THE MAP, ON CARTO.
- *
- * The other half of keylessBasemapRelease.test.js. Keyless CARTO tiles are
- * kept out of releases, and contributors, the test runner and the e2e stack
- * keep the map they had: the view is built on plain maplibre-gl against
- * CARTO's Positron style, or Dark Matter in dark mode.
- *
- * Mounted for real against a fake engine standing in for mapEngine.js.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test keylessBasemapDev --watchAll=false
- */
+/** The other half of keylessBasemapRelease.test.js. */
 const React = require('react');
 const { render, waitFor } = require('@testing-library/react');
 

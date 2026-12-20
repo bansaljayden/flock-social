@@ -1,32 +1,5 @@
-// ---------------------------------------------------------------------------
-// Two client-side security properties that had no test behind them.
-//
-// 1. COORDINATES DO NOT LEAVE THE DEVICE INSIDE A URL.
-//    Four first-party endpoints take the handset's live GPS fix as a query
-//    string (/api/weather, /api/weather/forecast, /api/events/search,
-//    /api/events/featured). That is the feature working. What is not the
-//    feature working is Sentry copying the url of every fetch into a
-//    breadcrumb, a request.url, a transaction name and a span description, and
-//    PostHog copying url strings into event properties, both of them attached
-//    to the account id api.js identifies with, for a user who may be 13.
-//    analyticsPrivacy.test.js already forbids a tracked property KEY that could
-//    carry coordinates; these tests cover the same value arriving inside a URL.
-//    The venue map previews carry a position in the URL path and the map key
-//    in the query, so both are swept too, and the previews may be built only
-//    for venues: the files allowed to draw one are listed below.
-//
-// 2. A NEW TAB GETS NO HANDLE BACK TO THE APP.
-//    Browsers imply noopener for an anchor with target="_blank" and do NOT
-//    imply it for window.open. Every anchor in the app already carries
-//    rel="noopener noreferrer"; the window.open calls carried nothing, so the
-//    page that opened kept a live window.opener and could repaint the tab
-//    behind it with a sign-in screen the user has no reason to distrust. The
-//    destinations include a Ticketmaster event url and a wallet web link, which
-//    are strings that arrive over the API from somebody else.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test --watchAll=false
-// ---------------------------------------------------------------------------
+// Four first-party endpoints take the handset's live GPS fix as a query string
+// (/api/weather, /api/weather/forecast, /api/events/search, /api/events/featured).
 const fs = require('fs');
 const path = require('path');
 
@@ -81,9 +54,8 @@ describe('scrubUrlTokens redacts a position, not a place name', () => {
   });
 });
 
-// The static map previews (lib/staticMapUrl.js) put coordinates in the URL
-// PATH and in markers=, and the MapTiler key in key=. Sentry's resource spans
-// record image URLs, so the sweep has to know those shapes too.
+// The static map previews (lib/staticMapUrl.js) put coordinates in the URL PATH and in
+// markers=, and the MapTiler key in key=.
 describe('scrubUrlTokens redacts a static map preview', () => {
   test('the /static/<lng>,<lat>,<zoom>/ path segment, and the bounds form', () => {
     expect(scrubUrlTokens('https://api.maptiler.com/maps/streets-v4/static/-75.37461,40.61123,16/375x140@2x.webp'))
@@ -140,9 +112,6 @@ describe('scrubUrlTokens redacts a static map preview', () => {
 });
 
 // A person's position must never go into a third-party URL from the handset.
-// The static map builder is for venues, and this is the list of files allowed
-// to reach it. A live location card, an SOS alarm (App.js) or a member marker
-// that wanted a picture would have to be added here, in review, on purpose.
 describe('static map previews are for venues only', () => {
   const walk = (dir, out = []) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -186,9 +155,8 @@ describe('the fetch url Sentry records is swept everywhere it appears', () => {
   const index = readSrc('index.js');
 
   test('spans and the trace context are scrubbed, not only the transaction name', () => {
-    // browserTracingIntegration writes "GET <url>" as span.description and the
-    // same url into span.data / contexts.trace.data. Scrubbing only
-    // event.transaction left the string one field to the right.
+    // browserTracingIntegration writes "GET <url>" as span.description and the same url
+    // into span.data / contexts.trace.data.
     expect(index).toMatch(/const scrubSentrySpans =/);
     expect(index).toMatch(/span\.description = scrubUrlTokens\(span\.description\)/);
     expect(index).toMatch(/event\?\.contexts\?\.trace\?\.data/);
@@ -253,9 +221,6 @@ describe('every new tab is opened without an opener', () => {
       const re = /\b\w*\.?open\(([^)]*)'_blank'\s*\)/g;
       let m;
       while ((m = re.exec(text)) !== null) {
-        // The wallet deep link is the one deliberate exception: a custom scheme
-        // has no window on the far side to hold an opener, and
-        // attemptPaymentHandoff's timing race is measured against the bare call.
         if (/appUrl/.test(m[1])) continue;
         offenders.push(`${path.relative(SRC, file)}: ${m[0]}`);
       }
@@ -265,16 +230,11 @@ describe('every new tab is opened without an opener', () => {
 });
 
 describe('the map marker label cannot be built from a prototype property', () => {
-  // The map is components/map/MapLibreMapView.js since 2026-09-13, and the pin
-  // builder that does this lookup went with it. Read there, because a pattern
-  // pointed at App.js would now match nothing and report a clean sink.
+  // Read there, because a pattern pointed at App.js would now match nothing and report a
+  // clean sink.
   const map = readSrc('components', 'map', 'MapLibreMapView.js');
 
   test('the category glyph is an own-property lookup', () => {
-    // The pin draws a glyph for its category now, not its initial
-    // (lib/categoryGlyph.js), and the result is still interpolated into an
-    // innerHTML string, where `GLYPHS['constructor']` would answer with the
-    // source of a native function.
     const glyphs = readSrc('lib', 'categoryGlyph.js');
     expect(glyphs).toMatch(/Object\.prototype\.hasOwnProperty\.call\(GLYPHS, category\)/);
     expect(map).toMatch(/glyphSvgGroup\(category, \{/);

@@ -1,39 +1,6 @@
 /**
- * THE APP COUNTS A GUEST-LINK VOTE THE WAY THE SERVER DOES.
- *
- * The share link lets anybody who holds it mint guest RSVPs, up to fifty a
- * plan, and vote every one of them. So the server BOUNDS what they weigh
- * (routes/venues.js collectVoteRows): a venue's guest votes count for at most
- * the number of member votes cast on the whole plan, and a tie breaks toward
- * the venue the members picked (tailorVotes). What it sends each row is that
- * weighted total as vote_count, next to the raw guest_count as a headcount.
- *
- * The app threw vote_count away. normalizeVotes kept the names and the RAW
- * guest_count, and voteTotal added the two, so with three members on Kome and
- * four link RSVPs on Corvid Coffee the server said 3 to 3 with Kome on top and
- * every screen in the app said Corvid Coffee 4, Kome 3: the vote panel called
- * the link-holder's pick Leading with the flame, the poll card put it first
- * and the venue card printed 4 votes. One person with the link outvoted the
- * roster in front of the host deciding where the group goes, which is the
- * exact thing the cap was written to stop.
- *
- * What is pinned:
- *
- *   1. THE COUNT IS THE SERVER'S, on every payload shape a tally arrives in.
- *   2. IT MOVES WITH AN OPTIMISTIC TAP. A tap moves 'You' between rows before
- *      the server answers, and the count has to follow the name while the
- *      server's weighting of everything else holds still.
- *   3. THE ORDER IS THE SERVER'S. The screens rank with a stable sort on the
- *      count, so a tie stays where the server put it, members' pick first.
- *   4. THE SCREEN DRAWS IT. The vote panel, the poll card and a shared venue
- *      card, rendered with the real helpers lifted out of App.js.
- *
- * The guest page (website/GuestInvite.js) needs nothing here: it draws the
- * `votes` figure routes/guest.js weighs with the same cap and orders with the
- * same tiebreak, and its own sort is stable over that order.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test guestVoteWeight --watchAll=false
+ * The share link lets anybody who holds it mint guest RSVPs, up to fifty a plan, and vote
+ * every one of them.
  */
 const fs = require('fs');
 const path = require('path');
@@ -75,9 +42,8 @@ const APP = read('App.js');
 const SCREEN = read('screens', 'ChatDetail.js');
 
 /**
- * Balanced-delimiter scan from the first `=` after `start`, stopping at the
- * `;` that closes the declaration. Skips comments and string literals, so a
- * brace inside either cannot end the lift early. Same scan nestCardTruth uses.
+ * Balanced-delimiter scan from the first `=` after `start`, stopping at the `;` that
+ * closes the declaration.
  */
 function liftFrom(source, start) {
   let i = source.indexOf('=', start) + 1;
@@ -130,11 +96,8 @@ const { normalizeVotes, voteTotal } = (() => {
 const ME = { id: 9, name: 'Jay' };
 
 /**
- * The night in the header, as the server sends it on the names shape (the
- * vote POST's reply and every new_vote event). Three members, the reader one
- * of them, on Kome; four guest RSVPs from the share link on Corvid Coffee.
- * Member turnout is 3, so the four guest votes weigh 3, the two rows are
- * level, and tailorVotes puts the members' pick first.
+ * The night in the header, as the server sends it on the names shape (the vote POST's
+ * reply and every new_vote event).
  */
 const WIRE = [
   { venue_name: 'Kome', venue_id: 'p1', vote_count: 3, guest_count: 0, voters: ['Ava', 'Bo', 'Jay'], mine: true },
@@ -192,10 +155,8 @@ describe('1. the count is the server\'s', () => {
 
 describe('2. the count follows an optimistic tap', () => {
   test('moving the reader\'s vote onto the guests\' pick lands on the server\'s figures', () => {
-    // What every vote surface does on a tap: 'You' leaves one row's voters
-    // and joins another's, and everything else on the row is spread across.
-    // The server's answer to this vote: members 3 (turnout unchanged), Kome 2,
-    // Corvid Coffee 1 member plus the four guests weighed at 3.
+    // What every vote surface does on a tap: 'You' leaves one row's voters and joins
+    // another's, and everything else on the row is spread across.
     const moved = normalizeVotes(WIRE, ME).map((v) => ({
       ...v,
       voters: v.venue === 'Corvid Coffee' ? [...v.voters, 'You'] : v.voters.filter((x) => x !== 'You'),
@@ -219,18 +180,12 @@ describe('3. the order is the server\'s', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   4. The screen, rendered
-   ═══════════════════════════════════════════════════════════════════════════ */
 
 const HOST = ME.id;
 
 /**
- * A full props object for the screen, the same shape the other ChatDetail
- * harnesses use (hostPlanControls has the long form), with the real
- * voteTotal in place of a stand in. The first test below proves the list is
- * complete, so a prop added to the screen and forgotten here cannot arrive as
- * undefined and quietly take the falsy branch.
+ * The first test below proves the list is complete, so a prop added to the screen and
+ * forgotten here cannot arrive as undefined and quietly take the falsy branch.
  */
 function chatProps(over = {}) {
   const fn = () => jest.fn();
@@ -510,9 +465,8 @@ describe('4. the screen draws the server\'s tally', () => {
   });
 
   test('taking a vote back keeps a row a blocked member\'s vote still holds up', () => {
-    // Kome: the reader and one member the reader blocked, so the server sends
-    // vote_count 2 and names only the reader. After the un-vote the server
-    // still has Kome at 1, and the optimistic rows have to agree.
+    // Kome: the reader and one member the reader blocked, so the server sends vote_count
+    // 2 and names only the reader.
     const votes = normalizeVotes([{ venue_name: 'Kome', venue_id: 'p1', vote_count: 2, guest_count: 0, voters: ['Jay'], mine: true }], ME);
     const kome = { ...corvidCard, venue_data: { name: 'Kome', place_id: 'p1' } };
     const { p, container } = mount({ flock: { votes, messages: [kome] } });

@@ -1,35 +1,4 @@
-// ---------------------------------------------------------------------------
-// WHAT THE PLAN SCREEN ASKS ONCE A PLAN HAS ENDED, AND WHEN.
-//
-// Two asks live on screens/FlockDetail.js after a night: the host's "Who showed
-// up?" banner, which opens the attendance sheet, and everyone's "How was
-// {venue}?" card, which files a crowd report.
-//
-//   A CANCELLED PLAN GETS NEITHER. Both used to be gated on isCompleted, which
-//   covers 'cancelled' too. POST /api/flocks/:id/attendance answers 400 for
-//   anything but 'completed', so the host's banner could never be cleared, and
-//   the report was a rating of a night that did not happen (the server now
-//   refuses it with a 409). flockSweep cancels every plan nobody locked in, so
-//   this was the most common way a plan ended.
-//
-//   A LOCKED-IN PLAN ASKS HOW IT WAS AN HOUR AFTER ITS TIME, not only once it
-//   is completed. Most hosts never slide "done", so most plans are completed
-//   by the sweep 12 hours after their time, which is when routes/feedback.js
-//   used to stop verifying a member's report. The card used to appear just
-//   after the answer stopped counting. lib/planNight.js decides the hour.
-//   The Nest asks later, the morning after (nestAsksHowItWas, built on the same
-//   function), because it is the screen every open lands on. Since 2026-11-06
-//   the answer of a member who had said yes by an hour after the plan began
-//   counts until noon the day after the plan, venue time, and the thanks after
-//   the window says when it shut; the Nest stops asking at that same moment.
-//
-// The screen is rendered for real, from its own parameter list, so a prop
-// added to it arrives here as a function and cannot quietly take a falsy
-// branch that makes a test pass for the wrong reason.
-//
-// HOW TO RUN
-//   cd frontend && CI=true npx react-scripts test endedPlanAsks --watchAll=false
-// ---------------------------------------------------------------------------
+// card, which files a crowd report.
 
 const fs = require('fs');
 const path = require('path');
@@ -218,10 +187,7 @@ describe('a locked-in plan whose night is over', () => {
 });
 
 describe('a plan called off while its card is open', () => {
-  // The card is drawn from the plan as this screen last loaded it. When the
-  // plan is cancelled in between, POST /api/feedback answers 409 with
-  // PLAN_CANCELLED. Submitting again cannot succeed, so the card is put away
-  // with the server's own sentence instead of staying up behind an error.
+  // The card is drawn from the plan as this screen last loaded it.
   const { submitVenueFeedback } = require('../services/api');
   const { fireEvent, waitFor } = require('@testing-library/react');
   const hoursAgo = (h) => new Date(Date.now() - h * 3600 * 1000).toISOString();
@@ -261,10 +227,6 @@ describe('a plan called off while its card is open', () => {
 });
 
 describe('the thanks says whether the answer counts, and when the window shut', () => {
-  // routes/feedback.js counts the answer of a member who had said yes by an
-  // hour after the plan began until noon the day after it on the venue's
-  // clock, and on a later answer from that member returns plan_window_closed
-  // with the moment it shut (plan_report_closes_at).
   const { submitVenueFeedback } = require('../services/api');
   const { fireEvent, waitFor } = require('@testing-library/react');
   const hoursAgo = (h) => new Date(Date.now() - h * 3600 * 1000).toISOString();
@@ -321,21 +283,7 @@ describe('the Nest reads the same hour', () => {
   const i = APP.indexOf('const HomeScreen = () => {');
   const home = APP.slice(i, i + 40000);
 
-  // THE NEST ASKS THE MORNING AFTER (2026-11-06). The plan screen asks an
-  // hour after a plan's time, for whoever opens it. The Nest is different: it
-  // is what a person sees on every open, and from an hour in its biggest
-  // button asked "How was The Copper Finch?" of a night the reader was most
-  // likely still at. A night is judged by its peak and its end, so the Nest
-  // leaves the peak alone and asks once the night has rolled over at 4 AM,
-  // until the answer stops counting: lib/planNight.js nestAsksHowItWas, which
-  // reads finished plans too, because the sweep completes a plan 12 hours
-  // after its time and the live list lets it go at that moment.
-  //
-  // UNTIL NOON, NOT THE NEXT 4 AM (2026-11-07). The server counts a member's
-  // answer until noon the day after the plan's night, or 12 hours after its
-  // start when that is later (backend utils/planReportWindow.js). The Nest
-  // asked until the following 4 AM, so for an 8:33 PM plan its row stood for
-  // 16 hours over an answer the plan screen could only thank as "noted".
+  // The plan screen asks an hour after a plan's time, for whoever opens it.
   const { nestAsksHowItWas } = require('../lib/planNight');
   const at = (day, h, m = 0) => new Date(2026, 10, day, h, m);
   const trivia = (over = {}) => ({ id: 1, status: 'confirmed', venue: 'The Copper Finch', venueId: 'p1', eventTime: at(6, 20, 33).toISOString(), ...over });

@@ -1,23 +1,6 @@
 /**
- * A SIGN-IN THAT FAILS SAYS SO IN WORDS FOR PEOPLE.
- *
- * The Apple button showed whatever the native plugin rejected with, which on
- * a real phone is Apple's own log line: "The operation couldn't be completed.
- * (com.apple.AuthenticationServices.AuthorizationError error 1000.)". Only the
- * 1001 dismissal was filtered. Google's native path did the same with the
- * SDK's text ("No presenting view controller found"), and with its own "did
- * not return a token".
- *
- * Now a failure that is not the server's own sentence (and not one of the
- * website's own Apple lines, which name a fix) reads "Apple sign-in didn't
- * finish. Try again, or use email." or the Google equivalent, the detail goes
- * to the console, and a dismissed sheet still says nothing. The delete and
- * export dialogs have no email form to point at, so theirs ends at "Try
- * again." The server's own sentence, an under-13 refusal say, is still shown
- * word for word.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern=providerSignInErrorCopy
+ * or the Google equivalent, the detail goes to the console, and a dismissed sheet still
+ * says nothing.
  */
 
 const React = require('react');

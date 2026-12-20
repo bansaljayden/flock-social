@@ -1,39 +1,4 @@
-/**
- * A NEW GOOGLE ACCOUNT FINISHES ON ONE GOOGLE SHEET FROM THE SIGN-IN SCREENS.
- *
- * The server answers a brand-new Google account 403 {needsDob,
- * dobGranularity:'year'} and hands the credential's replay claim back on that
- * refusal, so useGoogleAuth holds the proof and passes it to the screen as
- * `resume`. The sign-up screen already finishes with it: the year is asked in
- * the Google button's place and Continue posts the same proof with it
- * (googleYearStepOnSignup.test.js). The sign-in screen and the venue portal's
- * sign-in half dropped it, showed a red "tap Continue with Google again", and
- * a brand-new account went through Google's sheet twice.
- *
- * The sign-in screen reaches the step the way the server leads there: its tap
- * says intent 'signin', which is answered that there is no account, and the
- * year is asked of Create account's 'create' (NO FLOCK ACCOUNT YET in
- * LoginScreen.js). The venue portal names no intent and is asked at once.
- *
- * What is pinned here, on both screens:
- *   - the step in the Google button's place, focused, no red error, one year
- *     field, the consent line on screen;
- *   - Continue posts the SAME token plus the year, and no second sheet opens;
- *   - the web's GIS path holds its access token the same way;
- *   - an under-13 refusal is shown as the server wrote it;
- *   - the full-date backfill ask still goes up to the form's date field;
- *   - one step at a time, with Apple's;
- *   - past the held token's few minutes, Continue opens Google's sheet
- *     itself in the app, and on the web deliberately puts the Google button
- *     back rather than wait on a popup (useGoogleAuth.js says why).
- *
- * And on the venue portal's sign-up half in the iOS app, an empty year now
- * reaches Google's sheet, as it does on the consumer sign-up screen: a
- * returning owner signs straight in and a new one gets the same step.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern=googleYearStepOnSignIn
- */
+/** The venue portal names no intent and is asked at once. */
 
 const React = require('react');
 const { render, fireEvent, waitFor } = require('@testing-library/react');
@@ -103,9 +68,8 @@ const SCREENS = [
   {
     label: 'the sign-in screen',
     fieldId: 'login-google-year',
-    // The step comes after Create account here (toYearStep below), so the
-    // year goes with Create account's intent, after two posts. The venue
-    // portal names no intent and is asked after one.
+    // The step comes after Create account here (toYearStep below), so the year goes with
+    // Create account's intent, after two posts.
     viaCreateAccount: true,
     sends: { intent: 'create' },
     posts: 2,
@@ -146,10 +110,6 @@ const noAccount = (provider = 'Google') => Object.assign(
 );
 
 // From a provider's button to its year step, the way the server leads there.
-// The sign-in screen's 'signin' is answered that there is no account, ahead
-// of any year question (`intent` in backend/routes/auth.js), so there the
-// year is asked of Create account's 'create'. A test that answers the first
-// tap with the year ask pins a conversation the server never has with it.
 const toYearStep = async (utils, screen, { button = googleButton, login = api.googleLogin, provider = 'Google' } = {}) => {
   if (screen.viaCreateAccount) {
     login.mockRejectedValueOnce(noAccount(provider));
@@ -267,9 +227,8 @@ SCREENS.forEach((screen) => {
       mockAppleAuthorize.mockResolvedValueOnce({
         response: { identityToken: 'apple-token', authorizationCode: 'apple-code', user: 'apple-user' },
       });
-      // On the sign-in screen Apple's tap is answered no account first, and
-      // that panel is what closes Google's step; its Create account then gets
-      // Apple's year ask.
+      // On the sign-in screen Apple's tap is answered no account first, and that panel is
+      // what closes Google's step; its Create account then gets Apple's year ask.
       await toYearStep(utils, screen, { button: appleButton, login: api.appleLogin, provider: 'Apple' });
       await waitFor(() => expect(utils.getByLabelText('Year of birth').id).not.toBe(screen.fieldId));
       expect(yearFields(utils).length).toBe(1);
@@ -297,9 +256,7 @@ describe('the sign-in screen on the web', () => {
   });
 
   it('past the held token\'s minutes, Continue does not start a popup it would have to wait on; the Google button comes back', async () => {
-    // Deliberate, and written out above makeResume in useGoogleAuth.js: a
-    // blocked or closed GIS popup is not reliably reported, so a Continue
-    // waiting on one could hang. The button starts the popup from its own tap.
+    // The button starts the popup from its own tap.
     delete window.Capacitor;
     const utils = SCREENS[0].open();
     const t0 = Date.now();
@@ -314,9 +271,6 @@ describe('the sign-in screen on the web', () => {
     expect(mockWebStart).toHaveBeenCalledTimes(1);
     expect(api.googleLoginWithToken).toHaveBeenCalledTimes(2);
 
-    // The button the line names finishes the account Create account asked
-    // for, with the year: 'create', not a 'signin' the server would answer
-    // with no account again.
     api.googleLoginWithToken.mockResolvedValueOnce({ user: { id: 94 } });
     fireEvent.click(googleButton(utils));
     await waitFor(() => expect(utils.onLoginSuccess).toHaveBeenCalledWith({ id: 94 }));
@@ -358,10 +312,6 @@ describe('the venue portal\'s sign-up half, in the iOS app', () => {
   });
 
   it('has no year field of its own to half-type into: the iPhone app asks for no date of birth', async () => {
-    // App Review, 2026-10-18, guideline 5.1.1(v). The sign-up half in the app
-    // draws no year field (lib/nativeShell.js asksForAge), and the server
-    // creates the account without one, so it never answers the app with the
-    // step above either (backend/__tests__/iosAppNoDateOfBirth.test.js).
     const utils = openSignupHalf();
     expect(utils.queryByLabelText('Year of birth')).toBeNull();
     sheetGives();

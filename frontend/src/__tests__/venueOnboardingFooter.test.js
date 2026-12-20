@@ -1,25 +1,4 @@
-/**
- * THE VENUE SIGNUP'S FOOTER, ITS STEPS AND ITS LAST TAP.
- *
- * screens/VenueOnboarding.js is twelve steps over one fixed footer. Four
- * things were wrong with it, and each is pinned here:
- *   - the keyboard covered Continue: the WebView does not resize for it
- *     (resize: 'none'), and the footer padded only for the home indicator;
- *   - steps 0 to 5 were centred and 6 to 11 top-aligned, so the heading sat
- *     at a different height on each step and jumped on Continue;
- *   - Launch Dashboard had no guard, so a quick second tap sent a second
- *     create for the same venue;
- *   - the venue search said "Looking..." in grey on the navy instead of
- *     drawing the result rows in the skeleton's dark tone.
- *
- * The screen is rendered with a harness that holds the state App.js holds
- * for it, so a step change or an error re-renders it as it does in the app.
- * jsdom drops a padding shorthand it cannot parse (calc with var), so the
- * footer's keyboard padding is read from the source.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern=venueOnboardingFooter
- */
+/** screens/VenueOnboarding.js is twelve steps over one fixed footer. */
 
 const fs = require('fs');
 const path = require('path');

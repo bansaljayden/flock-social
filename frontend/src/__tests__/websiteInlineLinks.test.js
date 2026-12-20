@@ -1,12 +1,3 @@
-/**
- * IN-TEXT LINKS ON THE WEBSITE ARE UNDERLINED (2026-10-29).
- *
- * axe's link-in-text-block flagged the links inside paragraphs on /about,
- * /ai, /flux and /how-it-works: they were told apart from the words around
- * them by colour alone (WCAG 1.4.1). Each rule set an underline offset, so an
- * underline was meant, but none set the underline itself, and the global
- * reset (text-decoration: inherit) left them plain.
- */
 const fs = require('fs');
 const path = require('path');
 

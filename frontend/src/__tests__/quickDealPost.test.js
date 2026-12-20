@@ -1,24 +1,4 @@
-/**
- * THE POST A DEAL CARD POSTS ITS ONE LINE ONCE, WITHIN THE LIMIT THE SERVER
- * HOLDS IT TO.
- *
- * The card on the Analytics tab has a single box. It sent that text as both
- * the title and the description of a promotion, and that went wrong twice:
- *
- *   * POST /api/venue-dashboard/promotions caps a title at 80 characters and
- *     the box had no cap, so a deal of 81 to 300 characters came back as
- *     "Title is required (max 80 characters)", a field this card does not
- *     have.
- *   * Every deal that did post showed the same sentence twice on the venue
- *     card, once bold as the title and again as the description beneath it.
- *
- * The box is the title now: it stops at the server's own limit and the post
- * carries no description. The Promotions tab's modal, which edits these
- * deals, no longer demands a description the card never asked for.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern quickDealPost
- */
+/** The card on the Analytics tab has a single box. */
 
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
@@ -105,12 +85,7 @@ describe('a deal with no description can still be edited', () => {
   });
 });
 
-// A deal the card posted before the fix carries its title again as the
-// description. The lists hide that copy, but a retitle that kept it would turn
-// it into a stale second line both lists show again. So the form opens those
-// with the box empty, the dashboard sends that empty box, and PUT /promotions
-// clears on an empty description instead of keeping the old one
-// (backend/__tests__/promotionDescriptionEdit.test.js).
+// A deal the card posted before the fix carries its title again as the description.
 describe('editing a deal the card posted twice drops the copy', () => {
   const colors = { creamDark: '#e5e0d8', navy: '#0d2847', navyBg: '#0d2847' };
 

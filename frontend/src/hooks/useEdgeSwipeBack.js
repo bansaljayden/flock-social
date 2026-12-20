@@ -1,78 +1,10 @@
-/**
- * useEdgeSwipeBack - drag a drill-in screen off to the right to go back.
- *
- * WHY. Navigation here is one state value with no history, so WKWebView's own
- * back swipe has nothing to go back to, and nothing else answered a swipe from
- * the left edge. The only way out of a chat, a DM, a plan, Add Friends, Past
- * flocks or a settings page was a small arrow in the top left corner, the
- * hardest place on a large phone to reach with the hand holding it.
- *
- * WHAT IT DOES. A touch that starts within EDGE_PX of the screen's left edge
- * and then moves mostly sideways drags the screen with the finger, with a
- * transform only, so nothing is laid out again while it moves. Let go past a
- * third of the width, or flick faster than FLICK_PX_PER_MS, and the screen
- * slides the rest of the way and then the back handler runs, the SAME one the
- * arrow calls. Anything less springs back. A touch that turns out to be a
- * vertical scroll is let go at once and the list scrolls as it always did.
- *
- * THE DECISIONS THAT ARE NOT OBVIOUS.
- *
- * 1. Native shell only, by default. In mobile Safari a swipe from the left
- *    edge is the browser's own back, which would leave the app for whatever
- *    page came before it, and it cannot be cancelled from a page. The two
- *    gestures would both fire.
- *
- * 2. Every listener is passive and nothing calls preventDefault. A non-passive
- *    touchmove on the screen root would put every scroll of the message list
- *    behind the main thread. The root does not scroll sideways and the list
- *    only scrolls vertically, so a sideways drag has nothing to fight. The
- *    cost is that the gesture cannot stop anything else from moving, so an
- *    element that DOES scroll sideways inside a drill-in screen has to keep
- *    its touches by the marker in decision 5; a test sweeps for any that do
- *    not.
- *
- * 3. Not from a sheet. DialogBehavior marks every modal sheet role="dialog"
- *    and aria-modal="true", and a sheet's backdrop covers the screen, so a
- *    touch at the edge while one is open lands on it. A sheet is closed by
- *    its own controls; dragging the screen out from under it would take the
- *    sheet too. A sheet mounted outside the screen root never reaches these
- *    listeners at all.
- *
- * 4. The back handler runs after the slide, not before, and the transform is
- *    only cleared if the screen is still mounted a couple of frames later.
- *    Clearing it first would flash the screen back into place for a frame
- *    before React unmounts it.
- *
- * 5. The reply swipe on a message and the pin bar's swipe both ignore a touch
- *    that starts in the band (startsInEdgeBand), so the two gestures never
- *    compete for the same finger. The other way round, a control that is a
- *    sideways drag in its own right marks itself data-edge-swipe="off" and
- *    keeps its touches: the plan's slide to complete, and the plan's row of
- *    faces, which scrolls sideways.
- *
- * 6. The global reduced-motion rule in index.css collapses the settle
- *    transition, so the screen follows the finger and then simply goes.
- *
- * 7. FROM ANYWHERE, ON THE CHAT SCREENS (2026-11-14). A chat is left the way
- *    Snapchat's is: a swipe right from anywhere on it, not only from a band
- *    the width of a fingertip. `anywhere` turns that on. A touch outside the
- *    band is let go when it starts on a text field (a sideways drag there is
- *    the caret) or on something with a sideways swipe of its own, which marks
- *    itself data-edge-swipe="band": a message that can be replied to, the pin
- *    bar and Birdie's nudge row, which is dismissed by a sideways drag. Those still give the band to the back swipe, by decision 5. It
- *    also asks for a flatter angle before it moves the screen, twice as far
- *    sideways as up or down, because out in the list a slightly crooked
- *    scroll is far more common than at the edge. And it works in a browser
- *    too, outside the band only, because the band is the browser's own back
- *    there (decision 1) and the rest of the screen is not.
- */
+/** useEdgeSwipeBack - drag a drill-in screen off to the right to go back. */
 
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { isNativeShell } from '../lib/nativeShell';
 
-/* The band, in CSS pixels from the left edge of the screen. iOS uses about
-   the same for its own edge pan; wider starts stealing taps on the controls
-   that sit against the edge, narrower misses thumbs. */
+/* iOS uses about the same for its own edge pan; wider starts stealing taps on the
+   controls that sit against the edge, narrower misses thumbs. */
 export const EDGE_PX = 20;
 /* Travel before the drag decides whether it is sideways or a scroll. */
 export const DECIDE_PX = 10;
@@ -106,11 +38,7 @@ const startsOnFieldOrOwnSwipe = (target, root) => {
   return false;
 };
 
-/* Walks from the touched element up to the screen root, not past it. A sheet
-   inside the screen is found by what DialogBehavior stamps on it (role dialog,
-   aria-modal); asking the whole document instead would let a stale attribute
-   on some other surface switch the gesture off everywhere, because
-   DialogBehavior sets aria-modal and never takes it off again. */
+/* Walks from the touched element up to the screen root, not past it. */
 const startsOnSheetOrOwnDrag = (target, root) => {
   for (let el = target; el && el !== root; el = el.parentElement) {
     if (!el.getAttribute) continue;
@@ -122,11 +50,7 @@ const startsOnSheetOrOwnDrag = (target, root) => {
   return false;
 };
 
-/**
- * Bind the gesture to one element. Returns the unbind. Exported so the
- * behaviour can be driven directly by a test with synthetic touches; `clock`
- * is there for the same reason, since a flick is a speed.
- */
+/** Bind the gesture to one element. */
 export function bindEdgeSwipe(node, { onBack, isEnabled = () => true, anywhere = () => false, clock = now } = {}) {
   if (!node || typeof node.addEventListener !== 'function') return () => {};
 
@@ -164,9 +88,8 @@ export function bindEdgeSwipe(node, { onBack, isEnabled = () => true, anywhere =
     if (inBand ? !isEnabled() : !anywhere()) return;
     // Decision 7: out past the band, a field or a swipe of its own keeps it.
     if (!inBand && startsOnFieldOrOwnSwipe(e.target, node)) return;
-    // Decision 3, and 5 for a control that is itself a sideways drag, such as
-    // the plan's slide to complete: either one keeps every touch that starts
-    // on it.
+    // Decision 3, and 5 for a control that is itself a sideways drag, such as the plan's
+    // slide to complete: either one keeps every touch that starts on it.
     if (startsOnSheetOrOwnDrag(e.target, node)) return;
     start = { x: t.clientX, y: t.clientY, flat: inBand ? 1 : 2 };
     last = { x: t.clientX, t: clock() };
@@ -247,14 +170,7 @@ export function bindEdgeSwipe(node, { onBack, isEnabled = () => true, anywhere =
   };
 }
 
-/**
- * Returns a callback ref for the screen's root element. A callback ref rather
- * than a ref object because the settings pages swap their root element per
- * page, and each new root has to be bound as it mounts.
- *
- *   const edgeBack = useEdgeSwipeBack(goBack);
- *   <div ref={edgeBack} className="screen-enter" ...>
- */
+/** Returns a callback ref for the screen's root element. */
 export default function useEdgeSwipeBack(onBack, { enabled = edgeSwipeAvailable(), anywhere = false } = {}) {
   // Synced after render, never during it, so a render that React throws away
   // cannot leave a handler from a screen that never committed.

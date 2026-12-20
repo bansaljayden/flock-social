@@ -1,23 +1,10 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// TABLE INSIGHTS, the owner's read: mounted at /api/venue/tables (server.js).
-//
-//   GET /:placeId/last-night         { last_night: { date, timeZone, seatings,
-//                                      waited, turn_minutes, full_hours,
-//                                      sentences, text } }
-//   GET /:placeId/free-forecast?dow=&hour=
-//                                    { forecast: { dow, hour, weeks,
-//                                      free_weeks, share, timeZone } }
-//
 // Both are services/tableInsights.js, deterministic, no model call. The gate
 // is the one the owner's table routes use (routes/sensors.js): signed in, the
 // VERIFIED owner of this place (anyone else is told only that), then Roost
 // through checkVenueTier, so with venue billing off every verified owner is
 // through. The forecast is owner side only and has no public twin: the Flock
 // app's table summary (counts and minutes) never carries it.
-//
-// Nothing here is about a person: counts of seatings, minutes, hours.
-// ---------------------------------------------------------------------------
 const express = require('express');
 const { param, query, validationResult } = require('express-validator');
 const pool = require('../config/database');

@@ -1,18 +1,6 @@
 /**
- * "Let friends find me by my phone number" with a number on file that the
- * server cannot match.
- *
- * Edit Profile accepts a number with no area code, or another country's
- * national form, and the switch then refuses it (PUT /api/users/phone-discovery
- * answers 400). Two things went wrong after that refusal:
- *
- *   - Settings said "There is no phone number on your account yet", which was
- *     untrue: there was one, in a shape that cannot be matched.
- *   - Add Friends' card showed the toast and nothing else, so the only thing
- *     left to do was tap the switch again and be refused again.
- *
- * The Add Friends half is rendered in addFriendsScreen.test.js ('Fix your
- * number'); the Settings half and the wiring between them are pinned here.
+ * "Let friends find me by my phone number" with a number on file that the server cannot
+ * match.
  */
 const fs = require('fs');
 const path = require('path');

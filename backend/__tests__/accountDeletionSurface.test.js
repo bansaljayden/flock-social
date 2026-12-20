@@ -1,48 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// WHAT DELETION TAKES, WHAT IT LEAVES, AND WHETHER WE SAY SO.
-// ---------------------------------------------------------------------------
-//
-// DELETE /api/users/me is the one call in this API that cannot be apologised
-// for. It either removed something it should have kept, or it kept something it
-// swore it removed, and both are discovered too late. Two tests already guard
-// pieces of this and it is worth being precise about how much they prove:
-//
-//   migrationBootSafety "deleting an account leaves nothing of that account
-//   behind" runs a raw DELETE FROM users and checks two tables,
-//   dm_pinned_venues and dm_venue_votes. It proves those two cascade. It does
-//   not sweep the schema and its name is broader than its body.
-//
-//   migrationBootSafety "no table with a user-identifying column is left
-//   without a foreign key" sweeps the catalog for columns NAMED like a user id
-//   and requires a foreign key to users. It catches the next `owner_id INTEGER`
-//   written with no constraint. It says nothing about the DELETE ACTION on that
-//   key, so a SET NULL that quietly leaves the row passes it, and it says
-//   nothing about a table that identifies a person by their EMAIL ADDRESS
-//   rather than by their id, which is how both of the survivors this file
-//   found came to be undisclosed.
-//
-// So this file asks the three questions those two do not:
-//
-//   1. Can deletion FAIL on a constraint? Every foreign key to users must be
-//      CASCADE or SET NULL. One RESTRICT and the most destructive call in the
-//      API starts answering 500 to a user who has already typed DELETE.
-//   2. What SURVIVES, exactly? The SET NULL keys and the tables that identify a
-//      person without a foreign key are the whole survivor set, and each one is
-//      named here with what it is. A new one has to be added deliberately, and
-//      adding it means answering whether the delete-account page says so.
-//   3. Is the EXPORT still complete? Every column on `users` is either in the
-//      export SELECT or in a list of deliberate omissions with a reason. That
-//      is what would have caught phone_discoverable, which migration 051 added
-//      as a consent record and which nothing put in the export.
-//
-// Plus the copy check: the account-deletion page must name every survivor a
-// reader could have. It said "three things survive" while the privacy policy
-// named more, including a plaintext email address kept with no expiry.
-//
-// This boots the repo's embedded Postgres because the delete action on a
-// foreign key is a property of the catalog, not of a string in a .sql file.
-// ---------------------------------------------------------------------------
+// DELETE /api/users/me is the one call in this API that cannot be apologised for.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -105,9 +62,6 @@ async function foreignKeysToUsers() {
   return rows.map((r) => ({ ref: `${r.tbl}.${r.cols}`, action: DELETE_ACTION[r.del] }));
 }
 
-// ---------------------------------------------------------------------------
-// 1. DELETION MUST NOT BE ABLE TO FAIL ON A CONSTRAINT
-// ---------------------------------------------------------------------------
 
 test('every foreign key to users deletes or de-attributes, so a deletion cannot be refused', async () => {
   const offenders = (await foreignKeysToUsers())
@@ -120,14 +74,7 @@ test('every foreign key to users deletes or de-attributes, so a deletion cannot 
   );
 });
 
-// ---------------------------------------------------------------------------
-// 2. THE SURVIVOR SET, NAMED
-// ---------------------------------------------------------------------------
-//
-// A SET NULL key does not delete a row, it empties one reference on it. Every
-// one is a deliberate decision about evidence or about somebody else's plan, so
-// every one is written down. Adding to this list is fine; adding to it without
-// deciding whether the delete-account page has to say so is not.
+// A SET NULL key does not delete a row, it empties one reference on it.
 const DE_ATTRIBUTED = {
   'bill_splits.paid_by':
     "a bill split inside somebody else's plan keeps the split and forgets who paid",
@@ -167,11 +114,8 @@ const DE_ATTRIBUTED = {
 };
 
 test("a venue owner's deletion empties the author of their replies and keeps the reviewer's review", async () => {
-  // The registry above says what SET NULL means for venue_reviews; this is
-  // that sentence run against the real catalog. The review belongs to the
-  // person who wrote it, so it stays; the reply loses its author, which is
-  // what takes it off every card (routes/venueDashboard.js
-  // REPLY_BY_CURRENT_OWNER publishes a reply only for its author).
+  // The registry above says what SET NULL means for venue_reviews; this is that sentence
+  // run against the real catalog.
   const owner = (await pool.query(
     "INSERT INTO users (email, password, name) VALUES ('replier@example.com', 'x', 'Replier') RETURNING id"
   )).rows[0].id;
@@ -197,9 +141,7 @@ test("a venue owner's deletion empties the author of their replies and keeps the
   assert.equal(rows[0].user_id, reviewer);
   assert.equal(rows[0].text, 'Good night');
   assert.equal(rows[0].venue_reply_user_id, null, 'the reply still names a deleted account');
-  // A raw delete of the user row: the catalog empties the author and leaves the
-  // words. deleteAccount does not rely on that; it erases the words first (the
-  // route test further down).
+  // A raw delete of the user row: the catalog empties the author and leaves the words.
   assert.equal(rows[0].venue_reply, 'Thanks for coming');
   await pool.query('DELETE FROM users WHERE id = $1', [reviewer]);
 });
@@ -217,21 +159,11 @@ test('the rows that survive a deletion de-attributed are exactly the ones we dec
   );
 });
 
-// A table that identifies a person by their EMAIL or PHONE rather than by their
-// users.id has no foreign key to cascade, so an account deletion cannot reach
-// it and it survives in full. Both entries below are legitimate retentions and
-// both are disclosed; the point of the sweep is the THIRD one, written by
-// somebody who did not think of it as personal data.
 const IDENTIFIER_TABLES_WITHOUT_A_USERS_KEY = {
   'email_suppressions.email':
     'the do-not-mail list. Plaintext, keyed on the address, no expiry, and it survives ' +
     'deletion on purpose: not mailing an address that bounced or reported us as spam is a ' +
     'promise to whoever holds that mailbox, not to the account. Disclosed on both pages.',
-  // waitlist.email left this list on 2026-08-27: migration 054 gave the table
-  // converted_user_id REFERENCES users(id) ON DELETE CASCADE, so a claimed row
-  // dies with its account and the survivors are only the UNCLAIMED rows, which
-  // still carry no link to any user. Same disclosure as before applies to
-  // those: kept until unsubscribed or removed on request (PrivacyPolicy.js).
 };
 
 test('no table identifies a person by address or number outside the disclosed survivors', async () => {
@@ -260,14 +192,8 @@ test('no table identifies a person by address or number outside the disclosed su
   );
 });
 
-// ---------------------------------------------------------------------------
-// 3. THE EXPORT KEEPS UP WITH THE users TABLE
-// ---------------------------------------------------------------------------
-//
-// GET /api/users/export hand-writes its SELECT list, so every column added to
-// `users` is silently absent from the export until somebody remembers. The
-// privacy policy names four things the file leaves out and says so on purpose.
-// A fifth that nobody decided to leave out is drift, not honesty.
+// GET /api/users/export hand-writes its SELECT list, so every column added to `users` is
+// silently absent from the export until somebody remembers.
 const EXPORT_OMISSIONS = {
   password: 'a bcrypt hash. Not the password, and useless to the person it belongs to',
   oauth_id: "the provider's subject id, a credential, never leaves the server",
@@ -334,20 +260,12 @@ test('the export payload publishes the phone-discovery consent it now selects', 
 });
 
 test('the export says which images it leaves out, and the profile photo is not one of them', () => {
-  // "Inline image data is not included in the export" was not true. An avatar
-  // uploaded through POST /upload-image is stored as a base64 data URL in
-  // users.profile_image_url (MAX_AVATAR_DATA_URL_BYTES is the ceiling on
-  // exactly that), and the profile section copies it out untouched, so the
-  // file contradicted its own note on every account with an uploaded photo.
   assert.doesNotMatch(
     USERS_ROUTE, /'Inline image data is not included in the export/,
     'the blanket claim is false while profile_image_url is exported as stored'
   );
-  // 2026-09-04: the avatar is now left out too. It is a data: URL, and the
-  // client refuses to deliver a file carrying image data (dataExport.js), so
-  // copying it out untouched made every export fail for anyone with a photo
-  // and spent one of the five hourly slots per try. The note says so, and
-  // the profile block applies the same data: rule as message images.
+  // The note says so, and the profile block applies the same data: rule as message
+  // images.
   assert.match(USERS_ROUTE, /Images inside messages and stories, and your profile photo, are not included in this file/);
   assert.doesNotMatch(USERS_ROUTE, /Your profile photo is included/);
   assert.doesNotMatch(USERS_ROUTE, /profile_image_url: account\.profile_image_url,/);
@@ -359,9 +277,6 @@ test('the export says which images it leaves out, and the profile photo is not o
   assert.match(USERS_ROUTE, /EXPORT_OMISSIONS_NOTE,\s*\],/);
 });
 
-// ---------------------------------------------------------------------------
-// 4. DELETING AN ACCOUNT CANCELS OTHER PEOPLE'S PLANS, AND MUST SAY SO
-// ---------------------------------------------------------------------------
 
 test('flocks.creator_id cascades, which is why the cancellation fan-out has to exist', async () => {
   const fks = await foreignKeysToUsers();
@@ -393,12 +308,8 @@ test('the fan-out runs after the COMMIT and only for plans that have not happene
   assert.ok(commitAt > 0 && emitAt > commitAt,
     'a rolled-back deletion must never tell anybody their plan is off');
 
-  // Everyone gets the socket event, because it is what takes a dead row out of
-  // a list somebody is looking at. Only upcoming plans get a push.
-  //
-  // The status alone is NOT the question, which is what the next test drives.
-  // This pins that a clock is consulted at all and that the window is the
-  // sweep's, not a second copy of it written here.
+  // Everyone gets the socket event, because it is what takes a dead row out of a list
+  // somebody is looking at.
   assert.match(USERS_ROUTE, /f\.status NOT IN \('completed', 'cancelled'\)/);
   assert.match(USERS_ROUTE, /COALESCE\(f\.event_time, f\.created_at \+ INTERVAL '14 days'\)/);
   assert.match(USERS_ROUTE, /make_interval\(hours => \$2::int\)/);
@@ -406,21 +317,6 @@ test('the fan-out runs after the COMMIT and only for plans that have not happene
   assert.match(USERS_ROUTE, /cancelledFlocks\.filter\(\(f\) => f\.upcoming\)/);
 });
 
-// The gate above, run against real rows rather than read as a string.
-//
-// WHY THIS EXISTS. The fan-out harness in section 6 hands the route a fixture
-// whose `upcoming` is already a boolean, so it proves what the ROUTE does with
-// the answer and nothing at all about how the answer is reached. The answer was
-// `status NOT IN ('completed', 'cancelled')`, and services/flockSweep.js is the
-// only thing that sets 'completed' without a host pressing something: its WHERE
-// clause is `status = 'confirmed' AND event_time IS NOT NULL`. A plan that never
-// got out of 'planning', the status every flock is born in, is therefore open
-// by status forever, whatever its date, and a delete pushed "Taco night is off"
-// to everyone who was in it about a night last spring. That is the interruption
-// the comment above the query says it prevents.
-//
-// The SQL is lifted out of routes/users.js rather than copied, so this cannot
-// keep passing against a query the route no longer runs.
 const OWNED_FLOCKS_SQL = (() => {
   const m = USERS_ROUTE.match(/`(SELECT f\.id, f\.name,[\s\S]*?GROUP BY[^`]*)`/);
   assert.ok(m, 'could not find the owned-flocks read in routes/users.js');
@@ -469,10 +365,7 @@ test('a plan whose night has been and gone does not push, whatever its status sa
     );
   }
 
-  // The grace window is only bound when the query asks for it. Passing it
-  // unconditionally would make a query that consults no clock fail on arity
-  // instead of on its answer, and a test that reports the wrong failure is
-  // how the wrong thing gets fixed.
+  // The grace window is only bound when the query asks for it.
   const params = OWNED_FLOCKS_SQL.includes('$2') ? [ownerId, graceHours()] : [ownerId];
   const { rows } = await pool.query(OWNED_FLOCKS_SQL, params);
   const answer = new Map(rows.map((r) => [r.name, r.upcoming]));
@@ -490,11 +383,7 @@ test('a plan whose night has been and gone does not push, whatever its status sa
 });
 
 test('preparing the notification can never block the deletion itself', () => {
-  // Apple 5.1.1(v): deletion stays reachable. The read that feeds the fan-out
-  // is outside the transaction and inside its own catch, so a failure there
-  // costs a notification and not an account. Searched from the top of
-  // deleteAccount: PUT /profile opens a transaction of its own earlier in the
-  // file, when an address a row proved is given up.
+  // Apple 5.1.1(v): deletion stays reachable.
   const deleteAt = USERS_ROUTE.indexOf('async function deleteAccount(');
   assert.ok(deleteAt > 0, 'routes/users.js no longer has the deleteAccount this test is anchored on');
   const readAt = USERS_ROUTE.indexOf('could not read the flocks this cancels', deleteAt);
@@ -507,14 +396,8 @@ test('preparing the notification can never block the deletion itself', () => {
   assert.match(USERS_ROUTE, /if \(!res\.headersSent\) res\.status\(500\)\.json\(\{ error: 'Failed to delete account' \}\)/);
 });
 
-// ---------------------------------------------------------------------------
-// 5. THE PAGE A USER READS BEFORE THEY DECIDE
-// ---------------------------------------------------------------------------
 
 test('the delete-account page names every survivor a reader could have', () => {
-  // The count was the bug: "Three things survive a deletion, all explained in
-  // our Privacy Policy" while the policy named more, so a reader who stopped at
-  // this page concluded their email address was gone. It is not.
   assert.doesNotMatch(
     DELETE_PAGE, /Three things survive/,
     'the page must not count the survivors, because the count goes stale the moment one ' +
@@ -540,9 +423,7 @@ test('the delete-account page and the privacy policy agree on what survives', ()
   const policy = fs.readFileSync(
     path.join(REPO, 'frontend', 'src', 'website', 'PrivacyPolicy.js'), 'utf8'
   );
-  // Each of these is a survivor the policy states. If the policy drops one, the
-  // delete page is claiming something the policy no longer backs; if the policy
-  // adds one, this test is where somebody notices the delete page is behind.
+  // Each of these is a survivor the policy states.
   for (const claim of [/do-not-mail list/, /Reports filed about content/, /ban tombstone/i,
     /One row per finished plan/i, /emptied rather than removed/, /A plan you created that is still being settled up/,
     /The Google listing a Roost plan was ever bought for/]) {
@@ -559,19 +440,7 @@ test('the page does not promise deletion is total', () => {
   assert.doesNotMatch(DELETE_PAGE, /erased completely|wiped completely|no trace/i);
 });
 
-// ---------------------------------------------------------------------------
-// 6. THE FAN-OUT, DRIVEN
-// ---------------------------------------------------------------------------
-//
-// Everything above is the catalog and the source. This section runs the real
-// route: a person who created three plans deletes their account, and the test
-// asks who was told what. It stubs the shared pool (a different object from the
-// embedded-Postgres pool this file opened above, so the two do not collide) the
-// way __tests__/banEvasion.test.js does, and records what reached io.
-//
-// pushHelper is patched BEFORE routes/users is required, because that file
-// destructures its two functions at require time and a later assignment on the
-// module object would never be seen.
+// Everything above is the catalog and the source.
 const http = require('node:http');
 const express = require('express');
 const jwt = require('jsonwebtoken');
@@ -588,9 +457,8 @@ pushHelper.pushIfOffline = async (_io, userId, title, body, data) => {
   return true;
 };
 
-// Apple signing is pinned off here and a revocation is recorded rather than
-// sent, whatever the machine running this has set. Patched before
-// routes/users is required, for the same reason as pushHelper above.
+// Apple signing is pinned off here and a revocation is recorded rather than sent,
+// whatever the machine running this has set.
 const appleAuth = require('../services/appleAuth');
 const appleRevokes = [];
 appleAuth.isConfigured = () => false;
@@ -607,10 +475,6 @@ const PASSWORD = 'CorrectHorse1';
 const PASSWORD_HASH = bcrypt.hashSync(PASSWORD, 4);
 const DELETER = 11;
 
-// Three plans, chosen for the three different answers:
-//   200 upcoming, two other members, one of whom may have blocked the deleter
-//   201 already finished, one other member
-//   202 upcoming, nobody else in it
 const OWNED = [
   { id: 200, name: 'Friday at Kome', upcoming: true, member_ids: [21, 22] },
   { id: 201, name: 'Taco night in March', upcoming: false, member_ids: [23] },
@@ -630,9 +494,6 @@ let roostCustomer = null;
 let rowDeleted = false;
 // Whether forgetting a cancelled Pro customer on the users row fails.
 let failForget = false;
-// The account row's lock, the statement that erases a venue owner's review
-// replies and the user delete, in the order they ran, so a test can see the
-// erase lands inside the transaction under the lock and before the delete.
 let deletionOrder = [];
 // The moderation record's statements and the account row's lock and delete,
 // in the order they ran, so a test can see the record cleared under the lock.
@@ -652,10 +513,6 @@ function stubQuery(text, params = []) {
   const q = String(text);
   const has = (f) => q.includes(f);
 
-  // Ordered before the SELECT below on purpose: 'DELETE FROM users WHERE id =
-  // $1 RETURNING id' also contains the substring 'FROM users WHERE id = $1', so
-  // a SELECT-first dispatcher answers the delete with a user row and every
-  // rollback case silently passes as a success.
   if (has('DELETE FROM users WHERE id = $1')) {
     deletionOrder.push('users');
     moderationOrder.push('delete account');
@@ -702,9 +559,8 @@ function stubQuery(text, params = []) {
   if (has('SELECT id FROM flocks') && has('FOR UPDATE')) {
     return { rows: OWNED.map((f) => ({ id: f.id })), rowCount: OWNED.length };
   }
-  // Then the plans it hands to another member because one of them is still
-  // owed on the bill (HAND_ON_OWED_PLANS_SQL). None by default; the database
-  // side of that choice is driven in budgetBillIntegrity.test.js.
+  // Then the plans it hands to another member because one of them is still owed on the
+  // bill (HAND_ON_OWED_PLANS_SQL).
   if (has('SET creator_id = heir.user_id')) {
     return { rows: handedOn.map((id) => ({ id, heir_id: HEIR.id, heir_name: HEIR.name })), rowCount: handedOn.length };
   }
@@ -744,9 +600,6 @@ function stubQuery(text, params = []) {
       ? { rows: [{ stripe_customer_id: roostCustomer }], rowCount: 1 }
       : { rows: [], rowCount: 0 };
   }
-  // Whether another account has the Roost customer on record too (shared
-  // customers are kept, services/venueBilling.js customersOnRecordElsewhere).
-  // None here.
   if (has('FROM unnest($2::text[]) AS c(id)')) return { rows: [], rowCount: 0 };
   // Every deletion records the identity it proved for the first-week rule
   // (migration 076), after the COMMIT and best-effort.
@@ -858,9 +711,6 @@ test('only plans that have not happened interrupt anyone with a push', async () 
 
 test('a plan handed on because somebody is still owed on its bill is not announced as off', async () => {
   // Plan 200 survives the deletion under another member (HAND_ON_OWED_PLANS_SQL).
-  // The list of plans to announce is read before the transaction decides that,
-  // so without the trim its members were told "Friday at Kome is off" about a
-  // plan that is still on, and their app dropped it until the next reload.
   const res = await deleteAccountAs({ handedOn: [200] });
   assert.equal(res.status, 200, res.body && JSON.stringify(res.body));
   assert.deepEqual(unmodelled, [], 'fixture did not model a query the route ran');
@@ -871,9 +721,6 @@ test('a plan handed on because somebody is still owed on its bill is not announc
 });
 
 test('everybody left in a handed-on plan is told who hosts it now, the new host included', async () => {
-  // Their open apps still held the deleted account as creatorId, which is
-  // what every host control is gated on, so the new host had no controls
-  // and was never told the plan was theirs until the list was read again.
   const res = await deleteAccountAs({ handedOn: [200] });
   assert.equal(res.status, 200, res.body && JSON.stringify(res.body));
   assert.deepEqual(unmodelled, [], 'fixture did not model a query the route ran');
@@ -923,9 +770,6 @@ test("a venue owner's replies to reviews are erased in the deletion's transactio
   const res = await deleteAccountAs();
   assert.equal(res.status, 200, res.body && JSON.stringify(res.body));
   assert.deepEqual(unmodelled, [], 'fixture did not model a query the route ran');
-  // Lock first: a reply that commits between an unlocked erase and the delete
-  // keeps its words with no author (venueCurrentOwner.test.js section 7 runs
-  // that interleaving on a real database).
   assert.equal(deletionOrder.length, 3, 'the account row was locked, the replies erased once, then the account deleted');
   assert.equal(deletionOrder[0], 'lock users', 'the reply erase ran before the account row was locked');
   assert.match(deletionOrder[1], /SET venue_reply = NULL, venue_replied_at = NULL, venue_reply_user_id = NULL WHERE venue_reply_user_id = \$1/);
@@ -936,10 +780,8 @@ test('reports and moderation actions are cleared under the account row lock, wit
   const res = await deleteAccountAs();
   assert.equal(res.status, 200, res.body && JSON.stringify(res.body));
   assert.deepEqual(unmodelled, [], 'fixture did not model a query the route ran');
-  // Cleared before the lock, a report filed in between was cascaded away by
-  // the delete (flockTransactionIntegrity.test.js runs that on a real
-  // database). Locked after the account row, a moderator acting on a report
-  // about this account would deadlock with the deletion instead of waiting.
+  // Locked after the account row, a moderator acting on a report about this account would
+  // deadlock with the deletion instead of waiting.
   assert.deepEqual(moderationOrder, [
     'lock reports', 'lock account', 'clear reports', 'clear moderation actions', 'delete account',
   ]);
@@ -959,21 +801,11 @@ test('with push unconfigured the deletion still completes and still emits', asyn
   assert.deepEqual(pushed, []);
 });
 
-// ---------------------------------------------------------------------------
-// A STRIPE CUSTOMER ON FILE THAT WAS NOT CANCELLED KEEPS THE ACCOUNT.
-//
-// services/proBilling.js closeCustomer answers false, without throwing, when
-// STRIPE_SECRET_KEY is missing or too short, and the route deleted the account
-// on that false: the customer id went with the row and Stripe went on charging
-// a card for an account that no longer existed. The Roost half ignored its
-// false return outright. Both are refusals now; the ordinary path (nothing on
-// file, or a Stripe that confirms the cancellation) is unchanged.
-// ---------------------------------------------------------------------------
+// The Roost half ignored its false return outright.
 const billing = require('../services/proBilling');
 
-// `refuse` makes Stripe answer every customer delete with an error, and
-// `refuseIds` only the deletes of those customers. `subsByCustomer` is what
-// each customer holds when its subscriptions are listed.
+// `refuse` makes Stripe answer every customer delete with an error, and `refuseIds` only
+// the deletes of those customers.
 function withStripe(fn, { refuse = false, refuseIds = [], subsByCustomer = {} } = {}) {
   const stripePath = require.resolve('stripe');
   const savedEntry = require.cache[stripePath];
@@ -988,10 +820,6 @@ function withStripe(fn, { refuse = false, refuseIds = [], subsByCustomer = {} } 
           deleted.push(id);
           return { id, deleted: true };
         } },
-        // A Roost customer's subscriptions are read before it is closed, to
-        // tell one this account alone holds from one shared with another
-        // venue (services/venueBilling.js closeVenueCustomer), and to say
-        // what closing it cancelled.
         subscriptions: { list: async ({ customer }) => ({ data: subsByCustomer[customer] || [], has_more: false }) },
       };
     },
@@ -1046,17 +874,6 @@ test('customers Stripe confirms as cancelled are forgotten and the deletion goes
   });
 });
 
-// ---------------------------------------------------------------------------
-// A CHECKOUT AND THE DELETION OF THE SAME ACCOUNT DO NOT INTERLEAVE.
-//
-// The deletion read the Stripe customer before anything held the account, so
-// a checkout building at that moment saved a customer the deletion had
-// already looked for and not found. The account went, and the customer and a
-// payable session on it stayed at Stripe with nothing pointing at them. Both
-// now go through the account's checkout queue (routes/users.js
-// holdAccountCheckouts): the deletion reads only after a running build is
-// done, and a build asked for during the deletion runs after its COMMIT.
-// ---------------------------------------------------------------------------
 const { venueCheckoutKey } = require('../services/venueBilling');
 
 async function until(cond, label) {
@@ -1084,9 +901,9 @@ for (const { product, key, read, save } of CHECKOUT_QUEUES) {
       try {
         const deletion = deleteAccountAs();
         await until(() => accountReads > 0 && finishBuild, 'the deletion reading the account');
-        // Past the password check, which is a few milliseconds at cost 4; a
-        // deletion not waiting on the queue would have read both customers
-        // and finished well inside this.
+        // Past the password check, which is a few milliseconds at cost 4; a deletion not
+        // waiting on the queue would have read both customers and finished well inside
+        // this.
         await new Promise((r) => setTimeout(r, 80));
         assert.deepEqual(customerReads.filter((c) => c === read), [],
           `the deletion read the ${product} customer while a checkout was still building one`);
@@ -1161,12 +978,7 @@ test('a deletion refused over billing lets the checkout queues go', async () => 
   }
 });
 
-// ---------------------------------------------------------------------------
-// EVERY BILLING REFUSAL CARRIES A CODE. The sentence names Flock Pro or Roost
-// and the web shows it as it is; the App Store build sells nothing and words
-// the refusal from the code instead (frontend ProfileSettings.js
-// DELETE_BILLING_NEUTRAL). A refusal with no code would show a plan name there.
-// ---------------------------------------------------------------------------
+// A refusal with no code would show a plan name there.
 test('a Pro web customer Stripe errors on keeps the account, with the not-cancelled code', async () => {
   await withStripe(async (deletedAtStripe) => {
     const res = await deleteAccountAs({ proCustomer: 'cus_PRO_ON_FILE' });
@@ -1209,10 +1021,6 @@ test('Pro cancelled but the deletion rolled back: account kept, with the cancell
   });
 });
 
-// WHAT WAS ALREADY CANCELLED IS SAID. The Pro customer is closed and forgotten
-// before the Roost step, so a Roost failure after it kept the account with
-// Pro gone, and the refusal named only Roost. A Roost plan cancelled before
-// the transaction rolled back was answered "Nothing was changed".
 const liveRoostPlan = (id) => [{ id, status: 'active', metadata: { kind: 'venue', flock_venue_user_id: String(DELETER) } }];
 
 test('Pro cancelled and Roost refused: the account is kept, and the refusal says both', async () => {
@@ -1252,15 +1060,8 @@ test('a rollback with nothing billed carries no billing code', async () => {
   assert.equal('code' in res.body, false);
 });
 
-// ---------------------------------------------------------------------------
-// AN APPLE TOKEN THAT COULD NOT BE REVOKED IS REPORTED.
-//
-// With Apple signing unconfigured the route skips revocation rather than
-// refuse, since Apple needs deletion to stay reachable. The privacy policy and
-// the delete-account page promise the revocation, and the skip used to say
-// nothing to anyone. It now reaches the operator through the ops alert path,
-// once the deletion has committed, with nothing about the account in it.
-// ---------------------------------------------------------------------------
+// With Apple signing unconfigured the route skips revocation rather than refuse, since
+// Apple needs deletion to stay reachable.
 async function withAlertsRecorded(fn) {
   const alerts = [];
   const real = opsAlertModule.opsAlert;

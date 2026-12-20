@@ -1,44 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// SECURITY-AUDIT-auth.md, R4-A1: the OAuth single-use guarantee was
-// defeated by concurrency.
-//
-// An earlier change (R3-A2) fixed WHICH key the replay cache writes — sixteen spellings
-// of one RS256 signature collapse onto one entry, and oauthReplayCanonical.test.js
-// pins that. An earlier change found that WHEN it is written was still wrong. Both
-// handlers had this shape:
-//
-//     if (oauthIdentityWasUsed(key)) return 401;   <- CHECK
-//     ... four-plus `await pool.query` calls ...
-//     markOauthIdentityUsed(key);                  <- RECORD
-//
-// Node runs one turn at a time, but every `await` yields the event loop. Ten
-// SIMULTANEOUS presentations of one captured credential therefore all reached
-// the CHECK before any of them reached the RECORD, all missed an empty cache,
-// and all ten completed. Each one is a Flock JWT with a fresh `iat`, and a
-// fresh `iat` is the entire sudo-mode proof for an OAuth account
-// (hasFreshSession in routes/users.js): account deletion, the phone-number
-// change and the full data export are reachable from every one of them. The
-// multiplier is no longer 16, it is however many requests fit in flight.
-//
-// The fix is a single atomic CLAIM (check-and-record with no `await` between
-// the read and the write) plus a RELEASE on every path that is not a completed
-// sign-in — because the pre-existing and still-required behaviour is that a
-// `needsDob` refusal or a transient upstream failure leaves the credential
-// USABLE. Claim without release is not a fix, it is a lockout: a user whose
-// first attempt hit an Apple outage could never sign in with that credential.
-// This file pins both halves.
-//
-// THE HARNESS HAS TO ACTUALLY INTERLEAVE. A `pool.query` stub that resolves on
-// the microtask queue would let each handler run start to finish before the
-// next request's socket data is even read, and every test below would pass
-// against the broken code. So the stub yields through setImmediate — a real
-// macrotask, which is what a real database round trip is — and the first test
-// in the file asserts, using the route's own exported primitives, that the old
-// check-then-record shape DOES admit both presentations under that harness. If
-// that first test ever goes green-by-accident the rest of the file is void.
-//
-// No database. pool.query is a dispatcher over in-memory rows.
+// Run: node --test (from backend/)
 
 // Env must be set before ANY require.
 process.env.JWT_SECRET = 'oauth-replay-atomicity-secret';
@@ -60,10 +20,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 
-// ---------------------------------------------------------------------------
-// One RSA keypair, standing in for both providers' signing keys. Same approach
-// as oauthReplayCanonical.test.js: the route runs REAL signature verification.
-// ---------------------------------------------------------------------------
+// One RSA keypair, standing in for both providers' signing keys.
 const { publicKey: PROVIDER_PUB, privateKey: PROVIDER_PRIV } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -76,10 +33,7 @@ require.cache[jwksPath] = {
   exports: () => ({ getSigningKey: (_kid, cb) => cb(null, { getPublicKey: () => PROVIDER_PUB }) }),
 };
 
-// Apple's code exchange, with a fault injector. This is the transient upstream
-// failure the release half of the contract exists for: routes/auth.js answers
-// 503 when the exchange throws and Apple is configured, and that 503 must not
-// burn the identity token.
+// Apple's code exchange, with a fault injector.
 let appleIsConfigured = false;
 let appleExchangeFailures = 0;
 let appleExchangeCalls = 0;
@@ -143,11 +97,6 @@ function authCode() {
     .replace(/^\s*\/\/.*$/gm, '');
 }
 
-// ---------------------------------------------------------------------------
-// In-memory users table. EVERY handler yields through setImmediate first — a
-// macrotask, the way a real pg round trip is — so concurrent requests genuinely
-// interleave inside the handler rather than each running to completion.
-// ---------------------------------------------------------------------------
 let users = [];
 let nextUserId = 1;
 let statements = [];
@@ -159,10 +108,8 @@ pool.query = async (text, params = []) => {
   statements.push(sql);
   await new Promise((r) => setImmediate(r));
 
-  // linkWaitlistConversion is fire-and-forget marketing bookkeeping riding
-  // every successful signup. It takes no part in claim or release, so it is
-  // answered before the armed blip: otherwise it absorbs a failure the test
-  // aimed at the auth statement after it, and R4 asserts on the wrong world.
+  // linkWaitlistConversion is fire-and-forget marketing bookkeeping riding every
+  // successful signup.
   if (sql.startsWith('UPDATE waitlist SET converted_user_id')) return { rows: [], rowCount: 0 };
 
   if (queryFailures > 0) {
@@ -214,9 +161,6 @@ pool.query = async (text, params = []) => {
   throw new Error(`unstubbed query: ${sql.slice(0, 140)}`);
 };
 
-// ---------------------------------------------------------------------------
-// Tokens
-// ---------------------------------------------------------------------------
 let subSeq = 0;
 function googleToken(claims = {}) {
   subSeq += 1;
@@ -244,9 +188,6 @@ function appleToken(claims = {}) {
   }, PROVIDER_PRIV, { algorithm: 'RS256', expiresIn: '10m', keyid: 'a-kid' });
 }
 
-// ---------------------------------------------------------------------------
-// App
-// ---------------------------------------------------------------------------
 const app = express();
 app.use(express.json());
 app.set('io', { in: () => ({ disconnectSockets: () => {} }) });
@@ -289,10 +230,6 @@ function reset() {
 
 const DOB = { date_of_birth: '2000-01-01' };
 
-// Two issuances of one provider token that share every claim ARE the same
-// credential — that is the point of keying on the identity rather than the
-// string — so a test that wants a genuinely NEW token has to move `iat`, the
-// way a real later issuance does. Same device oauthReplayCanonical.test.js uses.
 let issuedAt = Math.floor(Date.now() / 1000);
 const nextIat = () => (issuedAt += 30);
 
@@ -309,17 +246,11 @@ const tally = (responses) => responses.reduce((acc, r) => {
   return acc;
 }, {});
 
-// ===========================================================================
-// 1. The window, and that this harness can see it
-// ===========================================================================
 
 test('R4-A1: the window is real — check-then-record admits BOTH presentations', async () => {
   const key = `r4a1-window-${crypto.randomBytes(8).toString('hex')}`;
   const exp = Math.floor(Date.now() / 1000) + 600;
 
-  // The old shape, spelled out with the route's own exported primitives: check
-  // at the top, record at the bottom, one `await` in between standing in for
-  // the four `await pool.query` calls that were there.
   const oldShape = async () => {
     if (oauthIdentityWasUsed(key)) return 'refused';
     await new Promise((r) => setImmediate(r));
@@ -362,16 +293,10 @@ test('R4-A1: a released claim is usable again, and only the winner can release i
   assert.strictEqual(claimOauthIdentity(key, exp), true, 'and it can be claimed again');
   releaseOauthIdentityClaim(key);
 
-  // A null key is not claimable at all — an unkeyable credential fails closed
-  // in the handlers before this is ever reached, and release must no-op on it
-  // rather than throw inside a `finally`.
   assert.strictEqual(claimOauthIdentity(null, exp), false);
   assert.doesNotThrow(() => releaseOauthIdentityClaim(null));
 });
 
-// ===========================================================================
-// 2. The routes, under genuine concurrency
-// ===========================================================================
 
 test('R4-A1: two simultaneous Google presentations yield exactly one session and one 401', async () => {
   reset();
@@ -440,9 +365,6 @@ test('R4-A1: an existing account is just as protected as a new one — both prov
   }
 });
 
-// ===========================================================================
-// 3. The release half — every non-success path hands the credential back
-// ===========================================================================
 
 test('R4-A1: a needsDob refusal releases the claim — Google', async () => {
   reset();
@@ -474,13 +396,6 @@ test('R4-A1: a needsDob refusal releases the claim — Apple', async () => {
   assert.ok(retry.json().token);
 });
 
-// The sign-in screen now finishes a new Apple account with the credentials
-// from the FIRST sheet: on the year 403 it holds identityToken,
-// authorizationCode and fullName in memory and posts them again with the year,
-// instead of sending the person through Apple's sheet twice. That only works
-// while two things stay true here, so they are pinned together, with Apple
-// configured the way production is: the refusal happens BEFORE the one-use
-// authorization code is exchanged, and it releases the identity token.
 test('the year 403 spends nothing, so the same Apple sheet can finish the account', async () => {
   reset();
   appleIsConfigured = true;
@@ -521,9 +436,8 @@ test('R4-A1: a simulated upstream/database blip releases the claim — both prov
       ? { credential: googleToken({ sub: 'g-blip', email: 'blip@gmail.com' }), ...DOB }
       : { identityToken: appleToken({ sub: 'a-blip', email: 'blip@icloud.com' }), ...DOB };
 
-    // The very next query throws, which is a 500 out of the handler's catch —
-    // the class of failure the release half exists for. It happens AFTER the
-    // claim, so without a release the credential is gone.
+    // The very next query throws, which is a 500 out of the handler's catch — the class
+    // of failure the release half exists for.
     queryFailures = 1;
     const blip = await post(`/api/auth/${provider}`, body);
     assert.strictEqual(blip.status, 500, `${provider}: the injected fault must reach the catch`);
@@ -542,9 +456,6 @@ test("R4-A1: Apple's code-exchange 503 releases the claim", async () => {
   appleExchangeFailures = 1;
   const identityToken = appleToken({ sub: 'a-503', email: 'outage@icloud.com' });
 
-  // This is the exact case the round-16/22 comments named when they argued for
-  // recording only on success: Apple's token endpoint is down, the handler
-  // answers 503, and the client retries with the same identity token.
   const outage = await post('/api/auth/apple', { identityToken, authorizationCode: 'apple-code-1', ...DOB });
   assert.strictEqual(outage.status, 503);
   assert.strictEqual(outage.json().token, undefined);
@@ -586,9 +497,6 @@ test('R4-A1: a genuinely new token for the same user still signs in — both pro
   }
 });
 
-// ===========================================================================
-// 4. Source pins — the shape, not just the behaviour
-// ===========================================================================
 
 test('R4-A1: claimOauthIdentity contains no await between the read and the write', () => {
   // Comment-stripped: the comment inside the function says the word "await",
@@ -615,29 +523,13 @@ test('R4-A1: neither handler still checks at the top and records at the bottom',
   assert.strictEqual(bareRecords, 1,
     'markOauthIdentityUsed must be called only from claimOauthIdentity — a second call site is a record separated from its check');
 
-  // And every credential branch claims, then releases in a finally. Three, not
-  // two, as of an earlier change (R5-H2): the Google handler claims on BOTH of its
-  // branches now. The access-token branch used to take no claim at all, so one
-  // captured access token minted an unbounded supply of sessions carrying a
-  // fresh `iat`, which is the whole sudo-mode proof for an OAuth account.
+  // And every credential branch claims, then releases in a finally.
   assert.strictEqual((code.match(/if \(!claimOauthIdentity\(/g) || []).length, 3,
     'the Google credential branch, the Google access-token branch and the Apple handler must all claim');
   assert.strictEqual(
     (code.match(/if \(claimedIdentity && !identityClaimCommitted\) releaseOauthIdentityClaim\(claimedIdentity\);/g) || []).length, 2,
     'both handlers must release the claim on every path that is not a completed sign-in');
-  // Tied to the release, not counted across the file. `} finally {` appears
-  // twice in routes/auth.js today and this used to assert that number, which
-  // measured neither half of what its message claims. It did not catch the
-  // defect: moving both releases out of their finally blocks onto the error
-  // path, where every early-returning refusal branch skips them, leaves the
-  // count at 2 and this assertion green, and the four behavioural tests above
-  // are what go red. And it broke on correct code: routes/auth.js is 3,682
-  // lines, so one unrelated try/finally anywhere in it, a timing guard or a
-  // cleanup, is the ONLY thing that fires this, and it fires with a message
-  // saying the release is not in a finally when the release never moved.
-  //
-  // What matters is that each release sits INSIDE its own finally, so match
-  // the two together. A `}` between them means the span left the block.
+  // Tied to the release, not counted across the file.
   const releaseInFinally = /\} finally \{[^}]*?if \(claimedIdentity && !identityClaimCommitted\) releaseOauthIdentityClaim\(claimedIdentity\);/g;
   assert.strictEqual((code.match(releaseInFinally) || []).length, 2,
     'each release must be the body of a finally: enumerating a dozen refusal branches is how one gets missed');

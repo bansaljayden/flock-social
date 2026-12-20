@@ -1,23 +1,5 @@
 #!/usr/bin/env node
-// tools/asc-upload/upload.mjs
-//
 // App Store Connect metadata + screenshot uploader for Flock.
-//
-//   node tools/asc-upload/upload.mjs --key <AuthKey.p8> --key-id <KID> --issuer <ISSUER> [--dry-run]
-//
-// With no key arguments it runs a full offline dry run: parses
-// APP-STORE-SUBMISSION.md, validates every field against Apple's limits and
-// the doc's own computed counts, inventories the screenshot files, and prints
-// exactly which API calls a live run would make. Nothing is written anywhere.
-//
-// It never touches privacy labels, the age rating, review notes, category, or
-// submission; the checklist for those prints at the end of every run.
-//
-//   node tools/asc-upload/upload.mjs --check-review-login --key <AuthKey.p8> --key-id <KID> --issuer <ISSUER>
-//
-// Reads the demo login saved in App Review Information and tries it against
-// the live sign-in route. Exits 1 unless it signs in. Read-only on the App
-// Store Connect side; run it before Submit, Update Review or Resubmit.
 
 import { createHash } from 'node:crypto';
 import { readFile, readdir, stat } from 'node:fs/promises';
@@ -86,9 +68,7 @@ function fail(message) {
   process.exit(1);
 }
 
-// ---------------------------------------------------------------------------
 // ASC client (only constructed when credentials exist)
-// ---------------------------------------------------------------------------
 
 function makeClient({ keyPem, keyId, issuerId }) {
   let token = null;
@@ -150,9 +130,6 @@ function formatAscError(status, json, rawText, method, path) {
   return lines.join('\n');
 }
 
-// ---------------------------------------------------------------------------
-// Screenshot directory inventory
-// ---------------------------------------------------------------------------
 
 async function inventoryScreenshots(dir) {
   const files = new Map();
@@ -170,9 +147,6 @@ async function inventoryScreenshots(dir) {
   return files;
 }
 
-// ---------------------------------------------------------------------------
-// Live remote-state discovery + execution
-// ---------------------------------------------------------------------------
 
 async function discoverRemote(client, { bundleId, versionString, locale }) {
   const remote = { appId: null, versionId: null, versionLocalizationId: null, appInfoId: null, appInfoLocalizationId: null, screenshotSets: {} };
@@ -207,9 +181,6 @@ async function discoverRemote(client, { bundleId, versionString, locale }) {
     }
   }
 
-  // App infos: pick the editable one (state readable via filter on the
-  // localizations themselves; the first appInfo whose localizations we can
-  // PATCH is the in-progress one).
   const infos = await client.request('GET', `/v1/apps/${remote.appId}/appInfos?include=appInfoLocalizations`);
   const editable = (infos?.data ?? []).find((i) => {
     const state = i.attributes?.state ?? i.attributes?.appStoreState;
@@ -217,12 +188,6 @@ async function discoverRemote(client, { bundleId, versionString, locale }) {
   }) ?? infos?.data?.[0];
   if (editable) {
     remote.appInfoId = editable.id;
-    // Ask for the localizations directly instead of trusting the include
-    // payload's relationship linkage: ASC omits the linkage array unless the
-    // relationship itself is requested, which made an existing en-US record
-    // invisible here and sent executePlan down the POST path into a 409
-    // (ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE, seen live 2026-08-14 after
-    // the name was set by hand in the UI).
     const locs = await client.request('GET', `/v1/appInfos/${editable.id}/appInfoLocalizations`);
     const loc = locs?.data?.find((l) => l.attributes?.locale === locale);
     if (loc) remote.appInfoLocalizationId = loc.id;
@@ -281,9 +246,6 @@ async function executePlan(client, steps, { remote, locale, files, screenshotsDi
           await client.request('PATCH', step.path, { data: { ...step.body, id: versionLocalizationId } });
           console.log(`  ~ updated ${locale} appStoreVersionLocalization ${versionLocalizationId}`);
         } catch (e) {
-          // Apple refuses whatsNew on a version of an app that has never
-          // shipped (What's New only exists for updates). That exact refusal
-          // is retried once without the attribute; anything else re-throws.
           // This is a different request body, not a blind retry.
           const whatsNewRefused = e.status === 409
             && (e.ascErrors ?? []).some((x) => /whatsNew/.test(x.detail ?? ''))
@@ -394,13 +356,7 @@ async function executePlan(client, steps, { remote, locale, files, screenshotsDi
   }
 }
 
-// ---------------------------------------------------------------------------
-// Main
-// ---------------------------------------------------------------------------
 
-// ---------------------------------------------------------------------------
-// --check-review-login
-// ---------------------------------------------------------------------------
 
 async function postJson(url, body) {
   const res = await fetch(url, {

@@ -1,33 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// WHAT VENUE SEARCH SAYS WHEN THE KEY IS GONE.
-// ---------------------------------------------------------------------------
-// This is the branch a browser pass on a real phone actually hit, and what it
-// showed in the search dropdown was:
-//
-//     Google Places API key not configured
-//
-// verbatim, under a search box, to somebody typing the name of a bar. The
-// contract that put it there is deliberate and correct: frontend/src/App.js
-// doVenueSearch renders the server's message rather than printing "No venues
-// found" over an outage. What was wrong is that this particular string was
-// never written to be read by a person. It is unactionable for the user, and it
-// narrates our deployment state to anybody with the app installed.
-//
-// It lives in its OWN suite because `API_KEY` is read into a module-level const
-// at require time in routes/venueSearch.js, so the only way to exercise this
-// branch is a process where the variable was never set. node --test gives each
-// file its own process, which is exactly that.
-//
-// The other reason this file is separate: __tests__/venueSearchAnswers.test.js
-// sets the key on its first line and therefore CANNOT reach any of these three
-// branches. A whole class of user-visible copy was unreachable from the suite
-// whose entire subject is user-visible copy.
-//
-// MUTATION-CHECKED 2026-08-26: putting 'Google Places API key not configured'
-// back on any one of the three routes turns this file red on that route and on
-// the sweep, and nothing else in the backend suite notices.
+// Run: node --test (from backend/)
 delete process.env.GOOGLE_PLACES_API_KEY;
 process.env.JWT_SECRET = 'venue-search-unconfigured-test-secret';
 
@@ -44,10 +15,7 @@ pool.query = () => Promise.resolve({ rows: [], rowCount: 0 });
 const authMod = require('../middleware/auth');
 authMod.authenticate = (req, _res, next) => { req.user = { id: 7, name: 'Ava' }; next(); };
 
-// Nothing should reach Google with no key. If anything does, this counts it and
-// the last case fails, which is the half a copy assertion cannot cover: a
-// friendly sentence in front of a paid call that still went out is worse than
-// an ugly one in front of a call that did not.
+// Nothing should reach Google with no key.
 let googleCalls = 0;
 const realFetch = global.fetch;
 global.fetch = (url, opts) => {
@@ -102,17 +70,14 @@ function assertHuman(res, where) {
       `${where}: "${msg}" carries the internal string "${leak}"`);
   }
   // Em dashes are banned in every user-visible string in this product
-  // (DESIGN-STANDARD.md A2), and this copy is user-visible by contract.
+  // (house rules A2), and this copy is user-visible by contract.
   assert.ok(!msg.includes('\u2014'), `${where}: "${msg}" contains an em dash`);
 }
 
 test('venue search with no key answers a sentence, not the name of an environment variable', async () => {
   const res = await get('/api/venues/search?query=coffee');
   assertHuman(res, 'GET /search');
-  // A missing key is not a blip. Telling somebody to try again in a moment
-  // sends them back into the same wall for as long as the key is missing, so
-  // the sentence says it is off and ours, and invites no retry (Discover
-  // draws no Try again beside it).
+  // A missing key is not a blip.
   assert.match(res.body.error, /turned off right now\. We're on it\./i,
     'the copy says search is off and that it is being fixed');
   assert.doesNotMatch(res.body.error, /try again/i,
@@ -134,9 +99,6 @@ test('the photo proxy with no key answers a sentence about photos', async () => 
 });
 
 test('the three sentences are three different sentences, because they are three different screens', async () => {
-  // One shared string would be the "Something happened" failure DESIGN-STANDARD.md
-  // section Q3 names: the user is on the search screen, the venue sheet or a
-  // card with a blank image, and the sentence should say which of those is off.
   const search = (await get('/api/venues/search?query=coffee')).body.error;
   const details = (await get('/api/venues/details?place_id=ChIJAAAAAAAAAAAAAAAAAAAAAA')).body.error;
   const photo = (await get('/api/venues/photo?ref=' + encodeURIComponent('places/AAA/photos/BBB'))).body.error;

@@ -1,39 +1,4 @@
-/**
- * THE NEW CHAT STREAM: the run grouping, and the components that draw it.
- *
- * The stream is being rebuilt with no bubbles. A run of one person's messages
- * carries their name once and a thin bar in their colour, and everything that
- * used to hang off each individual message (an avatar, a name, a bullet, a
- * time) is gone. Two behaviours in that design are easy to get wrong in a way
- * nobody notices until it is on a phone, so they are pinned here:
- *
- *   1. WHERE A RUN BREAKS. Sender change or day boundary. Never a timer. A
- *      five minute rule, or an hour rule, reads as two strangers talking when
- *      it is one person picking their sentence back up, and every chat client
- *      that has one is tuned for a different product than this. The hour-apart
- *      case below is the one that would go green under a timer rule and must
- *      not.
- *   2. THE LIST DOES NOT MOVE UNDER A READER. A message arriving while you are
- *      scrolled up raises a pill and touches nothing; your own send always
- *      follows the tail. Both are asserted against a real scroll offset, not
- *      against a prop.
- *
- * WHAT IS RENDERED HERE vs SOURCE-SCANNED. Everything about behaviour is
- * rendered with @testing-library/react and driven with real events. The only
- * source scan is the em dash sweep at the end, which is a copy rule and cannot
- * be observed from a render.
- *
- * WHAT IS NOT COVERED, on purpose: the exact pixel rhythm (7 / 4 / 16 / 11 and
- * the rest). jsdom has no layout, so a test asserting them would be asserting
- * the string it just wrote. Those are device work, and the arithmetic behind
- * each number is written out in MessageGroup.js where it can be checked by
- * reading. What IS asserted about layout is the one invariant jsdom can see:
- * the reaction strip is out of flow, which is what makes a first reaction cost
- * nothing.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test chatCore --watchAll=false
- */
+/** The run grouping, and the components that draw it. */
 
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
@@ -54,9 +19,7 @@ import DayDivider from '../components/chat/DayDivider';
 const fs = require('fs');
 const path = require('path');
 
-/* Local time strings on purpose. A 'Z' would put the boundary cases on the
-   wrong side of midnight in half the world's timezones and the suite would
-   pass or fail by where it ran. */
+/* Local time strings on purpose. */
 const AVA = { id: 2, name: 'Ava' };
 const BO = { id: 3, name: 'Bo' };
 
@@ -73,9 +36,6 @@ const row = (over = {}) => ({
 
 const NOW = new Date('2026-09-05T21:30:00');
 
-/* ═══════════════════════════════════════════════════════════════════════
-   1. groupRows
-   ═══════════════════════════════════════════════════════════════════════ */
 
 describe('groupRows: what a run is', () => {
   it('takes nothing and returns nothing', () => {
@@ -157,10 +117,8 @@ describe('groupRows: what a run is', () => {
   });
 
   it('keeps the viewer in one run when the server answers with their real name and id', () => {
-    /* The settled row comes back as 'Jay' with id 1 and the one still in
-       flight is 'You' with no id at all. Keyed on identity those are two
-       different people, which is how the viewer's own name and a second
-       coloured bar end up drawn in the middle of their own paragraph. */
+    /* The settled row comes back as 'Jay' with id 1 and the one still in flight is 'You'
+       with no id at all. */
     const runs = groupRows([
       row({ id: 'm1', sender: 'Jay', senderId: 1 }),
       row({ id: 'temp-1', sender: 'You', senderId: null, sentAt: null, pending: true }),
@@ -237,9 +195,6 @@ describe('groupRows: what a run is', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════
-   2. MessageGroup
-   ═══════════════════════════════════════════════════════════════════════ */
 
 const RUN_COLOUR = 'rgb(60, 178, 226)';
 
@@ -305,10 +260,8 @@ describe('MessageGroup: the name once, the bar down the run', () => {
   });
 
   it('keeps a failed send reachable when it is not the last row of the run', () => {
-    /* Send while offline so it fails, reconnect, send again: both rows are
-       yours on the same day, so they are one run and the failed one is in the
-       middle. Asking the parent about the last row alone would leave it with
-       no retry and no way to drop it, on every reopen of the chat. */
+    /* Send while offline so it fails, reconnect, send again: both rows are yours on the
+       same day, so they are one run and the failed one is in the middle. */
     const onRetry = jest.fn();
     render(
       <MessageGroup
@@ -362,9 +315,6 @@ describe('MessageGroup: the name once, the bar down the run', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════
-   3. MessageRow
-   ═══════════════════════════════════════════════════════════════════════ */
 
 describe('MessageRow: reactions, photos, quotes', () => {
   it('counts one pill per emoji and tolerates the old bare string shape', () => {
@@ -397,12 +347,8 @@ describe('MessageRow: reactions, photos, quotes', () => {
   });
 
   it('gives a pill its own target rather than an overlay that covers the pill beside it', () => {
-    /* index.css's `.hit44` lays a 44 WIDE pseudo-element over a button that is
-       about 27 wide here, sitting 3px from its neighbour, with no
-       pointer-events:none. Two pills, and the later one's overlay covers most
-       of the first, so a tap on the first reaction toggled the second. The
-       target is the button itself now, and flex gives each one its own
-       column. */
+    /* index.css's `.hit44` lays a 44 WIDE pseudo-element over a button that is about 27
+       wide here, sitting 3px from its neighbour, with no pointer-events:none. */
     render(
       <MessageRow
         message={row({
@@ -420,9 +366,8 @@ describe('MessageRow: reactions, photos, quotes', () => {
   });
 
   it('leaves the Save Image callout to the stylesheet instead of declaring it twice', () => {
-    /* The row root turns the WebView callout off for everything inside it and
-       the property inherits, so the photo needs no inline copy of it. The
-       comment beside the media box used to claim the opposite. */
+    /* The row root turns the WebView callout off for everything inside it and the
+       property inherits, so the photo needs no inline copy of it. */
     const dir = path.join(__dirname, '..', 'components', 'chat');
     const css = fs.readFileSync(path.join(dir, 'chat.css'), 'utf8');
     const js = fs.readFileSync(path.join(dir, 'MessageRow.js'), 'utf8');
@@ -524,9 +469,6 @@ describe('MessageRow: reactions, photos, quotes', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════
-   3b. The time. A tap, not a line under every message
-   ═══════════════════════════════════════════════════════════════════════ */
 
 describe('MessageRow: the time is a tap', () => {
   it('reads the formatted time the mappers already write, and formats the instant when there is none', () => {
@@ -550,10 +492,6 @@ describe('MessageRow: the time is a tap', () => {
   });
 
   it('reveals it out of flow, in the space every row already reserves, so nothing else moves', () => {
-    /* The whole reason the time came back as a tap and not as a line under
-       every message: revealing one must not push the rows below it down or
-       jump the scroll. It hangs in the same reserved strip the reactions use,
-       bottom aligned and out of flow. */
     render(<MessageRow message={row({ id: 'a', text: 'hey', time: '9:41 PM' })} />);
     fireEvent.click(screen.getByText('hey'));
     const stamp = screen.getByText('9:41 PM');
@@ -679,9 +617,8 @@ describe('MessageRow gestures: 350ms and 48px, reported and not handled', () => 
   });
 
   it('follows the finger without re-rendering on every move (2026-11-14)', () => {
-    /* A state update per touchmove re-rendered the row sixty times a second
-       while a reply was dragged. The row writes its own transform now; the
-       only commits in a whole gesture are the drag class going on and off. */
+    /* The row writes its own transform now; the only commits in a whole gesture are the
+       drag class going on and off. */
     let commits = 0;
     const { container } = render(
       <React.Profiler id="row" onRender={() => { commits += 1; }}>
@@ -710,11 +647,6 @@ describe('MessageRow gestures: 350ms and 48px, reported and not handled', () => 
     ['still sending in a DM', { id: 'temp-1700000000003-ab12c', pending: true }],
     ['failed in a DM', { id: 'temp-1700000000004-cd34e', failed: true }],
   ])('a bubble %s takes no swipe: its placeholder id can never be quoted', (_label, over) => {
-    /* Both transports refuse a quote of a placeholder (int4 on the socket,
-       send_dm drops it silently, REST answers 400) and Retry resends the same
-       id, so a reply to one could only ever be discarded. The row does not
-       follow the finger either: a drag that moves and then does nothing
-       would read as a broken gesture. */
     const onSwipeReply = jest.fn();
     const { container } = render(
       <MessageRow message={row({ sender: 'You', ...over })} onSwipeReply={onSwipeReply} />
@@ -786,10 +718,6 @@ describe('MessageRow gestures: 350ms and 48px, reported and not handled', () => 
   });
 
   it('a slow tap on Remove drops the message and does not also open the actions menu', () => {
-    /* The status the parent hands a non-last row is rendered inside this row,
-       and Retry and Remove do not spend the click a long press leaves behind
-       the way the photo and the pills do. Held for 350ms, Remove used to open
-       the menu and drop the message on the one release. */
     const onLongPress = jest.fn();
     const onRemove = jest.fn();
     render(
@@ -837,17 +765,10 @@ describe('MessageRow gestures: 350ms and 48px, reported and not handled', () => 
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════
-   4. StatusLine
-   ═══════════════════════════════════════════════════════════════════════ */
 
 describe('StatusLine: a receipt, or nothing at all', () => {
   it('draws no word for a status the server never sent, and keeps the region it will speak into', () => {
-    /* The region is mounted empty on purpose. A screen reader only notices
-       text arriving inside a region that was already in the accessibility
-       tree, so the ladder's first word has to land in a region that outlived
-       the silence before it. Nothing is drawn: no word, no padding, no
-       receipt. */
+    /* The region is mounted empty on purpose. */
     const { container, rerender } = render(<StatusLine status={undefined} />);
     const region = container.querySelector('[aria-live="polite"]');
     expect(region).toBeTruthy();
@@ -911,17 +832,10 @@ describe('StatusLine: a receipt, or nothing at all', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════
-   5. TypingRow
-   ═══════════════════════════════════════════════════════════════════════ */
 
 describe('TypingRow: presence and typing, or an empty strip', () => {
   it('draws no pill when nobody is here and nobody is typing, and still holds the region it speaks into', () => {
-    /* Same rule as the status line, and it matters more here: this strip is
-       the only place a non-sighted reader is told somebody is typing, so the
-       region cannot be created by the announcement it is supposed to carry.
-       The visible strip still collapses to nothing, which is what the pill
-       count asserts. */
+    /* The visible strip still collapses to nothing, which is what the pill count asserts. */
     const { container, rerender } = render(
       <TypingRow members={[{ id: 1, name: 'Ava', colour: RUN_COLOUR, present: false, typing: false }]} />
     );
@@ -963,9 +877,6 @@ describe('TypingRow: presence and typing, or an empty strip', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════
-   6. DayDivider
-   ═══════════════════════════════════════════════════════════════════════ */
 
 describe('DayDivider', () => {
   it('is a separator that reads as a sentence', () => {
@@ -982,9 +893,6 @@ describe('DayDivider', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════
-   7. MessageList
-   ═══════════════════════════════════════════════════════════════════════ */
 
 /** jsdom has no layout, so the scroll box has to be described to it. */
 function makeScrollable(el, { scrollHeight = 1000, clientHeight = 300, scrollTop = 0 } = {}) {
@@ -999,9 +907,8 @@ function makeScrollable(el, { scrollHeight = 1000, clientHeight = 300, scrollTop
   return () => top;
 }
 
-/* The ids screens/ChatDetail.js declares synthetic: rows it builds itself
-   rather than reading off the server. Written out rather than imported,
-   because importing them would pull a 146 KB screen into this file. */
+/* The ids screens/ChatDetail.js declares synthetic: rows it builds itself rather than
+   reading off the server. */
 const SYNTHETIC = ['bill-card', 'poll-card', 'nudge-row', 'who-is-here'];
 
 const listProps = {
@@ -1075,9 +982,7 @@ describe('MessageList: the scroller', () => {
     const { rerender } = render(
       <MessageList {...listProps} rows={[row({ id: 'a' })]} onLoadOlder={onLoadOlder} atTop={false} />
     );
-    /* The sentence, not a shouted fragment. The style is the module's
-       (uppercase, tracked, in the notice type) and the WORDS are the ones
-       ChatDetail, App.js and the rest of the suites already use. */
+    /* The sentence, not a shouted fragment. */
     fireEvent.click(screen.getByText('Load earlier messages'));
     expect(onLoadOlder).toHaveBeenCalledTimes(1);
 
@@ -1097,9 +1002,6 @@ describe('MessageList: the scroller', () => {
     const rows = [row({ id: 'a' })];
     const { container, rerender } = render(<MessageList {...listProps} rows={rows} />);
     const scroller = container.querySelector('.chat-scroller');
-    /* 1000 - 40 - 300 is 660, which is past the 600 it takes to stop being
-       followed. At the 48px this module briefly used, half a thumb of scroll
-       did that, which is the defect the band replaces. */
     const readTop = makeScrollable(scroller, { scrollTop: 40 });
     fireEvent.scroll(scroller);
     expect(readTop()).toBe(40);
@@ -1139,17 +1041,7 @@ describe('MessageList: the scroller', () => {
   });
 
   it('the pill does not blink back on during its own scroll', () => {
-    /* THE DEFECT. Tapping the pill sets nearBottom true and then animates
-       down. A smooth scroll raises scroll events all the way, and the first
-       of them ran the hysteresis band with wasOff already false, so it
-       measured against LEAVE_BOTTOM_PX: a reader 660px from the bottom is
-       still well over 600 on that first frame, so off flipped straight back
-       to true and the pill they had just pressed faded back in and rode down
-       the screen until the animation dropped under 600.
-
-       jsdom has no scroll animation, so this stages one: a scrollTo that is
-       accepted and does NOT move scrollTop, which is exactly the state the
-       real scroller is in on the first frame. */
+    /* Tapping the pill sets nearBottom true and then animates down. */
     const rows = [row({ id: 'a' })];
     const { container, rerender } = render(<MessageList {...listProps} rows={rows} />);
     const scroller = container.querySelector('.chat-scroller');
@@ -1170,9 +1062,8 @@ describe('MessageList: the scroller', () => {
     expect(screen.queryByText(/new message/)).toBeNull();
     expect(screen.queryByText(/Jump/i)).toBeNull();
 
-    // And the latch lifts once the scroller really arrives, so a reader who
-    // scrolls away afterwards is heard again rather than being held at the
-    // bottom forever.
+    // And the latch lifts once the scroller really arrives, so a reader who scrolls away
+    // afterwards is heard again rather than being held at the bottom forever.
     scroller.scrollTop = 700;                          // 1000 - 700 - 300 = 0
     fireEvent.scroll(scroller);
     scroller.scrollTop = 40;                           // back up past the band
@@ -1214,12 +1105,8 @@ describe('MessageList: the scroller', () => {
   });
 
   it('a row the screen invented is not a message arriving', () => {
-    /* THE FLOCK STREAM carries four rows it builds itself, and two of them
-       go on the END with no anchor: the nudge and the who-is-here line. So
-       the array grew and its last id changed the moment the other person
-       stopped typing, and this component read that as traffic and offered
-       "1 new message" for a row nobody sent. Tapping it took the reader to a
-       prompt. */
+    /* The flock stream carries four rows it builds itself, and two of them go on the END
+       with no anchor: the nudge and the who-is-here line. */
     const rows = [row({ id: 'a' })];
     const { container, rerender } = render(
       <MessageList {...listProps} rows={rows} syntheticIds={SYNTHETIC} />
@@ -1236,9 +1123,7 @@ describe('MessageList: the scroller', () => {
     // And the reader is left where they were rather than being moved.
     expect(readTop()).toBe(40);
 
-    // A real message landing beside it still counts ONCE. The old arithmetic
-    // measured from the last known id to the end of the array, so the row
-    // sitting after the message would have counted as a second arrival.
+    // A real message landing beside it still counts ONCE.
     rerender(
       <MessageList {...listProps} rows={[...rows, row({ id: 'b' }), nudge]} syntheticIds={SYNTHETIC} />
     );
@@ -1246,10 +1131,8 @@ describe('MessageList: the scroller', () => {
   });
 
   it('still takes a reader at the bottom down to a card that appears', () => {
-    /* The half of the old behaviour worth keeping. A card that lands under
-       the fold is a card nobody sees, so a reader who is already at the
-       bottom is carried to it. What they do not get is a claim that
-       somebody sent something. */
+    /* A card that lands under the fold is a card nobody sees, so a reader who is already
+       at the bottom is carried to it. */
     const rows = [row({ id: 'a' })];
     const { container, rerender } = render(
       <MessageList {...listProps} rows={rows} syntheticIds={SYNTHETIC} />
@@ -1280,16 +1163,8 @@ describe('MessageList: the scroller', () => {
   });
 
   it('corrects by how far the reader\'s row moved, not by how much the box grew', () => {
-    /* THE DEFECT. The flock screen's poll card is anchored to the first venue
-       card in the LOADED messages. With that card on a page not yet fetched
-       the anchor is NaN and the poll sits at the END of the thread, below the
-       reader; the page that carries the card resolves the anchor and the poll
-       is spliced in above them. The box grew by one page (200). The content
-       over the reader grew by a page and a card (320). Correcting by the box
-       put them 120px below the line they were reading.
-
-       jsdom reports every offsetTop as 0, so the rows are told where they
-       sit, by id, on the prototype getter the scroller reads. */
+    /* The flock screen's poll card is anchored to the first venue card in the LOADED
+       messages. */
     const saved = Object.getOwnPropertyDescriptor(window.HTMLElement.prototype, 'offsetTop');
     const tops = { b: 0 };
     Object.defineProperty(window.HTMLElement.prototype, 'offsetTop', {
@@ -1332,10 +1207,8 @@ describe('MessageList: the scroller', () => {
   });
 
   it('opens a second thread at its own newest message, not where the last one was', () => {
-    /* App.js mounts the chat screen with no key, so a jump from one chat into
-       another reuses this component. Without the reset the mount branch is
-       skipped, the reader lands on the old offset, and a longer thread raises
-       a "new messages" pill for a conversation they have only just opened. */
+    /* App.js mounts the chat screen with no key, so a jump from one chat into another
+       reuses this component. */
     const { container, rerender } = render(
       <MessageList {...listProps} threadKey="flock-1" rows={[row({ id: 'a' })]} />
     );
@@ -1365,10 +1238,6 @@ describe('MessageList: the scroller', () => {
   });
 
   it('keeps following the tail until the reader is well off the bottom', () => {
-    /* 1000 - 250 - 300 is 450 from the bottom, which is a couple of screens of
-       scrollback and still inside the 600 the old screens followed through.
-       At the 48px this module briefly used, this reader had already stopped
-       being followed and the thread froze under them. */
     const rows = [row({ id: 'a' })];
     const { container, rerender } = render(<MessageList {...listProps} rows={rows} />);
     const scroller = container.querySelector('.chat-scroller');
@@ -1382,9 +1251,8 @@ describe('MessageList: the scroller', () => {
   });
 
   it('offers the way back to now to a reader who scrolled up and simply read', () => {
-    /* Nothing has arrived, so there is nothing to count, and the reader still
-       needs a way out of last Tuesday. Deleting "Jump to latest" and keeping
-       only the counter left them with a long manual drag and no control. */
+    /* Nothing has arrived, so there is nothing to count, and the reader still needs a way
+       out of last Tuesday. */
     const { container } = render(<MessageList {...listProps} rows={[row({ id: 'a' })]} />);
     const scroller = container.querySelector('.chat-scroller');
     const readTop = makeScrollable(scroller, { scrollTop: 40 });
@@ -1398,9 +1266,7 @@ describe('MessageList: the scroller', () => {
   });
 
   it('holds the pill through the band, so it does not flap on one scroll', () => {
-    /* Leaving the bottom costs 600 and coming back costs reaching 200. A
-       single threshold blinks the control on and off for a reader parked on
-       it, which is what the gap between the two numbers is for. */
+    /* Leaving the bottom costs 600 and coming back costs reaching 200. */
     const { container } = render(<MessageList {...listProps} rows={[row({ id: 'a' })]} />);
     const scroller = container.querySelector('.chat-scroller');
     makeScrollable(scroller, { scrollTop: 40 });
@@ -1433,17 +1299,11 @@ describe('MessageList: the scroller', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════
-   8. Copy and colour rules, scanned
-   ═══════════════════════════════════════════════════════════════════════ */
 
 describe('the module obeys the standing rules', () => {
   const DIR = path.join(__dirname, '..', 'components', 'chat');
 
-  /* Named, not listed off the directory. `components/chat/` is shared with the
-     composer, the sheets and the stream cards, which are other workstreams
-     landing in parallel, and a test that asserts on a directory listing goes
-     red the moment one of them writes a file. These are the stream's own. */
+  /* Named, not listed off the directory. */
   const files = [
     'DayDivider.js',
     'MessageGroup.js',

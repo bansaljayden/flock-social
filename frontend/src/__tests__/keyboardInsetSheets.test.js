@@ -1,30 +1,4 @@
-/**
- * EVERY SHEET WITH A FIELD RISES WITH THE KEYBOARD.
- *
- * capacitor.config.ts sets the keyboard plugin to `resize: 'none'` app-wide.
- * The WebView then never shrinks for the keyboard, and the plugin removes
- * WKWebView's own keyboard observers, so WebKit cannot scroll a covered field
- * into view either. The chat composer has its own dock and the sign-in screens
- * pad themselves; everything else with a field near the bottom was under the
- * keys: Birdie's box, the budget and bill amounts with Submit under them, the
- * invite search, the New Message search and the report sheet's details.
- *
- * hooks/useKeyboardInset.js now writes the plugin's keyboardWillShow height
- * onto <html> as --kb-height, index.css derives --kb-inset (the height less the
- * home indicator strip), and `.kb-lift` pads a bottom-anchored backdrop by it.
- *
- * This file holds three things:
- *   1. the hook, run for real: the events in, the variable out;
- *   2. the CSS the lift depends on, and the shell mounting the hook;
- *   3. a sweep of every bottom-anchored overlay in src/ that contains a text
- *      field, so a new sheet with a field goes red here rather than under
- *      somebody's thumb. Each must use `.kb-lift` or pad by the keyboard
- *      variables itself, and its sheet must carry var(--safe-bottom), which is
- *      the strip --kb-inset has already taken off the keyboard's height.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test keyboardInsetSheets --watchAll=false
- */
+/** capacitor.config.ts sets the keyboard plugin to `resize: 'none'` app-wide. */
 
 import React from 'react';
 import { render, act } from '@testing-library/react';
@@ -167,9 +141,6 @@ const allFiles = () => {
 const styleOf = (opening) => {
   const attr = opening.attributes.find((a) => a.type === 'JSXAttribute' && a.name && a.name.name === 'style');
   if (!attr || !attr.value || attr.value.type !== 'JSXExpressionContainer') return null;
-  // A style chosen by presentation (BirdiePanel's `isInline ? undefined :
-  // {...}`, 2026-11-06) is read as both of its objects, so the sheet branch is
-  // still swept.
   const objects = [];
   const collect = (expr) => {
     if (!expr) return;
@@ -242,9 +213,8 @@ describe('every bottom sheet with a text field rises with the keyboard', () => {
   });
 
   test('each one keeps its last control out of the home indicator strip', () => {
-    // --kb-inset is the keyboard less var(--safe-bottom), so a lifted sheet
-    // that does not pad its own bottom by var(--safe-bottom) ends that strip's
-    // depth under the keys. The overlay's own subtree must mention it.
+    // kb-inset is the keyboard less var(--safe-bottom), so a lifted sheet that does not
+    // pad its own bottom by var(--safe-bottom) ends that strip's depth under the keys.
     const missing = SHEETS.filter((s) => !/var\(--safe-bottom\)/.test(s.src.slice(s.node.start, s.node.end)));
     expect(missing.map(where)).toEqual([]);
   });

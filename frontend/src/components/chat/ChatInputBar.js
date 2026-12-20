@@ -1,93 +1,4 @@
-/**
- * ChatInputBar - the composer, rebuilt to Snapchat's shape.
- *
- * WHAT THIS IS
- * The input bar for both chat surfaces in the rebuild (W3 in
- * CHAT-REBUILD-PLAN.md). Camera at the far left, then the pill holding the
- * field, then one control at the right that is a "+" until you type and the
- * send button after that.
- *
- * WHAT IT REPLACES
- * The two hand-rolled composers: the `<div>` after "Input area" in
- * `screens/ChatDetail.js` and the one after "Input bar" in
- * `screens/DmDetail.js`. Both are single-line `<input>` elements with three
- * icon buttons crowded to the left of them and a send button that is always
- * on screen and mostly disabled. Neither can hold a second line of text.
- *
- * MEASUREMENTS, and where they come from
- * Every number below was measured off a real iPhone capture at 3x and is
- * recorded in CHAT-REBUILD-PLAN.md. Bar 52 tall from the hairline down. Pill
- * 40 tall with 6 above and 6 below, radius 20. Camera a 38 circle at the far
- * left. Icons 13 in from the right edge.
- *
- * THE DECISIONS BEHIND THE SURPRISING PARTS
- *
- * 1. NO SEND BUTTON WHILE THE FIELD IS EMPTY. Not a disabled one, not a faded
- *    one: absent. Today's bar keeps a navy circle on screen at 45% opacity
- *    that does nothing for as long as the field is empty, which is a control
- *    the product cannot honour. The "+" occupies that position instead and
- *    opens the composer sheet. Type one character and the plus becomes send.
- *    The one addition to that rule: a photo waiting to go is also something to
- *    send, so a pending image arms send with no text, because otherwise a
- *    caption-free photo has no way out of the preview bar.
- *
- * 2. AUTOCORRECT AND AUTOCAPITALIZE STAY ON. They are spelled out rather than
- *    left to the default so nobody turns them off later in the name of
- *    tidiness. A chat field that does not capitalise a sentence or fix a typo
- *    is the single clearest tell that a keyboard is not the system one, and
- *    the whole point of this rebuild is that it should feel like one.
- *
- * 3. THE FIELD IS A TEXTAREA, one line tall, growing to five and then
- *    scrolling. The measurement happens inside a requestAnimationFrame because
- *    reading `scrollHeight` in the same tick as the keystroke measures the
- *    layout before the new character has been laid out, so the box lags one
- *    character behind the text on every device that has ever been tested.
- *
- * 4. ENTER SENDS, SHIFT WITH ENTER MAKES A NEWLINE. On the phone the return
- *    key is labelled by `enterKeyHint="send"`, so the two agree. A composition
- *    in progress (an IME candidate window) is left alone: Enter there is
- *    choosing a word, not sending a message.
- *
- * 5. FONT SIZE 16. WKWebView zooms the whole viewport when a focused control
- *    computes under 16px. index.css carries an app-wide floor for it and
- *    `__tests__/iosFocusZoomFontFloor.test.js` pins it.
- *
- * 6. THE HAIRLINE SITS ON THE OUTER COMPOSER, NOT ON THE BAR. The reply quote,
- *    the image preview and the location chip all stack above the bar, and a
- *    border on each of them draws four grey lines up the screen. One line, at
- *    the top of the whole thing, is what the capture shows.
- *
- * 7. NO STATE THAT THE SERVER CANNOT BACK. The location chip renders only
- *    while `sharingLocation` is true. There is no placeholder chip, no greyed
- *    "not sharing" version, and no upload progress unless the parent is
- *    actually reporting one.
- *
- * 8. THE CARET COLOUR IS A CUSTOM PROPERTY, NOT `caretColor`. The viewer's own
- *    colour goes on as `--chat-caret` and chatInput.css reads it. Written
- *    inline as `caret-color` it would outrank every class rule, and
- *    `useKeyboardComposer` hides this caret with a class for the length of
- *    every keyboard slide, so the one thing that has to beat it would lose.
- *
- * 9. `disabledReason` DOES NOT DEPEND ON `disabled`. They are two facts, and
- *    the product needs the combination the old gate made unreachable: settled
- *    decision 5 in CHAT-REBUILD-PLAN.md keeps the field LIVE for someone you
- *    are not connected to yet and puts a sentence above it, because sending is
- *    what carries the friend request. `disabled` turns the controls off;
- *    `disabledReason` says something. Either without the other is valid.
- *
- * 10. THE NOTICE'S LIVE REGION IS ALWAYS MOUNTED, the sentence inside it is
- *    not. DESIGN-STANDARD.md section N: a region has to already be in the
- *    accessibility tree for a screen reader to notice text arriving in it, and
- *    a node created together with its own first message is an element
- *    insertion, which VoiceOver routinely says nothing about. The wrapper is an
- *    empty div with no padding, so it costs no height until there is something
- *    to say.
- *
- * PRESENTATIONAL ONLY. No API calls, no context, no global state. Everything
- * arrives as a prop, the way the screens this replaces already work. The one
- * import that is not a prop is the haptic on send, which is settled decision 7
- * in CHAT-REBUILD-PLAN.md and is fire-and-forget on every platform.
- */
+/** ChatInputBar - the composer, rebuilt to Snapchat's shape. */
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import Icons from '../ui/Icons';
@@ -105,7 +16,7 @@ const subscribeNothing = () => noop;
 const readNothing = () => '';
 
 export default function ChatInputBar({
-  /* which surface, and what to call it */
+  // dm or flock, and the name in the placeholder
   variant = 'dm',
   threadName = '',
 
@@ -113,10 +24,7 @@ export default function ChatInputBar({
      Used for the caret only, which is where the capture shows it. */
   ownColor,
 
-  /* the field. `draftStore` (lib/draftStore.js) wins over `value` when both
-     are given: the screen writes the text into it and only this bar re-renders
-     for a keystroke, where a `value` held as screen state re-rendered the whole
-     screen for every character. `value` stays for callers with no store. */
+  /* `value` stays for callers with no store. */
   value: valueProp = '',
   draftStore = null,
   onChange = noop,
@@ -128,9 +36,7 @@ export default function ChatInputBar({
   /* the controls */
   onCamera = noop,
   onLibrary = noop,
-  /* No default. The plus is only drawn when there is something behind it: see
-     the slot below. A `noop` default here is what made it possible to ship a
-     button that opens nothing. */
+  /* The plus is only drawn when there is something behind it: see the slot below. */
   onPlus = null,
 
   /* reply quote bar */
@@ -149,11 +55,7 @@ export default function ChatInputBar({
   locationLabel = '',
   onStopSharingLocation = noop,
 
-  /* Two independent facts, per decision 9. `disabled` turns the field and the
-     controls off. `disabledReason` puts a sentence above the field, with or
-     without it: "You cannot message this account" comes with disabled, and
-     "Not connected yet. Your first message goes with a friend request." comes
-     with a live field. */
+  /* Two independent facts, per decision 9. */
   disabled = false,
   disabledReason = '',
 
@@ -181,18 +83,7 @@ export default function ChatInputBar({
     if (typeof registerInput === 'function') registerInput(el);
   }, [registerInput]);
 
-  /* Decision 3. Height is measured one frame late, on purpose.
-
-     TEXT TYPED ON THE END CAN ONLY NEED MORE ROOM, and scrollHeight says how
-     much with the box at the height it already has. Collapsing the box to
-     `auto` first, to measure from nothing, makes the browser lay the whole
-     column out twice per character (once collapsed, once restored), so that
-     is kept for the cases that can shrink it: a deletion, an edit in the
-     middle, an autocorrect, a paste over a selection, a send that empties
-     the box. The last text measured and the height written are remembered
-     for exactly that test, and so is the box's width: a wider box (a
-     rotated phone, a widened window) can hold the same text in fewer lines,
-     so the shortcut is only taken at the width the last measure saw. */
+  /* Height is measured one frame late, on purpose. */
   const measuredRef = useRef(null);
   const heightRef = useRef(0);
   const widthRef = useRef(-1);
@@ -231,12 +122,7 @@ export default function ChatInputBar({
     };
   }, [value, measure]);
 
-  /* A FULL MEASURE WHEN THE WRAPPING CHANGES WITHOUT A KEYSTROKE: the web
-     font finishing its load after the box was first measured, or the box
-     changing width (a rotated phone, a composer measured while hidden at
-     width 0 and then shown). Forgetting the last text sends the next measure
-     down the collapse-and-read path. Height changes, which measuring itself
-     makes, are not width changes and are ignored. */
+  /* Forgetting the last text sends the next measure down the collapse-and-read path. */
   useEffect(() => {
     const el = fieldRef.current;
     if (!el) return undefined;
@@ -277,9 +163,7 @@ export default function ChatInputBar({
     if (typeof onTyping === 'function') onTyping(event.target.value);
   }, [onChange, onTyping]);
 
-  /* One send path, so the return key and the button cannot drift apart and the
-     haptic cannot fire twice or on a send that did not happen. Settled decision
-     7: a light tap on send, and no sound in an open thread. */
+  /* Settled decision 7: a light tap on send, and no sound in an open thread. */
   const handleSend = useCallback(() => {
     if (!canSend) return;
     hapticTap();
@@ -302,11 +186,7 @@ export default function ChatInputBar({
 
   const roundButton = {
     border: 'none',
-    /* backgroundColor and never the `background` shorthand. Send and the plus
-       are one DOM button to React, which takes send's fill away by clearing
-       backgroundColor; that also cleared the shorthand's `none`, and the
-       browser's own grey button came through as a square behind the plus after
-       every message sent. */
+    /* backgroundColor and never the `background` shorthand. */
     backgroundColor: 'transparent',
     padding: 0,
     cursor: disabled ? 'default' : 'pointer',
@@ -327,11 +207,8 @@ export default function ChatInputBar({
         paddingBottom: 'var(--safe-bottom)',
       }}
     >
-      {/* Decisions 9 and 10. The sentence above the field: why the composer is
-          off, or what sending will do when it is not. The region is mounted
-          whether or not there is anything in it, and it is polite because the
-          sentence appears and disappears while the reader is looking
-          elsewhere. An empty div with no padding takes no height. */}
+      {/* The sentence above the field: why the composer is off, or what sending will do
+          when it is not. */}
       <div aria-live="polite">
         {disabledReason ? (
           <p
@@ -368,9 +245,6 @@ export default function ChatInputBar({
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 13px 0 18px' }}>
           <img
             src={pendingImage}
-            /* Decorative: the paragraph beside this thumbnail already says what it
-               is and what state it is in, so an alt here would make a screen
-               reader announce the same thing twice. */
             alt=""
             style={{ width: '44px', height: '44px', objectFit: 'cover', borderRadius: 'var(--r-sm)', flexShrink: 0 }}
           />
@@ -462,10 +336,7 @@ export default function ChatInputBar({
           {Icons.camera(iconColor, 18)}
         </button>
 
-        {/* The pill. `minWidth: 0` is load-bearing: a flex item's automatic
-            minimum is its intrinsic width, so without it the field refuses to
-            shrink and pushes the right-hand control off a 390px screen. The
-            same note is written on both of the composers this replaces. */}
+        {/* The same note is written on both of the composers this replaces. */}
         <div
           style={{
             position: 'relative',
@@ -482,9 +353,7 @@ export default function ChatInputBar({
           <textarea
             ref={attachField}
             className="chat-composer-field"
-            /* The accessible name is not the placeholder. "Send a chat" is a
-               prompt; a screen reader wants to know which conversation the
-               field belongs to, which is the same sentence in both variants. */
+            /* The accessible name is not the placeholder. */
             aria-label={threadName ? `Message ${threadName}` : 'Message'}
             rows={1}
             value={value}
@@ -510,9 +379,8 @@ export default function ChatInputBar({
               ...(ownColor ? { '--chat-caret': ownColor } : null),
             }}
           />
-          {/* The library icon lives inside the pill's right edge and steps
-              aside when there is something to send, which is the swap the
-              capture shows. */}
+          {/* The library icon lives inside the pill's right edge and steps aside when
+              there is something to send, which is the swap the capture shows. */}
           {!hasText ? (
             <button
               type="button"

@@ -1,8 +1,4 @@
-/**
- * scripts/vercel-ignore-build.js decides whether Vercel builds a push. A
- * wrong "skip" leaves the live site on old code, so every case where it
- * cannot tell has to build.
- */
+/** scripts/vercel-ignore-build.js decides whether Vercel builds a push. */
 const { decide, NOT_THE_SITE } = require('../../scripts/vercel-ignore-build');
 const vercel = require('../../vercel.json');
 

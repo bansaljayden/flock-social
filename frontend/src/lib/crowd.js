@@ -1,18 +1,4 @@
-/**
- * The crowd ladder's words, in one place.
- *
- * WHY THIS FILE EXISTS. `crowdLabelFor` lived inside App.js, so anything
- * outside App.js that wanted to say how busy a place is had to write the cuts
- * out again. The chat module is one of those: it is presentational and cannot
- * import App.js, because App.js imports it. A third copy of a five-rung ladder
- * is how two surfaces end up disagreeing about what "Busy" means, and the
- * ladder has already been re-cut once (2026-08-28, when it gained "Packed").
- *
- * THE CANONICAL COPY IS THE SERVER'S: `getLabel` in
- * `backend/services/crowdEngine.js`. This mirrors it word for word and cut for
- * cut. If the server's ladder moves, move this with it, or the app will label
- * a score differently from the prediction that produced it.
- */
+// The crowd ladder's words. getLabel in backend/services/crowdEngine.js is the canonical copy.
 
 export const crowdLabelFor = (score) => {
   if (!Number.isFinite(score)) return null;
@@ -26,8 +12,7 @@ export const crowdLabelFor = (score) => {
 export default crowdLabelFor;
 
 /**
- * The colour the crowd dial's arc takes, read off the word above rather than
- * cut again.
+ * The colour the crowd dial's arc takes, read off the word above rather than cut again.
  *
  * It used to carry its own numbers and turned red at 70, so a Busy 75 drew a
  * red arc in a chat card while every other surface (App.js crowdBandFor, the
@@ -36,10 +21,6 @@ export default crowdLabelFor;
  * crowdLabelFor means the arc can only change colour where the word changes,
  * and a re-cut of the ladder moves both at once: Quiet and Not Busy are green,
  * Steady and Busy amber, Packed red.
- *
- * These are the bright ends of the app's crowd palette rather than the ones the
- * cards use on cream, because the dial sits on a dark scrim over a photograph
- * and the on-cream greens and ambers disappear there.
  */
 export const crowdArcFor = (score) => {
   const word = crowdLabelFor(score);
@@ -50,12 +31,8 @@ export const crowdArcFor = (score) => {
 };
 
 /**
- * An hour as the forecast's bar labels print it: "10 PM" is "10p", "12 AM" is
- * "12a", "9:30 PM" is "9:30p". The full hour, as the server wrote it, is
- * three characters too wide for one of twelve bars on a phone, so it wrapped
- * to two lines; the bar's screen-reader text keeps the full hour. Anything
- * that is not an hour in that shape comes back as it was, so a label is never
- * lost to the shortening.
+ * An hour as the forecast's bar labels print it: "10 PM" is "10p", "12 AM" is "12a",
+ * "9:30 PM" is "9:30p".
  */
 export const compactHourLabel = (hour) => {
   const m = typeof hour === 'string' ? hour.trim().match(/^(\d{1,2}(?::\d{2})?)\s*([AaPp])\.?\s*[Mm]\.?$/) : null;
@@ -63,8 +40,8 @@ export const compactHourLabel = (hour) => {
 };
 
 /**
- * What made a crowd number, in words, when the server says a serving switch
- * changed the arithmetic.
+ * What made a crowd number, in words, when the server says a serving switch changed the
+ * arithmetic.
  *
  * The server keeps predictionMethod 'ml' for every number the model path
  * answered, including one made from the venue's own weekly pattern plus its
@@ -73,24 +50,6 @@ export const compactHourLabel = (hour) => {
  * backend/services/crowdEngine.js describePublishedArithmetic; every other
  * response has no such key, and this returns null so each surface keeps the
  * words it already had.
- *
- * A source ending in '_adjusted' is that arithmetic with verified visitor
- * reports blended in afterwards. Its words say so, and a carried reading is
- * then never worded as the number itself.
- *
- * One source is not the venue's at all. 'category_typical' is the server's
- * no-curve fallback (predictionMethod 'rule_engine_category_table', behind
- * the switch CROWD_NO_CURVE_FALLBACK): for a venue with no crowd curve of its
- * own, what is typical for its kind of place at that hour of the week. Its
- * words say exactly that, and never this venue's pattern, the model or live.
- *
- * The four-week readings are called readings, never live ones (2026-11-27).
- * The provider's readings stopped being measurements on 23 October (every
- * reading it sent as live from then on was generated from its own weekly
- * forecast) and stopped arriving on 25 November, so no reading inside the
- * offset's four-week window is live, and Flock has had no live reading since.
- * The source keys keep their `_live` names: they say a reading reached the
- * number, which stays true, and the server names them.
  */
 const NUMBER_SOURCE_PHRASES = {
   venue_pattern_live: "this venue's usual pattern and its readings from the last four weeks",
@@ -100,10 +59,7 @@ const NUMBER_SOURCE_PHRASES = {
   category_typical: 'what is typical for this kind of place at this hour of the week',
 };
 // The predictionMethod that number carries, the server's
-// crowdEngine.NO_CURVE_FALLBACK_METHOD. It starts with rule_engine so that
-// app builds already shipped, which show LIVE over any other method, treat
-// it as the category prior it is; read it by this exact name wherever it has
-// to be told from the rule engine's.
+// crowdEngine.NO_CURVE_FALLBACK_METHOD.
 export const NO_CURVE_FALLBACK_METHOD = 'rule_engine_category_table';
 // The same sources once visitor reports adjusted the number. "Alone" goes:
 // the model's number is not alone any more.
@@ -121,10 +77,8 @@ const ADJUSTED_SUFFIX = '_adjusted';
 // people who are there made the number.
 export const REPORTS_ADJUSTED_WORDS = 'adjusted by visitor reports from this time of week over the last four weeks';
 
-// 'live_reading_1h', 'live_reading_2h', ...: the number IS the venue's live
-// reading from that many hours ago, carried forward at full weight. The
-// server's nowcast never reaches past 12 hours. Its words give the age and do
-// not call it live: an hour-old reading is a reading taken an hour ago.
+// 'live_reading_1h', 'live_reading_2h', ...: the number IS the venue's live reading from
+// that many hours ago, carried forward at full weight.
 const LIVE_READING_SOURCE = /^live_reading_([1-9]|1[0-2])h$/;
 const liveReadingHours = (source) => {
   const m = typeof source === 'string' ? LIVE_READING_SOURCE.exec(source) : null;
@@ -161,30 +115,14 @@ export const isAdjustedSource = (source) => {
   return Boolean(parsed && parsed.adjusted);
 };
 
-// True when the number is the typical level for this kind of place (the
-// no-curve fallback), adjusted or not: not a reading of this venue, so not
-// live by any reading of the word.
 export const isCategoryTypicalSource = (source) => {
   const parsed = parseSource(source);
   return Boolean(parsed && parsed.base === 'category_typical');
 };
 
 /**
- * The venue card's line under the dial: where the number came from.
- *
- * Every published figure carries confidenceBasis, and a number a serving
- * switch made carries numberSource too. The reporters' line has to say what
- * the reports adjusted, and that is not always the model: a venue with no ML
- * baseline is scored by the rule engine (predictionMethod 'rule_engine...'),
- * and three verified reports blend into that number exactly as they blend
- * into a model's. So the fallback reads predictionMethod before it names a
- * base, and a rule-engine number is called what it is: typical for a venue
- * like this one. Only 'ml' is the model; a missing method is not assumed to
- * be. A named source is only ever sent while a serving switch is on, and it
- * already carries the reports words when reports adjusted it, so they are
- * not said twice. The one named source that is not the model path's,
- * 'category_typical', names itself the same way: what is typical for this
- * kind of place at this hour of the week.
+ * Every published figure carries confidenceBasis, and a number a serving switch made
+ * carries numberSource too.
  */
 export const RULE_ENGINE_WORDS = 'what is typical for a venue like this';
 export const cardSourceLine = (cd) => {
@@ -202,9 +140,8 @@ export const cardSourceLine = (cd) => {
   return 'An estimate from typical patterns for this kind of place.';
 };
 
-// True when the number is the venue's weekly pattern with no live reading
-// and no model run in it (curve_offset with neither an offset nor a reading),
-// adjusted or not. Such a number is not live by any reading of the word.
+// True when the number is the venue's weekly pattern with no live reading and no model
+// run in it (curve_offset with neither an offset nor a reading), adjusted or not.
 export const isPatternOnlySource = (source) => {
   const parsed = parseSource(source);
   return Boolean(parsed && parsed.base === 'venue_pattern');
@@ -233,30 +170,7 @@ const RULE_HOURS_WORDS = 'and in hours not measured here yet, what is typical fo
 // yours" would address a visitor as the owner.
 const RULE_HOURS_WORDS_VISITOR = 'and in hours not measured there yet, what is typical for a venue like this one';
 
-/**
- * The words for an hourly chart, from the bars actually drawn.
- *
- * Each forecast hour carries its own `numberSource`, because a serving switch
- * can change one hour's arithmetic and not the next (the nowcast has a reading
- * for the next hour and none for an evening eight hours out). The current
- * score's attribution is not the chart's, and a caption must not be chosen
- * off the current score either: with the venue's pattern served, the current
- * hour can be a rule-engine hour while every later bar is the pattern's.
- *
- * Whether live readings reached a bar comes from the bar's own `liveReadings`
- * yes or no, which the server sends on every hour while a switch is on. It is
- * never inferred from a missing source: the server names no source for a
- * model hour whose live offset happened to land on the stored offset's score,
- * and that hour still used live readings.
- *
- * Null when no drawn bar carries a source, so the chart keeps the caption it
- * already had. A model bar without a source counts as the model's number; a
- * rule-engine bar beside named ones is said to be typical for a venue like
- * this one. `reader: 'visitor'` words that for someone who is not the venue.
- * A bar the category table made ('category_typical') is not measured here
- * either: beside measured bars it joins the rule-engine words, and when no
- * bar is measured the chart says every bar is typical for this kind of place.
- */
+/** The words for an hourly chart, from the bars actually drawn. */
 export const hourlySourcePhrase = (bars, { reader = 'owner' } = {}) => {
   const ruleWords = reader === 'visitor' ? RULE_HOURS_WORDS_VISITOR : RULE_HOURS_WORDS;
   if (!Array.isArray(bars)) return null;
@@ -291,33 +205,9 @@ export const hourlySourcePhrase = (bars, { reader = 'owner' } = {}) => {
   return withRule(base);
 };
 
-// True when hourlySourcePhrase says every bar drawn is typical for this kind
-// of place: no bar is this venue's own data or a live reading, so a caption
-// over those bars must not call them live.
 export const hourlyTypicalOnly = (bars) => hourlySourcePhrase(bars) === CATEGORY_HOURS_WORDS;
 
-/**
- * The note under the public demo's chart, without its "updated" tail.
- *
- * It describes the bars drawn as a crowd (closed hours left out by the
- * caller), or the headline when no chart is drawn. A named source says what
- * made them. With none named, the demo used to say "Live from the model inside
- * Flock" whatever answered. A venue with no weekly pattern (any place outside
- * the corpus, and the demo takes coordinates from anywhere) is answered by the
- * rule engine alone, a category estimate no model and no live reading
- * touched, and that case now says so in the in-app card's words for the same
- * number.
- *
- * No note starts with "Live" any more, and the demo draws no green dot beside
- * it (2026-11-06, with the app's LIVE chip). The source words say what made
- * the number and the "updated" tail says how old it is, which is everything
- * the dot and the word claimed, without claiming it for a number that is an
- * hour old or the venue's pattern alone.
- *
- * Null for a covered card (the demo's crowd_locked, past three venues a day):
- * it draws no bars and no dial, so there is no number to describe, and naming
- * a source would describe one the visitor was not given.
- */
+/** The note under the public demo's chart, without its "updated" tail. */
 export const DEMO_RULE_ENGINE_NOTE = 'An estimate from typical patterns for this kind of place';
 const MODEL_BASES = ['model_holdout', 'model_unverified_axis'];
 export const demoNoteLead = (crowdBars, card) => {
@@ -326,9 +216,8 @@ export const demoNoteLead = (crowdBars, card) => {
   const madeFrom = bars.length
     ? hourlySourcePhrase(bars, { reader: 'visitor' })
     : numberSourcePhrase(card?.number_source);
-  // What made each number the note describes: the bars, else the headline,
-  // whose provenance the demo sends as confidence_basis. A missing method or
-  // basis is not taken to be the model's.
+  // What made each number the note describes: the bars, else the headline, whose
+  // provenance the demo sends as confidence_basis.
   const parts = bars.length
     ? bars.map((b) => ({ model: b.predictionMethod === 'ml' }))
     : [{
@@ -346,18 +235,8 @@ export const demoNoteLead = (crowdBars, card) => {
 };
 
 /**
- * The words for a row of OTHER venues' numbers, one bar per venue (the venue
- * dashboard's strip of evening peaks nearby).
- *
- * Same inputs as hourlySourcePhrase, one { predictionMethod, numberSource,
- * liveReadings } per bar, but the bars are several venues rather than one
- * venue's hours, so "this venue's" would be false. A rule-engine bar is
- * labelled "typical for its category" beside itself (stripRowMethod), and the
- * caption says so too: with every peak a rule-engine one, a caption naming
- * the crowd model would credit a model that made none of them. Null when no
- * bar carries a source and none is the rule engine's, so the caption keeps
- * the words it had with both switches off (no bar is passed then) and with
- * every peak the model's own.
+ * The words for a row of OTHER venues' numbers, one bar per venue (the venue dashboard's
+ * strip of evening peaks nearby).
  */
 const CATEGORY_WORDS = "what is typical for each venue's category";
 const CATEGORY_SOME_WORDS = 'or what is typical for the category where a row says so';
@@ -401,24 +280,15 @@ const modelPeersPhrase = (drawn) => {
   return phrase;
 };
 
-/**
- * What made the number a strip row draws, for its "typical for its category"
- * label. The bar is the evening's peak, not the current hour, and while a
- * serving switch is on the two can differ: a row whose current hour is the
- * model's can draw a peak the rule engine made for want of a pattern hour.
- * The server sends the peak's method exactly while a switch is on (gated on
- * peakLiveReadings), and it decides then. With both switches off the row has
- * only its current method, which decides exactly as before.
- */
+/** What made the number a strip row draws, for its "typical for its category" label. */
 export const stripRowMethod = (row) => {
   if (!row) return null;
   if (typeof row.peakLiveReadings === 'boolean') return row.peakMethod || null;
   return row.method || null;
 };
 
-// The strip's rows as bars for peersSourcePhrase: only rows that say what
-// made their peak, which is every row while a switch is on and none with both
-// off.
+// The strip's rows as bars for peersSourcePhrase: only rows that say what made their
+// peak, which is every row while a switch is on and none with both off.
 export const stripPeakBars = (rows) => (Array.isArray(rows) ? rows : [])
   .filter((v) => v && typeof v.peakLiveReadings === 'boolean')
   .map((v) => ({ predictionMethod: v.peakMethod, numberSource: v.peakNumberSource, liveReadings: v.peakLiveReadings }));

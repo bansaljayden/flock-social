@@ -1,44 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// A BAN HAS TO REACH FRIEND DISCOVERY.
-// ---------------------------------------------------------------------------
-// routes/friends.js consulted utils/blocks.js on every path and `users.is_banned`
-// on exactly one: POST /find-by-phone, which was written last and whose own
-// header says "a banned account is not somebody to hand anyone". That sentence
-// was true of the whole file and enforced on one route of it.
-//
-// What that left on a product whose floor is 13, and what these tests execute:
-//
-//   * Quick Add suggested a banned account, with a face and a mutual-friend
-//     count, to the next person in its network.
-//   * A friend request aimed at a banned account was accepted and answered
-//     "Friend request sent", so the sender watched Pending forever against an
-//     account that can never sign in to accept it.
-//   * POST /add-by-code reaches the same people through a friend code (a user
-//     id in base36 until migration 079, a stored random code since), so it
-//     was the same door with a different key and had the same hole.
-//   * A request the account had sent BEFORE the ban stayed at the top of the
-//     victim's requests screen, actionable, and accepting it minted a live
-//     friendship.
-//   * GET /api/users/:id/card has refused banned rows since it was written, so
-//     the friends list was already offering a row whose profile card 404s.
-//
-// TWO SHAPES ARE ASSERTED, and they are different on purpose.
-//
-//   PROBES fold the banned row into the single miss they already have, so a
-//   banned target is BYTE-IDENTICAL to an id nobody holds. A distinguishable
-//   answer would be a new oracle: it confirms the id exists AND reports a
-//   moderation decision about a named person to a stranger. Same rule as
-//   routes/users.js's card probe and routes/moderation.js's block probe. The
-//   budget is charged first, so a banned target is not a free lane either.
-//
-//   LISTS filter in SQL, the way they already filter blocked accounts. Those
-//   four statements are asserted against the SOURCE rather than through a
-//   fixture, deliberately: a stub that hands back rows regardless of the WHERE
-//   clause cannot prove a WHERE clause exists, and a test that cannot fail when
-//   the predicate is deleted is not pinning anything. Delete a predicate and
-//   the matching assertion below goes red.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -78,12 +38,7 @@ function directoryRow(id) {
   return null;
 }
 
-// users.friend_code as the fixture holds it. A code is drawn at random and
-// stored (migration 079), so nothing here is computed from an id. The banned
-// account keeps the code it was issued, which is what makes the code door
-// worth testing: a stale QR or a shared screenshot still carries it.
-// MISSING_ID has no account, so its entry is a well-formed code that nobody
-// holds, which is what somebody guessing codes sends.
+// users.friend_code as the fixture holds it.
 const FRIEND_CODES = {
   [ME.id]: 'FLOCK-AVA2345A',
   [OK_ID]: 'FLOCK-BQ7KX9MZ',
@@ -113,9 +68,8 @@ function dispatch(text, params = []) {
     const row = directoryRowByCode(params[0]);
     return Promise.resolve({ rows: row ? [row] : [], rowCount: row ? 1 : 0 });
   }
-  // utils/blocks.js isBlockedBetween, the one pair question, answered from
-  // blockedPairs in either direction. Every other statement that mentions
-  // user_blocks (the lists' inline subqueries) still gets no rows, as before.
+  // utils/blocks.js isBlockedBetween, the one pair question, answered from blockedPairs
+  // in either direction.
   if (/^SELECT 1 FROM user_blocks WHERE \(blocker_id = \$1 AND blocked_id = \$2\)/i.test(sql)) {
     const [a, b] = [Number(params[0]), Number(params[1])];
     const hit = blockedPairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
@@ -123,9 +77,6 @@ function dispatch(text, params = []) {
   }
   if (/FROM user_blocks/i.test(sql)) return Promise.resolve({ rows: [], rowCount: 0 });
 
-  // GET /status/:userId. The ban gate is a predicate in the statement itself,
-  // so the fixture applies it only when the statement carries it: a stub that
-  // answered the same rows regardless could not prove the predicate exists.
   if (/^SELECT f\.status, f\.requester_id FROM friendships f JOIN users u ON u\.id = \$2/i.test(sql)) {
     const [a, b] = [Number(params[0]), Number(params[1])];
     const gated = sql.includes('COALESCE(u.is_banned, FALSE) = FALSE');
@@ -211,9 +162,6 @@ async function call(method, pathname, payload) {
   return { status: res.status, text, body };
 }
 
-// ---------------------------------------------------------------------------
-// 1. The probes: a banned account answers exactly like one that never existed
-// ---------------------------------------------------------------------------
 
 test('a friend request at a banned account is refused, and no row is written', async () => {
   const res = await call('POST', '/api/friends/request', { user_id: BANNED_ID });
@@ -223,9 +171,7 @@ test('a friend request at a banned account is refused, and no row is written', a
 });
 
 test('the banned answer is byte-identical to the answer for an id nobody holds', async () => {
-  // The whole point of folding it into the existing miss. Anything that
-  // separates these two turns the ban into an oracle: it says "this id is a
-  // real person" and reports a moderation decision about them to a stranger.
+  // The whole point of folding it into the existing miss.
   const banned = await call('POST', '/api/friends/request', { user_id: BANNED_ID });
   const missing = await call('POST', '/api/friends/request', { user_id: MISSING_ID });
   assert.strictEqual(banned.status, missing.status);
@@ -233,9 +179,6 @@ test('the banned answer is byte-identical to the answer for an id nobody holds',
 });
 
 test('a banned target costs a probe, so it is not a free lane through the budget', async () => {
-  // friendProbeBudget is 20/hour. If a banned target were refused BEFORE the
-  // charge, an enumerator would get unlimited attempts at every banned id, and
-  // "the free answers are the banned ones" is an enumeration signal of its own.
   const limits = friendsRouter.__budgetLimits().friendProbe;
   for (let i = 0; i < limits.hourly; i++) {
     await call('POST', '/api/friends/request', { user_id: BANNED_ID });
@@ -256,9 +199,6 @@ test('a friend code pointing at a banned account is "no user found with this cod
 });
 
 test('a banned code costs a probe too, so the code door is not a free lane either', async () => {
-  // The code door reads the directory FIRST (a code carries no id to look a
-  // relationship up by), so returning the miss the moment the row says banned
-  // would be the easy edit, and it would make every banned code free to try.
   const limits = friendsRouter.__budgetLimits().friendProbe;
   for (let i = 0; i < limits.hourly; i++) {
     await call('POST', '/api/friends/add-by-code', { code: codeFor(BANNED_ID) });
@@ -281,9 +221,6 @@ test('an ordinary account is still reachable through both doors', async () => {
   assert.strictEqual(friendships.length, 1);
 });
 
-// ---------------------------------------------------------------------------
-// 2. Accept: a request that predates the ban must not become a friendship
-// ---------------------------------------------------------------------------
 
 test('accepting a request from an account banned since it was sent is refused', async () => {
   friendships.push({ id: 500, requester_id: BANNED_ID, addressee_id: ME.id, status: 'pending' });
@@ -297,11 +234,8 @@ test('accepting a request from an account banned since it was sent is refused', 
 });
 
 test('the pending row is left alone, because a ban can be lifted', async () => {
-  // Unlike the BLOCK path one branch above, which deletes: a block is the
-  // user's own permanent decision, a ban is moderation's and it expires. GET
-  // /pending already stops listing this row, so it is invisible rather than
-  // lingering, and it comes back intact if the account is restored. Deleting
-  // would destroy a real request over a reversible decision.
+  // Unlike the BLOCK path one branch above, which deletes: a block is the user's own
+  // permanent decision, a ban is moderation's and it expires.
   friendships.push({ id: 500, requester_id: BANNED_ID, addressee_id: ME.id, status: 'pending' });
   await call('POST', '/api/friends/accept', { user_id: BANNED_ID });
   assert.strictEqual(friendships.length, 1, 'the request was deleted rather than withheld');
@@ -314,9 +248,6 @@ test('an ordinary pending request still accepts', async () => {
   assert.strictEqual(friendships[0].status, 'accepted');
 });
 
-// ---------------------------------------------------------------------------
-// 3. The lists: the predicate is in the statement, or it is nowhere
-// ---------------------------------------------------------------------------
 
 const SOURCE = fs.readFileSync(path.join(__dirname, '..', 'routes', 'friends.js'), 'utf8');
 
@@ -347,19 +278,6 @@ test('NOT_BANNED_SQL is the one definition, and it reads the column it claims to
     'the ban predicate was rewritten or copied; there must be exactly one of it');
 });
 
-// ---------------------------------------------------------------------------
-// 4. routes/users.js is the same door, and it was the one actually wired up
-// ---------------------------------------------------------------------------
-// The search audit closed friends.js and left this open, which is the half that
-// matters more: GET /api/users/search is the endpoint the Add Friends screen,
-// the Connect panel, the new-DM sheet and the Create Flock invite picker all
-// call. friends.js filtering banned rows while the route every people-search
-// box in the product uses did not is the ban reaching the quieter surface and
-// missing the loud one.
-//
-// Asserted against the source for the reason stated above: a fixture that
-// returns rows regardless of the WHERE clause cannot prove the WHERE clause is
-// there, and a test that survives deleting the predicate pins nothing.
 const USERS_SOURCE = fs.readFileSync(path.join(__dirname, '..', 'routes', 'users.js'), 'utf8');
 
 const USER_LISTS = [
@@ -377,13 +295,7 @@ test('the user search routes filter banned accounts too', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 5. GET /status/:userId: a block, and a ban, read as no relationship at all
-// ---------------------------------------------------------------------------
-// The block route deletes a pair's friendship rows but keeps a declined one,
-// and this read never asked utils/blocks.js, so a blocked pair could still
-// read "declined" (or, masked, "pending") and whose request it was. The answer
-// for a blocked or banned pair is now byte-identical to an id with no row.
+// The answer for a blocked or banned pair is now byte-identical to an id with no row.
 
 test('a blocked pair reads as no relationship, in either direction, with no requester_id', async () => {
   // Bo declined Ava's request, then one of them blocked the other. The

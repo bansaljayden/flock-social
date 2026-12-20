@@ -1,58 +1,4 @@
-/**
- * FLOCK PLAN DETAIL SCREEN
- *
- * The screen a tap on any flock card lands on: roster, RSVP state, venue,
- * votes, the time editor, check in, the night recap and the post-hangout
- * feedback sheet. It was about 670 lines of App.js,
- * declared as an arrow function inside FlockAppInner and called rather than
- * mounted. It moved out on 2026-09-01 for the same reason the venue owner
- * dashboard, the flock chat, Add Friends, the DM thread, the profile and
- * settings screen, the admin console and the venue onboarding did before it,
- * which is that a single file holding every screen in the product is a file
- * nobody can review.
- *
- * WHY THIS ONE IS A STATIC IMPORT
- *
- * The same call the flock chat and the DM thread made, for the same reason.
- * This screen is the hub of the core loop, one tap from the Nest for every
- * signed-in person, and it is opened mid-plan on bar networks. React.lazy
- * would move it off the boot chunk and charge a round trip, plus an empty
- * Suspense fallback on a congested network, in front of a screen the person
- * opened deliberately. The flock chat header priced that exact trade with
- * three production builds and it came out negative for a screen users open
- * immediately, so this one is imported normally and stays in the app chunk.
- * No fresh byte number was measured here, for the reason DmDetail.js gives:
- * the reasoning decides it, and inventing a number would be worse than
- * citing the sibling that measured one.
- *
- * WHY EVERYTHING ARRIVES AS A PROP
- *
- * The old arrow function closed over 69 names. Fifty-six are declared in
- * FlockAppInner: its state, setters, handlers, refs and the shared style
- * objects. Nine more are module-level helpers, constants and components
- * that App.js declares once and shares with screens other than this one, so
- * they stay declared there. Those 65 are the parameters below, built at the
- * call site with object shorthand so the name there and the parameter here
- * cannot drift apart. The remaining four are module imports App.js already
- * pulls in from '../services/api', '../components/ui/BirdieBird' and
- * '../components/ui/Icons', so this file imports them straight from the
- * source rather than taking them as props. The names were not read off the
- * page. They came from a Babel scope walk of the block, every referenced
- * identifier whose binding resolves outside it, and the parameter list
- * below and the props object at the call site were both generated from that
- * one array, so they cannot drift apart.
- *
- * The state and the effects behind these props deliberately did NOT move.
- * They live in FlockAppInner, which does not unmount when the user leaves
- * this screen, so the selected flock, the vote counts, a half-finished
- * feedback draft and the confirm slider refs all survive a trip elsewhere
- * exactly as they did before.
- *
- * The body below is the old block verbatim, including its original
- * four-space indentation, so it can be diffed against the deleted lines
- * character for character. Nothing was renamed, reformatted or improved on
- * the way across, and no defect was fixed in transit: this is a move.
- */
+// A plan's page: roster, RSVPs, venue, votes, time, check-in and the recap.
 import React from 'react';
 import { FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES } from '../components/ui/FormBits';
 import { submitVenueFeedback } from '../services/api';
@@ -82,17 +28,12 @@ import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 // The "How was it?" card's empty draft, as App.js starts it.
 const NO_FEEDBACK = { crowdLevel: null, priceWorth: null, rating: null };
 
-// The time editor's day chips are relative words (Tonight, Tomorrow, This
-// Weekend, Next Week). A plan that sits on none of those days, a Saturday
-// two weeks out say, used to open the editor on 'Tonight', so changing its
-// HOUR silently moved it to today for every member. When no chip lands on
-// the plan's own day, the day itself becomes the chip, as a YYYY-MM-DD key,
-// and resolves to that date at the chosen hour.
+// The time editor's day chips are relative words (Tonight, Tomorrow, This Weekend, Next
+// Week).
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const isDateKey = (day) => DATE_KEY_RE.test(String(day || ''));
 const dateKeyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const sameLocalDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-// The hour chips are 7 PM to 11 PM, on the hour. A plan can sit on any time:
 // an event listing's 7:30 PM, a drafted 6:30 PM dinner. The editor used to
 // open such a plan on '9 PM' (or on the hour with the minutes gone), so
 // changing only its DAY, or saving with nothing changed, moved the hour for
@@ -122,9 +63,8 @@ const resolveEditTime = (resolveEventTime, day, hour, now = new Date()) => {
   const m = DATE_KEY_RE.exec(String(day || ''));
   if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), h, min, 0, 0);
   if (!min) return resolveEventTime(day, hour);
-  // resolveEventTime reads whole hours, and decides "that slot has gone by"
-  // against the hour. H:MM has gone by exactly when H:00 had gone by MM
-  // minutes ago, so it is asked as of then and the minutes go back on.
+  // resolveEventTime reads whole hours, and decides "that slot has gone by" against the
+  // hour.
   const earlier = new Date(now.getTime() - min * 60000);
   const at = resolveEventTime(day, timeChoiceOf(new Date(2000, 0, 1, h)), sameLocalDay(earlier, now) ? earlier : now);
   at.setMinutes(min);
@@ -142,9 +82,8 @@ const dayChipFor = (resolveEventTime, dayChoices, when, hourLabel) => {
 };
 
 export default function FlockDetail({
-  // Module-level helpers, constants and components that live in App.js and
-  // are shared with screens other than this one, so they stay declared there
-  // and arrive here.
+  // Module-level helpers, constants and components that live in App.js and are shared
+  // with screens other than this one, so they stay declared there and arrive here.
   DialogBehavior,
   onVenuePhotoError,
   resolveEventTime,
@@ -209,32 +148,23 @@ export default function FlockDetail({
   timeEditHour,
   updateFlockVotes,
 }) {
-    // Back to the plans, from the arrow or a swipe from the left edge. Called
-    // before the missing-plan return below, because a hook has to run on
-    // every render or on none.
+    // Called before the missing-plan return below, because a hook has to run on every
+    // render or on none.
     const leaveToPlans = () => setCurrentScreen('main');
     const edgeBack = useEdgeSwipeBack(leaveToPlans);
     // The grabber on the time editor pulls the sheet down to close it
     // (hooks/useSheetDrag.js), with the close its backdrop and Escape use.
     const timeSheetDrag = useSheetDrag(() => setShowTimeEditor(false));
     const flock = getSelectedFlock();
-    // The table line at the plan's venue, for everyone going. Live only:
-    // "Table for 5 likely free at 8:00" needs the forecast that lands with
-    // plan item I3, and until then the line says what the sensor sees now.
-    // Before the missing-plan return, as the hooks above are.
+    // The table line at the plan's venue, for everyone going.
     const tableParty = tablePartyFor(flock);
-    // Nothing for a plan that is over, ended by status (isCompleted below) or
-    // a locked-in plan an hour past its time (nightOver below, the same
-    // isNightOver): the room may well have a table now, but the plan is not
-    // going there. A null id asks nothing and the hook returns null, so no
-    // cached answer from the venue sheet shows through either.
+    // A null id asks nothing and the hook returns null, so no cached answer from the
+    // venue sheet shows through either.
     const tablesOver = !!flock && (flock.status === 'completed' || flock.status === 'cancelled' || isNightOver(flock));
     const tableSummary = useTableSummary(tablesOver ? null : (flock?.venueId || null), tableParty);
     if (!flock) return <MissingFlockPanel />;
     const acceptedMembers = (flock.members || []).filter(m => typeof m === 'object' ? (m.status === 'accepted' || !m.status) : true);
-    // Guests are merged for DISPLAY only. flock.guests stays its own array
-    // because flock.members feeds the bill-split payer picker and the
-    // location-share guard, which both require real account ids.
+    // Guests are merged for DISPLAY only.
     const goingGuests = (flock.guests || []).filter(g => g.status === 'accepted');
     const goingCount = acceptedMembers.length + goingGuests.length;
     const roster = [...acceptedMembers, ...goingGuests];
@@ -248,49 +178,25 @@ export default function FlockDetail({
     // a report on a cancelled plan is refused by POST /api/feedback. The sweep
     // cancels every plan nobody locked in, so this is the common ending, and
     // gating the two asks below on isCompleted gave the host a "Who showed up?"
-    // banner that could never be cleared and asked everyone to rate a night
-    // that did not happen.
     const isDone = flock.status === 'completed';
-    // A locked-in plan an hour past its time, which the host has not slid to
-    // done. Most never do, and the sweep completes the plan only 12 hours
-    // after its time, so the feedback card below waits for this OR done
-    // (lib/planNight.js has the whole account). An answer counts until noon
-    // the day after the plan, venue time, from a member who had said yes by
-    // an hour after the plan began, the plan locked in and one other member
-    // in by then too (routes/feedback.js, the plan window).
+    // A locked-in plan an hour past its time, which the host has not slid to done.
     const nightOver = isNightOver(flock);
-    // THE "HOW WAS IT?" ANSWERS BELONG TO ONE PLAN. App.js holds a single
-    // draft for every plan screen, so answers picked on one plan's card and
-    // left there were drawn on the next plan's card, and Submit filed them
-    // under that plan. The draft carries the plan it was picked on and reads
-    // as empty on any other; App.js's empty draft names no plan.
     const ownFeedback = (draft) => (draft.flockId == null || draft.flockId === flock.id ? draft : NO_FEEDBACK);
     const feedback = ownFeedback(feedbackState);
     const editFeedback = (edit) => setFeedbackState(prev => {
       const own = ownFeedback(prev);
       return { ...own, ...edit(own), flockId: flock.id };
     });
-    // A completed flock whose roster still carries an unmarked member. Two
-    // ways to get one: the host skipped the sheet, or the server's own sweep
-    // completed the night hours after it ended and there was no sheet to skip.
+    // A completed flock whose roster still carries an unmarked member.
     const attendanceOwed = isDone && acceptedMembers.some(m => typeof m === 'object' && (m.attendance || 'unmarked') === 'unmarked');
     const hasVenue = flock.venue && flock.venue !== 'TBD';
     // PUT /api/flocks/:id is creator-only, so only the creator gets the control.
     const isCreator = String(flock.creatorId) === String(authUser?.id);
-    // Exactly one person is in, and that person is you. Only then may the
-    // roster say "just you": a lone member who is somebody else (you are still
-    // deciding) must not be told they are you. Legacy string rosters carry no
-    // ids, and a solo string entry is the viewer.
+    // Exactly one person is in, and that person is you.
     const soloMember = acceptedMembers.length === 1 && goingGuests.length === 0 ? acceptedMembers[0] : null;
     const justYou = soloMember != null &&
       (typeof soloMember !== 'object' || String(soloMember.id) === String(authUser?.id));
-    // Directions, by place id when there is one: the coordinate form dropped
-    // people at a bare lat,lng pin with no name, hours, or entrance, on the
-    // one tap whose whole job is getting them in the door. Coordinates stay as
-    // the fallback for a venue with no id. The tap offers Apple Maps too
-    // (components/ui/MapsChooser.js), which App Review asked for; Apple Maps
-    // cannot read a Google place id, so it gets the coordinates, address and
-    // name. The Directions button and a tap on the venue map both call it.
+    // Coordinates stay as the fallback for a venue with no id.
     const openPlanDirections = () => openMapsChooser({
       place: { name: flock.venue, address: flock.venueAddress, lat: flock.venueLat, lng: flock.venueLng },
       googleUrl: flock.venueId
@@ -305,15 +211,8 @@ export default function FlockDetail({
     // stored one, so the sheet shows its map until Place Details answers with
     // Google's current photos, credited (components/ui/GoogleCredit.js).
     const openPlanVenue = () => openVenueDetail(flock.venueId, { name: flock.venue, formatted_address: flock.venueAddress, place_id: flock.venueId, rating: flock.venueRating, lat: flock.venueLat, lng: flock.venueLng });
-    // A Google photo is drawn only where a tap reaches that sheet, which takes
-    // the place id; with none the card has its map and no photo.
-    //
-    // SMALL, BESIDE THE NAME (2026-11-06). The stored photo cannot carry its
-    // author's credit, because Google renames every photo on every answer,
-    // so it is drawn the one way Google lets a photo go uncredited: as a
-    // thumbnail, with the larger credited version a tap away. It used to be
-    // the card's full-width 375x170 header, which is not a thumbnail. It is
-    // 72px beside the venue's name now, and the map took the header.
+    // A Google photo is drawn only where a tap reaches that sheet, which takes the place
+    // id; with none the card has its map and no photo.
     const showVenuePhoto = !!(flock.venuePhoto && flock.venueId);
     // EACH FACT ONCE (2026-11-06). The host was printed twice ("Hosted by" up
     // top, "Created by" in Details), the time three times (a pill, "Time set"
@@ -323,9 +222,6 @@ export default function FlockDetail({
     // pill, the head count on the Going row. The meter went, and the one
     // thing it said that nothing else did, how many of the people asked are
     // going, is that row's "3 of 5".
-    //
-    // The time in full, weekday and date, because "Fri 8:00 PM" alone reads
-    // the same for this Friday and the one after.
     const whenText = flock.eventTime
       ? localeDateTime(new Date(flock.eventTime), [], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
       : (flock.time && flock.time !== 'TBD' ? flock.time : null);
@@ -349,12 +245,8 @@ export default function FlockDetail({
       }
       setShowTimeEditor(true);
     };
-    // Everyone asked, whatever they answered: members of every status and
-    // every guest, less the people this reader blocked. Not flock.members
-    // alone, which one App.js loader keeps whole and the other cuts to the
-    // accepted, so the same plan read "3 of 5" or "3" by which ran last. Both
-    // keep askedIds from one server answer, and lib/planAsked.js joins it to
-    // the live roster.
+    // Everyone asked, whatever they answered: members of every status and every guest,
+    // less the people this reader blocked.
     const asked = askedCount(flock);
 
     return (
@@ -372,12 +264,6 @@ export default function FlockDetail({
                 Hosted by {flock.host}
               </div>
             </div>
-            {/* The add-to-calendar button that sat here wrote a manual row
-                to Flock's own Plans calendar, where this flock is ALREADY
-                auto-derived, so tapping it doubled the entry; and it never
-                reached the device calendar users actually meant. Removed
-                2026-08-27; device-calendar export is a real feature for the
-                design list, not a button that quietly does the wrong thing. */}
           </div>
 
           {/* Status badge */}
@@ -411,14 +297,8 @@ export default function FlockDetail({
         </div>
 
         {/* Slide to complete bar — confirmed flocks, creator only.
-            PUT /api/flocks/:id is creator-only, exactly like the time editor
-            below, which is already gated. This one was not, so every other
-            member got a slider that flipped the status locally, was refused by
-            the server, and silently reverted on the next load. */}
-        {/* Time-gated: this used to render from the second a plan was
-            confirmed, so a Saturday plan confirmed Tuesday asked "Hangout
-            done?" for four days, and sliding it filed a night that never
-            happened as Happened. */}
+        */}
+        {/* for four days, and sliding it filed a night that never happened as Happened. */}
         {isConfirmed && isCreator && (!flock.eventTime || new Date(flock.eventTime) <= new Date()) && (
           <div style={{ padding: '10px 16px', flexShrink: 0, borderBottom: '1px solid var(--border-subtle)' }}>
             <p style={{ fontSize: 'var(--t-micro)', fontWeight: '700', color: 'var(--text-secondary)', margin: '0 0 6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Night done? Slide to complete</p>
@@ -438,10 +318,7 @@ export default function FlockDetail({
                 const rect = slideRef.current.getBoundingClientRect();
                 const x = e.touches[0].clientX - rect.left;
                 const pct = Math.max(0, Math.min(100, ((x - 22) / (rect.width - 44)) * 100));
-                // One tick as the thumb crosses into 'armed', the point where
-                // letting go completes the night, read off the previous value
-                // before it is overwritten so it fires once per crossing and
-                // not on every move past it. Touch only: a mouse has no motor.
+                // Touch only: a mouse has no motor.
                 if (pct > 85 && !(slidePctRef.current > 85)) hapticTap();
                 slidePctRef.current = pct;
                 if (slideFillRef.current) slideFillRef.current.style.width = `${Math.max(44, (pct / 100) * rect.width)}px`;
@@ -505,11 +382,7 @@ export default function FlockDetail({
           </div>
         )}
 
-        {/* The done step, for a night that finished without one. The slide bar
-            above only exists on a CONFIRMED flock, so once a plan is completed
-            (by the host or by the server sweep) there was no route back to
-            attendance, and attendance is the only thing that writes anyone a
-            reliability score. Creator only, same as the sheet itself. */}
+        {/* The done step, for a night that finished without one. */}
         {attendanceOwed && isCreator && (
           <div style={{ padding: '10px 16px', flexShrink: 0, borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', gap: '12px' }}>
             <p style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>Who showed up?</p>
@@ -520,13 +393,8 @@ export default function FlockDetail({
         {/* ── Scrollable content ── */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '14px', paddingBottom: '14px' }}>
 
-          {/* Venue Card. The block the venue is on heads it, full width,
-              photo or not, and a tap on it opens the same maps chooser as
-              Directions. StaticVenueMap draws nothing without a key or
-              coordinates, or when the image fails, and the card then opens
-              on the name. The map is flush with the card's top and sides,
-              and the card clips, so its keyboard ring is drawn inside it
-              (.plan-venue-map in index.css). */}
+          {/* The block the venue is on heads it, full width, photo or not, and a tap on
+              it opens the same maps chooser as Directions. */}
           {hasVenue ? (
             <div style={{ ...styles.card, padding: 0, overflow: 'hidden', marginBottom: '12px' }}>
               <StaticVenueMap className="plan-venue-map" lat={flock.venueLat} lng={flock.venueLng} name={flock.venue} size="strip" dark={venueMapDark} onOpen={openPlanDirections} />
@@ -543,11 +411,7 @@ export default function FlockDetail({
                       <img src={flock.venuePhoto} alt="" width="72" height="72" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} onError={onVenuePhotoError} />
                     </button>
                   )}
-                  {/* The name has the column to itself and the rating sits
-                      under it. Beside the photo on a 320px phone the column
-                      is 178px. With the rating in the name's row the name had
-                      120px, and "Mediterranean" broke after its twelfth
-                      letter; 178px holds a word that long. */}
+                  {/* The name has the column to itself and the rating sits under it. */}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <h3 style={{ color: colors.navy, margin: 0, fontSize: 'var(--t-title)', fontWeight: '700', overflowWrap: 'break-word' }}>{flock.venue}</h3>
                     {flock.venueRating && (
@@ -581,12 +445,7 @@ export default function FlockDetail({
                     </button>
                   )}
                 </div>
-                {/* Check In, on the plan itself, during the night itself. The
-                    check-in that feeds the crowd signal lived only behind
-                    Explore and venue detail, four taps from the place a
-                    person actually is at 9 PM: their plan. Same endpoint and
-                    same two-hour done state as the venue page button, read
-                    from the same flock_checkin_ key handleCheckIn writes. */}
+                {/* Check In, on the plan itself, during the night itself. */}
                 {flock.venueId && flock.status === 'confirmed' && (() => {
                   const et = flock.eventTime ? new Date(flock.eventTime).getTime() : NaN;
                   if (!Number.isFinite(et)) return null;
@@ -600,14 +459,8 @@ export default function FlockDetail({
                     </button>
                   );
                 })()}
-                {/* The venue's name, address, rating and photo are Google
-                    Maps data off a Google map, so the card ends on Google's
-                    attribution (components/ui/GoogleCredit.js), as the
-                    Explore list does. A venue with no place id did not come
-                    from Google and carries none. */}
-                {/* Once per screen: when the vote list below names Google
-                    places it ends on the same credit, so this card leaves it
-                    to the list. */}
+                {/* Once per screen: when the vote list below names Google places it ends
+                    on the same credit, so this card leaves it to the list. */}
                 {flock.venueId && !(flock.votes || []).some((v) => v.place_id) && (
                   <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '8px' }}>
                     <GoogleMapsMark />
@@ -616,9 +469,8 @@ export default function FlockDetail({
               </div>
             </div>
           ) : (
-            /* Genuine empty state: this flock has not picked anywhere yet, and
-               that is the flock's own data, so the mascot earns its place.
-               Cobalt Birdie because suggesting places is Birdie's beat. */
+            /* Genuine empty state: this flock has not picked anywhere yet, and that is
+               the flock's own data, so the mascot earns its place. */
             <div style={{ ...styles.card, padding: '16px', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '14px' }}>
               <BirdieStill size={56} style={{ flexShrink: 0 }} />
               <div style={{ minWidth: 0 }}>
@@ -628,10 +480,7 @@ export default function FlockDetail({
             </div>
           )}
 
-          {/* One venue action, one register: quiet row under the venue block.
-              Replaces the old Chat / Change Venue tile pair. Chat's primary
-              action is the Open Chat button pinned below; a second equal tile
-              for it said nothing the button does not. */}
+          {/* One venue action, one register: quiet row under the venue block. */}
           {!isCompleted && (
             <button className="hit44 glass-btn glass-secondary" onClick={() => {
               if (isCreator) {
@@ -670,21 +519,14 @@ export default function FlockDetail({
             >{recapSharing ? 'Making the card…' : 'Share the night'}</button>
           )}
 
-          {/* Post-hangout feedback prompt, only once the night happened.
-              isDone and not isCompleted: a cancelled plan has no night to
-              rate (see isDone above). nightOver asks from an hour in, and an
-              answer from a member who had said yes by an hour after the plan
-              began counts until noon the next day on the venue clock, so the
-              morning after still counts (nightOver above says who). */}
+          {/* Post-hangout feedback prompt, only once the night happened. */}
           {(isDone || nightOver) && hasVenue && flock.venueId && !submittedFeedback.has(flock.id) && (
             <div style={{ ...styles.card, marginBottom: '12px', overflow: 'hidden' }}>
               <p style={{ color: colors.navy, fontSize: 'var(--t-body)', fontWeight: '600', margin: '0 0 10px' }}>How was {flock.venue}?</p>
 
               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 8px', fontWeight: '500' }}>Was it busy?</p>
               <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
-                {/* Ladder words, not the legacy aliases. See the note on the
-                    same three options in App.js: only the words changed, the
-                    level is what travels. */}
+                {/* Ladder words, not the legacy aliases. */}
                 {[{ level: 1, label: 'Quiet', color: colors.steel, ink: colors.steel }, { level: 2, label: 'Steady', color: colors.amber, ink: colors.amberText }, { level: 3, label: 'Packed', color: colors.red, ink: colors.redText }].map(opt => (
                   <button key={opt.level} className="hit44 glass-btn glass-secondary" onClick={() => editFeedback(() => ({ crowdLevel: opt.level }))} style={{ flex: 1, padding: '12px 6px', borderRadius: 'var(--r-sm)', border: feedback.crowdLevel === opt.level ? `2px solid ${opt.color}` : '1.5px solid var(--border-default)', backgroundColor: feedback.crowdLevel === opt.level ? `${opt.color}15` : 'var(--bg-card-solid)', cursor: 'pointer', textAlign: 'center', transition: 'opacity 0.15s ease' }}>
                     <div style={{ width: '8px', height: '8px', borderRadius: '4px', backgroundColor: opt.color, margin: '0 auto 6px' }} />
@@ -703,11 +545,6 @@ export default function FlockDetail({
               </div>
 
               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 8px', fontWeight: '500' }}>Rate it (optional)</p>
-              {/* System stars, same pattern as the venue review form: each
-                  button names its number (five buttons all reading "Rate" give
-                  a screen reader nothing to pick between), aria-pressed carries
-                  the selection, and the empty state is --text-tertiary because
-                  an INPUT star has to read as a real outline to aim at. */}
               <div style={{ display: 'flex', gap: '4px', marginBottom: '16px' }}>
                 {[1, 2, 3, 4, 5].map(star => (
                   <button aria-label={`Rate ${star} star${star === 1 ? '' : 's'}`} aria-pressed={feedback.rating === star} className="hit44" key={star} onClick={() => editFeedback(own => ({ rating: own.rating === star ? null : star }))} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', transition: 'opacity 0.15s ease' }}>
@@ -733,23 +570,7 @@ export default function FlockDetail({
                       });
                       rememberFeedbackDone(flock.id);
                       setFeedbackState({ crowdLevel: null, priceWorth: null, rating: null });
-                      // The route returns `verified` for exactly this, and its
-                      // own comment says why: "the submitter is told whether
-                      // their report will count, rather than being thanked for
-                      // something that was filed and ignored." This screen
-                      // thanked everybody the same way. The first and last
-                      // sentences below are the two the venue card uses.
-                      //
-                      // A member who had said yes by an hour after the plan
-                      // began, the plan locked in and one other member in by
-                      // then too, has until noon the day after it, venue time
-                      // (never less than 12 hours from its start). An answer
-                      // from that member after the window is filed and does not
-                      // count, and the server says so (plan_window_closed) with
-                      // the moment the window shut, so the thanks names that
-                      // moment rather than suggesting the night was never
-                      // evidence. Anybody else gets no plan_window_closed and
-                      // the last sentence.
+                      // This screen thanked everybody the same way.
                       const shutAt = filed?.plan_window_closed ? reportWindowWords(filed.plan_report_closes_at) : null;
                       showToast(filed?.verified
                         ? 'Thanks. Real reports sharpen the forecast for everyone.'
@@ -757,13 +578,9 @@ export default function FlockDetail({
                           ? `Thanks. Reports on this plan counted until ${shutAt}; this one is noted.`
                           : 'Thanks. Reports from a night here with your flock go into the forecast; this one is noted.');
                     } catch (err) {
-                      // The plan was called off after this screen drew the
-                      // card. There is no night to rate and retrying cannot
-                      // change that, so the card goes away with the sentence
-                      // the server sent rather than offering Submit again.
-                      // (No apostrophes in these comments: the icon-button
-                      // scan in accessibilitySweep reads this open tag and
-                      // takes a lone one for the start of a string.)
+                      // (No apostrophes in these comments: the icon-button scan in
+                      // accessibilitySweep reads this open tag and takes a lone one for
+                      // the start of a string.)
                       if (err?.code === 'PLAN_CANCELLED') {
                         rememberFeedbackDone(flock.id);
                         setFeedbackState({ crowdLevel: null, priceWorth: null, rating: null });
@@ -787,45 +604,35 @@ export default function FlockDetail({
             </div>
           )}
 
-          {/* ── The sheet ── Going, votes and the lock-in step share one
-              ruled surface: full-bleed rules divide the sections and no row
-              wears an icon-in-a-rounded-square chip. Rule lines, not
-              floating cards. */}
+          {/* The sheet ── Going, votes and the lock-in step share one ruled surface:
+              full-bleed rules divide the sections and no row wears an
+              icon-in-a-rounded-square chip. */}
           <div style={{ ...styles.card, padding: '2px 16px' }}>
           <div style={{ padding: '10px 0 12px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-              {/* The head count, once, beside the faces it counts, and out
-                  of everyone asked when some have not said yes (`asked`
-                  above). */}
+              {/* The head count, once, beside the faces it counts, and out of everyone
+                  asked when some have not said yes (`asked` above). */}
               <h4 style={{ color: colors.navy, margin: 0, fontSize: 'var(--t-body)', fontWeight: '700' }}>
                 Going ({asked > goingCount ? `${goingCount} of ${asked}` : goingCount})
               </h4>
-              {/* Gated like the venue action and the time editor: an invite,
-                  by name or by link, is refused on an ended plan, so the
-                  sheet this opens would have nothing that works. */}
+              {/* Gated like the venue action and the time editor: an invite, by name or
+                  by link, is refused on an ended plan, so the sheet this opens would have
+                  nothing that works. */}
               {!isCompleted && (
               <button className="hit44 glass-btn glass-navy" onClick={() => { setCurrentScreen('chatDetail'); setTimeout(() => { setShowFlockInviteModal(true); setCopiedInviteUrl(''); setFlockInviteSelected([]); setFlockInviteSearch(''); }, 100); }} style={{ padding: '5px 12px', background: colors.navyBg, border: 'none', borderRadius: 'var(--r-pill)', color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}>
                 {Icons.userPlus('white', 12)} Invite
               </button>
               )}
             </div>
-            {/* The night-of window (services/reconfirmSweep.js opens it a few
-                hours before a confirmed plan; App.js reads it into
-                flock.reconfirm). The chat's strip asks the question; this
-                screen states the answer beside the faces, because "who is
-                still in" is a fact about the roster. Null the rest of the
-                time, so nothing here on Tuesday about Saturday. */}
+            {/* The night-of window (services/reconfirmSweep.js opens it a few hours
+                before a confirmed plan; App.js reads it into flock.reconfirm). */}
             {flock.reconfirm?.open && (
               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '-6px 0 10px' }}>
                 {Number(flock.reconfirm.count) || 0} of {Number(flock.reconfirm.total) || 0} still in tonight.
               </p>
             )}
-            {/* The faces scroll sideways, so a sideways finger on this row
-                belongs to the row. The back swipe listens passively and
-                cannot stop the row scrolling, so a touch that began on it
-                would scroll the row and drag the screen at once. The marker
-                keeps the gesture off the row. The row sits about 30px in,
-                past the 20px band, so today this guards a padding change. */}
+            {/* The faces scroll sideways, so a sideways finger on this row belongs to the
+                row. */}
             {roster.length > 0 ? (
               <div data-edge-swipe="off" style={{ display: 'flex', gap: '12px', overflowX: 'auto', paddingBottom: '4px' }}>
                 {roster.map((member, i) => {
@@ -834,21 +641,9 @@ export default function FlockDetail({
                   const initial = mName[0]?.toUpperCase() || '?';
                   const isGuest = typeof member === 'object' && member.isGuest === true;
                   const mId = typeof member === 'object' ? member.id : null;
-                  // The roster is the whole point of the person card: these are
-                  // people you share a plan with who may never have typed a
-                  // word, and before this there was nothing to tap. You cannot
-                  // report yourself, so your own face stays plain.
+                  // You cannot report yourself, so your own face stays plain.
                   const canOpen = !isGuest && mId != null && String(mId) !== String(authUser?.id);
                   // A guest gets the report sheet instead of the person card.
-                  // There is no account behind them so there is nothing to
-                  // block and no profile to open, but the NAME is user-written,
-                  // unauthenticated, and broadcast live to everyone in the
-                  // flock. It is the one piece of content here a stranger can
-                  // put in front of you, and this roster is the only place it
-                  // is shown, so it is the only place a takedown can start.
-                  // guestId, not a re-parse of the namespaced id: the roster
-                  // mapping is the one place that derives it, so there is a
-                  // single thing to fix if the server's shape ever moves.
                   const guestReportId = isGuest ? (member.guestId ?? null) : null;
                   const canReport = guestReportId != null;
                   const tappable = canOpen || canReport;
@@ -896,9 +691,7 @@ export default function FlockDetail({
                     <div key={rowKey} style={{ ...boxStyle, flexShrink: 0 }}>{inner}</div>
                   );
                 })}
-                {/* Roster empty-ish state: one accepted person and it is you.
-                    The warm bird keeps the flock's own space warm; the copy
-                    stays a fact, not a plea. */}
+                {/* Roster empty-ish state: one accepted person and it is you. */}
                 {justYou && (
                   <div style={{ display: 'flex', alignItems: 'center', alignSelf: 'center', gap: '10px', paddingLeft: '4px', minWidth: 0 }}>
                     <BirdieStill bird={WARM_BIRD} size={54} style={{ flexShrink: 0 }} />
@@ -929,37 +722,7 @@ export default function FlockDetail({
                 const myVote = flock.votes.find(vt => vt.voters.includes('You'))?.venue || null;
                 const isMyVote = myVote === v.venue;
                 const count = voteTotal(v);
-                // THE ROW SAID IT WAS A TOGGLE AND ONLY EVER TOGGLED ON.
-                // `aria-pressed` promises a two-way control, and the old handler
-                // kept 'You' where it already was, so tapping the venue you had
-                // voted for rebuilt an identical list, re-POSTed the same vote,
-                // and the server answered "unchanged". Nothing moved, nothing
-                // was said, and the one screen a host reads the tally on had no
-                // way to take a vote back. The chat's vote panel has always had
-                // one, which is why this went unnoticed: the same person, the
-                // same flock, two screens, two behaviours.
-                //
                 // Same three lines as handleUnvote in ChatDetail.js, on purpose.
-                // Stripping the last vote drops the row because a venue that
-                // counts for nothing is not in the server's tally either, so
-                // leaving it would be a row that vanishes on the next load.
-                // voteTotal decides that, not the names: a vote from somebody
-                // this reader blocked is counted and unnamed, and keeps a row.
-                  // A CLOSED PLAN'S TALLY IS A RECORD, NOT A BALLOT. Every
-                  // other control on this screen is gated on isCompleted,
-                  // which covers cancelled as well as completed -- the venue
-                  // action, the time editor and Lock it in all disappear. This
-                  // block had no gate at all, so a cancelled plan offered live
-                  // vote rows: the tick moved, the count moved, and then both
-                  // snapped back under a red toast reading "This plan was
-                  // cancelled, so its venue vote is closed", which is the
-                  // server refusing what the screen had just offered. The
-                  // 2026-09-05 lifecycle audit fixed the neighbours and missed
-                  // this one.
-                  //
-                  // Rendered as a row rather than a disabled button: a control
-                  // that cannot succeed does not belong on screen, and the
-                  // tally is still worth reading after the night.
                   const VoteRow = isCompleted ? 'div' : 'button';
                   const voteRowProps = isCompleted ? {} : {
                     className: 'hit44 glass-btn',
@@ -983,9 +746,8 @@ export default function FlockDetail({
                       {!tablesOver && v.deal && <VenueDealLine deal={v.deal} iconColor={colors.steel} style={{ margin: '2px 0 0' }} />}
                       <span style={{ display: 'block', fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '2px 0 0' }}>{[v.voters.join(', '), (v.guestCount || 0) > 0 ? `${v.guestCount} guest${v.guestCount !== 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ')}</span>
                     </span>
-                    {/* navyMidBg, not navyBg: in dark mode navyBg equals
-                        --bg-tertiary, so the voted pill would match the
-                        unvoted one exactly. navyMidBg differs in both themes. */}
+                    {/* navyMidBg, not navyBg: in dark mode navyBg equals bg-tertiary, so
+                        the voted pill would match the unvoted one exactly. */}
                     <span style={{ padding: '4px 12px', borderRadius: 'var(--r-md)', fontSize: 'var(--t-meta)', fontWeight: '600', backgroundColor: isMyVote ? colors.navyMidBg : 'var(--bg-tertiary)', color: isMyVote ? 'white' : colors.navy, flexShrink: 0 }}>
                       {count}
                     </span>
@@ -1012,17 +774,7 @@ export default function FlockDetail({
               "Planning"). The one thing the list held that nothing else did
               is the control that moves a plan out of planning, so that stays
               for the host of a plan still being made.
-
-              The control is here because the only other confirm in the app
-              was behind the vote panel and hidden again on the venue already
-              assigned, so a host who picked a venue from search had no way to
-              lock a plan in, and every flock stayed in planning forever.
-              Creator only, because PUT /api/flocks/:id is. Locking sends
-              every other member a push, and it is what makes the
-              slide-to-done bar and the attendance step exist at all. With no
-              venue the row says what it needs instead of offering the tap;
-              the sentence that explained the lock-in went with the fine print
-              (2026-11-28), and the button is the row's width. */}
+          */}
           {isCreator && !isConfirmed && !isCompleted && (
             <>
             <div style={{ height: '1px', background: 'var(--border-default)', margin: '0 -16px' }} />
@@ -1078,11 +830,8 @@ export default function FlockDetail({
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button className="hit44 glass-btn glass-secondary" onClick={() => setShowTimeEditor(false)} style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontWeight: '600', fontSize: 'var(--t-body)', cursor: 'pointer' }}>Cancel</button>
                 <button className="hit44 glass-btn glass-navy" disabled={savingEventTime} onClick={async () => {
-                  // The day chip lands on today once the plan's own hour has
-                  // passed, so a 10 PM pick at 10:30 PM was a plan in the
-                  // past, saved with "Time updated" (first-session audit,
-                  // 2026-09-05). The server floors only to creation, on
-                  // purpose, so the refusal lives here.
+                  // The server floors only to creation, on purpose, so the refusal lives
+                  // here.
                   const chosen = resolveEditTime(resolveEventTime, timeEditDay, timeEditHour);
                   if (chosen.getTime() < Date.now()) {
                     showToast('That time has already passed. Pick a later one.', 'error');

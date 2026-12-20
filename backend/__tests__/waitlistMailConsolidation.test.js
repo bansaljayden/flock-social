@@ -1,31 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ===========================================================================
-// routes/waitlist.js x services/emailService.js — the mail consolidation
-// ===========================================================================
-// The waitlist route was the last caller holding its own Resend client, its
-// own null-key skip and its own copy of the abort signal, which meant it had
-// PART of the service's hardening and none of the rest: no settle contract of
-// the service's making, no recipient gate, no pinned logo host. The
-// confirmation now goes through emailService.sendWaitlistConfirmation, so the
-// route inherits the whole contract instead of re-implementing half:
-//
-//   1. the send settles, never rejects — a provider outage, a 4xx, or a
-//      broken `resend` install costs the confirmation, never the 201 or the
-//      committed row;
-//   2. a missing RESEND_API_KEY is a logged skip, the provider is never
-//      consulted, and the route hands the daily mail-budget claim back — the
-//      budget bounds outbound MAIL, and a skip sent none;
-//   3. every send carries upstreamSignal('email');
-//   4. nothing the user typed can become markup in the message: the body
-//      interpolates no user-supplied value at all, and an address that could
-//      carry markup (< > ") is refused before the provider is consulted;
-//   5. the copy is the route's own, post-fb55915: plain "The Flock Team"
-//      signoff, logo on the pinned www host, no em dashes, no cliche words.
-//
-// The route's OWN controls did not move: per-IP throttle, global daily mail
-// budget, and the ON CONFLICT dedupe are still the route's, and are pinned
-// here from the outside.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -55,10 +28,6 @@ pool.connect = async () => ({ query: pool.query, release: () => {} });
 const emailService = require('../services/emailService');
 const waitlistRouter = require('../routes/waitlist');
 
-// ── The `resend` package, replaced (same as emailServiceResilience.test.js) ─
-// emailService builds its client lazily inside sendEmail, so swapping the
-// module in require.cache between tests is enough — provided the client cache
-// is reset, which beforeEach below does.
 const RESEND_PATH = require.resolve('resend');
 
 function stubResend({ error = null, throws = null } = {}) {
@@ -166,9 +135,6 @@ async function signup(email) {
   return { status: res.status, text, body: json };
 }
 
-// ===========================================================================
-// 1. The send moved: one message, through the service, with its deadline
-// ===========================================================================
 
 test('consolidation: a new signup mails one confirmation through the service, deadline and all', async () => {
   const r = stubResend();
@@ -207,9 +173,6 @@ test('consolidation: the route no longer owns a mail client, a signal, or a temp
   assert.ok(/sendWaitlistConfirmation/.test(code), 'the route must use the service sender');
 });
 
-// ===========================================================================
-// 2. The settle contract, exercised through the route
-// ===========================================================================
 
 test('contract: a provider outage costs the confirmation, never the 201 or the row', async () => {
   const r = stubResend({ throws: 'socket hang up' });
@@ -253,9 +216,6 @@ test('contract: a resend module whose constructor throws still cannot 500 the si
   } finally { cap.restore(); r.restore(); emailService.resetClient(); }
 });
 
-// ===========================================================================
-// 3. Missing key: a logged skip, and the mail budget is handed back
-// ===========================================================================
 
 test('missing key: signup succeeds, the provider is never consulted, the budget is not spent', async () => {
   const r = stubResend();
@@ -273,9 +233,6 @@ test('missing key: signup succeeds, the provider is never consulted, the budget 
   } finally { cap.restore(); r.restore(); emailService.resetClient(); }
 });
 
-// ===========================================================================
-// 4. The route's own controls did not move
-// ===========================================================================
 
 test('budget: an exhausted mail budget skips the service entirely and still records the signup', async () => {
   const r = stubResend();
@@ -329,19 +286,8 @@ test('throttle: the per-IP hourly budget still bites, with the mail path live', 
   } finally { r.restore(); emailService.resetClient(); }
 });
 
-// ===========================================================================
-// 5. Injection: what the user typed cannot become markup in the message
-// ===========================================================================
 
 test('injection: the typed address never appears in the HTML body at all', async () => {
-  // The message used to interpolate no user value at all, so two signups
-  // produced byte-identical HTML. It cannot any more: CAN-SPAM needs an
-  // unsubscribe link in this message, and an unsubscribe link that is not
-  // keyed on the recipient is one that takes other people off the list. So the
-  // invariant moves rather than being dropped, and it moves to the sharper
-  // version of the same claim: the ONLY thing that varies is the token, the
-  // token's alphabet is base64url plus one dot, and no character a person
-  // typed reaches the markup in a form that could break out of it.
   const r = stubResend();
   try {
     await withEnv({ RESEND_API_KEY: 'k', JWT_SECRET: 'test-secret-for-unsubscribe-tokens' }, async () => {
@@ -372,10 +318,8 @@ test('injection: the typed address never appears in the HTML body at all', async
 });
 
 test('the waitlist mail carries a working unsubscribe: a body link, the RFC 8058 header pair, and a text part', async () => {
-  // The message says "We'll let you know as soon as it's ready", which is an
-  // announced future mailing to a list collected on a public marketing page.
-  // It shipped with no link, no header, and no column that could have recorded
-  // a request to stop.
+  // The message says "We'll let you know as soon as it's ready", which is an announced
+  // future mailing to a list collected on a public marketing page.
   const r = stubResend();
   try {
     await withEnv({ RESEND_API_KEY: 'k', JWT_SECRET: 'test-secret-for-unsubscribe-tokens' }, async () => {
@@ -388,15 +332,12 @@ test('the waitlist mail carries a working unsubscribe: a body link, the RFC 8058
       assert.strictEqual(payload.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
       assert.ok(typeof payload.text === 'string' && payload.text.includes('/api/unsubscribe?token='),
         'the plain-text part needs the link too, or a text-only reader cannot unsubscribe');
-      assert.ok(!/[—–]/.test(payload.text), 'no em dash in user-visible copy (DESIGN-STANDARD.md)');
+      assert.ok(!/[—–]/.test(payload.text), 'no em dash in user-visible copy (house rules)');
     });
   } finally { r.restore(); emailService.resetClient(); }
 });
 
 test('injection: an address that could carry markup is refused before the provider', async () => {
-  // Defense in depth below the route's validator: even if a future validator
-  // change let a quoted local part through, sendEmail's recipient gate
-  // (isMailableAddress excludes < > ") refuses it before any provider call.
   const r = stubResend();
   const cap = captureConsole();
   try {
@@ -417,9 +358,6 @@ test('injection: an address that could carry markup is refused before the provid
   } finally { cap.restore(); r.restore(); emailService.resetClient(); }
 });
 
-// ===========================================================================
-// 6. Copy and link law: post-fb55915, re-expressed through the service
-// ===========================================================================
 
 test('copy: plain signoff, www logo host, headline intact, no em dash, no slop', async () => {
   const r = stubResend();
@@ -435,7 +373,7 @@ test('copy: plain signoff, www logo host, headline intact, no em dash, no slop',
       assert.ok(!/Team,|warmly|cheers|best regards/i.test(html), 'the signoff must stay plain');
       assert.ok(html.includes(`${emailService.PROD_WEB_URL}/flock-logo.png`),
         'the logo must ride the pinned www host');
-      assert.ok(!/—/.test(subject + html), 'no em dashes (DESIGN-STANDARD.md, first law)');
+      assert.ok(!/—/.test(subject + html), 'no em dashes (house rules, first law)');
       for (const re of [/seamless/i, /effortless/i, /unlock/i, /supercharge/i, /empower/i]) {
         assert.ok(!re.test(html), `body violates ${re}`);
       }
@@ -446,10 +384,8 @@ test('copy: plain signoff, www logo host, headline intact, no em dash, no slop',
 });
 
 test('links: a dev PUBLIC_WEB_URL cannot put localhost in the confirmation', async () => {
-  // The route used to read PUBLIC_WEB_URL raw, so `http://localhost:3000` in
-  // the environment became the logo host in a real person's inbox. The
-  // service's pickBase gates the scheme and the host and falls back to the
-  // pinned production base.
+  // The service's pickBase gates the scheme and the host and falls back to the pinned
+  // production base.
   const r = stubResend();
   const cap = captureConsole();
   try {

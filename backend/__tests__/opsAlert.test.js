@@ -1,19 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ONE SENDER FOR EVERY OPS ALERT, AND IT HAS TO REACH A PERSON.
-//
-// services/opsAlert.js is what collectionHeartbeat, costHeartbeat, the Places
-// outage alert, the money watch and the email alarm all send through now. The
-// rules pinned here are the ones that decide whether the operator is told the
-// truth:
-//
-//   1. once per key per day, through ops_alert_ledger, claimed BEFORE sending;
-//   2. an email leg to MODERATION_ALERT_EMAIL and a push leg to every
-//      ADMIN_USER_IDS account, each only when asked for;
-//   3. the claim is released when no leg reached anybody, and kept when one
-//      did, including when email's fail-soft { sent: false } is the failure;
-//   4. nothing is claimed when there is nobody to tell;
-//   5. it never throws.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -146,9 +131,7 @@ test('the claim is taken before anything is sent', async () => {
 });
 
 test('email failing SOFT still counts as failing, and releases the claim', async () => {
-  // emailService.sendEmail answers { sent: false } rather than throwing. The
-  // alerts this sender replaced only caught throws, so a dead Resend key read
-  // as mailed and bought a silent day.
+  // emailService.sendEmail answers { sent: false } rather than throwing.
   reset({ admins: '' });
   mailAnswer = () => ({ sent: false, error: 'API key is invalid' });
   const out = await opsAlert(ALERT);
@@ -218,9 +201,7 @@ test('a missing key is refused rather than claimed under an empty name', async (
   assert.strictEqual(queries.length, 0);
 });
 
-// ---------------------------------------------------------------------------
 // The email alarm reaches a phone, because it cannot reach an inbox.
-// ---------------------------------------------------------------------------
 test('the email alarm pages the admins by push only, naming the condition and never the address', async () => {
   reset({ admins: '7' });
   emailService.resetEmailHealth();

@@ -1,8 +1,4 @@
-/**
- * The site describes Flock in one set of words (src/website/flockDescription.js).
- * The crawler pages, the structured data, llms.txt and the README cannot import
- * that file, so each carries its own copy; these tests hold the copies to it.
- */
+/** The site describes Flock in one set of words (src/website/flockDescription.js). */
 import fs from 'fs';
 import path from 'path';
 import { FLOCK_DESCRIPTION, FLOCK_DESCRIPTION_SHORT } from '../website/flockDescription';

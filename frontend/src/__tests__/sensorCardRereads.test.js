@@ -1,24 +1,4 @@
-/**
- * THE SENSOR CARDS READ AGAIN AFTER A GAP, AND COUNT CHECK-INS THE SERVER'S WAY.
- *
- * The owner's "Your sensor" card (venue dashboard) and the venue sheet's card
- * read GET /current and /history once when they open and after that only
- * folded the live pushes in. socket.js lets the connection go while the app
- * is hidden and a rejoined room replays nothing, so every reading sent in the
- * gap was missing from the card (today's door count, the hourly bars) for
- * the rest of the visit. They read again on a reconnect and on a return to
- * the app now, and the answer replaces what was folded.
- *
- * "Last hour check-ins" added one per venue_checkin and never let the hour
- * age out, while the server counts each person once over the last hour
- * (backend/routes/sensors.js). A check-in still adds one at once; the
- * server's figure replaces it a moment later.
- *
- * The effects are lifted out of App.js by source and run.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test sensorCardRereads --watchAll=false
- */
+/** A check-in still adds one at once; the server's figure replaces it a moment later. */
 
 const fs = require('fs');
 const path = require('path');

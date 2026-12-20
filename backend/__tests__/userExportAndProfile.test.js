@@ -1,31 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// The 2026-08-14 sweep of backend/routes/users.js, in four parts:
-//
-//   1. EXPORT COMPLETENESS. The privacy policy's "What we collect" list
-//      (frontend/src/website/PrivacyPolicy.js) also names venue votes, emoji
-//      reactions, venue reviews, crowd reports, bill splits, and stored SOS
-//      alerts — all keyed to the account, all absent from the first cut of
-//      GET /api/users/export. Each now appears, and the top-level key set is
-//      pinned so a section cannot quietly vanish (or quietly appear) again.
-//   2. EXPORT LEAKAGE. The new sections must obey the same Art. 20(4) line the
-//      old ones do: the venue owner's reply to a review, another member's
-//      bill-split share, the model's predicted_score, and a pending/declined
-//      friendship (the other person's undecided or negative decision) must
-//      never appear.
-//   3. AUTHORIZATION. The export is keyed on req.user.id and nothing else — no
-//      query parameter, body field, or header can point it at another account.
-//   4. PROFILE WRITES. PUT /profile ignores privileged columns in the body
-//      (mass-assignment matrix), and the payment-handle routes refuse link
-//      shapes in the one free-text handle (zelle) that other members' bill
-//      screens render.
-//
-// Plus the avatar upload's magic-byte typing, pinned as a unit because other
-// upload paths were copied from it.
-//
-// No database is touched: pool.query is stubbed the way dataExport.test.js
-// does it, and the fixture honours each query's WHERE the way real Postgres
-// would, so a query keyed on the wrong id shows up as a leak in the body.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -325,9 +298,6 @@ async function call(method, path, body, token = tokenFor(1)) {
 const assertModelled = () => assert.deepStrictEqual(unknown, [], 'fixture did not model a query the route ran');
 const updates = () => sql.filter((s) => /UPDATE users\s+SET/i.test(s.text));
 
-// ===========================================================================
-// 1. Export completeness: every table the privacy policy promises
-// ===========================================================================
 
 test('the export carries votes, reactions, reviews, crowd reports, bill splits, SOS alerts, stories, and friends', async () => {
   const res = await exportCall(tokenFor(1));
@@ -382,9 +352,7 @@ test('the top-level key set is pinned exactly', async () => {
 });
 
 test('a copy kept of your reported message is not in your export, and every file says so in the same words', async () => {
-  // A copy exists only because a report about the message was open when its
-  // plan was deleted, so a copy in the author's file told them they had been
-  // reported before anybody had judged it. The route never reads the table.
+  // The route never reads the table.
   const mine = await exportCall(tokenFor(1));
   assert.strictEqual(mine.status, 200, mine.text);
   assertModelled();
@@ -405,9 +373,7 @@ test('a copy kept of your reported message is not in your export, and every file
   assert.deepStrictEqual(bob.body.export_format.notes, mine.body.export_format.notes);
 });
 
-// ===========================================================================
-// 2. Export leakage: the new sections hold the Art. 20(4) line too
-// ===========================================================================
+// Export leakage: the new sections hold the Art.
 
 test('no other person\'s data, no venue reply, no model output in the new sections', async () => {
   const res = await exportCall(tokenFor(1));
@@ -442,9 +408,6 @@ test('pending and declined friendships are the other person\'s decision and stay
   assert.ok(friendSql.text.includes("status = 'accepted'"), 'the friendships query does not filter on accepted');
 });
 
-// ===========================================================================
-// 3. Authorization: no parameter redirects the export
-// ===========================================================================
 
 test('the export cannot be pointed at another account by any parameter', async () => {
   const res = await exportCall(tokenFor(1), {
@@ -473,9 +436,6 @@ test('the export stays metered: five proven exports, then 429', async () => {
   assert.strictEqual(capped6.status, 429, capped6.text);
 });
 
-// ===========================================================================
-// 4. PUT /profile: the mass-assignment matrix
-// ===========================================================================
 
 const FORBIDDEN_FIELDS = {
   is_premium: true,
@@ -499,23 +459,14 @@ test('privileged body fields never reach the UPDATE, together or alone', async (
 
   const update = updates().find((s) => s.text.includes('SET name = COALESCE'));
   assert.ok(update, 'the profile UPDATE never ran');
-  // The statement's SET list is fixed: none of the privileged columns appear
-  // in it. (RETURNING may READ columns like role and profile_image_url; only
-  // the part before WHERE writes anything.)
+  // The statement's SET list is fixed: none of the privileged columns appear in it.
   const setClause = update.text.slice(0, update.text.indexOf('WHERE id'));
   for (const col of ['is_premium', 'reliability_score', 'is_banned', 'oauth_provider', 'profile_image_url', 'apple_refresh_token']) {
     assert.ok(!setClause.includes(col), `the UPDATE's SET list names ${col}`);
   }
   assert.ok(!/\brole\s*=/.test(setClause), 'the UPDATE writes role');
-  // token_version appears only as the CASE-gated bump, and the gate ($5, the
-  // hashed new password) is null because no new_password was sent — the body's
-  // raw `password` field must not have become one. The trailing nulls are $7
-  // (bio, unsent here) and the contact-discovery trio $8/$9/$10, which are
-  // non-null only when the phone actually moved. All four sit AFTER the id so
-  // params[5] stays the user id. The last three are the provider, the
-  // password hash and the session version the ROW was read with, which the
-  // WHERE names: the body said oauth_provider and token_version too, and what
-  // reached the statement is the row's null and the row's 0.
+  // The trailing nulls are $7 (bio, unsent here) and the contact-discovery trio
+  // $8/$9/$10, which are non-null only when the phone actually moved.
   assert.deepStrictEqual(update.params, ['New Name', null, null, null, null, 1, null, null, null, null, null, PASSWORD_HASH, 0]);
   // And the response reflects the database, not the body.
   assert.strictEqual(res.body.user.role, 'user');
@@ -533,9 +484,6 @@ test('privileged body fields never reach the UPDATE, together or alone', async (
   }
 });
 
-// ===========================================================================
-// 5. Payment handles: link shapes cannot become a payment instruction
-// ===========================================================================
 
 test('a Zelle identifier that is a link is refused; real identifiers save', async () => {
   for (const link of [
@@ -575,9 +523,6 @@ test('venmo and cashapp charsets already exclude links and markup', async () => 
   }
 });
 
-// ===========================================================================
-// 6. Avatar magic bytes: the model other upload paths were copied from
-// ===========================================================================
 
 test('detectImageFormat answers from bytes, with full signatures, and DETECTED_MIME covers every answer', () => {
   const jpeg = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);
@@ -592,9 +537,6 @@ test('detectImageFormat answers from bytes, with full signatures, and DETECTED_M
   assert.strictEqual(detectImageFormat(gif89), 'gif');
   assert.strictEqual(detectImageFormat(webp), 'webp');
 
-  // The refusals that keep the two byte-typers in this repo agreeing:
-  // a truncated PNG signature, an unpublished GIF version, and a RIFF
-  // container that is a WAV, not a WebP.
   assert.strictEqual(detectImageFormat(Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47]), Buffer.from('zzzz')])), null);
   assert.strictEqual(detectImageFormat(Buffer.from('GIF88a', 'latin1')), null);
   assert.strictEqual(detectImageFormat(Buffer.concat([Buffer.from('RIFF', 'latin1'), Buffer.from([0, 0, 0, 0]), Buffer.from('WAVEfmt ', 'latin1')])), null);

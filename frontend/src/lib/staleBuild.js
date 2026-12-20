@@ -1,44 +1,4 @@
-// A CHUNK THE SITE NO LONGER HAS, and the one reload that gets past it. For a
-// tab that was open across a deploy.
-//
-// Every build names its scripts by their contents, and the main bundle holds
-// the names of the lazy chunks it will ask for. Cloudflare Pages serves one
-// deployment at a time, so a tab still running an earlier build can ask for a
-// name the site no longer has, and is sent the 404 page where it wanted a
-// script. The deploy keeps earlier builds' files on the site for 30 days
-// (scripts/asset-history.js), which covers nearly every tab. This file is for
-// the rest: a tab older than that, a deploy made with --drop-old, a file taken
-// off the site on purpose. For those, "Try again" on the crash card asks for
-// the same missing file for as long as the tab lives.
-//
-// THE SITE IS ASKED ABOUT THE FILE THAT FAILED, FIRST. A chunk fails far more
-// often because the download died on a weak connection: the file is there,
-// "Try again" gets it, and a reload would throw away the screen the person is
-// on for nothing. webpack leaves the address it asked for on the error, so the
-// question is a HEAD for that address. Only a 404, or a page where a script
-// was asked for, goes further (measured on the live site 2026-11-11: 200
-// application/javascript for a chunk it has, 404 text/html for one it does
-// not). A file that is there, or no answer, leaves the card as it was.
-//
-// THEN TWO NAMES SAY WHETHER A RELOAD CAN HELP. The main bundle this page is
-// running is named in its own script tags. The one the site serves now is
-// named in /asset-manifest.json, which Pages answers with max-age=0,
-// must-revalidate and which is asked for with no-store as well. Different
-// names: a reload brings a build whose chunks all exist. The same name: the
-// missing file belongs to the build that is live, a reload would ask for it
-// again, and nothing is done.
-//
-// ONE RELOAD FOR EACH BUILD A TAB HAS RUN, counted in sessionStorage under the
-// name of the main bundle that was reloaded away from. A reload that comes
-// back with that same bundle (an old page held by something between here and
-// the site) finds its own name there and stops, so this cannot loop. A browser
-// that will not keep the note gets no reload at all, because nothing would
-// then stop a second one. The key starts with "flock", so sign-out's sweep of
-// this device (services/api.js clearLocalSession) takes it too, and the worst
-// that follows is one more reload.
-//
-// ONLY THE WEBSITE. The iPhone and Android apps read every chunk from their
-// own bundle, where a deploy of the site changes nothing.
+// Handles a tab whose build is gone from the server and asks for a script that no longer exists.
 
 import { isNativeShell } from './nativeShell';
 
@@ -47,9 +7,7 @@ export const RELOADED_FROM_KEY = 'flock_reloaded_from_build';
 // What a crash card says once the reload is the person's to make.
 export const NEWER_BUILD_NOTE = 'Flock was updated after this tab was opened. Reload to get the new version.';
 
-// main.<content hash>.js, by the hash rule services/crashReport.js reads a
-// build id with. A dev server's /static/js/bundle.js is not a build and has no
-// name here.
+// main.<content hash>.js, by the hash rule services/crashReport.js reads a build id with.
 const MAIN_FILE = /\/static\/js\/(main\.[0-9a-f]{6,}\.js)(?![\w.])/;
 
 const mainName = (url) => {
@@ -111,11 +69,6 @@ function failedFile(error, base = typeof window === 'undefined' ? '' : window.lo
   }
 }
 
-/**
- * What the site says about the file that would not load: 'gone' when it has
- * no such file, 'there' when it does, 'unknown' when the error names no file
- * of this site's or the network gave no answer.
- */
 export async function failedFileState(error, { base, ...options } = {}) {
   const url = failedFile(error, base);
   if (!url) return 'unknown';
@@ -170,15 +123,7 @@ const noteReload = (storage, name) => {
   }
 };
 
-/**
- * The same question with no reload in it, for a surface that must not throw
- * away the page under it by itself: the "did not load" sheets in App.js, which
- * open over a live screen that can be holding a half-typed message. Answers
- * one of the states healStaleBuild documents below ('newer', 'current',
- * 'there', 'unknown') and leaves the reload to a button the person presses
- * (components/ui/NewerBuildNote.js). At most a HEAD and a manifest read, each
- * with its own deadline. Never throws.
- */
+/** At most a HEAD and a manifest read, each with its own deadline. */
 export async function checkStaleBuild(error, options) {
   try {
     const { state } = await diagnose(error, options);
@@ -188,26 +133,7 @@ export async function checkStaleBuild(error, options) {
   }
 }
 
-/**
- * For a chunk that would not load. Reloads the page, once, when the site no
- * longer has the file and serves a newer build, and says what it found:
- *
- *   'reloading'  the reload has been asked for
- *   'newer'      the file is gone and the site is on a newer build, and this
- *                did not reload: the one reload for this build is spent, the
- *                note could not be kept, or stillWanted() said the failure is
- *                no longer on screen. Only a reload gets the screen back.
- *   'current'    the file is gone from the build that is live, so a reload
- *                would ask for it again
- *   'there'      the site has the file: the download died on the way, and
- *                trying again can work
- *   'unknown'    no answer (the apps, a dev server, no network, an error that
- *                names no file)
- *
- * stillWanted is asked after the site has answered, which can be seconds
- * after the failure: somebody who has since left the broken screen is not
- * reloaded out of the one they went to. Never throws.
- */
+/** For a chunk that would not load. */
 export async function healStaleBuild(error, {
   storage = sessionStore(),
   reload = () => window.location.reload(),

@@ -1,20 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// EVERY CHECK ON THESE ROUTES NAMES ITS MESSAGE.
-//
-// Each of these routes answers a failed check with `errors.array()[0].msg`,
-// and the app prints that string to the person who sent the request. An
-// express-validator check with no .withMessage() answers "Invalid value", so
-// an edited calendar title left blank, an availability note one character
-// too long, a plan edited to a date that does not parse, and a chat message
-// with a type the server does not know were all answered with those two
-// words and nothing about what to fix.
-//
-// The check below reads the chains the routers really mount (each chain
-// carries the list it was built from), so a check added later without a
-// message fails here with its field named, whichever line of the file it is
-// on. The runtime half runs the same chains against a request and reads the
-// message a person would see.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

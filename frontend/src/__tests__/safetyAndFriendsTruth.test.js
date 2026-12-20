@@ -12,15 +12,8 @@ const friends = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend'
 
 test('a live share follows the person instead of re-sending one frozen fix', () => {
   expect(app).toMatch(/const sharingAnywhere = !!sharingLocationForFlock \|\| !!dmSharingLocation;/);
-  // WHAT MAKES THE SHARE FOLLOW THE PERSON is that every fix reaches
-  // userLocationRef, because that ref is what both ten-second emitters send.
-  // This used to pin the literal callback `(pos) => setUserLocation({...})`.
-  // That spelling changed and the property got stronger: the callback writes
-  // the ref ITSELF on every fix now, and only the re-render is throttled (a
-  // fresh object every second was re-rendering the whole app for the length of
-  // the walk). Pinning the ref write is the real invariant - throttle the state
-  // without it and the share freezes again, which is the defect this test is
-  // named after.
+  // What makes the share follow the person is that every fix reaches userLocationRef,
+  // because that ref is what both ten-second emitters send.
   expect(app).toMatch(/const id = watchPosition\(/);
   expect(app).toMatch(/userLocationRef\.current = next;/);
   expect(app).toMatch(/setUserLocation\(\(prev\) => \(movedAtLeast\(prev, next, \d+\) \? next : prev\)\)/);
@@ -31,9 +24,8 @@ test('a live share follows the person instead of re-sending one frozen fix', () 
 });
 
 test('the flock alarm says whether the trusted contacts were actually reached', () => {
-  // `leg` since migration 084: a location follow-up rings the people the alert
-  // it follows rang, and the fix's radius travels to the alarm screen. The
-  // count this test is about is still the fourth argument, from emailsSent.
+  // `leg` since migration 084: a location follow-up rings the people the alert it follows
+  // rang, and the fix's radius travels to the alarm screen.
   expect(safety).toMatch(/async function alertFlockMembers\(io, user, coords, contactsAlerted, alertId = null, leg = \{\}\) \{/);
   // The push is built in services/sosPushes.js, which the flock leg hands the
   // count to, so the server sends it again the same way when it has to.
@@ -42,9 +34,6 @@ test('the flock alarm says whether the trusted contacts were actually reached', 
   expect(sosPushes).toMatch(/\.\.\.\(typeof contactsAlerted === 'number' \? \{ contactsAlerted \} : \{\}\),/);
   expect(safety).toMatch(/alertFlockMembers\(req\.app\.get\('io'\), req\.user, coords, emailsSent, alertId, flockLeg\)/);
   expect(app).toMatch(/\{safetyAlert\.contactsAlerted === 0/);
-  // And the number reaches state from both transports (safety audit
-  // 2026-09-05: the branch was pinned, the plumbing was not, and the sentence
-  // said the adults were handled when nobody was reached).
   expect(app).toMatch(/\.\.\.\(Number\.isFinite\(Number\(data\.contactsAlerted\)\) \? \{ contactsAlerted: Number\(data\.contactsAlerted\) \} : \{\}\),/);
   expect(app).toMatch(/\.\.\.\(Number\.isFinite\(intent\.contactsAlerted\) \? \{ contactsAlerted: intent\.contactsAlerted \} : \{\}\),/);
   const nav = fs.readFileSync(path.join(__dirname, '..', 'services', 'pushNavigation.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -114,14 +103,9 @@ test('a declined request still reads as pending to the person who sent it', () =
 
 
 test('the location follow-up is sent the moment a fix lands, and a 502 alarm can still be stood down', () => {
-  // The client sat on the fix for the rest of a 65 s gap that the server had
-  // stopped requiring, so the map arrived over a minute late and, past the
-  // follow-up window, labelled as a move. And a 502 (no email landed) is an
-  // alarm the flock still heard, so the stand-down band is offered.
   expect(app).not.toMatch(/SOS_FOLLOW_UP_GAP_MS/);
-  // The chase lives in services/sosFollowUp.js now, where
-  // sosFollowUpChase.test.js drives it: the fix is posted the moment it
-  // lands. App.js hands it the same 45 second, maximumAge 0 position read.
+  // The chase lives in services/sosFollowUp.js now, where sosFollowUpChase.test.js drives
+  // it: the fix is posted the moment it lands.
   expect(app).toMatch(/createSosFollowUp\(\s*\(\) => getSosPosition\(SOS_FOLLOW_UP_FIX_MS, 0\),\s*sendEmergencyAlert,\s*\)/);
   // A 502 is remembered as an alert that reached NO contact, so the band is
   // offered without claiming the contacts were alerted.

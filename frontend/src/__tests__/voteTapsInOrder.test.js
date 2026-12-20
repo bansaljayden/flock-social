@@ -1,23 +1,3 @@
-/**
- * TWO QUICK VOTE TAPS LAND IN THE ORDER THEY WERE MADE.
- *
- * updateFlockVotes used to send every tap at once. Tap Kome, then Ramen, and
- * two POSTs were in flight together: whichever answer came back last set the
- * tiles, so the screen could settle on Kome while the server held Ramen, or
- * (when the requests themselves crossed) the server could end on Kome while
- * the screen said Ramen. A first tap that failed after the second was made
- * also rolled the tiles back over a second that had saved, under "Your vote
- * didn't save".
- *
- * Now each plan's vote writes go one at a time, a tap that a newer one has
- * replaced before it was sent is never sent, only the newest tap's answer
- * sets the tiles, and a refusal puts back the last tally the server answered
- * with rather than whatever was on screen at that tap.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false voteTapsInOrder
- */
-
 const fs = require('fs');
 const path = require('path');
 

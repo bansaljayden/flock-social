@@ -1,17 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// BIRDIE'S VENUE SEARCH IS CACHED, AND THE CACHE IS CHECKED BEFORE THE BILL.
-//
-// routes/ai.js was the one Text Search caller with no cache in front of it:
-// the tool loop re-bought the same $35-per-thousand search every time the model
-// asked, with only the per-user rate limiter in the way, and the call site's
-// own comment admitted a user could steer the model into calling it repeatedly
-// (2026-09-01). The handler runs inside a Gemini tool-dispatch loop behind a
-// paid budget gate and is not unit testable in isolation, so, like
-// aiPlaceIdEncode.test.js, this pins the fix by reading the source. Order is
-// the contract: a cache hit must be served BEFORE allowPlacesSearch spends a
-// unit of anyone's allowance, only a real answer may be stored, and the
-// in-flight coalescing map must be cleared on every exit path.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

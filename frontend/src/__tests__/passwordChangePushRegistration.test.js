@@ -1,20 +1,6 @@
 /**
- * A PASSWORD CHANGE KEEPS THIS PHONE'S PUSH.
- *
- * Changing the password in Edit profile ends every session the account has,
- * and the server deletes every device row with them (backend
- * middleware/auth.js revokeUserSessions), this device's included, before it
- * hands this device a new session. The form re-dialled the socket and nothing
- * else, and the push watcher in services/firebase.js registers again only on a
- * focus, a reconnect, a storage event or a return to the app. So the phone in
- * the person's hand stopped receiving notifications until the next time it
- * was backgrounded and reopened. The form now registers this device again
- * under the new session, after that session is stored, and only when the
- * password changed. The server still deletes every device's row: the other
- * devices have to sign in again.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test passwordChangePushRegistration --watchAll=false
+ * The form now registers this device again under the new session, after that session is
+ * stored, and only when the password changed.
  */
 
 const React = require('react');

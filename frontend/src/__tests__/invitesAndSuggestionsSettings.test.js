@@ -1,30 +1,6 @@
 /**
- * "INVITES AND QUICK ADD", THE TWO SAFETY SWITCHES IN THE YOU TAB.
- *
- * Who can add the account to a flock (everyone, or friends only) and whether
- * Flock suggests it to people who are not its friends. Both live on the
- * account (GET and PUT /api/users/me/privacy) and the server enforces both, so
- * what the switches show must be the server's answer, never a guess. The real
- * ProfileSettings is rendered, with a Toggle built like App.js's, and driven
- * through:
- *
- *   - a row in the Safety and privacy card leads to the page, which App.js
- *     titles "Invites and Quick Add"
- *   - nothing is drawn as a switch until the account's answer is in, and the
- *     answer is drawn as it came: how Flock has always worked for an account
- *     that never chose, at any age, and a choice as it was made
- *   - each switch sends its one field and lands where the server's answer
- *     lands; it moves on the tap, and a second tap while one is out does
- *     nothing
- *   - a refused write puts the switch back and says so; a failed read says so
- *     with a way to try again
- *   - the words under each switch say what the server does, plainly, and
- *     nothing on the page claims a default that depends on age: both
- *     switches are opt-in, and an account that never chose starts where Flock
- *     has always been, whatever its date of birth
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false invitesAndSuggestionsSettings
+ * Who can add the account to a flock (everyone, or friends only) and whether Flock
+ * suggests it to people who are not its friends.
  */
 const React = require('react');
 const fs = require('fs');
@@ -136,9 +112,6 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-// What the server answers for every account that never chose, a teen's
-// included (the age defaults are off in backend
-// utils/invitesAndSuggestions.js), and what it answers after both are chosen.
 const OPEN = { invitesFrom: 'everyone', showInSuggestions: true };
 const CHOSEN = { invitesFrom: 'friends', showInSuggestions: false };
 
@@ -280,28 +253,22 @@ test('the words say what the server does, plainly', async () => {
   }
   // Friends only means friends only.
   expect(INVITES_SWITCH).toBe('Only friends can invite me to flocks');
-  // The switch covers the suggestions and nothing else, because name search
-  // and friend codes still find the account, so no word on the page may
-  // promise that turning it off hides the account.
   expect(SUGGESTIONS_SWITCH).toBe('Show me in Quick Add');
   render(React.createElement(ProfileSettings, props()));
   await act(async () => {});
   expect(document.body.textContent).not.toMatch(/\b(hide|hidden|invisible|nobody can find|can't be found|cannot be found|private)\b/i);
 });
 
-// Both switches are opt-in for every account, so nothing here may say that
-// teens, or anyone, start somewhere safer. Turning on the age defaults in
-// backend utils/invitesAndSuggestions.js would change what this page has to
-// say, and it starts with the privacy policy.
+// Both switches are opt-in for every account, so nothing here may say that teens, or
+// anyone, start somewhere safer.
 const AGE_CLAIM = /\b(teens?|teenagers?|under 18|minors?|ages?|younger|older|birthdays?|date of birth|by default|defaults?)\b/i;
 
 test('the page claims nothing about age, and reads right where every account starts', async () => {
   for (const line of [INVITES_SWITCH, SUGGESTIONS_SWITCH]) {
     expect(line).not.toMatch(AGE_CLAIM);
   }
-  // Each label says what its switch does when it is on, so it reads true with
-  // the invite switch off and the Quick Add switch on, the start for anyone
-  // who never chose.
+  // Each label says what its switch does when it is on, so it reads true with the invite
+  // switch off and the Quick Add switch on, the start for anyone who never chose.
   render(React.createElement(ProfileSettings, props()));
   await act(async () => {});
   expect(checked(invitesSwitch())).toBe('false');

@@ -1,32 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// An earlier change — socket handlers vs. their REST twins.
-//
-// Every event in sockets/handlers.js has an HTTP counterpart that goes through
-// express-validator. The socket path gets none of that for free, and the gaps
-// between the two are where the bugs live. This file pins the ones that were
-// real:
-//
-//   1. send_dm took `receiverId` exactly as it arrived. POST /api/dm/:userId
-//      refuses a self-DM and coerces the id with `param('userId').isInt()`;
-//      the socket did neither, so a self-DM persisted and a whitespace-padded
-//      id wrote a row that was delivered to nobody.
-//   2. dm_react took `emoji` raw, while POST /api/dm/messages/:id/react
-//      enforces a 1-10 character string — and the value is echoed to the
-//      counterpart BEFORE the VARCHAR(10) insert can reject it.
-//   3. leave_flock and stop_sharing_location each run a database query per
-//      event and were the only two such handlers with no rate limit.
-//   4. dm_vote_venue accepted an unscreened, unclamped venue name (its two
-//      siblings, vote_venue and dm_pin_venue, both clamp and screen) and did
-//      its read-then-write toggle across three separate pool checkouts.
-//   5. venue vote tallies grouped by (venue_name, venue_id), splitting one
-//      venue into several rows whenever members voted for it from different
-//      entry points.
-//   6. dm_react, dm_remove_react, dm_vote_venue and dm_pin_venue acknowledged
-//      the person who acted with `socket.emit`, which reaches the one socket
-//      that sent the event. Their REST twins echo to `user:{id}` and reach the
-//      account's other devices, so the same action was more complete over the
-//      transport the client only falls back to when the socket is down.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -132,9 +104,6 @@ function connect(user = { id: 1, name: 'Ava' }) {
 const fire = (socket, event, ...args) => socket.handlers.get(event)(...args);
 const wrote = (table) => calls.filter((c) => new RegExp(`INSERT INTO ${table}`, 'i').test(c.sql));
 
-// ---------------------------------------------------------------------------
-// 1. send_dm — receiver identity
-// ---------------------------------------------------------------------------
 
 test('send_dm refuses a DM addressed to yourself, exactly as the REST route does', async () => {
   const { socket } = connect({ id: 1, name: 'Ava' });
@@ -173,9 +142,6 @@ test('send_dm delivers a numeric-STRING id to the room that id actually names', 
     [/INSERT INTO direct_messages/, [{ id: 99, sender_id: 1, receiver_id: 7 }]],
   ];
 
-  // ' 7 ' is the interesting one: Postgres trims when casting to int, so the
-  // row was written for user 7 while `user: 7 ` matched no room at all and the
-  // message was delivered to nobody.
   await fire(socket, 'send_dm', { receiverId: ' 7 ', message_text: 'hi' });
 
   assert.strictEqual(wrote('direct_messages').length, 1);
@@ -222,10 +188,6 @@ test('a valid string reply id is coerced before it reaches the query', async () 
 });
 
 test("a socket reply's quote names its author, as the REST twin's and the history read's do", async () => {
-  // A client that learns of a block takes that person's words out of a quote
-  // by this id, including a quote on a row that reached it live after the
-  // block: your own echo, landing in a thread emptied for the person who was
-  // blocked, is the case with nothing else to catch it.
   const { io, socket } = connect({ id: 1, name: 'Ava' });
   const quote = { id: 12, message_text: 'earlier', sender_id: 7, sender_name: 'Bo' };
   routes = [
@@ -247,9 +209,6 @@ test("a socket reply's quote names its author, as the REST twin's and the histor
   assert.deepStrictEqual(echo.payload.reply_to, quote, "the sender's own echo carries the same quote");
 });
 
-// ---------------------------------------------------------------------------
-// 2. dm_react — emoji shape
-// ---------------------------------------------------------------------------
 
 test('dm_react will not relay an emoji the column could never hold', async () => {
   const { socket } = connect({ id: 1, name: 'Ava' });
@@ -294,11 +253,8 @@ test('a normal emoji still goes through', async () => {
 });
 
 test('dm_react refuses a banned counterpart, as POST /api/dm/messages/:id/react does', async () => {
-  // The REST twin answers a banned counterpart 403 and writes nothing; this
-  // handler asked only about blocks, so the same reaction landed in a banned
-  // account's thread over the socket. hasDmRelationship answers no for a
-  // banned counterpart, which is modelled here as the relationship read
-  // coming back empty while the block read says the pair is clear.
+  // hasDmRelationship answers no for a banned counterpart, which is modelled here as the
+  // relationship read coming back empty while the block read says the pair is clear.
   const { io, socket } = connect({ id: 1, name: 'Ava' });
   routes = [
     [/SELECT sender_id, receiver_id FROM direct_messages/, [{ sender_id: 7, receiver_id: 1 }]],
@@ -317,9 +273,6 @@ test('dm_react refuses a banned counterpart, as POST /api/dm/messages/:id/react 
   assert.ok(!io.emitted.some((e) => e.event === 'dm_reaction_added'), 'the reactor\'s devices were told it landed');
 });
 
-// ---------------------------------------------------------------------------
-// 3. Rate limits on the handlers that query the database
-// ---------------------------------------------------------------------------
 
 test('leave_flock cannot be used to run unbounded membership queries', async () => {
   const { socket } = connect({ id: 1, name: 'Ava' });
@@ -336,9 +289,7 @@ test('leave_flock cannot be used to run unbounded membership queries', async () 
 });
 
 test('a rate-limited leave_flock still detaches from the room', async () => {
-  // The meter guards the query and the broadcast, NOT the leave. A refused
-  // leave would strand the socket in `flock:{id}` — the room that carries the
-  // budget ceiling and every member's bill share.
+  // The meter guards the query and the broadcast, NOT the leave.
   const { socket } = connect({ id: 1, name: 'Ava' });
   routes = [[/FROM flock_members/, []]];
 
@@ -354,9 +305,6 @@ test('stop_sharing_location is metered, but not out of update_location budget', 
   const { io, socket } = connect({ id: 1, name: 'Ava' });
   routes = [
     [/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ id: 1 }]],
-    // A peer to tell. The stop fans out to `user:{id}` now rather than
-    // broadcasting into the flock room, because the room holds only whoever is
-    // on that chat screen while the PIN went to every accepted member.
     [/FROM flock_members WHERE flock_id = \$1 AND status/, [{ user_id: 2 }]],
     [/FROM user_blocks/, []],
   ];
@@ -386,14 +334,10 @@ test('stop_sharing_location still has a ceiling of its own', async () => {
   assert.ok(membershipQueries <= 30, `saw ${membershipQueries} queries for 200 events`);
 });
 
-// ---------------------------------------------------------------------------
-// 3b. Images are metered as images
-// ---------------------------------------------------------------------------
 
 test('image sends have their own, much tighter ceiling than text sends', async () => {
-  // Each accepted image is a PAID Vision call, a row up to Socket.IO's 8MB
-  // frame ceiling, and that payload again per recipient. The REST twin is
-  // capped at a 1MB body and 300 requests per 15 minutes.
+  // Each accepted image is a PAID Vision call, a row up to Socket.IO's 8MB frame ceiling,
+  // and that payload again per recipient.
   const { socket } = connect({ id: 1, name: 'Ava' });
   const png = 'data:image/png;base64,' + 'A'.repeat(64);
   routes = [
@@ -436,9 +380,6 @@ test('the image ceiling does not silence ordinary chat', async () => {
   assert.strictEqual(wrote('messages').length, afterImages + 1, 'a text message must not be blocked by the image bucket');
 });
 
-// ---------------------------------------------------------------------------
-// 4. dm_vote_venue — screening and atomicity
-// ---------------------------------------------------------------------------
 
 const dmVoteRoutes = () => [
   [/FROM user_blocks/, []],
@@ -507,28 +448,8 @@ test('dm_vote_venue leaves at most one row per voter on either branch', async ()
   assert.strictEqual(wrote('dm_venue_votes').length, 0, 'toggling off does not re-insert');
 });
 
-// ---------------------------------------------------------------------------
-// 4a. The actor's OTHER devices — an echo belongs to the account, not the socket
-// ---------------------------------------------------------------------------
-//
-// Every other gap in this file is about what the socket transport lets THROUGH
-// that REST refuses. This one runs the other way: what the socket transport
-// fails to deliver that REST delivers.
-//
-// An account is several devices on purpose. MAX_SOCKETS_PER_USER is 8 and
-// device tokens are stored per device, so the laptop with the web app open and
-// the phone in the hand are both live sockets sitting in `user:{id}`. Four
-// handlers acknowledged the person who acted with `socket.emit`, which reaches
-// exactly one socket: the one that sent the event. Their twins in
-// routes/messages.js all echo with `io.to(user:${req.user.id})` and reach every
-// one. So a reaction tapped on a phone updated the laptop only when the phone's
-// socket was DOWN and the client fell back to HTTP, which is the wrong way
-// round — the degraded path was the correct one.
-//
-// These four pin the echo to the room. The counterpart's copy is unchanged and
-// asserted alongside each, because `socket.to(...)` excludes the sending socket
-// and `io.to(...)` does not, and confusing the two is how an echo becomes a
-// duplicate.
+// Every other gap in this file is about what the socket transport lets THROUGH that REST
+// refuses.
 
 test('dm_react echoes to every device of the reactor, not just the one that tapped', async () => {
   const { io, socket } = connect({ id: 1, name: 'Ava' });
@@ -578,9 +499,7 @@ test('dm_remove_react takes the reaction off every device of the person who remo
 });
 
 test('a removal that removed nothing announces nothing to anybody', async () => {
-  // It used to emit on every attempt, row or no row, so a participant could
-  // push an event naming themselves into the other person's socket as often
-  // as the dm_react budget allowed. The REST twin answers 404 and says nothing.
+  // The REST twin answers 404 and says nothing.
   const { io, socket } = connect({ id: 1, name: 'Ava' });
   routes = [
     [/SELECT sender_id, receiver_id FROM direct_messages/, [{ sender_id: 1, receiver_id: 7 }]],
@@ -597,10 +516,7 @@ test('a removal that removed nothing announces nothing to anybody', async () => 
 });
 
 test('taking your reaction back from a banned account\'s DM works and tells only your own devices', async () => {
-  // The removal is cleanup of your own row and stays allowed. The event is
-  // contact, and a banned counterpart gets none: hasDmRelationship answers no
-  // for a ban, which for the two people a message sits between is all it can
-  // answer no for.
+  // The removal is cleanup of your own row and stays allowed.
   const { io, socket } = connect({ id: 1, name: 'Ava' });
   routes = [
     [/SELECT sender_id, receiver_id FROM direct_messages/, [{ sender_id: 1, receiver_id: 7 }]],
@@ -630,10 +546,8 @@ test('dm_new_vote reaches the voter\'s other devices, and the two payloads stay 
   const echo = io.emitted.find((e) => e.event === 'dm_new_vote');
   assert.ok(toPeer && echo, 'both sides are told');
   assert.strictEqual(echo.room, 'user:1');
-  // `withUserId` names the OTHER end of the conversation and is therefore
-  // different in each copy. Only the delivery changed here; if these two ever
-  // become the same value, App.js files one of the tallies under the wrong
-  // thread again.
+  // `withUserId` names the OTHER end of the conversation and is therefore different in
+  // each copy.
   assert.strictEqual(toPeer.payload.withUserId, 1, 'the peer is told the thread is with the voter');
   assert.strictEqual(echo.payload.withUserId, 7, 'and the voter is told it is with the peer');
   assert.deepStrictEqual(echo.payload.votes, tally);
@@ -662,9 +576,6 @@ test('dm_venue_pinned reaches the pinner\'s other devices, and the two payloads 
   assert.ok(!socket.emitted.some((e) => e.target === 'self'));
 });
 
-// ---------------------------------------------------------------------------
-// 4b. Presence obeys blocks in BOTH directions
-// ---------------------------------------------------------------------------
 
 test('going offline is hidden from blocked users, exactly as arriving is', async () => {
   const { socket } = connect({ id: 1, name: 'Ava' });
@@ -717,12 +628,8 @@ test('disconnect hides the departure from blocked users too', async () => {
   assert.strictEqual(offline.length, 1, 'still announced exactly once');
   assert.ok(offline[0].excepted && offline[0].excepted.includes('user:9'));
 
-  // A DROPPED CONNECTION IS THE LIKELIEST WAY A SHARE ENDS. services/socket.js
-  // tears the socket down the instant the app is backgrounded on native, so no
-  // explicit stop is ever sent. This used to broadcast into the flock room,
-  // which holds only the sockets on that chat screen, while the pin itself went
-  // to every accepted member - so the people most likely to be holding a stale
-  // pin were exactly the ones the stop could not reach.
+  // services/socket.js tears the socket down the instant the app is backgrounded on
+  // native, so no explicit stop is ever sent.
   const stopped = io.emitted.filter((e) => e.event === 'member_stopped_sharing');
   assert.deepStrictEqual(stopped.map((e) => e.room).sort(), ['user:8'],
     'the stop went to the room rather than to the members holding the pin');
@@ -731,15 +638,6 @@ test('disconnect hides the departure from blocked users too', async () => {
 });
 
 test('a DM location share ends when the connection does', async () => {
-  // The flock share had a disconnect path; the DM share had none. It was
-  // symmetric only while both sides stayed connected, and the likelier end of a
-  // DM share is that the sharer's connection simply goes - services/socket.js
-  // tears the socket down the instant the app is backgrounded on native. Their
-  // emit loop stops, no stop is ever sent, and the recipient's dmMemberLocation
-  // is only cleared by dm_member_stopped_sharing or by switching threads, so
-  // the banner kept saying the other person was sharing indefinitely. Their own
-  // React state does not survive a relaunch either, so they never resume and
-  // never send the stop themselves.
   const { io, socket } = connect({ id: 1, name: 'Ava' });
   routes = [
     [/FROM user_blocks/, []],
@@ -776,10 +674,8 @@ test('a DM share that was stopped properly is not announced twice on disconnect'
     'the disconnect re-announced a share that had already ended');
 });
 
-// A second connection for the SAME account on the same io: the phone beside
-// the laptop, or the session before a network drop beside the one after it.
-// dm_stop_sharing_location answers through socket.to and the disconnect path
-// through io.to, so a count of stops has to read both.
+// A second connection for the SAME account on the same io: the phone beside the laptop,
+// or the session before a network drop beside the one after it.
 function reconnect(io, user, id) {
   const socket = fakeSocket(id, user);
   registerHandlers(io, socket);
@@ -796,10 +692,8 @@ function dmShareWorld() {
 }
 
 test('a share from two devices ends when the LAST of them does', async () => {
-  // dm_member_stopped_sharing is an account-level event: the recipient clears
-  // the one pin they hold for this user. The sharing set was per socket, so
-  // the phone going to the background told the peer that this user had
-  // stopped while the laptop was still sending a position every ten seconds.
+  // dm_member_stopped_sharing is an account-level event: the recipient clears the one pin
+  // they hold for this user.
   const ava = { id: 1, name: 'Ava' };
   const { io, socket: phone } = connect(ava);
   const laptop = reconnect(io, ava, 's2');
@@ -820,11 +714,6 @@ test('a share from two devices ends when the LAST of them does', async () => {
 });
 
 test('a stale socket disconnecting late does not clear the share the new session is sending', async () => {
-  // The likelier two-socket case, on one phone: the connection drops, the
-  // client reconnects and carries on sharing on the new socket, and the old
-  // socket's disconnect only fires when its ping timeout expires, tens of
-  // seconds later. That late disconnect used to wipe the pin the live session
-  // was still feeding.
   const ava = { id: 1, name: 'Ava' };
   const { io, socket: stale } = connect(ava);
   dmShareWorld();
@@ -847,9 +736,8 @@ test('a stale socket disconnecting late does not clear the share the new session
 });
 
 test('a stale disconnect that lands BEFORE the new session shares still ends the share', async () => {
-  // The other ordering. Nobody is feeding the pin at that moment, so the peer
-  // must be told; the new session then starts a fresh share that ends on its
-  // own terms.
+  // Nobody is feeding the pin at that moment, so the peer must be told; the new session
+  // then starts a fresh share that ends on its own terms.
   const ava = { id: 1, name: 'Ava' };
   const { io, socket: stale } = connect(ava);
   dmShareWorld();
@@ -865,9 +753,7 @@ test('a stale disconnect that lands BEFORE the new session shares still ends the
 });
 
 test('a socket that shares every ten seconds is counted once, so its own stop still lands', async () => {
-  // dm_share_location arrives per position tick. Counted per event rather
-  // than per socket, five ticks would have needed five stops before the peer
-  // heard one.
+  // dm_share_location arrives per position tick.
   const { io, socket } = connect({ id: 1, name: 'Ava' });
   dmShareWorld();
   for (let i = 0; i < 5; i++) {
@@ -881,10 +767,6 @@ test('a socket that shares every ten seconds is counted once, so its own stop st
 });
 
 test('a stop from a socket that never shared still clears a pin nobody is feeding', async () => {
-  // The reconnect case in reverse: the share was on the socket that dropped,
-  // whose disconnect already announced the end, and the user taps stop on the
-  // new socket before its first tick. Refusing that stop would only be right
-  // if another socket were still sharing, and none is.
   const { io, socket } = connect({ id: 1, name: 'Ava' });
   dmShareWorld();
   await fire(socket, 'dm_stop_sharing_location', { receiverId: 2 });
@@ -909,9 +791,6 @@ test('one disconnect costs one block lookup, however many flocks were open', asy
   );
 });
 
-// ---------------------------------------------------------------------------
-// 4c. Coordinates that are not coordinates
-// ---------------------------------------------------------------------------
 
 test('a coordinate that is not a real coordinate never reaches anyone map', async () => {
   const { io, socket } = connect({ id: 1, name: 'Ava' });
@@ -953,9 +832,6 @@ test('DM typing will not put junk into the shared block cache', async () => {
   assert.strictEqual(socket.emitted.length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// 4d. A relayed state transition is delivered once, not on demand
-// ---------------------------------------------------------------------------
 
 test('one pending friend request cannot be rung into a victim client repeatedly', async () => {
   const { io, socket } = connect({ id: 1, name: 'Ava' });
@@ -980,9 +856,8 @@ test('the relay ceiling survives a reconnect, because a socket id is free', asyn
   await fire(first.socket, 'friend_request_sent', { toUserId: 9 });
   assert.strictEqual(first.io.emitted.filter((e) => e.event === 'friend_request_received').length, 1);
 
-  // A brand new connection for the same account, built WITHOUT going through
-  // `connect` — which resets every process-global counter, the way a restart
-  // would. Reconnecting is free; the pair ceiling must not be per-socket state.
+  // A brand new connection for the same account, built WITHOUT going through `connect` —
+  // which resets every process-global counter, the way a restart would.
   const io2 = fakeIo();
   const s2 = fakeSocket('s2', { id: 1, name: 'Ava' });
   registerHandlers(io2, s2);
@@ -1027,9 +902,6 @@ test('a flood is refused before it costs a database query', async () => {
   assert.strictEqual(calls.length, 0, 'the pair ceiling is checked before the block and row lookups');
 });
 
-// ---------------------------------------------------------------------------
-// 4e. One event, one shape, whichever transport produced it
-// ---------------------------------------------------------------------------
 
 test('socket-originated flock events carry the integer id the client matches on', async () => {
   const { io, socket } = connect({ id: 1, name: 'Ava' });
@@ -1041,9 +913,8 @@ test('socket-originated flock events carry the integer id the client matches on'
     [/FROM user_blocks/, []],
   ];
 
-  // App.js matches with `f.id !== data.flockId` against the integer id the REST
-  // API gave it, and routes/venues.js sends `parseInt(...)` for the same event
-  // names. A socket payload of "42" produced an event every client discarded.
+  // App.js matches with `f.id !== data.flockId` against the integer id the REST API gave
+  // it, and routes/venues.js sends `parseInt(...)` for the same event names.
   await fire(socket, 'select_venue', { flockId: '42', venue_name: "Joe's Bar" });
 
   const selected = io.emitted.find((e) => e.event === 'venue_selected');
@@ -1052,9 +923,6 @@ test('socket-originated flock events carry the integer id the client matches on'
   assert.strictEqual(selected.room, 'flock:42', 'and the room name is unchanged');
 });
 
-// ---------------------------------------------------------------------------
-// 5. Vote tallies group by the thing the unique key is on
-// ---------------------------------------------------------------------------
 
 test('vote_venue tallies group by venue_name alone, so one venue is one row', async () => {
   const { socket } = connect({ id: 1, name: 'Ava' });
@@ -1089,12 +957,8 @@ test('vote_venue tallies group by venue_name alone, so one venue is one row', as
 
 
 test('a socket that disconnects while dm_share_location is still authorizing registers nothing', async () => {
-  // The handler awaits the block and relationship checks, then adds the peer
-  // and moves the account-level count up. If the transport went during those
-  // awaits, the disconnect handler had already run over an empty set, and the
-  // late registration was never withdrawn: the count said live for good, so
-  // the account's next session could stop sharing and the peer would never be
-  // told (audit, 2026-09-05).
+  // The handler awaits the block and relationship checks, then adds the peer and moves
+  // the account-level count up.
   const ava = { id: 1, name: 'Ava' };
   const { io, socket: dead } = connect(ava);
   dmShareWorld();
@@ -1115,10 +979,8 @@ test('a socket that disconnects while dm_share_location is still authorizing reg
 
 
 test('send_dm echoes to every device of the sender, the way the reaction and pin echoes do', async () => {
-  // A socket.emit reached the phone that sent and left the laptop in the same
-  // thread showing nothing until it reconnected (guest and DM audit,
-  // 2026-09-05). The counterpart still hears it over socket.to; the sender's
-  // copy leaves through io, which the whole account is in.
+  // The counterpart still hears it over socket.to; the sender's copy leaves through io,
+  // which the whole account is in.
   const { io, socket } = connect({ id: 1, name: 'Ava' });
   routes = [
     [/FROM user_blocks/, []],

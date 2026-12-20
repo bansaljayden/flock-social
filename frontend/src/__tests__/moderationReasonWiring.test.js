@@ -1,41 +1,10 @@
-/**
- * The moderation REASON, end to end across the console:
- *
- *   src/website/ModerationDashboard.js
- *
- * moderation_actions.reason is the recorded rationale for every takedown and
- * ban. The server has accepted it for as long as the column has existed; the
- * console is the only writer and the only reader, so a break on either side of
- * this file means takedowns happen with no recorded why. This file pins the
- * whole loop:
- *
- *   1. SENDING. The typed reason rides in the PUT body with whichever action
- *      is clicked; it is trimmed; an empty or whitespace-only draft is OMITTED
- *      (the server stores what it is sent verbatim, and a stored '' reads as a
- *      moderator who wrote nothing on purpose). A draft typed on one card must
- *      never attach itself to an action on another card, and a sent draft must
- *      not survive to ride with the NEXT action on the same card.
- *
- *   2. RENDERING. A stored reason shows on its audit row as plain text. A row
- *      whose reason is missing entirely (an older backend, or a route that
- *      never wrote one) renders NOTHING for it: no "undefined", no "null", no
- *      empty styled block.
- *
- *   3. HOSTILE INPUT. The reason is free text a moderator typed, stored and
- *      played back. HTML in it must come back as characters, not markup. The
- *      full 1000-character cap must survive the round trip, and the input must
- *      not be able to compose a reason the server would refuse.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- */
+/** moderation_actions.reason is the recorded rationale for every takedown and ban. */
 
 const React = require('react');
 const { render, screen, fireEvent, waitFor, within } = require('@testing-library/react');
 
-// services/api opens PostHog and a fetch wrapper on import; the console needs
-// three names off it. Plain functions, not jest.fn(): react-scripts sets
-// resetMocks: true, which strips implementations off jest mocks between tests.
+// services/api opens PostHog and a fetch wrapper on import; the console needs three names
+// off it.
 jest.mock('../services/api', () => ({
   BASE_URL: 'https://api.test',
   getToken: () => 'test-token',
@@ -106,10 +75,6 @@ beforeEach(() => {
     return Promise.resolve(handler(p, options));
   };
   // jsdom implements neither; the console calls both.
-  // The console reads THREE lists on mount: the queue, the audit log and the
-  // unverified venue claims. A default stub for the third so every test written
-  // before it existed still describes a console whose other two reads worked;
-  // any test that cares overrides this key.
   routes[VENUES] = () => respond({ venues: [] });
   window.confirm = () => true;
   window.alert = () => {};
@@ -137,9 +102,6 @@ const capturePuts = (reloadReports) => {
 
 const REASON_INPUT = 'Reason for actions on this report';
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. Sending
-// ═══════════════════════════════════════════════════════════════════════════
 describe('the typed reason is sent with the action', () => {
   test('a reason rides in the PUT body with a hide, trimmed', async () => {
     routes[REPORTS] = () => respond(queueBody([aReport()]));
@@ -235,9 +197,7 @@ describe('the typed reason is sent with the action', () => {
   });
 
   test('the rendered input cannot compose a reason the server would refuse', async () => {
-    // PUT /api/admin/reports/:id refuses reason.length > 1000. Read the cap
-    // off the RENDERED element, not the source, so a refactor that moves the
-    // attribute cannot fake a pass.
+    // PUT /api/admin/reports/:id refuses reason.length > 1000.
     routes[REPORTS] = () => respond(queueBody([aReport()]));
     routes[ACTIONS] = () => respond({ actions: [] });
     await renderConsole();
@@ -248,9 +208,6 @@ describe('the typed reason is sent with the action', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. Rendering
-// ═══════════════════════════════════════════════════════════════════════════
 describe('the audit log shows the reason when it exists and nothing when it does not', () => {
   const logWith = (actions) => {
     routes[REPORTS] = () => respond(queueBody([]));
@@ -299,9 +256,6 @@ describe('the audit log shows the reason when it exists and nothing when it does
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. Hostile input
-// ═══════════════════════════════════════════════════════════════════════════
 describe('a reason containing HTML renders as characters, not markup', () => {
   test('script and img payloads in a stored reason come back inert', async () => {
     const hostile = '<img src=x onerror="window.pwned=1"><script>window.pwned=2</script><b>not bold</b>';

@@ -1,28 +1,6 @@
 /**
- * A VENUE'S DEAL, ON ONE LINE.
- *
- * The venue page lists every live deal a venue's owner has posted under "Deals
- * & Promotions" and the gift glyph, each as a card: the title, the description,
- * then the time slot and days (components/overlays/VenueDetailSheet.js). A
- * flock's vote and Birdie's venue cards carry ONE of them, the newest the server
- * says this person may see (backend utils/venueDeals.js, the venue page's own
- * rules), as { title, time_slot, days }, and draw it here in the page's style:
- * the gift glyph in the accent, the title in the page's title tone, and when it
- * runs after a middle dot in the page's quieter tone. One line that truncates
- * rather than wraps, so a long deal never pushes a vote row's buttons around.
- *
- * NOTHING HERE DECIDES WHO SEES A DEAL. A drink deal never arrives for an
- * account the server does not know is 21, so this file draws what it is handed.
- * No deal, or a deal with no title, draws nothing.
- *
- * THE WORDS ARE THE OWNER'S. The time slot and the days are a choice from the
- * owner's editor ("Happy Hour", "Weekdays") or, with its Custom choice, their
- * own words ("5 to 7pm", "Tuesday to Thursday"), and they are printed as
- * written. Nothing stores when a deal starts or ends, so nothing here says it
- * is on right now; the venue page does not either.
- *
- * A span, not a paragraph, because two of the rows it sits in are buttons, and
- * a button holds phrasing content only.
+ * A drink deal never arrives for an account the server does not know is 21, so this file
+ * draws what it is handed.
  */
 import React from 'react';
 import Icons from '../ui/Icons';

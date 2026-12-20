@@ -1,19 +1,6 @@
 /**
- * THE HEAT KEEPS THE CATEGORY FILTER ACROSS A BASEMAP SWAP.
- *
- * setStyle throws away every source the app added, so rehydrateAfterStyleSwap
- * in components/map/MapLibreMapView.js puts the crowd heat back. It rebuilt it
- * from every scored venue and skipped the category filter the other two heat
- * feeders apply, and nothing re-runs either of those after a swap. So with
- * Nightlife chosen, tapping satellite, or the phone turning to dark mode at
- * sunset, brought back red and amber heat over restaurants whose pins were
- * hidden, and it stayed that way until the filter or the venue list changed.
- *
- * Mounted for real against a fake MapLibre engine, because the swap is an
- * ordering of effects and map events that a source scan cannot see.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test mapHeatFilterAfterStyleSwap --watchAll=false
+ * setStyle throws away every source the app added, so rehydrateAfterStyleSwap in
+ * components/map/MapLibreMapView.js puts the crowd heat back.
  */
 const React = require('react');
 const { render, screen, fireEvent, waitFor, act } = require('@testing-library/react');
@@ -28,14 +15,7 @@ jest.mock('../context/ThemeContext', () => ({
 }));
 jest.mock('../services/userSettings', () => ({ queueSync: () => {} }));
 
-// The engine, reduced to what the view calls. setStyle drops every source and
-// layer the way MapLibre does; fire() runs `on` handlers and then drains the
-// `once` ones, which is how the view hears that a new style has loaded.
-//
-// It stands in for components/map/mapEngine.js, the one module the view loads
-// its engine through. With the key set above the real one would load
-// @maptiler/sdk, which ships as ES modules only and which Jest under
-// react-scripts does not transform.
+// The engine, reduced to what the view calls.
 const mockMaps = [];
 jest.mock('../components/map/mapEngine', () => {
   class FakeSource {

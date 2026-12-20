@@ -1,13 +1,4 @@
-/**
- * The places a free account meets a limit lead somewhere (2026-09-24).
- *
- * A screenshot pass with the paywall on found four of them ending in nothing:
- * Birdie at its daily cap had no way to Pro and kept offering suggestion chips
- * that could not send; the locked venue card drew the hour-by-hour heading over
- * an empty gap; the You tab showed crowd alerts switched on for an account the
- * server never sends them to; and /pro's sign-in dropped the reader on /app
- * with no way back. Source contracts, plus the return helper run for real.
- */
+/** Source contracts, plus the return helper run for real. */
 import { rememberReturnAfterSignIn, takeReturnAfterSignIn } from '../lib/returnAfterSignIn';
 
 const fs = require('fs');
@@ -43,10 +34,6 @@ describe('Birdie at the daily cap', () => {
   });
 
   test("the Nest's own field at rest says so too, and sends nothing (2026-11-06)", () => {
-    // The resting field in the Nest's page took a question at the cap and
-    // sent nothing, with no thread open to say why. It is off now, with the
-    // composer's own line under it and Get Flock Pro where it is sold
-    // (birdieInline.test.js renders it).
     const section = read('components/nest/NestBirdieSection.js');
     expect(section).toMatch(/disabled=\{outOfChirps\}/);
     expect(section).toMatch(/They come back \{birdieBackText\(resetsAt\)\}\./);

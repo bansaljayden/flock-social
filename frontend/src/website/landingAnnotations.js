@@ -1,32 +1,4 @@
-/* The notes on the home page's annotated captures (AnnotatedShot.js).
-
-   Every box was measured on its 780 x 1688 capture as the capture was taken
-   (scripts/capture-screenshots.mjs --story=site, 2026-11-07, its
-   anchors-v3.json): a button, chip or field is its own box from the page, and
-   text and icons are the box of their own pixels in the frame, in percent of
-   the capture's width and height. A pixel re-measure of the shipped @2x files
-   agrees with every box to within 0.34 of a point. A note marks its target
-   from OUTSIDE it, so the marker never covers what it names:
-     kind 'text'  the leader ends in a small dot just past the text's edge;
-     kind 'box'   a whole button, chip, field or list gets a thin outline,
-                  and the leader meets the outline's edge.
-   On a phone the number sits at `dot`, beside the element, and must clear
-   every box in `avoid` (the lines of text around it); annotatedShot.test.js
-   holds both to that at the narrowest phone this page supports, and each
-   `dot` was placed where it covers no line of text in the frame at all.
-   `y` moves a note's label off its target's line when two labels on one side
-   would otherwise sit too close; the leader then bends in the gap beside the
-   phone, never across the screen.
-   `crop` cuts a capture down to the sheet that is its subject (2026-11-06):
-   the budget and the bill were each a full phone of the app's blurred chat,
-   near-black, with the sheet in its lower half. The cut files start that
-   share of the way down, on the sheet's own top edge, its first whole row
-   (rows 610 and 750 of 1688, so 36.14% and 44.43%), and the boxes here stay
-   as measured on the whole capture (AnnotatedShot.js maps them).
-   The three Friday beats keep every note on the phone's far side from their
-   words, so the words and the notes never compete for one side; their
-   layouts are one-sided and the sides follow the beat: words left, notes right
-   on the vote; words right, notes left on the budget and the bill. */
+/* The notes on the home page's annotated captures (AnnotatedShot.js). */
 
 export const ANNOTATIONS = {
   vote: {

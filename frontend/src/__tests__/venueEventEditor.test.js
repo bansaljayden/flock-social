@@ -1,23 +1,6 @@
 /**
- * THE OWNER'S CREATE EVENT FORM ASKS FOR A REAL DATE (2026-10-20).
- *
- * A venue's events used to reach nobody, and the form took any text as a date
- * ("Jan 24", "this Friday"). Events now show on the venue card, but only with a
- * calendar date the card can put in order and retire once it has passed. This
- * pins the form:
- *
- *   - a date picker bounded to today through a year on, required for a new
- *     event, with a clear reason when a typed date is out of bounds;
- *   - an older event's typed date is shown, never erased by a retitle, and
- *     replaced the moment a calendar date is picked;
- *   - retitling an event whose date has passed still saves;
- *   - the dashboard's list says per event whether people can see it.
- *
- * The line over the form that said who would see the event went with the
- * rest of the fine print (2026-11-28).
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=venueEventEditor
+ * Events now show on the venue card, but only with a calendar date the card can put in
+ * order and retire once it has passed.
  */
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';

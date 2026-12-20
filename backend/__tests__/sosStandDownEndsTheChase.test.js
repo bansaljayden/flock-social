@@ -1,71 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// AN SOS, ITS STAND-DOWN, AND THE LOCATION THAT MUST NOT OUTLIVE IT.
 // On a real, migrated Postgres, through the real routes.
-//
-// THE DEFECT. An SOS pressed indoors goes out with no position. The app keeps
-// asking the phone for a fix for up to 45 seconds and posts it as a second
-// alert, which /alert lets through its sixty second floor because the last
-// alert had no location and this one does. Standing the alert down wrote
-// nothing on the alert, so when the fix landed after "Tell them I'm OK" the
-// rule still held, and a new emergency email and a new flock alarm with a map
-// went out to everybody who had just been told the person was fine.
-//
-// Migration 084 gives the alert a withdrawn_at, the stand-down sets it under
-// the same per-user advisory lock the alert's claim takes, and /alert refuses
-// a follow-up to a withdrawn alert. The app's half (the chase ends on the
-// stand-down) is frontend/src/__tests__/sosFollowUpChase.test.js.
-//
-// Also here, because they need real rows to mean anything:
-//   * the stand-down reaches everyone any still-standing alert reached, not
-//     only the newest alert's people (a flockmate who left the plan, a contact
-//     removed, between two alerts);
-//   * a follow-up goes only to the addresses the first alert went to;
-//   * the flock leg of an alert stood down before it rang tells nobody;
-//   * an OLDER BUILD, which never names the alert its chase follows, is held
-//     off after "I'm OK" for as long as its fix can still arrive. Its fix can
-//     come 106 seconds after the alert (the app's 30 second wait for the first
-//     answer, its 45 second chase, and a 30 second leash on the follow-up),
-//     and the sixty second floor this used to lean on was passed by a slow
-//     email fan-out followed by a full chase;
-//   * an ALARM PUSH never lands after its all-clear. They share one
-//     lock-screen slot, so an alarm reaching a phone after "I'm OK" put
-//     "needs help" back over it: one not yet at the provider when the
-//     stand-down committed, one still running there, or a retry queued by a
-//     send that failed after the stand-down had cleared the outbox;
-//   * and an ALL-CLEAR never lands after a newer alarm that still stands. A
-//     new SOS more than two minutes after the first is past every hold, and
-//     an all-clear for the old alert still at the provider landed on top of
-//     the new alarm, so the phone said "says they are OK" during an
-//     emergency. Whatever lands last is checked against emergency_alerts, in
-//     every order: an all-clear after a newer alarm, two all-clears around
-//     one, and an older alarm after a newer one;
-//   * on each device, and whatever the last answer was: a correction the
-//     provider refused, a send that landed but answered as a failure, a
-//     second stand-down in the same slot, a token replaced mid-way, a retry
-//     that the correction made a second ring of, an older all-clear standing
-//     in for a newer one, a device corrected to one push without end, one
-//     device's spent history holding another's back, a replaced token
-//     starting the count again, a token replaced while its own correction was
-//     out or while its retry waited, a chain whose counts are all forgotten,
-//     which the alert's deadline still ends, and a correction still out at
-//     the send deadline whose retry was written after the check it set off;
-//   * and the alert's deadline bounds what is started, not what finishes: an
-//     all-clear accepted just inside the window, or a correction started
-//     inside it, goes out when the reads in front of it end after it, and an
-//     all-clear's retry expires with the alerts its stand-down withdrew, never
-//     with a newer alert's window;
-//   * and the times that let the app tell an alarm from the stand-down that
-//     called it off: the stand-down's socket event skips anybody a newer
-//     alarm reached, and every all-clear carries the stand-down's own time.
-//
-// Mail and pushes are captured, never sent: emailService.sendEmail and
-// pushHelper.pushAlways are replaced before routes/safety.js loads. The push
-// tests at the bottom let a captured push go on into the real pushHelper
-// (pushThrough), with the provider itself replaced by
-// firebaseService.__setSenderForTests, so what reaches each phone, and in what
-// order, is recorded without anything leaving this machine.
-// ---------------------------------------------------------------------------
 const test = require('node:test');
 const assert = require('node:assert');
 const os = require('node:os');
@@ -225,9 +159,6 @@ const here = () => ({ mails: mails.length, pushes: pushes.length, emits: emits.l
 
 const FIX = { latitude: 40.7128, longitude: -74.006, accuracy: 25, includeLocation: true };
 
-// ===========================================================================
-// The follow-up cannot outlive the stand-down
-// ===========================================================================
 
 test('after "I am OK", the location follow-up is refused: no row, no mail, no push, no signal', async () => {
   const ava = await mkUser('Ava');
@@ -304,9 +235,6 @@ test('past the hold, a new press after the all-clear is a new alert, not an upda
   const alarm = await call('POST', '/api/safety/alert', { token: bo.token, body: { includeLocation: false } });
   assert.strictEqual(alarm.status, 200);
   await call('POST', '/api/safety/alert/cancel', { token: bo.token, body: {} });
-  // Two minutes and five seconds on: past the hold a press that brings a
-  // location keeps after a stand-down of an alert that had none (it has the
-  // shape of an older build's chase until then; see the tests below).
   await pool.query(`UPDATE emergency_alerts SET created_at = created_at - INTERVAL '125 seconds' WHERE user_id = $1`, [bo.id]);
   const mark = here();
 
@@ -318,9 +246,6 @@ test('past the hold, a new press after the all-clear is a new alert, not an upda
   assert.doesNotMatch(mail.html, /This is an update/);
 });
 
-// ===========================================================================
-// The stand-down reaches everyone any standing alert reached
-// ===========================================================================
 
 test('a flockmate who left and a contact removed between two alerts are still told it is over', async () => {
   const bea = await mkUser('Bea');
@@ -369,11 +294,6 @@ test('a follow-up goes only to the addresses the first alert went to, and to its
   const h1 = await mkUser('Ike');
   await mkPlan(cy, [h1]);
   await addContact(cy, 'Mum', 'mum.cy@example.com', '5550141');
-  // Mum was on the list well before the SOS. Written a second back, because
-  // the route compares her row's time with the alert's claim time after that
-  // has been through a JS Date, which keeps milliseconds only: a contact row
-  // written inside the same millisecond as the claim read as added after it,
-  // and this test failed now and then for that alone.
   await pool.query(`UPDATE trusted_contacts SET created_at = created_at - INTERVAL '1 second' WHERE user_id = $1`, [cy.id]);
 
   const first = await call('POST', '/api/safety/alert', { token: cy.token, body: { includeLocation: false } });
@@ -396,9 +316,6 @@ test('a follow-up goes only to the addresses the first alert went to, and to its
   assert.strictEqual(got.pushes[0].data.latitude, FIX.latitude);
 });
 
-// ===========================================================================
-// The flock leg of an alert withdrawn before it rang
-// ===========================================================================
 
 test('a flock leg that finds its alert already withdrawn tells nobody and records nobody', async () => {
   const di = await mkUser('Di');
@@ -418,13 +335,6 @@ test('a flock leg that finds its alert already withdrawn tells nobody and record
   assert.deepStrictEqual(after.flock_recipient_ids, [], 'nobody is recorded, so no all-clear goes to people who heard nothing');
 });
 
-// ===========================================================================
-// An older build's chase, after "I'm OK"
-// ===========================================================================
-//
-// The build in App Review never names the alert its chase follows, and its
-// stand-down does not end the chase, so time since the alert is all that tells
-// its fix from a fresh press (routes/safety.js, STOOD_DOWN_CHASE_HOLD_MS).
 
 // "Tell them I'm OK", then the clock moved on: every alert row of the user is
 // made `seconds` older, which is what the refusal measures from.
@@ -479,10 +389,6 @@ test('an older build\'s fix 100 seconds after the alert, and after "I am OK", is
 });
 
 test('the longer hold is for the chase\'s shape alone: anything else waits out the sixty second floor', async () => {
-  // A chase runs only after an alert that went out without a location, and it
-  // posts only a fix. A press without a location, or after an alert that had
-  // one, cannot be that chase, and every second of this refusal is a second
-  // somebody who said "I'm OK" and needs help again is told to wait.
   const gil = await mkUser('Gil');
   await addContact(gil, 'Mum', 'mum.gil@example.com', '5550181');
   assert.strictEqual((await call('POST', '/api/safety/alert', { token: gil.token, body: { includeLocation: false } })).status, 200);
@@ -532,14 +438,6 @@ test('when the attempt ceiling is already reached, the refusal after "I am OK" n
   assert.match(res.body.error, /911/);
 });
 
-// ===========================================================================
-// An alarm push never lands after its all-clear
-// ===========================================================================
-//
-// The alarm and the all-clear share one lock-screen slot per sender, so the
-// last of the two to reach a phone is what it shows, and a tap on "needs help"
-// opens the full-screen alarm on any build that has not seen the stand-down.
-// These run the real pushHelper on these rows, with only the provider stubbed.
 
 // A registered phone for `user`.
 async function addPhone(user) {
@@ -552,15 +450,7 @@ async function addPhone(user) {
   return { token, id: row.id };
 }
 
-// The provider as the phones see it. `landed` is every message it accepted, in
-// the order it accepted them. `hold` picks messages that stay running at the
-// provider until the test lets each one land, or fail with a 5xx: a send still
-// out, which firebase-admin keeps retrying well past our 8 second deadline.
-// `lost` is the third way such a send ends: an attempt reached the phone, its
-// reply was lost, and the send answers with the 5xx of a later attempt.
-// `gone` picks messages whose token the provider no longer knows, and
-// `refuse` ones it answers at once with a 5xx, every time it is asked, unless
-// the test is holding that one message.
+// The provider as the phones see it.
 function stubProvider({ hold = () => false, gone = () => false, refuse = () => false } = {}) {
   const landed = [];
   const held = [];
@@ -710,9 +600,6 @@ test('an alarm for an alert already stood down is not sent, fresh or from the ou
     const late = await realPushAlways(lu.id, captured.title, captured.body, captured.data);
     assert.strictEqual(late.reason, 'withdrawn', JSON.stringify(late));
 
-    // As a retry queued after the stand-down had cleared the outbox, and as a
-    // row queued before alarms named their alert, which asks about the
-    // sender's newest alert instead.
     const { alertId, ...unnamed } = captured.data;
     assert.ok(alertId);
     for (const data of [captured.data, unnamed]) {
@@ -756,9 +643,6 @@ test('an alarm the provider refuses after "I am OK" is not queued for a retry', 
       if (standDown) {
         assert.deepStrictEqual(retries, [], 'a retry of the withdrawn alarm was queued after the stand-down cleared the outbox');
         await sleep(100);
-        // A 5xx does not say the alarm never arrived: firebase-admin retries a
-        // send by itself, and an attempt that landed answers as a failure when
-        // its reply is lost. So the phone is sent what is true once more.
         assert.deepStrictEqual(provider.landed.map((m) => m.data.type), ['safety_alert_cancelled', 'safety_alert_cancelled'],
           'a phone that may be holding the withdrawn alarm was not sent the all-clear again');
       } else {
@@ -851,19 +735,7 @@ test('a late all-clear is not laid over a newer alarm from the same person; anyo
   }
 });
 
-// ===========================================================================
-// And an all-clear never lands after a newer alarm that still stands
-// ===========================================================================
-//
 // The mirror of the case above, and the one that can hide a real emergency.
-// "I'm OK" more than two minutes after the alert is past every hold, so a new
-// SOS goes straight out, and if the all-clear for the OLD alert is still at the
-// provider when the new alarm lands, it lands on top of it in the same slot:
-// the phone says "says they are OK" while the person needs help.
-//
-// The provider accepts each message when the test lets it go, so the order
-// below is the order each phone received them in. A message is let go only
-// once everything before it has finished settling in pushHelper.
 
 // Let one held message land, and give pushHelper's answer to it time to run.
 async function letLand(held) {
@@ -959,8 +831,6 @@ test('two all-clears with a newer alarm between them: the phone still ends on th
 
 test('an alarm that lands between two all-clears after it was itself stood down is not raised again', async () => {
   // The other half of the same rule: the truth decides, not the kind of push.
-  // B was stood down too, so the phone must end on "OK" and nothing may send
-  // B's alarm again.
   const yan = await mkUser('Yan');
   const zed = await mkUser('Zed');
   await mkPlan(yan, [zed]);
@@ -1001,9 +871,6 @@ test('an alarm that lands between two all-clears after it was itself stood down 
 });
 
 test('an older alarm that lands after a newer one that still stands is followed by the newer one again', async () => {
-  // Alert A went out without a location and its alarm stuck at the provider;
-  // the follow-up F, with the map, landed first. Both stand, and the phone
-  // must end on the newest of them, not on the one without the map.
   const abe = await mkUser('Abe');
   const bex = await mkUser('Bex');
   await mkPlan(abe, [bex]);
@@ -1035,14 +902,6 @@ test('an older alarm that lands after a newer one that still stands is followed 
   }
 });
 
-// ===========================================================================
-// Per device, not per person
-// ===========================================================================
-//
-// A push answers once every one of a person's devices has answered, so with
-// a phone and a laptop and a provider that is slow for one of them, the order
-// the pushes answer in is not the order either device received them in. What
-// a device shows last is decided per device, and corrected on that device.
 
 const typesOn = (provider, device) => provider.landed.filter((m) => m.token === device.token).map((m) => m.data.type);
 
@@ -1129,9 +988,6 @@ test('two devices: an old all-clear that reaches the phone after a new alarm is 
   }
 });
 
-// ===========================================================================
-// Every all-clear is checked, and a correction does not need a copy in memory
-// ===========================================================================
 
 test('the stand-down\'s own all-clear, held up until a newer alarm has landed, is not sent over it', async () => {
   const sen = await mkUser('Sen');
@@ -1310,14 +1166,8 @@ test('a lock-screen check that cannot read the database tries again, and then co
   }
 });
 
-// ===========================================================================
-// The two-minute hold is for an older build's chase and nothing else
-// ===========================================================================
 
 test('after a 502 there is no chase to hold off: "I am OK" and then a fresh press with a fix goes out', async () => {
-  // The app starts a chase only on a 200, and a 502 means no contact's email
-  // was accepted, so no chase can exist; the failed claim's backdated time met
-  // the two-minute hold anyway and the press was refused for 59 seconds.
   const ada = await mkUser('Ada');
   const ben = await mkUser('Ben');
   await mkPlan(ada, [ben]);
@@ -1369,10 +1219,7 @@ test('a marker that is not exactly true is no marker', async () => {
 });
 
 test('an older build\'s chase is held from the alert it follows, even when a later alert with a fix is the newest', async () => {
-  // One phone presses with no fix and its chase starts. Another phone of the
-  // same person presses with a fix, which is the newest alert and has a
-  // location, so a hold measured from it alone ended at the sixty second floor
-  // while the first phone's chase could still land.
+  // One phone presses with no fix and its chase starts.
   const ann = await mkUser('Ann');
   await addContact(ann, 'Mum', 'mum.ann.two@example.com', '5550331');
   // On the list well before the first alert, which is moved back below: the
@@ -1407,16 +1254,8 @@ test('an older build\'s chase is held from the alert it follows, even when a lat
   assert.strictEqual((await alertRows(ann)).length, 2, 'no alert row was written');
 });
 
-// ===========================================================================
-// A stand-down calls off only the alarms raised before it
-// ===========================================================================
-//
 // The app decides which alarm an all-clear calls off by their two `at` stamps
-// (routes/safety.js, WHICH ALARM A STAND-DOWN CALLS OFF). The stand-down's
-// socket event skipped the push's rule 3, and it was stamped after its
-// audience read: when that read stalled and a new alarm reached somebody
-// first, their app closed the new alarm, said the person was OK, and refused
-// every tap on it for a day.
+// (routes/safety.js, WHICH ALARM A STAND-DOWN CALLS OFF).
 
 const msOf = (iso) => Date.parse(iso);
 
@@ -1492,9 +1331,6 @@ test('the stand-down\'s socket all-clear skips anyone a newer alarm reached, and
   }
 });
 
-// ===========================================================================
-// A correction is named by its alert, and every answer is checked
-// ===========================================================================
 
 test('two stand-downs in one slot: an alarm the second withdrew, landing after it, is corrected again', async () => {
   const sen = await mkUser('Sen');
@@ -1595,10 +1431,6 @@ test('a correction the provider refuses, answering last, still has the other dev
   }
 });
 
-// ===========================================================================
-// A send that may have landed, a retry that would ring twice, a device that
-// has moved
-// ===========================================================================
 
 test('an alarm that reached the phone but answered as a failure is followed by what is true', async () => {
   // firebase-admin retries a send by itself, so an attempt can land and its
@@ -1735,9 +1567,6 @@ test('a correction that finds the old token dead goes on to the token registered
   }
 });
 
-// ===========================================================================
-// An alarm built again from the database
-// ===========================================================================
 
 test('a rebuilt alarm is stamped when it is rebuilt, so an app that heard the stand-down before it still opens it', async () => {
   // A claim whose every email failed is set back past the floor, so its
@@ -1794,14 +1623,8 @@ test('a rebuilt alarm is stamped when it is rebuilt, so an app that heard the st
   }
 });
 
-// ===========================================================================
-// An older all-clear is not a newer one
-// ===========================================================================
-//
-// An all-clear calls off the alarms raised before its stand-down, and the app
-// closes nothing newer (WHICH ALARM A STAND-DOWN CALLS OFF, routes/safety.js).
-// So on the server too, an all-clear for an earlier stand-down neither counts
-// as the one a later alert's withdrawal needs, nor takes that one's retry.
+// An all-clear calls off the alarms raised before its stand-down, and the app closes
+// nothing newer (WHICH ALARM A STAND-DOWN CALLS OFF, routes/safety.js).
 
 test('an older all-clear landing last does not stand in for a newer one, nor take its queued retry', async () => {
   const sen = await mkUser('Sen');
@@ -1868,9 +1691,6 @@ test('an older all-clear landing last does not stand in for a newer one, nor tak
   }
 });
 
-// ===========================================================================
-// A device is corrected to one push a few times at most, and the chain ends
-// ===========================================================================
 
 // Sweeps whatever is queued for `user` until nothing is, or `sweeps` run out,
 // letting each release and any correction it sets off settle first.
@@ -1886,9 +1706,6 @@ async function sweepUntilEmpty(user, sweeps = 8) {
 }
 
 test('a phone the provider keeps refusing is corrected to one alarm a few times at most, and its retries end', async () => {
-  // Each release that failed was corrected, each failed correction was queued
-  // for a retry of its own, and every sweep did it again in a new slot: a
-  // device the provider kept refusing was retried for as long as it refused.
   const sen = await mkUser('Sen');
   const rec = await mkUser('Rec');
   await mkPlan(sen, [rec]);
@@ -1912,17 +1729,10 @@ test('a phone the provider keeps refusing is corrected to one alarm a few times 
   }
 });
 
-// ===========================================================================
-// An older build's chase is held from its own alert, whatever stands now
-// ===========================================================================
 
 test('an older build\'s fix is not attached to a newer alert standing from another phone', async () => {
-  // A: the first phone, an older build, presses with no fix, and its chase
-  // starts; "I'm OK". Sixty-five seconds on another phone genuinely presses
-  // again, marked fresh, also with no fix, and that alert stands. The first
-  // phone's chase lands at a hundred seconds, untagged: taken as the new
-  // alert's follow-up, it sent the first phone's position to the new alert's
-  // people, as where the person was.
+  // A: the first phone, an older build, presses with no fix, and its chase starts; "I'm
+  // OK".
   const ivo = await mkUser('Ivo');
   await addContact(ivo, 'Mum', 'mum.ivo@example.com', '5550332');
   await pool.query(
@@ -1955,10 +1765,6 @@ test('an older build\'s fix is not attached to a newer alert standing from anoth
   assert.strictEqual((await alertRows(ivo)).length, 3);
 });
 
-// ===========================================================================
-// No device's history decides another's, and a replaced token does not start
-// the count again
-// ===========================================================================
 
 // A queued copy of `push` owed to `devices`, with `attempts` already spent,
 // not due until the test makes it so.
@@ -1977,11 +1783,6 @@ const queuedFor = async (user, type, device) => (await pool.query(
 )).rows.filter((r) => Array.isArray(r.token_ids) && r.token_ids.includes(device.id));
 
 test('two devices whose old all-clears land over a newer alarm are corrected apart: one\'s spent retries leave the other\'s alone', async () => {
-  // X was on the last attempt of a queued old all-clear and Y on its first,
-  // and both had passed their checks when a new alarm went out. Both landed
-  // over it and one correction went to both, carrying X's spent budget, so
-  // when Y's copy failed nothing was queued: Y said "OK" over an emergency
-  // that stood, with retries it never used.
   const sen = await mkUser('Sen');
   const rec = await mkUser('Rec');
   await mkPlan(sen, [rec]);
@@ -2043,10 +1844,8 @@ test('two devices whose old all-clears land over a newer alarm are corrected apa
 });
 
 test('two devices whose old alarms land after "I am OK" are corrected apart, and one that keeps refusing does not stop the other', async () => {
-  // The same the other way round: X's last attempt and Y's first of an alarm
-  // that still stood were at the provider when the person said they are OK,
-  // and both landed after the all-clear. X keeps refusing the all-clear, so
-  // its own corrections run out; Y's must not, and must not share X's.
+  // X keeps refusing the all-clear, so its own corrections run out; Y's must not, and
+  // must not share X's.
   const sen = await mkUser('Sen');
   const rec = await mkUser('Rec');
   await mkPlan(sen, [rec]);
@@ -2084,9 +1883,8 @@ test('two devices whose old alarms land after "I am OK" are corrected apart, and
     await until(async () => provider.held.length === 1, 'the all-clear again, for Y');
     take(provider, clearTo(y)).fail();
 
-    // Y's failed correction is queued like any failed push, whatever X has
-    // spent, and its release ends Y on the all-clear. X, refusing throughout,
-    // is corrected a few times and then left to its last retry, which ends.
+    // Y's failed correction is queued like any failed push, whatever X has spent, and its
+    // release ends Y on the all-clear.
     await until(async () => (await queuedFor(rec, 'safety_alert_cancelled', y)).length === 1, 'Y\'s correction queued for a retry');
     await until(async () => pushHelper._openSosSlots() === 0, 'the check settled');
     await sweepUntilEmpty(rec, 8);
@@ -2104,11 +1902,8 @@ test('two devices whose old alarms land after "I am OK" are corrected apart, and
 });
 
 test('a phone whose token keeps being replaced while its retry is out is corrected in its place a few times at most', async () => {
-  // A queued alarm on its last attempt is at the provider when the phone's
-  // token is replaced, and the send then fails without saying whether it
-  // arrived. The correction goes to the token registered now, which the slot
-  // has never heard from; it carried no budget, so its failure was queued
-  // with a fresh one, and each replacement after that did the same again.
+  // A queued alarm on its last attempt is at the provider when the phone's token is
+  // replaced, and the send then fails without saying whether it arrived.
   const sen = await mkUser('Sen');
   const rec = await mkUser('Rec');
   await mkPlan(sen, [rec]);
@@ -2153,9 +1948,6 @@ test('a phone whose token keeps being replaced while its retry is out is correct
     }
     await sweepUntilEmpty(rec, 4);
     assert.deepStrictEqual(await outboxFor(rec), [], 'the retries went on');
-    // Every refused send was a correction to a token registered in place of
-    // one that went. Those count together, so however many replacements,
-    // they stop at the cap (SOS_CORRECTIONS_PER_KEY, held to 3 below).
     const cap = 3;
     assert.ok(replaced > cap, `the chain needs more replacements than the cap to show anything (${replaced})`);
     assert.ok(provider.refused.length <= cap, `${provider.refused.length} corrections to tokens registered in place of one that went`);
@@ -2165,18 +1957,8 @@ test('a phone whose token keeps being replaced while its retry is out is correct
   }
 });
 
-// ===========================================================================
-// A phone whose token is replaced is found before anything is set aside for
-// it, and a chain ends at its alert's deadline whatever the counts remember
-// ===========================================================================
 
 test('a phone whose token is replaced while its correction is out, and the correction then fails unsure, is corrected on the token registered now', async () => {
-  // A correction that fails without saying whether it arrived is left to the
-  // retry it queued. The check set such a phone aside before it asked which
-  // devices were still registered, so when the phone's token had been
-  // replaced while the correction was out, nothing went to the new token,
-  // the retry owed to the old one found no device and was deleted, and the
-  // phone kept the alarm the person had withdrawn.
   const sen = await mkUser('Sen');
   const rec = await mkUser('Rec');
   await mkPlan(sen, [rec]);
@@ -2219,9 +2001,6 @@ test('a phone whose token is replaced while its correction is out, and the corre
 });
 
 test('a retry owed to a phone whose token is replaced while it waits goes to the token registered now', async () => {
-  // The other order: the phone is still registered when its correction fails
-  // unsure, so it is rightly left to its retry, and the token is replaced
-  // while that retry waits. The retry then found no device and was deleted.
   const sen = await mkUser('Sen');
   const rec = await mkUser('Rec');
   await mkPlan(sen, [rec]);
@@ -2286,9 +2065,8 @@ test('a retry that finds its token gone while the device list cannot be read is 
     await until(async () => (await queuedFor(rec, 'safety_alert_cancelled', phone)).length === 1, 'the correction queued for a retry');
     await until(async () => pushHelper._openSosSlots() === 0, 'the check settled');
 
-    // The token is replaced while the retry waits, and the first read of the
-    // account's devices after its release fails. The release's own send asks
-    // for the one device it is owed to, and is left alone.
+    // The token is replaced while the retry waits, and the first read of the account's
+    // devices after its release fails.
     await pool.query('DELETE FROM device_tokens WHERE id = $1', [phone.id]);
     const renewed = await addPhone(rec);
     let failures = 1;
@@ -2316,16 +2094,8 @@ test('a retry that finds its token gone while the device list cannot be read is 
 });
 
 test('with every count forgotten between releases, a phone the provider keeps refusing is let go at the alert\'s deadline', async () => {
-  // Each count in sosCorrections is one key in a map of five thousand, the
-  // least recently corrected pushed out first, and a key pushed out starts
-  // again at nothing. With more keys than that corrected inside one window,
-  // a phone the provider kept refusing was corrected, queued and released
-  // again for as long as it refused. Here every count is forgotten before
-  // each release, which is the most any eviction can do. The alert's
-  // deadline, six hours from its created_at, is read from Postgres, and is
-  // what has to end it: no correction started after it, no retry queued
-  // after it or to expire after it, and no release after it, from a row
-  // queued by any process.
+  // Each count in sosCorrections is one key in a map of five thousand, the least recently
+  // corrected pushed out first, and a key pushed out starts again at nothing.
   const windowMs = 6 * 60 * 60 * 1000; // SOS_ALERT_WINDOW_MS, held to it below
   const cap = 3; // SOS_CORRECTIONS_PER_KEY, held to it below
   const sen = await mkUser('Sen');
@@ -2401,9 +2171,6 @@ test('with every count forgotten between releases, a phone the provider keeps re
 });
 
 test('past its alert\'s deadline, a push the provider refuses is neither corrected nor queued', async () => {
-  // The check itself, apart from the outbox: once the window of the alert a
-  // person is checked against has closed, rule 4 starts no correction for
-  // that person, and the refused alarm is not queued for a retry.
   const windowMs = 6 * 60 * 60 * 1000; // SOS_ALERT_WINDOW_MS, held to it below
   const sen = await mkUser('Sen');
   const rec = await mkUser('Rec');
@@ -2432,19 +2199,10 @@ test('past its alert\'s deadline, a push the provider refuses is neither correct
   }
 });
 
-// ===========================================================================
-// The deadline bounds what is started: a send started inside the window
-// finishes, an all-clear takes its deadline from the alerts its stand-down
-// withdrew, and a late answer's retry is written before the check it sets off
-// ===========================================================================
 
 test('an all-clear for a stand-down accepted just inside the window goes out when its lookup ends past the deadline, and its failure then starts no retry and no correction', async () => {
-  // Rule 5 bounds what is started: after the alert's deadline no correction
-  // is started, no retry is queued and nothing queued is released. A send
-  // started before it finishes. A stand-down accepted inside the window owes
-  // its all-clear to everyone the alarm reached, and dropping that all-clear
-  // because the stand-down's audience read ended a moment late would leave
-  // "needs help" on a lock screen after the person said they are OK.
+  // Rule 5 bounds what is started: after the alert's deadline no correction is started,
+  // no retry is queued and nothing queued is released.
   const windowMs = 6 * 60 * 60 * 1000; // SOS_ALERT_WINDOW_MS, held to it below
   const sen = await mkUser('Sen');
   const rec = await mkUser('Rec');
@@ -2502,10 +2260,8 @@ test('an all-clear for a stand-down accepted just inside the window goes out whe
 });
 
 test('a correction started just inside the window goes out when the reads after its check end past the deadline', async () => {
-  // The same for rule 4: the deadline is checked once, when a correction
-  // starts, and the reads after that do not ask again. A correction is what
-  // puts a device right, and one dropped half-way would leave the alarm the
-  // person withdrew on the phone.
+  // The same for rule 4: the deadline is checked once, when a correction starts, and the
+  // reads after that do not ask again.
   const windowMs = 6 * 60 * 60 * 1000; // SOS_ALERT_WINDOW_MS, held to it below
   const sen = await mkUser('Sen');
   const rec = await mkUser('Rec');
@@ -2576,15 +2332,8 @@ test('a correction started just inside the window goes out when the reads after 
 });
 
 test('an all-clear\'s retry expires with the alerts its stand-down withdrew, never with a newer alert\'s window', async () => {
-  // A is stood down near the end of its six hours while its all-clear is
-  // still at the provider; B, a new SOS, then reaches the same person, and
-  // the all-clear fails. Its retry took its deadline from the newest alert
-  // whose recorded audience held the person, which was B, so it expired with
-  // B's window, and a release after A's deadline sent A's all-clear. It takes
-  // it now from the alerts withdrawn at or before the all-clear's own time.
-  // The second run fails every email of B, which sets B's created_at back
-  // past the floor (routes/safety.js), to before the stand-down: created_at
-  // alone cannot tell that B came after it, and withdrawn_at can.
+  // A is stood down near the end of its six hours while its all-clear is still at the
+  // provider; B, a new SOS, then reaches the same person, and the all-clear fails.
   const windowMs = 6 * 60 * 60 * 1000; // SOS_ALERT_WINDOW_MS, held to it below
   for (const emailsFail of [false, true]) {
     const sen = await mkUser('Sen');
@@ -2665,13 +2414,6 @@ test('an all-clear\'s retry expires with the alerts its stand-down withdrew, nev
 });
 
 test('a correction still out at the send deadline, whose phone gets a new token before it fails, has its retry written before the check, which takes it off the token that went', async () => {
-  // A send still out at the 8 second deadline answers later, through
-  // `settled`, and two things wait on that answer: the bookkeeping that
-  // queues its retry, and the check of what each device shows. They used to
-  // run side by side. The check took the gone token off whatever was queued
-  // and sent the all-clear to the token registered now, and only then was the
-  // retry for the gone token written: its release found no device, stood in
-  // for it again, and rang the phone with the all-clear a second time.
   const sen = await mkUser('Sen');
   const rec = await mkUser('Rec');
   await mkPlan(sen, [rec]);
@@ -2683,9 +2425,6 @@ test('a correction still out at the send deadline, whose phone gets a new token 
   const realSend = firebaseService.sendPushToUser;
   const realQuery = pool.query;
   let late = null;
-  // The correction to the phone, answered the way the per-account send
-  // answers a send still out at its deadline: failed for now, and `settled`
-  // later with what it came to.
   firebaseService.sendPushToUser = async (userId, title, body, data, opts) => {
     if (!late && data.type === 'safety_alert_cancelled' && opts && Array.isArray(opts.onlyIds)
       && opts.onlyIds.includes(phone.id)) {
@@ -2697,9 +2436,8 @@ test('a correction still out at the send deadline, whose phone gets a new token 
     return realSend(userId, title, body, data, opts);
   };
   try {
-    // The alarm sticks at the provider, "I'm OK" lands, and the alarm lands
-    // after it; the correction, the all-clear again, is still out at its
-    // deadline.
+    // The alarm sticks at the provider, "I'm OK" lands, and the alarm lands after it; the
+    // correction, the all-clear again, is still out at its deadline.
     rules.push(alarmTo(phone));
     assert.strictEqual((await call('POST', '/api/safety/alert', { token: sen.token, body: { includeLocation: false } })).status, 200);
     await until(async () => provider.held.length === 1, 'the alarm at the provider');
@@ -2708,9 +2446,6 @@ test('a correction still out at the send deadline, whose phone gets a new token 
     await letLand(take(provider, alarmTo(phone)));
     await until(async () => late !== null, 'the correction, still out at its deadline');
 
-    // The phone's token is replaced while the correction is out, and the
-    // retry that follows its failure is written slowly, so the order below is
-    // not left to luck.
     await pool.query('DELETE FROM device_tokens WHERE id = $1', [phone.id]);
     const renewed = await addPhone(rec);
     pool.query = function slowRetry(text, params) {

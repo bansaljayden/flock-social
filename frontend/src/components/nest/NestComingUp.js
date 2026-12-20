@@ -1,37 +1,9 @@
 /**
- * COMING UP: the reader's later plans, by when. STILL OPEN: the ones whose
- * night has gone by and that are not finished.
+ * The reader's later plans, by when.
  *
- * People choose a band first ("this week"), then a plan in it, so a long list
- * is grouped by when (lib/nestTime.js comingGroups). A short one is not: a
- * label over one card is scaffolding, and three labels each over a single
- * card made two levels of heading for three plans, so the labels show only
- * when a band holds two or more plans or there are four or more in all
- * (showComingLabels), and otherwise each card says its whole day itself.
  * A label is quieter than the band's heading and of another kind, small and
  * tertiary with a hairline after it (nestBand.js BAND_LABEL), so Coming up
  * over This week no longer reads as two headings stacked.
- *
- * Each card says three things: the plan's name in the display face, when and
- * where on one line, and who, with the head count in words beside the faces.
- * Its chip states the reader's own state (lib/nestHero.js planChip), so a
- * plan the reader voted on says Voted, not Needs Votes. A plan whose ask is
- * already a Needs you row is not a card here at all: one place per open loop
- * (App.js).
- *
- * Plans whose night has gone by were a group called Earlier under the
- * heading Coming up, with a Time passed chip: past plans under "coming up".
- * They are their own band after it, Still open, and only while there are any.
- *
- * Each plan's name is a heading, and the card is still one tap: the button
- * that opens the plan holds the name inside the heading and its tap area is
- * stretched over the card (index.css .nest-stretch). As one big button the
- * card's name was a span, a button's children are presentational, and
- * VoiceOver's rotor had no heading to move from plan to plan. The cards are a
- * list, so a screen reader says how many there are.
- *
- * Flat white cards on the cream ground, no border and no shadow: depth is for
- * what floats over the page, and these do not.
  */
 import React from 'react';
 import { FaceRow } from './Face';

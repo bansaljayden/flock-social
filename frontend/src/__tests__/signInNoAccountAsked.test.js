@@ -1,33 +1,4 @@
-/**
- * THE SIGN-IN SCREEN NEVER MAKES A NEW ACCOUNT BY SURPRISE.
- *
- * Somebody whose Flock account was made with Google tapped Continue with Apple
- * on the sign-in screen, with Hide My Email. The server made a second, empty
- * account for that Apple ID and the app opened it with no word that it was
- * new. Now the sign-in screen sends intent 'signin', the server answers a
- * credential with no account behind it 409 {noAccount, canCreate} and writes
- * nothing, and the screen asks: "No Flock account yet", with Create account
- * (the same credential again, intent 'create') and Not now. The sign-up
- * screen sends 'create'.
- *
- * Pinned here:
- *   F  the intents each screen sends; the panel; Create account sends the SAME
- *      credential with intent 'create' and signs in, with no second sheet; Not
- *      now forgets it; on the website a create still gets the year step and
- *      finishes; past the proof's five minutes the app reopens its sheet, and
- *      the website's Google button comes back with a line saying so; a create
- *      that does not finish leaves 'create' on no later tap, except the one
- *      tap a line sends the person back to, and the email form forgets that;
- *   G  a new tap with either provider clears the last error, the panel and the
- *      other provider's year step, so a dismissed sheet leaves the screen clean;
- *   H  a Google sheet in the app dismissed after more than three seconds gets
- *      a quiet hint (Google may have blocked the account), a quick one nothing;
- *   I  Apple's error 1000 names iCloud; 1001 stays silent;
- *   and services/api.js puts the intent in the request body.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern=signInNoAccountAsked
- */
+/** The sign-up screen sends 'create'. */
 
 const React = require('react');
 const { render, fireEvent, waitFor } = require('@testing-library/react');
@@ -152,9 +123,6 @@ afterEach(() => {
   delete window.Capacitor;
 });
 
-// ---------------------------------------------------------------------------
-// F. Which intent each screen sends.
-// ---------------------------------------------------------------------------
 describe('F: the sign-in screen asks to sign in, the sign-up screen to create', () => {
   it('sign-in: Continue with Apple and Continue with Google send intent signin', async () => {
     asNativeIos();
@@ -189,9 +157,7 @@ describe('F: the sign-in screen asks to sign in, the sign-up screen to create', 
   });
 });
 
-// ---------------------------------------------------------------------------
-// F. The panel, and what its two buttons do.
-// ---------------------------------------------------------------------------
+// The panel, and what its two buttons do.
 describe('F: no account behind the credential, on the sign-in screen', () => {
   const appleNoAccount = async (utils) => {
     appleSheetGives();
@@ -364,18 +330,7 @@ describe('F: the website', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// F. A Create account that does not finish leaves 'create' on no later tap.
-//
-// It used to: the screen remembered 'create' from the moment Create account
-// was tapped, so a create that failed (a server error, the unconfirmed-account
-// warning) left every later tap of that button sending 'create', for whichever
-// Google account or Apple ID its sheet returned, and the server made that one
-// an empty account with no question. The one tap a line sends the person back
-// to ("tap Continue with Google again") still sends 'create', and when that
-// tap is answered with the same line, so does the one after it; no other tap
-// does, and leaving for the email form forgets it.
-// ---------------------------------------------------------------------------
+// A Create account that does not finish leaves 'create' on no later tap.
 describe("F: a create that does not finish leaves no 'create' behind", () => {
   const UNCONFIRMED = {
     google: 'This email already has a Flock account that was never confirmed. To keep its friends and plans, sign in with its email and password. To start a new account with Google instead, tap Continue with Google again.',
@@ -455,11 +410,8 @@ describe("F: a create that does not finish leaves no 'create' behind", () => {
     expect(api.googleLogin.mock.calls[2]).toEqual(['google-id-token-a2', undefined, { intent: 'create' }]);
   });
 
-  // The server remembers its warning for ten minutes (WARNED_EVICTION_TTL_MS
-  // in backend/routes/auth.js). A tap past that is warned again, in the same
-  // words, and they again say one more tap starts the new account. That tap
-  // used to send 'signin', because the warning only kept 'create' when it
-  // answered Create account, and it reopened the panel instead.
+  // The server remembers its warning for ten minutes (WARNED_EVICTION_TTL_MS in
+  // backend/routes/auth.js).
   it('Google: the warning answered to that tap itself keeps the next tap starting over', async () => {
     asNativeIos();
     const utils = openLogin();
@@ -505,9 +457,6 @@ describe("F: a create that does not finish leaves no 'create' behind", () => {
     expect(panel(utils)).toBeNull();
   });
 
-  // The website asks a create for its year first, so there the warning
-  // answers the year step's Continue and is shown in the step, and the tap it
-  // sends the person back to is the Google button under it.
   it('the website: warned after the year step and again on that tap, the next tap still starts over', async () => {
     const utils = openLogin();
     api.googleLoginWithToken.mockRejectedValueOnce(noAccount('google'));
@@ -535,13 +484,6 @@ describe("F: a create that does not finish leaves no 'create' behind", () => {
     expect(mockWebStart).toHaveBeenCalledTimes(3);
   });
 
-  // Past the popup's five minutes the website's Create account sends the
-  // person to the Google button ("Tap Continue with Google to make your
-  // account."), and that tap's 'create' is asked for the year, so the year
-  // step it opens is the button's own. A warning answered to that step's
-  // Continue says to tap Continue with Google again, and that tap used to send
-  // 'signin' and reopen the no-account panel: the step had kept nothing of
-  // the 'create' its tap spent.
   it('the website: a year step the Google button itself opened keeps its next tap starting over', async () => {
     const utils = openLogin();
     const t0 = Date.now();
@@ -638,9 +580,6 @@ describe("F: a create that does not finish leaves no 'create' behind", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// G. A new tap starts clean.
-// ---------------------------------------------------------------------------
 describe('G: a new attempt clears what the last one left', () => {
   it('a Google failure is cleared by an Apple tap, so a dismissed Apple sheet leaves nothing on screen', async () => {
     asNativeIos();
@@ -673,14 +612,8 @@ describe('G: a new attempt clears what the last one left', () => {
     expect(api.appleLogin).toHaveBeenCalledTimes(1);
   });
 
-  // A year step is the same kind of thing as the panel: a held proof waiting
-  // on the person, for a 'create'. Only the website has one on this screen
-  // (the app asks no year), and only flockcorp.com draws Apple there, so
-  // these two run on that host with Apple's JS in place. The step used to
-  // stay open under the other provider's dismissed popup, without the
-  // 'create' its button falls back to, which that tap had spent: its
-  // Continue met the unconfirmed-account warning ("tap Continue with Google
-  // again"), and that tap sent 'signin' and reopened the panel.
+  // A year step is the same kind of thing as the panel: a held proof waiting on the
+  // person, for a 'create'.
   describe('the website: a year step, and a tap on the other provider', () => {
     const realLocation = window.location;
     let appleInit;
@@ -773,9 +706,7 @@ describe('G: a new attempt clears what the last one left', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// H. A Google sheet in the app that stayed open, then closed with no answer.
-// ---------------------------------------------------------------------------
+// A Google sheet in the app that stayed open, then closed with no answer.
 describe('H: the quiet hint after a slow Google dismissal in the app', () => {
   const cancel = () => Object.assign(new Error('The user canceled the sign-in flow.'), { code: 'USER_CANCELLED' });
   const sheetClosesAfter = (clock, t0, ms) => {
@@ -823,9 +754,7 @@ describe('H: the quiet hint after a slow Google dismissal in the app', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// I. Apple's error 1000 names the fix.
-// ---------------------------------------------------------------------------
+// Apple's error 1000 names the fix.
 describe('I: Apple error 1000', () => {
   const APPLE_1000 = "The operation couldn't be completed. (com.apple.AuthenticationServices.AuthorizationError error 1000.)";
 
@@ -862,9 +791,7 @@ describe('I: Apple error 1000', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // The request itself: the intent reaches the server in the body.
-// ---------------------------------------------------------------------------
 describe('services/api.js sends the intent in the body', () => {
   const realApi = jest.requireActual('../services/api');
   const jsonResponse = (status, body) => ({

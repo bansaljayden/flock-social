@@ -1,52 +1,8 @@
-// ---------------------------------------------------------------------------
-// Push / deep-link navigation bus
-//
-// A notification tap used to focus the app and stop there. Every source of
-// "open this specific thing" now funnels into one intent stream:
-//
-//   - service worker NOTIFICATION_CLICK  (web, app already open or reopened)
-//   - Capacitor notificationActionPerformed  (iOS/Android tap, warm or cold)
-//   - Capacitor appUrlOpen  (universal link / custom scheme)
-//   - the URL the app was opened with  (?flock=, ?dm=, /f/123, /dm/45)
-//
-// Intents that arrive before the UI has subscribed are queued, because a cold
-// start from a notification tap always arrives first.
-//
-// WHAT IS ACTUALLY DELIVERED TODAY (re-checked 2026-08-26, and both halves of
-// the previous answer had gone stale). The service worker and
-// notificationActionPerformed paths are live.
-//
-// appUrlOpen is live too, and it used to say here that it was not. Info.plist
-// declares CFBundleURLTypes now: Google's reversed iOS client id, which the
-// GoogleSignIn SDK redirects to at the end of every native sign-in. iOS hands
-// that URL to the app, Capacitor fires appUrlOpen, and the listener below runs
-// on it. `intentFromUrl` answers null for it, correctly, because it carries no
-// invite/flock/dm/admin/tab parameter and its pathname is /oauth2redirect. So
-// this function is now reached by a real URL on every native login. Do not
-// narrow it on the assumption that nothing calls it.
-//
-// UNIVERSAL LINKS ARE DELIVERED NOW, and this block used to say the opposite
-// for long enough to be worth correcting rather than deleting. App.entitlements
-// declares associated domains for flockcorp.com and www.flockcorp.com, and as
-// of 2026-09-04 the association file CLAIMS two paths rather than excluding
-// every one: the venue check-in tag and the invite link. Both are parsed here
-// (see the checkin and invite branches below) and both have a handler in
-// App.js, which is the condition the exclusions were waiting on.
-//
-// The remaining PATH forms below (/f/12, /dm/45) are still not claimed, so on
-// device they arrive only through the query form the backend emits
-// (/?flock=12). That is what exercises this function everywhere else.
-// ---------------------------------------------------------------------------
-
-// api.js is the ONLY module that may capture (the analytics sweep enforces it),
-// so a notification tap reports through this tracker rather than reaching
-// posthog here. It is a static import because api.js is already in this chunk
-// (firebase.js, which loads this module, imports it too), and api.js pulls in
-// nothing at module scope, so there is no cycle and no new weight.
+// api.js is the ONLY module that may capture (the analytics sweep enforces it), so a
+// notification tap reports through this tracker rather than reaching posthog here.
 import { trackPushOpened } from './api';
-// The one reader for a friend's code, shared with the scanner, the code field
-// and the website page (lib/friendCode.js). A dependency-free module, so it
-// adds nothing to what this chunk already loads.
+// The one reader for a friend's code, shared with the scanner, the code field and the
+// website page (lib/friendCode.js).
 import { normalizeFriendCode } from '../lib/friendCode';
 
 const FLOCK_TYPES = new Set([
@@ -58,15 +14,7 @@ const FLOCK_TYPES = new Set([
   'flock_votes_in', 'bill_reminder',
 ]);
 
-// Which surface inside the flock the notification is about. Kept in step with
-// FLOCK_VIEW in backend/services/firebaseService.js, which puts the same word
-// in the link's `view` parameter. The data payload is the authoritative path
-// (it is what a native tap carries), so the map has to exist on both sides
-// rather than the client trusting a query string it may never see.
-//
-// 'votes' is the chat with its vote panel open, for the host's "The votes are
-// in": the panel carries a Confirm on every venue, where the plan screen's Lock
-// it in needs a venue already set.
+// Which surface inside the flock the notification is about.
 const FLOCK_VIEWS = new Set(['bill', 'budget', 'plan', 'votes']);
 const VIEW_FOR_TYPE = {
   bill_created: 'bill',
@@ -82,9 +30,8 @@ const VIEW_FOR_TYPE = {
 
 const listeners = new Set();
 const queue = [];
-// Watchers see what is waiting in the queue without taking it
-// (watchPendingNavigation below). Kept apart from `listeners` on purpose: a
-// listener consumes, and the signed-out screen that watches must not.
+// Watchers see what is waiting in the queue without taking it (watchPendingNavigation
+// below).
 const pendingWatchers = new Set();
 let started = false;
 
@@ -104,17 +51,13 @@ export function intentFromData(data) {
     return userId ? { screen: 'dm', userId, type } : null;
   }
   if (type === 'friend_request') {
-    // "X wants to be friends" is answered on Add Friends' Requests tab, which
-    // is where the tap lands. It used to stop at the You page, two taps short
-    // of the request, behind an Add friends row that opened whichever tab was
-    // used last.
+    // "X wants to be friends" is answered on Add Friends' Requests tab, which is where
+    // the tap lands.
     return { screen: 'addFriends', tab: 'requests', type };
   }
   if (type === 'friend_accepted') {
-    // The chat with the new friend, which is what the yes was for, and where a
-    // message that went with the request is waiting. App.js opens it once the
-    // friends list names them, and stays on You ('profile' is that tab's id)
-    // when it does not. A payload with no usable id is a tap on You alone.
+    // App.js opens it once the friends list names them, and stays on You ('profile' is
+    // that tab's id) when it does not.
     const friendId = asId(data.fromUserId);
     return { screen: 'friends', tab: 'profile', ...(friendId ? { friendId } : {}), type };
   }
@@ -134,20 +77,12 @@ export function intentFromData(data) {
     return { screen: 'admin', type };
   }
   if (type === 'table_alert') {
-    // The owner's push that a table has waited for a server or needs clearing
-    // (backend services/sensorTables.js). It names no plan and no person, so
-    // it fell through to null and the tap opened whatever screen the app was
-    // last on. The thing it is about is the venue dashboard's Tables tab,
-    // which App.js opens once the dashboard is up and the tab is in its bar.
+    // The owner's push that a table has waited for a server or needs clearing (backend
+    // services/sensorTables.js).
     return { screen: 'venueTables', type };
   }
 
   if (type === 'safety_alert_cancelled') {
-    // The stand-down. Until now the one push with no branch at all: the tap
-    // resolved to null, landed on home, and the full-screen alarm the earlier
-    // push had opened stayed on screen with nothing to say it was over. Same
-    // shape the live event carries, so App.js clears the same modal by the
-    // same user id.
     const userId = asId(data.fromUserId);
     if (!userId) return null;
     const toUserId = asId(data.toUserId);
@@ -165,27 +100,15 @@ export function intentFromData(data) {
     };
   }
   if (type === 'safety_alert') {
-    // The highest-stakes tap in the app, and until now the one that landed on
-    // the home screen showing nothing. The alert modal is a top-level overlay
-    // that needs no loaded list, and the payload already carries who and where,
-    // so the tap opens it directly. There is no server round trip: the socket
-    // emit that drives this modal for an online member is never replayed to the
-    // member who was offline when it fired, which is exactly the person a push
-    // exists to reach. Coordinates arrive as strings here (FCM data values are
-    // strings, and the service worker's cleanData stringifies), so they are
-    // coerced and dropped to null unless finite, the same rule the socket
-    // handler applies, so a missing location never renders as a pin at 0,0.
+    // The alert modal is a top-level overlay that needs no loaded list, and the payload
+    // already carries who and where, so the tap opens it directly.
     const userId = asId(data.fromUserId);
     if (!userId) return null;
     const lat = Number(data.latitude);
     const lng = Number(data.longitude);
-    // FCM data values arrive as strings; the count is coerced like the
-    // coordinates and dropped unless finite, so the alarm screen's
-    // "contacts have been emailed" sentence rests on a number it was sent.
     const contactsAlerted = data.contactsAlerted != null ? Number(data.contactsAlerted) : NaN;
-    // The phone's radius for the fix, in metres, so the alarm can call a
-    // coarse one an area the way the email does. Same coercion, and only
-    // alongside a position it describes.
+    // The phone's radius for the fix, in metres, so the alarm can call a coarse one an
+    // area the way the email does.
     const accuracy = data.accuracy != null ? Number(data.accuracy) : NaN;
     const hasRadius = Number.isFinite(accuracy) && accuracy > 0;
     const toUserId = asId(data.toUserId);
@@ -207,10 +130,7 @@ export function intentFromData(data) {
     };
   }
   if (type === 'flock_invite') {
-    // NOT { screen: 'flock' }. An invited flock is not in the accepted list the
-    // chat screen resolves against, so a chat intent for one either opened an
-    // unrelated plan or reported this live invite as deleted. The invite lives
-    // on the plans list, next to the two buttons that answer it.
+    // The invite lives on the plans list, next to the two buttons that answer it.
     const flockId = asId(data.flockId);
     return flockId ? { screen: 'flockInvite', flockId, type } : null;
   }
@@ -232,21 +152,7 @@ export function intentFromData(data) {
   return null;
 }
 
-// WHETHER A SAFETY TAP BELONGS TO THE ACCOUNT THAT IS SIGNED IN NOW.
-//
-// A delivered notification outlives the session that received it. It stays in
-// the tray after a sign-out, and a tap on it while nobody is signed in waits in
-// the queue below for whoever signs in next. Every other destination is only
-// an id the server then checks against the account asking, but the SOS modal
-// is drawn straight from the payload, name and map pin included, with no server
-// read at all. So an alarm sent to one account, tapped after another had signed
-// in on the same phone, used to open in that second account's session.
-//
-// The server now names the account each copy was sent to (toUserId, set per
-// recipient in backend/routes/safety.js), and App.js opens a safety intent only
-// when this answers true. A copy for another account is refused, and so is one
-// that does not say who it was for: an alarm nobody can place is one this
-// device cannot show safely.
+// A delivered notification outlives the session that received it.
 export function safetyIntentIsFor(intent, userId) {
   if (!intent || intent.screen !== 'safety') return false;
   const to = asId(intent.toUserId);
@@ -254,34 +160,6 @@ export function safetyIntentIsFor(intent, userId) {
   return to !== null && me !== null && to === me;
 }
 
-// ---------------------------------------------------------------------------
-// AN ALARM THAT WAS ALREADY CALLED OFF DOES NOT OPEN AGAIN.
-//
-// The alarm and its stand-down now share one notification slot per sender
-// (backend services/firebaseService.js), so an all-clear that reaches the
-// device replaces the "needs help" notification in the tray. That cannot
-// cover an all-clear that reached this app another way, the live socket
-// event or a tap on the all-clear, while the alarm's own notification was
-// still in the tray: tapping it drew the full-screen alarm and the map again
-// for somebody who had already said they were OK.
-//
-// So every stand-down this device sees is remembered by sender, with the time
-// the server stamped on it, and an alarm tap stamped no later than the newest
-// one for that sender opens nothing. A NEW alarm from the same person is
-// stamped after the stand-down and opens as it always did. Kept in
-// localStorage so a tap that cold-starts the app is judged the same way,
-// under a flock* key so a sign-out sweeps it with the rest of the account,
-// and each entry lapses after a day.
-//
-// NOTHING NEWER THAN A STAND-DOWN IS EVER TAKEN FOR ONE IT CALLED OFF. Only
-// the server's two stamps are compared (backend routes/safety.js, WHICH ALARM
-// A STAND-DOWN CALLS OFF, puts every alarm on the right side of every
-// stand-down), never one of them against this device's clock, which only ages
-// an entry out: a stand-down whose time cannot be read is not remembered at
-// all, and an alarm whose time cannot be read is not refused. The stand-down
-// used to be stamped after a read that could stall, and a device that heard
-// it then closed a newer alarm and refused every tap on it for a day.
-// ---------------------------------------------------------------------------
 const STAND_DOWNS_KEY = 'flock_sos_stand_downs';
 const STAND_DOWN_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -294,9 +172,8 @@ function readStandDowns() {
   }
 }
 
-// True when a stand-down stamped `standDownAt` calls off an alarm stamped
-// `alarmAt`: both are readable and the alarm is no later. The one comparison
-// for a tap from the tray, the alarm on screen, and a live all-clear.
+// True when a stand-down stamped `standDownAt` calls off an alarm stamped `alarmAt`: both
+// are readable and the alarm is no later.
 export function standDownCovers(alarmAt, standDownAt) {
   const raised = Date.parse(alarmAt);
   const stoodDown = Date.parse(standDownAt);
@@ -348,21 +225,11 @@ export function intentFromUrl(rawUrl) {
   }
 
   const q = url.searchParams;
-  // A tag tap: /checkin/<placeId>?sig=<hmac>. Claimed in the association
-  // file, so a phone with Flock installed opens the app on it instead of a
-  // Safari tab with no session (2026-09-04).
-  // /i/<token>, the invite link that is the growth path. Remembered and
-  // redeemed by the app's existing handoff (App.js on the intent).
+  // /i/<token>, the invite link that is the growth path.
   const inviteMatch = url.pathname.match(/^\/i\/([^/?#]+)/);
   if (inviteMatch) return { screen: 'invite', token: inviteMatch[1], type: 'link' };
-  // /add/<code>, the link a friend's share sheet carries (and their QR, once
-  // the server switches it from the JSON older builds read). App.js keeps
-  // the code and shows who it belongs to with a button; nothing is sent until
-  // that button is pressed. A link whose code cannot be read opens nothing.
-  //
-  // CLAIMED in the association file (frontend/api/apple-app-site-association.js)
-  // since 1.0.4, the first build that routes it, went on sale. A phone without
-  // Flock still opens the website's page (website/FriendLink.js).
+  // /add/<code>, the link a friend's share sheet carries (and their QR, once the server
+  // switches it from the JSON older builds read).
   const addMatch = url.pathname.match(/^\/add\/([^/?#]+)\/?$/i);
   if (addMatch) {
     let raw = addMatch[1];
@@ -389,38 +256,22 @@ export function intentFromUrl(rawUrl) {
   }
   const dmQ = asId(q.get('dm'));
   if (dmQ) return { screen: 'dm', userId: dmQ, type: 'link' };
-  // `?admin=true` is NOT a moderation link. It once was the URL a moderation
-  // alert carried, and mapping it here made every boot with it in the
-  // address bar a moderation tap: App.js redirects an admin intent to
-  // /admin/moderation with a full navigation, so it beat the effect that
-  // opens the money hub for the same URL, and the admin console's own link
-  // landed on the reports queue. Alerts now link to /admin/moderation itself
-  // (firebaseService) and a tap resolves from its data type
-  // (moderation_report), so the URL form belongs to the console again.
+  // `?admin=true` is NOT a moderation link.
   const tab = q.get('tab');
   if (tab === 'you' || tab === 'profile') {
     // `friend` is the link form of an accepted request's push.
     const friendId = asId(q.get('friend'));
     return { screen: 'friends', tab: 'profile', ...(friendId ? { friendId } : {}), type: 'link' };
   }
-  // The link form of a friend request's push, for a web tap with no Flock tab
-  // open (deepLinkPath in backend/services/firebaseService.js and the service
-  // worker's type map both send it here).
   if (tab === 'requests') return { screen: 'addFriends', tab: 'requests', type: 'link' };
   if (tab === 'home') return { screen: 'home', type: 'link' };
   if (tab === 'chat') return { screen: 'flocks', type: 'link' };
-  // The link form of a table alert, for a web tap with no Flock tab open
-  // (index.js counts `venue` among the parameters that boot the app rather
-  // than the marketing page). `?venue=true` is the venue sign-in arrival and
-  // is read by App.js directly, not an intent, so only the Tables form is one.
+  // The link form of a table alert, for a web tap with no Flock tab open (index.js counts
+  // `venue` among the parameters that boot the app rather than the marketing page).
   if (q.get('venue') === 'tables') return { screen: 'venueTables', type: 'link' };
 
-  // asId, not Number(), for the same reason the query forms above use it: \d+
-  // matches "0", and Number('0') is a perfectly well formed id that no row can
-  // ever have. That produced { screen: 'dm', userId: 0 }, which App.js then
-  // dropped on a falsy check while the query form of the same link answered
-  // null. One of those two is a bug whichever way you read it, and an intent
-  // that names a row that cannot exist is the one to stop making.
+  // asId, not Number(), for the same reason the query forms above use it: \d+ matches
+  // "0", and Number('0') is a perfectly well formed id that no row can ever have.
   const flockPath = url.pathname.match(/^\/(?:f|flock)\/(\d+)\/?$/);
   if (flockPath) {
     const flockId = asId(flockPath[1]);
@@ -463,12 +314,7 @@ export function emitPushNavigation(intent) {
   emit(intent);
 }
 
-// A notification the user TAPPED, which is the push-notification "open". Report
-// it, then route it. Kept distinct from a deep link, the OAuth redirect, the
-// launch URL and the invite handoff, none of which is a notification tap: only
-// the three notification-click sources below call this. `intent.screen` is the
-// resolved destination bucket and never the id the tap carried, and a tap that
-// resolved to no intent is still an open, reported as destination 'none'.
+// A notification the user TAPPED, which is the push-notification "open".
 function openFromNotification(intent) {
   trackPushOpened(intent && intent.screen);
   emit(intent);
@@ -482,22 +328,7 @@ export function handleDeepLinkUrl(url) {
   emit(intentFromUrl(url));
 }
 
-/* THE TWO EMAIL LINKS THAT ARE PAGES, NOT SCREENS: /verify-email and
-   /reset-password, each with its one-time token in the fragment.
-
-   Somebody who signs up in the app and taps Confirm in Mail was sent to the
-   website, which holds no session: it asked them to sign in, then for a date
-   of birth, while the app they had just joined sat behind it. These links can
-   open the app instead, and index.js already draws both pages inside the shell.
-
-   Not an intent. An intent waits for somebody to sign in, and a person
-   resetting a forgotten password cannot. The page is loaded at once, and each
-   page keeps its own rule that nothing is spent until a button is pressed.
-
-   NOT CLAIMED YET in api/apple-app-site-association.js. A build without this
-   function would open to nothing on the link, and the person would have no way
-   to confirm at all. Claim both paths the day the first build that carries it
-   is on sale, the way /add/* was done. */
+/* /verify-email and /reset-password, each with its one-time token in the fragment. */
 const EMAIL_LINK_PATHS = new Set(['/verify-email', '/reset-password']);
 const EMAIL_LINK_HOSTS = new Set(['flockcorp.com', 'www.flockcorp.com']);
 // The shape the server mints: a 32-hex selector, a dot, the verifier.
@@ -516,10 +347,7 @@ export function emailLinkFromUrl(rawUrl) {
   return match ? { href: `${path}#token=${encodeURIComponent(token)}`, selector: match[1] } : null;
 }
 
-/* Open an email link inside the app. True when the URL was one, so the caller
-   stops there. `launch` is the URL the app was started with, which iOS goes on
-   answering after the page has finished and the app has loaded again: the
-   selector (the half that is not secret) is remembered so it opens once. */
+/* Open an email link inside the app. */
 export function openEmailLink(rawUrl, { launch = false, go = (href) => window.location.assign(href) } = {}) {
   const link = emailLinkFromUrl(rawUrl);
   if (!link) return false;
@@ -535,10 +363,7 @@ export function openEmailLink(rawUrl, { launch = false, go = (href) => window.lo
   return true;
 }
 
-/**
- * Subscribe to "open this thing" intents. Returns an unsubscribe function.
- * Any intent that arrived before the first subscriber is delivered immediately.
- */
+/** Subscribe to "open this thing" intents. */
 export function onPushNavigate(handler) {
   if (typeof handler !== 'function') return () => {};
   listeners.add(handler);
@@ -561,18 +386,7 @@ export function peekPendingNavigation() {
   return queue.length ? queue[queue.length - 1] : null;
 }
 
-/**
- * Watch what is waiting without taking it. The handler is called at once with
- * the intent a subscriber would be handed (or null), and again every time that
- * changes: something queued, the queue handed to a subscriber, or cleared.
- * Returns an unwatch function.
- *
- * For the signed-out screen. In the iOS shell a universal link never reaches
- * window.location (the WebView stays on capacitor://localhost/); it arrives
- * through appUrlOpen or the launch URL and waits here until somebody signs in.
- * The sign-in screen reads it from here to say why the app opened, and leaves
- * it where it is, because the signed-in app is what acts on it.
- */
+/** Watch what is waiting without taking it. */
 export function watchPendingNavigation(handler) {
   if (typeof handler !== 'function') return () => {};
   pendingWatchers.add(handler);
@@ -581,8 +395,8 @@ export function watchPendingNavigation(handler) {
 }
 
 /**
- * Drop whatever is waiting. For a sign-out: a tap that arrived for the account
- * that just ended must not be handed to the next one.
+ * For a sign-out: a tap that arrived for the account that just ended must not be handed
+ * to the next one.
  */
 export function clearPendingNavigation() {
   if (!queue.length) return;
@@ -593,9 +407,7 @@ export function clearPendingNavigation() {
 const isNativeApp = () =>
   typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.() === true;
 
-/**
- * Wire up every source. Safe to call more than once.
- */
+/** Safe to call more than once. */
 export function startPushNavigation() {
   if (started || typeof window === 'undefined') return;
   started = true;
@@ -627,9 +439,8 @@ export function startPushNavigation() {
   if (isNativeApp()) {
     import('@capacitor-firebase/messaging')
       .then(({ FirebaseMessaging }) => {
-        // addListener answers a promise. Left unhandled, a plugin that is not
-        // registered rejects into an unhandled rejection instead of the quiet
-        // no-op every other branch here degrades to.
+        // Left unhandled, a plugin that is not registered rejects into an unhandled
+        // rejection instead of the quiet no-op every other branch here degrades to.
         const p = FirebaseMessaging.addListener('notificationActionPerformed', (event) => {
           const data = event?.notification?.data || {};
           openFromNotification(intentFromData(data) || intentFromUrl(data.link));
@@ -640,25 +451,9 @@ export function startPushNavigation() {
 
     import('@capacitor/app')
       .then(({ App }) => {
-        // Two halves, and only one of them used to be here.
-        //
         // WARM: the app is already running, iOS hands the URL to
-        // application(_:open:options:), the plugin fires appUrlOpen, this
-        // listener has been attached for a long time. That is the easy case.
-        //
-        // COLD: the tap LAUNCHES the app. iOS delivers the URL before the web
-        // view has loaded a single byte, so by the time this dynamic import
-        // resolves and the listener attaches, the event is long gone and the
-        // tap opens the app on whatever screen it last had. getLaunchUrl is the
-        // plugin's answer for exactly that window, and nothing was asking it.
-        //
-        // Both orders are possible for the two calls below (the listener can
-        // fire before the getLaunchUrl round trip returns, or after), so the
-        // de-duplication has to work in both directions: the launch URL is
-        // consumed at most once, and an appUrlOpen carrying that same URL
-        // straight afterwards is the same tap, not a second one. Routing it
-        // twice is a flash of the right screen mounting twice, not a
-        // navigation, but it is still wrong.
+        // application(_:open:options:), the plugin fires appUrlOpen, this listener has
+        // been attached for a long time.
         let sawUrlEvent = false;
         let launchUrlConsumed = null;
 

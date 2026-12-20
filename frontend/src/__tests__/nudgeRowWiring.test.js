@@ -1,16 +1,4 @@
-/**
- * THE NUDGE, and the four gates that stop it being a banner.
- *
- * NudgeRow was built, tested and exported and nothing imported it. It replaces
- * the 40pt momentum meter pinned under the chat header, and the thing that
- * makes it a nudge rather than the banner it replaces is entirely in the
- * PARENT: when it fires, when it does not, and whether sending it away sticks.
- * The component draws a nudge somebody else has already decided to show.
- *
- * So this file is mostly about the gates. A prompt that fires on a healthy
- * plan, or comes back after being dismissed, is the banner again with extra
- * steps.
- */
+/** The nudge, and the four gates that stop it being a banner. */
 
 const React = require('react');
 const { render, screen, fireEvent } = require('@testing-library/react');
@@ -59,28 +47,17 @@ describe('the gates', () => {
 
 describe('dismissal', () => {
   test('it is remembered across reloads, not just for the session', () => {
-    // State alone makes the dismissal immediate; storage is what stops the row
-    // returning on the next load, which is the difference between a nudge and
-    // the banner it replaces.
     expect(chatDetailSrc).toMatch(/localStorage\.setItem\(`flock_nudge_\$\{key\}`, '1'\)/);
     expect(chatDetailSrc).toMatch(/localStorage\.getItem\(`flock_nudge_\$\{key\}`\) === '1'/);
   });
 
   test('storage that throws reads as NOT dismissed', () => {
-    /* localStorage can throw outright in a private window or with site data
-       blocked. Failing toward "show it again" is the safe direction: a small
-       annoyance, rather than the app silently swallowing a prompt it had no
-       way to know was still wanted. */
+    /* localStorage can throw outright in a private window or with site data blocked. */
     const reader = chatDetailSrc.slice(
       chatDetailSrc.indexOf('const nudgeIsDismissed = React.useCallback'),
       chatDetailSrc.indexOf('}, [nudgeDismissed]);')
     );
-    /* The catch assigns rather than returns now: the reader remembers the
-       storage answer in a ref, because it is called from the render body and
-       was doing a synchronous getItem per keystroke. The safe direction is
-       unchanged and that is what this asserts. A throw produces false, and the
-       only `true` the function can reach is the state check on its first line,
-       before storage is touched at all. */
+    /* The safe direction is unchanged and that is what this asserts. */
     expect(reader).toMatch(/catch \(err\) \{\s*\n\s*stored = false;/);
     const afterStateCheck = reader.slice(reader.indexOf('const cache = nudgeStorageRef.current;'));
     expect(afterStateCheck).not.toMatch(/return true|= true/);
@@ -91,10 +68,7 @@ describe('dismissal', () => {
   });
 
   test('ACTING does not dismiss', () => {
-    /* The nudge's condition is that nobody has picked a place. Voting clears
-       it on its own, and opening the sheet without voting leaves it true.
-       Dismissing on the way in would hide a prompt whose reason had not gone
-       away, which is the same lie as a banner that cannot be closed. */
+    /* The nudge's condition is that nobody has picked a place. */
     const branch = chatDetailSrc.slice(
       chatDetailSrc.indexOf('if (m.id === NUDGE_ROW_ID)'),
       chatDetailSrc.indexOf('if (m.id === POLL_ROW_ID)')
@@ -109,12 +83,8 @@ describe('dismissal', () => {
 
 describe('the row carries its own card', () => {
   test('the renderer reads the row and never the screen, because the ref it is called through is one commit behind', () => {
-    /* renderCard reaches MessageRow via useStableFn, whose ref is refreshed
-       in a layout effect: after the render in which the nudge row first
-       appears. That render drew the row with the previous closure, where
-       nudgeForCard was null, and `nudgeForCard.text` threw inside the chat
-       screen. Pressing Invite on a plan opened from the Nest reached it: the
-       nudge went away and came back across two renders. */
+    /* renderCard reaches MessageRow via useStableFn, whose ref is refreshed in a layout
+       effect: after the render in which the nudge row first appears. */
     const branch = chatDetailSrc.slice(
       chatDetailSrc.indexOf('if (m.id === NUDGE_ROW_ID)'),
       chatDetailSrc.indexOf('if (m.id === POLL_ROW_ID)')
@@ -132,15 +102,8 @@ describe('the row carries its own card', () => {
     expect(renderer).toMatch(/const who = m\.who;\s*\n\s*if \(!who\) return null;/);
     expect(renderer).toMatch(/const poll = m\.poll;\s*\n\s*if \(!poll\) return null;/);
     expect(renderer).toMatch(/const bill = m\.bill;\s*\n\s*if \(!bill\) return null;/);
-    // planClosed joined the poll row when an ended plan's card stopped taking
-    // votes: the card reads `poll.closed`, never the screen's flag. It joined
-    // the bill row when an ended plan's estimate stopped offering Commit, and
-    // that card reads `m.closed` for the same reason.
-    // billRemind joined the bill row when the payer's card grew Remind: the
-    // card reads `m.remind`, never the screen's per-flock state. The bill
-    // action on the wire (billPending, read as billBusy) joined it when the
-    // card's Settle up, Commit and Undo started holding while one is out: the
-    // card reads `m.pending`.
+    // billRemind joined the bill row when the payer's card grew Remind: the card reads
+    // `m.remind`, never the screen's per-flock state.
     for (const screenValue of ['whoIsHere.', 'billForCard', 'pollVoteRows', 'pollLockedName', 'nudgeForCard', 'planClosed', 'billRemind', 'billPending', 'billBusy']) {
       expect(renderer).not.toContain(screenValue);
     }
@@ -206,10 +169,6 @@ describe('the row itself', () => {
   });
 
   test('with no onDismiss it offers NEITHER way out, rather than one that lies', () => {
-    /* The X used to draw unconditionally, so a parent passing no handler
-       shipped a button that did nothing, and the swipe still entered the
-       leaving state: an invisible strip in the middle of the stream still
-       swallowing taps and holding two focusable controls. */
     const { container } = render(React.createElement(NudgeRow, {
       text: 'Nobody has picked a place yet.', actionLabel: 'Open the vote', onAction: () => {},
     }));

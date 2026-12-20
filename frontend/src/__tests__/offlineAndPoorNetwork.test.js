@@ -1,32 +1,6 @@
 /**
- * Offline and poor-network behaviour: what a person on a dying connection
- * actually experiences.
- *
- * Flock is used in bars, basements and moving trains, on phones, at night. Bad
- * signal is the normal operating condition here, not the edge case, and the
- * failures worth pinning are the quiet ones: a request that never settles, a
- * spinner with no end, a screen that cannot tell "slow" from "gone".
- *
- * THE DEFECT THIS FILE WAS WRITTEN FOR. fetch() resolves as soon as the status
- * line and headers arrive; the body is still on the wire at that moment. The
- * client used to clear its abort timer at exactly that point, so every byte
- * after the headers was downloaded with no deadline and no live abort signal.
- * A reply that started and then stopped (a cellular handoff, a venue router
- * that opens a socket and drops it, a proxy that dies after flushing headers)
- * left the caller's promise pending until the OS gave the socket up, which is
- * minutes. No error, no timeout, no rollback, and the caller's finally block
- * never ran, so the spinner stayed on screen forever.
- *
- * The rule these tests hold the client to: what ends a request is SILENCE, not
- * slowness. A download that is merely slow keeps its leash for as long as it
- * keeps arriving, because a flock's chat history carries photos and can
- * honestly take a while on 2G. A download that has stopped moving settles as a
- * timeout the caller can read and the screen can say out loud.
- *
- * Also pinned here, on the socket side: a hidden tab that has released its
- * connection stays released. 'online' fires on any network change, whether or
- * not anybody is looking at the app, and dialling back for a document nobody
- * can see undoes the release and never schedules another one.
+ * Offline and poor-network behaviour: what a person on a dying connection actually
+ * experiences.
  */
 
 import request, { uploadProfileImage, markReachable, isOffline } from '../services/api';
@@ -35,15 +9,10 @@ import * as socketApi from '../services/socket';
 import { io } from 'socket.io-client';
 
 // jsdom does not carry these; the streaming reader in api.js needs both.
-// Required before any test touches a body, not before the import: api.js
-// reaches for TextDecoder at call time.
 const nodeUtil = require('util');
 if (typeof global.TextEncoder === 'undefined') global.TextEncoder = nodeUtil.TextEncoder;
 if (typeof global.TextDecoder === 'undefined') global.TextDecoder = nodeUtil.TextDecoder;
 
-// A plain function, NOT jest.fn(impl): CRA sets resetMocks: true, which strips
-// implementations off every jest.fn between tests, and an io() that returns
-// undefined crashes createSocket.
 jest.mock('socket.io-client', () => {
   const mockInstances = [];
   function mockIo() {
@@ -66,12 +35,8 @@ jest.mock('socket.io-client', () => {
   return { io: mockIo };
 });
 
-// --- a Response whose body arrives in pieces --------------------------------
-//
-// The mocks in apiClientResilience.test.js deliberately expose only json()/
-// text(), which is the whole-body-at-once path. Everything here is about what
-// happens BETWEEN the headers and the last byte, so these carry a real
-// ReadableStream-shaped `body` instead.
+// The mocks in apiClientResilience.test.js deliberately expose only json()/ text(), which
+// is the whole-body-at-once path.
 function streamingRes({ status = 200, contentType = 'application/json', chunks = [], gapMs = 0, stallAfter = null, signal }) {
   let index = 0;
   const encoder = new TextEncoder();
@@ -98,9 +63,9 @@ function streamingRes({ status = 200, contentType = 'application/json', chunks =
           index += 1;
           if (!gapMs) return Promise.resolve({ done: false, value });
           return new Promise((resolve, reject) => {
-            // Honour the deadline here too: if it fires mid-gap the read must
-            // reject, so a lost rearm shows up as a failing assertion rather
-            // than as a test that hangs.
+            // Honour the deadline here too: if it fires mid-gap the read must reject, so
+            // a lost rearm shows up as a failing assertion rather than as a test that
+            // hangs.
             signal.addEventListener('abort', () => {
               reject(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }));
             });
@@ -191,18 +156,13 @@ describe('a body that stalls after the headers arrive', () => {
     })));
     localStorage.setItem('flockToken', 'tok');
     const file = new File(['x'], 'me.png', { type: 'image/png' });
-    // uploadProfileImage runs outside request() (multipart), so it has to be
-    // proven separately. Its own leash is 90s, and this test used to prove
-    // only that the promise settled at all, which shortening UPLOAD_TIMEOUT_MS
-    // to the 15s default does not disturb: measured 2026-08-26, that change
-    // stayed green across all 1,666 assertions, and it is the change that cuts
-    // off every photo sent on a weak connection. So both edges are pinned.
+    // uploadProfileImage runs outside request() (multipart), so it has to be proven
+    // separately.
     jest.useFakeTimers();
     let settled = false;
     const pending = rejection(uploadProfileImage(file)).then((e) => { settled = true; return e; });
-    // Let the fetch resolve and the reader register its abort listener before
-    // the clock moves. Advancing first would fire the pre-headers deadline
-    // against a request that has already answered.
+    // Let the fetch resolve and the reader register its abort listener before the clock
+    // moves.
     const flush = async () => { for (let i = 0; i < 50; i += 1) await Promise.resolve(); }; // eslint-disable-line no-await-in-loop
     await flush();
     // Past the 15s a plain request() would have given up at, and well past it.
@@ -217,16 +177,9 @@ describe('a body that stalls after the headers arrive', () => {
   });
 
   test('a slow first byte does not spend the window the body needs', async () => {
-    // The rearm on the line after the fetch resolves. Everything before it is
-    // time-to-first-byte, which on a weak connection can be most of the
-    // deadline; without the rearm a body that STARTS arriving just inside the
-    // window is killed on its first chunk. Real timers and small numbers,
-    // because the point is the order of two clocks rather than their size.
+    // The rearm on the line after the fetch resolves.
     const payload = JSON.stringify({ flocks: [] });
     global.fetch.mockImplementation((url, opts) => new Promise((resolve) => {
-      // 200ms of silence before the headers land: two thirds of the window.
-      // Then the first byte at 350ms, PAST the deadline that was armed when
-      // the request started and inside the one the rearm should have set.
       setTimeout(() => resolve(streamingRes({
         chunks: payload.match(/[\s\S]{1,4}/g),
         gapMs: 150,
@@ -243,10 +196,8 @@ describe('a body that stalls after the headers arrive', () => {
 describe('a slow download is not a failed one', () => {
   test('a body arriving in pieces outlives the window, because every piece rearms it', async () => {
     const payload = JSON.stringify({ flocks: [{ id: 1, name: 'Friday' }] });
-    // Eight chunks, 25ms apart: 200ms of wire time against a 400ms window
-    // that no single gap comes close to. It only passes because the deadline
-    // is rearmed on each chunk, which is the difference between punishing
-    // slowness and ending silence.
+    // Eight chunks, 25ms apart: 200ms of wire time against a 400ms window that no single
+    // gap comes close to.
     const chunks = payload.match(/[\s\S]{1,8}/g);
     global.fetch.mockImplementation((url, opts) => Promise.resolve(streamingRes({
       chunks,
@@ -259,17 +210,8 @@ describe('a slow download is not a failed one', () => {
   }, 10000);
 
   test('a trickle cannot hold a request open for as long as it likes', async () => {
-    // THE OTHER SIDE OF THE REARM. A deadline that every chunk pushes back is
-    // not a bound on anything: a reply that dribbles one byte just inside the
-    // window, forever, is "progress" by that rule. The promise never settles,
-    // the spinner never ends, and readBodyText concatenates every byte of it,
-    // so the tab's memory goes the same way the request did. That is the exact
-    // failure this file exists for, arrived at from the opposite direction.
-    //
-    // So under the idle window there is an absolute ceiling that is never
-    // rearmed, and the request dies on whichever fires first. Virtual time
-    // here: chunks every ten seconds against a fifteen second idle window, so
-    // no gap ever looks like silence and only the ceiling can end this.
+    // A deadline that every chunk pushes back is not a bound on anything: a reply that
+    // dribbles one byte just inside the window, forever, is "progress" by that rule.
     jest.useFakeTimers();
     const chunks = new Array(400).fill('x'); // never reaches the end
     global.fetch.mockImplementation((url, opts) => Promise.resolve(streamingRes({
@@ -293,10 +235,8 @@ describe('a slow download is not a failed one', () => {
   }, 15000);
 
   test('an upload that trickles is bounded too, on its own longer leash', async () => {
-    // uploadProfileImage runs outside request(), so the ceiling has to reach it
-    // through the shared helper rather than through the caller. Its idle window
-    // is ninety seconds, which is longer than the ceiling would allow on its
-    // own, and the ceiling is what ends this either way.
+    // uploadProfileImage runs outside request(), so the ceiling has to reach it through
+    // the shared helper rather than through the caller.
     jest.useFakeTimers();
     localStorage.setItem('flockToken', 'tok');
     global.fetch.mockImplementation((url, opts) => Promise.resolve(streamingRes({
@@ -318,9 +258,8 @@ describe('a slow download is not a failed one', () => {
   }, 15000);
 
   test('a name with an accent split across two chunks decodes whole, not mangled', async () => {
-    // The photo case in miniature: multi-byte characters do not respect chunk
-    // boundaries, and a non-streaming decode turns them into replacement
-    // characters. A user called Chloé should not be renamed by bad signal.
+    // The photo case in miniature: multi-byte characters do not respect chunk boundaries,
+    // and a non-streaming decode turns them into replacement characters.
     const payload = JSON.stringify({ user: { name: 'Chloé' } });
     const bytes = new TextEncoder().encode(payload);
     const split = payload.indexOf('é') + 1; // lands mid-character in bytes
@@ -363,9 +302,7 @@ describe('what the app can tell the user', () => {
     expect(err.isOffline).toBeUndefined();
     expect(err.isNetworkError).toBe(true);
     expect(err.message).toMatch(/reach Flock/i);
-    // Three distinct sentences for three distinct situations. One shared
-    // "something went wrong" is what makes a bad connection feel like a broken
-    // app.
+    // Three distinct sentences for three distinct situations.
     expect(err.message).not.toMatch(/took too long/i);
   });
 
@@ -377,13 +314,8 @@ describe('what the app can tell the user', () => {
     expect(err.message.length).toBeGreaterThan(0);
   });
 
-  // THE OFFLINE GATE'S "Try again" USED TO PROVE THE NETWORK TO ITSELF ALONE.
-  // navigator.onLine stuck false on a network that works is the state the
-  // gate's button exists to disprove. Its probe succeeded, the gate went away,
-  // and request() kept refusing every call at the top of its loop with
-  // "You're offline", with the one screen that explains that gone. The probe's
-  // answer now reaches request(), and holds until the browser itself reports a
-  // change, which is newer evidence than the probe.
+  // navigator.onLine stuck false on a network that works is the state the gate's button
+  // exists to disprove.
   test('a Try again that got an answer overrules a stuck navigator.onLine, until the browser reports a change', async () => {
     const ok = () => global.fetch.mockImplementation((url, opts) => Promise.resolve(streamingRes({
       chunks: ['{"flocks":[]}'],
@@ -452,10 +384,6 @@ describe('a hidden document stays released', () => {
     setVisibility('hidden');
     window.dispatchEvent(new Event('online'));
 
-    // Reconnecting here would rebuild exactly the connection the hidden-tab
-    // release gave up, and nothing would ever release it again: the only thing
-    // that schedules a release is a visibilitychange INTO hidden, which cannot
-    // fire while the tab is already hidden.
     expect(instance.connect).not.toHaveBeenCalled();
   });
 

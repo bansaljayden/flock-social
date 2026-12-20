@@ -1,17 +1,4 @@
-/* The front half of the core loop, driven through the screen.
- *
- * Create a flock, invite people to it, and answer the invite. Everything here
- * happens the way a person does it: tap the button that is on the screen, type
- * into the field that is on the screen, and then look at what the OTHER person
- * sees. Nothing is set up through the API and then asserted on in the UI,
- * because that is exactly the seam this codebase keeps shipping broken: a
- * membership row that exists and a screen that never mentions it.
- *
- * TWO PEOPLE, TWO BROWSERS. An invite is only real when it arrives, so the
- * specs that matter open a second browser context and sign a second account
- * into it. A single-context spec can prove a POST fired. It cannot prove
- * anybody was told.
- */
+/* The front half of the core loop, driven through the screen. */
 'use strict';
 
 const path = require('path');
@@ -22,29 +9,13 @@ const { newEmail, adultDob, expectToast, pinToLocalApi, failOnPageErrors, random
 const WEB = `http://127.0.0.1:${process.env.E2E_WEB_PORT || 3199}`;
 const PG_PORT = Number(process.env.E2E_PG_PORT || 59610);
 
-// pg the way stack.js resolves backend dependencies. There is no pg in
-// tools/e2e/node_modules and there should not be one; this is the same
-// createRequire hop the stack itself makes.
+// pg the way stack.js resolves backend dependencies.
 const backendRequire = createRequire(path.join(__dirname, '..', '..', 'backend', 'package.json'));
 const { Client } = backendRequire('pg');
 
 /**
- * CLICK THE LINK IN THE EMAIL. That is all this is, and it is the only thing in
- * this file that does not go through the screen.
- *
- * Every door into a flock is behind `requireVerified`: POST /api/flocks, and
- * /:id/join, /:id/invite, /:id/invite-link, plus POST /api/guest/:token/join. A
- * password signup writes users.email_verified FALSE, so a brand new account
- * cannot create or join anything until it confirms its address. That is the
- * product working as designed and it is NOT what this file tests.
- *
- * The local stack has no RESEND_API_KEY, so no mail leaves the building. The
- * token is stored as a selector plus a SHA-256 verifier hash, so it cannot be
- * read back out of the database, and the only place the raw link exists is a
- * console.log in the stack's own stdout, which a spec cannot see.
- *
- * So the confirmation is written straight onto this account's own row, keyed on
- * an address no other spec can hold. A precondition, not a subject.
+ * Every door into a flock is behind `requireVerified`: POST /api/flocks, and /:id/join,
+ * /:id/invite, /:id/invite-link, plus POST /api/guest/:token/join.
  */
 async function confirmEmail(email) {
   const client = new Client({
@@ -69,13 +40,7 @@ function phoneContext(browser) {
   return browser.newContext({ ...devices['iPhone 13'], baseURL: WEB, permissions: [] });
 }
 
-/**
- * A whole person: fresh context, fresh account, confirmed, standing on Nest.
- *
- * The surname is random because friend search is a substring match over every
- * user in a shared database, and a spec that searches for "Ada" finds four
- * other runs' accounts.
- */
+/** A whole person: fresh context, fresh account, confirmed, standing on Nest. */
 async function newPerson(browser, tag, firstName) {
   const context = await phoneContext(browser);
   const page = await context.newPage();
@@ -117,52 +82,18 @@ async function newPerson(browser, tag, firstName) {
   return { context, page, email, name, firstName, surname, id, errors, offences };
 }
 
-/**
- * Type into one of the app's debounced fields.
- *
- * SearchInputLocal holds the keystrokes locally and commits to React state on a
- * 120ms timer, so a fill() followed immediately by a click reaches the handler
- * with the OLD state. Every flock name, friend search and people search on
- * these screens is one of those.
- */
+/** Type into one of the app's debounced fields. */
 async function typeInto(locator, value) {
   await locator.fill(value);
   await expect(locator).toHaveValue(value);
   await locator.page().waitForTimeout(250);
 }
 
-// The Messages tab renames itself when something is waiting on it: its
-// accessible name becomes "Messages, 2 unread and 1 invite" and an exact match
-// on "Messages" then finds nothing, which is a 135 second timeout rather than a
-// failed assertion. Match the label as a prefix, for every tab, so the same
-// thing on any other tab is a passing test and not a hang.
+// Match the label as a prefix, for every tab, so the same thing on any other tab is a
+// passing test and not a hang.
 const tabName = (label) => new RegExp(`^${label}(,|$)`);
 
-/**
- * Go to one of the five tabs.
- *
- * The bottom tab bar only exists on the main screens: a flock's chat and a
- * flock's detail screen both draw over it, and the only way out of either is
- * their own back arrow. So this steps back first when the bar is not there,
- * which is exactly what a person does.
- *
- * THIS HELPER WAS ACCUSED OF SOMETHING IT DID NOT DO, and the record is worth
- * keeping because the accusation was reasonable. Twelve specs in this file
- * failed with a screenshot of the flock chat -- Back, Open the plan, the
- * composer, "Nothing here yet" -- taken 25 seconds after goTab was supposed to
- * have left it, which reads exactly like a tab bar that was clicked and did not
- * take. It is not: goTab was never reached. The 25 seconds are the timeout on
- * the line ABOVE the call, `createFlockNamed` waiting for a heading the chat
- * header stopped drawing (see expectInFlockChat), so the app was sitting in
- * the chat because nothing had yet asked it to leave. Probed directly: from a
- * freshly created chat the header's Back sets the screen to 'main', the nav is
- * visible on the next frame, and the tab click lands. Nothing here needed a
- * retry, and adding one would have buried a stale assertion under a loop.
- *
- * The one thing that DID change is the last line. A nav that never appears
- * used to spend the whole test timeout inside a click with nothing on screen
- * to explain it; asserting it first turns that into a named failure.
- */
+/** Go to one of the five tabs. */
 async function goTab(page, label) {
   const nav = page.getByRole('navigation', { name: 'Main' });
   for (let i = 0; i < 3; i += 1) {
@@ -175,22 +106,7 @@ async function goTab(page, label) {
   await nav.getByRole('button', { name: tabName(label) }).click();
 }
 
-/**
- * Assert the page is inside THIS flock's chat.
- *
- * THE CHAT HAS NO HEADING TO WAIT FOR ANY MORE, and half this file was waiting
- * for one. The header carried the plan's name as an <h2> until the rebuild
- * turned it into a <span> inside the button that opens the plan, because ARIA
- * gives a button presentational children: the <h2> was announced by nothing and
- * reachable by no rotor, a heading in name only (screens/ChatDetail.js, "WHY
- * THE HEADING BECAME A SPAN"). So `getByRole('heading', { name })` matches
- * nothing on a chat that opened perfectly, and every one of those calls was a
- * 25 second timeout rather than a failed assertion.
- *
- * The name is still on the screen, in the one control that carries it, and the
- * assertion is the same claim it always was: this is the chat for THIS plan,
- * not just some chat.
- */
+/** Assert the page is inside THIS flock's chat. */
 async function expectInFlockChat(page, name, timeout = 25_000) {
   await expect(page.getByRole('button', { name: 'Open the plan' }))
     .toContainText(name, { timeout });
@@ -203,13 +119,6 @@ async function createFlockNamed(page, name) {
   await expect(page.getByRole('heading', { name: /start a flock/i })).toBeVisible();
   await typeInto(page.getByLabel(/what.s the plan/i), name);
   await page.getByRole('button', { name: /create flock/i }).click();
-  // CREATING NO LONGER DROPS YOU STRAIGHT INTO THE CHAT, and this helper is
-  // why fourteen specs in this suite were red. The create screen ends on a
-  // share step now -- "<name> is made.", "Now put it where your friends
-  // already are", Send the link / Not now -- because a flock with nobody in it
-  // is the thing that kills a plan, and the link is how people get in.
-  // Waiting for the chat heading skipped that screen entirely and timed out on
-  // a product that was working.
   await expect(page.getByRole('heading', { name: `${name} is made.`, exact: true }))
     .toBeVisible({ timeout: 25_000 });
   // Not now is the quiet way past it and lands in the flock's own chat, which
@@ -218,13 +127,7 @@ async function createFlockNamed(page, name) {
   await expectInFlockChat(page, name);
 }
 
-/**
- * Open the flock chat's invite sheet.
- *
- * A brand new flock puts the control in the empty chat. Once there are
- * messages that copy is gone and the only one left is a tile in the composer's
- * plus sheet, which is why this has two doors rather than one.
- */
+/** Open the flock chat's invite sheet. */
 async function openInviteSheet(page) {
   // The empty chat's own copy, while there is one. It is on the screen and it
   // is the one a person would reach for.
@@ -232,17 +135,7 @@ async function openInviteSheet(page) {
   if (await inBody.count()) {
     await inBody.first().click();
   } else {
-    // THE HEADER RAIL IS GONE. It held five tiles and a button named
-    // "Features"; the chat rebuild moved all five into the composer's plus
-    // sheet, whose control is labelled "More to send".
-    //
-    // SCOPED TO THE SHEET, and that is not tidiness. Once the sheet is open
-    // there are two buttons by this name, the body's and the tile's, and the
-    // body's comes first in the DOM while the sheet's backdrop is on top of
-    // it. Taking .first() aims at a button nothing can click, and Playwright
-    // does not fail it: it retries for the whole 135 second test timeout
-    // reporting that "Send something" intercepts the pointer. Naming the
-    // sheet says which of the two is meant.
+    // Scoped to the sheet, and that is not tidiness.
     await page.getByRole('button', { name: /^more to send$/i }).click();
     await page.locator('[data-testid="composer-plus-sheet"]')
       .getByRole('button', { name: /^invite friends$/i }).click();
@@ -295,9 +188,6 @@ async function copyInviteLink(page) {
   return m[0].trim();
 }
 
-// ---------------------------------------------------------------------------
-// CREATING
-// ---------------------------------------------------------------------------
 
 test('a flock can be made with nothing but a name', async ({ browser }) => {
   const host = await newPerson(browser, 'flock-min', 'Ada');
@@ -329,11 +219,7 @@ test('a flock with no name is refused on the field, not silently', async ({ brow
   await expect(host.page.getByRole('heading', { name: /start a flock/i })).toBeVisible();
   await host.page.getByRole('button', { name: /create flock/i }).click();
 
-  // Said twice on purpose: an alert under the field and a toast. The words are
-  // "flock" in both now, not "plan"; a copy pass settled on the one noun the
-  // create screen uses everywhere else, and both matchers were still on the
-  // other one. The contract is that it is said in both places, not which of
-  // the product's two nouns the sentence picks, so these match the shape.
+  // Said twice on purpose: an alert under the field and a toast.
   await expect(host.page.getByRole('alert')).toContainText(/give the flock a name/i);
   await expectToast(host.page, /name your flock first/i);
   // And nothing was created.
@@ -375,9 +261,7 @@ test('the day and time you pick are the day and time the flock says', async ({ b
   await expect(page.getByText(/8:00 PM/).first()).toBeVisible();
 
   await page.getByRole('button', { name: /create flock/i }).click();
-  // The share step, then the chat. Written out here rather than through
-  // createFlockNamed because this spec fills the form itself, with chips the
-  // helper does not touch.
+  // The share step, then the chat.
   await expect(page.getByRole('heading', { name: `${name} is made.`, exact: true }))
     .toBeVisible({ timeout: 25_000 });
   await page.getByRole('button', { name: /^not now$/i }).click();
@@ -413,9 +297,7 @@ test('a group budget asked for at create time is there in the flock', async ({ b
   await expect(page.getByText(/what.s this for\?/i)).toBeVisible();
   await page.getByRole('button', { name: /^drinks$/i }).click();
 
-  // THE READ-BACK, the last thing seen before committing.
-  // Since fca69ed the Who group also says "Just you so far" in its own note,
-  // so the footer is named by its full sentence to keep the locator strict.
+  // The read-back, the last thing seen before committing.
   await expect(page.getByText(/just you so far, venue by vote/i)).toBeVisible();
 
   await page.getByRole('button', { name: /create flock/i }).click();
@@ -430,10 +312,6 @@ test('a group budget asked for at create time is there in the flock', async ({ b
   await page.locator('button').filter({ hasText: name }).first().click();
   await expectInFlockChat(page, name);
 
-  // The cash pool is a tile in the composer's plus sheet now, named "Cash
-  // pool"; it was "Group cash pool" behind the header's Features pill, and
-  // both the door and the word moved with the rebuild. What it opens, and
-  // every assertion below, is unchanged.
   await page.getByRole('button', { name: 'More to send', exact: true }).click();
   await page.getByRole('button', { name: 'Cash pool', exact: true }).click();
   await expect(page.getByRole('heading', { name: /group budget/i })).toBeVisible({ timeout: 20_000 });
@@ -465,9 +343,7 @@ test('picking exactly one person turns Create flock into a message, and says so 
   await expect(host.page.getByRole('button', { name: new RegExp(`message ${mate.firstName}`, 'i') })).toBeVisible();
   await expect(host.page.getByRole('button', { name: /create flock/i })).toHaveCount(0);
 
-  // THE TAP, WITH SOMEBODY WHO IS NOT A FRIEND YET. The thread opens, and the
-  // plan, in words, goes to them with a friend request. It is not delivered
-  // until they accept, so the form is kept: one more person and it is a flock.
+  // The thread opens, and the plan, in words, goes to them with a friend request.
   const messageMate = host.page.getByRole('button', { name: new RegExp(`message ${mate.firstName}`, 'i') });
   const said = host.page.getByText(new RegExp(`^Solo ${host.surname} · `));
   const waiting = host.page.getByText('Sent with your friend request');
@@ -524,9 +400,6 @@ test('a plan for one friend arrives in their messages, and the form is done with
   await goTab(host.page, 'Nest');
   await host.page.getByRole('button', { name: /start a flock/i }).first().click();
   await typeInto(host.page.getByLabel(/what.s the plan/i), plan);
-  // A day and an hour that are not where the form starts, so the line can be
-  // checked against the day and hour that were picked and not just for having
-  // some date after the name.
   await host.page.getByRole('button', { name: 'Next Week', exact: true }).click();
   await host.page.getByRole('button', { name: '7 PM', exact: true }).click();
   const when = await host.page.evaluate(() => {
@@ -540,9 +413,8 @@ test('a plan for one friend arrives in their messages, and the form is done with
   await host.page.getByRole('button', { name: new RegExp(`${mate.name}[\\s\\S]*Add`) }).click({ timeout: 20_000 });
   await host.page.getByRole('button', { name: new RegExp(`message ${mate.firstName}`, 'i') }).click();
 
-  // IN THE THREAD, NOT LEFT ON THE FORM. The name and the day and hour chosen
-  // are the first thing said there, word for word, once, and the box is still
-  // empty for whatever the person wants to add.
+  // The name and the day and hour chosen are the first thing said there, word for word,
+  // once, and the box is still empty for whatever the person wants to add.
   await expect(host.page.getByRole('textbox', { name: /^Message / })).toBeVisible({ timeout: 25_000 });
   await expect(host.page.getByText(line, { exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(host.page.getByText(line, { exact: true })).toHaveCount(1);
@@ -567,9 +439,6 @@ test('a plan for one friend arrives in their messages, and the form is done with
   await expect(host.page.getByRole('button', { name: '9 PM', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(host.page.getByRole('button', { name: 'Next Week', exact: true })).toHaveAttribute('aria-pressed', 'false');
 
-  // SO THE NEXT MESSAGE FROM AN EMPTY FORM SAYS NOTHING. The last plan's day
-  // and hour used to stay picked, and picking only the person then sent them
-  // that time as if it had been chosen for them.
   const startsAt = await host.page.evaluate(() => {
     const d = new Date();
     d.setHours(21, 0, 0, 0);
@@ -592,18 +461,13 @@ test('a plan for one friend arrives in their messages, and the form is done with
   await mate.context.close();
 });
 
-// ---------------------------------------------------------------------------
-// FRIENDS, THEN INVITING
-// ---------------------------------------------------------------------------
 
 test('Add Friends asks about notifications once a request is waiting, and only then', async ({ browser }) => {
   test.slow();
   const host = await newPerson(browser, 'notifask-host', 'Ada');
   const mate = await newPerson(browser, 'notifask-mate', 'Bea');
 
-  // A phone that can be asked and has not been. The test browser has no
-  // Notification object at all, which the app reads as a device that cannot
-  // be notified and never asks; this stands one in that has not answered.
+  // A phone that can be asked and has not been.
   await mate.context.addInitScript(() => {
     if (typeof window.Notification !== 'undefined') return;
     window.Notification = { permission: 'default', requestPermission: () => Promise.resolve('default') };
@@ -652,10 +516,7 @@ test('Add Friends remembers who you are already friends with', async ({ browser 
 
   await becomeFriends(mate, host);
 
-  // Bea comes back later and looks Ada up. They are friends, and both of them
-  // have to be told so by the row. This is the state the app carries only in
-  // memory: friendStatuses is written by sending, accepting and by the socket,
-  // and nothing seeds it from the server, so a reload loses it.
+  // Bea comes back later and looks Ada up.
   await mate.page.reload();
   await goTab(mate.page, 'Nest');
   await mate.page.getByRole('button', { name: /add friends/i }).first().click();
@@ -682,13 +543,7 @@ test('two strangers become friends and an invite from the friends list arrives',
   await createFlockNamed(host.page, name);
   await inviteFriend(host.page, mate);
 
-  // ── DOES THE INVITED PERSON ACTUALLY LEARN? ─────────────────────────────
-  // The whole point of this file, and asserted after a reload on purpose. A
-  // socket payload can paint a card that vanishes; a reload is the only proof
-  // the server will tell her again tomorrow.
-  // A live socket paints the invite card by itself, and this suite
-  // deliberately does not lean on that: what matters is that the invite is
-  // still there when she next opens the app.
+  // The whole point of this file, and asserted after a reload on purpose.
   await mate.page.reload();
   await goTab(mate.page, 'Messages');
   await expect(mate.page.getByText(/pending invites/i)).toBeVisible({ timeout: 30_000 });
@@ -701,9 +556,6 @@ test('two strangers become friends and an invite from the friends list arrives',
   await mate.context.close();
 });
 
-// ---------------------------------------------------------------------------
-// RSVP
-// ---------------------------------------------------------------------------
 
 test('accepting puts the guest on the roster and the headcount agrees everywhere', async ({ browser }) => {
   test.slow();
@@ -715,9 +567,6 @@ test('accepting puts the guest on the roster and the headcount agrees everywhere
   await createFlockNamed(host.page, name);
   await inviteFriend(host.page, mate);
 
-  // Reload first. A live socket paints the invite card by itself, and this
-  // suite deliberately does not lean on that: what matters is that the invite
-  // is still there when she next opens the app.
   await mate.page.reload();
   await goTab(mate.page, 'Messages');
   await expect(mate.page.getByText(/pending invites/i)).toBeVisible({ timeout: 30_000 });
@@ -733,18 +582,8 @@ test('accepting puts the guest on the roster and the headcount agrees everywhere
   const row = host.page.locator('button').filter({ hasText: name }).first();
   await expect(row).toContainText('2', { timeout: 30_000 });
 
-  // 2. The home card on Nest, whose left-hand side under the title is the
-  //    faces of the people coming, each drawn as their initial. Two people are
-  //    coming, so both initials are on the card.
-  //
-  //    SOFT, so one run reports every surface that disagrees rather than
-  //    stopping at the first. The test still fails.
-  //
-  //    The card is the box that holds the plan's heading (data-nest-plan on
-  //    the hero and on every Coming up card). The heading holds the button
-  //    that opens the plan, so the card is no longer one big button: a
-  //    button's children are presentational and the name inside it was no
-  //    heading to VoiceOver (components/nest/NestComingUp.js).
+  // SOFT, so one run reports every surface that disagrees rather than stopping at the
+  // first.
   await goTab(host.page, 'Nest');
   const card = host.page.locator('[data-nest-plan]').filter({ has: host.page.getByRole('heading', { name, exact: true }) });
   await expect.soft(card.getByText(host.firstName[0], { exact: true }),
@@ -780,9 +619,6 @@ test('declining is honoured and the host roster does not grow', async ({ browser
   await createFlockNamed(host.page, name);
   await inviteFriend(host.page, mate);
 
-  // Reload first. A live socket paints the invite card by itself, and this
-  // suite deliberately does not lean on that: what matters is that the invite
-  // is still there when she next opens the app.
   await mate.page.reload();
   await goTab(mate.page, 'Messages');
   await expect(mate.page.getByText(/pending invites/i)).toBeVisible({ timeout: 30_000 });
@@ -814,20 +650,14 @@ test('somebody who declined can change their mind', async ({ browser }) => {
   await createFlockNamed(host.page, name);
   await inviteFriend(host.page, mate);
 
-  // Reload first. A live socket paints the invite card by itself, and this
-  // suite deliberately does not lean on that: what matters is that the invite
-  // is still there when she next opens the app.
   await mate.page.reload();
   await goTab(mate.page, 'Messages');
   await expect(mate.page.getByText(/pending invites/i)).toBeVisible({ timeout: 30_000 });
   await mate.page.getByRole('button', { name: /decline invite/i }).click();
   await expectToast(mate.page, /invite declined/i);
 
-  // Free on Friday after saying no on Tuesday is the ordinary case for this
-  // product, not an edge one. After a reload SOMETHING on Bea's screen has to
-  // still name this plan and offer a way back in. The server still sends the
-  // flock down with member_status 'declined' on every load, so the data for it
-  // is already in the client's hands.
+  // Free on Friday after saying no on Tuesday is the ordinary case for this product, not
+  // an edge one.
   await mate.page.reload();
   await goTab(mate.page, 'Messages');
   await expect(mate.page.getByText(name)).toBeVisible({ timeout: 30_000 });
@@ -848,21 +678,13 @@ test('leaving a flock removes you from it and from everyone else', async ({ brow
   await createFlockNamed(host.page, name);
   await inviteFriend(host.page, mate);
 
-  // Reload first. A live socket paints the invite card by itself, and this
-  // suite deliberately does not lean on that: what matters is that the invite
-  // is still there when she next opens the app.
   await mate.page.reload();
   await goTab(mate.page, 'Messages');
   await expect(mate.page.getByText(/pending invites/i)).toBeVisible({ timeout: 30_000 });
   await mate.page.getByRole('button', { name: /accept invite/i }).click();
   await expectToast(mate.page, new RegExp(`joined ${name}`, 'i'));
-  // A JOIN ENDS INSIDE THE PLAN NOW, and this spec was red because it raced
-  // that. Accepting fetches the full row and then opens the plan's chat
-  // (App.js, openChatAfterJoin), so the toast lands a beat before the chat
-  // does. goTab straight after the toast saw the tab bar still up, skipped the
-  // Back arrow, and then watched the chat draw over the bar it was about to
-  // click. Waiting for the chat makes the landing part of the claim, and the
-  // goTab below then proves Back gets her out of it to the tabs.
+  // Accepting fetches the full row and then opens the plan's chat (App.js,
+  // openChatAfterJoin), so the toast lands a beat before the chat does.
   await expectInFlockChat(mate.page, name);
 
   // Bea walks out through the chat's own menu, opened from her Messages list.
@@ -895,9 +717,7 @@ test('the Invite button on a flock detail screen opens the invite sheet', async 
   const name = `Invite ${host.surname}`;
   await createFlockNamed(host.page, name);
 
-  // The roster header's own Invite control. It is the one control in this area
-  // that does not open anything itself: it navigates to the chat and then sets
-  // a 100ms timer to open the sheet, so it is worth proving it lands.
+  // The roster header's own Invite control.
   await goTab(host.page, 'Nest');
   await host.page.getByRole('heading', { name, exact: true }).click();
   await expect(host.page.getByRole('heading', { name: /going \(1\)/i })).toBeVisible({ timeout: 20_000 });
@@ -910,9 +730,6 @@ test('the Invite button on a flock detail screen opens the invite sheet', async 
   await host.context.close();
 });
 
-// ---------------------------------------------------------------------------
-// THE SHARE LINK
-// ---------------------------------------------------------------------------
 
 test('a stranger who is not signed in can open the share link and answer', async ({ browser }) => {
   test.slow();
@@ -942,9 +759,7 @@ test('a stranger who is not signed in can open the share link and answer', async
   await stranger.getByRole('button', { name: /i'm in/i }).click();
   await expect(stranger.getByText(/you're in\./i)).toBeVisible({ timeout: 25_000 });
 
-  // ── DOES THE HOST LEARN? ────────────────────────────────────────────────
-  // A guest has no account, so this answer only exists on the flock. Reloaded,
-  // because that is the copy every other member will read too.
+  // A guest has no account, so this answer only exists on the flock.
   await host.page.reload();
   await goTab(host.page, 'Nest');
   await host.page.getByRole('heading', { name, exact: true }).click();
@@ -1025,10 +840,8 @@ test('the share link opened by a different signed-in account puts them in the fl
   await expect(other.page.getByRole('heading', { name, exact: true })).toBeVisible({ timeout: 30_000 });
   await other.page.getByRole('button', { name: /sign in and join/i }).click();
 
-  // Already signed in, so the app finishes the join itself and lands him in
-  // the plan rather than on a login screen or an empty home. inviteHandoff
-  // opens the flock's CHAT, so the plan's name is read off the chat header's
-  // one control rather than off a heading the header no longer draws.
+  // Already signed in, so the app finishes the join itself and lands him in the plan
+  // rather than on a login screen or an empty home.
   await expect(other.page.getByRole('heading', { name: /welcome back|plan the night/i })).toHaveCount(0, { timeout: 30_000 });
   await expectInFlockChat(other.page, name, 30_000);
 
@@ -1049,9 +862,6 @@ test('the share link opened by a different signed-in account puts them in the fl
   await other.context.close();
 });
 
-// ---------------------------------------------------------------------------
-// WRITING TO SOMEBODY WHO IS NOT A FRIEND YET
-// ---------------------------------------------------------------------------
 
 /** New message, search, tap the person: the thread with them, empty. */
 async function openNewMessageTo(page, person) {

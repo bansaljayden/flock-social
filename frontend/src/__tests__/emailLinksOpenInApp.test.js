@@ -1,10 +1,4 @@
-/**
- * THE CONFIRM AND RESET LINKS CAN OPEN INSIDE THE IPHONE APP.
- *
- * A person who signed up in the app tapped Confirm in Mail, landed on the
- * website with no session, and was asked to sign in and for a date of birth.
- * services/pushNavigation.js now loads the same page inside the app.
- */
+/** services/pushNavigation.js now loads the same page inside the app. */
 import { emailLinkFromUrl, openEmailLink } from '../services/pushNavigation';
 
 const fs = require('fs');

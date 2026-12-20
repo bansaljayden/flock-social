@@ -1,33 +1,5 @@
 'use strict';
-// Run: node --test __tests__/profileSettingsAndStreak.test.js  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// SYNCED SETTINGS, ON A REAL POSTGRES
-// ---------------------------------------------------------------------------
-// PATCH /api/users/settings used to read the stored blob, merge the partial
-// into it in JavaScript and write the whole merged object back. Every device
-// sends only the keys it changed, so two saves that overlapped (Crowd alerts
-// turned off on the phone while a web tab flushed a flock reorder) both read
-// the same old blob, and the second write put the first one's key back. The
-// pre-peak crowd push reads crowdAlerts from that row, so the lost save was an
-// opt-out the server went on ignoring.
-//
-// The merge is now the upsert's own `settings || EXCLUDED.settings`, which
-// Postgres evaluates against the row as it stands once the statement holds its
-// lock. A scripted pool cannot show that, so this file runs the real route
-// against a migrated embedded Postgres, holds one save open between its first
-// statement and its answer while a second save runs to completion, and reads
-// back what was stored.
-//
-// THE PROFILE STREAK, IN THE PERSON'S OWN DAYS
-// ---------------------------------------------------------------------------
-// GET /api/users/stats bucketed activity by UTC date and walked back from a
-// UTC "today", so an evening in the Americas split at UTC midnight: two
-// messages minutes apart counted as two days, and two evenings in a row read
-// as a gap. It also counted every flock_members row, and an invite row is
-// stamped when somebody ELSE sends the invite. Date arithmetic and zone rules
-// are Postgres's here, so these run on the same embedded server.
-// ---------------------------------------------------------------------------
+// Run: node --test __tests__/profileSettingsAndStreak.test.js (from backend/)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');
@@ -42,9 +14,6 @@ const {
 } = require('./helpers/embeddedPgPort');
 const { removeTempDir } = require('./helpers/removeTempDir');
 
-// Synchronous and before config/database is required anywhere: that module
-// builds its Pool from DATABASE_URL at require time, and backend/.env points at
-// the live database.
 const PG_PORT = pickEmbeddedPgPort('profileSettingsAndStreak');
 const DB_NAME = 'flock_profile_settings_streak';
 process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
@@ -63,9 +32,6 @@ let base;
 let signUserToken;
 let seq = 0;
 
-// A hold on the next statement that touches user_settings: it runs, and its
-// answer is kept from the route until release() (or a timeout, so a version of
-// the route that took a row lock and waited could not wedge the file).
 let gate = null;
 // When set, the streak read refuses any zone but UTC, the way a Postgres whose
 // zone table lacks a name ICU accepted would.
@@ -228,9 +194,6 @@ test('a save that would push the merged blob past the cap is refused and changes
   assert.equal(huge.body.error, 'Settings payload too large');
 });
 
-// A blob exactly `width` characters long as JSON.stringify prints it, made of
-// many short members (plus nested objects and arrays), which is where Postgres's
-// own printing (a space after every ':' and ',') reads widest against it.
 // `extra` members come first; 'fill' pads to the width.
 function blobOfWidth(width, extra = {}) {
   const blob = { ...extra };
@@ -247,10 +210,8 @@ const printedWidth = async (userId) => (await pool.query(
 )).rows[0].n;
 
 test('a row stored under the cap still takes a one-key save, however Postgres prints it', async () => {
-  // Written the way the route wrote it before the merge moved into SQL: the
-  // cap checked JSON.stringify of the merged object. Printed by Postgres, the
-  // same row is hundreds of characters over, and measured that way it refused
-  // every save, the Crowd alerts opt-out included.
+  // Written the way the route wrote it before the merge moved into SQL: the cap checked
+  // JSON.stringify of the merged object.
   const hal = await mkUser('Hal');
   const blob = blobOfWidth(MAX_SETTINGS_STORED - 8, { crowdAlerts: 'true' });
   await pool.query('INSERT INTO user_settings (user_id, settings) VALUES ($1, $2::jsonb)', [hal.id, JSON.stringify(blob)]);
@@ -287,12 +248,8 @@ test('the cap is JSON.stringify\'s width of the merged blob, to the character', 
   assert.equal(over.status, 400, over.text);
 });
 
-// ── The profile streak ───────────────────────────────────────────────────────
-// America/Phoenix keeps UTC-7 all year, so every wall-clock time below lands on
-// the same UTC date whatever the season: 16:00 there is 23:00 UTC the same day,
-// and 17:05 or 18:00 there is past midnight UTC, the next day. The moments are
-// placed relative to today in Phoenix, so the file means the same thing on
-// whatever day it runs.
+// The moments are placed relative to today in Phoenix, so the file means the same thing
+// on whatever day it runs.
 const PHOENIX = 'America/Phoenix';
 const statsFor = (user, qs = `?tz=${encodeURIComponent(PHOENIX)}`) =>
   call('GET', `/api/users/stats${qs}`, { token: user.token });

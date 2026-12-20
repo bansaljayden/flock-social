@@ -1,17 +1,4 @@
-/**
- * One unread plan, read ahead on idle after the plan list lands.
- *
- * The list arrives with every thread empty and already knows which plans have
- * something unread, so opening the app because a plan has new messages and
- * tapping straight in drew a skeleton that waited on a history read (about
- * 190 ms of a 500 ms first open, measured on the local stack). The most recent
- * plan with unread messages and no thread held is now read on idle, so that
- * open paints from memory. This runs the lifted read-ahead against stand-ins
- * and pins the rules that keep it honest: one plan, never over a read that is
- * already out, never on a metered connection or while hidden, never touching
- * the open chat's loading or error state or the unread badge, and never
- * putting back what an unsend or a block took away while it was out.
- */
+/** One unread plan, read ahead on idle after the plan list lands. */
 const fs = require('fs');
 const path = require('path');
 const { localeTime, localeDate, localeDateTime } = require('../lib/localeFormat');

@@ -22,60 +22,11 @@ const { readingsExpiry, secondsUntilReadingsExpiry } = require('../utils/liveRea
 
 const router = express.Router();
 
-// ---------------------------------------------------------------------------
-// Embeddable live-busyness badge (public, no auth).
-//   <img src="https://.../api/badge/<placeId>.svg" alt="How busy is it?">
-// A venue drops this on its website; every embed shows Flock's name on the
-// venue's own audience. Zero-user venue value: powered by the crowd model,
-// needs no consumer accounts.
-//
-// Abuse control: badges are served ONLY for venues that exist in
-// venue_profiles (claimed venues). Unknown placeIds cost us nothing — no
-// Google fetch, just a 404 — so the public endpoint can't be used to burn
-// Places API quota. Results cache for 15 minutes.
-//
-// ---------------------------------------------------------------------------
-// THIS ROUTE IS DELIBERATELY NOT BEHIND THE FLOCK PRO FORECAST GATE.
-//
-// An earlier change gated the forecast on every other surface that serves it
-// (routes/crowd.js, routes/publicCrowd.js, routes/ai.js). This one was audited
-// in the same pass and left open, on purpose, for three reasons:
-//
-//   1. THERE IS NOTHING HERE TO GATE. The gate sells three things: the best
-//      time to go, the peak window, and the 24-hour curve. This endpoint
-//      computes none of them. It calls predictBusyness once, for right now, and
-//      renders the resulting LABEL as five words on a pill. It is also not a
-//      Flock account's allowance: since 2026-09-24 the app covers the live
-//      level once a free account has spent its thirty venues, but this pill is
-//      the venue publishing its own busyness on its own site (reason 3), not a
-//      user reading ours.
-//   2. THE AUDIENCE IS THE VENUE'S OWN CUSTOMERS. A person reading this is on a
-//      bar's website deciding whether to walk over. They are not a Flock user
-//      routing around a wall; most of them have never heard of Flock, which is
-//      the entire point of the wordmark in the corner. This is distribution.
-//   3. IT IS ALREADY EARNED. Only a CLAIMED and VERIFIED venue gets a badge,
-//      which is a venue-side entitlement check (see the query below), not an
-//      absence of one.
-//
-// The reconstruction question, asked and answered: polling this URL hourly for
-// a day yields 24 OBSERVED labels for one venue, which is a log of what
-// happened, not a forecast of what will. It also takes 24 hours per venue and
-// only works on venues that already chose to publish the number. The 15-minute
-// cache means you cannot go faster.
-//
-// WHAT WOULD CHANGE THIS: any badge variant that prints a time. "Best time to
-// go tonight", "quiet after 10", a sparkline, an hourly strip. The moment this
-// file calls predictHourlyForecast, findPeakTime or recommendBestTime it is
-// serving the paid product to an unauthenticated caller with no meter, and it
-// needs the gate that routes/publicCrowd.js now has.
-// __tests__/forecastGateParity.test.js fails if any of those three appear here.
-// ---------------------------------------------------------------------------
+// The badge is not behind the forecast gate: it shows one word for right now, on the site
+// of a venue that has been verified.
 
 const GOOGLE_KEY = process.env.GOOGLE_PLACES_API_KEY;
 
-// ---------------------------------------------------------------------------
-// The badge cache (it had no bound at all).
-// ---------------------------------------------------------------------------
 // This was `const cache = new Map()` with a read-time TTL check and nothing
 // else — no maxEntries, no sweep. Writes are gated behind "the venue exists in
 // venue_profiles AND verified = true", so in practice the stored key space is
@@ -86,15 +37,6 @@ const GOOGLE_KEY = process.env.GOOGLE_PLACES_API_KEY;
 // bound its siblings have (services/weatherService.js, routes/venueSearch.js):
 // expire first, then oldest-first down to a low-water mark, with a
 // delete-before-set so a refreshed key moves to the END of insertion order.
-// Without that, Map.set keeps a key's original position and oldest-first
-// evicts the HOTTEST badge in the map.
-// THE HOUR TURNS UNDER A BADGE (2026-11-23). The pill says "... right now",
-// and the key is the place alone, so a badge made at :58 went on saying the
-// last hour's number until :13, and every browser was told to keep it fifteen
-// minutes more. A badge now lives no longer than its TTL, the next turn of the
-// hour, or, made in the first minutes after one, the minute that hour's live
-// readings are in by (utils/liveReadingsClock.js), and the max-age it is
-// served with is the time it has left, never more.
 const cache = new Map();
 const TTL = 15 * 60 * 1000;
 const BADGE_CACHE_MAX = 500;
@@ -126,9 +68,6 @@ function badgeCacheControl(placeId) {
   return `public, max-age=${hit ? secondsUntilReadingsExpiry(hit.ts, TTL, Date.now()) : 0}`;
 }
 
-// ---------------------------------------------------------------------------
-// The badge's caller dimension.
-// ---------------------------------------------------------------------------
 // utils/placesBudget.js names this itself as "THE REMAINING HOLE": the paid
 // surfaces with no authenticated user charge GLOBAL_DAILY and nothing else, so
 // the shared 3000-call day is a denial lever for anyone who can show up often
@@ -147,20 +86,6 @@ function badgeCacheControl(placeId) {
 // and only then sprays fresh addresses, so their own entry is both the oldest
 // and the fullest, and any age-ordered drop deletes precisely the counter they
 // wanted gone.
-//
-// THE PIN: BADGE_DAILY (600) < GLOBAL_DAILY (3000). A sub-ceiling that sits
-// above the ceiling it is meant to be under is not a sub-ceiling, it is a
-// comment. (routes/venueSearch.js's photo leg was exactly that until this
-// round.) At 600 the badge surface can never spend more than a fifth of the
-// day's Google invoice, so a flood of badge misses cannot deny Places to the
-// authenticated product.
-//
-// Cache HITS are free and never counted: an embed on a busy venue page serves
-// thousands of readers off one entry, and charging them would refuse the badge
-// to the audience it exists to reach. Only a MISS — the thing that costs a
-// Postgres round trip and possibly a paid Place Details call — is metered.
-// See the note at the weather call below: this file has no authenticated caller,
-// so its upstream spend belongs in the unauthenticated share of each ledger.
 const ANON = Object.freeze({ anonymous: true });
 
 const BADGE_IP_HOURLY = 120;
@@ -186,13 +111,7 @@ function evictBadgeIpHits(now) {
   }
 }
 
-// True when this address may pay for one badge MISS. A refusal consumes
-// nothing, so a throttled address recovers on the window rather than being
-// pushed further out by its own retries.
-// How long this address, or the whole process, waits. Non-consuming, and only
-// meaningful once allowBadgeMiss has already refused. Both legs are knowable
-// exactly: BADGE_DAILY rolls at UTC midnight, and the per-address window is a
-// rolling hour whose oldest live hit is already in the map.
+// True when this address may pay for one badge MISS.
 function badgeRetryMs(req) {
   const today = new Date().toISOString().slice(0, 10);
   if (today === badgeDayKey && badgeDayCount >= BADGE_DAILY) return msUntilUtcMidnight();
@@ -202,14 +121,8 @@ function badgeRetryMs(req) {
   return Math.max(1, hits[hits.length - BADGE_IP_HOURLY] + BADGE_IP_WINDOW_MS - now);
 }
 
-//
-// THE DAY'S COUNT IS NOT SPENT HERE (backend audit 2026-10-03). It used to be,
-// before the route had asked whether the id is a verified venue at all, so a
-// handful of addresses at 120 an hour each with shaped junk ids spent the
-// whole 600 and every real venue's badge read "Live status paused" until UTC
-// midnight. The day's count is a ceiling on Google spend, and only a verified
-// venue reaches Google: chargeBadgeDay below spends it, after that check. This
-// gate still READS it, so a spent day refuses before the Postgres lookup too.
+// The day's count is a ceiling on Google spend, and only a verified venue reaches Google:
+// chargeBadgeDay below spends it, after that check.
 function allowBadgeMiss(req) {
   const today = new Date().toISOString().slice(0, 10);
   if (today !== badgeDayKey) { badgeDayKey = today; badgeDayCount = 0; }
@@ -225,9 +138,8 @@ function allowBadgeMiss(req) {
   return true;
 }
 
-// One unit of the day's badge count, for a miss on a verified venue, which is
-// the miss that goes on to a paid Place Details call. False when the day is
-// spent.
+// One unit of the day's badge count, for a miss on a verified venue, which is the miss
+// that goes on to a paid Place Details call.
 function chargeBadgeDay() {
   const today = new Date().toISOString().slice(0, 10);
   if (today !== badgeDayKey) { badgeDayKey = today; badgeDayCount = 0; }
@@ -237,11 +149,7 @@ function chargeBadgeDay() {
 }
 
 const LABEL_COLORS = {
-  // label -> [dot, text] on the cream badge. Re-cut 2026-08-28 with the
-  // ladder (crowdEngine.js getLabel): red is reserved for Packed, because
-  // under the calibrated venue-relative scale Busy is a normal good evening,
-  // not an alarm. 'Moderate' and 'Very Busy' stay as legacy aliases for
-  // anything upstream still caching the old words.
+  // label -> [dot, text] on the cream badge.
   Quiet: ['#22c55e', 'Quiet right now'],
   'Not Busy': ['#22c55e', 'Quiet right now'],
   Steady: ['#f59e0b', 'Steady for this spot'],
@@ -271,29 +179,6 @@ function priceLevelToNum(priceLevel) {
 // the client (see routes/crowd.js); a badge is an <img> on someone else's
 // website, so there is no client clock to ask — the venue's own coordinates
 // are the only time signal available.
-//
-// Approach: estimate the venue's UTC offset from longitude (15° per hour),
-// then build a Date whose SERVER-local fields read as the venue's wall clock —
-// the same shifted-Date contract crowd.js uses for localHour/localDay.
-//
-// Accuracy limits, deliberately accepted for a 15-minute-cached status pill:
-//   - No DST. Off by an hour for roughly half the year in DST regions.
-//   - No political timezone borders. Wrong by 1–3 h where a country runs one
-//     clock across many meridians (China ~+2 h, Spain ~+1 h, India/Nepal and
-//     other :30/:45 offsets round to the nearest hour).
-//   - Worst realistic case is ~3 h, which can move a venue one busyness band
-//     and, near midnight, one weekday.
-// A real tz lookup (tz-lookup / Intl with an IANA zone from a boundary file)
-// would fix all three, but every option is a new dependency. If the badge ever
-// carries more than a pill, store the IANA zone on venue_profiles at claim
-// time and format with Intl.DateTimeFormat instead.
-//
-// 2026-09-25: Google now hands over the IANA zone itself. `timeZone` is a Place
-// Details Pro field, and the badge's mask was already billed at Enterprise for
-// rating, review count, price and hours, so asking for it costs nothing. When
-// the payload carries one, the venue's wall clock comes from the zone (all
-// three limits above gone, daylight saving included) and the longitude
-// estimate is only the fallback for a payload without it.
 function venueLocalTime(lat, lng, now = new Date(), timeZone = null) {
   // The offset in force at the venue right now, from its zone when there is
   // one, else the longitude estimate.
@@ -308,27 +193,14 @@ function venueLocalTime(lat, lng, now = new Date(), timeZone = null) {
 
   // Same construction as routes/crowd.js: shift the server-local Date so its
   // getDay()/getHours() report the venue's wall clock.
-  //
-  // this said "same construction as routes/crowd.js" while doing the
-  // thing an earlier change removed from routes/crowd.js. `localDay - getDay()` is a
-  // SIGNED WEEKDAY DIFFERENCE being used as a number of days: on a UTC Sunday a
-  // venue west of the date line is still on Saturday, so it computed 6 - 0 = +6
-  // and built a timestamp SIX DAYS IN THE FUTURE. The weekday and the hour come
-  // out right, which is exactly why it hid for six rounds, but the DATE feeds
-  // is_holiday, is_school_break, the v2.5 special-night features and the
-  // Ticketmaster event window, so the badge on a venue's own website was scored
-  // against next week's calendar. crowdEngine.weekdayOffset is the nearest
-  // matching weekday (-3..+3), which is the only reading that means "this
-  // venue, now", and it is what every other caller in the repo already uses.
   const scoreTime = new Date(now);
   scoreTime.setDate(scoreTime.getDate() + weekdayOffset(scoreTime.getDay(), localDay));
   scoreTime.setHours(localHour, 0, 0, 0);
   return { localHour, localDay, offsetHours, scoreTime };
 }
 
-// `live: false` for a pill that is not a reading of the venue (the category's
-// typical level, see the route below), so its spoken label does not call it
-// live either. Every other pill reads exactly as it always has.
+// `live: false` for a pill that is not a reading of the venue (the category's typical
+// level, see the route below), so its spoken label does not call it live either.
 function svgBadge(text, dotColor, { live = true } = {}) {
   // Simple pill: dot + status + wordmark. Width fits the text loosely.
   const width = 150 + text.length * 6;
@@ -368,19 +240,8 @@ router.get('/:placeId.svg',
         return res.send(cachedSvg);
       }
 
-      // Everything past this line costs: one Postgres round trip, and on a
-      // verified venue a paid Place Details call. Meter the MISS, per address.
-      //
-      // THIS WAS THE ONLY 429 IN THE CODEBASE WITH NO BODY AT ALL. What the
-      // venue saw was a broken image on their own homepage and nothing to
-      // search for: no sentence, no status text they would ever read, and no
-      // header telling their browser or their CDN when to come back. The person
-      // best placed to notice was the one told least.
-      //
-      // So it answers with a real SVG saying so, and with Retry-After, which is
-      // the one channel an <img> tag can act on. The status stays 429 because
-      // that is what this is; browsers paint an image body regardless, and a
-      // venue owner who opens the URL directly now reads a sentence.
+      // Everything past this line costs: one Postgres round trip, and on a verified venue
+      // a paid Place Details call.
       if (!allowBadgeMiss(req)) {
         const ms = badgeRetryMs(req);
         setRetryAfter(res, ms);
@@ -405,17 +266,10 @@ router.get('/:placeId.svg',
         return res.status(429).send(svgBadge('Live status paused', '#98937f'));
       }
 
-      // The claimed-and-verified check plus the 15-minute cache are a fine rate
-      // limit, but they are not a spending limit: this is a PAID Place Details
-      // call with no authenticated user to charge, so until now it spent Google
-      // money entirely outside the "global" daily ceiling. Charged BEFORE the
-      // fetch, because Google bills a request it received even if we abort it.
-      // One unit: one Place Details call per cache miss.
+      // Charged BEFORE the fetch, because Google bills a request it received even if we
+      // abort it.
       if (!allowGlobalPlacesCall(1)) {
         console.warn('[Badge] Global Places budget spent; serving no badge for', placeId);
-        // Same empty-body defect one status code along, and this leg lasts
-        // until UTC midnight rather than an hour, so a badge that says nothing
-        // here is a badge that says nothing all evening.
         const ms = msUntilUtcMidnight();
         setRetryAfter(res, ms);
         res.set('Content-Type', 'image/svg+xml');
@@ -426,19 +280,13 @@ router.get('/:placeId.svg',
       const r = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
         headers: {
           'X-Goog-Api-Key': GOOGLE_KEY,
-          // rating/userRatingCount/priceLevel are all consumed by the
-          // ML feature vector AND the rule fallback. Dropping them made the
-          // public badge disagree with the in-app number for the same venue.
-          // timeZone: Place Details Pro, free on this Enterprise mask; it is
-          // the venue's clock (venueLocalTime) and its event window.
+          // Dropping them made the public badge disagree with the in-app number for the
+          // same venue.
           'X-Goog-FieldMask': 'id,displayName,types,location,rating,userRatingCount,priceLevel,currentOpeningHours,timeZone',
         },
         signal: upstreamSignal('places'), // an earlier change — see utils/upstream.js
       });
       const p = await r.json();
-      // NOT_FOUND is Google answering about a claimed venue whose listing it
-      // retired, and the badge is embedded on the venue's own site, so every
-      // visitor would otherwise count one more Places failure.
       recordPlacesResult(r.ok && !p.error || isPlaceNotFoundAnswer(r.status, p.error),
         p.error?.status || `HTTP ${r.status}`);
       if (p.error) return res.status(404).send('');
@@ -478,11 +326,7 @@ router.get('/:placeId.svg',
         );
         const pred = await mlPredictor.predictBusyness(venue, weather, scoreTime, ANON);
         const [dot, text] = LABEL_COLORS[pred.label] || ['#2d5a87', `${pred.label} right now`];
-        // THE NO-CURVE FALLBACK IS NOT A READING OF THIS VENUE (mlPredictor
-        // CROWD_NO_CURVE_FALLBACK). It is what is typical for this kind of
-        // place at this hour, so the pill hedges it the way the card does,
-        // "Usually busy at this hour", says nothing about right now, and
-        // keeps the band's colour. Never served with that switch off.
+        // Never served with that switch off.
         svg = pred.predictionMethod === NO_CURVE_FALLBACK_METHOD
           ? svgBadge(`${hedgeLabel(pred.label)} at this hour`, dot, { live: false })
           : svgBadge(text, dot);
@@ -500,16 +344,8 @@ router.get('/:placeId.svg',
 );
 
 module.exports = router;
-// Exposed for backend/__tests__/forecastGateParity.test.js. The date this badge
-// is scored on is invisible from the SVG it returns (the pill prints a label,
-// never a date), which is exactly why the six-days-in-the-future bug above
-// survived so long: no black-box test of this route could have seen it.
 module.exports.__testables = { venueLocalTime };
 
-// An earlier change — __tests__/badgeCacheBounds.test.js drives these directly. The
-// budget constants are exported so the test pins the INEQUALITY
-// (BADGE_DAILY < GLOBAL_DAILY) against both files' real numbers rather than
-// against two copies that can drift apart.
 module.exports.__test = {
   BADGE_CACHE_MAX,
   BADGE_CACHE_LOW_WATER,

@@ -1,15 +1,6 @@
 /**
- * DISTANCES IN MILES FOR A US PHONE (2026-11-06).
- *
- * A tester in Pennsylvania read "15.7km", "39.6km" and "125.4km" in the
- * Discover search list. Every distance the app printed was in kilometres,
- * written three times over (the search dropdown, the full results list and
- * the map's calcDistance), and the events list a fourth. One formatDistance
- * (lib/distance.js) now prints them all, in miles where road distances are
- * posted in miles (the United States, the United Kingdom, Liberia, Myanmar)
- * and kilometres elsewhere, with a space before the unit.
- *
- * FRONTEND test (jest via react-scripts).
+ * A tester in Pennsylvania read "15.7km", "39.6km" and "125.4km" in the Discover search
+ * list.
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';

@@ -1,28 +1,4 @@
-/**
- * WHAT THE VENUE DASHBOARD PROMISES, ON EACH PLAN AND IN BOTH BILLING STATES.
- *
- * Two plans exist (VENUE-PRICING.md section 4): a free venue account, and
- * Roost. While VENUE_BILLING_ENABLED is off every venue gets everything, and
- * the dashboard reads that as Roost (`onRoost`). Once it is on, a free venue is
- * refused the forecast, the strip, the weekly summary and the advisor by
- * requirePro. Three sentences on the Settings tab were written for the first
- * state only:
- *
- *   * Verification said "your own forecast" turns on, which a verified free
- *     venue does not get.
- *   * The Monday email switch promised an email every Monday on every plan,
- *     while the sweep mails only a verified Roost venue with a linked listing,
- *     and only when DIGEST_ENABLED is on, and its description offered "new
- *     ratings" the email does not carry.
- *   * The Roost notice line said the notice "we emailed you" was running for
- *     a venue whose notice had not been sent.
- *
- * Each is a pure function of state now, so every combination is asserted
- * rather than argued.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test venuePlanPromises --watchAll=false
- */
+/** Two plans exist (VENUE-PRICING.md section 4): a free venue account, and Roost. */
 
 const fs = require('fs');
 const path = require('path');
@@ -122,10 +98,6 @@ describe('the Roost notice line says only what has happened', () => {
   });
 });
 
-// The Subscription card named tier_expires_at, which for a Stripe plan was
-// the period end plus three days of grace: a trial read "Runs until" three
-// days after Stripe charged at its end, and so did a renewing plan and one set
-// to end. It now names Stripe's own date, the one it means.
 describe('a Stripe plan names its real date, never the grace', () => {
   const day = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
   const TRIAL_END = '2026-11-02T15:00:00.000Z';
@@ -265,10 +237,8 @@ describe('a save does not forget what the server worked out', () => {
     expect(mergeSavedProfile(fromGet, null)).toBe(fromGet);
   });
 
-  // Three since 2026-10-03: Venue Information merges its answer too, so a
-  // rename reaches the header the dashboard reads. Four since the Table
-  // alerts switch, which writes notification_prefs.tables through the same
-  // PUT as the Monday email (venueTablesPanel.test.js pins it).
+  // Four since the Table alerts switch, which writes notification_prefs.tables through
+  // the same PUT as the Monday email (venueTablesPanel.test.js pins it).
   test('every Settings save merges rather than replaces', () => {
     expect(DASH).not.toMatch(/setVenueProfile\(saved\)/);
     expect((DASH.match(/setVenueProfile\(\(prev\) => mergeSavedProfile\(prev, saved\)\)/g) || []).length).toBe(4);
@@ -277,13 +247,8 @@ describe('a save does not forget what the server worked out', () => {
 });
 
 describe('the Monday email has one name, and the This Week card another', () => {
-  // The switch said "Weekly reports", the email footer "weekly reports are
-  // turned on", the unsubscribe page "Turn off the Monday digest?" and then
-  // "the Weekly reports switch", the Terms "the Monday digest" and the Privacy
-  // Policy "weekly digest". Beside it the plan list sold "The weekly summary",
-  // which is the This Week card on the Analytics tab and not the email at all,
-  // so an owner turning off weekly reports could not tell which one they had
-  // turned off. Every surface that names either now uses one name for each.
+  // and then "the Weekly reports switch", the Terms "the Monday digest" and the Privacy
+  // Policy "weekly digest".
   const strip = (s) => s
     .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, '')
     .replace(/\/\*[\s\S]*?\*\//g, '')

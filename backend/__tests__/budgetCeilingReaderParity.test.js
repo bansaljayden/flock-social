@@ -1,24 +1,5 @@
-// Every reader of the budget ceiling has to ask the same question, or the
-// ceiling appears and disappears depending on which screen you are on.
-//
-// Three readers in routes/flocks.js publish it: the list, the detail and the
-// update response. They only ever publish a SETTLED ceiling, so the question
-// is "was this budget settled over three people who shared an amount", asked
-// of the crowd it settled over: every member row that shared an amount,
-// present or not (routes/budget.js, settledSharersOf and settledCrowdHolds).
-//
-// It has been asked two other ways, and both were findings. First these
-// readers counted bare rows while GET /api/budget/:id counted members still
-// present, so after a departure one screen withheld the number and another
-// published it. Then every reader counted members still present, which made
-// the number vanish from every screen the moment a sharer left after the
-// settle: the roster names who left, so the room learned that person had
-// shared an amount rather than skipped. The number was published once and
-// shown to everyone present, so withholding it protected nobody.
-//
-// budgetCeilingReadParity pins the VALUE each route publishes. This test
-// reads the statements themselves, so a reader that goes back to counting on
-// its own terms fails here even while the fixtures agree.
+// Every reader of the budget ceiling has to ask the same question, or the ceiling appears
+// and disappears depending on which screen you are on.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');

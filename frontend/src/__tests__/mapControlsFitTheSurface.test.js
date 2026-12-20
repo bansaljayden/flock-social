@@ -1,21 +1,6 @@
 /**
- * THE MAP'S CONTROLS CANNOT SIT ABOVE THE MAP.
- *
- * Discover's map is the flex remainder under a search bar, whatever banners
- * happen to be up, and the filter row, and it has no floor. Measured at 390x664
- * with location denied and the analytics bar unanswered, the surface came back
- * 131 pixels tall and stayed there. The controls on it are positioned from its
- * bottom edge and the box clips what overflows, so the zoom pair and the
- * satellite toggle were drawn above their own container's top and disappeared
- * while staying in the tab order: three stops a keyboard reaches and an eye
- * cannot find.
- *
- * The fix withholds a control when its own height does not fit. What this file
- * protects is the ARITHMETIC behind that, because it is the half that rots:
- * each threshold is derived from a `bottom` offset and a height written
- * somewhere else in the same file, and moving a control without moving its
- * threshold puts the bug back with the guard still in place and still passing
- * a test that only looked for the guard.
+ * Discover's map is the flex remainder under a search bar, whatever banners happen to be
+ * up, and the filter row, and it has no floor.
  */
 
 const fs = require('fs');
@@ -53,10 +38,8 @@ describe('every control is withheld when it would be clipped', () => {
   });
 
   test('an unmeasured surface still draws everything', () => {
-    /* The first paint happens before the observer fires, and on a platform
-       with no ResizeObserver it never fires at all. Either way the controls
-       have to be there: failing toward "show it" costs a clipped control for
-       one frame, failing the other way loses them for good. */
+    /* The first paint happens before the observer fires, and on a platform with no
+       ResizeObserver it never fires at all. */
     expect(SRC).toMatch(/const roomFor = \(px\) => surfaceHeight === null \|\| surfaceHeight >= px;/);
   });
 

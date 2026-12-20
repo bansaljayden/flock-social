@@ -1,13 +1,5 @@
 'use strict';
-// Run: node --test  (from backend/)
-//
-// THE RULES OF AN ADMIN ACCESS KEY, WITHOUT A DATABASE.
-//
-// middleware/adminKeys.js decides three things before any row is read: what a
-// key looks like, which routes it may reach, and which router answers it. They
-// are pure, so they are pinned here one case at a time; everything that needs
-// a key row (expiry, revocation, the use log, the real routers in server.js
-// order) is in adminAccessKeys.test.js against an embedded Postgres.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
@@ -38,9 +30,6 @@ test.after(() => {
 const KEY = keys.generateAdminKey();
 const own = { id: 7, scopes: ['admin'] };
 
-// ---------------------------------------------------------------------------
-// The key
-// ---------------------------------------------------------------------------
 
 test('a key is the prefix and 32 random bytes in base64url, and no two are alike', () => {
   assert.match(KEY, /^flk_admin_[A-Za-z0-9_-]{43}$/);
@@ -83,9 +72,6 @@ test('a bearer is a key attempt exactly when it starts with the prefix, read the
   }
 });
 
-// ---------------------------------------------------------------------------
-// The route list
-// ---------------------------------------------------------------------------
 
 test('every route on the list is reachable with the admin scope, and only by its own method', () => {
   for (const r of keys.ADMIN_KEY_ROUTES) {
@@ -159,9 +145,6 @@ test('the path is judged lower case with one trailing slash dropped, as Express 
   assert.strictEqual(keys.keyRouteDecision('GET', at('/API/Admin', '/MONEY/'), own).allowed, true);
 });
 
-// ---------------------------------------------------------------------------
-// Minting input
-// ---------------------------------------------------------------------------
 
 test('a mint names the key and may say how many days it lives: 90 by default, 1 to 180', () => {
   assert.deepStrictEqual(keys.readMintBody({ name: 'PC tools' }), { name: 'PC tools', days: 90 });
@@ -251,9 +234,6 @@ test('a session is fresh for minting within the window after its sign-in, and an
   assert.strictEqual(keys.isFreshSession({ tokenIssuedAt: null }, now), false);
 });
 
-// ---------------------------------------------------------------------------
-// Which router answers, through the real middleware/auth.js
-// ---------------------------------------------------------------------------
 
 // The shape server.js mounts: a catch-all at /api that authenticates everything
 // reaching it, the admin router after it, and a user router.

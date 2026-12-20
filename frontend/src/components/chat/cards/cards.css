@@ -81,24 +81,8 @@
   --chat-on-fill: #0f172a;
 }
 
-/* ==========================================================================
-   THE CARD SHELL
-
-   A tappable card is the whole tap target, so it carries a real focus ring.
-   The repo's global :focus-visible rule paints an outline on focusable
-   elements; a div with role="button" is only focusable because of tabIndex,
-   so it is spelled out here rather than left to inheritance.
-
-   :active is a 1% press, not a bounce. Nothing in this module bounces
-   (rebuild plan, "Feel"): the only motion the chat surface is allowed is the
-   keyboard curve and the long-press menu, and neither of those lives here.
-   ========================================================================== */
-/* The identity class every card in the stream carries. It sets almost
-   nothing, because the shell's measurements are inline where a reader of the
-   component can see them. It exists so a test, the integration pass or a
-   later reaction layer can name a card without knowing which one it is, and
-   the one property it does set is the containing block those reactions will
-   need. */
+/* A tappable card is the whole tap target, so it carries a real focus ring. */
+/* The identity class every card in the stream carries. */
 .chat-card {
   position: relative;
 }
@@ -115,9 +99,8 @@
   outline-offset: 2px;
 }
 
-/* A row inside a card that is itself tappable (a poll option, a system row
-   with a jump target). Same ring, tighter offset, because the row sits inside
-   a card that already has a hairline. */
+/* A row inside a card that is itself tappable (a poll option, a system row with a jump
+   target). */
 .chat-card-row:focus-visible,
 .chat-system-row:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -125,35 +108,13 @@
   border-radius: 8px;
 }
 
-/* ==========================================================================
-   THE POLL COUNT BAR
-
-   The bar grows to its share of the vote. A width transition is the one thing
-   here that reads as motion, and it is a value changing rather than an
-   entrance animation, so it stays. The reduced-motion block below still
-   collapses it, because a person who has asked for no motion gets the new
-   width immediately instead of watching it travel.
-   ========================================================================== */
+/* The bar grows to its share of the vote. */
 .chat-poll-bar {
   transition: width 300ms cubic-bezier(0.38, 0.7, 0.125, 1);
 }
 
-/* ==========================================================================
-   THE NUDGE ROW, AND ITS SWIPE
-
-   Dragging the row is direct manipulation: the finger is on it and the row
-   tracks the finger, so it is not decoration and it is not suppressed under
-   reduced motion. What IS suppressed is the settle, the return to zero when a
-   drag is released short of the threshold, because that one plays by itself
-   after the finger has gone.
-
-   The dismiss is a fade rather than a fly-out, so a row leaving the stream
-   does not shove the messages under it sideways. A fade leaves the box where
-   it was, though, so the leaving row also gives up its pointer events: an
-   invisible strip that still swallows taps in the middle of the message
-   stream is worse than the banner this row replaced. The component takes it
-   out of the accessibility tree on the same state.
-   ========================================================================== */
+/* Dragging the row is direct manipulation: the finger is on it and the row tracks the
+   finger, so it is not decoration and it is not suppressed under reduced motion. */
 .chat-nudge-settling {
   transition: transform 180ms cubic-bezier(0.38, 0.7, 0.125, 1);
 }
@@ -168,14 +129,8 @@
   to { opacity: 0; }
 }
 
-/* ==========================================================================
-   REDUCED MOTION
-
-   index.css already carries a global reduce block that flattens every
-   animation and transition in the app. This one is not redundant: it is
-   scoped to this module and it is what a reader of this folder can see. If
-   the global rule is ever narrowed, the cards keep their guarantee.
-   ========================================================================== */
+/* index.css already carries a global reduce block that flattens every animation and
+   transition in the app. */
 @media (prefers-reduced-motion: reduce) {
   .chat-card-tappable,
   .chat-poll-bar,
@@ -192,14 +147,7 @@
   }
 }
 
-/* ==========================================================================
-   ONE LINE, ALWAYS
-
-   A system row is one line. A long venue name truncates rather than wrapping
-   into a second centred line that reads as a paragraph in the middle of the
-   stream. Inline styles cannot express the ellipsis and the min-width reset
-   together on a flex child, which is what .chat-truncate is.
-   ========================================================================== */
+/* A system row is one line. */
 .chat-system-row {
   white-space: nowrap;
   overflow: hidden;
@@ -213,19 +161,8 @@
   text-overflow: ellipsis;
 }
 
-/* ==========================================================================
-   THE SHARED VENUE CARD
-
-   IT IS A CHAT, so the card is a ROW 88 tall: about a quarter of the visible
-   stream with the keyboard up, with room for four more messages under it. It
-   was a full bleed hero and came to 331 on a 390pt phone where that stream is
-   327, which is the whole screen for one shared place.
-
-   88 is fixed rather than a ratio. A ratio grows the card with the phone, and
-   the thing this is measured against is not the width: it is the height of the
-   stream, which does not grow with it. Fixed also reserves the space before
-   the image loads, so a card arriving never shoves the messages above it up.
-   ========================================================================== */
+/* It is a chat, so the card is a ROW 88 tall: about a quarter of the visible stream with
+   the keyboard up, with room for four more messages under it. */
 .chat-venue-thumb {
   position: relative;
   flex: none;
@@ -237,9 +174,7 @@
   justify-content: center;
 }
 
-/* No picture and no placeholder. The square stays, because the row's height is
-   the square's and a card that loses it would sit at a different height from
-   every other one in the thread. */
+/* No picture and no placeholder. */
 .chat-venue-thumb--empty {
   background-color: var(--bg-tertiary);
 }
@@ -253,20 +188,7 @@
   justify-content: center;
 }
 
-/* The crowd reading, as a ring that fills with the capacity in the middle. A
-   neutral scrim rather than the crowd colours, because it sits on an arbitrary
-   photograph: only the ARC takes the colour, since a green or red plate on a
-   photo of a green or red room reads as decoration while a ring reads as a
-   gauge.
-
-   The scrim is flat and it used to be a lighter scrim over a 6px
-   backdrop-filter. One of these rides every venue card in the thread, so a
-   conversation with a dozen shared places handed WebKit a dozen separate
-   compositing layers to re-read as the stream scrolled and as the keyboard
-   came up. It cannot be hoisted to a parent, since each dial sits over its own
-   photo, so the density moved into the colour instead: 0.72 flat suppresses an
-   arbitrary photograph at least as well as 0.62 over a blur did, and the white
-   numeral gains contrast rather than losing it. */
+/* The crowd reading, as a ring that fills with the capacity in the middle. */
 .chat-venue-dial {
   position: absolute;
   left: 5px;
@@ -294,10 +216,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ONE ACTION, AS AN ICON. Spelling it "Vote" cost about 72 of width, which came
-   straight out of the line of facts and truncated the category on every card.
-   The count moved into that line and the control kept its 44 target with none
-   of the width. Its accessible name still says the word. */
 .chat-venue-action {
   flex: none;
   align-self: center;
@@ -314,9 +232,7 @@
   cursor: pointer;
 }
 
-/* Already voted or already pinned. The glyph fills on the DM side and the
-   whole control inverts on both, because the action is no longer the thing to
-   do and a control that looks identical either way says nothing happened. */
+/* Already voted or already pinned. */
 .chat-venue-action[data-active='true'] {
   background: var(--chat-accent);
   color: var(--chat-on-fill);

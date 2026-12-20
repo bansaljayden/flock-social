@@ -1,15 +1,6 @@
 /**
- * A SAVED NAME OR PHOTO REACHES THE ACCOUNT'S OPEN CONNECTIONS AT ONCE.
- *
- * Every socket handler speaks from `socket.user`, a snapshot taken at the
- * handshake and refreshed by the session re-check once a minute. For up to a
- * minute after a rename, each message the person sent went out under the old
- * name, and a new photo likewise. sockets/handlers.js refreshLiveIdentity
- * patches the snapshot in place; the routes that write those two columns call
- * it with what they wrote.
- *
- * HOW TO RUN
- *   cd backend && node --test __tests__/liveIdentityAfterProfileSave.test.js
+ * Every socket handler speaks from `socket.user`, a snapshot taken at the handshake and
+ * refreshed by the session re-check once a minute.
  */
 
 const test = require('node:test');

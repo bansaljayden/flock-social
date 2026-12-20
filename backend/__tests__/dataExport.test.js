@@ -1,24 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// GET /api/users/export — data portability (GDPR Art. 20 / CCPA). The tests
-// here are the two halves of that obligation plus the abuse case:
-//
-//   1. The user gets THEIR data: profile, settings, calendar, availability,
-//      flock membership, their own messages, their sent DM halves, their own
-//      budget amount, check-ins, reports they filed, trusted contacts — as
-//      machine-readable JSON, delivered as a named, uncached download.
-//   2. The user gets NOBODY ELSE'S data: other members' flock messages, the
-//      other party's DM halves, other members' budget amounts, the identity of
-//      people they reported and of moderators — none of it may appear. Art.
-//      20(4) is a hard line, not a formatting preference.
-//   3. An export is the most valuable single read available to someone holding
-//      a stolen 24h token, so it demands the same recent-possession proof as
-//      account deletion (password retype / fresh OAuth session), shares the
-//      same wrong-guess budget, and is metered per account after the proof.
-//
-// No database is touched: pool.query is stubbed the way the rest of this suite
-// does it, and the fixture honours each query's column projection the way real
-// Postgres would, so a leak in the SELECT list shows up as a leak in the body.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -107,9 +87,6 @@ function reset() {
 }
 reset();
 
-// Real Postgres returns only the projected columns; the fixture does the same,
-// so any secret that reaches the response got there through the route's own
-// SELECT list, not through a sloppy stub.
 const pick = (row, cols) => Object.fromEntries(cols.map((c) => [c, row[c] === undefined ? null : row[c]]));
 const capped = (rows, limitParam) => (Number.isFinite(Number(limitParam)) ? rows.slice(0, Number(limitParam)) : rows);
 
@@ -190,11 +167,6 @@ function handle(text, params = []) {
       : [];
     return { rows, rowCount: rows.length };
   }
-  // Sections added by the 2026-08-14 completeness sweep (venue votes, emoji
-  // reactions, venue reviews, crowd reports, bill splits, SOS alerts, stories,
-  // friends). Modelled EMPTY here so assertModelled keeps meaning something;
-  // their populated fixtures, per-table leakage probes, and the pinned
-  // top-level key set live in __tests__/userExportAndProfile.test.js.
   if (['FROM venue_votes', 'FROM dm_venue_votes', 'FROM emoji_reactions',
        'FROM dm_emoji_reactions', 'FROM venue_reviews', 'FROM venue_feedback',
        'JOIN bill_splits', 'FROM emergency_alerts', 'FROM stories',
@@ -261,9 +233,6 @@ async function exportCall(token, { password, headers = {} } = {}) {
 
 const assertModelled = () => assert.deepStrictEqual(unknown, [], 'fixture did not model a query the route ran');
 
-// ===========================================================================
-// 1. The user gets their data, as a real machine-readable download
-// ===========================================================================
 
 test('a password account exports its own data as a named, uncached JSON file', async () => {
   const res = await exportCall(tokenFor(1), { password: PASSWORD });
@@ -280,9 +249,7 @@ test('a password account exports its own data as a named, uncached JSON file', a
   assert.deepStrictEqual(b.profile.interests, ['hiking', 'live music']);
   assert.strictEqual(b.profile.sign_in_method, 'password');
   assert.strictEqual(b.profile.date_of_birth, '2008-05-01');
-  // users.friend_code (migration 079) is the handle other people add this
-  // account by. Exported like every other users column that is not a named
-  // omission; accountDeletionSurface.test.js holds the column list to that.
+  // users.friend_code (migration 079) is the handle other people add this account by.
   assert.strictEqual(b.profile.friend_code, 'FLOCK-BQ7KX9MZ');
 
   assert.deepStrictEqual(b.settings, { theme: 'dark' });
@@ -304,9 +271,6 @@ test('a password account exports its own data as a named, uncached JSON file', a
   assert.deepStrictEqual(b.truncated_sections, []);
 });
 
-// ===========================================================================
-// 2. Nobody else's data, and no credentials, in the file
-// ===========================================================================
 
 test('the export contains no other person\'s content and no credential of any kind', async () => {
   const res = await exportCall(tokenFor(1), { password: PASSWORD });
@@ -357,9 +321,6 @@ test('inline image data is replaced with a marker; external image URLs pass thro
   assert.strictEqual(withExternal.image_omitted, undefined);
 });
 
-// ===========================================================================
-// 3. The proof: password retype / fresh OAuth session, shared guess budget
-// ===========================================================================
 
 test('a missing password is a prompt; a wrong one is a guess; five guesses lock the proof', async () => {
   // No header: the shipped client has not prompted yet. 401 with the prompt
@@ -383,8 +344,7 @@ test('a missing password is a prompt; a wrong one is a guess; five guesses lock 
 
 test('export guesses and deletion guesses share one budget', async () => {
   // The whole point of proofFailures is one per-account ceiling across every
-  // password-proof surface. If export guesses were counted separately, this
-  // route would hand an attacker five fresh bcrypt guesses.
+  // password-proof surface.
   for (let i = 0; i < 5; i++) await exportCall(tokenFor(1), { password: 'WrongGuess9' });
 
   const res = await fetch(`${base}/api/users/me`, {
@@ -417,9 +377,6 @@ test('an oversized password header is a client bug, answered 400, not a guess', 
   assert.strictEqual(ok.status, 200, ok.text);
 });
 
-// ===========================================================================
-// 4. Metering: proven exports are capped; unproven ones cost the owner nothing
-// ===========================================================================
 
 test('five proven exports an hour, then 429 — and a failed proof never spends the quota', async () => {
   // A wrong guess first: proof runs BEFORE metering, so this must not count.
@@ -435,9 +392,6 @@ test('five proven exports an hour, then 429 — and a failed proof never spends 
   assert.ok(capped.body.error.toLowerCase().includes('exported'), capped.text);
 });
 
-// ===========================================================================
-// 5. The sync bound: row caps hold and the file says when they bit
-// ===========================================================================
 
 test('a section past its row cap is truncated and says so', async () => {
   MESSAGES = [];

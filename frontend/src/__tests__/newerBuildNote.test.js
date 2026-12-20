@@ -1,25 +1,6 @@
 /**
- * A "DID NOT LOAD" SHEET OFFERS THE RELOAD WHEN THE SITE HAS MOVED ON.
- *
- * Nine overlays in App.js resolve a failed download to a "This did not load"
- * sheet whose way out re-arms the lazy, so the next tap asks the network
- * again. For a tab left open across a deploy, past the 30 days the site keeps
- * earlier builds' files, the file is gone and every later tap asks for the
- * same missing file: only a reload gets the overlay. The crash net reloads by
- * itself (staleBuild.test.js); these sheets open over a live screen, a chat
- * with a half-typed message among them, so they offer the reload instead.
- *
- * Pinned here:
- *   1. lib/staleBuild.js checkStaleBuild asks the site the crash net's two
- *      questions and never reloads, whatever the answer;
- *   2. components/ui/NewerBuildNote.js draws the crash cards' line and a
- *      Reload button for 'newer' and nothing for any other answer, asks
- *      nothing without an error, and sets nothing after the sheet is gone;
- *   3. App.js hands each of the nine sheets its loader's error and each sheet
- *      draws the note above its own way out.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern newerBuildNote
+ * lib/staleBuild.js checkStaleBuild asks the site the crash net's two questions and never
+ * reloads, whatever the answer; 2.
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';

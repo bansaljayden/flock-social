@@ -1,16 +1,4 @@
-/**
- * A precise fix that does not come is not the end of the request.
- *
- * Every caller asks for high accuracy with a ten-second window. Indoors, on a
- * granted device, that can time out or come back unavailable while a coarse
- * fix (cell, Wi-Fi, the one from a few minutes ago) is there for the asking.
- * What a person saw was "Could not get your location just now. Try again",
- * again and again, with the permission fine the whole time and no prompt to
- * answer because it had been answered at install. So the native path tries
- * once more at low accuracy before the caller hears a failure. A refused
- * permission is not retried: the answer would not change and the code-1 words
- * are the right ones.
- */
+/** A precise fix that does not come is not the end of the request. */
 const NATIVE = { isNativePlatform: () => true };
 
 let mockPluginBehaviour = () => new Promise(() => {});

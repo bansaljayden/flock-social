@@ -1,10 +1,5 @@
-// tools/cfdns/cfdns.test.mjs
-// Run: node --test tools/cfdns/cfdns.test.mjs
-//
-// Offline throughout: every Cloudflare answer comes from FakeCloudflare below,
-// handed to main() as its fetch. Covers argument parsing, the token file, the
-// dry-run plans (which must write nothing), the live records that refuse a
-// write without --i-know-this-is-live, and verify's checks.
+// Offline throughout: every Cloudflare answer comes from FakeCloudflare below, handed to
+// main() as its fetch.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -177,9 +172,6 @@ async function run(argv, fake, extra = {}) {
 
 const tempHome = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cfdns-home-'));
 
-// ---------------------------------------------------------------------------
-// Arguments, names and values
-// ---------------------------------------------------------------------------
 
 test('parseArgs reads each command, normalises names, and fills in ttl and proxied', () => {
   assert.deepEqual(parseArgs(['list']).filter, { type: null, name: null });
@@ -270,9 +262,6 @@ test('a usage error exits 2 without a single call', async () => {
   assert.match(r.err, /needs --priority/);
 });
 
-// ---------------------------------------------------------------------------
-// The token
-// ---------------------------------------------------------------------------
 
 test('loadToken: --token-file beats CF_DNS_TOKEN, which beats the default file', () => {
   const home = tempHome();
@@ -310,9 +299,6 @@ test("token files: Notepad's .txt, a BOM and a pasted Bearer prefix are read; an
   }
 });
 
-// ---------------------------------------------------------------------------
-// list
-// ---------------------------------------------------------------------------
 
 test('list prints each record with its id, marks the live ones, passes the filters on, and writes nothing', async () => {
   const fake = new FakeCloudflare();
@@ -345,9 +331,6 @@ test('list reads every page', async () => {
   assert.equal(fake.calls.filter((c) => c.path.endsWith('/dns_records')).length, 3);
 });
 
-// ---------------------------------------------------------------------------
-// add
-// ---------------------------------------------------------------------------
 
 const ADD_MX = ['add', '--type', 'MX', '--name', 'receipts', '--content', 'route1.mx.cloudflare.net', '--priority', '10'];
 
@@ -421,9 +404,6 @@ test('a refusal from Cloudflare exits 1 with its code and the token setup', asyn
   assert.match(r.err, /POST \/zones\/0+f001\/dns_records -> HTTP 403: 10000 Authentication error \(README\.md beside this tool has the token setup: Zone DNS Edit and Zone Read/);
 });
 
-// ---------------------------------------------------------------------------
-// remove
-// ---------------------------------------------------------------------------
 
 test('remove without --yes shows the record and the exact DELETE and removes nothing; with --yes it removes it and checks', async () => {
   const fake = new FakeCloudflare();
@@ -465,9 +445,6 @@ test('remove of an id the zone does not have is refused and deletes nothing', as
   assert.equal(fake.writes.length, 0);
 });
 
-// ---------------------------------------------------------------------------
-// verify
-// ---------------------------------------------------------------------------
 
 test('verify: an active token that reaches flockcorp.com alone and reads its DNS is ready', async () => {
   const fake = new FakeCloudflare({ expiresOn: '2026-11-12T00:00:00Z' });

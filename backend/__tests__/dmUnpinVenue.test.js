@@ -1,18 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// UNPINNING A DM'S VENUE, and the announcement bug found underneath it.
-//
-// dm_pinned_venues UPSERTS on the (user1, user2) pair, so a pin could be
-// REPLACED forever and never cleared: once a DM had a pinned venue that 36pt
-// strip was in the conversation for good. DmDetail recorded the consequence
-// honestly rather than papering over it, withholding PinStrip's Unpin
-// callback because "there is no unpin anywhere in this product" and "a menu
-// item that cannot unpin is the dead control DESIGN-STANDARD rule 5 bans". The
-// screen was right. The door was one-way.
-//
-// The second half of this file is the bug that only showed up while building
-// the first: PUT and the socket handler announced the same event in two
-// different SHAPES, and only one of them is the shape the client parses.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -112,9 +98,6 @@ function script({ blocked = false, connected = true } = {}) {
 
 const pinnedEvents = () => emitted.filter((e) => e.event === 'dm_venue_pinned');
 
-// ---------------------------------------------------------------------------
-// 1. The unpin
-// ---------------------------------------------------------------------------
 
 test('unpinning clears the row for the PAIR, not for the pinner', async () => {
   script();
@@ -159,9 +142,6 @@ test('unpinning nothing is a 200, not a 404', async () => {
   assert.strictEqual(res.status, 200, res.text);
 });
 
-// ---------------------------------------------------------------------------
-// 2. THE SHAPE. Both sides told, in the shape App.js actually parses.
-// ---------------------------------------------------------------------------
 
 test('the clear reaches BOTH people, addressed from each one\'s point of view', async () => {
   script();
@@ -172,9 +152,8 @@ test('the clear reaches BOTH people, addressed from each one\'s point of view', 
   const rooms = evs.map((e) => e.room).sort();
   assert.deepStrictEqual(rooms, ['user:1', 'user:7']);
 
-  /* `withUserId` is the OTHER person from each recipient's point of view, and
-     App.js gates on it (`if (!isOpenDm(data.withUserId)) return`). One shared
-     payload would send each person their own id and both gates would miss. */
+  /* `withUserId` is the OTHER person from each recipient's point of view, and App.js
+     gates on it (`if (!isOpenDm(data.withUserId)) return`). */
   const toAva = evs.find((e) => e.room === 'user:1');
   const toBo = evs.find((e) => e.room === 'user:7');
   assert.strictEqual(toAva.payload.withUserId, 7);
@@ -183,12 +162,8 @@ test('the clear reaches BOTH people, addressed from each one\'s point of view', 
 });
 
 test('the PIN announces in the same shape, which it did NOT', async () => {
-  /* THE BUG THIS TEST EXISTS FOR. PUT emitted `{ userId, venue }` while
-     sockets/handlers.js emits the fields FLAT beside `withUserId`, and App.js
-     reads `data.withUserId` then `data.venue_name`. Against the nested payload
-     the gate saw undefined, returned early, and the update was dropped: the
-     REST fallback's live announcement reached nobody, which is exactly the
-     case it exists for, when the socket is down. */
+  /* PUT emitted `{ userId, venue }` while sockets/handlers.js emits the fields FLAT
+     beside `withUserId`, and App.js reads `data.withUserId` then `data.venue_name`. */
   script();
   const res = await call('PUT', '/api/dm/7/pinned-venue', { venue_name: 'Kome' });
   assert.strictEqual(res.status, 200, res.text);

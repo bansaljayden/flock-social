@@ -1,60 +1,4 @@
-/**
- * THE "WHO SHOWED UP?" SHEET.
- *
- * Moved out of `FlockAppInner` in App.js, where it sat as inline JSX inside a
- * 16,300 line component and therefore rode the blocking boot chunk that every
- * account downloads before the Nest paints. App.js is 515,117 of the 605,663
- * raw bytes in that chunk; this sheet is 6,706 of them. Nobody sees it until a
- * host closes out a plan they created, so it has no business being fetched on
- * the way to first paint. It is its own chunk now, pulled the first time
- * `showAttendanceModal` turns true.
- *
- * Everything it reads arrives as a prop, which is what NewDmModal and the nine
- * extracted screens already do. Three of those props deserve a note.
- *
- * `colors` is a prop and MUST stay one. FlockAppInner builds its own `colors`
- * with `useMemo(() => isDark ? colorsDark : colorsLight, [isDark])`, which
- * SHADOWS the module scope `const colors = colorsLight` in App.js. Importing a
- * palette here instead would compile clean, pass every test, and silently paint
- * the light gradient over dark mode on the avatar and the Confirm button.
- *
- * `DialogBehavior` is a prop because it lives at module scope in App.js and is
- * not exported. Same reason NewDmModal takes it.
- *
- * `readReliability` is a prop rather than a second copy of four lines, because
- * the rule it carries is that ZERO IS A SCORE: a reliability of exactly 0 is
- * what somebody gets after being marked a no-show on their only plan, and
- * `score || null` turns that into the same dash a brand new account renders.
- * One definition, in App.js, reached from here.
- *
- * `setShowAttendanceModal` is passed straight through rather than reshaped into
- * an `onClose`, so the body below is the old block verbatim, including its
- * original eight space indentation. That keeps the move provable line for line
- * against the deleted source.
- *
- * THE GATE STAYS IN App.js. `{showAttendanceModal && <AttendanceModal ... />}`
- * is what makes this lazy at all. Mounting it unconditionally and letting it
- * return null would fetch the chunk during boot and cost a request for nothing.
- *
- * FIRST LAZY THING IN THIS TREE THAT IS NOT A SCREEN, which took one extra
- * guard. Every other React.lazy in App.js is a screen, and every screen is
- * mounted inside the `screen:` ErrorBoundary. This sheet is mounted beside
- * those boundaries rather than under one, and React.lazy rethrows a rejected
- * import during render, so a chunk that failed to download would have climbed
- * to the root boundary in index.js and replaced the whole app with the reload
- * card: the host loses the socket, the session and the loaded flocks because a
- * 6.7 KB sheet could not be fetched. App.js hands the lazy a loader that
- * resolves to a small "did not load" sheet instead of rejecting, so the worst
- * case stays the size of this sheet, which is what it was while this JSX was
- * inline: the tap did nothing. NewDmModal and VerifyEmailSheet are precedent
- * for the prop bag only; both are static imports.
- *
- * Bound at module scope, not inside a render, so React sees one component type
- * for the life of the page and reconciles the sheet instead of remounting it.
- * That is the defect NewDmModal's header records: a rebuilt type threw the
- * sheet away on every unrelated state change, which cleared a debounce timer
- * and yanked focus mid word.
- */
+/** App.js is 515,117 of the 605,663 raw bytes in that chunk; this sheet is 6,706 of them. */
 import React from 'react';
 import { submitAttendance, getUserStats } from '../../services/api';
 import Icons from '../ui/Icons';
@@ -98,11 +42,6 @@ const AttendanceModal = ({
                 setAttendanceSubmitting(true);
                 try {
                   const saved = await submitAttendance(attendanceFlockId, attendanceMembers.map(m => ({ userId: m.id, attended: !!attendanceChecks[m.id] })));
-                  // The server names back anybody it could not score, which is
-                  // anybody who left the flock between this screen loading and
-                  // Confirm. It has done that for a while and this handler
-                  // dropped it, so the host was told a clean success about a
-                  // no-show that was never written anywhere.
                   const missed = Array.isArray(saved?.unrecorded) ? saved.unrecorded.map(String) : [];
                   const missedNames = attendanceMembers
                     .filter(m => missed.includes(String(m.id)))
@@ -117,11 +56,6 @@ const AttendanceModal = ({
                     ? `Saved. ${namesRead} left the flock, so there was nothing to mark for them.`
                     : 'Attendance recorded');
                   // Write the answer into the roster this screen already holds.
-                  // Without this `attendanceOwed` on the plan screen stays true
-                  // (it tests for 'unmarked') and the "Who showed up?" banner
-                  // sits there after a save, inviting the second tap that the
-                  // seeding fix above now makes harmless but still confusing.
-                  // Anybody the server could not score keeps their old value.
                   setFlocks(prev => prev.map(f => (f.id !== attendanceFlockId ? f : {
                     ...f,
                     members: Array.isArray(f.members) ? f.members.map(m => (
@@ -131,9 +65,7 @@ const AttendanceModal = ({
                     )) : f.members,
                   })));
                   getUserStats().then(d => setReliabilityScore(readReliability(d.reliabilityScore))).catch(() => {});
-                  // Only a saved list closes the sheet. The close used to sit
-                  // in `finally`, so a failed save threw away every checkbox
-                  // the host had just ticked and left them nothing to retry.
+                  // Only a saved list closes the sheet.
                   setShowAttendanceModal(false);
                 } catch (err) { showToast(err?.message || "That didn't save. Try again.", 'error'); }
                 finally { setAttendanceSubmitting(false); }

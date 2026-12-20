@@ -7,15 +7,8 @@
   /* Light: cream paper, navy ink */
   --pp-paper: #f1ede0;
   --pp-paper-2: #e9e3d3;      /* recessed panels */
-  /* Ratios below are WCAG 2.x, computed rather than eyeballed, and re-derived
-     whenever a value here moves. The old set of numbers in this block was
-     wrong in all four places (13.5 / 7.9 / 4.6 / 6.4 against a real 12.76 /
-     8.14 / 3.75 / 6.13), and the one that mattered — --pp-ink-3 — was a WCAG
-     1.4.3 FAILURE hiding behind a passing-looking comment. A comment that
-     states a ratio is a claim; frontend/src/__tests__/legalPagesAccessibility
-     .test.js now recomputes every one of them from the hex in this file, so a
-     wrong number fails a test instead of surviving four audits.
-     Format: ratio on --pp-paper / on --pp-paper-2. */
+  /* Ratios below are WCAG 2.x, computed rather than eyeballed, and re-derived whenever a
+     value here moves. */
   --pp-ink: #16283d;          /* headings — 12.76 / 11.67 */
   --pp-ink-2: #33475e;        /* body — 8.14 / 7.44 */
   /* Was #6b7a8c: 3.75 / 3.42, i.e. under 4.5:1 on both grounds, for text no
@@ -108,11 +101,7 @@
 
 /* ---------- utilities ---------- */
 
-/* Visible to a screen reader, not to the eye. Clip rather than display:none or
-   visibility:hidden, both of which remove the text from the accessibility tree
-   as well and would defeat the purpose. Local rather than reusing index.css's
-   .sr-only, for the reason LandingPage.css gives for .lp-sr: index.css is the
-   APP's stylesheet and these pages must not start depending on it. */
+/* Visible to a screen reader, not to the eye. */
 .pp-sr-only {
   position: absolute;
   width: 1px;
@@ -153,25 +142,17 @@
   text-decoration: none;
   border: 0;
 }
-/* :focus as well as :focus-visible. A skip link is reached only by keyboard,
-   and if an engine ever declines to treat that as "visible" focus the link
-   stays off-screen while holding focus, which is the classic invisible-focus
-   bug rather than a cosmetic one. */
+/* :focus as well as :focus-visible. */
 .pp a.pp-skip:focus,
 .pp a.pp-skip:focus-visible { transform: none; }
-/* The generic .pp a:focus-visible ring is --pp-accent at +3px, drawn OUTSIDE
-   this block on whatever the page happens to show behind it. Drawn inside, in
-   --pp-paper on --pp-ink, it measures 12.76:1 light and 15.56:1 dark.
-   .pp a.pp-skip:focus-visible is (0,3,1) and beats the (0,2,1) generic. */
+/* The generic .pp a:focus-visible ring is --pp-accent at +3px, drawn OUTSIDE this block
+   on whatever the page happens to show behind it. */
 .pp a.pp-skip:focus,
 .pp a.pp-skip:focus-visible {
   outline: 3px solid var(--pp-paper);
   outline-offset: -6px;
 }
 
-/* The skip target. Not focusable by Tab; focusable as a jump destination, so
-   the browser moves focus there instead of moving the scroll and leaving focus
-   back up in the contents rail. */
 #pp-body {
   scroll-margin-top: 28px;
 }
@@ -186,23 +167,14 @@
   font-size: 14px;
   font-weight: 500;
   border: 0;
-  /* WCAG 2.5.8 wants 24px. What this rule DECLARES is 14px at the inherited
-     line-height of 1.7, i.e. a 23.8px box, which misses. Chromium measures the
-     shipped link at 24.8px, and the extra 0.8px is a 1px border-bottom this
-     rule did not ask for and cannot see: `border: 0` here loses to `.pp a`'s
-     `border-bottom` further down the file. So today it passes by accident, and
-     the accident is exactly the kind of thing a later tidy-up removes. Four
-     pixels of vertical padding makes it 32.8px on its own terms. Padding on an
-     inline-block costs no horizontal layout; the margin below gives back the
-     8px so nothing moves. */
+  /* Four pixels of vertical padding makes it 32.8px on its own terms. */
   padding: 4px 0;
   margin-bottom: clamp(24px, 5vw, 40px);
   transition: color 0.18s cubic-bezier(0.22, 1, 0.36, 1);
   position: relative;
 }
-/* 32.8px drawn is still under the 44 a phone wants. A transparent band 6px
-   above and below takes the target to 44.8 without moving the masthead; the
-   margin under the link is wider than the band, so it covers nothing. */
+/* A transparent band 6px above and below takes the target to 44.8 without moving the
+   masthead; the margin under the link is wider than the band, so it covers nothing. */
 .pp-back::after {
   content: '';
   position: absolute;
@@ -302,18 +274,8 @@
     top: 40px;
     max-height: calc(100vh - 80px);
     overflow-y: auto;
-    /* overflow-y:auto forces the computed overflow-x from `visible` to `auto`,
-       so this is a scroll container on both axes and it clips to its PADDING
-       box. The focus ring on a contents entry is a 2px outline at a 3px
-       offset, i.e. 5px outside a link that fills the whole column. With no
-       padding, Chromium clips exactly those 5px off each side: measured, and
-       screenshotted. What survives is the ring's top and bottom edges as two
-       disconnected horizontal lines with no corners, which does not read as a
-       focus indicator at all. 6px of padding leaves 0px clipped and the ring
-       draws whole.
-
-       (Outlines do not contribute to scrollWidth, so this never produced a
-       stray horizontal scrollbar. Only the clipping is real.) */
+    /* overflow-y:auto forces the computed overflow-x from `visible` to `auto`, so this is
+       a scroll container on both axes and it clips to its PADDING box. */
     padding: 6px;
     scrollbar-width: thin;
   }
@@ -348,11 +310,8 @@
 }
 .pp-toc a:hover { color: var(--pp-ink); background: var(--pp-rule-soft); }
 
-/* aria-current="location", not "true": the rail marks where you are WITHIN
-   this document, which is exactly what the `location` token means. "true" is
-   the generic fallback and tells a screen reader only that something about
-   this link is current. The weight change carries the state as well as the
-   colour, so it is never colour alone (WCAG 1.4.1). */
+/* aria-current="location", not "true": the rail marks where you are WITHIN this document,
+   which is exactly what the `location` token means. */
 .pp-toc a[aria-current='location'] {
   color: var(--pp-ink);
   font-weight: 600;
@@ -366,14 +325,7 @@
   flex-shrink: 0;
 }
 
-/* Wrapping chip row on mobile instead of a tall stacked list.
-   This was a single-line horizontal scroller (grid-auto-flow: column +
-   grid-auto-columns: max-content + overflow-x: auto + white-space: nowrap).
-   At 200% text zoom in a 375px viewport the row grew to ~1978px, the ol's
-   own scroller never engaged, and the last several sections were simply
-   unreachable — no way to scroll to them, in a document that is supposed to
-   be navigable. A wrapping flex row cannot produce that state at any zoom
-   level, and it satisfies WCAG 1.4.10 (Reflow) instead of fighting it. */
+/* Wrapping chip row on mobile instead of a tall stacked list. */
 @media (max-width: 959px) {
   .pp-toc,
   .pp-toc-inner { min-width: 0; max-width: 100%; }
@@ -393,11 +345,8 @@
     overflow-wrap: anywhere;
     position: relative;
   }
-  /* A chip draws 38 tall (the text inherits .pp's 1.7 line height) and the
-     rows sit 6px apart. A transparent band 5px past the padding box, 4px past
-     the border, takes each chip past 44 for a finger. Two rows' bands meet in
-     the gap and the lower one wins the 2px they share, which still leaves the
-     upper chip 44; neither band reaches the next chip. */
+  /* A chip draws 38 tall (the text inherits .pp's 1.7 line height) and the rows sit 6px
+     apart. */
   .pp-toc a::after {
     content: '';
     position: absolute;
@@ -437,9 +386,8 @@
 
 /* ---------- document body ---------- */
 
-/* Trailing space so the final short sections (Changes, Contact) can still
-   scroll up to the top when you jump to them from the contents rail.
-   Without it the browser runs out of scroll and the anchor lands mid-page. */
+/* Trailing space so the final short sections (Changes, Contact) can still scroll up to
+   the top when you jump to them from the contents rail. */
 .pp-doc {
   max-width: var(--pp-measure);
   padding-bottom: clamp(110px, 38vh, 380px);
@@ -562,23 +510,8 @@
 
 /* ---------- entrance: one subtle, single-run settle ---------- */
 
-/* THE CONTENT IS VISIBLE WITH NO ANIMATION AT ALL, AND THAT IS THE POINT.
-   This block used to read `animation: pp-settle ... both` over a keyframe
-   whose `from` was `opacity: 0`. animation-fill-mode: both holds that start
-   frame BEFORE the animation runs, so anything that leaves the animation at
-   time zero leaves the page's <h1> and its plain-English summary painted at
-   zero opacity with nothing to reveal them: a "disable animations" extension
-   or user stylesheet setting animation-play-state: paused, a huge injected
-   animation-delay, a compositor that never advances a backgrounded tab's
-   animation before paint, a print stylesheet. A privacy policy that ships its
-   heading and its summary blank is a worse failure than a missing flourish.
-   This is the same class DESIGN-STANDARD A10 bans scroll-triggered reveals for:
-   never gate the visibility of content on an animation firing.
-
-   The settle is therefore transform-only. At t=0, while paused, with the
-   keyframes deleted, or with this whole @media block dropped, the text is
-   fully opaque; the only thing at stake is 8px of vertical travel. Keep it
-   that way: do not put `opacity` back into pp-settle. */
+/* A privacy policy that ships its heading and its summary blank is a worse failure than a
+   missing flourish. */
 @media (prefers-reduced-motion: no-preference) {
   .pp-header,
   .pp-summary { animation: pp-settle 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
@@ -592,13 +525,6 @@
 
 /* ---------- print ---------- */
 
-/* The people who print a legal page are an App Store reviewer and a venue's
-   lawyer (DESIGN-STANDARD Q6), and both get ink on white regardless of the screen
-   theme: a dark-mode page would spend a toner cartridge painting navy behind
-   the same words. Tokens are overridden rather than individual rules, so
-   every surface that reads them (headings, body, rules, markers) moves at
-   once, and this block being last in the file is what lets its `.pp` win the
-   dark-scheme block at equal specificity. */
 @media print {
   .pp {
     --pp-paper: #fff;
@@ -620,10 +546,6 @@
   .pp-back,
   .pp-toc { display: none; }
 
-  /* One flowing column instead of the sticky-rail grid, and no reserved
-     scroll runway after the last section: that space exists so a contents
-     jump can land the final short sections at the top of the viewport,
-     which is not a thing paper does. */
   .pp-shell { display: block; }
   .pp-doc { padding-bottom: 0; }
 

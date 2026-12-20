@@ -1,13 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// The Raspberry Pi occupancy sensor is untrusted hardware. It sits in a bar on
-// someone else's wifi, it is physically reachable by strangers, and its API key
-// can be read off the SD card by anyone who walks away with the box. Whatever
-// it claims becomes the "Live Occupancy" number shown to users and a ground
-// truth signal for the crowd model.
-//
-// Every test below pins one way a wrong or forged number could reach that
-// figure. The comment on each is the failure it prevents, not the assertion.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -18,13 +9,8 @@ process.env.JWT_SECRET = 'sensor-ingest-test-secret';
 
 const pool = require('../config/database');
 
-// --- Fake database --------------------------------------------------------
-// Modelled, not scripted: the flood guard and the duplicate check are only
+// Fake database Modelled, not scripted: the flood guard and the duplicate check are only
 // meaningful if the store actually enforces them, so the fake keeps real state.
-// The ingest is one statement now (routes/sensors.js INGEST_SQL), and what it
-// does is modelled once, in helpers/sensorStoreModel.js, for this suite and
-// sensorIngestionIntegrity.test.js alike. sensorIngestStatement.test.js runs
-// the real statement against a real Postgres.
 const { INGEST_STATEMENT, runIngest } = require('./helpers/sensorStoreModel');
 
 let devices = [];
@@ -45,9 +31,7 @@ pool.query = (sql, params = []) => {
     return Promise.resolve(runIngest({ devices, readings, snapshot }, params));
   }
 
-  // Owner gate on the fleet-health read. The verified clause is honoured only
-  // when the statement carries it, so dropping it from the route shows up as a
-  // failing test rather than as a fake that supplies the check itself.
+  // Owner gate on the fleet-health read.
   if (/SELECT 1 FROM venue_profiles WHERE user_id = \$1 AND google_place_id = \$2/.test(flat)) {
     const needsVerified = /AND verified = true/.test(flat);
     const hit = venueProfiles.find((v) => v.user_id === params[0] && v.google_place_id === params[1]
@@ -441,10 +425,7 @@ test('a push that succeeded but timed out on the Pi is retried without double co
 });
 
 test('two deliveries of one reading that both passed the duplicate check are settled by the unique key, and the second is a duplicate', async () => {
-  // The second delivery started before the first committed, so its duplicate
-  // check read the table as it was before the first insert. The key the
-  // insert yields to (migration 082) is checked against what is committed.
-  // sensorIngestStatement.test.js runs this race on a real Postgres.
+  // The key the insert yields to (migration 082) is checked against what is committed.
   reset();
   const takenAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const first = await call('/api/sensors/data', {
@@ -468,10 +449,7 @@ test('a stolen key cannot append live rows without limit: the guard is the same 
   assert.strictEqual(second.status, 429);
   assert.strictEqual(readings.length, 1);
 
-  // One statement per push, and it carries the guard and the write together:
-  // the insert is conditional on the guarded touch inside that statement, so
-  // there is no gap between the two for a second push to pass through. The
-  // race itself is run against a real Postgres in sensorIngestStatement.test.js.
+  // The race itself is run against a real Postgres in sensorIngestStatement.test.js.
   assert.strictEqual(queryLog.length, 2, 'each push must be exactly one statement');
   for (const q of queryLog) {
     assert.match(q.sql, /UPDATE sensor_devices s SET last_seen_at = NOW\(\)/);
@@ -503,12 +481,7 @@ test('draining a buffer after an outage is not mistaken for a flood, or a device
 });
 
 test('a 429 says how long to wait, or the device falls back to its outage backoff and never catches up', async () => {
-  // The device has no other way to know. Left to guess, flock-sensor/main.py
-  // used the network backoff, which doubles to fifteen minutes, so a Pi
-  // draining a buffer slept longer than it took to fill and drifted further
-  // behind on every cycle until it hit its 240-entry cap and dropped readings.
-  // MIN_LIVE_GAP_SECONDS is what this endpoint actually enforces, so it is what
-  // this endpoint has to say.
+  // The device has no other way to know.
   reset();
   await call('/api/sensors/data', { apiKey: HASHED_KEY, body: reading() });
   const second = await call('/api/sensors/data', { apiKey: HASHED_KEY, body: reading() });
@@ -536,9 +509,6 @@ test('a venue owner can tell whether their sensor is alive, which last_seen_at w
 });
 
 test('a unit that died on Friday reads as offline instead of silently vanishing from the dashboard', async () => {
-  // Both sensor cards in App.js render only when /current returns a row, so a
-  // dead unit does not show as broken, the whole section stops existing and the
-  // owner is told nothing.
   reset();
   ageDevice('sensor_001', 3 * 24 * 60 * 60 * 1000);
   const res = await call(`/api/sensors/${VENUE}/status`, { method: 'GET' });
@@ -573,10 +543,6 @@ test('fleet health is owner scoped: a user cannot enumerate hardware at a venue 
 });
 
 test('an unverified claim on the venue is not its owner, and learns nothing about its hardware', async () => {
-  // The partial unique index allows one VERIFIED claim per place and any
-  // number of unverified ones, so an unverified claim can sit on a venue whose
-  // real owner is verified. That claim used to read the device ids, when each
-  // unit last reported and whether it is online.
   reset();
   venueProfiles = [{ user_id: 1, google_place_id: VENUE, verified: false }];
   const res = await call(`/api/sensors/${VENUE}/status`, { method: 'GET' });
@@ -613,9 +579,7 @@ test('a live reading is broadcast to the venue room', async () => {
 });
 
 test('a broadcast that throws after the reading is stored cannot turn the answer into a 500', async () => {
-  // The broadcast runs after the response now. Before, a throw from the socket
-  // layer reached the handler's catch and answered 500 for a reading that was
-  // already in the table, and the Pi retried a success as a failure.
+  // The broadcast runs after the response now.
   reset();
   const realTo = io.to;
   const realError = console.error;
@@ -644,12 +608,7 @@ test('a backfilled reading is not broadcast, so a two hour old count never redra
   assert.strictEqual(emits.length, 0);
 });
 
-// --- The occupancy estimate ------------------------------------------------
-//
-// Newer firmware combines the doorway in/out count with the thermal count on
-// the device and sends how many people are inside, a plausible range around
-// it, and a typical stay. Older firmware sends none of it, and both must keep
-// working side by side.
+// Older firmware sends none of it, and both must keep working side by side.
 
 const ESTIMATE = { occupancy: 12, occupancy_low: 10, occupancy_high: 14, dwell_minutes: 45 };
 

@@ -1,22 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// A PUSH OUTAGE HAS TO BE LOUD.
-//
-// An APNs key that lapses in the Firebase console, or a service account key
-// that is rotated away, fails every push: the SOS alarm, the "Still in?"
-// check, every chat notification. Until this, each failed send logged one
-// console line and nothing counted them, so the product looked normal on both
-// ends while nothing reached a phone. services/firebaseService.js now keeps a
-// health count and raises one email a day through services/opsAlert.js.
-// Pinned here, driven through the real send path:
-//
-//   1. a dead token is one uninstalled app, not a failure of the channel;
-//   2. five failures in a row alarm once, and a success in between resets it;
-//   3. a single auth-class code alarms at once, because it is about our
-//      credentials and every send after it fails the same way;
-//   4. the alarm is email only, since push is the thing that is broken;
-//   5. push that is off before any send (unset in production, or an SDK that
-//      never started) is found by the money watch's check.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 

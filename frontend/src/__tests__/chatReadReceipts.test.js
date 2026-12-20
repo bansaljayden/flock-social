@@ -1,37 +1,4 @@
-/**
- * DELIVERED AND OPENED, ON THE SCREEN.
- *
- * Commit 2bcdc55 and migration 065 built the whole server half of read
- * receipts: two timestamps on `direct_messages`, two watermarks on
- * `flock_members`, a `status` (and, in a group, an `openedBy`) on the viewer's
- * own rows, a `readers` roster on the flock history read, four socket events
- * in and three out. Nothing on the client asked for any of it, so for a day
- * the feature existed on both sides of the wire and on no screen: the ladder
- * StatusLine draws stopped at "Sending", exactly as it had before the server
- * knew anything.
- *
- * This file is about the half that can lie. A receipt is a claim made to
- * somebody else about a person, and StatusLine's own header is unusually
- * strict about it: "NEVER A STATE THE SERVER CANNOT BACK" is the rule, an
- * unknown status renders nothing rather than falling back to "Sent", and a
- * group's count and its names come off the same array so they cannot disagree.
- * So the assertions here are mostly about what is NOT drawn.
- *
- * RENDERED WHERE IT CAN BE. Which word a person sees is the entire finding, so
- * both screens are mounted for real with hand-built props, the way
- * `chatComposerAndInviteSheet` and `dmVenueEmptyStates` already mount them.
- * The receipt is a pure function of the props, so nothing has to be driven.
- *
- * SOURCE-SCANNED WHERE IT CANNOT. When an `_open` fires is a fact about two
- * `useEffect`s inside `FlockAppInner`, which is 20,000 lines of App.js and
- * reachable only by rendering the entire application. Those are pinned as
- * source, and the pins are anchored on the refs that dedupe them
- * (`openPutRef`, `dmOpenPutRef`) rather than on line numbers, because every
- * line number ever written down about App.js has been wrong within days.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test chatReadReceipts --watchAll=false
- */
+/** This file is about the half that can lie. */
 
 const fs = require('fs');
 const path = require('path');
@@ -85,15 +52,8 @@ const SOCKET_SOURCE = fs.readFileSync(path.join(__dirname, '..', 'services', 'so
 const API_SOURCE = fs.readFileSync(path.join(__dirname, '..', 'services', 'api.js'), 'utf8');
 
 /**
- * The file with its comments taken out, for the one assertion that is about
- * what the code may not SAY rather than what it does.
- *
- * Crude on purpose: it strips block comments and then everything from a `//`
- * to the end of its line, which would also eat the tail of a line holding a
- * URL inside a string. That is acceptable here because the only thing searched
- * for afterwards is `status: '<word>'`, which is not a thing that appears
- * after a URL. A parser would be the right tool if this ever grew a second
- * question to ask.
+ * The file with its comments taken out, for the one assertion that is about what the code
+ * may not SAY rather than what it does.
  */
 const codeOnly = (source) => source
   .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -108,9 +68,6 @@ const between = (source, from, to) => {
   return source.slice(start, end);
 };
 
-/* Local time strings, for the reason chatCore gives: a 'Z' would put these on
-   the wrong side of midnight in half the world's timezones and the day
-   grouping would pass or fail by where the suite ran. */
 const ME = 9;
 const mine = (over = {}) => ({
   id: 101,
@@ -140,9 +97,7 @@ const noReceiptDrawn = () => {
   expect(screen.queryByText(/^Opened/)).toBeNull();
 };
 
-// ---------------------------------------------------------------------------
-// THE GROUP LADDER, as a function.
-// ---------------------------------------------------------------------------
+// The group ladder, as a function.
 
 describe('flockReceipt: a roster and one message, in; one receipt, out', () => {
   const reader = (over) => ({
@@ -150,11 +105,6 @@ describe('flockReceipt: a roster and one message, in; one receipt, out', () => {
   });
 
   test('an empty roster invents nothing and hands the row back', () => {
-    // The roster read is allowed to fail on its own (routes/messages.js catches
-    // it and answers `readers: []` rather than turning a history read into a
-    // 500), and when it does, no row carries a status either. Both halves
-    // silent has to stay silent: synthesising 'sent' out of an empty list would
-    // manufacture a receipt out of a server error.
     expect(flockReceipt({ id: 101 }, [])).toEqual({ status: null, openedBy: null });
     expect(flockReceipt({ id: 101 }, undefined)).toEqual({ status: null, openedBy: null });
   });
@@ -176,17 +126,13 @@ describe('flockReceipt: a roster and one message, in; one receipt, out', () => {
   });
 
   test('ANY reader having opened it makes it opened, and the names are first names', () => {
-    // Not every reader. That is what the word means in a group and what the
-    // server's own comparison does; requiring all of them would leave a message
-    // on Delivered because one member never opens the app.
     const out = flockReceipt({ id: 101, status: 'sent' }, [
       reader({ userId: 2, name: 'Ava Chen', lastDeliveredMessageId: 101, lastOpenedMessageId: 101 }),
       reader({ userId: 3, name: 'Bo Nakamura', lastDeliveredMessageId: 101, lastOpenedMessageId: 0 }),
     ]);
     expect(out.status).toBe('opened');
-    // The full name off `readers[].name`, cut the same way the server cuts the
-    // one it puts in `openedBy`. A group that read "Opened by Ava Chen" before
-    // a reload and "Opened by Ava" after one would be two products.
+    // The full name off `readers[].name`, cut the same way the server cuts the one it
+    // puts in `openedBy`.
     expect(out.openedBy).toEqual(['Ava']);
   });
 
@@ -196,9 +142,9 @@ describe('flockReceipt: a roster and one message, in; one receipt, out', () => {
   });
 
   test('a reader whose name cannot be read is dropped from the count AND the names', () => {
-    // The count and the names are the same array by the time StatusLine has
-    // them, so dropping a name from one and not the other is how "Opened by 3"
-    // expands to two people.
+    // The count and the names are the same array by the time StatusLine has them, so
+    // dropping a name from one and not the other is how "Opened by 3" expands to two
+    // people.
     const out = flockReceipt({ id: 101 }, [
       reader({ userId: 2, name: 'Ava Chen', lastOpenedMessageId: 101 }),
       reader({ userId: 3, name: '   ', lastOpenedMessageId: 101 }),
@@ -216,17 +162,13 @@ describe('flockReceipt: a roster and one message, in; one receipt, out', () => {
   });
 
   test("a row's own openedBy is passed through and never trimmed a second time", () => {
-    // The server hands these back already cut to first names. Cutting them
-    // again is harmless on "Ava" and wrong on nothing, which is exactly why it
-    // is the kind of thing that gets added and never noticed.
+    // The server hands these back already cut to first names.
     const out = flockReceipt({ id: 101, status: 'opened', openedBy: ['Ava', 'Bo'] }, []);
     expect(out.openedBy).toEqual(['Ava', 'Bo']);
   });
 });
 
-// ---------------------------------------------------------------------------
 // The flock chat screen, rendered.
-// ---------------------------------------------------------------------------
 
 function chatProps(over = {}) {
   const fn = () => jest.fn();
@@ -283,10 +225,7 @@ function chatProps(over = {}) {
     // App.js so a takedown arriving over the socket can close the quote bar.
     flockReplyingTo: null,
     setFlockReplyingTo: () => {},
-    // The numeric haversine, for the who-is-here card. These harnesses carry
-    // no member positions, so a large constant reads as "nobody is near" and
-    // the card does not draw. A test that wants the card overrides this with
-    // a real distance rather than relying on the stub.
+    // The numeric haversine, for the who-is-here card.
     distanceKm: () => 9999,
     // Pin and unpin (migration 068). No-ops here: these harnesses assert
     // what the screen draws, and the pin list they hand it is empty.
@@ -349,9 +288,8 @@ function chatProps(over = {}) {
     votesLoaded: true,
     pendingImage: null,
     popularVenues: [],
-    // Null means "a real location produced this list", which is the state a
-    // chat harness should be in; the fallback wording is exercised where the
-    // fallback itself is.
+    // Null means "a real location produced this list", which is the state a chat harness
+    // should be in; the fallback wording is exercised where the fallback itself is.
     venuesFromLabel: null,
     profilePic: null,
     renderFlockInviteRow: () => null,
@@ -432,9 +370,6 @@ const renderChat = (messages, readers, over = {}) => render(
 
 describe('the harness above covers the screen it renders', () => {
   test('every prop ChatDetail destructures has a value here', () => {
-    // Without this, a prop added to the screen and forgotten here arrives as
-    // undefined, takes the falsy branch of every conditional it touches, and
-    // the suite goes green over a screen half of which was never drawn.
     const src = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ChatDetail.js'), 'utf8');
     const params = src
       .slice(src.indexOf('export default function ChatDetail({'), src.indexOf('\n}) {'))
@@ -455,9 +390,7 @@ describe('the flock chat draws the receipt the server can back', () => {
   });
 
   test('a member whose device has it says Delivered, over the top of Sent', () => {
-    // The row still carries `status: 'sent'` from the history read. The roster
-    // is newer than the row by construction, because the only thing that ever
-    // updates it live is a `flock_read` event, so it wins.
+    // The row still carries `status: 'sent'` from the history read.
     renderChat(
       [theirs(), mine({ status: 'sent' })],
       [{ userId: 2, name: 'Ava Chen', lastDeliveredMessageId: 101, lastOpenedMessageId: 0 }],
@@ -480,17 +413,15 @@ describe('the flock chat draws the receipt the server can back', () => {
   });
 
   test('a roster read that failed draws no word at all', () => {
-    // `readers: []` with no `status` on any row is exactly what
-    // routes/messages.js answers when its roster query throws. The one thing
-    // that must not happen is a fallback to "Sent".
+    // `readers: []` with no `status` on any row is exactly what routes/messages.js
+    // answers when its roster query throws.
     renderChat([theirs(), mine()], []);
     noReceiptDrawn();
   });
 
   test("somebody else's message never carries a receipt, even holding one", () => {
-    // The server only ever attaches a status to the viewer's own rows, so this
-    // shape cannot come off the wire. It is asserted anyway because the failure
-    // it guards against is showing a person a report on their own reading.
+    // The server only ever attaches a status to the viewer's own rows, so this shape
+    // cannot come off the wire.
     renderChat([mine(), theirs({ id: 102, status: 'opened' })], []);
     noReceiptDrawn();
   });
@@ -515,36 +446,14 @@ describe('the flock chat draws the receipt the server can back', () => {
   });
 
   test('a flock_read arriving on its own still moves the receipt on', () => {
-    /* THE LAST RUNG OF THE LADDER, and what it is really pinning is that the
-       renderer the stream calls is the one this render built.
-
-       renderStatus is called by MessageGroup WHILE IT RENDERS. It used to be
-       reached through useStableFn, whose ref is installed in a layout effect,
-       so a render-time call ran the PREVIOUS commit's closure and read the
-       PREVIOUS `readers`. That was invisible while the row array was rebuilt
-       on every render, because the render after drew the receipt again with a
-       current closure. The array is remembered now, so there is no render
-       after: Delivered would have been the last word this flock ever said
-       about a message everybody had opened. */
+    /* The last rung of the ladder, and what it is really pinning is that the renderer the
+       stream calls is the one this render built. */
     const watermarks = (openedTo) => [
       { userId: 2, name: 'Ava Chen', lastDeliveredMessageId: 101, lastOpenedMessageId: openedTo },
       { userId: 3, name: 'Bo Nakamura', lastDeliveredMessageId: 101, lastOpenedMessageId: openedTo },
     ];
-    /* A BARE THREAD, AND THAT IS THE ENTIRE POINT OF THE SETUP.
-       This test was green before the bug was fixed, for a fixture reason, and
-       it is worth naming so nobody relaxes it later. The harness defaults
-       billSplit to `[]`, and an empty array is TRUTHY, so `billSplit || ...`
-       put a bill row in every thread this suite builds. A spliced synthetic
-       row means the stream is a NEW array on every rebuild, which is exactly
-       the condition that hides this defect.
-
-       So: billSplit null, a status that kills the nudge, no votes, nobody
-       sharing a position, and plain text rows that need no dressing. Then
-       `listRows` IS flock.messages by reference and the stream is that same
-       array, which is the shape where a flock_read changes the plan object,
-       misses the row cache, and hands the stream back a reference it already
-       had. Without the copy on a miss, Delivered is the last word this flock
-       ever says about a message everybody opened. */
+    /* The harness defaults billSplit to `[]`, and an empty array is TRUTHY, so `billSplit
+       || ...` put a bill row in every thread this suite builds. */
     const bare = {
       status: 'confirmed',
       votes: [],
@@ -555,9 +464,8 @@ describe('the flock chat draws the receipt the server can back', () => {
     const { rerender } = render(React.createElement(ChatDetail, p));
     expect(screen.getByText('Delivered')).toBeInTheDocument();
 
-    /* What App.js does with a flock_read: it rebuilds the flock row with a new
-       `readers` and touches nothing else on this screen. The messages array is
-       the SAME reference across this change, which is the whole hazard. */
+    /* What App.js does with a flock_read: it rebuilds the flock row with a new `readers`
+       and touches nothing else on this screen. */
     const before = p.getSelectedFlock();
     const opened = { ...before, readers: watermarks(101) };
     expect(opened.messages).toBe(before.messages);
@@ -577,9 +485,6 @@ describe('the flock chat draws the receipt the server can back', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// The DM thread, rendered.
-// ---------------------------------------------------------------------------
 
 const DM_ME = 1;
 const dmMine = (over = {}) => ({
@@ -674,9 +579,8 @@ function dmProps(over = {}) {
     openUserProfile: fn(),
     openVenueDetail: fn(),
     popularVenues: [],
-    // Null means "a real location produced this list", which is the state a
-    // chat harness should be in; the fallback wording is exercised where the
-    // fallback itself is.
+    // Null means "a real location produced this list", which is the state a chat harness
+    // should be in; the fallback wording is exercised where the fallback itself is.
     venuesFromLabel: null,
     profilePic: null,
     retryFailedDm: fn(),
@@ -786,13 +690,7 @@ describe('the DM thread draws the receipt the row carries', () => {
   });
 
   test('the echo that replaces a pending row draws Sent in the same render', () => {
-    /* The DM twin of the flock_read case above, and the same defect. The
-       renderer the stream calls while it renders used to be reached through
-       useStableFn, whose ref is installed in a layout effect, so the echo's
-       render ran the closure of the render BEFORE it. That closure was built
-       while the pending row was last, so its receipt id was null and the
-       acknowledged row drew nothing. Nothing re-renders after an echo, so
-       nothing was what it kept drawing. */
+    /* The DM twin of the flock_read case above, and the same defect. */
     const p = dmProps({ dm: { messages: [dmTheirs(), dmMine({ id: 'temp-1', pending: true })] } });
     const { rerender } = render(React.createElement(DmDetail, p));
     expect(screen.getByText('Sending')).toBeInTheDocument();
@@ -809,10 +707,8 @@ describe('the DM thread draws the receipt the row carries', () => {
 
 describe('a DM venue card that reads the screen rather than its row is still current', () => {
   test('a vote that lands after the card is drawn reaches the card', () => {
-    /* The DM row array is remembered on the messages, and a tally lives in
-       dmVenueVotes rather than on any message. So an optimistic vote, or the
-       tally loading after the thread opened, changed nothing the memoised
-       row could see, and the card kept whatever it drew first. */
+    /* The DM row array is remembered on the messages, and a tally lives in dmVenueVotes
+       rather than on any message. */
     const card = dmTheirs({ id: 202, message_type: 'venue_card', text: '', venue_data: { name: 'Kome', place_id: 'p1' } });
     const p = dmProps({ dm: { messages: [dmTheirs(), card] }, dmVenueVotes: [] });
     const { rerender } = render(React.createElement(DmDetail, p));
@@ -828,10 +724,7 @@ describe('a DM venue card that reads the screen rather than its row is still cur
   });
 });
 
-// ---------------------------------------------------------------------------
-// WHEN EACH EVENT FIRES. Source pins, because the answer lives in two effects
-// inside FlockAppInner.
-// ---------------------------------------------------------------------------
+// Source pins, because the answer lives in two effects inside FlockAppInner.
 
 describe('delivery is claimed by a history read and opening never is', () => {
   const flockLoader = () => between(
@@ -848,11 +741,8 @@ describe('delivery is claimed by a history read and opening never is', () => {
   test('the flock history read sends the ack and nothing stronger', () => {
     const loader = flockLoader();
     expect(loader).toContain('sendFlockAck(');
-    // THE ONE LINE THAT MATTERS IN THIS FILE. A history fetch runs on screen
-    // entry, on the reconnect catch-up and on a background tab coming back.
-    // Calling any of those "Opened" is precisely the lie migration 065 was
-    // written to stop, and it is the shortcut anybody wiring this would reach
-    // for, because the read is where the data already is.
+    // A history fetch runs on screen entry, on the reconnect catch-up and on a background
+    // tab coming back.
     expect(loader).not.toContain('sendFlockOpen');
     expect(loader).not.toContain('markFlockOpened');
   });
@@ -865,9 +755,8 @@ describe('delivery is claimed by a history read and opening never is', () => {
   });
 
   test('the flock ack is bounded by a real server id', () => {
-    // A flock watermark has no "everything" form: it is an id compared against
-    // every row on the page. An optimistic bubble's id is Date.now(), well past
-    // int4, so the bound is taken over rows the server actually issued.
+    // A flock watermark has no "everything" form: it is an id compared against every row
+    // on the page.
     expect(flockLoader()).toContain('isServerId(m.id)');
   });
 
@@ -886,10 +775,7 @@ describe('an open receipt is only ever claimed for somebody who could see it', (
     const block = flockOpen();
     expect(block).toContain("currentScreen !== 'chatDetail'");
     expect(block).toContain('!selectedFlockId');
-    // docVisible is React STATE fed by visibilitychange, not a read at effect
-    // time. the review found the difference on 2026-09-01 for the badge cursor: a
-    // tab parked on the chat and then hidden kept claiming to be reading off
-    // one stale evaluation, forever.
+    // docVisible is React STATE fed by visibilitychange, not a read at effect time.
     expect(block).toContain('!docVisible');
     expect(block).toMatch(/\}, \[currentScreen, selectedFlockId, selectedFlock\?\.messages, docVisible\]\)/);
   });
@@ -905,9 +791,7 @@ describe('an open receipt is only ever claimed for somebody who could see it', (
   });
 
   test('both claim only up to the newest message from somebody else', () => {
-    // A watermark is a claim about reading other people's messages. Bounding it
-    // on your own would also mean re-claiming an open every time you sent
-    // something, which is 30 writes per 10s away from the shared rate bucket.
+    // A watermark is a claim about reading other people's messages.
     expect(flockOpen()).toContain('newestFromOthers(selectedFlock?.messages)');
     expect(dmOpen()).toContain('newestFromOthers(selectedDm?.messages)');
   });
@@ -918,9 +802,8 @@ describe('an open receipt is only ever claimed for somebody who could see it', (
   });
 
   test('a failed REST fallback releases its key so the next render retries', () => {
-    // The moment this call is most likely to fail is a flaky connection, which
-    // is the moment a receipt matters most. The badge cursor learned the same
-    // lesson the hard way and this copies its shape.
+    // The moment this call is most likely to fail is a flaky connection, which is the
+    // moment a receipt matters most.
     expect(flockOpen()).toContain("if (openPutRef.current === key) openPutRef.current = ''");
     expect(dmOpen()).toContain("if (dmOpenPutRef.current === key) dmOpenPutRef.current = ''");
   });
@@ -935,10 +818,8 @@ describe('receipts arriving move the ladder one way only', () => {
 
   test('the flock roster is merged on userId and the name is optional', () => {
     const src = block();
-    // The send-time delivery sweep has member ids and no names, so an event can
-    // and does arrive with none. Keying on the name would lose every one of
-    // them; overwriting the roster's name with the event's would erase the
-    // names "Opened by Ava and Bo" is built from.
+    // The send-time delivery sweep has member ids and no names, so an event can and does
+    // arrive with none.
     expect(src).toContain('Number(r.userId) === userId');
     expect(src).toContain('cur.name || ev.name || null');
   });
@@ -973,11 +854,8 @@ describe('the row mappers carry the receipt and never invent one', () => {
   });
 
   test('no mapper or echo defaults a missing status to a word', () => {
-    // `status: 'sent'` written as a literal anywhere on the client would be the
-    // client claiming persistence the server never confirmed. Every one of
-    // these reads the echo's own field, including on the fan-out failure path
-    // where the server deliberately omits it ("Message saved, but live delivery
-    // is delayed").
+    // `status: 'sent'` written as a literal anywhere on the client would be the client
+    // claiming persistence the server never confirmed.
     const code = codeOnly(APP_SOURCE);
     expect(code).not.toMatch(/status: 'sent'/);
     expect(code).not.toMatch(/status: 'delivered'/);

@@ -1,19 +1,4 @@
-/**
- * THE VENUE SHEET OPENS AT ITS FULL HEIGHT AND KEEPS ITS PICTURE (2026-11-06).
- *
- * A tester's recording: the sheet opened at half height over the loading
- * shapes, jumped to full height when Place Details answered, and its header
- * photo blanked to beige for a moment before coming back. From Birdie's
- * Details it opened on a dark empty header. Two changes:
- *
- *   - .venue-sheet has one height from the first frame (the room between the
- *     safe areas, to 860px), so nothing jumps when the details land.
- *   - The header photo on screen stays, with its own credit, until the next
- *     photo has decoded; a photo that fails to load never replaces it. With
- *     no photo yet, the header map holds the place.
- *
- * FRONTEND test (jest via react-scripts).
- */
+/** From Birdie's Details it opened on a dark empty header. */
 import React from 'react';
 import { render, act } from '@testing-library/react';
 import VenueDetailSheet from '../components/overlays/VenueDetailSheet';

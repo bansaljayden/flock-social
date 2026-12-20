@@ -1,40 +1,5 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// THE MIGRATION CHAIN, RUN THE WAY A DEPLOY RUNS IT, THEN RUN AGAIN.
-// ---------------------------------------------------------------------------
-//
-// server.js awaits db/migrate.js before server.listen(). A migration that
-// throws is not a failed migration, it is a failed BOOT: the runner logs
-// `FATAL: migration failed`, the process exits 1, Railway restarts it, the new
-// container hits the same statement, and production stays down until a human
-// reads the log. That makes "does every file in backend/migrations survive
-// contact with a database that already has the schema AND the data" the single
-// highest-stakes question in this repo, and it is a question only a real
-// Postgres can answer — every one of the failure modes worth catching (a
-// missing IF NOT EXISTS, a NOT NULL with no default, a foreign key added over
-// a dangling id, a backfill INSERT that hits a not-null column) is a server
-// behaviour, not a string a static check could spot.
-//
-// So this file boots the repo's embedded-postgres dev dependency and does
-// three things in order:
-//
-//   1. FRESH BOOT. Apply the whole chain to an empty database, through the
-//      real db/migrate.js. This is what a new environment does.
-//
-//   2. THE UPGRADE, WHICH IS THE ONE THAT SHIPS. Stop the chain one file short
-//      of the new work, seed the database with the rows production actually
-//      holds — including the orphan rows that are the reason 042 exists — and
-//      then apply the remaining files on top. This is a deploy.
-//
-//   3. REPLAY. Wipe schema_migrations and run the ENTIRE chain again against
-//      that same populated database. Every file therefore executes a second
-//      time over live data, which is the property "idempotent and safe against
-//      a production database that already has data" actually means. A file
-//      that only works on an empty database passes step 1 and fails here.
-//
-// It then asserts the account-deletion invariant the new constraints exist
-// for: after DELETE FROM users, nothing anywhere still holds that person's id.
-// ---------------------------------------------------------------------------
+// server.js awaits db/migrate.js before server.listen().
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -52,9 +17,8 @@ const { removeTempDir } = require('./helpers/removeTempDir');
 const PG_PORT = pickEmbeddedPgPort('migrationBootSafety');
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'migrations');
 
-// The files this suite holds back in step 2 so it can apply them to a
-// populated database rather than an empty one. Named rather than computed as
-// "the last N" so that adding 044 does not silently change what is tested.
+// The files this suite holds back in step 2 so it can apply them to a populated database
+// rather than an empty one.
 const DEPLOY_FILES = [
   '040_venue_tier_grants.sql',      // its backfill must meet a populated venue_profiles
   '042_dm_pair_ownership.sql',
@@ -108,15 +72,10 @@ test.after(async () => {
   removeTempDir(dataDir, 'migrationBootSafety');
 });
 
-// ---------------------------------------------------------------------------
-// 1. FRESH BOOT
-// ---------------------------------------------------------------------------
 
 test('the chain applies to an empty database, minus the files this suite holds back', async () => {
-  // Pre-claiming the held-back names in schema_migrations is how they are held
-  // back: the runner skips any file already recorded. No file is moved or
-  // edited, so the thing under test in step 2 is the real file at its real
-  // number, applied by the real runner.
+  // Pre-claiming the held-back names in schema_migrations is how they are held back: the
+  // runner skips any file already recorded.
   await pool.query(
     `CREATE TABLE IF NOT EXISTS schema_migrations (
        name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ DEFAULT NOW())`
@@ -138,10 +97,8 @@ test('the chain applies to an empty database, minus the files this suite holds b
   assert.deepEqual(missing, [], 'every non-tolerant migration must record itself as applied');
 });
 
-// ---------------------------------------------------------------------------
-// 2. THE UPGRADE — the new files meet a database that already has rows,
-//    including the ones that would break them.
-// ---------------------------------------------------------------------------
+// The upgrade — the new files meet a database that already has rows, including the ones
+// that would break them.
 
 test('042 meets the orphan rows it exists to clean, and does not fail the boot on them', async () => {
   aliceId = await insertUser(ALICE, 'Alice');
@@ -160,10 +117,8 @@ test('042 meets the orphan rows it exists to clean, and does not fail the boot o
     [Math.min(aliceId, bobId), Math.max(aliceId, bobId)]
   );
 
-  // And the residue of a conversation whose other half deleted their account
-  // before the constraint existed. This is the exact shape production holds:
-  // the row survived, still naming a user id that is gone, still carrying the
-  // venue's name and street address.
+  // And the residue of a conversation whose other half deleted their account before the
+  // constraint existed.
   await pool.query(
     `INSERT INTO dm_venue_votes (user1_id, user2_id, user_id, venue_name, venue_id)
      VALUES ($1, $2, $2, 'Orphan Bar', 'ChIJorphan')`,
@@ -270,9 +225,7 @@ test("040's backfill wrote the venue grant, once", async () => {
 
 test("040 does not fail the boot on a venue profile with no owner", async () => {
   // venue_profiles.user_id is UNIQUE, which means NULLABLE, while
-  // venue_subscriptions.user_id is a PRIMARY KEY. Without the IS NOT NULL
-  // guard the SELECT hands a NULL to a not-null column, the migration throws,
-  // and the boot dies on a backfill row nothing was reading.
+  // venue_subscriptions.user_id is a PRIMARY KEY.
   await pool.query(
     `INSERT INTO venue_profiles (user_id, business_name, tier)
      VALUES (NULL, 'Ownerless Room', 'pro')`
@@ -286,26 +239,16 @@ test("040 does not fail the boot on a venue profile with no owner", async () => 
   await pool.query(`DELETE FROM venue_profiles WHERE user_id IS NULL`);
 });
 
-// ---------------------------------------------------------------------------
-// 064 AND WHO AN SOS REACHED. The one backfill in the chain keyed on a ledger
-// timestamp, which is the one thing a replay rewrites.
-// ---------------------------------------------------------------------------
-//
-// 064 marks alerts written before 063 as legacy, NULL recipients, so their
-// stand-down falls back to the live audience, and makes an empty array mean
-// "nobody". Its cutoff is 063's applied_at, and the replay in section 3
-// records 063 again at the moment it runs. Before 064 learned to run its
-// backfill once, that pass turned every recorded audience into NULL: the rows
-// seeded here are held up against the replay below.
+// The one backfill in the chain keyed on a ledger timestamp, which is the one thing a
+// replay rewrites.
 
 const alertRecipients = async () => (await pool.query(
   'SELECT id, flock_recipient_ids, contact_recipients FROM emergency_alerts ORDER BY id'
 )).rows;
 
 test('064 on its first application marks only the alerts from before 063, and only when they name no one', async () => {
-  // 063's post-state, which is the state 064 met everywhere it first ran: both
-  // columns NOT NULL with the empty defaults. Nothing earlier in this file
-  // writes an alert, so no NULL stands in the way of the constraint.
+  // Nothing earlier in this file writes an alert, so no NULL stands in the way of the
+  // constraint.
   await pool.query(
     `ALTER TABLE emergency_alerts
        ALTER COLUMN flock_recipient_ids SET DEFAULT '{}',
@@ -366,9 +309,6 @@ test('064 on its first application marks only the alerts from before 063, and on
   );
 });
 
-// ---------------------------------------------------------------------------
-// 3. REPLAY — every file, a second time, over live data
-// ---------------------------------------------------------------------------
 
 test('the whole chain replays over a populated database without throwing', async () => {
   const before = {
@@ -380,10 +320,6 @@ test('the whole chain replays over a populated database without throwing', async
   };
   const alertsBefore = await alertRecipients();
   assert.equal(alertsBefore.length, 3, 'the SOS rows seeded for 064 must be here to be checked');
-  // An audit row only 020's list allows, the kind production writes on every
-  // verification. A replay reaches 017 first, which re-adds the narrower list;
-  // it did that validated and failed the boot on this row until it went NOT
-  // VALID.
   const { rows: [audit] } = await pool.query(
     `INSERT INTO moderation_actions (moderator_id, target_user_id, action, content_type, content_id)
      VALUES (NULL, NULL, 'venue_verified', 'venue_profile', 0) RETURNING id`
@@ -411,19 +347,8 @@ test('the whole chain replays over a populated database without throwing', async
   );
 });
 
-// ---------------------------------------------------------------------------
-// 4. THE SWALLOWED FAILURE. A migration that ran, did nothing, and said it was
-//    done.
-// ---------------------------------------------------------------------------
-//
-// 032 and 038 wrapped every ALTER TABLE in `DO $$ ... EXCEPTION WHEN others
-// THEN NULL`. db/migrate.js arms lock_timeout at 10 seconds on purpose, so DDL
-// cannot queue behind a long query during a rolling deploy. Those two facts
-// together were the bug: the timeout fired, `others` ate it, the batch returned
-// cleanly, and the runner wrote the schema_migrations row. Nothing re-runs a
-// migration the runner believes is done, so the columns routes/crowd.js and
-// routes/feedback.js write were absent permanently and a redeploy did not heal
-// it. The two tests below are the lock and the key.
+// db/migrate.js arms lock_timeout at 10 seconds on purpose, so DDL cannot queue behind a
+// long query during a rolling deploy.
 
 const COLUMNS_032 = [
   ['venue_feedback', 'predicted_score_source'],
@@ -451,9 +376,7 @@ async function dropColumns(table, columns) {
 }
 
 test('neither 032 nor 038 may go back to catching `others`', async () => {
-  // The narrowing is the fix. A future edit that widens it again puts the
-  // permanent-data-loss failure mode straight back, and the two tests after
-  // this one would still pass, because a swallowed timeout looks like success.
+  // The narrowing is the fix.
   for (const f of ['032_served_predictions.sql', '038_served_prediction_provenance.sql']) {
     const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8');
     const code = sql.replace(/^[ \t]*--[^\n]*$/gm, ''); // the headers discuss `others` at length
@@ -514,11 +437,6 @@ test('a lock timeout during 032 fails the boot instead of being recorded as appl
 });
 
 test('a database already mismarked as having 032 and 038 heals itself on boot', async () => {
-  // Some databases were migrated before the narrowing, so they may already hold
-  // the broken state the test above now prevents: the row in schema_migrations,
-  // and no columns. There is no boot path out of that on its own, so the runner
-  // re-verifies the declared post-conditions of applied files and replays the
-  // ones that do not hold.
   await pool.query(
     `INSERT INTO served_predictions (user_id, venue_place_id, score, source, local_day, local_hour)
      VALUES ($1, 'ChIJheal', 61, 'detail', 5, 22)`,
@@ -558,25 +476,7 @@ test('a database already mismarked as having 032 and 038 heals itself on boot', 
   await pool.query(`DELETE FROM served_predictions WHERE venue_place_id = 'ChIJheal'`);
 });
 
-// ---------------------------------------------------------------------------
-// 5. THE HEAL UNDER CONTENTION. The repair that turned a degraded boot into an
-//    outage.
-// ---------------------------------------------------------------------------
-//
-// The heal above is the only thing that can recover a falsely-marked database,
-// and the first version of it deleted the schema_migrations row in autocommit,
-// BEFORE the re-apply transaction opened, for every unsatisfied file at once.
-// Measured on this same embedded Postgres with a second connection holding
-// `LOCK TABLE venue_feedback IN ACCESS EXCLUSIVE MODE`, which is the rolling
-// deploy the 10s lock_timeout exists for:
-//
-//   before the heal shipped   returned in 23ms      degraded, serving
-//   with that heal            threw after 10,020ms  server.listen() never runs
-//   and boots 2 and 3         threw, row now GONE   permanently unbootable
-//
-// A heal repairs a database that is already broken, so the one thing it may
-// never do is make it worse. This test is that property: contention costs the
-// repair, not the row, not the boot, and not the other files.
+// The repair that turned a degraded boot into an outage.
 
 const COLUMNS_045 = [
   ['ml_training_data', 'events_observed'],
@@ -587,9 +487,6 @@ const migrationRowCount = (file) =>
   count('SELECT COUNT(*) AS n FROM schema_migrations WHERE name = $1', [file]);
 
 test('a heal that cannot get its lock still boots, keeps the row, and repairs the other files', async () => {
-  // The starting state is the one production was in: both files recorded as
-  // applied, their columns gone. Two files, on two different tables, so a
-  // failure on one is visibly not a failure on the other.
   await dropColumns('venue_feedback', COLUMNS_032.map(([, c]) => c));
   await dropColumns('ml_training_data', COLUMNS_045.map(([, c]) => c));
   assert.equal(await migrationRowCount('032_served_predictions.sql'), 1);
@@ -600,9 +497,6 @@ test('a heal that cannot get its lock still boots, keeps the row, and repairs th
     await blocker.query('BEGIN');
     await blocker.query('LOCK TABLE venue_feedback IN ACCESS EXCLUSIVE MODE');
 
-    // Two boots, because the old failure only showed its full shape on the
-    // second one: the first deleted the row, and every boot after it found
-    // nothing to heal and nothing to re-apply.
     for (const boot of [1, 2]) {
       const started = Date.now();
       await migrate(pool); // MUST NOT THROW. A throw here is server.listen() never reached.
@@ -637,22 +531,8 @@ test('a heal that cannot get its lock still boots, keeps the row, and repairs th
   assert.equal(await migrationRowCount('032_served_predictions.sql'), 1, 'and recorded exactly once, still');
 });
 
-// ---------------------------------------------------------------------------
-// 6. THE EDITED MIGRATION. The drift no suite could see, because every suite
-//    runs the chain and production ran the FILE, once, as it stood that hour.
-// ---------------------------------------------------------------------------
-//
-// 003 was applied to production at 2026-08-13 07:06 UTC and EDITED afterwards:
-// rounds 6 and 7 appended the venue_reviews / venue_promotions is_hidden
-// ALTERs to a file the runner had already recorded. Every fresh database got
-// the columns; production alone did not, and from an earlier change (2026-08-14) every
-// statement filtering on them answered 42703 there — the owner Reviews tab,
-// both public card reads, the owner reply, the promotion edit, the admin
-// queue, and the moderation hide for both types. A week of 500s that this
-// whole suite stayed green through, which is the point of this section: the
-// chain being correct proves nothing about a database that ran an older copy
-// of one of its files. 048 re-states the two ALTERs in a new file, with
-// @requires, and this is the test that 048 actually reaches such a database.
+// The drift no suite could see, because every suite runs the chain and production ran the
+// FILE, once, as it stood that hour.
 
 const COLUMNS_048 = [
   ['venue_reviews', 'is_hidden'],
@@ -660,9 +540,8 @@ const COLUMNS_048 = [
 ];
 
 test("048 reaches a database that applied 003 before the is_hidden ALTERs existed", async () => {
-  // Production's exact shape on 2026-08-21, reconstructed twice over. First as
-  // the deploy that ships the fix: 003 recorded, the columns absent, 048 not
-  // yet applied — the runner must apply it as an ordinary pending file.
+  // First as the deploy that ships the fix: 003 recorded, the columns absent, 048 not yet
+  // applied — the runner must apply it as an ordinary pending file.
   await dropColumns('venue_reviews', ['is_hidden']);
   await dropColumns('venue_promotions', ['is_hidden']);
   await pool.query(`DELETE FROM schema_migrations WHERE name = '048_restore_ugc_takedown_columns.sql'`);
@@ -703,20 +582,8 @@ test("048 reaches a database that applied 003 before the is_hidden ALTERs existe
   assert.equal(rows[0].total, 0, 'the reviews stats statement must run, not 42703');
 });
 
-// ---------------------------------------------------------------------------
-// 7. THE SWALLOW AGAIN, ON A CHECK CONSTRAINT. 067 and the repair in 081.
-// ---------------------------------------------------------------------------
-//
-// 067 widened messages.message_type to admit 'system' inside the same
-// `EXCEPTION WHEN others` section 4 is about, so under the runner's
-// lock_timeout the widening can give up in silence. When the conflicting lock
-// then clears before 067's next ALTER times out too, the file commits and is
-// recorded, and nothing ever runs it again. Measured with the runner itself
-// and a second connection holding ACCESS SHARE on messages for 13 seconds:
-// 067 recorded, the old CHECK in place, the system row refused with 23514.
-// That takes two lock timeouts of real time, so the test below proves the
-// swallow with 067's own DO block under a short lock_timeout, and the repair
-// with the runner.
+// When the conflicting lock then clears before 067's next ALTER times out too, the file
+// commits and is recorded, and nothing ever runs it again.
 
 // utils/systemMessages.js writeSystemMessage, verbatim: the one statement that
 // writes a system row.
@@ -797,10 +664,6 @@ test("067 can give up on its CHECK in silence, and 081 repairs a database where 
 });
 
 test('081 widens NOT VALID, validates in a statement of its own, and catches nothing', () => {
-  // The shape is the fix. A validating ADD holds ACCESS EXCLUSIVE on messages
-  // for a whole-table scan, VALIDATE in the same transaction would hold it
-  // just as long, and a handler that catches a lock timeout is how 067 went
-  // wrong in the first place.
   const { splitStatements } = require('../db/migrate');
   const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, '081_system_message_type_check.sql'), 'utf8');
   assert.ok(sql.startsWith('-- @noTransaction'), 'each statement must commit on its own');
@@ -813,14 +676,8 @@ test('081 widens NOT VALID, validates in a statement of its own, and catches not
   assert.ok(validate > add, 'and validated afterwards, in its own statement');
 });
 
-// ---------------------------------------------------------------------------
-// 8. 082 AND THE READINGS ALREADY STORED TWICE.
-// ---------------------------------------------------------------------------
-//
-// 082 makes (sensor_device_id, recorded_at) unique on venue_sensor_data, and a
-// database from before it may hold the copies two racing deliveries of one
-// reading left behind. The deploy must not fail on them, must keep the first
-// copy of each reading and nothing else, and a second pass must move nothing.
+// The deploy must not fail on them, must keep the first copy of each reading and nothing
+// else, and a second pass must move nothing.
 
 const READING_KEY = 'venue_sensor_data_reading_key';
 const sensorRows = async () => (await pool.query(
@@ -874,10 +731,6 @@ test('082 meets readings stored twice: it keeps the first copy of each, builds i
 });
 
 test('082 recovers on the next boot when a copy stored mid-deploy failed its build', async () => {
-  // The old server stores a copy after 082's DELETE and before the build
-  // enforces the key: the concurrent build fails on it and leaves an INVALID
-  // index, and the boot fails without recording the file. That state is made
-  // here with the same statement, and the next boot must repair it.
   await pool.query(`DROP INDEX IF EXISTS ${READING_KEY}`);
   await pool.query(`DELETE FROM schema_migrations WHERE name = '082_sensor_reading_key.sql'`);
   const at = '2026-09-25T03:00:00.000Z';
@@ -899,21 +752,7 @@ test('082 recovers on the next boot when a copy stored mid-deploy failed its bui
   await pool.query(`DELETE FROM venue_sensor_data WHERE venue_place_id = 'ChIJbootsafety082'`);
 });
 
-// ---------------------------------------------------------------------------
-// 9. 083 AND WHOSE REPLY IT IS.
-// ---------------------------------------------------------------------------
-//
-// 083 records who wrote a venue's reply to a review, and gives each reply
-// written before the column existed to the place's verified owner at the
-// moment 083 first runs, unless the reply provably predates that owner's claim
-// (older than their profile, or than the latest admin verification of it). It
-// has to run ONCE: a replay must not hand a reply nobody could be given to
-// whoever holds the place on the day of the replay, which is the exact
-// misattribution the column exists to end.
-//
-// This section pins what 083 itself does, because that is what production
-// ran. Some of its answers are wrong (the undated reply below among them) and
-// 087 corrects them; section 10 is that correction.
+// This section pins what 083 itself does, because that is what production ran.
 
 const replyRows = async () => (await pool.query(
   `SELECT id, google_place_id, venue_reply, venue_replied_at, venue_reply_user_id
@@ -1006,17 +845,6 @@ test('083 gives an old reply only to an owner who could have written it, and a r
   await pool.query(`DELETE FROM users WHERE email LIKE '%083@example.com'`);
 });
 
-// ---------------------------------------------------------------------------
-// 10. 087, AND THE REPLIES 083 GAVE OUT ON THE DAY IT RAN.
-// ---------------------------------------------------------------------------
-//
-// 083 ran in production before its rule was corrected, and its guard means it
-// never runs again, so 087 decides again what it wrote. This is that deploy on
-// a populated table: 083 applied alone (087 held back by its recorded name,
-// the way section 1 holds files back), replies written the reply route's way
-// afterwards, then 087. It may decide again only the replies 083 could have
-// written, and the replay at the end, which records 083 at the moment it runs
-// and so makes every reply "older than 083", must move nothing.
 
 const REPAIR_087 = '087_venue_reply_author_repair.sql';
 
@@ -1075,9 +903,7 @@ test('087 gives each reply 083 gave out to the owner who could have written it, 
   const movedEarlier = await review('ChIJbootsafety087a', 'Thanks from before', '10 days');
   const movedLater = await review('ChIJbootsafety087a', 'Thanks from after', '2 days');
 
-  // Verified, un-verified by an admin, verified again. The claim begins again
-  // at the un-verify: the audit row cannot say which place the first
-  // verification was for.
+  // Verified, un-verified by an admin, verified again.
   const unverified = await profile('unverified', 'ChIJbootsafety087b');
   await audit(owners.unverified, unverified, 'venue_verified', '20 days');
   await audit(owners.unverified, unverified, 'venue_unverified', '8 days');
@@ -1188,12 +1014,7 @@ test('087 gives each reply 083 gave out to the owner who could have written it, 
   assert.equal(index.indisvalid, true);
   assert.match(index.def, /\(venue_reply_user_id\) WHERE \(venue_reply_user_id IS NOT NULL\)$/);
 
-  // THE REPLAY: 083 and 087 again over this data, with their rows gone from
-  // schema_migrations, so 083 is recorded now and every reply above is "older
-  // than 083". Place h is held by `next`, so a second pass of 087 would empty
-  // both route replies. (Section 3 replays the whole chain, over a venue audit
-  // row as well since 017's narrower CHECK went NOT VALID; this one replays
-  // only 083 and 087, so it can count exactly what those two move.)
+  // Place h is held by `next`, so a second pass of 087 would empty both route replies.
   await pool.query('DELETE FROM schema_migrations WHERE name = ANY($1)', [['083_venue_reply_author.sql', REPAIR_087]]);
   await migrate(pool);
   assert.deepEqual(await repairRows(), after087, 'a replay of 087 moved a row');
@@ -1201,9 +1022,8 @@ test('087 gives each reply 083 gave out to the owner who could have written it, 
   assert.equal(await migrationRowCount('083_venue_reply_author.sql'), 1);
   assert.equal(await migrationRowCount(REPAIR_087), 1);
 
-  // The control, so the replay above is not passing on nothing: the index is
-  // what holds it. Without the index the same replay decides the route's
-  // replies again, against today's owner, and empties them.
+  // The control, so the replay above is not passing on nothing: the index is what holds
+  // it.
   await pool.query('DROP INDEX idx_venue_reviews_reply_user');
   await pool.query('DELETE FROM schema_migrations WHERE name = ANY($1)', [['083_venue_reply_author.sql', REPAIR_087]]);
   await migrate(pool);
@@ -1217,20 +1037,8 @@ test('087 gives each reply 083 gave out to the owner who could have written it, 
   await pool.query(`DELETE FROM users WHERE email LIKE '%087@example.com'`);
 });
 
-// ---------------------------------------------------------------------------
-// 11. 088, AND THE SHARES A GHOST COMMIT COULD HAVE WRITTEN.
-// ---------------------------------------------------------------------------
-//
-// 088 adds bill_split_shares.posted and backfills it true only where the row's
-// member never committed on that bill, the one proof the rows hold that no
-// figure on them came from a ghost commit (the first versions of which copied
-// the raw budget minimum into any bill). This is the deploy on a populated
-// table: the column gone, the shares as they stood, then the chain. The replay
-// records 088 again and must move nothing, including rows written after 088
-// by the rules that set the column directly, and a database that has lost the
-// column heals on the next boot. (089 retired the column: nothing reads or
-// writes it now, and this section pins what 088 itself does, since it stays
-// in the chain until a later file drops the column.)
+// This is the deploy on a populated table: the column gone, the shares as they stood,
+// then the chain.
 
 const SHARE_POSTED_088 = '088_bill_share_posted.sql';
 
@@ -1248,9 +1056,6 @@ test('088 posts only the shares nobody committed on, once, and a lost column hea
     "INSERT INTO bill_splits (flock_id, total_amount, split_type, paid_by, tip_percent) VALUES ($1, 90, 'equal', $2, 0) RETURNING id",
     [flockId, paidBy]
   )).rows[0].id;
-  // A posted bill: the payer's row and a plain member's, nobody committed;
-  // a member who committed first; and the first ghost commit's row, which is
-  // committed too and carries the raw minimum.
   const posted = await bill(await flock('Posted 088'), payer);
   // A shell: every row a commitment.
   const shell = await bill(await flock('Shell 088'), null);
@@ -1279,10 +1084,8 @@ test('088 posts only the shares nobody committed on, once, and a lost column hea
   );
   assert.deepEqual([col.attnotnull, col.def], [true, 'false'], 'a row nothing marks must read as not posted');
 
-  // After 088 the routes set the column themselves: POST /create writes a
-  // committed member's fresh row as posted, and a ghost commit writes one that
-  // is not. The replay, which records 088 at the moment it runs, must leave
-  // both, and everything above, exactly as they are.
+  // After 088 the routes set the column themselves: POST /create writes a committed
+  // member's fresh row as posted, and a ghost commit writes one that is not.
   const later = await bill(await flock('Later 088'), payer);
   await pool.query(
     `INSERT INTO bill_split_shares (bill_id, user_id, amount, committed, settled, paid_amount, posted) VALUES
@@ -1309,16 +1112,7 @@ test('088 posts only the shares nobody committed on, once, and a lost column hea
   await pool.query(`DELETE FROM users WHERE email LIKE '%088@example.com'`);
 });
 
-// ---------------------------------------------------------------------------
-// 12. 089, AND THE BILLS FROM BEFORE THE BUDGET SETTLED ONCE.
-// ---------------------------------------------------------------------------
-//
-// 089 adds bill_splits.quarantined and sets it on every bill made before
-// 2026-08-27 04:00 UTC in a flock that could have had a budget: the flag is
-// not false, or an answer is on record. This is the deploy on a populated
-// table. The replay records 089 again and must move nothing, because the
-// cut-off is a constant and a bill made since is never older than it, and a
-// database that has lost the column heals on the next boot.
+// This is the deploy on a populated table.
 
 const QUARANTINE_089 = '089_bill_quarantine.sql';
 
@@ -1385,18 +1179,8 @@ test('089 quarantines exactly the bills from before the cut-off in a flock that 
   await pool.query(`DELETE FROM users WHERE email LIKE '%089@example.com'`);
 });
 
-// ---------------------------------------------------------------------------
-// 13. 089 AGAIN ON EVERY BOOT, AND 090, THE INDEX THAT MAKES THAT FREE.
-// ---------------------------------------------------------------------------
-//
-// A restore builds the schema on an empty database, where 089 is recorded and
-// matches nothing, and then loads a dump whose bills name no quarantined
-// column. So db/migrate.js runs 089's UPDATE after the files on every boot
-// (db/billQuarantine.js), and 090 indexes exactly the bills it would change.
-// Pinned here: a boot with every file recorded flags a bill that arrived
-// without the flag, and nothing else, and a second boot moves nothing; the
-// statement it runs is 089's own; and it can reach those bills through 090's
-// index instead of reading every bill on every deploy.
+// A restore builds the schema on an empty database, where 089 is recorded and matches
+// nothing, and then loads a dump whose bills name no quarantined column.
 
 const BOOT_INDEX_090 = '090_bill_quarantine_boot_index.sql';
 
@@ -1443,9 +1227,7 @@ test('every boot puts a bill that arrived without its flag back in quarantine, t
   )));
   assert.deepEqual(await flags(), { legacy: false, noBudget: false, later: false });
 
-  // The planner can reach them through 090. With sequential scans priced out,
-  // a predicate the UPDATE does not imply would leave it reading every bill
-  // some other way, and the index name would not be in the plan.
+  // The planner can reach them through 090.
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -1467,18 +1249,6 @@ test('every boot puts a bill that arrived without its flag back in quarantine, t
   await pool.query(`DELETE FROM users WHERE email LIKE '%090@example.com'`);
 });
 
-// ---------------------------------------------------------------------------
-// 14. 091, AND THE PUSHES THAT WAITED WITH A QUARANTINED BILL'S FIGURE.
-// ---------------------------------------------------------------------------
-//
-// 091 deletes every queued bill_created or bill_settled whose bill is
-// quarantined, reading the bill off the payload's flockId, and db/migrate.js
-// runs the same DELETE after the files on every boot (db/billQuarantine.js).
-// Pinned here: it takes exactly those rows, and not a bill push about an
-// ordinary bill, another push about the same plan, or one whose flockId is not
-// a number, which it has to survive rather than fail the boot on; a replay
-// moves nothing; and 091's statement is the boot's, over the same two types the
-// delivery check in services/pushHelper.js refuses.
 
 const QUEUED_PUSHES_091 = '091_quarantined_bill_pushes.sql';
 
@@ -1539,14 +1309,6 @@ test('091 deletes the queued pushes that carry a quarantined bill\'s figure, and
   await pool.query(`DELETE FROM users WHERE email LIKE '%091@example.com'`);
 });
 
-// ---------------------------------------------------------------------------
-// 096: quarterly bills and credits on the expense list. It redefines 080's
-// bill key under the same name, so the replay case that matters is 080 meeting
-// rows only the wider key allows: a charge and its refund with the same
-// vendor, product and cadence. 080's CREATE UNIQUE INDEX IF NOT EXISTS must
-// find 096's index and do nothing, rather than try to build the narrow key
-// over those two rows and fail the boot.
-// ---------------------------------------------------------------------------
 
 test('096 admits quarterly bills and credits, keeps its refusals, and a replay of 080 and 096 moves nothing', async () => {
   const add = (vendor, product, cadence, amount, isCredit, replacesLine = null) => pool.query(
@@ -1591,15 +1353,6 @@ test('096 admits quarterly bills and credits, keeps its refusals, and a replay o
   await pool.query(`DELETE FROM business_expenses WHERE vendor LIKE 'Boot096%'`);
 });
 
-// ---------------------------------------------------------------------------
-// 098: a guest answer retired on a join, told apart from a takedown. The
-// column arrives empty, and the file stamps the rows retired before it: a
-// hidden guest row that no report and no moderation action has ever named,
-// because a join and a moderator's takedown are the only two things that have
-// ever hidden one. A row a moderator could have hidden keeps reading as a
-// takedown, whichever of its report and its audit row survived, and a replay
-// moves nothing.
-// ---------------------------------------------------------------------------
 
 test('098 stamps a guest row a join hid before it, leaves every row a moderator could have hidden, and a replay moves nothing', async () => {
   const host = await insertUser('host098@example.com', 'Host 098');
@@ -1651,12 +1404,8 @@ test('098 stamps a guest row a join hid before it, leaves every row a moderator 
   await pool.query(`DELETE FROM users WHERE email LIKE '%098@example.com'`);
 });
 
-// ---------------------------------------------------------------------------
-// 117: the day a bill on the expense list ends. A nullable column every row
-// already on the list reads as NULL (a bill that renews), and a CHECK that a
-// one-time charge carries none. The CHECK is added under a fixed name, so a
-// replay meets duplicate_object and moves nothing.
-// ---------------------------------------------------------------------------
+// A nullable column every row already on the list reads as NULL (a bill that renews), and
+// a CHECK that a one-time charge carries none.
 
 test('117 lets a recurring bill carry the day it ends, refuses one on a one-time charge, and a replay moves nothing', async () => {
   const add = (vendor, cadence, endsOn) => pool.query(
@@ -1684,13 +1433,7 @@ test('117 lets a recurring bill carry the day it ends, refuses one on a one-time
   await pool.query(`DELETE FROM business_expenses WHERE vendor LIKE 'Boot117%'`);
 });
 
-// ---------------------------------------------------------------------------
-// 130: table monitoring. The seat count joined the file before it shipped, as
-// its own ALTER, so a database that applied the file without it (recorded as
-// applied, column absent) is repaired by the @requires heal on the next boot
-// rather than left reading a column that will never appear. The table's rows
-// survive the repair.
-// ---------------------------------------------------------------------------
+// The table's rows survive the repair.
 
 test('130 gives sensor_table_states its seat count on a database that applied the file without it', async () => {
   await pool.query(
@@ -1712,14 +1455,6 @@ test('130 gives sensor_table_states its seat count on a database that applied th
   await pool.query("DELETE FROM sensor_devices WHERE device_id = 'boot130_unit'");
 });
 
-// ---------------------------------------------------------------------------
-// 131: table history. A seatings table and the owner's "show tables in the
-// app" switch, both declared, so a database that lost either is repaired by
-// the heal rather than left serving a floor whose history statement answers
-// 42P01 on every reading. The switch column arrives NOT NULL with a default,
-// which on this Postgres is a catalog change that reads true on every row
-// already there: the truth for a venue that never touched it.
-// ---------------------------------------------------------------------------
 
 test('131 restores the seatings table and the tables_in_app switch on a database recorded as having them, and the rows read true', async () => {
   const owner131 = await insertUser('owner131.bootsafety@example.com', 'Owner 131');
@@ -1786,12 +1521,7 @@ test('131 restores the seatings table and the tables_in_app switch on a database
 });
 
 test('every migration file declares post-conditions the runner can actually parse', async () => {
-  // parseRequirements throws on a line that looks like a declaration and is
-  // not: mis-cased, schema-mangled, malformed, or buried in a $$ body, a block
-  // comment or a string literal where the old regex still matched it. That
-  // throw is a fatal boot by design, because a requirement the runner cannot
-  // evaluate must never be read as evidence a migration is missing. This is
-  // where it is supposed to be caught.
+  // This is where it is supposed to be caught.
   const { parseRequirements, requirementKey, parseDrops } = require('../db/migrate');
   const files = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
   const declared = new Map();
@@ -1803,10 +1533,8 @@ test('every migration file declares post-conditions the runner can actually pars
   }
   assert.ok(declared.size >= 11, 'the four files that declare post-conditions must still be parsed, not skipped');
 
-  // A later file that drops something an earlier one requires does not fight
-  // it and does not resurrect it; the requirement is retired. Nothing in the
-  // directory does that today, and this is the check that says so out loud
-  // rather than leaving it to be discovered by a silent re-add.
+  // A later file that drops something an earlier one requires does not fight it and does
+  // not resurrect it; the requirement is retired.
   for (const f of files) {
     const drops = parseDrops(fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8'));
     for (const d of drops) {
@@ -1822,9 +1550,6 @@ test('a requirement is checked against a catalog no role can hide', async () => 
   const { findMissingRequirements, parseRequirements } = require('../db/migrate');
   const client = await pool.connect();
   try {
-    // Case folding: Postgres stores an unquoted identifier lower-cased, and the
-    // old parser compared `Served_Predictions` to `served_predictions` and
-    // failed forever.
     assert.deepEqual(
       await findMissingRequirements(client, parseRequirements('-- @requires table Served_Predictions\n')), []
     );
@@ -1857,11 +1582,6 @@ test('a requirement is checked against a catalog no role can hide', async () => 
 
 test('a role with no grants on a table does not read its columns as missing', async () => {
   // information_schema.columns is privilege-filtered and pg_attribute is not.
-  // Reading the first one meant that under any role that is not the table's
-  // owner, a perfectly healthy database reported three missing columns on
-  // venue_feedback, the heal deleted 032's row on that evidence, and the
-  // re-apply threw 42501 on every boot. Railway runs migrations as superuser
-  // today, so this is the trap set for the day it does not.
   await pool.query('DROP ROLE IF EXISTS bootsafety_hardened');
   await pool.query("CREATE ROLE bootsafety_hardened LOGIN PASSWORD 'bootsafety'");
   await pool.query('GRANT USAGE ON SCHEMA public TO bootsafety_hardened');
@@ -1891,9 +1611,6 @@ test('a role with no grants on a table does not read its columns as missing', as
   }
 });
 
-// ---------------------------------------------------------------------------
-// THE INVARIANT ALL OF THIS IS FOR
-// ---------------------------------------------------------------------------
 
 test('deleting an account leaves nothing of that account behind', async () => {
   const pair = [Math.min(aliceId, bobId), Math.max(aliceId, bobId)];
@@ -1917,9 +1634,6 @@ test('deleting an account leaves nothing of that account behind', async () => {
 });
 
 test('no table with a user-identifying column is left without a foreign key', async () => {
-  // The catalog, not the source: this is the check that would have caught
-  // dm_venue_votes and dm_pinned_venues on the day they were written, and it
-  // is what stops the next table keyed to a raw integer user id from shipping.
   const { rows } = await pool.query(
     `SELECT c.relname AS tbl, a.attname AS col
        FROM pg_class c
@@ -1934,9 +1648,8 @@ test('no table with a user-identifying column is left without a foreign key', as
              AND fk.confrelid = 'users'::regclass)
       ORDER BY 1, 2`
   );
-  // ml_* tables are a batch-rebuilt corpus with no user column; nothing else
-  // is expected here. An addition to this list needs a reason written next to
-  // it, not a silent append.
+  // ml_* tables are a batch-rebuilt corpus with no user column; nothing else is expected
+  // here.
   assert.deepEqual(
     rows.map((r) => `${r.tbl}.${r.col}`), [],
     'a column naming a user has no foreign key to users(id), so an account deletion will orphan it'

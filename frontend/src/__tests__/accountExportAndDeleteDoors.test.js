@@ -20,11 +20,6 @@ test('an uploaded profile photo no longer breaks the export', () => {
 
 test('an Apple or Google account is not asked for a password it does not have', () => {
   expect(auth).toMatch(/user\.sign_in_method = provider \|\| 'password';/);
-  // The "You sign in with Apple. If it has been more than five minutes..."
-  // line went with the dialogs' fine print (2026-11-28); the server's reauth
-  // answer still raises the confirm-it's-you panel when it is needed. What
-  // stays is the gate: the password box, in both dialogs, only for an account
-  // that signs in with a password (or an older payload that does not say).
   expect(profile).not.toMatch(/If it has been more than five minutes since you signed in/);
   expect((profile.match(/!\(authUser\?\.sign_in_method && authUser\.sign_in_method !== 'password'\)/g) || []).length).toBe(2);
   expect((profile.match(/authUser\.sign_in_method !== 'password'/g) || []).length).toBe(2);
@@ -61,9 +56,7 @@ test('a refused address is told why, and not offered another try', () => {
   // The do-not-mail list, and only that. `refused` also covers a Resend 429,
   // which is not a reason to tell anybody their address bounced.
   expect(auth).toMatch(/mailRefused = sendResult\.suppressed === true;/);
-  // The resend route reads the same two, and answers with both. It names
-  // them first since it also words a message from them (the 200 that used to
-  // say "Sent" beside verificationSent false).
+  // The resend route reads the same two, and answers with both.
   expect(auth).toMatch(/const sent = sendResult\.sent === true;\s*(?:\/\/[^\n]*\s*)*const mailRefused = sendResult\.suppressed === true;/);
   expect(auth).toMatch(/verificationSent: sent,\s*mailRefused,\s*\}\);/);
   expect(auth).not.toMatch(/mailRefused(?: =|:) sendResult\.refused/);

@@ -2,19 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { LAST, STEPS, stepAt } from './fluxData';
 import { MODEL_MB, MODEL_URL, RENDER_QUERY, fetchModel } from './fluxModel';
 
-/* The Flux case on /flux: one bar that runs from every part pulled apart,
-   through each assembly step, to the box on its stand. Dragging the bar or
-   pressing the arrow keys moves it; dragging the picture turns the box. The
-   page itself never moves on scroll.
-
-   It starts as the sensor work's own renders, one per stop of the bar, which
-   is all a visitor gets without WebGL, and what someone who asks for reduced
-   motion or Save-Data gets until they press the button for the 3D model. For
-   everyone else the model loads once the viewer is near the screen and the
-   page has finished loading: three.js is its own chunk (fluxScene.js) and the
-   model comes gzipped (fluxModel.js), so the page's first load carries
-   neither. Nothing here touches window during render, so the prerendered
-   HTML is the renders, and it matches the first client render. */
+/* The Flux case on /flux: one bar that runs from every part pulled apart, through each
+   assembly step, to the box on its stand. */
 
 const STILLS = STEPS.map((s) => {
   const wide = s.still === 'flux-exploded';
@@ -34,9 +23,6 @@ const SIZES = '(min-width: 1160px) 1080px, calc(100vw - 40px)';
 const stepLine = (k) => (k === 0 ? '' : `Step ${k} of ${LAST}`);
 const spoken = (k) => `${k === 0 ? '' : `${stepLine(k)}, `}${STEPS[k].title}. ${STEPS[k].caption}`;
 
-// Whether this device should get the 3D model: a WebGL context, the gzip
-// stream the model needs, and the two observers the scene uses; then
-// whether the visitor has asked for less (reduced motion, Save-Data).
 function capability() {
   let gl = null;
   try {
@@ -131,9 +117,8 @@ export default function FluxViewer() {
     }
   }, []);
 
-  // Decide once the viewer is near the screen: a WebGL check costs a
-  // context, so it waits until it matters. The model then waits for the
-  // page's load event and an idle moment.
+  // Decide once the viewer is near the screen: a WebGL check costs a context, so it waits
+  // until it matters.
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage || typeof window.IntersectionObserver !== 'function') return undefined;
@@ -189,9 +174,7 @@ export default function FluxViewer() {
   return (
     <div className="fx-viewer">
       <div ref={stageRef} className={`fx-stage${ready ? ' is-3d' : ''}`}>
-        {/* The renders, one per stop. Until someone moves the bar only the
-            first is in the page; after that all eight, stacked, so the next
-            one is already there. Hidden behind the model once it is up. */}
+        {/* The renders, one per stop. */}
         {!ready && STILLS.map((s, i) => ((allStills || i === 0 || i === stop) ? (
           <picture key={STEPS[i].still} className={`fx-still${i === stop ? ' is-on' : ''}`}>
             <source type="image/avif" srcSet={s.avif} sizes={SIZES} />

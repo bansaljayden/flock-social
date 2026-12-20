@@ -1,13 +1,3 @@
-/* A BUILD WITH NO GOOGLE CLIENT ID STILL HAS A SIGN-IN SCREEN.
- *
- * @react-oauth/google calls google.accounts.oauth2.initTokenClient from an
- * effect once Google's script loads, and with an empty client id that throws
- * ("Missing required parameter client_id") inside the hook every auth screen
- * calls. It sent the whole sign-in screen to the crash screen, email and
- * password included, and every browser test on the local stack with it (that
- * build carries no id). useGoogleAuth now never starts the library without an
- * id: the mock below throws the way Google's script did, and must never run.
- */
 delete process.env.REACT_APP_GOOGLE_CLIENT_ID;
 
 const React = require('react');

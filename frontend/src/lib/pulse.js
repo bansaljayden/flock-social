@@ -1,23 +1,5 @@
-/**
- * The Tonight pulse: whether the status this device holds is still on.
- *
- * WHY THIS FILE EXISTS. App.js reads the viewer's own pulse once, when the app
- * mounts, and every pulse carries an expires_at (4 AM by default). Nothing
- * compared the two. An app left open across that hour, a web tab or a phone
- * that kept the app alive in the background, went on lighting "Down" the next
- * evening while friends saw nothing, because the server stops showing a pulse
- * the moment it expires. Tapping Down to make sure then CLEARED it, since the
- * toggle took the lit button to mean "tap again to unset", so the tap that was
- * meant to set the status did the opposite.
- *
- * Pure, so the rule is tested without mounting the app.
- */
+/** The Tonight pulse: whether the status this device holds is still on. */
 
-/**
- * When `pulse` ends, in epoch milliseconds, or null for no pulse or one with
- * no readable end (an older row), which is treated as still on, the same as
- * the friends' list does.
- */
 export function pulseEndsAt(pulse) {
   if (!pulse || pulse.expires_at == null) return null;
   const ms = new Date(pulse.expires_at).getTime();
@@ -32,8 +14,8 @@ export function livePulse(pulse, nowMs = Date.now()) {
 }
 
 /**
- * What a tap on `status` should do given the pulse held now: 'clear' only
- * when that same status is still on, otherwise 'set'.
+ * What a tap on `status` should do given the pulse held now: 'clear' only when that same
+ * status is still on, otherwise 'set'.
  */
 export function pulseTapAction(pulse, status, nowMs = Date.now()) {
   const live = livePulse(pulse, nowMs);
@@ -41,25 +23,8 @@ export function pulseTapAction(pulse, status, nowMs = Date.now()) {
 }
 
 /**
- * THE FRIENDS WHO ARE OUT TONIGHT, for the line under the Nest's Tonight
- * control (2026-11-06).
- *
- * Reads friendsPulses as App.js already holds it (loaded at mount, on return
- * to the app and by socket), so it costs no request. What it will and will
- * not say:
- *
- *   - Only answers still on (expires_at in the future), and only 'down' and
- *     'maybe'. A friend who said Not is never named: being shown as the one
- *     who is not coming is the hurt this line must not cause.
- *   - Never the note a friend wrote, never a place, never a time seen.
- *   - Quiet from midnight to 4 AM: null, so the Nest does not ask anyone to go
- *     out after midnight. (The control itself stays, so an answer can still
- *     be set or cleared.)
- *
- * Returns null, or { people, text, planLabel }: up to three people to draw
- * (down first, then maybe), the line ("Sam and Leo are down tonight, Priya
- * said maybe"), and the words on the button that starts a plan with all of
- * them ("Plan with Sam", or "Plan with them").
+ * Reads friendsPulses as App.js already holds it (loaded at mount, on return to the app
+ * and by socket), so it costs no request.
  */
 const firstNameOf = (name) => String(name || '').trim().split(/\s+/)[0] || 'A friend';
 
@@ -91,9 +56,8 @@ export function friendsDownLine(friendsPulses, now = new Date()) {
 }
 
 /**
- * The people a "Plan with them" tap adds to the plan being made: the ones
- * already picked first, never replaced, then these friends by id, up to the
- * create screen's 25.
+ * The people a "Plan with them" tap adds to the plan being made: the ones already picked
+ * first, never replaced, then these friends by id, up to the create screen's 25.
  */
 export function mergePlanFriends(prev, people, cap = 25) {
   const out = Array.isArray(prev) ? prev.slice() : [];
@@ -108,13 +72,7 @@ export function mergePlanFriends(prev, people, cap = 25) {
   return out;
 }
 
-/**
- * The heading over the Tonight control. "Out tonight?" is itself an ask to go
- * out, and from midnight to 4 AM the Nest asks nobody to go out (the friends
- * line is not drawn then either). The control stays, so an answer can still
- * be set or cleared until it clears at 4 AM, and the heading says what it is:
- * the reader's answer for the night they are in.
- */
+/** The heading over the Tonight control. */
 export const PULSE_HEADING = 'Out tonight?';
 export const PULSE_HEADING_LATE = 'Your answer for tonight';
 

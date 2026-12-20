@@ -1,12 +1,4 @@
-// Starling as a technical drawing, for /ai. Starling is gradient-boosted decision
-// trees, not a neural network, so the drawing shows what it is: inputs go into
-// a deck of 2,000 small trees, each fitted to what the ones before it got
-// wrong; their outputs add up to one correction to the venue's usual week.
-//
-// Drawn in isometric projection from world coordinates (x to the lower right,
-// y to the lower left, z up), so every slab, panel and bar shares one camera.
-// Colours come from the page's .lp tokens through the .sg-* classes in
-// AiPage.css; nothing here moves.
+// more like a technical way ...
 
 const K = 30;                 // pixels per world unit
 const CX = 0.8660254 * K;     // cos 30°
@@ -113,10 +105,7 @@ function Arrow({ from, to }) {
   return <line className="sg-flow" x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} markerEnd="url(#sg-head)" />;
 }
 
-// The deck's title sits clear of its highest point: a panel's top edge slants
-// up to the left, so the back panel's top-left corner is the top of the deck
-// (2026-11-28: the note had touched it). TITLE_GAP is the space between that
-// corner and the note's baseline.
+// TITLE_GAP is the space between that corner and the note's baseline.
 const DECK_PEAK = Math.min(...Array.from({ length: CARDS }, (_, i) => onCard(i, 0, 1.03)[1]));
 const DECK_MID_X = onCard(CARDS - 1, 0.5, 1)[0];
 const TITLE_GAP = 16;

@@ -1,32 +1,6 @@
 /**
- * THE USUAL NIGHT, IN ONE LINE (2026-11-06).
- *
- * A plan for another day has no crowd reading yet, and Birdie's card for it
- * used to have no crowd row at all. This is the row it gets instead: small bars
- * for the night's open hours, the busiest stretch drawn darker, and one line of
- * words, "Usually busiest 7-9 PM Fri" (lib/usualNight.js). Birdie's venue card
- * draws it when it has no number for now, and the venue sheet opened from that
- * card draws it over today's forecast.
- *
- * The bars carry no numbers and no scale: they are the shape of a usual night,
- * and the words are the claim. The whole row is one image to a screen reader,
- * named with the sentence in full.
- *
- * THE WORDS WRAP AND THE BARS KEEP ONE WIDTH (review, 2026-11-06). The line
- * was held to one row with an ellipsis, beside bars that took 4px per open
- * hour. Birdie's card leaves the row 159px at 320 wide and 209px at 390-430,
- * so "Usually busiest around 9 PM Sat" lost its day at 320, "Places like this:
- * busiest around 9 PM Sat" lost it at every width, and a venue open 16 to 24
- * hours spent 63-95px on bars, which cut even "Usually busiest 7-9 PM Fri".
- * The day and the hours are the claim, so the words now wrap to a second line
- * instead of being cut, and the bars are a sparkline of at most 48px: a short
- * night keeps 3px bars with 1px between them, a longer one draws the same
- * shape narrower.
- *
- * THE TWO COLOURS ARE TOKENS OF BOTH THEMES. The busiest bars read
- * --accent-steel, which index.css defines for light and dark; it was defined
- * nowhere, so they took their fallback #2d5a87, which is exactly what
- * --border-mid is in dark, and every bar came out the same steel blue there.
+ * Birdie's venue card draws it when it has no number for now, and the venue sheet opened
+ * from that card draws it over today's forecast.
  */
 import React from 'react';
 import { usualNightText, usualNightSpoken, inBusiest, planDayLabel } from '../../lib/usualNight';

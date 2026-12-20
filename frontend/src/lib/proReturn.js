@@ -1,16 +1,8 @@
 // The trip back from Stripe.
-//
-// Stripe sends a buyer to /app?pro=success&session_id=cs_... after paying, and
-// a web subscriber to /app?pro=manage after the billing portal
-// (backend/services/proBilling.js). App.js reads that once, at module
-// evaluation, and takes it off the address bar in the same step, for the same
-// reason readEmailVerifiedOutcome() does: StrictMode runs initialisers twice,
-// and a refresh or a bookmark must not replay a purchase confirmation.
 
 const SESSION_ID = /^cs_[A-Za-z0-9_]+$/;
-// Where the checkout was started from, so the app can reopen that thing once
-// Pro is on. A fixed list and a place-id shape: nothing else from the address
-// bar ever reaches a navigation.
+// A fixed list and a place-id shape: nothing else from the address bar ever reaches a
+// navigation.
 const RETURN_FROM = ['forecast', 'birdie', 'settings', 'pro_page'];
 const PLACE_ID = /^[A-Za-z0-9_-]{6,128}$/;
 
@@ -49,13 +41,8 @@ export function readProReturn(win = typeof window === 'undefined' ? undefined : 
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-// Confirms the session, then asks /api/pro/status every intervalMs until it
-// reads Pro or timeoutMs runs out. The confirm call already tells RevenueCat,
-// so the first answer is usually Pro; the polling covers the webhook arriving
-// second. Resolves to 'pro'; 'pending' (Stripe says paid, Pro not showing
-// yet); 'unknown' (confirm never answered and Pro never showed); or
-// 'incomplete' (Stripe says the checkout has not finished). isCancelled stops
-// it quietly with 'cancelled'.
+// Confirms the session, then asks /api/pro/status every intervalMs until it reads Pro or
+// timeoutMs runs out.
 export async function settleProCheckout({
   sessionId,
   confirm,

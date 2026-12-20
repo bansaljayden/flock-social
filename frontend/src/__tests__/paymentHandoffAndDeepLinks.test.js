@@ -1,75 +1,12 @@
 /**
- * Two controls that could not succeed on an iPhone, and the configuration that
- * decides whether one of them ever will.
- *
- * WHAT THIS COVERS
- *   1. The Pay button. App.js used to be `if (m.deepLink) window.open(...)`,
- *      with `webLink` reached only when `deepLink` was NULL. On iOS a custom
- *      scheme no installed app claims fails SILENTLY inside
- *      UIApplication.open: no error, no exception, no callback. A payer
- *      without Venmo tapped Pay and got nothing at all, and this is money.
- *      `attemptPaymentHandoff` replaces it with a race, and the race has two
- *      failure directions that both matter: never firing the fallback (the old
- *      bug), and firing it after the wallet app DID open (dropping somebody on
- *      venmo.com while Venmo is on screen). Both are asserted.
- *   2. The Zelle path, which is the reason "every method has a link" was never
- *      a safe assumption. backend/routes/billing.js builds Zelle with
- *      `deepLink: null, webLink: null` and prose instructions, and those
- *      instructions were handed to showToast and then overwritten by the very
- *      next showToast call in the same synchronous block, so the one method
- *      that is nothing BUT instructions displayed none of them.
- *   3. The cross-file invariant behind both: every shape billing.js pushes into
- *      `methods` has to be one the client can actually act on. A fourth method
- *      with three nulls would render a row that does nothing when tapped.
- *   4. Deep links. services/pushNavigation.js registered `appUrlOpen` from
- *      inside a dynamic import, which resolves long after iOS delivers the URL
- *      on a COLD start, so a launch from a link was dropped on the floor.
- *      getLaunchUrl closes that window; the de-duplication is asserted in both
- *      orders because either call can land first.
- *   5. Info.plist's missing CFBundleURLTypes, as an invariant rather than a
- *      comment. It is absent exactly while nothing in the product builds a
- *      flock-scheme URL. The day something does, this fails and names the file
- *      that has to change with it.
- *   6. The venue owner dashboard and the in-app admin dashboard. Same shapes,
- *      different screen: a tier gate that matched a feature by its marketing
- *      NAME and silently failed closed for the venues paying for it; a Live
- *      Sensor panel wired to a place id that was only ever set for venues with
- *      an incomplete profile; a Research tab printing zeros for a read nobody
- *      had made; three notification switches for sends that do not exist; a
- *      profit card whose background was hardcoded light under theme-token text;
- *      and state living inside a component that remounts on every parent
- *      render. The contrast one is computed from the tokens rather than
- *      asserted as a string.
- *
- * A NOTE ON HOW THESE SCAN. Everything that reads App.js reads it RAW. An
- * earlier version stripped comments first, which is the obvious way to stop a
- * `not.toMatch` passing on prose, and it is not safe here: a whole-file
- * stripper has to track string literals, and one apostrophe in ordinary JSX
- * prose between tags looks exactly like the start of one. The desync is silent
- * and it moves assertions in whichever direction it happens to land. So the
- * comments in App.js describe the code they replaced instead of quoting it,
- * and these scans need no stripper at all.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- *
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- * App.js cannot be imported here (it is the whole app, and pulls maplibre and a
- * QR scanner), so its module-scope helpers are lifted out by name and
- * evaluated, the same technique birdieWindowAndDemoLock.test.js uses.
- * services/pushNavigation.js IS imported for real, under a fake
- * \@capacitor/app, so part 4 exercises the module rather than its source.
+ * Two controls that could not succeed on an iPhone, and the configuration that decides
+ * whether one of them ever will.
  */
 
 const fs = require('fs');
 const path = require('path');
 
-// ───────────────────────────────────────────────────────────────────────────
-// A fake @capacitor/app. Plain functions, not jest.fn(): react-scripts sets
-// resetMocks: true, which strips the implementation off every jest mock before
-// each test, so a jest.fn() here returns undefined from the second test on.
 // The name has to start with "mock" or jest's hoisting refuses the reference.
-// ───────────────────────────────────────────────────────────────────────────
 const mockCap = {
   listeners: new Map(),
   launchUrl: null,
@@ -114,42 +51,11 @@ const REPO = path.resolve(__dirname, '..', '..', '..');
 // written with \n would pass on one checkout convention and fail on the other.
 const readSource = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8').replace(/\r\n/g, '\n');
 
-// The venue owner dashboard left App.js on 2026-08-26: it is its own lazily
-// loaded chunk now (screens/VenueDashboard.js), and about 2,000 lines of what
-// this file scans went with it. Nothing asserted below changed. The app source
-// is simply in two files, so both are read, in the order they used to be one.
-// The flock chat screen left App.js in the same sweep, on the same day
-// (screens/ChatDetail.js), and the message list, the composer, the reaction
-// row and the report entry went with it. Same treatment: nothing asserted
-// below changed, the app source is simply in three files now, and all three
-// are read in the order they used to be one.
-// The admin costs and revenue console left App.js on 2026-08-27 for
-// screens/RevenueScreen.js, and the whole admin surface this file scans went
-// with it: the Research tab, the profit card, the mode toggle and the
-// moderation-console entry. It is read here as the last file, after App.js,
-// which is what the REVENUE_SCREEN_AT anchor below relies on.
 const appSource = readSource('frontend', 'src', 'App.js')
   + readSource('frontend', 'src', 'screens', 'ChatDetail.js')
   + readSource('frontend', 'src', 'screens', 'VenueDashboard.js')
-  // The create screen left App.js on 2026-09-01 for screens/CreateScreen.js,
-  // taking the fourth keyed-Fragment star row with it. It is read BEFORE the
-  // revenue console rather than after it, because the console has to stay the
-  // last file for REVENUE_SCREEN_AT to keep meaning "everything declared out
-  // in FlockAppInner comes first".
   + readSource('frontend', 'src', 'screens', 'CreateScreen.js')
-  // Both pay sheets left App.js on 2026-09-13 for
-  // components/PaymentSheets.js, taking the picker, the fallback sheet and
-  // the two startPaymentHandoff call sites counted below with them. Read
-  // BEFORE the revenue console for the same reason the create screen is:
-  // the console has to stay the last file for REVENUE_SCREEN_AT to keep
-  // meaning "everything declared out in FlockAppInner comes first".
   + readSource('frontend', 'src', 'components', 'PaymentSheets.js')
-  // The venue detail sheet left App.js on the same day for
-  // components/overlays/VenueDetailSheet.js, taking the keyed-Fragment star row
-  // counted below with it. Read BEFORE the revenue console for the same reason
-  // the two above are: the console has to stay the last file for
-  // REVENUE_SCREEN_AT to keep meaning "everything declared out in FlockAppInner
-  // comes first".
   + readSource('frontend', 'src', 'components', 'overlays', 'VenueDetailSheet.js')
   + readSource('frontend', 'src', 'screens', 'RevenueScreen.js');
 const pushNavSource = readSource('frontend', 'src', 'services', 'pushNavigation.js');
@@ -157,11 +63,7 @@ const billingSource = readSource('backend', 'routes', 'billing.js');
 const infoPlist = readSource('frontend', 'ios', 'App', 'App', 'Info.plist');
 const entitlements = readSource('frontend', 'ios', 'App', 'App', 'App.entitlements');
 
-// ───────────────────────────────────────────────────────────────────────────
-// Source readers, lifted from birdieWindowAndDemoLock.test.js. The
-// declarations being extracted carry long prose comments with apostrophes,
-// braces and semicolons in them, so a naive brace count is not enough.
-// ───────────────────────────────────────────────────────────────────────────
+// Source readers, lifted from birdieWindowAndDemoLock.test.js.
 function skipInert(source, i) {
   const ch = source[i];
   const next = source[i + 1];
@@ -206,9 +108,7 @@ function extractFunction(source, name) {
   const start = source.search(new RegExp(`^function ${name}\\(`, 'm'));
   if (start === -1) throw new Error(`extractFunction: no module-scope \`function ${name}(\` in App.js`);
 
-  // Walk the PARAMETER LIST to its closing paren first. A default value that is
-  // an object literal (`options = {}`) puts a brace before the body, and
-  // stopping at the first `{` would extract a signature and no body at all.
+  // Walk the PARAMETER LIST to its closing paren first.
   let i = source.indexOf('(', start);
   let parens = 0;
   for (; i < source.length; i += 1) {
@@ -257,10 +157,8 @@ const {
   [...APP_CONSTS, ...APP_FUNCS]
 );
 
-// ───────────────────────────────────────────────────────────────────────────
-// A fake window/document pair. The real question is a race between an OS event
-// and a timer, so both sides have to be driven by hand.
-// ───────────────────────────────────────────────────────────────────────────
+// The real question is a race between an OS event and a timer, so both sides have to be
+// driven by hand.
 function harness() {
   const opened = [];
   const winListeners = new Map();
@@ -313,12 +211,7 @@ function harness() {
         t.fn();
       }
     },
-    /**
-     * Run a timer callback that clearTimeout could not stop. This is not a
-     * contrivance: clearTimeout cannot un-queue a callback the event loop has
-     * already dispatched, so a handoff detected in the last few milliseconds of
-     * the window really can be followed by the timer running anyway.
-     */
+    /** Run a timer callback that clearTimeout could not stop. */
     forceTimer: (i = 0) => { timers[i].fn(); },
     liveTimers: () => timers.filter((t) => t.live).length,
   };
@@ -345,9 +238,6 @@ function run(method, overrides = {}) {
   return { h, cancel, noHandoff, instructions };
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 1. paymentRoutes — what one `methods` element can actually do
-// ═══════════════════════════════════════════════════════════════════════════
 describe('paymentRoutes', () => {
   test('a wallet method carries both an app route and a web route', () => {
     for (const m of [VENMO, CASHAPP]) {
@@ -403,9 +293,6 @@ describe('paymentWebHost', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 2. attemptPaymentHandoff — the race
-// ═══════════════════════════════════════════════════════════════════════════
 describe('attemptPaymentHandoff opens the wallet app', () => {
   test('the deep link is opened once, inside the tap', () => {
     const { h } = run(VENMO);
@@ -470,9 +357,8 @@ describe('the fallback fires when, and only when, the wallet app did not open', 
   });
 
   test('a window blur does NOT suppress it', () => {
-    // In WKWebView the window blurs when a native input takes focus and when
-    // the keyboard opens, with the app still fully on screen. Racing on blur
-    // would recreate exactly the silent failure this function exists to fix.
+    // In WKWebView the window blurs when a native input takes focus and when the keyboard
+    // opens, with the app still fully on screen.
     const { h, noHandoff } = run(VENMO);
     h.fireWin('blur');
     h.runTimers();
@@ -480,11 +366,8 @@ describe('the fallback fires when, and only when, the wallet app did not open', 
   });
 
   test('coming BACK from the wallet app before the timer still suppresses it', () => {
-    // The case the document-state guard alone cannot see, and the reason the
-    // listeners are not redundant with it. Tap Pay, Venmo opens, the payer
-    // changes their mind and is back inside Flock a second later. At timer time
-    // the document reads 'visible' again, and without the event having been
-    // recorded the payer would be told Venmo did not open, right after using it.
+    // The case the document-state guard alone cannot see, and the reason the listeners
+    // are not redundant with it.
     const { h, noHandoff } = run(VENMO);
     h.doc.visibilityState = 'hidden';
     h.fireDoc('visibilitychange');
@@ -494,10 +377,7 @@ describe('the fallback fires when, and only when, the wallet app did not open', 
   });
 
   test('a timer that clearTimeout could not stop still fires nothing', () => {
-    // clearTimeout cannot un-queue a callback the event loop already
-    // dispatched, so the handoff detected at the very end of the window is
-    // followed by the timer running regardless. `settled` is what makes that
-    // harmless.
+    // `settled` is what makes that harmless.
     const { h, noHandoff } = run(VENMO);
     h.fireWin('pagehide');
     h.forceTimer();
@@ -592,13 +472,9 @@ describe('methods with no app to hand off to', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. The cross-file invariant: billing.js versus the client
-// ═══════════════════════════════════════════════════════════════════════════
 describe('every method backend/routes/billing.js builds is one the client can act on', () => {
-  // Each `methods.push({ ... })` block in the payment-links route, reduced to
-  // the three fields the client branches on. Read out of the route rather than
-  // written down here, so a fourth method has to pass the same test.
+  // Read out of the route rather than written down here, so a fourth method has to pass
+  // the same test.
   const blocks = [...billingSource.matchAll(/methods\.push\(\{([\s\S]*?)\n\s*\}\);/g)].map((m) => m[1]);
 
   const synthesise = (block) => ({
@@ -637,17 +513,7 @@ describe('every method backend/routes/billing.js builds is one the client can ac
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 4. The wiring in App.js
-// ═══════════════════════════════════════════════════════════════════════════
 describe('both Pay entry points go through the one handoff', () => {
-  // Raw source, like the venue-dashboard block further down and for the same
-  // reason: a whole-file comment stripper cannot be trusted on JSX, because one
-  // apostrophe in ordinary prose between tags reads as the start of a string to
-  // any scanner that is not a real parser and silently desyncs everything after
-  // it. The App.js comments in this region were written to DESCRIBE the line
-  // they replaced rather than to quote it, which is what makes a raw scan the
-  // stronger check instead of the weaker one.
   const appCode = appSource;
   const count = (re) => (appCode.match(re) || []).length;
 
@@ -690,10 +556,8 @@ describe('both Pay entry points go through the one handoff', () => {
   });
 
   test('the race is disarmed when the component goes away', () => {
-    // Its callbacks set state, so a pending timer outliving the tree is a
-    // setState on an unmounted component at best. This is the UNMOUNT effect
-    // specifically; matching the call anywhere also matched the one inside
-    // startPaymentHandoff, which is a different job.
+    // Its callbacks set state, so a pending timer outliving the tree is a setState on an
+    // unmounted component at best.
     expect(appCode).toMatch(
       /useEffect\(\(\) => \(\) => \{\s*if \(paymentHandoffRef\.current\) \{\s*paymentHandoffRef\.current\(\);/
     );
@@ -709,9 +573,6 @@ describe('both Pay entry points go through the one handoff', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 5. Deep links: services/pushNavigation.js, imported for real
-// ═══════════════════════════════════════════════════════════════════════════
 const flush = async () => {
   for (let i = 0; i < 10; i += 1) await Promise.resolve();
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -741,12 +602,7 @@ describe('intentFromUrl', () => {
   });
 
   test('an invite link resolves to an invite intent the app redeems', () => {
-    // https://www.flockcorp.com/i/<token> is the link the product spreads
-    // through. For a long time it was the one form intentFromUrl did not
-    // parse, and the association file excluded it so a phone with the app
-    // kept opening it in Safari. As of 2026-09-04 the file claims /i/*, the
-    // parser answers an invite intent, and App.js remembers the token and
-    // reloads, which the existing handoff redeems and opens the plan.
+    // https://www.flockcorp.com/i/<token> is the link the product spreads through.
     expect(intentFromUrl('https://www.flockcorp.com/i/abc123')).toEqual({ screen: 'invite', token: 'abc123', type: 'link' });
     expect(intentFromUrl('flock://i/abc123')).toEqual({ screen: 'invite', token: 'abc123', type: 'link' });
   });
@@ -758,10 +614,8 @@ describe('intentFromUrl', () => {
   });
 
   test('id zero is not an id, on every form of the link', () => {
-    // \\d+ matches "0" and Number('0') is a perfectly well formed number that no
-    // row can ever have. The PATH branches used Number() while the query
-    // branches used the shared id check, so the same link answered two
-    // different things depending on which form it arrived in.
+    // \\d+ matches "0" and Number('0') is a perfectly well formed number that no row can
+    // ever have.
     for (const zero of ['/f/0', '/flock/0', '/dm/0', '/?flock=0', '/?dm=0']) {
       expect(intentFromUrl(zero)).toBeNull();
     }
@@ -790,10 +644,8 @@ describe('a cold start from a link is routed instead of dropped', () => {
   };
 
   test('the URL the app was LAUNCHED with produces an intent', async () => {
-    // appUrlOpen only reaches a listener that is already attached, and this one
-    // is attached from inside a dynamic import. On a cold start iOS delivered
-    // the URL long before that, so the tap used to open the app on whatever
-    // screen it last had.
+    // appUrlOpen only reaches a listener that is already attached, and this one is
+    // attached from inside a dynamic import.
     mockCap.launchUrl = 'https://www.flockcorp.com/f/12';
     const seen = collect();
     nav.startPushNavigation();
@@ -865,9 +717,7 @@ describe('a cold start from a link is routed instead of dropped', () => {
   });
 
   test('an empty appUrlOpen does not cancel the launch URL behind it', async () => {
-    // "an event arrived" is not the same fact as "a link arrived". A urlless
-    // event that counted as the live path working would swallow the cold-start
-    // link it raced, and the tap would land on the wrong screen.
+    // "an event arrived" is not the same fact as "a link arrived".
     mockCap.deferLaunch = true;
     const seen = collect();
     nav.startPushNavigation();
@@ -893,16 +743,10 @@ describe('the web build asks the native plugin nothing', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 6. Info.plist: the absent custom scheme, as an invariant instead of a comment
-// ═══════════════════════════════════════════════════════════════════════════
 describe('the iOS URL entry points are declared exactly when something produces them', () => {
   const stripComments = (xml) => xml.replace(/<!--[\s\S]*?-->/g, '');
   const hasKey = (xml, name) => stripComments(xml).includes(`<key>${name}</key>`);
 
-  // Everything in the product that could construct a URL, minus the abandoned
-  // React Native port under mobile/ (a different bundle that is not the launch
-  // path) and the tests.
   const SOURCE_FILES = [
     ['frontend', 'src', 'App.js'],
     ['frontend', 'src', 'index.js'],
@@ -927,19 +771,8 @@ describe('the iOS URL entry points are declared exactly when something produces 
   });
 
   test('so no APP-OWNED scheme is declared, and the day that changes this says so', () => {
-    // Not an oversight and not blocked by Apple: an app-owned scheme needs no
-    // portal capability and no server file. It is out because it would declare
-    // an entry point that no push, no email, no invite link and no web page
-    // ever hands out, which is the "declared capability nothing uses" defect
-    // the rest of the iOS shell config is checked against. If the assertion
-    // above ever fails, add the scheme in the SAME change as the producer.
-    //
-    // CFBundleURLTypes itself is no longer empty, and that is not this rule
-    // being relaxed. Its one member is `com.googleusercontent.apps.…`, the
-    // callback GoogleSignIn redirects to at the end of the native sign-in
-    // added in useGoogleAuth.js — a URL the SDK both produces and consumes,
-    // which is precisely the producer this test asks for. Nothing else may
-    // join it without one.
+    // Not an oversight and not blocked by Apple: an app-owned scheme needs no portal
+    // capability and no server file.
     const schemes = [...stripComments(infoPlist)
       .matchAll(/<key>CFBundleURLSchemes<\/key>\s*<array>([\s\S]*?)<\/array>/g)]
       .flatMap((m) => [...m[1].matchAll(/<string>([\s\S]*?)<\/string>/g)].map((s) => s[1]));
@@ -947,14 +780,7 @@ describe('the iOS URL entry points are declared exactly when something produces 
   });
 
   test('associated domains are entitled and served, both halves or neither', () => {
-    // This test used to pin the key ABSENT: the entitlement only signs once the
-    // Associated Domains capability is on App ID com.flockcorp.flock AND an
-    // apple-app-site-association file is served from flockcorp.com, and neither
-    // was true. Both are true as of 9fab8a9, so the assertion follows.
-    //
-    // The two halves fail together on purpose. An entitlement with nothing
-    // serving the association file is a deep link that silently never fires;
-    // an association file no build claims is a file nobody fetches.
+    // The two halves fail together on purpose.
     expect(hasKey(entitlements, 'com.apple.developer.associated-domains')).toBe(true);
     expect(fs.existsSync(path.join(REPO, 'frontend', 'api', 'apple-app-site-association.js'))).toBe(true);
     expect(JSON.parse(readSource('frontend', 'vercel.json')).rewrites).toContainEqual({
@@ -962,9 +788,6 @@ describe('the iOS URL entry points are declared exactly when something produces 
       destination: '/api/apple-app-site-association',
     });
 
-    // Both hosts, because iOS does not follow a redirect when it fetches the
-    // association file: whichever host the link names has to answer directly,
-    // so apex-only or www-only half works and reports nothing.
     const domains = [...entitlements.matchAll(/<string>applinks:([^<]+)<\/string>/g)].map((m) => m[1]);
     expect(domains.sort()).toEqual(['flockcorp.com', 'www.flockcorp.com']);
   });
@@ -996,41 +819,17 @@ describe('pushNavigation asks for the launch URL at all', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════
-// 7. The venue dashboard and the in-app admin dashboard
-//
-// Neither screen can be mounted here: both live deep inside a 17k-line
-// component that pulls maplibre and a QR scanner. So these are SOURCE
-// assertions, against the RAW source rather than a comment-stripped copy.
-//
-// That is deliberate, and it is the second thing this file learned the hard
-// way. A whole-file comment stripper cannot be trusted on JSX: a lone
-// apostrophe in ordinary prose between tags reads as the start of a string
-// literal to any scanner that is not a real parser, and everything up to the
-// next apostrophe is then treated as inert. That desync is silent, and it
-// pushes a `not.toMatch` in whichever direction the desync happens to land.
-// So nothing here depends on stripping, and the comments in App.js were
-// written to describe the code they replaced rather than to quote it, which
-// is what makes an assertion against raw source mean something.
+// Neither screen can be mounted here: both live deep inside a 17k-line component that
+// pulls maplibre and a QR scanner.
 const appCount = (re) => (appSource.match(re) || []).length;
 
-// Where the RevenueScreen source begins in the concatenation. The console is
-// its own file now and is read LAST, after App.js, so this position is the
-// boundary between FlockAppInner's state (App.js, before it) and the console's
-// render (RevenueScreen.js, after it). Anchored to the module signature, which
-// is unique, so the explanatory comments in App.js that still quote the old
-// declaration cannot be matched first. A -1 here would silently pass the
-// before/after checks below, so it is asserted non-negative once at the top of
-// the block that uses it.
+// Where the RevenueScreen source begins in the concatenation.
 const REVENUE_SCREEN_AT = appSource.search(/^export default function RevenueScreen\(\{/m);
 
 describe('the tier gate cannot be broken by rewording a feature', () => {
   test('nothing looks a feature up by its marketing name any more', () => {
-    // The bug: four call sites passed 'Post deals'; the plan list spelt it
-    // 'Post deals and specials'. .includes() missed, the helper fell through to
-    // its closing `return true`, and a venue PAYING for deals found Post-a-Deal
-    // greyed out under a locked overlay. A typo in a gate could not throw, and
-    // the safe-looking default was "locked".
+    // The bug: four call sites passed 'Post deals'; the plan list spelt it 'Post deals
+    // and specials'.
     expect(appSource).not.toMatch(/isFeatureLocked/);
     expect(appSource).not.toMatch(/features\.(free|roost|premium|pro)\.includes/);
   });
@@ -1042,10 +841,6 @@ describe('the tier gate cannot be broken by rewording a feature', () => {
     expect(appSource).toMatch(/features\.roost\.map/);
   });
 
-  // Deals are free on every plan since the venue plans became two, a free
-  // account and Roost (VENUE-PRICING.md section 4), so the old bug cannot come
-  // back the way it came: there is no plan flag on Post-a-Deal left to
-  // invert. What is pinned now is that none creeps back.
   test('no Post-a-Deal control reads a plan flag', () => {
     expect(appSource).not.toMatch(/can\.postDeals/);
     // The button waits for the deal's words and, when the Custom chip is
@@ -1079,22 +874,14 @@ describe('the Live Sensor panel is asked for on every venue, not just half of th
   );
 
   test('the place id is resolved in the unconditional profile hydration', () => {
-    // It used to be set inside `if (needsGoogleData && p.business_name)`, where
-    // needsGoogleData is `!p.phone || !hoursValid`. A venue with a phone number
-    // and valid hours therefore never set it, never fetched sensor data, never
-    // joined the venue socket room, and the Live Sensor card silently did not
-    // render. The hardware worked; the dashboard never asked. It appeared only
-    // for venues with an INCOMPLETE profile, the inverse of the intent.
+    // The hardware worked; the dashboard never asked.
     expect(hydration).toBeTruthy();
     expect(hydration).toMatch(/const savedPlaceId = p\.google_place_id \|\| venueOnboardingData\.googlePlaceId;/);
     expect(hydration).toMatch(/if \(savedPlaceId\) setOwnerVenuePlaceId\(savedPlaceId\);/);
   });
 
   test('the dashboard never re-points the claim, and the panel keys on the saved id', () => {
-    // The repair used to text-search the venue's name when the saved id failed
-    // a fuzzy check and WRITE the first hit's place id to the profile, which
-    // resets verification and every deal on it (2026-09-04). The saved id is
-    // the claim; the panel is keyed on it and nothing here changes it.
+    // The saved id is the claim; the panel is keyed on it and nothing here changes it.
     expect(appSource).toMatch(/if \(savedPlaceId\) setOwnerVenuePlaceId\(savedPlaceId\);/);
     expect(appSource).toMatch(/applyVenue\(verifiedVenue, savedPlaceId, false\);/);
     expect(appSource).not.toMatch(/setOwnerVenuePlaceId\(resolvedPlaceId\)/);
@@ -1132,21 +919,7 @@ describe('the admin Research tab never prints an unmeasured zero', () => {
   test('a failed read is its own state, distinct from a reading of zero', () => {
     expect(appSource).toMatch(/const \[researchError, setResearchError\] = useState\(false\)/);
     expect(appSource).toMatch(/setResearchError\(true\);/);
-    // And it clears the stale numbers rather than leaving them under a
-    // "Live data" label.
-    //
-    // This assertion could not fail. Alternation binds at the top level, so the
-    // pattern read as "setResearchError(true); followed by up to 80 characters"
-    // OR the intended clause, and the line above already proves the first half
-    // is in the file. Every run matched on that first alternative and the
-    // property named in the comment was never tested at all: deleting
-    // setResearchLiveData(null) shipped the stale numbers under a "Live data"
-    // label with this test green.
-    //
-    // Both alternatives now name BOTH calls, so neither can be satisfied by one
-    // of them, and the two orderings are accepted because React batches these
-    // and writing the flag first is the same behaviour. What is pinned is the
-    // thing that matters: the clear and the flag travel together.
+    // And it clears the stale numbers rather than leaving them under a "Live data" label.
     expect(appSource).toMatch(
       /setResearchLiveData\(null\);[\s\S]{0,160}?setResearchError\(true\)|setResearchError\(true\);[\s\S]{0,160}?setResearchLiveData\(null\)/
     );
@@ -1167,13 +940,6 @@ describe('the admin Research tab never prints an unmeasured zero', () => {
   });
 
   test('the research state survives the screen it is rendered on', () => {
-    // RevenueScreen used to be redeclared on every render of FlockAppInner and
-    // mounted as an element, so React remounted the whole subtree whenever
-    // anything unrelated out here changed state. It is its own module-scope file
-    // now, so it no longer remounts for free, but the reason its state lives in
-    // FlockAppInner did not change: the panel is rebuilt from props, and a value
-    // it never owns cannot be reset by a toast. So these still have to be
-    // declared out here, before the console's source begins.
     expect(REVENUE_SCREEN_AT).toBeGreaterThan(-1);
     const inner = appSource.slice(appSource.indexOf('const FlockAppInner ='), REVENUE_SCREEN_AT);
     for (const decl of [
@@ -1188,22 +954,11 @@ describe('the admin Research tab never prints an unmeasured zero', () => {
 });
 
 describe('the revenue simulator does not reset itself mid-edit', () => {
-  // Same defect as above, on the six number fields next to it: they were
-  // useState INSIDE RevenueScreen, so a toast or a socket event out in
-  // FlockAppInner remounted the subtree and snapped every field back to its
-  // pitch-deck default. The adminTab line had already been moved for exactly
-  // this reason, with a comment saying so. RevenueScreen has since left App.js
-  // for its own module-scope file, which fixes the remount outright, and the
-  // fields stayed in FlockAppInner and arrive as props, so the protection now
-  // holds by both routes at once.
   const SIM_FIELDS = ['numVenues', 'subscriptionPrice', 'eventsPerVenue', 'avgSpend', 'takeRate', 'operatingCosts'];
 
   test('the console reads these through props, not its own state', () => {
-    // The load-bearing fact now: the console is a module-scope component,
-    // mounted with a spread props object, so it reads the simulator through
-    // props and owns none of it. A value it never owns cannot be reset by the
-    // component being rebuilt, which is what the six useState-inside declarations
-    // could not promise.
+    // The load-bearing fact now: the console is a module-scope component, mounted with a
+    // spread props object, so it reads the simulator through props and owns none of it.
     expect(REVENUE_SCREEN_AT).toBeGreaterThan(-1);
     expect(appSource).toMatch(/export default function RevenueScreen\(\{/);
     expect(appSource).toMatch(/<RevenueScreen \{\.\.\.revenueScreenProps\} \/>/);
@@ -1222,10 +977,7 @@ describe('the revenue simulator does not reset itself mid-edit', () => {
 
 describe('no switch is offered for an owner notification that cannot be sent', () => {
   test('the three-switch venue notifications panel is gone, and so is its state', () => {
-    // backend/routes/venueProfile.js carries the audit: notification_prefs was
-    // written by this dashboard and read nowhere, because none of the three
-    // sends existed. Three controls for a feature that was never built, on a
-    // screen a venue pays $35/mo for. The panel and its state stay gone.
+    // The panel and its state stay gone.
     expect(appSource).not.toMatch(/venueNotifications/);
     expect(appSource).not.toMatch(/toggleVenueNotification/);
     // The two sends that still do not exist have no switch.
@@ -1233,13 +985,6 @@ describe('no switch is offered for an owner notification that cannot be sent', (
   });
 
   test('the one switch that came back has its send', () => {
-    // The Monday digest shipped (backend/services/venueDigest.js reads
-    // notification_prefs.weekly and skips every venue whose value is not
-    // true), and for a while nothing could set it: the unsubscribe page, the
-    // email footer and the privacy policy all named "the Weekly reports
-    // switch in your venue dashboard" and the dashboard had none (venue-owner
-    // audit 2026-09-05). One switch, one send, and this pin ties them: the
-    // switch may exist only while the sweep reads the key it writes.
     expect(appSource).toMatch(/updateVenueProfile\(\{ notificationPrefs: \{ weekly \} \}\)/);
     const digest = readSource('backend', 'services', 'venueDigest.js');
     expect(digest).toMatch(/prefs\.weekly === true/);
@@ -1253,10 +998,7 @@ describe('no switch is offered for an owner notification that cannot be sent', (
   });
 
   test('the backend claim this rests on is still true', () => {
-    // If an owner-addressed send ever ships, this fails and the panel comes
-    // back with it. `pushIfOffline(io, share.userId, ...)` style calls all take
-    // a user id that is a flock participant; a venue owner notification would
-    // have to read venue_profiles.user_id next to a push call.
+    // If an owner-addressed send ever ships, this fails and the panel comes back with it.
     const venueDash = readSource('backend', 'routes', 'venueDashboard.js');
     expect(venueDash).not.toMatch(/pushIfOffline|pushAlways|pushIfOfflineDebounced/);
   });
@@ -1272,9 +1014,6 @@ describe('the two hoisted venue modals behave like dialogs', () => {
   test.each(['PromoModal', 'EventModal'])(
     '%s renders DialogBehavior, so Escape closes and Tab stays inside',
     (name) => {
-      // The Upgrade sheet and the Hours modal on the same screen already do
-      // this; these two were the only dashboard modals that did not, so Tab
-      // walked straight out into the dashboard behind them.
       expect(componentBody(name)).toMatch(/<DialogBehavior onClose=\{onCancel\}/);
     }
   );
@@ -1288,11 +1027,8 @@ describe('the two hoisted venue modals behave like dialogs', () => {
   });
 
   test('every field in them is a token-driven size, which the control floor reaches', () => {
-    // index.css re-scopes --t-body/--t-label/--t-meta/--t-micro to 16px ON
-    // input, textarea, select. A custom property resolves against the ELEMENT,
-    // so an inline `fontSize: 'var(--t-label)'` on an input reads the input's
-    // own 16px, not :root's 13px. A LITERAL inline px would beat that rule, so
-    // what matters is that these stay tokens.
+    // index.css re-scopes --t-body/--t-label/--t-meta/--t-micro to 16px ON input,
+    // textarea, select.
     for (const name of ['PromoModal', 'EventModal']) {
       const body = componentBody(name);
       expect(body).toMatch(/fontSize: 'var\(--t-label\)'/);
@@ -1305,10 +1041,8 @@ describe('the profit card is readable in both themes', () => {
   const css = readSource('frontend', 'src', 'index.css');
 
   test('its background is the token the text colour is designed against', () => {
-    // It was a hardcoded light gradient (#d1fae5 to #a7f3d0, or the red pair)
-    // under text that uses the accent TOKENS, which flip to #34d399 and
-    // #fca5a5 in dark mode. Light mint on light mint, about 1.7:1, on the one
-    // card whose entire job is a single number.
+    // Light mint on light mint, about 1.7:1, on the one card whose entire job is a single
+    // number.
     expect(appSource).not.toMatch(/#d1fae5, #a7f3d0/);
     expect(appSource).not.toMatch(/#fee2e2, #fecaca/);
     expect(appSource).toMatch(
@@ -1344,13 +1078,7 @@ describe('the profit card is readable in both themes', () => {
   };
 
   /** A token's value inside the given selector block of index.css. */
-  /**
-   * A token's value under `selector`. index.css declares :root THREE times
-   * (safe-area vars, the light palette, and one more further down), so taking
-   * the first block that matches the selector finds a block with no colours in
-   * it at all and every lookup answers null. Every matching block is scanned,
-   * last declaration wins, which is what the cascade does.
-   */
+  /** A token's value under `selector`. */
   const tokenIn = (selector, name) => {
     let found = null;
     let from = 0;
@@ -1412,9 +1140,6 @@ describe('list keys on the venue dashboard', () => {
     // `[1,2,3,4,5].map(s => Icons.starFilled(...))` returns a bare span with no
     // key, so every render of the Reviews tab warned.
     expect(appSource).not.toMatch(/\[1, 2, 3, 4, 5\]\.map\(\w+ => \w+ <=[^\n]*\? Icons\./);
-    // 3 became 4 on 2026-08-14: the create-screen StarRating joined the icon
-    // system (it was a hand-rolled inline SVG before, invisible to both
-    // patterns here) and uses the same keyed-Fragment row as the other three.
     expect(appCount(/\[1, 2, 3, 4, 5\]\.map\(\w+ => <React\.Fragment key=\{\w+\}>/g)).toBe(4);
   });
 
@@ -1466,19 +1191,8 @@ describe('the moderation console has a way in', () => {
   });
 
   test('the native shell gets a working control that navigates the WebView in place', () => {
-    // capacitor://localhost and https://www.flockcorp.com are different
-    // origins, and the console reads its bearer token from localStorage on
-    // whatever origin it loads on. An EXTERNAL open (Safari, target="_blank")
-    // lands on a token-less console where every request 401s, which is why the
-    // native branch must navigate IN PLACE: /admin/moderation is a PAGES route
-    // index.js matches before the native-shell fallback, so the console
-    // renders inside the shell with the app's own token, and its Back to
-    // Flock link boots the app again. This branch used to be a span PRINTING
-    // the address, defended by a comment claiming in-place navigation would
-    // strand the admin; that premise was wrong, and while it stood, a
-    // child-safety alert's tap could not reach the queue on the one device
-    // that receives it. The split itself still matters, so the branch is
-    // pinned along with what it does.
+    // capacitor://localhost and https://www.flockcorp.com are different origins, and the
+    // console reads its bearer token from localStorage on whatever origin it loads on.
     expect(appSource).toMatch(/const isNative = typeof window !== 'undefined' && window\.Capacitor\?\.isNativePlatform\?\.\(\) === true;/);
     expect(appSource).toMatch(/if \(isNative\) \{[\s\S]{0,1200}window\.location\.assign\('\/admin\/moderation'\)/);
     // And the shell branch must never hand the link to Safari.

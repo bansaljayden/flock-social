@@ -1,11 +1,4 @@
-/**
- * Components declared inside FlockAppInner's render are CALLED, never mounted
- * as JSX (app audit 2026-10-03). Declared there, `<AIBubble />` is a new
- * component type on every app render, so React unmounted and remounted it each
- * time: a drag of the Birdie button in progress lost its pointer capture, and
- * the toast restarted as a fresh node. Calling them reconciles one node.
- * FRONTEND test (jest via react-scripts).
- */
+/** Calling them reconciles one node. */
 const fs = require('fs');
 const path = require('path');
 

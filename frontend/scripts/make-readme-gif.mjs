@@ -1,18 +1,5 @@
 #!/usr/bin/env node
-/**
- * make-readme-gif.mjs: .github/readme/flock-demo.gif, the README's short walk
- * through a plan: start it, pick a place, vote, share a budget, see how busy
- * it will be, lock it in.
- *
- * Each step is one of the site's own captures (public/screenshots, -v4: the
- * real interface on a seeded account, invented places, Flock's own generated
- * venue photographs, no Google Maps photo) in a phone on the site's navy, with
- * the step named beside it. Steps hold for a beat and cross-fade into the next.
- * The frames are drawn here with Playwright in the site's own faces, and
- * Python (Pillow) joins them into the GIF.
- *
- * Run:  node scripts/make-readme-gif.mjs        (from frontend/)
- */
+/** Steps hold for a beat and cross-fade into the next. */
 
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';

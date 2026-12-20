@@ -1,21 +1,4 @@
-/**
- * ONE BROWSER, TWO TABS, TWO ACCOUNTS.
- *
- * Every tab shares the one stored session, and getToken() reads it fresh on
- * every call. Tab 1 signed in as Ava; in tab 2 somebody signed out and signed
- * in as Ben. Tab 1 kept Ava's screens and sent its next request with Ben's
- * token: "Mark as paid" on Ava's share settled Ben's, and the payer was told
- * Ben had paid. The socket re-dialled as Ben too, and Ben's messages streamed
- * into Ava's screen.
- *
- * services/api.js now binds each page load to the account it began with
- * (WHOSE TAB THIS IS): a request whose stored token names another account, or
- * none, is refused before anything is sent, and 'flock-account-switched' tells
- * the app to reload as whoever is signed in now.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test crossTabAccountSwitch --watchAll=false
- */
+/** Every tab shares the one stored session, and getToken() reads it fresh on every call. */
 
 import { login, logout, settleShare, uploadProfileImage, storedSessionIsThisTabs } from '../services/api';
 import * as socketApi from '../services/socket';
@@ -206,10 +189,8 @@ test('the socket is never dialled with the other account\'s token', async () => 
   expect(io.__instances.length).toBe(before);
 });
 
-// /pro and the moderation console are mounted by index.js outside the app and
-// send through api.js too. With the reload wired only inside the app, those
-// pages refused every action after a switch, said they were reloading, and
-// never did.
+// /pro and the moderation console are mounted by index.js outside the app and send
+// through api.js too.
 const LISTENER_LINE = "window.addEventListener('flock-account-switched', () => { window.location.reload(); });";
 
 test('every page reloads on the switch, not only the app, and nothing signs the other account out', () => {

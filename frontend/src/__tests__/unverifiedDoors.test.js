@@ -1,17 +1,11 @@
-// Every door the server refuses for an unverified email answers with the
-// same machine-readable body, and the client has one sheet for it, with the
-// resend. These call sites dropped that refusal into a generic toast, or
-// worse, mislabelled it. Source contracts.
+// Every door the server refuses for an unverified email answers with the same
+// machine-readable body, and the client has one sheet for it, with the resend.
 const fs = require('fs');
 const path = require('path');
 
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
 test('a QR scan routes a server refusal to the sheet instead of calling the code invalid', () => {
-  // The scanner is components/QrScanner.js since 2026-11-23; a code it reads
-  // comes back to App.js's addFromScanner, which owns the refusal. The confirm
-  // sheet would be under the full-screen scanner, so the scanner is told to
-  // close, and the code is kept to offer again once the address is confirmed.
   const app = read('App.js');
   const at = app.indexOf('const addFromScanner = useCallback(');
   expect(at).toBeGreaterThan(-1);

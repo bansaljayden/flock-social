@@ -1,13 +1,4 @@
-// A socket reconnect means a gap during which events were lost for good:
-// nothing replays a cancelled plan, a departed member, a new invite or a new
-// DM. The open conversation already re-reads itself on reconnect (runCatchUp).
-// The plans list and the DM list did not: the recovery effect only refetches a
-// list in an error state, so a healthy list that missed events while the
-// phone was in a pocket stayed wrong until the next remount. This pins the
-// list catch-up: unconditional on the reconnect edge, deferred while hidden,
-// flushed on the return, and held to the same minimum gap as the open
-// conversation's catch-up so an app switch or a flapping socket does not read
-// the pair over and over.
+// The open conversation already re-reads itself on reconnect (runCatchUp).
 const fs = require('fs');
 const path = require('path');
 
@@ -89,9 +80,8 @@ test('a failing list is retried once per reconnect, not again every time its err
   const r = recovery();
   r.render({ reconnectTick: 1, flocksError: 'Your flocks are not loading right now.' });
   expect(r.reads).toEqual(['flocks']);
-  // The retry clears the error, fails, and sets it again, and each change
-  // re-runs the effect on the same tick. Before this every failure fired the
-  // next request straight away.
+  // The retry clears the error, fails, and sets it again, and each change re-runs the
+  // effect on the same tick.
   r.render({ reconnectTick: 1, flocksError: '' });
   r.render({ reconnectTick: 1, flocksError: 'Your flocks are not loading right now.' });
   r.render({ reconnectTick: 1, flocksError: '' });

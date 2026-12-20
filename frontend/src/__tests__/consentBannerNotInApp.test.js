@@ -1,17 +1,4 @@
-/**
- * The analytics bar is the website's, and inside the native app it renders
- * nothing.
- *
- * index.js no longer mounts it on the app routes (analyticsBarRoutes.test.js
- * drives that). The one way it can still be mounted inside the iOS shell is a
- * page such as /privacy that the WebView happens to be sitting on, and there
- * it renders nothing, whatever the answer and whatever is on screen: the app
- * asks no analytics question. On the web it is the bar it always was, shown at
- * once in the website's own words.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false consentBannerNotInApp
- */
+/** The analytics bar is the website's, and inside the native app it renders nothing. */
 import React from 'react';
 import { act, render } from '@testing-library/react';
 
@@ -34,9 +21,6 @@ function mountNav(height) {
 
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
 
-// Loaded once, on the web. Whether it is inside the native shell is read when
-// each bar mounts (lib/nativeShell.js reads window.Capacitor live), so the
-// cases below set the bridge before they render.
 const BannerModule = require('../components/ConsentBanner');
 const loadBanner = () => BannerModule;
 

@@ -1,13 +1,4 @@
-/**
- * public/screenshots/ ships inside the web build and the 20 MB iPhone bundle,
- * so it carries only the captures something actually references: the two
- * the landing page shows, the four the PWA manifest lists, the rig's own
- * manifest.json and the hand-kept WIRING.md. The rest of the capture set
- * (every screen in both themes, PNG and WebP) is kept at frontend/screenshots/,
- * tracked but not shipped; the rig moves its own output there after a run.
- *
- * Before this, 34 unreferenced files (7.96 MB) rode along in every IPA.
- */
+/** Before this, 34 unreferenced files (7.96 MB) rode along in every IPA. */
 const fs = require('fs');
 const path = require('path');
 

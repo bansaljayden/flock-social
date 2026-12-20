@@ -1,31 +1,4 @@
-/* A tab left open across a deploy, in a real browser.
- *
- * The site serves one build at a time and each build names its lazy files by
- * hash. A tab opened before a deploy still runs the old main script, so the
- * first screen it has not downloaded yet is a file the site no longer has: the
- * download fails, the card says "Part of the app didn't load", and Try again
- * asks for the same missing file. lib/staleBuild.js tells that apart from a
- * weak connection and components/ErrorBoundary.js acts on the answer: reload
- * into the new build, once, and never twice from the same build.
- *
- * The unit tests hold every branch of that against fakes. These hold the path
- * against what the fakes stand in for: webpack's own chunk error and the
- * address on it, a HEAD and a manifest read sent by the page under the site's
- * Content Security Policy, a real location.reload(), and sessionStorage across
- * it. Three tabs:
- *
- *   1. the file is gone and a newer build is live: one reload, and the screen
- *      opens on the far side of it;
- *   2. the reload brings the same old build back: no second reload, and both
- *      crash cards say what happened and offer the reload as a button;
- *   3. the two cases that must NOT reload (the download died but the file is
- *      still there; the file is gone but the site's build is still this tab's):
- *      the card keeps Try again, and Try again works once the file is back.
- *
- * And two more for the "did not load" sheets, which are not crash cards: a
- * newer build is said on the sheet with a Reload button and nothing reloads
- * by itself; a download that died says nothing of the kind.
- */
+/* The site serves one build at a time and each build names its lazy files by hash. */
 'use strict';
 const { test, expect } = require('@playwright/test');
 const { signUp, failOnPageErrors } = require('./helpers');
@@ -39,23 +12,14 @@ const RELOADED_FROM_KEY = 'flock_reloaded_from_build';
 // A lazy file of the build: /static/js/<id>.<hash>.chunk.js, or its css.
 const CHUNK = /^\/static\/(?:js|css)\/[^/]+\.chunk\.(?:js|css)$/;
 
-/* A client address of this test's own. The server caps socket handshakes per
-   address per minute and every load of the app spends one, reloads included
-   (signup.spec.js has the full account of why the header is believed). */
+/* A client address of this test's own. */
 function clientIp() {
   const r = () => Math.floor(Math.random() * 256);
   return `198.18.${r()}.${r()}`;
 }
 
-/* A CONNECTION THAT ASKED FOR LESS DATA.
- *
- * Once it is up the app downloads its other screens in the background
- * (warmScreenChunks in App.js), and a screen already in memory cannot fail to
- * download. It skips that on a save-data connection, which is one way a real
- * tab ends up on a build whose You screen it has never fetched. WebKit has no
- * navigator.connection, so the page is given one before any script runs, on
- * every load.
- */
+/* Once it is up the app downloads its other screens in the background (warmScreenChunks
+   in App.js), and a screen already in memory cannot fail to download. */
 async function onSaveData(page) {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'connection', {
@@ -65,22 +29,8 @@ async function onSaveData(page) {
   });
 }
 
-/* THE SITE, AS THIS TAB SEES IT.
- *
- * The stack serves one build and keeps serving it, so the deploy is made in
- * front of the tab. Until deploy() nothing is touched. From then on a lazy file
- * the tab had not downloaded by that moment is `missing`, one of two ways:
- *
- *   'gone'     the site no longer has it. Answered as www.flockcorp.com
- *              answered a chunk name it does not have on 2026-11-11: 404,
- *              text/html, no-store, to GET and to HEAD alike.
- *   'dropped'  the download died on the way and the file is still on the
- *              site: the script request is aborted, a HEAD reaches the file.
- *
- * Files the tab already holds are left alone, as in a real tab, where they are
- * in memory and that is why it still runs. `newerLive` is what the manifest
- * says the site's main script is: another build's, or the real answer.
- */
+/* The stack serves one build and keeps serving it, so the deploy is made in front of the
+   tab. */
 function theSite(page) {
   const site = {
     asked: new Set(),                   // lazy files this tab has requested
@@ -216,9 +166,7 @@ test('a reload that brings the same old build back is not repeated', async ({ pa
   await you.click();
   await site.onDocument(2);
 
-  // The same build came back (an edge that had not caught up, a page out of a
-  // cache), so the You screen is still a file the site does not have. The note
-  // is only drawn after the tab decided against reloading again.
+  // The note is only drawn after the tab decided against reloading again.
   await intoTheApp(page);
   await you.click();
   const card = page.getByRole('alert').filter({ hasText: CARD });
@@ -283,13 +231,8 @@ test('a file that failed for any other reason is left to Try again', async ({ pa
   expect(errors).toEqual([]);
 });
 
-/* The "did not load" sheets. Nine overlays resolve a failed download to a
-   sheet of their own instead of crashing a screen, so the crash net never
-   sees them. They ask the site the same two questions (components/ui/
-   NewerBuildNote.js) and, for a newer build, say so and offer the reload.
-   They never reload by themselves: they open over a live screen, and a chat
-   with a half-typed message is one of them. Birdie is the one a new account
-   reaches from the Nest. */
+/* Nine overlays resolve a failed download to a sheet of their own instead of crashing a
+   screen, so the crash net never sees them. */
 test('a sheet that did not load says Flock was updated, and the reload is the person\'s', async ({ page }) => {
   test.setTimeout(150_000);
   const { site, errors } = await openTab(page, 'stale-sheet');
@@ -311,9 +254,6 @@ test('a sheet that did not load says Flock was updated, and the reload is the pe
   expect(site.documents).toEqual({ asked: 1, loaded: 1 });
   expect(await page.evaluate((key) => sessionStorage.getItem(key), RELOADED_FROM_KEY)).toBeNull();
 
-  // The person reloads, onto the build the site has, and Birdie opens: on the
-  // Nest that is his section in the page, whose first card for a new account
-  // is the consent question.
   site.missing = null;
   await sheet.getByRole('button', { name: 'Reload the app' }).click();
   await site.onDocument(2);
@@ -340,9 +280,8 @@ test('a sheet whose download died says nothing about an update, and Close then a
   await expect(sheet).not.toContainText(NEWER_BUILD_NOTE);
   await expect(sheet.getByRole('button', { name: 'Reload the app' })).toHaveCount(0);
 
-  // The file is back. Close re-arms the lazy, so the section in the page asks
-  // for it again and Birdie arrives with no reload. The pill on the strip
-  // hides while that section is on screen, so it is only pressed if shown.
+  // Close re-arms the lazy, so the section in the page asks for it again and Birdie
+  // arrives with no reload.
   site.missing = null;
   await sheet.getByRole('button', { name: 'Close' }).click();
   if (await askBirdie().isVisible()) await askBirdie().click();

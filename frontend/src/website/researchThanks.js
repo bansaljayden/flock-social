@@ -1,16 +1,5 @@
 // Generated from the research database (research_owl_sources and
 // research_external_sources) by the export used for the paper's credits.
-// Thermal sets: every set the paper scored or trained Owl on. Count sources:
-// each one's attribution line as its licence asks, duplicates merged.
-// Left out on purpose: sets never scored (held out whole, withdrawn, dropped,
-// not yet received or not downloaded), Flock's own recording and LTDv2 until it
-// is scored.
-// Academic-only sets (research_owl_sources_academic_only) stay off this site,
-// with one exception: VIPER, the site edition's sixteenth sealed test, whose
-// evaluation results KU Leuven allowed on this site on 2026-10-30, provided
-// no frame or dataset content is shown and the AVSS 2017 paper is cited.
-// The foot-traffic provider behind the live readings is not credited here;
-// the paper calls it the provider.
 
 export const THERMAL_SETS = [
   { name: "SDT, real and rendered", who: "Computer Vision Lab, TU Wien (Pramerdorfer, Strohmayer and Kampel)", terms: "by permission" },

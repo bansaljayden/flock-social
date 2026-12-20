@@ -1,15 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// THE GROUP'S PLAN, ON A REAL DATABASE (services/birdiePlan.js).
-//
-// Birdie asked from inside a flock reads that flock's plan, and only for an
-// accepted member of it: the gate is the JOIN on the asker's own membership in
-// the plan statement, so it is pinned here on Postgres rather than on a fake
-// that answers whatever it is told. Also pinned: the going count is the one
-// the flock screen shows (a member the asker blocked is not counted, a guest
-// who said in is, a guest taken down or who said out is not), the picks are
-// the screen's tally (a non-member's vote row counts for nothing), a locked
-// plan carries its venue and no picks, and a plan that is over has none.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const os = require('node:os');

@@ -1,18 +1,6 @@
 /**
- * THE VENUE SHEET STAYS CLEAR OF THE STATUS BAR (2026-11-06).
- *
- * On an iPhone a full-height venue sheet ran under the status bar: the photo
- * sat behind the clock and the battery and the close button just under the
- * battery icon. The backdrop covered the whole screen and the sheet was
- * centred in it at up to 92vh, and 4% of the screen is less than the status
- * bar and the Dynamic Island. The backdrop is now padded by the safe areas and
- * the sheet's height stops 16px short of the room between them.
- *
- * jsdom resolves no stylesheet and no env(), so the rule is read out of
- * index.css and the sheet is rendered to check it carries the class and pads
- * its backdrop.
- *
- * FRONTEND test (jest via react-scripts).
+ * The backdrop is now padded by the safe areas and the sheet's height stops 16px short of
+ * the room between them.
  */
 import React from 'react';
 import { render } from '@testing-library/react';

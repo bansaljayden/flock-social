@@ -1,56 +1,4 @@
-/**
- * THE TABLE LINE.
- *
- * One sentence about tables at a venue whose Flux sensor watches them, drawn
- * wherever the app shows that venue: a vote row, a venue card in the chat, a
- * search result, a map pin, the venue sheet, the plan. The summary it is
- * written from comes from lib/tableSummaries.js, which asks the server
- * ({ open, total, party, fits_now, wait_minutes, busy_hours, timeZone,
- * updated_at, stale }); this file only chooses the words.
- *
- * THE WORDS, in the order they are tried, the compact form in brackets where
- * it differs. The compact form has one truncating row (about 120px on a
- * 320px phone with the chat card's Vote button beside it), so what the group
- * needs comes first in it and a cut row still says it:
- *
- *   fits_now true         "Table for 5 open now"
- *                         ["Table open now" when the party is the default
- *                         two: the number adds nothing there]
- *   wait_minutes known    "About 10 min for a table for 5"
- *                         ["About 10 min for 5"]
- *   open, fits_now false  "3 tables open, none seats 5"
- *                         ["None seats 5, 3 open": the verdict before the
- *                         count, so a cut row never reads as tables open for
- *                         the group]
- *   open, fits_now null   "3 tables open"
- *                         The server knows tables are open and not whether
- *                         any of them seats the party (no seat count sent,
- *                         no seating seen yet), so nothing is said about that.
- *   none open             "No tables open right now"
- *
- * STALE MEANS NOTHING LIVE. When the sensor has stopped reporting the server
- * says so, and a sentence in the present tense would then be a claim about a
- * room nobody is watching. What can still be said is the pattern: "Usually
- * full Fri 8 to 10 PM", from busy_hours, consecutive hours folded into one
- * range per day, the range nearest to now first, at most two of them (one in
- * the compact form). The hours are on the venue's clock, which the summary
- * names (`timeZone`, an IANA zone), and "now" is read on that same clock to
- * pick the nearest range. A summary whose timeZone is null carries UTC hours
- * (the server does not know the venue's zone), and a UTC label means nothing
- * to a group at a table, so no busy hours are said for it at all.
- *
- * TWO FORMS. The compact form is one truncating line for lists, under a
- * venue's name. The full form, for the venue sheet and the plan, adds the
- * busy hours under the live line. The caption that named the Flux sensor
- * under them went on 2026-11-28 with the app's other fine print: the live
- * line says only what the sensor sees now, and a stale sensor's line is the
- * "Usually full" pattern, which says it is a pattern.
- *
- * NOTHING IS GUESSED. A summary with none of the figures draws nothing, and
- * nothing here says "about" or "likely" of anything the server did not send.
- * The forecast ("Table for 5 likely free at 8:00") lands with plan item I3
- * and is not written from this contract.
- */
+// Whether a table is open, in words, for venues with a Flux sensor.
 import React from 'react';
 import { TABLE_PARTY_DEFAULT, clampParty, usableSummary } from '../../lib/tableSummaries';
 
@@ -73,9 +21,7 @@ export function hourLabel(h) {
   return `${twelve} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
-// "8 to 10 PM" when both ends share a half of the day, "11 AM to 1 PM" when
-// they do not. `end` is the hour the range ends at, so a single busy hour of
-// 20 reads "8 to 9 PM".
+// "8 to 10 PM" when both ends share a half of the day, "11 AM to 1 PM" when they do not.
 export function hourRangeLabel(start, end) {
   const a = hourLabel(start);
   const b = hourLabel(end);
@@ -85,11 +31,8 @@ export function hourRangeLabel(start, end) {
   return `${a} to ${b}`;
 }
 
-// The weekday and the minutes into it of `now` on the clock of `timeZone`, or
-// on the phone's clock when there is no zone or this device cannot resolve it
-// (an old WebKit behind a new zone name). The clock only decides which range
-// is said first, and the venue is near the phone in every case this line is
-// drawn for, so the phone's clock is a fair stand-in.
+// The clock only decides which range is said first, and the venue is near the phone in
+// every case this line is drawn for, so the phone's clock is a fair stand-in.
 export function clockIn(now, timeZone) {
   if (typeof timeZone === 'string' && timeZone) {
     try {
@@ -106,10 +49,6 @@ export function clockIn(now, timeZone) {
   return { dow: now.getDay(), minutes: now.getHours() * 60 + now.getMinutes() };
 }
 
-// busy_hours folded into ranges: [{ dow, start, end }], consecutive hours on
-// one day as one range, sorted by how soon each starts from `now` on the
-// clock of `timeZone` (a range that is on right now comes first). Rows that
-// are not a day and an hour are left out.
 export function busyRanges(busyHours, now = new Date(), timeZone = null) {
   const byDay = new Map();
   for (const row of Array.isArray(busyHours) ? busyHours : []) {
@@ -154,10 +93,8 @@ export function summaryZone(summary) {
   return summary && typeof summary.timeZone === 'string' && summary.timeZone ? summary.timeZone : null;
 }
 
-// "Usually full Fri 8 to 10 PM", "Usually full Fri 8 to 10 PM and Sat 9 to
-// 11 PM", the day said once when both ranges share it. Null with no hours,
-// and null for a summary with no zone: its hours are UTC, and "Fri 8 PM" on
-// a clock the group does not keep is not a thing to tell them.
+// "Usually full Fri 8 to 10 PM", "Usually full Fri 8 to 10 PM and Sat 9 to 11 PM", the
+// day said once when both ranges share it.
 export function busyHoursText(summary, max = 2, now = new Date()) {
   const zone = summaryZone(summary);
   if (!zone) return null;

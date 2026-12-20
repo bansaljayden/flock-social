@@ -1,21 +1,4 @@
-/**
- * Six small ways a purchase surface said or did something untrue.
- *
- *   - The Pro sheet's backdrop closed it while web checkout was starting, and
- *     the redirect to Stripe still happened from a sheet that was gone. Escape
- *     and the close button already refused; now the backdrop does too.
- *   - Terms, Privacy and Restore purchases were 11 and 13px text buttons with
- *     no 44px target. They carry hit44 now, which adds the target and moves no
- *     pixel of the fine print.
- *   - The You tab's Flock Pro row swallowed a failed /api/pro/status read, so a
- *     web subscriber saw "Active" with no Cancel and nothing to say why.
- *   - Inside the app the same row hid Manage from an App Store subscriber who
- *     had ever had a Stripe customer, cancelled or not.
- *   - Roost's buy control rendered nothing while its status loaded, which took
- *     the email request off the sheet for as long as the read took.
- *   - /pro said a code from a shared link was already in the checkout price,
- *     when the server applies it only if Stripe still calls it active.
- */
+/** Escape and the close button already refused; now the backdrop does too. */
 import React from 'react';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 
@@ -213,11 +196,8 @@ describe('the You tab Flock Pro row after a failed status read', () => {
   });
 });
 
-// Inside the app the row's Manage opens Apple's subscriptions screen, and it
-// is held back from a web subscriber, whose subscription Apple cannot show.
-// It used to be held back from anybody who EVER had a Stripe customer
-// (canManageWeb), so an App Store subscriber who once paid on the web and
-// cancelled had no way from the app to the subscription they pay for now.
+// Inside the app the row's Manage opens Apple's subscriptions screen, and it is held back
+// from a web subscriber, whose subscription Apple cannot show.
 describe('the You tab Flock Pro row inside the app', () => {
   const APPLE = 'https://apps.apple.com/account/subscriptions';
   const row = () => (

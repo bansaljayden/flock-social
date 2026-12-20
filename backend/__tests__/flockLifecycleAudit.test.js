@@ -1,11 +1,3 @@
-/**
- * FLOCK LIFECYCLE (audit 2026-09-05): a plan that was never locked in still
- * finishes, a closed plan cannot be joined or reopened, a past time cannot
- * be set by a direct call, and invitees hear updates and deletions.
- *
- * HOW TO RUN
- *   cd backend && node --test __tests__/flockLifecycleAudit.test.js
- */
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -40,9 +32,6 @@ test('flock_updated and both flock_deleted fan-outs reach invitees', () => {
   assert.match(handlers, /async function emitToFlockExcludingBlocked\(io, flockId, actorId, event, payload, opts = \{\}\)/);
   assert.match(handlers, /WHERE flock_id = \$1 AND status = 'invited' AND user_id != \$2/);
   assert.strictEqual((src.match(/\{ includeInvited: true(?:, db: client)? \}/g) || []).length, 3, 'three fan-outs carry the flag');
-  // The two deletes read their audience inside their transaction, under the
-  // plan's row lock, so the reads run on that connection rather than a second
-  // one, and announce from it once the delete has committed.
   assert.strictEqual((src.match(/\{ includeInvited: true, db: client \}/g) || []).length, 2,
     'both flock_deleted fan-outs read on the connection that holds the lock');
 });

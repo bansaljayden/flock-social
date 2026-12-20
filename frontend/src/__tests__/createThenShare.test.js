@@ -1,25 +1,11 @@
-/**
- * CREATE, THEN SHARE. Source contract for the last step of Start a Flock.
- *
- * Production showed three real flocks, each with exactly one member, because
- * the room a person landed in after Create Flock was empty and the invite
- * link was two taps deep inside it. The fix is an ordering: a successful
- * create now ends on a made step whose primary action sends the guest link,
- * and the chat is reached only from that step. These pins hold the ordering,
- * the share ladder (the same one the chat's invite sheet uses) and the fact
- * that no door on the step is dead.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test createThenShare --watchAll=false
- */
+/** Source contract for the last step of Start a Flock. */
 const fs = require('fs');
 const path = require('path');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const create = read('screens/CreateScreen.js');
 
-// The success half of handleCreate, from the API call to the catch that puts
-// the form back. Both markers are lines the older suites already read, so a
-// move of either would fail them first.
+// The success half of handleCreate, from the API call to the catch that puts the form
+// back.
 const successPath = () => {
   const start = create.indexOf('const data = await apiCreateFlock(');
   const end = create.indexOf('} catch (err) {', start);
@@ -59,10 +45,6 @@ test('a successful create lands on the made step, and the chat is not navigated 
 
 test('the invite link starts minting the moment the flock exists, into a ref, without being awaited', () => {
   const fn = successPath();
-  // The mint starts on the create and is never awaited there; the ref also
-  // records when it settles, because the tap shares only a link already in
-  // hand (the share sheet needs the tap's own activation, and a network wait
-  // spends it).
   expect(fn).toContain('held.promise = createFlockInviteLink(f.id)');
   expect(fn).toContain('held.settled = true; held.result = r;');
   expect(fn).toContain('inviteLinkRef.current = held;');
@@ -103,10 +85,6 @@ test('the share text is one line: the name, the time only when one is set, and w
   // 'TBD' is what formatEventTime answers for no time; the chat header reads
   // the same rule.
   expect(step).toContain("const when = made.time && made.time !== 'TBD' ? made.time : '';");
-  // The interpolations are assembled rather than typed, the way
-  // copyEmDashSweep does it: a plain string holding the two characters that
-  // open one is exactly what no-template-curly-in-string exists to catch,
-  // and here it is the subject.
   const hole = (name) => `$${'{'}${name}}`;
   const line = 'const text = `' + hole('made.name') + hole("when ? `, " + hole('when') + "` : ''") + ". Say if you're in, no app needed.`;";
   expect(step).toContain(line);

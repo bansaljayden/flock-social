@@ -1,33 +1,6 @@
 /**
- * THE PLANS WEATHER CARD SHOWS THE WEATHER WHERE YOU ARE, AND ONLY NUMBERS IT HAS.
- *
- * The card over the selected day on the Plans tab printed "NaN°" under "Feels
- * like", a bare "%" under "Humidity" and "NaN mph" under "Wind", and its big
- * number could be another town's temperature.
- *
- * Both came from one leftover. A crowd answer carries a weather of its own:
- * the venue's (for a batch of scores, the first venue's on the list), holding
- * a temperature and a word and nothing else. Three places in App.js copied
- * that into the Plans reading, over the full reading the Plans tab had taken
- * at the person's own location. So opening a venue, or the Discover map
- * loading its scores, replaced "today" on Plans with a reading from somewhere
- * else that was three numbers short, and the card rounded the missing ones.
- *
- * Fixed in two places, each tested here:
- *
- *   1. lib/weatherCard.js decides what a reading can put on the card: no
- *      temperature is no card, and a number that did not arrive has no cell.
- *      A forecast day can be short of numbers too (the server sends null for
- *      each one its upstream left out), and Math.round(null) printed "0°".
- *   2. App.js keeps one writer for the reading, the Plans weather effect, and
- *      a failed read there is asked again after a minute rather than after
- *      thirty.
- *
- * The screen is rendered for real with stand-in props; the App.js half is a
- * source contract, because the effect lives inside FlockAppInner.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=plansWeatherCard
+ * A crowd answer carries a weather of its own: the venue's (for a batch of scores, the
+ * first venue's on the list), holding a temperature and a word and nothing else.
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
@@ -291,9 +264,8 @@ describe('the Plans reading has one writer, the Plans weather effect', () => {
 
   test('no crowd answer is copied into it', () => {
     expect(APP_SRC).not.toMatch(/setLiveWeather\([^)]*\.weather\b/);
-    // Why it matters: the crowd routes answer with the venue's weather, a
-    // temperature and a word. If they ever send the full reading this comment
-    // is out of date, though the Plans card is still not the place for it.
+    // Why it matters: the crowd routes answer with the venue's weather, a temperature and
+    // a word.
     expect(count(CROWD_ROUTE_SRC, 'weather: weather ? { temp: weather.temp, conditions: weather.conditions } : null')).toBeGreaterThanOrEqual(2);
   });
 

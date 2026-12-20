@@ -1,26 +1,4 @@
-/**
- * BUILDINGS TINTED BY CROWD.
- *
- * From street zoom, the building a scored venue stands in wears its crowd band
- * (green, amber, red) through feature state on the Flock style's
- * `flock-3d-buildings` layer, which draws MapTiler's Buildings tileset
- * (`maptiler_buildings`, source layer `building`). The view decides which
- * building gets which band; the style paints it.
- *
- * What is pinned:
- *   - only a footprint that CONTAINS the venue gets the band, never a
- *     neighbour whose wall happens to be under the pixel in a tilted view;
- *   - a venue with no score, or one the viewer cannot see, tints nothing;
- *   - a style swap brings the tint back;
- *   - below zoom 15 nothing is asked, and on a style without the layer (the
- *     current basemaps, CARTO, satellite) nothing is asked either;
- *   - the band's cut points are App.js crowdBandFor's.
- *
- * Mounted for real against a fake engine standing in for mapEngine.js.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test mapCrowdBuildings --watchAll=false
- */
+/** The view decides which building gets which band; the style paints it. */
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
@@ -233,9 +211,8 @@ test('a style swap brings the tint back', async () => {
   mockWorld.rendered = [square(42, -75.0, 40.0)];
   const { map, unmount } = await loadedMap([BAR]);
   expect(bands(map)).toEqual({ 42: 'red' });
-  // A swap through the view (the satellite toggle here; the theme flip takes
-  // the same path). The fake's setStyle rebuilds the source, which drops the
-  // state the way MapLibre does, and its new style still has the layer.
+  // A swap through the view (the satellite toggle here; the theme flip takes the same
+  // path).
   fireEvent.click(screen.getByRole('button', { name: 'Switch to satellite view' }));
   expect(bands(map)).toEqual({});
   act(() => { map.fire('styledata'); });

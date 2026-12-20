@@ -1,20 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ONE LOCKED-OUT PUSH PER ADDRESS (2026-11-15).
-//
-// The locked-out push went out once a day, and from 2026-11-10 it was the same
-// bounced address of our own every day. Now it is one push per address for as
-// long as the address stays on the do-not-mail list. Pinned:
-//   1. The first refusal of an address pushes, and marks the address once the
-//      push reached somebody.
-//   2. A later refusal of a marked address, on any day and after any deploy,
-//      does not push.
-//   3. A marked address does not hold the retry window, so a NEW address
-//      refused right after it still pushes.
-//   4. No mark when the push reached nobody, or when today's one push had
-//      already gone out (it may have named another address).
-//   5. A failed read pushes anyway; the other alarm kinds never read the list.
-//   6. The column is migration 139, and the push says it is the only one.
+// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');

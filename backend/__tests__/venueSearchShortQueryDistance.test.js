@@ -1,24 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// A SHORT QUERY IS RANKED BY DISTANCE (2026-11-06, S4 of a tester's recording).
-// ---------------------------------------------------------------------------
-// "tor" typed in Bethlehem PA came back with Tor Chimney & Fireplace 40 km away
-// and High Tor State Park 125 km away, and the restaurant 16 km away showed up
-// only once the whole word was typed. The search sent Google a 20 km
-// locationBias and nothing else, and a bias only leans: for a prefix that
-// matches little, Google's relevance ranking is free to lead with places far
-// outside the circle.
-//
-// A query under five characters now asks Google to rank by DISTANCE from the
-// same circle (rankPreference). The bias stays, so the answer is never
-// narrower than before: nothing is restricted away, and there is nothing to
-// fall back from when the distance-ranked answer is empty. Text Search's
-// locationRestriction takes only a rectangle, and a restricted search that
-// came back empty would need a second, paid call to fall back to the bias.
-// So the count of Places calls is unchanged: ONE per uncached search, short or
-// long, and none for a cached or coalesced one. Places is stubbed here; no
-// request leaves the machine.
+// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

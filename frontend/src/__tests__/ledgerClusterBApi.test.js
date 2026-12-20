@@ -1,25 +1,6 @@
 /**
- * Ledger cluster B, the api.js half: what an error status turns into by the
- * time a person reads it, and how many paid calls one tap is allowed to spend.
- *
- *   B1. buildHttpError used to throw away a 502/503/504 body EVEN WHEN the
- *       server itself sent a real JSON sentence, replacing it with a generic
- *       line. It now keeps the server's own sentence and falls back to the
- *       generic only when there is none. The startsWith('<') guard still
- *       rejects a gateway's HTML error page, which is not display copy.
- *
- *   B2. searchVenues and getVenueDetails are GETs, so they inherited the
- *       automatic 502/503/504 retry. Every one of those is a fresh PAID Google
- *       Places call, so a flaky gateway spent up to three searches on one tap.
- *       Both now pass retry: false and fire exactly once.
- *
- *   B4. A 500 answered with the backend's catch-all literal "Server error"
- *       surfaced that placeholder verbatim (the flock-send toast printed it).
- *       That exact string is now dropped for honest client copy, while a 500
- *       carrying a real hand-written sentence is kept.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test ledgerClusterBApi --watchAll=false
+ * Ledger cluster B, the api.js half: what an error status turns into by the time a person
+ * reads it, and how many paid calls one tap is allowed to spend.
  */
 
 import request, {
@@ -32,9 +13,8 @@ import request, {
 const fs = require('fs');
 const path = require('path');
 
-// A tracking failure must never break a request, and the SDK is only imported
-// when a key is set, so with no key these tests never touch it. Mocked anyway
-// so a stray import cannot reach the network.
+// A tracking failure must never break a request, and the SDK is only imported when a key
+// is set, so with no key these tests never touch it.
 jest.mock('socket.io-client', () => ({ io: () => ({ on() {}, off() {}, emit() {}, connect() {}, disconnect() {}, removeAllListeners() {} }) }));
 
 function jsonRes(body, status = 200) {
@@ -78,9 +58,6 @@ beforeEach(() => {
   setOnline(true);
 });
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   B1. A gateway status keeps the server's own words when it has any
-   ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('B1: 502/503/504 error copy', () => {
   test("a 503 with the server's own JSON sentence keeps that sentence", () => {
@@ -114,9 +91,6 @@ describe('B1: 502/503/504 error copy', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   B4. A 500's catch-all placeholder never reaches a person
-   ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('B4: a 500 does not surface the backend literal', () => {
   test('the "Server error" placeholder becomes honest client copy', () => {
@@ -148,9 +122,6 @@ describe('B4: a 500 does not surface the backend literal', () => {
   });
 });
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   B2. Venue search never auto-retries: each retry is a paid Google call
-   ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('B2: venue search fires exactly once on a 5xx', () => {
   test('searchVenues does not retry a 503', async () => {
@@ -179,9 +150,6 @@ describe('B2: venue search fires exactly once on a 5xx', () => {
   }, 10000);
 });
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   Source pin: the opt-out cannot be silently deleted
-   ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('the retry opt-out is present in source', () => {
   // Comments stripped so a note that merely mentions "retry: false" cannot pass

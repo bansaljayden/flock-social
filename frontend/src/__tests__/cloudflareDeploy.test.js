@@ -1,8 +1,6 @@
 /**
- * scripts/deploy-cloudflare.js publishes the site to Cloudflare Pages from
- * the machine that holds frontend/.env, and wrangler.toml is what Pages runs
- * the functions with. A wrong team id breaks universal links; a missing
- * nodejs_compat breaks the invite previews and the demo relay.
+ * A wrong team id breaks universal links; a missing nodejs_compat breaks the invite
+ * previews and the demo relay.
  */
 const fs = require('fs');
 const path = require('path');

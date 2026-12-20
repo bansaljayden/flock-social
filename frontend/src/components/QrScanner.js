@@ -1,39 +1,4 @@
-/**
- * SCANNING A FRIEND'S FLOCK CODE.
- *
- * Mounted by App.js at the root, beside the chat camera, never inside the QR
- * tab: it is a full screen of its own, opaque, padded by the safe areas, so
- * nothing of the page shows behind the viewfinder and a toast or a sheet
- * raised underneath it cannot be mistaken for part of it. It used to be a
- * see-through layer inside the tab's scroll box, with the person's own QR
- * floating above the camera like a second target.
- *
- * WHAT IT READS. html5-qrcode, fetched on the first open (it carries its own
- * decoder and was once the largest thing on the startup path:
- * bundleWeightManifest.test.js keeps it off it), set up for QR codes only.
- * With every barcode format on, each frame was searched for seventeen of them,
- * twice; one format and no mirrored retry is about thirty times less work per
- * frame. The decode box is seventy percent of the viewfinder's shorter side,
- * and the viewfinder is laid out at twice its size and drawn at half, because
- * the library decodes a canvas the size of the box in CSS pixels: at the
- * phone's own width a code had to fill a third of the frame, about nine
- * centimetres away, before it read. The stream asks for 1280 by 720 for the
- * same reason. What is read goes through lib/friendCode.js, which knows the
- * link, the JSON older builds drew and a bare code, and nothing else.
- *
- * THE CAMERA GOES OFF ON EVERY WAY OUT: Close, Escape, Type the code instead,
- * the app leaving Add Friends (App.js closes this), this unmounting for any
- * reason, and the page being hidden, when it comes back on by itself if the
- * scanner is still open. Starting takes a fetched library and a camera prompt,
- * and a close during either used to find nothing to stop, so the camera came
- * on behind a closed screen (app audit 2026-10-03). Every start and every stop
- * takes a number, and a start that finishes after its number moved on stops
- * itself.
- *
- * A link never adds anybody by itself; a scan does, because pointing your
- * camera at a friend's phone is the deliberate act. Your own code is caught
- * here and the camera keeps looking.
- */
+/** The stream asks for 1280 by 720 for the same reason. */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icons from './ui/Icons';
 import { friendCodeFrom } from '../lib/friendCode';
@@ -43,11 +8,7 @@ import { cameraErrorName } from '../lib/cameraErrorCopy';
 // nothing React renders may live inside it.
 export const QR_READER_ID = 'flock-qr-reader';
 
-// The scanner that last took that element, whichever scanner screen made it.
-// The id is one for every screen, so a scanner closed while its camera was
-// still coming up can finish after a reopened screen's camera is live, and
-// that screen's own refs say nothing about it. clear() empties the element, so
-// it is only for the scanner still named here.
+// clear() empties the element, so it is only for the scanner still named here.
 let readerHolder = null;
 const releaseReader = (scanner) => {
   if (readerHolder !== scanner) return;
@@ -55,9 +16,6 @@ const releaseReader = (scanner) => {
   try { scanner.clear(); } catch { /* already empty */ }
 };
 
-// The decode canvas is the box's size in layout pixels, so laying the
-// viewfinder out at twice its size and drawing it at half doubles what the
-// decoder sees without changing what the person sees.
 const DECODE_SCALE = 2;
 // Of the viewfinder's shorter side.
 const BOX_SHARE = 0.7;
@@ -140,9 +98,6 @@ export default function QrScanner({
     scannerRef.current = null;
     if (!scanner) return;
     try { await scanner.stop(); } catch { /* not running yet, or already stopped */ }
-    // stop() takes this scanner's own picture away; clear() empties the whole
-    // element, so it waits for no newer start, on this screen or a reopened
-    // one, to have the element by now.
     releaseReader(scanner);
   }, []);
 
@@ -211,8 +166,6 @@ export default function QrScanner({
       if (!stillOpen()) return;
       wantCameraRef.current = false;
       // A chunk that fails to load is a network problem, not a camera one.
-      // Naming the camera here would send somebody into their permission
-      // settings to fix something that is not broken.
       setPhase(isChunkError(err) ? 'loadFailed' : 'failed');
       return;
     }
@@ -264,11 +217,6 @@ export default function QrScanner({
     }
 
     if (!stillOpen()) {
-      // Closed while the camera was coming up: turn it straight back off. Its
-      // own picture only: a newer start (the page hidden and shown again, or
-      // the scanner closed and opened again) can be drawing into the same
-      // element by now, and clear() empties the whole element, which left a
-      // blank viewfinder under "Point your camera".
       try { await scanner.stop(); } catch { /* it never got going */ }
       if (scannerRef.current === scanner) scannerRef.current = null;
       releaseReader(scanner);
@@ -295,10 +243,6 @@ export default function QrScanner({
     };
   }, [startCamera, stopCamera]);
 
-  // A hidden page takes the camera with it, and gets it back on its return if
-  // the scanner was looking. iOS can interrupt capture in the background and
-  // hand back a frozen frame, and a camera left running behind a locked phone
-  // is the thing this file exists to prevent.
   useEffect(() => {
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
@@ -314,11 +258,8 @@ export default function QrScanner({
         startCamera();
         return;
       }
-      // Back from Settings (Open Settings, on the refused screen): asked
-      // again, so a camera allowed there starts without closing the scanner.
-      // iOS usually relaunches an app whose camera access was changed, which
-      // closes it anyway; this is for when it does not, and a camera still
-      // refused only says so again.
+      // Back from Settings (Open Settings, on the refused screen): asked again, so a
+      // camera allowed there starts without closing the scanner.
       if (phaseRef.current === 'denied' && mountedRef.current) startCamera();
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -379,10 +320,8 @@ export default function QrScanner({
       </div>
 
       <div style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
-        {/* Laid out at DECODE_SCALE times the stage's width and drawn back at
-            the stage's width, centred. The library sets its own element to
-            position: relative on every start, so the placing is done by this
-            wrapper, which it never touches. */}
+        {/* Laid out at DECODE_SCALE times the stage's width and drawn back at the stage's
+            width, centred. */}
         <div
           aria-hidden="true"
           style={{

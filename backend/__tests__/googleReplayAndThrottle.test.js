@@ -1,29 +1,4 @@
-// Run: node --test  (from backend/)
-//
-// SECURITY-AUDIT-auth.md, the two findings that live in
-// routes/auth.js. Both are regression tests: each one drives the exploit the
-// audit wrote out and asserts it is now refused.
-//
-//   R2-3 (MEDIUM) — a captured Google `credential` was replayable for its full
-//   ~1 hour life. The Apple handler sitting a few hundred lines below it had a
-//   single-use cache AND nonce binding since an earlier change; the Google handler had
-//   neither, so the provider with the SIX TIMES LONGER window was the
-//   unprotected one. What a replay buys is not "one more session": the Flock
-//   JWT it mints carries a fresh `iat`, and a fresh `iat` is the entire
-//   sudo-mode proof for an OAuth account (hasFreshSession in routes/users.js),
-//   so one captured value reached account deletion, the phone-number change
-//   and the full data export.
-//
-//   R2-2 (MEDIUM) — recordLoginFailure ended in `loginFailures.clear()` once
-//   the map passed its cap. `key` is a canonical address off an UNAUTHENTICATED
-//   route, so the caller chose when that happened: lock the victim out with ten
-//   failures, then fire 20,001 failures at distinct random addresses, and the
-//   victim's counter was wiped along with everybody else's.
-//
-// No database. pool.query is a dispatcher over in-memory rows, and each handler
-// matches on the CLAUSE of the statement under test rather than on a prefix, so
-// a clause deleted from routes/auth.js loses its effect here too (the rule
-// emailVerification.test.js records).
+// Run: node --test (from backend/)
 
 // Env must be set before ANY require.
 process.env.JWT_SECRET = 'google-replay-test-secret';
@@ -43,9 +18,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
 
-// ---------------------------------------------------------------------------
 // Module stubs, installed in the require cache BEFORE routes/auth.js loads.
-// ---------------------------------------------------------------------------
 const jwksPath = require.resolve('jwks-rsa');
 require.cache[jwksPath] = {
   id: jwksPath, filename: jwksPath, loaded: true,
@@ -62,10 +35,6 @@ require.cache[appleAuthPath] = {
   },
 };
 
-// Google's ID token verifier. Keyed on the credential STRING, so two different
-// credentials for the same `sub` are two different tokens — which is the whole
-// distinction a replay cache has to get right (refuse THIS token twice, never
-// refuse the user's next real sign-in).
 const googlePayloads = new Map();
 let verifyCalls = 0;
 const googleLibPath = require.resolve('google-auth-library');
@@ -92,9 +61,7 @@ const {
   canonicalEmail,
 } = authRouter.__testing;
 
-// routes/auth.js with its comments stripped. The comments NAME the calls these
-// assertions forbid (that is what makes them useful comments), so matching the
-// raw file would fail on its own explanation of the fix.
+// routes/auth.js with its comments stripped.
 function authSource() {
   return fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js'), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -119,9 +86,6 @@ function googleCredential(claims) {
   return cred;
 }
 
-// ---------------------------------------------------------------------------
-// In-memory users table
-// ---------------------------------------------------------------------------
 let users = [];
 let nextUserId = 1;
 let statements = [];
@@ -167,9 +131,6 @@ pool.query = async (text, params = []) => {
   throw new Error(`unstubbed query: ${sql.slice(0, 140)}`);
 };
 
-// ---------------------------------------------------------------------------
-// App
-// ---------------------------------------------------------------------------
 const app = express();
 app.use(express.json());
 app.set('io', { in: () => ({ disconnectSockets: () => {} }) });
@@ -208,9 +169,6 @@ function reset() {
 
 const nonceOf = async () => (await post('/api/auth/google/nonce', {})).json().nonce;
 
-// ===========================================================================
-// R2-3 — the replay
-// ===========================================================================
 
 test('R2-3: a captured Google credential cannot be replayed', async () => {
   reset();
@@ -222,9 +180,7 @@ test('R2-3: a captured Google credential cannot be replayed', async () => {
   assert.strictEqual(first.status, 200);
   const victimId = first.json().user.id;
 
-  // 2. Within the token's ~1 hour window the attacker posts the same value.
-  //    Before the fix this minted a fresh 24h Flock session on the victim's
-  //    account whose `iat` also satisfied hasFreshSession, i.e. sudo mode.
+  // Within the token's ~1 hour window the attacker posts the same value.
   const replay = await post('/api/auth/google', { credential, date_of_birth: '2000-01-01' });
   assert.strictEqual(replay.status, 401);
   assert.match(replay.json().error, /expired/i);
@@ -238,22 +194,8 @@ test('R2-3: a captured Google credential cannot be replayed', async () => {
   assert.strictEqual(again.json().user.id, victimId);
 });
 
-// UPDATED in an earlier change (R3-A2). This test used to pin the opposite ordering:
-// the replay check ran BEFORE verifyIdToken, so a known-replayed token cost no
-// upstream work. That ordering was only possible because the key was SHA-256 of
-// the credential STRING, and the string is not a canonical encoding of the
-// credential: the last character of an RS256 signature has 16 spellings that
-// all verify and all hash differently, so the cheap check was cheap and wrong -
-// one captured credential minted 16 sessions. The key is now derived from the
-// VERIFIED payload plus the DECODED signature bytes, which is identical for all
-// 16 spellings, and that value does not exist until the token is verified.
-//
-// So the property this test pins has changed: "refused before verifyIdToken" is
-// replaced by "refused before ANY row is read and before any session is
-// minted". Reaching verifyIdToken is now expected - it is a signature check on
-// data already in memory, with the certificate cache in front of it - and the
-// shape regex is still what keeps malformed input away from it (covered by
-// authShapeGuards.test.js).
+// So the property this test pins has changed: "refused before verifyIdToken" is replaced
+// by "refused before ANY row is read and before any session is minted".
 test('R2-3: a replay is refused after verification but before any row is read', async () => {
   reset();
   const credential = googleCredential({ sub: 'g-early', email: 'early@gmail.com' });
@@ -278,9 +220,7 @@ test('R2-3: a replay is refused after verification but before any row is read', 
 
 test('R2-3: a credential is only spent on SUCCESS, so a client can retry', async () => {
   reset();
-  // A Google sign-in with no account and no DOB is refused with needsDob. That
-  // refusal is not the user's fault and must leave the credential usable, the
-  // same success-only rule the Apple path uses for its upstream blips.
+  // A Google sign-in with no account and no DOB is refused with needsDob.
   const credential = googleCredential({ sub: 'g-nodob', email: 'nodob@gmail.com' });
 
   const refused = await post('/api/auth/google', { credential });
@@ -298,16 +238,8 @@ test('R2-3: the replay cache is ONE cache shared with the Apple path', () => {
   const maps = src.match(/^const \w*[Tt]okensUsed = new Map\(\);$/gm) || [];
   assert.strictEqual(maps.length, 1, `expected exactly one provider-token replay cache, found ${maps.length}`);
   assert.ok(!/appleTokensUsed/.test(src), 'the Apple-only replay cache is back');
-  // ...and it is never emptied wholesale, which would make every token in it
-  // replayable again at a moment the flooder chooses (R2-2's shape).
-  //
-  // An earlier change (R5-H2) allows exactly one clear(): a test-only export, the same
-  // carve-out and the same shape as clearUnderageAttempts on the lockout map.
-  // The access-token branch is single-use now, so a suite that reuses one
-  // literal token string across independent tests needs a way to start clean —
-  // and a suite that could not would end up with tests inheriting each other's
-  // spent credentials, which is a worse failure mode than this line prevents.
-  // Comments are stripped first: the prose above quotes the call.
+  // ...and it is never emptied wholesale, which would make every token in it replayable
+  // again at a moment the flooder chooses (R2-2's shape).
   const code = src.replace(/^\s*\/\/.*$/gm, '');
   const clears = code.split('\n').filter((l) => l.includes('oauthTokensUsed.clear()'));
   assert.strictEqual(clears.length, 1,
@@ -316,9 +248,6 @@ test('R2-3: the replay cache is ONE cache shared with the Apple path', () => {
     `the surviving clear() is not the test-only export: ${clears[0].trim()}`);
 });
 
-// ===========================================================================
-// R2-3 — the nonce binding
-// ===========================================================================
 
 test('R2-3: a Google token bound to one of our nonces, sent without it, is refused', async () => {
   reset();
@@ -334,10 +263,8 @@ test('R2-3: a Google token bound to one of our nonces, sent without it, is refus
 });
 
 test("the iOS SDK's own nonce: a token carrying a nonce we never issued signs in, once", async () => {
-  // GoogleSignIn builds its request with AppAuth, which puts a random nonce in
-  // every request that does not set one, and the iPhone app never sees it.
-  // Every Google sign-in from the app was refused for it until 22 November
-  // 2026 (THE iOS SDK'S OWN NONCE in routes/auth.js).
+  // GoogleSignIn builds its request with AppAuth, which puts a random nonce in every
+  // request that does not set one, and the iPhone app never sees it.
   reset();
   const credential = googleCredential({ sub: 'g-ios', email: 'ios@gmail.com', nonce: 'appauth-random-1' });
   const res = await post('/api/auth/google', { credential, date_of_birth: '2000-01-01' });
@@ -425,14 +352,6 @@ test('R2-3: GOOGLE_REQUIRE_NONCE makes the nonce mandatory once clients send one
   }
 });
 
-// ===========================================================================
-// R2-2 — flushing the login throttle
-// ===========================================================================
-//
-// Driven through the throttle's own exported functions rather than over HTTP:
-// the exploit needs 20,001 distinct keys, and the point being pinned is what
-// the eviction does to the VICTIM's entry, not what the router does with a
-// request.
 
 const VICTIM = 'victim@example.com';
 
@@ -446,8 +365,7 @@ test('R2-2: flooding the throttle with fresh addresses does not unlock the victi
   assert.ok(loginLockedFor(VICTIM) > 0, 'ten failures must lock the account');
 
   // The exploit: 25,000 failed logins against distinct valid-shaped addresses,
-  // comfortably past LOGIN_FAIL_MAX_KEYS (20,000). The 20,001st used to reach
-  // loginFailures.clear().
+  // comfortably past LOGIN_FAIL_MAX_KEYS (20,000).
   for (let i = 0; i < 25000; i += 1) recordLoginFailure(`flood-${i}@example.com`);
 
   assert.ok(
@@ -457,10 +375,6 @@ test('R2-2: flooding the throttle with fresh addresses does not unlock the victi
 });
 
 test('R2-2: eviction is by CONSUMPTION, so the fullest counters are the last to go', () => {
-  // Age-ordered eviction would be no better than clear() here: the victim's
-  // entry is both the OLDEST and the FULLEST, so dropping oldest-first drops
-  // precisely the counter the attacker wants gone. Two victims, locked BEFORE
-  // the flood, both have to survive it.
   const a = 'first@example.com';
   const b = 'second@example.com';
   lockOut(a);
@@ -472,14 +386,9 @@ test('R2-2: eviction is by CONSUMPTION, so the fullest counters are the last to 
 
 test('R2-2: the throttle is still bounded — the flood does not grow the map without limit', () => {
   // The eviction has to keep working, not just stop being a security hole.
-  // Nothing exposes the map, so this is asserted the way the fix guarantees it:
-  // a key inserted early in a very large flood is gone by the end.
   clearLoginFailures('early@example.com');
   recordLoginFailure('early@example.com');
   for (let i = 0; i < 45000; i += 1) recordLoginFailure(`wave3-${i}@example.com`);
-  // A single-failure entry is below LOGIN_FAIL_LIMIT so it never "locks"; what
-  // is asserted is that recording 45,000 more keys still returns promptly and
-  // the victim entries from the tests above are the ones that survived.
   assert.strictEqual(loginLockedFor('early@example.com'), 0);
 });
 

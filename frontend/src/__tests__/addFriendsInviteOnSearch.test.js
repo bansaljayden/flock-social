@@ -1,32 +1,4 @@
-/**
- * ADD FRIENDS: INVITE A FRIEND IS ON THE TAB THE SCREEN OPENS ON.
- *
- * The empty Nest sends a new account to Add Friends, which opens on Search.
- * On a new app most of that account's friends are not on Flock yet, so a name
- * search finds nobody, and the one Invite a friend button lived at the bottom
- * of the Contacts tab. Contacts is drawn only where an address book can be
- * read (services/contacts.js), which is never true in a browser without the
- * Contacts Picker, iPhone Safari included, and that is where people who
- * signed up from a guest link are. So the web had no way to invite anybody.
- *
- * Since the rebuild of 2026-11-23 the header carries Invite on every tab as
- * well, so the button under an empty search is the second way in, not the
- * only one; each check below is scoped to the tab's own content.
- *
- * What is pinned, rendered rather than grepped:
- *   1. Search's empty state carries the button, on the web layout (no
- *      Contacts tab) and on the app layout alike.
- *   2. A search that found nobody carries it too, since that is the moment
- *      the person being looked for is most likely not on Flock.
- *   3. It is the same handler as the header's and the Contacts tab's, it
- *      waits for the code it sends (disabled, and inert, until myFriendCode
- *      has loaded), and it draws no success tick: a share sheet closed
- *      without sending is not a success.
- *   4. The Contacts tab keeps its own way to invite.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test addFriendsInviteOnSearch --watchAll=false
- */
+/** The empty Nest sends a new account to Add Friends, which opens on Search. */
 const React = require('react');
 const { render, screen, fireEvent, within } = require('@testing-library/react');
 

@@ -1,36 +1,5 @@
 'use strict';
-// Run: node --test __tests__/sessionRenewal.test.js  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// A SESSION IS RENEWED, NOT ENDED, ON A REAL POSTGRES (migration 097)
-// ---------------------------------------------------------------------------
-//
-// The access token lives 24 hours and nothing renewed it, so every user was
-// signed out a day after signing in: mid-chat when the socket recheck found the
-// token expired, and at the next launch when GET /api/auth/me answered 401.
-// Sign-in now also hands out a refresh credential, and POST /api/auth/refresh
-// trades it for a new access token (services/refreshTokens.js). This suite
-// holds both halves of that bargain:
-//
-//   STAYING SIGNED IN. A session whose access token has run out, or that is
-//   opened again days later, is renewed. Two tabs or a retry presenting one
-//   credential at once are a race, not a replay. A renewal whose answer was
-//   lost can be repeated.
-//
-//   STAYING REVOCABLE. The credential rotates on every use and a replayed old
-//   one ends the whole sign-in. A token_version bump (password change, sign out
-//   everywhere) ends it, a ban ends it, a sign-out ends it, an idle one expires,
-//   and the credential is never stored in a form that could be presented.
-//
-//   AND A RENEWAL IS NOT A SIGN-IN. The renewed access token carries the time
-//   the person actually signed in as auth_time, so hasFreshSession (deletion,
-//   export, phone change) and the device-token claim read the sign-in, never
-//   the renewal.
-//
-// The SQL is the thing under test (FOR UPDATE, the interval arithmetic, the
-// epoch round trip), which is why this runs on a real, migrated database rather
-// than a fixture that would restate it.
-// ---------------------------------------------------------------------------
+// Run: node --test __tests__/sessionRenewal.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -50,9 +19,6 @@ const {
 } = require('./helpers/embeddedPgPort');
 const { removeTempDir } = require('./helpers/removeTempDir');
 
-// Synchronous and before config/database is required anywhere: that module
-// builds its Pool from DATABASE_URL at require time, and backend/.env points at
-// the live database.
 const PG_PORT = pickEmbeddedPgPort('sessionRenewal');
 const DB_NAME = 'flock_session_renewal';
 process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
@@ -226,9 +192,8 @@ test('a renewal carries the original sign-in time, so it never counts as a fresh
   assert.equal(claims.auth_time, threeDaysAgo, 'the renewed token must carry the sign-in time, not the renewal time');
   assert.ok(claims.iat > threeDaysAgo + 86400, 'while iat is the renewal itself');
 
-  // hasFreshSession is the sudo-mode proof for deleting the account, the data
-  // export and the phone change on an OAuth account. A renewal a thief can
-  // perform with a copied credential must not produce it.
+  // hasFreshSession is the sudo-mode proof for deleting the account, the data export and
+  // the phone change on an OAuth account.
   const header = (t) => ({ headers: { authorization: `Bearer ${t}` } });
   assert.equal(usersTesting.hasFreshSession(header(u.token)), true, 'a real sign-in a moment ago is fresh');
   assert.equal(usersTesting.hasFreshSession(header(renewed.body.token)), false,
@@ -251,9 +216,6 @@ test('two tabs renewing with one credential at once is a race, not a replay', as
   assert.equal(a.status, 200, a.text);
   assert.equal(b.status, 200, b.text);
   assert.notEqual(a.body.refreshToken, b.body.refreshToken);
-  // The tabs share one storage, and the client keeps whichever answer landed
-  // first and drops the other (services/api.js performRenewal), so the one
-  // kept carries on and neither tab is signed out by the other.
   assert.equal((await renew(a.body.refreshToken)).status, 200);
   // And the row lock serialised them: the credential was spent once.
   const { rows } = await pool.query(
@@ -262,13 +224,8 @@ test('two tabs renewing with one credential at once is a race, not a replay', as
   assert.equal(rows[0].n, 2, 'two children, one per tab');
 });
 
-// ── A copy inside the race window ────────────────────────────────────────────
-// The grace above forgives a second presentation of a spent credential for a
-// couple of minutes. A thief presenting a copy inside that window used to get
-// a live sibling, and the session forked into two chains that each renewed for
-// as long as they were used: no replay was ever seen, because each holder only
-// ever presented its own latest credential. Only one answer to a credential is
-// ever kept by the client, so the first use of a second one is the tell.
+// A copy inside the race window The grace above forgives a second presentation of a spent
+// credential for a couple of minutes.
 
 test('a copy presented inside the race window forks nothing: the thief renewing second ends the sign-in', async () => {
   const u = await signIn();
@@ -440,9 +397,7 @@ test('signing out retires this sign-in only', async () => {
 });
 
 test('signing out on an access token that has already run out still ends the sign-in and drops the phone', async () => {
-  // Tapping Log out after a day away. The client never renews to sign out, so
-  // the access token it sends has run out, and this used to be a 401: the
-  // family stayed renewable for weeks and the push row stayed.
+  // Tapping Log out after a day away.
   const u = await signIn();
   const pushToken = `fcm-${u.id}-${'x'.repeat(140)}`;
   await pool.query(
@@ -512,9 +467,7 @@ test('the hourly prune deletes credentials no account can use again, and keeps t
     'UPDATE refresh_tokens SET expires_at = NOW() - INTERVAL \'1 day\' WHERE id = ANY($1::bigint[])', [goneRows]
   );
 
-  // An account still in use, whose first credential has expired while the
-  // credential it was exchanged for is live. The parent stays: it is how a
-  // second answer to it would be found.
+  // The parent stays: it is how a second answer to it would be found.
   const kept = await signIn();
   const keptNext = await renew(kept.refreshToken);
   await backdate(kept.refreshToken, 'expires_at', `${refreshTokens.REFRESH_TOKEN_TTL_DAYS + 1} days`);

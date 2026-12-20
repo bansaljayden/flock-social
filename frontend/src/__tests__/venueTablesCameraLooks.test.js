@@ -1,15 +1,6 @@
 /**
- * THE TABLES TAB: CAMERA LOOKS TODAY.
- *
- * GET .../tables/camera-looks answers { day, timeZone, count, looks: [{ at,
- * received_at, look, table, result, found }] }, newest first. This file pins:
- *
- *   - the api.js call asks the path the server serves, with the day only
- *     when one is given;
- *   - an answer is kept only in that shape, anything else is a failure;
- *   - the words of every result, "Whole room" for a room look, "about" for a
- *     look the unit could not time, and the section in every state: loading,
- *     failed, empty, full, and a day longer than the list.
+ * GET .../tables/camera-looks answers { day, timeZone, count, looks: [{ at, received_at,
+ * look, table, result, found }] }, newest first.
  */
 import React from 'react';
 import { render, screen, within } from '@testing-library/react';

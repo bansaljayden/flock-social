@@ -1,19 +1,6 @@
 /**
- * The glass buttons' theme rules in index.css set background, border and color
- * with !important, so anything a button asks for inline in those three
- * properties is silently lost. Two bugs came from that:
- *
- * 1. A .glass-primary button is navy with white text in light mode and cream
- *    with #1e293b text in dark mode. An icon drawn in a fixed 'white' stayed
- *    white on the cream, so in dark mode it vanished: the Create Flock, Send
- *    the link and Select Venue buttons all did. An icon inside one is drawn in
- *    currentColor, which follows the button's own text colour in both themes.
- *
- * 2. The budget presets, the bill's "paid by" row and the tip row are
- *    .glass-secondary toggles that asked inline for a steel border, tint and
- *    text when chosen; the !important rules overrode all three, so the chosen
- *    chip looked like the rest. The pressed look now lives in index.css, keyed
- *    on aria-pressed.
+ * A .glass-primary button is navy with white text in light mode and cream with #1e293b
+ * text in dark mode.
  */
 const fs = require('fs');
 const path = require('path');

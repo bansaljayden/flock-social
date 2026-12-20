@@ -1,23 +1,4 @@
-/**
- * A venue owner's way in, and two places it gave out.
- *
- *   1. A new owner signed up, was told to confirm their email, and the link
- *      in that email loaded the app signed in as an ordinary account with
- *      nothing saying it had come to run a venue. It opened on the consumer
- *      home screen, and nothing there leads to venue onboarding. The sign-up
- *      now leaves a mark on the device that the next load reads, and the
- *      site's venue link is honoured for an account that is not an owner yet.
- *   2. Onboarding's "already claimed by a verified owner" sentence was drawn
- *      beside the search box, which the pick itself replaces with a card, so
- *      it was never seen and the owner was refused eleven steps later.
- *   3. Any failed read of the venue profile was taken as "no venue", so a
- *      timeout opened "claim your venue" over an owner who has one.
- *   4. A list read that left before the read mark could land after the chat
- *      was open and write the old unread count back onto its row.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern=venueOwnerArrives
- */
+/** A venue owner's way in, and two places it gave out. */
 const fs = require('fs');
 const path = require('path');
 

@@ -1,13 +1,4 @@
-// The 3D half of the /flux viewer. FluxViewer.js imports this file only when
-// the viewer comes near the screen on a device that can draw it, so three.js
-// (r137, from npm: the site's CSP allows no script from a CDN) is its own
-// chunk and never part of the page's first load.
-//
-// The scene is the repo viewer's (flock-sensor/enclosure/viewer/index.html):
-// the same materials, lights, shadow and camera framing, so the stop at each
-// end of the slider matches the renders the sensor work publishes. What
-// differs is that one number, the slider position, places every part
-// (fluxData.js), and nothing is drawn unless something changed.
+// The 3D half of the /flux viewer.
 import {
   ACESFilmicToneMapping, Box3, Color, DirectionalLight, HemisphereLight, MathUtils, Matrix3, Matrix4, Mesh,
   MeshPhysicalMaterial, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Raycaster, Scene,
@@ -23,13 +14,7 @@ const MARK = new Color(0x6d9ac3).convertSRGBToLinear();
 // The shape of the frame the stills were rendered in; a wider stage crops it.
 const FRAME_ASPECT = 1.5;
 
-// Printed parts show their layers: ridges 1.2 mm apart up the box's height,
-// drawn by tipping the surface normal along each ridge and darkening its
-// groove a touch, so the plastic reads as printed rather than as flat colour.
-// No texture: the shader works from each point's height, so the file needs
-// no UVs, and the ridges fade out where they would be under about three
-// pixels apart, so a small viewer never shimmers. Faces that look straight
-// up or down stay smooth, as a print's top does.
+// Faces that look straight up or down stay smooth, as a print's top does.
 const PRINTED = /\(printed|Sensor pill|Flux wordmark/;
 const LAYER_MM = 1.2;
 const layer = { uLayerPitch: { value: 1 }, uLayerTilt: { value: 0.3 }, uLayerShade: { value: 0.09 } };
@@ -122,9 +107,8 @@ export function createFluxScene(canvas, { onPick, onTurn } = {}) {
     ? new Vector3(v[0], v[2], -v[1]).multiplyScalar(scale)
     : new Vector3(v[0], v[1], v[2]).multiplyScalar(scale));
 
-  // An offset in the box's frame, brought into the frame of the part's
-  // parent, which the file may have turned (Z up to Y up). The box's own
-  // pose on the stand is not part of the offset.
+  // An offset in the box's frame, brought into the frame of the part's parent, which the
+  // file may have turned (Z up to Y up).
   const inverse = new Matrix4();
   const toParent = (obj, v) => {
     if (!obj.parent || !model) return v;
@@ -185,14 +169,6 @@ export function createFluxScene(canvas, { onPick, onTurn } = {}) {
     goalTarget.copy(center);
     goalPosition.copy(center).addScaledVector(dir, distance);
 
-    // The framing is worked out for the 3:2 frame the stills were rendered in.
-    // A stage wider than that (FluxPage.css, 2026-10-21: the empty bands above
-    // and below had to go) keeps the 3:2 frame's distance and side-to-side
-    // view and narrows only the vertical one, the same picture cropped top and
-    // bottom, but never closer than the model's own height allows: as the
-    // parts come together the box stands taller, so each step crops only as
-    // far as leaves it a margin, measured on every part's box from where the
-    // camera is going.
     const crop = camera.aspect > FRAME_ASPECT ? FRAME_ASPECT / camera.aspect : 1;
     const forward = new Vector3().subVectors(center, goalPosition).normalize();
     const side = new Vector3().crossVectors(forward, camera.up).normalize();

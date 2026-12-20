@@ -1,28 +1,5 @@
-/* The home page hero's reel: ten screens in the order a visitor should meet
-   them, the crowd forecast early because it is the one screen no other
-   planning app has. HeroReel.js draws them.
-
-   Every app screen is the web app's dark theme at 390 x 844, shipped at 2x
-   (780 x 1688) with a 480px cut; the Flux screen is the sensor's own 1024 x
-   600 panel, landscape, at 2x. The app screens are the real interface on a
-   seeded account, taken by scripts/capture-screenshots.mjs --story=site
-   (2026-11-07): the five friends are seeded accounts with painted birds for
-   pictures (two of the names, Jayden Bansal and Asad Ali, are the people who
-   make Flock), and every place is invented, with a drawing for its picture,
-   so no frame holds a Google Maps photo or a real business. The crowd figures
-   and Birdie's answer were written for the capture and given to the app in
-   the shapes its server answers with; the crowd card's label is hedged, "Usually busy · Flock estimate" (see
-   public/screenshots/WIRING.md). The Flux readings are samples. `width` and
-   `height` are the 2x file's own.
-
-   Every path is written out in full: publicScreenshotsShipped.test.js and the
-   capture rig decide what ships by finding these names literally in source.
-   (This file is reelShots.js, not heroReel.js: on Windows that would be the
-   same file as the HeroReel.js component.)
-
-   None of these screens appears anywhere else on the site: the chat, create,
-   budget, bill and SOS captures belong to the home page's beats and How it
-   works. */
+/* The home page hero's reel: ten screens in the order a visitor should meet them, the
+   crowd forecast early because it is the one screen no other planning app has. */
 export const REEL = [
   {
     name: 'nest',

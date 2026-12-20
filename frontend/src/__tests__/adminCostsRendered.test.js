@@ -1,28 +1,6 @@
 /**
- * EVERY METER THE COSTS PAYLOAD CARRIES IS RENDERED, OR IS NAMED AS NOT RENDERED.
- *
- * GET /api/admin/costs assembles a block per meter, and the admin panel in
- * App.js is the only reader. There is no error when the two disagree: the
- * server computes the number, serializes it, ships it across the wire, and the
- * panel simply does not mention it. Everything stays green. The number the work
- * existed to surface is exactly as invisible as it was before.
- *
- * That has now happened twice to the same key. `predictionCoverage` was added
- * to the response on 2026-08-26 to make the model-versus-fallback split
- * visible. It first came back null on every request, because meterOrNull's
- * `Number.isFinite(v) ? v : null` answers null for any object and this meter
- * returns a block; routes/admin.js grew meterBlockOrNull and a server test for
- * that. The block then arrived correctly and still reached no screen, because
- * nothing had ever rendered it. Two fixes, both real, and the number stayed
- * invisible through both.
- *
- * The server-side tests cannot see this. They assert the payload, which was
- * right. The gap is the join, so the test has to read both files.
- *
- * Shape: an expected-set check, like the route auth coverage guard in the
- * backend. A key is either referenced by the panel or named below with a
- * reason. Adding a meter without rendering it fails here with its own name in
- * the message, and the fix is either to render it or to say why not.
+ * GET /api/admin/costs assembles a block per meter, and the admin panel in App.js is the
+ * only reader.
  */
 
 const fs = require('fs');
@@ -32,29 +10,12 @@ const REPO = path.resolve(__dirname, '..', '..', '..');
 const read = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8').split('\r').join('');
 
 const ADMIN = read('backend', 'routes', 'admin.js');
-// The admin console, the only reader of GET /api/admin/costs, left App.js on
-// 2026-08-27 for screens/RevenueScreen.js and its own lazily loaded chunk. The
-// costs panel and every `d.<meter>` read in it went with it, so the panel this
-// suite scans is now in that file. Both are read and joined, in the order they
-// used to be one file, so nothing asserted below changed.
 const APP_RAW = read('frontend', 'src', 'App.js')
   + read('frontend', 'src', 'screens', 'RevenueScreen.js');
 
 /**
- * App.js with comments removed.
- *
- * The first version of this file matched against the raw source and two of its
- * three mutations sailed through, because the explanatory comment written
- * directly above the panel names the very key the test was looking for. A
- * comment is text, so a scan that reads text cannot tell the difference between
- * a rendered value and a paragraph about one. That has now been the failure in
- * five separate guards in this codebase, so it is the default here rather than
- * an afterthought.
- *
- * Line comments only, and deliberately: a JSX block comment rule needs to pair
- * `{/*` with the matching close, and getting that wrong silently deletes whole
- * regions of the file, which is a worse failure than the one it fixes. Line
- * comments are what carry the key names.
+ * A comment is text, so a scan that reads text cannot tell the difference between a
+ * rendered value and a paragraph about one.
  */
 const APP = APP_RAW
   .split('\n')
@@ -140,18 +101,10 @@ describe('the admin costs payload and the panel that reads it', () => {
   });
 
   it('predictionCoverage reaches a screen, which is the case that failed twice', () => {
-    // A guard on the JSX itself, not on a mention. `{d.x && (` is the panel
-    // actually deciding to draw the block; the key appearing anywhere else in
-    // the file proves nothing, which is how the first draft of this test passed
-    // over a panel whose condition had been replaced with `false`.
+    // A guard on the JSX itself, not on a mention.
     expect(APP).toMatch(/\{d\.predictionCoverage\s*&&\s*\(/);
 
-    // And it says the thing that makes the number readable: this counter lives
-    // in server memory and restarts with the process, so a low reading is not
-    // evidence the model is unused. Checked against the visible copy, which is
-    // why the comment stripping above matters. The words are one line on every
-    // reading, with the time where the server sends one, at the foot of the
-    // block, so the window reaches the whole block and stops short of the next.
+    // Checked against the visible copy, which is why the comment stripping above matters.
     const at = APP.indexOf('{d.predictionCoverage');
     const block = APP.slice(at, at + 4000);
     expect(block).toMatch(/>Counting since the last deploy\{/);
@@ -164,22 +117,7 @@ describe('the admin costs payload and the panel that reads it', () => {
   });
 });
 
-/**
- * THE FIXED-COST HALF, WHERE THE FAILURE IS NOT AN ABSENT BLOCK BUT A PRESENT
- * ONE THAT SAYS TOO LITTLE.
- *
- * Every key above is either drawn or explained. `fixed` was drawn, and drawn
- * as a label and a number, so three facts costModel.js goes to trouble to
- * carry arrived on the screen and were thrown away: whether a human has seen
- * the figure on an invoice, the date somebody last looked, and the reason the
- * bill exists. Vercel's assumed $0 rendered exactly like a confirmed free
- * tier, the domain's $12 placeholder rendered exactly like a bill, and the
- * panel's own copy claimed every line carried a checked date above eight rows
- * that carried none.
- *
- * A key-level test cannot see that, because the key was present the whole
- * time. These pin the fields inside it.
- */
+/** Every key above is either drawn or explained. */
 describe('a fixed cost is rendered with its provenance, not just its number', () => {
   it('the unverified flag reaches both tabs that list fixed bills', () => {
     // Costs tab: a tag beside the label, from the row builder.
@@ -225,9 +163,8 @@ describe('a fixed cost is rendered with its provenance, not just its number', ()
   });
 
   it('a watchlist entry keeps its severity and its unknown figure', () => {
-    // The watchlist is rendered on each vendor's own inventory row rather than
-    // as a second list of the same vendors. That is deliberate, and it dropped
-    // both the severity and the null cost until now.
+    // The watchlist is rendered on each vendor's own inventory row rather than as a
+    // second list of the same vendors.
     expect(APP).toContain('SEVERITY_WORDS[w.severity]');
     expect(APP).toMatch(/reads as unknown rather than as free/i);
   });

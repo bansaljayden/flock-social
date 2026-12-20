@@ -1,46 +1,3 @@
-/**
- * FULL-SCREEN VENUE SEARCH RESULTS OVERLAY
- *
- * 232 lines of `App.js`, declared inline inside `FlockAppInner`'s returned
- * tree as `{showSearchResults && (() => { ... })()}`. It moved here so it can
- * be fetched on demand instead of riding the boot chunk.
- *
- * WHY THIS ONE IS LAZY
- *
- * The two doors into it are both taps: "See All Results (N)" under the search
- * dropdown and the "All N results" pill on the Discover map. `showSearchResults`
- * starts false and nothing but those two buttons sets it true, so this tree is
- * unreachable on first paint and its chunk is bytes every person who opens
- * Flock downloads and never executes. Mounted behind `React.lazy` and gated on
- * `showSearchResults` at the call site, the chunk is requested the first time
- * somebody asks to see the whole list, and resolves from the module cache on
- * every later tap.
- *
- * WHY EVERYTHING ARRIVES AS A PROP
- *
- * Same reasoning as the screens under `src/screens`. The block closed over 23
- * names in `FlockAppInner`, and a context would have to enumerate the same 23
- * into a provider value, so it buys nothing and hides the dependency surface.
- * They are parameters instead, which makes the whole dependency surface of this
- * file its parameter list plus its imports, and turns a name this component
- * reads but does not receive into a `no-undef` build failure rather than a prop
- * that is silently undefined and renders as nothing.
- *
- * The state, the setters and the search effects deliberately did NOT move. They
- * live in `FlockAppInner`, which does not unmount when this overlay closes, so
- * the typed query, the results and the chosen sort survive closing and
- * reopening it exactly as they did before.
- *
- * Six names arrive as props that are not state: `DialogBehavior`,
- * `EmptyMark`, `ListSkeleton`, `crowdColorFor`, `crowdInkFor` and
- * `ownerReportShown` are module-level definitions in `App.js` shared with
- * surfaces other than this one. Copying them here would be a second definition
- * free to drift from the first, so they stay there and come in.
- *
- * The body below is the old block verbatim, including its original indentation,
- * so it can be diffed against the deleted lines character for character.
- * Nothing was renamed, reformatted or improved on the way across.
- */
 import React from 'react';
 import { venueMatchesCategory } from '../lib/venueCategory';
 import Icons from './ui/Icons';
@@ -49,9 +6,6 @@ import { crowdLabelFor } from '../lib/crowd';
 import { onVenuePhotoError } from '../lib/venuePhoto';
 // Miles or kilometres by the device's region (lib/distance.js).
 import { formatDistance } from '../lib/distance';
-// Tables at the listed venues, for the ones whose Flux sensor watches them:
-// one POST for the whole list, again each minute while it is open
-// (lib/tableSummaries.js), the words TableAvailability's.
 import { useTableSummaries } from '../lib/tableSummaries';
 import TableAvailability from './venue/TableAvailability';
 
@@ -119,10 +73,8 @@ export default function SearchResultsOverlay({
               const scoreB = (b.stars || 0) * 20 - (typeof b.crowd === 'number' ? b.crowd : 50) + (b.topRated ? 30 : 0);
               return scoreB - scoreA;
             });
-            // TOP RATED MEANS THE TOP. Every venue at 4.5 stars or more carried
-            // the chip, so in a city search all three cards on screen wore it
-            // and it said nothing. It goes on the two best-rated of those in
-            // this list, whatever the sort.
+            // Every venue at 4.5 stars or more carried the chip, so in a city search all
+            // three cards on screen wore it and it said nothing.
             const topRatedIds = new Set(
               [...sorted].filter((v) => v.topRated && v.stars)
                 .sort((a, b) => (b.stars || 0) - (a.stars || 0))
@@ -132,36 +84,18 @@ export default function SearchResultsOverlay({
 
             return (
               <div style={{ position: 'absolute', inset: 0, zIndex: 100, display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-primary)' }}>
-                {/* modal={false} because this is a push over Discover rather
-                    than an overlay on top of everything: the bottom tab bar
-                    is still on screen beside it, so trapping Tab would take
-                    a control the eye can see away from the keyboard. What it
-                    buys is focus-in, Escape, and focus back where it was. */}
                 <DialogBehavior modal={false} onClose={() => setShowSearchResults(false)} />
                 {/* Search bar header */}
                 <div style={{ backgroundColor: 'var(--bg-card-solid)', flexShrink: 0, boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
                   <div style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <div style={{ flex: 1, position: 'relative' }}>
-                      {/* LOCAL STATE, COMMITTED ON A DEBOUNCE. This was a
-                          controlled input whose value lived at the top of the
-                          app, so every character re-rendered the whole tree AND
-                          this list of venue cards underneath it. Nothing here
-                          is timing-sensitive: the network search behind
-                          handleVenueQueryChange is already on an 800ms debounce
-                          of its own, so the only thing the 120ms commit delays
-                          is the box's own echo. */}
                       <SearchInputLocal aria-label="Search venues"
                         inputRef={searchResultsInputRef}
                         type="text"
                         initialValue={venueQuery}
                         onCommit={handleVenueQueryChange}
                         placeholder="Search restaurants, bars, venues..."
-                        /* NO autoFocus. Both doors into this list are "View
-                           all" / "All N results" buttons: the person tapped to
-                           SEE the results, and on a phone focusing this field
-                           raised the keyboard over the bottom two thirds of
-                           the list they had just asked for. A field they can
-                           tap is a field they can still search with. */
+                        /* A field they can tap is a field they can still search with. */
                         style={{ width: '100%', padding: '12px 40px 12px 38px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: `2px solid ${venueQuery ? colors.navy : colors.borderDefault}`, fontSize: 'var(--t-label)', outline: 'none', boxSizing: 'border-box', transition: 'opacity 0.2s ease', fontWeight: '500' }}
                         autoComplete="off"
                       />
@@ -172,11 +106,7 @@ export default function SearchResultsOverlay({
                     </div>
                   </div>
 
-                  {/* Back to map + count + sort. The three sort chips keep
-                      one line each and the row wraps: at 390px they do not
-                      fit beside Map and the count, and squeezed into the
-                      space left, Best Rated broke onto two lines while its
-                      neighbours kept one. They move under Map together. */}
+                  {/* Back to map + count + sort. */}
                   <div style={{ padding: '0 12px 10px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
                     <button className="hit44" onClick={() => setShowSearchResults(false)} style={{ display: 'flex', alignItems: 'center', gap: '4px', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 0', flexShrink: 0 }}>
                       {Icons.arrowLeft(colors.navy, 14)}
@@ -227,12 +157,9 @@ export default function SearchResultsOverlay({
                     const crowdColor = crowdColorFor(crowdScore) || 'var(--border-mid)';
                     const crowdInk = crowdInkFor(crowdScore, colors) || 'var(--text-secondary)';
                     const crowdLabel = prediction ? prediction.label : crowdLabelFor(crowdScore);
-                    // The 12 hour sparkline that used to sit here was built from a
-                    // hand-written table of hour offsets applied to the current
-                    // score. The detail card for the same venue, one tap away,
-                    // renders the server's real forecast, so the two disagreed
-                    // about one venue inches apart in the flow. Deleted rather
-                    // than reconciled: the list has no real hourly data to draw.
+                    // The detail card for the same venue, one tap away, renders the
+                    // server's real forecast, so the two disagreed about one venue inches
+                    // apart in the flow.
 
                     return (
                       <button className="hit44"
@@ -257,52 +184,15 @@ export default function SearchResultsOverlay({
                                 </div>
                               )}
                               {crowdScore != null && (
-                              /* THE FIGURE IS DRAWN, THE MEANING IS SPOKEN.
-                                 This pill was a coloured dot and a bare number,
-                                 so a screen reader met "43" with no scale and
-                                 no unit attached to it: 43 of what, out of
-                                 what, high or low. The chat module's CrowdDial
-                                 already settled this exact question and says
-                                 so in its own header, so this follows it
-                                 rather than inventing a second answer.
-
-                                 role="img" makes the pill one leaf with this
-                                 name, instead of an unnamed group whose
-                                 aria-label a screen reader is free to ignore,
-                                 and it stops the number being announced twice.
-
-                                 "out of 100" and not "percent", deliberately.
-                                 A BestTime score is relative busyness on a
-                                 0-100 ladder, not a share of capacity, and
-                                 calling it a percentage would be a claim about
-                                 how full the room is that nothing here can
-                                 support.
-
-                                 THE PLATE IS OPAQUE, the same shape as the Top
-                                 Rated chip on the other corner of this photo.
-                                 It was a 9% wash of the crowd hue over an 8px
-                                 backdrop-filter: one per result row, each over
-                                 its own photograph, so a scrolled list of
-                                 twenty was twenty live blur regions and none of
-                                 it could be hoisted to the list. The wash was
-                                 also doing no work of its own on an unscored
-                                 row, because crowdColor falls back to a var()
-                                 reference there and a var() with two hex digits
-                                 glued to the end of it is not a colour at all,
-                                 so those rows had no plate and the blur alone.
-                                 Solid now, with the ink token the no-photo
-                                 variant of this same badge already takes. */
+                              /* The chat module's CrowdDial already settled this exact
+                                 question and says so in its own header, so this follows
+                                 it rather than inventing a second answer. */
                               <div
                                 role="img"
                                 aria-label={ownerReportShown(prediction)
                                   ? `${prediction?.ownerReport?.noun || 'venue'} says ${crowdScore} out of 100${crowdLabelFor(crowdScore) ? `, ${crowdLabelFor(crowdScore)}` : ''}`
                                   : `Crowd level ${crowdScore} out of 100${crowdLabelFor(crowdScore) ? `, ${crowdLabelFor(crowdScore)}` : ''}`}
                                 style={{ position: 'absolute', top: '8px', right: '8px', padding: '4px 8px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--bg-card-solid)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                {/* An owner-asserted number carries its source
-                                    even at list size — "{venue-type} says" is
-                                    the label that keeps it honest (noun is
-                                    category-derived server-side), and the
-                                    detail card one tap away says the rest. */}
                                 <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: crowdInk }}>{ownerReportShown(prediction) ? `${prediction?.ownerReport?.noun || 'venue'} says ${crowdScore}` : `${crowdScore}`}</span>
                               </div>
                               )}
@@ -341,22 +231,10 @@ export default function SearchResultsOverlay({
                                 {ownerReportShown(prediction) ? `${((prediction?.ownerReport?.noun || 'venue').charAt(0).toUpperCase())}${(prediction?.ownerReport?.noun || 'venue').slice(1)} says ${crowdScore}` : `${crowdLabel} ${crowdScore}`}
                               </span>
                             )}
-                            {/* Photo cards carry the bare percentage in their
-                                overlay, so this names it. Photo-less cards
-                                already printed "{label} {score}%" one span to
-                                the left, so here this line said the same word
-                                twice on one row. */}
+                            {/* Photo cards carry the bare percentage in their overlay, so
+                                this names it. */}
                             {crowdLabel && (venue.photo_url || crowdScore == null) && (
                             <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, display: 'flex', alignItems: 'center', gap: '3px' }}>
-                              {/* ESTIMATE FRAMING ON THE BROWSE SURFACE. The venue
-                                  DETAIL sheet carries an attribution line naming
-                                  where the number came from; the list card
-                                  printed a bare label. An
-                                  app was rejected by App Review for showing model
-                                  output it could not source, and a crowd forecast
-                                  is exactly that shape. Owner-reported readings are
-                                  already labelled as the venue's own word, so only
-                                  the model's own guess needs the qualifier. */}
                               {Icons.clock(colors.navy, 12)} {ownerReportShown(prediction) ? crowdLabel : `${crowdLabel} (est.)`}
                             </span>
                             )}

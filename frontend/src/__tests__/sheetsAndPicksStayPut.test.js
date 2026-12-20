@@ -1,25 +1,4 @@
-/**
- * Things that showed in the wrong place, or under something else.
- *
- *   1. A venue pick (Change place in a plan or a DM, Pick a venue while making
- *      a plan) was ended only by Cancel or a Select button. Left by the tab
- *      bar or a push, it stayed armed: the next venue opened anywhere offered
- *      to add itself to the plan the pick was started in, and a DM pick pinned
- *      the place in whichever thread was open by then. Leaving Discover ends
- *      the pick.
- *   2. The toast was drawn under the venue sheet, the payment sheets and the
- *      photo viewer, so a refused review said nothing until the sheet was
- *      closed. The report sheet opened under the venue sheet. Both are above
- *      it now, and the toast stays under the safety alert.
- *   3. A search answered from the cache left an earlier search's failure line
- *      above the good rows.
- *   4. Edit profile drew a save's answer above the first field, out of view
- *      from the Save button, and the button flashed a check on every tap,
- *      refused or not. The answer is scrolled into view and the check is gone.
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern=sheetsAndPicksStayPut
- */
+/** Things that showed in the wrong place, or under something else. */
 const fs = require('fs');
 const path = require('path');
 

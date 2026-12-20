@@ -1,61 +1,7 @@
 'use strict';
-// Run: node --test __tests__/webhookSignaturesEndToEnd.test.js  (from backend/)
-// ===========================================================================
-// THE THREE INBOUND WEBHOOKS, SIGNED FOR REAL, THROUGH server.js'S OWN WIRING
-// ===========================================================================
-// Stripe, Resend and RevenueCat each POST to a route that takes no JWT, and
-// each route's own tests mount its router on a bare express app behind a body
-// parser of the test's choosing. That proves the router. It cannot see the two
-// things server.js decides for these routes, and both fail closed, with
-// nothing in the app looking broken, when they go wrong:
-//
-//   * THE RAW BYTES. Stripe and Svix sign the payload exactly as sent, and
-//     req.rawBody reaches /api/stripe-webhook and /api/email-events only
-//     because their rows in SCOPED_JSON_PARSERS give them the parser that
-//     keeps it. Without the row, every genuine Stripe event and every bounce
-//     is refused, while a test of the bare router still passes.
-//   * THE MOUNT ORDER. All three must be mounted above the bare /api
-//     catch-alls, whose router.use(authenticate) answers 401 to anything
-//     without a JWT before the webhook router is reached.
-//
-// So the request path here is the one production builds, and the signatures
-// are real:
-//   * Stripe is the installed SDK on both sides: generateTestHeaderString
-//     signs, and services/proBilling.js verifies with constructEvent. The
-//     bytes, the secret and the 300 s tolerance are all exercised, which a
-//     fake SDK checks none of;
-//   * Svix is computed here from its published scheme, with rotation lists
-//     and stale timestamps in both directions;
-//   * RevenueCat is the shared secret in Authorization, right and wrong;
-//   * the signed bodies are indented JSON with non-ASCII text, which is what
-//     Stripe sends, and which a verifier that re-serialises the parsed body
-//     instead of hashing the bytes refuses.
-//
-// HOW server.js IS RUN. Requiring it boots it (migrations, a listening port),
-// so this file never does. Its parser block and global error handler are
-// lifted out of the source and run, by the anchors bodyLimitAudit.test.js
-// uses. Its `app.use('/api...')` rows are read in file order, and each row that
-// mounts one of the three webhook routers or a bare /api catch-all mounts the
-// real router at the real prefix. Only the database pool and the outbound
-// network are stubbed, and every event here is one these routes answer
-// without the network.
-//
-// WHAT A LIFT CANNOT SEE is middleware above the lifted block, so a source
-// check at the end pins that no body parser runs before it.
-//
-// Checked once against in-memory copies of the code, each of these turns this
-// file red: deleting the Stripe, Resend or RevenueCat row from
-// SCOPED_JSON_PARSERS, or pointing either raw-bytes row at webhookJsonParser;
-// deleting any of the three mount rows, moving one below the catch-alls or
-// above the parsers, or moving a catch-all above one; an express.json() above
-// or inside the lifted block; verifying JSON.stringify(req.body), or a latin1
-// reading of the bytes, for Stripe or Svix; a fixed Stripe secret, the API key
-// used as the secret, or a ten-year tolerance; Svix reading only the first or
-// only the last signature, or accepting timestamps from the future; and
-// RevenueCat's secret check removed or weakened to a prefix match.
-//
-// Every secret is generated per run and never printed.
-// ===========================================================================
+// All three must be mounted above the bare /api catch-alls, whose
+// router.use(authenticate) answers 401 to anything without a JWT before the webhook
+// router is reached.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -66,14 +12,8 @@ const path = require('node:path');
 const express = require('express');
 const Stripe = require('stripe');
 
-// ---------------------------------------------------------------------------
-// 0. The environment, the database and the network
-// ---------------------------------------------------------------------------
-// Assembled at runtime so no literal here looks like a key. The two API keys
-// only have to clear their 16-character floors: Stripe has to count as
-// configured for its webhook to answer at all, and RevenueCat's subscriber
-// re-read is configured the way production has it. No event below makes a
-// call that uses either.
+// The environment, the database and the network Assembled at runtime so no literal here
+// looks like a key.
 const SECRETS = {
   STRIPE_SECRET_KEY: ['sk', 'test', crypto.randomBytes(16).toString('hex')].join('_'),
   STRIPE_WEBHOOK_SECRET: `whsec_${crypto.randomBytes(24).toString('base64')}`,
@@ -84,10 +24,8 @@ const SECRETS = {
 Object.assign(process.env, SECRETS);
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'webhook-end-to-end-test-secret';
 
-// The real pool object with its two entry points replaced before any router
-// loads, so nothing here can reach a database. The one write a verified event
-// below makes is the Resend route's suppression row. It is recorded, so a
-// test can tell a bounce that was acted on from one that was refused.
+// The real pool object with its two entry points replaced before any router loads, so
+// nothing here can reach a database.
 const pool = require('../config/database');
 const suppressed = new Map(); // address -> reason
 function answer(sql, params) {
@@ -100,9 +38,7 @@ function answer(sql, params) {
 pool.query = async (sql, params) => answer(sql, params);
 pool.connect = async () => ({ query: async (sql, params) => answer(sql, params), release() {} });
 
-// RevenueCat is reached through global fetch and Stripe's API through
-// https.request. Nothing here needs either, so a call is recorded and refused,
-// and every test checks afterwards that none was made.
+// RevenueCat is reached through global fetch and Stripe's API through https.request.
 const outbound = [];
 const realFetch = global.fetch;
 const realHttpsRequest = https.request;
@@ -130,10 +66,8 @@ const ROUTERS = {
 };
 const { CHAT_IMAGE_MAX_BYTES } = require('../sockets/handlers');
 
-// ---------------------------------------------------------------------------
-// 1. server.js, lifted out of its source
-// ---------------------------------------------------------------------------
-// LF throughout, so the row patterns below hold on a CRLF checkout too.
+// server.js, lifted out of its source LF throughout, so the row patterns below hold on a
+// CRLF checkout too.
 const SERVER_SRC = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8').replace(/\r\n/g, '\n');
 
 // The anchors bodyLimitAudit.test.js lifts the same block by.
@@ -174,10 +108,7 @@ function liftErrorHandler(src) {
   return handler;
 }
 
-// Every `app.use('/api...', ...)` row in server.js, in file order, with the
-// router it mounts resolved to its file under routes/: an inline require, or a
-// name bound by `const x = require('./routes/...');`. A row that mounts no router,
-// such as a limiter on its own, resolves to null.
+// A row that mounts no router, such as a limiter on its own, resolves to null.
 function apiMountRows(src) {
   const bound = new Map();
   for (const m of src.matchAll(/^const (\w+) = require\('\.\/routes\/(\w+)'\);/gm)) bound.set(m[1], m[2]);
@@ -190,9 +121,6 @@ function apiMountRows(src) {
   });
 }
 
-// The request path production builds for these routes: the parser block, then
-// each row above that mounts a router this file has, in server.js's order,
-// then server.js's error handler.
 function buildStack(src) {
   const app = express();
   const limits = liftParserBlock(src, app);
@@ -204,18 +132,11 @@ function buildStack(src) {
 }
 const { app: STACK, limits: LIMITS } = buildStack(SERVER_SRC);
 
-// ---------------------------------------------------------------------------
-// 2. One server for the file, and a client that sends exact bytes
-// ---------------------------------------------------------------------------
-// The local e2e stack (tools/e2e) holds these ports for its web app, API and
-// Postgres; an ephemeral port that lands on one is drawn again.
 const E2E_PORTS = new Set([3199, 5199, 59610]);
 let server;
 let port;
 
-// The routes log suppressions and refusals. That output is kept out of the
-// test run and attached to each response instead, so a failing assertion
-// prints what the route said along with what it answered.
+// The routes log suppressions and refusals.
 const logged = [];
 const realConsole = { log: console.log, warn: console.warn, error: console.error };
 
@@ -282,12 +203,7 @@ const freshId = (prefix) => `${prefix}_${crypto.randomBytes(8).toString('hex')}`
 // between the socket and the HMAC changes what is hashed.
 const NON_ASCII = 'Caf\u{e9} \u{1F989}';
 
-// ===========================================================================
-// 3. Stripe: the installed SDK signs, and the same SDK verifies in the route
-// ===========================================================================
-// An event type the route acknowledges and ignores, so a 200 needs nothing but
-// a verified signature, and its `ignored` is the type the route read out of
-// the verified body. Indented the way Stripe sends it.
+// Indented the way Stripe sends it.
 function stripeEvent(extra = {}) {
   return JSON.stringify({
     id: freshId('evt'),
@@ -315,9 +231,7 @@ function assertStripeIgnored(res, what) {
   assert.deepEqual(res.json, { received: true, ignored: 'product.created' }, why(res, what));
 }
 
-// The refusal the signature check gives. A bare 400 is not enough: with no raw
-// bytes the route refuses with another message, which a status check alone
-// would let through with server.js's parser row gone.
+// The refusal the signature check gives.
 function assertStripeRefused(res, what) {
   assert.equal(res.status, 400, why(res, what));
   assert.deepEqual(res.json, { error: 'Invalid signature' }, why(res, what));
@@ -342,9 +256,6 @@ test('Stripe: one changed byte is refused', async () => {
 });
 
 test('Stripe: a signature older than the 300 s tolerance is refused, and one inside it is not', async () => {
-  // The SDK checks age only, and age only grows between signing here and
-  // verifying there: the old one cannot slip back inside the window, and the
-  // fresh one has ten seconds of room.
   const body = stripeEvent();
   assertStripeIgnored(await postStripe(body, stripeHeader(body, { timestamp: now() - 290 })));
   assertStripeRefused(await postStripe(body, stripeHeader(body, { timestamp: now() - 301 })));
@@ -387,12 +298,7 @@ test('Stripe: an event past the 64 KB default still fits the webhook ceiling', a
   assertStripeIgnored(await postStripe(body, stripeHeader(body)));
 });
 
-// ===========================================================================
-// 4. Resend: Svix's scheme, computed here
-// ===========================================================================
-// HMAC-SHA256 over `${svix-id}.${svix-timestamp}.${body}`, keyed on the base64
-// half of the whsec_ secret, sent as `v1,<base64 mac>`. While a secret rotates
-// the header carries several, space separated.
+// While a secret rotates the header carries several, space separated.
 const SVIX_KEY = Buffer.from(SECRETS.RESEND_WEBHOOK_SECRET.slice('whsec_'.length), 'base64');
 
 // A permanent bounce, so a verified event leaves a mark: its address lands in
@@ -480,9 +386,8 @@ test('Resend: during a rotation, one valid signature anywhere in a space-separat
 });
 
 test('Resend: a timestamp ten minutes off is refused in either direction', async () => {
-  // Ten minutes, not 301 seconds: a second can tick between signing here and
-  // checking there, and 301 in the future would then be inside the window.
-  // The exact edge is pinned on a fixed clock in the next test.
+  // Ten minutes, not 301 seconds: a second can tick between signing here and checking
+  // there, and 301 in the future would then be inside the window.
   const body = bounceEvent('late@example.com');
   for (const [what, ts] of [['ten minutes ahead', now() + 600], ['ten minutes behind', now() - 600]]) {
     assertSvixRefused(await postSvix(body, svixHeaders(body, { ts })), 400, 'Stale signature', what);
@@ -508,14 +413,8 @@ test('Resend: every spelling Express routes to the handler gets the raw bytes', 
   }
 });
 
-// ===========================================================================
-// 5. RevenueCat: the shared secret, through the same stack
-// ===========================================================================
-// RevenueCat signs nothing; the Authorization header is the whole boundary.
-// The event is the dashboard's TEST, which the route answers without the
-// database or the network. It carries enough subscriber attributes to be past
-// the 64 KB default, so every request here also needs server.js's scoped
-// webhook ceiling: without that row the parser answers 413 before the route.
+// RevenueCat: the shared secret, through the same stack RevenueCat signs nothing; the
+// Authorization header is the whole boundary.
 const RC_EVENT = JSON.stringify({
   api_version: '1.0',
   event: {
@@ -554,9 +453,8 @@ test('RevenueCat: a wrong secret of the same length, or none, is refused by the 
   const wrong = `${s.slice(0, -1)}${s.endsWith('0') ? '1' : '0'}`;
   for (const [what, authorization] of [['Bearer, wrong', `Bearer ${wrong}`], ['bare, wrong', wrong], ['none', undefined]]) {
     const res = await postRevenueCat(authorization);
-    // The route's own 401. A catch-all's authenticate answers 401 too, but as
-    // 'No token provided' or 'Invalid token', so the body is what shows the
-    // request reached routes/revenuecat.js.
+    // A catch-all's authenticate answers 401 too, but as 'No token provided' or 'Invalid
+    // token', so the body is what shows the request reached routes/revenuecat.js.
     assert.equal(res.status, 401, why(res, what));
     assert.deepEqual(res.json, { error: 'Unauthorized' }, why(res, what));
   }
@@ -568,11 +466,7 @@ test('RevenueCat: every spelling Express routes to the handler gets the webhook 
   }
 });
 
-// ===========================================================================
-// 6. The wiring, read from server.js
-// ===========================================================================
-// Sections 3 to 5 run these rows. This says where they must be, so a row that
-// moves fails with a sentence naming it rather than a 401 in another test.
+// The wiring, read from server.js Sections 3 to 5 run these rows.
 const WEBHOOK_MOUNTS = [
   ['stripeWebhook', '/api/stripe-webhook'],
   ['revenuecat', '/api/revenuecat'],
@@ -596,10 +490,8 @@ test('server.js mounts each webhook once, below the parser block and above the b
   }
 });
 
-// Comments out, code kept. server.js writes its comments as `//` lines, as
-// `//` after code, and now and then as a one-line `/* */`, and those are what
-// this strips. It errs toward a false alarm: a comment it misses that names a
-// parser fails the test below rather than passing it.
+// server.js writes its comments as `//` lines, as `//` after code, and now and then as a
+// one-line `/* */`, and those are what this strips.
 function withoutComments(src) {
   return src.split('\n')
     .filter((line) => !/^\s*(?:\/\/|\/?\*)/.test(line))
