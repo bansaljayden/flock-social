@@ -298,7 +298,7 @@ test('ABUSE O2: retraction does NOT clear a strike already stamped', () => {
 });
 
 
-test('HELD: the 90-minute expiry is enforced in SQL and again in JavaScript', () => {
+test('the 90-minute expiry is enforced in SQL and again in JavaScript', () => {
   const sql = ownerReports.LIVE_OWNER_REPORTS_SQL.replace(/\s+/g, ' ');
   assert.match(sql, /INTERVAL '90 minutes'/);
   assert.strictEqual(ownerReports.OWNER_REPORT_TTL_MINUTES, 90);
@@ -307,7 +307,7 @@ test('HELD: the 90-minute expiry is enforced in SQL and again in JavaScript', ()
   assert.strictEqual(ownerReports.liveOwnerReport(ownerRow({ agoMs: 90 * MIN - 1 }), NOW).percent, 95);
 });
 
-test('HELD: suppression is keyed on the place id, so moving the claim to a new account does not shed strikes', () => {
+test('suppression is keyed on the place id, so moving the claim to a new account does not shed strikes', () => {
   const suppression = ownerReports.strikeCountSql('r.google_place_id').replace(/\s+/g, ' ');
   assert.match(suppression, /s\.google_place_id = r\.google_place_id/);
   assert.strictEqual(/venue_user_id/.test(suppression), false,
@@ -316,14 +316,14 @@ test('HELD: suppression is keyed on the place id, so moving the claim to a new a
   assert.ok(ownerReports.LIVE_OWNER_REPORTS_SQL.includes(`${ownerReports.strikeCountSql('r.google_place_id')} < 3`));
 });
 
-test('HELD: one account filing six reports is one reporter, so the strike floor is not row-countable', () => {
+test('one account filing six reports is one reporter, so the strike floor is not row-countable', () => {
   const row = ownerRow({ percent: 95, agoMs: 10 * MIN });
   const spam = reports([11, 11, 11, 11, 11, 11], 1, NOW - 5 * MIN);
   assert.strictEqual(ownerReports.contemporaneousReports(spam, row, NOW).length, 1);
   assert.strictEqual(ownerReports.strikeableDivergence(spam, row, 95, NOW), false);
 });
 
-test('HELD: a reading inside 25 points of the room is never struck, at the exact boundary', () => {
+test('a reading inside 25 points of the room is never struck, at the exact boundary', () => {
   const row = ownerRow({ percent: 45, agoMs: 10 * MIN });
   const room = reports([11, 12, 13], 1, NOW - 5 * MIN); // consensus 20
   assert.strictEqual(ownerReports.OWNER_DIVERGENCE_POINTS, 25);

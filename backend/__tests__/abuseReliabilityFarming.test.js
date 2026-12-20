@@ -286,7 +286,7 @@ function seedPairFlock(id, a, b, {
 }
 
 
-test('NOT BROKEN: the plan two friends made an hour ago and went to still counts', async () => {
+test('the plan two friends made an hour ago and went to still counts', async () => {
   const A = 41;
   const B = 42;
   CURRENT_USER = { id: A, name: 'Ada', email_verified: true, role: 'user' };
@@ -493,7 +493,7 @@ test('FIXED B2: event_time cannot be moved to before the flock existed, in the s
   assertQueriesUnderstood();
 });
 
-test('NOT BROKEN: rescheduling a live plan is untouched, including moving it earlier', async () => {
+test('rescheduling a live plan is untouched, including moving it earlier', async () => {
   const A = 78;
   const B = 79;
   CURRENT_USER = { id: A, name: 'Ada', email_verified: true, role: 'user' };
@@ -570,7 +570,7 @@ test('FIXED C: a user marked no_show cannot leave the completed flock, so the fl
   assertQueriesUnderstood();
 });
 
-test('NOT BROKEN: leaving anything that is still a plan is untouched', async () => {
+test('leaving anything that is still a plan is untouched', async () => {
   const M = 85;
   const H = 86;
   for (const status of ['planning', 'confirmed', 'cancelled']) {
@@ -660,7 +660,7 @@ test('STILL OPEN, but no longer silent: leave before the host marks, and the hos
   assertQueriesUnderstood();
 });
 
-test('NOT BROKEN: an honest attendance sheet carries no `unrecorded` key at all', async () => {
+test('an honest attendance sheet carries no `unrecorded` key at all', async () => {
   const A = 141;
   const B = 142;
   CURRENT_USER = { id: A, name: 'Ada', email_verified: true, role: 'user' };
@@ -676,7 +676,7 @@ test('NOT BROKEN: an honest attendance sheet carries no `unrecorded` key at all'
 });
 
 
-test('HELD: a non-creator member cannot mark attendance, so a stranger cannot be scored by force', async () => {
+test('a non-creator member cannot mark attendance, so a stranger cannot be scored by force', async () => {
   const A = 101;
   const V = 102;
   world.flocks.set(1200, {
@@ -697,7 +697,7 @@ test('HELD: a non-creator member cannot mark attendance, so a stranger cannot be
   assertQueriesUnderstood();
 });
 
-test('HELD: an INVITED (never accepted) second account does not make a farm flock count', async () => {
+test('an INVITED (never accepted) second account does not make a farm flock count', async () => {
   const A = 111;
   const B = 112;
   CURRENT_USER = { id: A, name: 'Mallory', email_verified: true, role: 'user' };
@@ -720,7 +720,7 @@ test('HELD: an INVITED (never accepted) second account does not make a farm floc
   assertQueriesUnderstood();
 });
 
-test('HELD: attendance cannot be marked on a flock that is not completed', async () => {
+test('attendance cannot be marked on a flock that is not completed', async () => {
   const A = 121;
   const B = 122;
   CURRENT_USER = { id: A, name: 'Mallory', email_verified: true, role: 'user' };

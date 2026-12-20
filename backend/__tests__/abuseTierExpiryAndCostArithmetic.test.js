@@ -227,7 +227,7 @@ test('P6: the public read binds the place id and nothing else; the status list l
 });
 
 
-test('GAP: no client value reaches a tier decision — attacked, held', async () => {
+test('no client value reaches a tier decision — attacked, held', async () => {
   expireTheComp();
   CURRENT_USER = { id: OWNER, name: 'Rick', email_verified: true, role: 'venue_owner', tier: 'pro', is_premium: true };
   const gated = await call('GET', '/api/venue-dashboard/intelligence');
@@ -239,7 +239,7 @@ test('GAP: no client value reaches a tier decision — attacked, held', async ()
   assertQueriesUnderstood();
 });
 
-test('GAP: an unrecognised tier string resolves to free on the gate, and the public read never sees it', async () => {
+test('an unrecognised tier string resolves to free on the gate, and the public read never sees it', async () => {
   // venueTierExpiry.test.js walks junk STATUSES and junk DATES, never a junk tier.
   for (const junk of ['platinum', '__proto__', 'constructor', '', null, 7, true]) {
     assert.strictEqual(resolveGrantedTier({ tier: junk, grant_tier: junk, grant_status: 'active', expires_at: null }, Date.now()), 'free',
@@ -256,7 +256,7 @@ test('GAP: an unrecognised tier string resolves to free on the gate, and the pub
   assertQueriesUnderstood();
 });
 
-test('GAP: a cached tier with NO grant row can never expire, by design and without a test elsewhere', () => {
+test('a cached tier with NO grant row can never expire, by design and without a test elsewhere', () => {
   // Rule 1 of resolveGrantedTier. It is deliberate (pre-migration-040 rows and
   // the e2e harness), and it means any hand-written tier is permanent.
   assert.strictEqual(resolveGrantedTier({ tier: 'pro' }, Date.now()), 'pro');

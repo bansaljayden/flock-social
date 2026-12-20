@@ -30,8 +30,6 @@ function pyStringList(source, name) {
   return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
 }
 
-// ── Finding 1: the corpus contract, and no soft column guards ───────────────
-
 test('prepare_features pins the exporter\'s exact 48-column contract', () => {
   const declared = pyStringList(PREPARE, 'EXPORT_COLUMNS');
   const exported = HEADER_COLUMNS;
@@ -85,8 +83,6 @@ test('the escape hatches default to require and are recorded in metadata', () =>
   assert.match(PREPARE, /'dropped_features': sorted\(DROPPED_FEATURES\)/);
 });
 
-// ── Finding 3: the baseline smoothing is no longer positional ───────────────
-
 test('baseline smoothing never uses a positional shift on the raw frame', () => {
   assert.ok(!/groupby\(\['venue_id',\s*'day_of_week'\]\)\['baseline_busyness'\]\.shift\(/.test(PREPARE),
     'the positional shift(1)/shift(-1) is back. It is the PREVIOUS ROW, not the previous ' +
@@ -103,8 +99,6 @@ test('baseline smoothing never uses a positional shift on the raw frame', () => 
   assert.match(PREPARE, /np\.roll\(arr, 1, axis=1\)/,
     'neighbours must wrap across the day boundary the way mlPredictor.getBaseline does');
 });
-
-// ── Finding 4: weather codes are recovered, not left constant ───────────────
 
 test('every weather description in the shipped corpus maps to a condition code', () => {
   // The 25 distinct non-empty weather_condition values in the 2026-08-12
@@ -130,8 +124,6 @@ test('every weather description in the shipped corpus maps to a condition code',
     'unmapped descriptions must be reported by name, never bucketed to "other" in silence');
 });
 
-// ── Finding 6: the gate measures the rows production serves ─────────────────
-
 test('the gate\'s row filter is IMPORTED from training, not re-implemented', () => {
   assert.match(PREPARE, /def serving_population_mask\(/,
     'the single definition of "rows production scores with the model" must live in ' +
@@ -150,8 +142,6 @@ test('the gate\'s row filter is IMPORTED from training, not re-implemented', () 
   assert.match(QUICK_EVAL, /realtime_unfiltered_diagnostic/,
     'the pre-fix unfiltered number stays as a labelled diagnostic so the change is visible');
 });
-
-// ── Finding 7: the incumbent comparison exists and is required ──────────────
 
 test('quick_eval loads and scores the incumbent artifact', () => {
   assert.match(QUICK_EVAL, /INCUMBENT_DIR = MODELS_DIR \/ 'incumbent'/);
@@ -200,8 +190,6 @@ test('the gate did not get weaker: MAE may not regress and there is an absolute 
   assert.match(QUICK_EVAL, /GATE_MAE_IMPROVEMENT = 5\.0/);
   assert.match(QUICK_EVAL, /GATE_R2_IMPROVEMENT = 0\.10/);
 });
-
-// ── Finding 10: the diagnostics are aligned to the rows they describe ───────
 
 test('evaluate_model never positionally truncates the raw CSV against the matrix', () => {
   assert.ok(!/read_csv\(SCRIPT_DIR \/ 'training_data\.csv'\)/.test(EVALUATE),

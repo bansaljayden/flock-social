@@ -599,7 +599,7 @@ async function publishesFor(own, peers) {
   return f ? f.value.medianReading : null;
 }
 
-test('finding A: the distribution eight of ten owners agree on is published, not refused', async () => {
+test('the distribution eight of ten owners agree on is published, not refused', async () => {
   // Ten owners, eight of them sitting exactly on the published value, one dead venue and
   // one packed one.
   const published = await publishesFor(70, [20, 70, 70, 70, 70, 70, 70, 70, 95]);
@@ -615,7 +615,7 @@ test('finding A: the distribution eight of ten owners agree on is published, not
   assert.strictEqual(thin, null, 'a value only one reporter could have posted names that reporter');
 });
 
-test('finding A: the support gate is monotone in cohort size, which the old one was not', () => {
+test('the support gate is monotone in cohort size, which the old one was not', () => {
   // A gate whose publish rate FALLS as the population grows is the defect, and it is not
   // obvious from reading either rule.
   const rate = (n) => {
@@ -651,7 +651,7 @@ async function rotate(jaws, target) {
   return cards;
 }
 
-test('finding B: rotating the asking venue no longer produces five different cohorts', async () => {
+test('rotating the asking venue no longer produces five different cohorts', async () => {
   // The second set is one that PUBLISHES, so this is not passing on the strength of five
   // identical refusals.
   for (const jaws of [[0, 20, 30, 40, 60], [45, 45, 50, 55, 55]]) {
@@ -668,7 +668,7 @@ test('finding B: rotating the asking venue no longer produces five different coh
   assert.ok(publishing.every((c) => c.startsWith('published:')), 'this jaw set does answer');
 });
 
-test('finding B: the five-tuple no longer partitions the honest reading into eleven classes', async () => {
+test('the five-tuple no longer partitions the honest reading into eleven classes', async () => {
   // Five controlled venues, each one asking in turn, five answers.
   const legacyRotation = new Map();
   for (let target = 0; target <= 100; target += 1) {

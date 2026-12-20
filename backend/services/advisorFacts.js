@@ -222,8 +222,7 @@ const isRefusal = (entry) => !!entry && entry.status === 'refused';
 
 // Hard refusal classes (ADVISOR-GROUNDING §1)
 const HARD_REFUSALS = {
-  // MODEL-EPOCH-FINDING item 5: nothing venue-facing explains a prediction until the
-  // epoch figures are reproduced.
+  // Nothing an owner reads explains why a prediction moved.
   causalWhy: () => makeRefusal({
     id: 'refuse_causal_why',
     reason: 'We do not explain why a number moved. Any cause we named would be a guess dressed as analysis, and our own measurements say the model cannot support one.',

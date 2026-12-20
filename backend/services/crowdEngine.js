@@ -761,11 +761,8 @@ function estimateCapacity(venue, score, ownerCapacity) {
   const reviews = venue.user_ratings_total || 0;
   let max;
 
-  // This is DEFERRED.md section 3's third bullet, now closed. It is NOT
-  // mlPredictor.guessCategory, which tests night_club first on purpose: that
-  // one feeds the model a trained category and has to match how the corpus was
-  // labelled (cf820a9). The model's label and the rule engine's room can
-  // legitimately differ; the three numbers on one card cannot.
+  // Not mlPredictor.guessCategory, which tests night_club first to match how the
+  // training data was labelled.
   if (isSportsBar(types)) {
     max = reviews >= 2000 ? 250 : reviews >= 1000 ? 180 : reviews >= 500 ? 120 : 60;
   } else if (isBreweryLike(types)) {

@@ -472,7 +472,7 @@ test('FIXED L: resubmitting old reviews cannot push a complaint off the page', a
   assertQueriesUnderstood();
 });
 
-test('FIXED L1b: the page is deterministic when two reviews share a timestamp', async () => {
+test('the page is deterministic when two reviews share a timestamp', async () => {
   // A LIMIT over a tie can drop one row and show another twice. Both of these
   // are written at the same instant, which is what a scripted burst produces.
   const A = 566;
@@ -489,7 +489,7 @@ test('FIXED L1b: the page is deterministic when two reviews share a timestamp', 
   assertQueriesUnderstood();
 });
 
-test('FIXED L2: a reviewer editing their review RETIRES the owner\'s reply instead of deleting it', async () => {
+test('a reviewer editing their review RETIRES the owner\'s reply instead of deleting it', async () => {
   const OWNER = 570;
   const REVIEWER = 571;
   const FRIEND = 572;
@@ -541,7 +541,7 @@ test('FIXED L2: a reviewer editing their review RETIRES the owner\'s reply inste
   assertQueriesUnderstood();
 });
 
-test('FIXED L3: when verification moves to another account, the old owner\'s reply leaves the card', async () => {
+test('when verification moves to another account, the old owner\'s reply leaves the card', async () => {
   const OLD = 580;
   const NEW = 581;
   const REVIEWER = 582;
@@ -602,7 +602,7 @@ test('FIXED M: an unverified account cannot review, so a leaked tap is not unlim
 });
 
 
-test('HELD: no check-in source other than a signed NFC tap can buy presence', async () => {
+test('no check-in source other than a signed NFC tap can buy presence', async () => {
   const U = 580;
   as(U, 'Walker');
   // A manual check-in, an unsigned tap and a gps row, all at the venue, all recent.
@@ -621,7 +621,7 @@ test('HELD: no check-in source other than a signed NFC tap can buy presence', as
   assertQueriesUnderstood();
 });
 
-test('HELD: an UNVERIFIED claim on the same place cannot speak as the business', async () => {
+test('an UNVERIFIED claim on the same place cannot speak as the business', async () => {
   const REAL = 590;
   const SQUATTER = 591;
   const REVIEWER = 592;
@@ -642,7 +642,7 @@ test('HELD: an UNVERIFIED claim on the same place cannot speak as the business',
   assertQueriesUnderstood();
 });
 
-test('HELD: a hidden review cannot be replied to, and the reply route does not read it back', async () => {
+test('a hidden review cannot be replied to, and the reply route does not read it back', async () => {
   const OWNER = 600;
   const REVIEWER = 601;
   const FRIEND = 602;
@@ -661,7 +661,7 @@ test('HELD: a hidden review cannot be replied to, and the reply route does not r
   assertQueriesUnderstood();
 });
 
-test('HELD: an owner cannot review a venue they have never been to just by owning a DIFFERENT one', async () => {
+test('an owner cannot review a venue they have never been to just by owning a DIFFERENT one', async () => {
   const OWNER = 610;
   as(OWNER, 'Rick');
   world.profiles.push({ id: 1, user_id: OWNER, google_place_id: PLACE, verified: true, category: 'bar', verification_requested_at: null });
@@ -672,7 +672,7 @@ test('HELD: an owner cannot review a venue they have never been to just by ownin
   assertQueriesUnderstood();
 });
 
-test('HELD: an honest reviewer with no claim anywhere is not affected by any of this', async () => {
+test('an honest reviewer with no claim anywhere is not affected by any of this', async () => {
   // The whole point of the constraint on this change: the fix aims at
   // self-dealing and at the ordering, never at the reviewer.
   const U = 620;

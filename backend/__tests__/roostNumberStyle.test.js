@@ -17,7 +17,7 @@ test('dollar amounts carry their thousands separator, and a figure already group
     ['about $12480 a year, or $1350.50 a month', 'about $12,480 a year, or $1,350.50 a month'],
     ['already $1,350 and $23,400', 'already $1,350 and $23,400'],
     ['a 2026 menu and $500 minimums', 'a 2026 menu and $500 minimums'],
-    // Only a dollar amount is grouped (review, 11-03): a zip code,
+    // Only a dollar amount is grouped: a zip code,
     // a SKU, an invoice or a phone number is an identifier, not an amount.
     ['Flyer the 10001 and 10011 zip codes first.', 'Flyer the 10001 and 10011 zip codes first.'],
     ['SKU 100234, invoice #12345, call +15551234567, about 12480 covers', 'SKU 100234, invoice #12345, call +15551234567, about 12480 covers'],
@@ -39,7 +39,7 @@ test('a 24-hour time beside a 12-hour one reads in 12 hours, and nothing that co
     ['Flip the burgers at 14:00 on the grill timer.', 'Flip the burgers at 14:00 on the grill timer.'],
     ['Aim for ticket times between 13:00 and 15:00 minutes, and seat by 7 PM.', 'Aim for ticket times between 13:00 and 15:00 minutes, and seat by 7 PM.'],
     ['Plate it from 13:30 to 14:45 minutes before your 8 PM peak.', 'Plate it from 13:30 to 14:45 minutes before your 8 PM peak.'],
-    // Durations, timers, ratios and scores (review, 11-03).
+    // Durations, timers, ratios and scores.
     ['Keep ticket times under 15:00 at the peak, and pull a runner when they pass 20:00.', 'Keep ticket times under 15:00 at the peak, and pull a runner when they pass 20:00.'],
     ['Set the fryer timer to 03:30 and keep the quoted wait under 00:45.', 'Set the fryer timer to 03:30 and keep the quoted wait under 00:45.'],
     ['after 15:00 minutes, reseat the table', 'after 15:00 minutes, reseat the table'],
@@ -68,7 +68,7 @@ test('a sign goes only from a points gap under or over the venue\'s own usual, a
     // A sign the word contradicts is the one hint of the truth: it stays.
     ['Your reading was -18 points over your typical Monday.', 'Your reading was -18 points over your typical Monday.'],
     ['a lift of +6 points under your usual Friday', 'a lift of +6 points under your usual Friday'],
-    // Ranges, prepositions and longer numbers (review, 11-03).
+    // Ranges, prepositions and longer numbers.
     ['Your Mondays ran -18 to -25 points under your typical week.', 'Your Mondays ran -18 to -25 points under your typical week.'],
     ['Score went from -4 to -12 lower than last month.', 'Score went from -4 to -12 lower than last month.'],
     ['Your margin sits at -3% under the current menu prices.', 'Your margin sits at -3% under the current menu prices.'],

@@ -1,4 +1,4 @@
-// Honesty pins for the numbers shown to venue owners and admins (TASKS.md B2).
+// The numbers shown to venue owners and admins.
 const fs = require('fs');
 const path = require('path');
 

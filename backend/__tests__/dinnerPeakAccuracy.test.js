@@ -235,8 +235,7 @@ test('no offset AND no asserted hour is the server\'s UTC clock — and the payl
 });
 
 test('other zones and other peak hours land on their own wall clock, not the server\'s', async () => {
-  // Recheck: at the frozen instant (22:00Z) each offset puts the
-  // venue at a different hour, and each must be the hour scored.
+  // At the frozen instant (22:00Z) each offset puts the venue at a different hour.
   const zones = [
     { name: 'Los Angeles', offset: -420, hour: 15 },
     { name: 'Atlanta', offset: -240, hour: 18 },

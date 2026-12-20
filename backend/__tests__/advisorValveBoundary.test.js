@@ -1093,8 +1093,7 @@ test('a weekday may stand beside its date, and two numbers with a space between 
   assert.strictEqual(substituteFacts('{{fact:weekday}} {{fact:date}}', value).rendered, 'Tuesday Oct 27');
 });
 
-// A review found numbers that look like one figure
-// on screen and read as two to the checks. None may render.
+// Numbers that look like one figure on screen and read as two to the checks. None may render.
 test('no number the owner reads can be assembled from two hands, however the gap between them is written', () => {
   const { substituteFacts } = phrasing.internals;
   const value = (id) => ({ a: '1', b: '500', neg: '-18', four: '4', ten: '10', day: '27', reading: '8', weekday: 'Tuesday', date: 'Oct 27', hour: '8 PM', score: '84' })[id];

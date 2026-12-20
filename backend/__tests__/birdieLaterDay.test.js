@@ -412,8 +412,6 @@ test('an open place, or one Google gives no next opening for, carries no opening
   });
 });
 
-// ── 7. The review of 2026-11-06 ────────────────────────────────────────────
-
 test('the route: a card about a later day carries no number for now, even when the turn read the venue for now as well', async (t) => {
   await at(t, THURSDAY_AFTERNOON, async () => {
     const body = await ask('is hearth and bell busy now, and on the 13th?', [

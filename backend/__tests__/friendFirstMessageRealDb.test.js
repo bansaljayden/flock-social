@@ -248,8 +248,6 @@ test('a block ends it, and a report on the person carries the message', async ()
   assert.strictEqual(await dmCount(ann, bob), 0);
 });
 
-// --- What a review of the first version found -----------------
-
 const listOf = async (who) => (await call(who, 'GET', '/api/dm')).body;
 const until = async (check) => { for (let i = 0; i < 250 && !(await check()); i += 1) await new Promise((r) => setTimeout(r, 20)); };
 const sentOf = async (who) => (await call(who, 'GET', '/api/friends/outgoing')).body.requests;
