@@ -310,8 +310,7 @@ function MessageRow({
       ref={hostRef}
       data-message-id={message && message.id}
       /* A row that can be replied to keeps a sideways swipe for the reply; the back swipe
-         takes it only from the screen's edge band (hooks/useEdgeSwipeBack.js, decision
-         7). */
+         takes it only from the screen's edge band (hooks/useEdgeSwipeBack.js). */
       data-edge-swipe={swipeReply ? 'band' : undefined}
       className={`chat-swipe${dragging ? ' is-dragging' : ''}`}
       style={{

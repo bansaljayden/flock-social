@@ -248,3 +248,18 @@ test('reopening Birdie on a thread whose last answer is tall lands on that answe
   expect(box.scrollTop).toBe(78);
   expect(pinned).not.toHaveBeenCalled();
 });
+
+test('short of room, the suggestions give way before the box being typed in', () => {
+  // A 320 wide phone with the keys up leaves this sheet 268px.
+  for (const isAiFullscreen of [true, false]) {
+    const { container, unmount } = render(
+      <BirdiePanel {...panelProps({ aiMessages: [QUESTION, SHORT_ANSWER], isAiFullscreen, isAiPanel: !isAiFullscreen })} />
+    );
+    expect(container.querySelector('[data-birdie-suggestions]').style).toMatchObject({ minHeight: '0', overflowY: 'auto', flexShrink: '' });
+    const field = container.querySelector('input[aria-label="Ask Birdie"]');
+    let row = field;
+    while (row.parentElement.style.flexDirection !== 'column') row = row.parentElement;
+    expect(row.style.flexShrink).toBe('0');
+    unmount();
+  }
+});
