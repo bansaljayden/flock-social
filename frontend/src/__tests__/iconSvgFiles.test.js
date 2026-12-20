@@ -1,16 +1,6 @@
 /**
- * THE SVG FILES ARE THE ICONS.JS DRAWINGS, ONE FOR ONE.
- *
- * components/ui/icons/ holds every Icons.js glyph as a standalone SVG at 24 px,
- * for design tools and for anything that cannot run React. Two copies of a
- * drawing drift unless something holds them together, so this renders every
- * key and compares it with its file, character for character.
- *
- * After changing a glyph, rewrite the files (from frontend/):
- *   WRITE_ICON_SVGS=1 CI=true npx react-scripts test iconSvgFiles --watchAll=false
- *
- * HOW TO RUN
- *   cd frontend && CI=true npx react-scripts test iconSvgFiles --watchAll=false
+ * components/ui/icons/ holds every Icons.js glyph as a standalone SVG at 24 px, for
+ * design tools and for anything that cannot run React.
  */
 
 const fs = require('fs');
@@ -89,7 +79,7 @@ describe('components/ui/icons holds every Icons.js drawing as a file', () => {
   });
 
   test('the folder says how the files are kept and what the rules are', () => {
-    const readme = fs.readFileSync(path.join(DIR, 'README.md'), 'utf8');
+    const readme = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'notes', 'icons.md'), 'utf8');
     expect(readme).toContain('WRITE_ICON_SVGS=1');
     expect(readme).toMatch(/size \/ 10\.5/);
     expect(readme).toMatch(/currentColor/);
