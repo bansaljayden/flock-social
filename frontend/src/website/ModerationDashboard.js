@@ -634,20 +634,20 @@ export default function ModerationDashboard() {
                         />
                       <div style={S.actions}>
                         {canHide ? (
-                          <button disabled={busyId === r.id} onClick={() => act(r, 'hide')} style={S.btnHide}>Hide content</button>
+                          <button className="hit44" disabled={busyId === r.id} onClick={() => act(r, 'hide')} style={S.btnHide}>Hide content</button>
                         ) : null}
                         {canRestore ? (
-                          <button disabled={busyId === r.id} onClick={() => act(r, 'unhide')} style={S.btn}>Restore content</button>
+                          <button className="hit44" disabled={busyId === r.id} onClick={() => act(r, 'unhide')} style={S.btn}>Restore content</button>
                         ) : null}
                         {canWarn ? (
-                          <button disabled={busyId === r.id} onClick={() => act(r, 'warn')} style={S.btn}>Warn user</button>
+                          <button className="hit44" disabled={busyId === r.id} onClick={() => act(r, 'warn')} style={S.btn}>Warn user</button>
                         ) : null}
                         {canBan ? (
                           r.reported_user_banned
-                            ? <button disabled={busyId === r.id} onClick={() => act(r, 'unban')} style={S.btn}>Unban user</button>
-                            : <button disabled={busyId === r.id} onClick={() => act(r, 'ban')} style={S.btnBan}>Ban user</button>
+                            ? <button className="hit44" disabled={busyId === r.id} onClick={() => act(r, 'unban')} style={S.btn}>Unban user</button>
+                            : <button className="hit44" disabled={busyId === r.id} onClick={() => act(r, 'ban')} style={S.btnBan}>Ban user</button>
                         ) : null}
-                        {unhandled ? <button disabled={busyId === r.id} onClick={() => act(r, 'dismiss')} style={S.btn}>Dismiss</button> : null}
+                        {unhandled ? <button className="hit44" disabled={busyId === r.id} onClick={() => act(r, 'dismiss')} style={S.btn}>Dismiss</button> : null}
                       </div>
                       </>
                     )}
@@ -991,11 +991,11 @@ function VenueClaim({ venue: v, busy, error, reason, onReason, onDecide }) {
           />
           {error ? <div style={{ ...S.imgErr, marginTop: 8 }} role="alert">{error}</div> : null}
           <div style={S.actions}>
-            <button disabled={busy} onClick={() => onDecide(true)} style={S.btnHide}>Verify</button>
+            <button className="hit44" disabled={busy} onClick={() => onDecide(true)} style={S.btnHide}>Verify</button>
             {/* Declining is only meaningful against a standing request: it clears the
                 request and records the decision. */}
             {requested ? (
-              <button disabled={busy} onClick={() => onDecide(false)} style={S.btn}>Decline</button>
+              <button className="hit44" disabled={busy} onClick={() => onDecide(false)} style={S.btn}>Decline</button>
             ) : null}
           </div>
         </>

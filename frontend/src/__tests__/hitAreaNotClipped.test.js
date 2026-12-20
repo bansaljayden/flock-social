@@ -43,6 +43,13 @@ test('the moderation console\'s Refresh and evidence toggle carry the 44px box',
   expect(console_).toContain('<button className="hit44" onClick={toggleEvidence} style={S.evidenceToggle}>');
 });
 
+test('every decision on the moderation console carries it too, so Ban is not hit by a thumb meant for Warn', () => {
+  const console_ = fs.readFileSync(path.join(SRC, 'website', 'ModerationDashboard.js'), 'utf8');
+  const decisions = console_.match(/<button[^>]*onClick=\{\(\) => (?:act\(r, |onDecide\()[^>]*>/g);
+  expect(decisions).toHaveLength(8);
+  decisions.forEach((b) => expect(b).toContain('className="hit44"'));
+});
+
 test('the interest x is a hit44 button with no overflow of its own', () => {
   const settings = fs.readFileSync(path.join(SRC, 'screens', 'ProfileSettings.js'), 'utf8');
   const line = settings.split(/\r?\n/).find((l) => l.includes('aria-label="Remove interest"'));
