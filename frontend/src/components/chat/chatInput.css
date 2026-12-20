@@ -59,6 +59,7 @@
   width: 100%;
   min-width: 0;
   overflow-y: hidden;
+  text-overflow: ellipsis;
   -webkit-appearance: none;
   appearance: none;
 }
@@ -71,6 +72,11 @@
 .chat-composer-field::placeholder {
   color: var(--chat-input-placeholder);
   opacity: 1;   /* Firefox dims placeholders by default and then the copy is unreadable. */
+  /* One line, or an empty box grows tall enough for a long plan name. Chrome reads the ellipsis
+     off the field itself. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* A visible scrollbar inside a 40px pill is louder than the text it is next

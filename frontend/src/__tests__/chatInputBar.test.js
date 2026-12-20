@@ -295,6 +295,13 @@ describe('the placeholder says where you are', () => {
     expect(field().getAttribute('placeholder')).toBe('Message Friday at Kome');
   });
 
+  test('a long name stays on one line, so an empty box is not four lines tall', () => {
+    const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'chat', 'chatInput.css'), 'utf8');
+    const rule = (selector) => css.slice(css.indexOf(`\n${selector} {`), css.indexOf('\n}', css.indexOf(`\n${selector} {`)));
+    expect(rule('.chat-composer-field::placeholder')).toMatch(/white-space: nowrap;\s+overflow: hidden;\s+text-overflow: ellipsis;/);
+    expect(rule('.chat-composer-field')).toContain('text-overflow: ellipsis;');
+  });
+
   test('a flock with no name yet falls back rather than printing "Message undefined"', () => {
     mount({ variant: 'flock', threadName: '' });
     expect(field().getAttribute('placeholder')).toBe('Send a chat');
