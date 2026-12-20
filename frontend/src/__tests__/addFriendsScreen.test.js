@@ -34,9 +34,9 @@ const CSS = fs.readFileSync(path.join(__dirname, '..', 'index.css'), 'utf8').rep
 
 /* The props App.js hands the screen, as the rebuild's contract names them. */
 const CONTRACT = [
-  'DialogBehavior', 'EmailConfirmLine', 'ListSkeleton', 'SearchInputLocal',
+  'EmailConfirmLine', 'SearchInputLocal',
   'addFriendsError', 'addFriendsResults', 'addFriendsSearch', 'addFriendsSearching', 'addFriendsTab',
-  'colors', 'confirmClick',
+  'colors',
   'contactsDenied', 'contactsLoading', 'contactsPermission', 'contactsResult', 'contactsRetryAt', 'contactsSupported', 'contactsUnavailable', 'contactsUsers',
   'decliningRequests', 'dismissNotifAsk', 'emailUnconfirmed', 'focusCodeFieldRequest',
   'friendCodeInput', 'friendCodeLoading', 'friendStatuses', 'friendSuggestions', 'friendSuggestionsError',
@@ -50,7 +50,7 @@ const CONTRACT = [
   'outgoingRequests', 'outgoingRequestsError', 'outgoingRequestsLoaded', 'pendingRequests', 'pendingRequestsError',
   'phoneDiscoverable', 'phoneDiscoveryNeedsNumber', 'phoneLookupError', 'phoneLookupInput', 'phoneLookupLoading', 'phoneLookupUsers', 'phoneOnFile',
   'requestsTabBadge',
-  'setAddFriendsResults', 'setAddFriendsSearch', 'setAddFriendsTab', 'setCurrentScreen', 'setFriendCodeInput',
+  'setAddFriendsTab', 'setCurrentScreen', 'setFriendCodeInput',
   'setNotifStatus', 'setPhoneLookupError', 'setPhoneLookupInput', 'setPhoneLookupUsers',
   'showToast', 'startNewDmWithUser', 'styles',
 ];
@@ -60,9 +60,7 @@ const DARK = { navy: '#f1ede0', navyBg: '#1e3a5c', navyMidBg: '#2d5a87', cream: 
 
 function props(over = {}) {
   return {
-    DialogBehavior: () => null,
     EmailConfirmLine: () => null,
-    ListSkeleton: () => null,
     // The real box keeps its own state and publishes on a pause; these tests
     // need an input that takes the ref and shows what was typed.
     SearchInputLocal: ({ initialValue, onCommit, transform, inputRef, ...rest }) => React.createElement('input', { ...rest, ref: inputRef, defaultValue: initialValue }),
@@ -72,7 +70,6 @@ function props(over = {}) {
     addFriendsSearching: false,
     addFriendsTab: 'username',
     colors: LIGHT,
-    confirmClick: jest.fn(),
     contactsDenied: false,
     contactsLoading: false,
     contactsPermission: null,
@@ -127,8 +124,6 @@ function props(over = {}) {
     phoneLookupUsers: null,
     phoneOnFile: false,
     requestsTabBadge: 0,
-    setAddFriendsResults: jest.fn(),
-    setAddFriendsSearch: jest.fn(),
     setAddFriendsTab: jest.fn(),
     setCurrentScreen: jest.fn(),
     setFriendCodeInput: jest.fn(),

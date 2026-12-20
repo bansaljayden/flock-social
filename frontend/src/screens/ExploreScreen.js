@@ -63,7 +63,6 @@ export default function ExploreScreen({
   fetchFeaturedEvents,
   flockMemberLocations,
   friendStatuses,
-  getCategoryColor,
   getMaxPriceLevel,
   handleConnectSearch,
   handleSendFriendRequest,
@@ -376,11 +375,6 @@ export default function ExploreScreen({
           userLocation={userLocation}
           activeVenue={activeVenue}
           setActiveVenue={setActiveVenue}
-          getCategoryColor={getCategoryColor}
-          pickingVenueForCreate={pickingVenueForCreate}
-          setPickingVenueForCreate={setPickingVenueForCreate}
-          setSelectedVenueForCreate={setSelectedVenueForCreate}
-          setCurrentScreen={setCurrentScreen}
           openVenueDetail={openVenueDetail}
           flockMemberLocations={flockMemberLocations}
           calcDistance={calcDistance}

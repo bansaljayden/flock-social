@@ -6875,8 +6875,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   const [showConnectPanel, setShowConnectPanel] = useState(false);
   const [discoverNavOpen, setDiscoverNavOpen] = useState(false);
-  const [chatNavOpen, setChatNavOpen] = useState(false);
-  const [dmNavOpen, setDmNavOpen] = useState(false);
   const [connectSearch, setConnectSearch] = useState('');
   const [connectResults, setConnectResults] = useState([]);
   const [connectSearching, setConnectSearching] = useState(false);
@@ -13370,7 +13368,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setShowChatSearch(false);
     setChatSearch('');
     setShowVotePanel(false);
-    setChatNavOpen(false);
     setShowFlockInviteModal(false);
     setFlockInviteSelected([]);
     setFlockInviteSearch('');
@@ -13393,7 +13390,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setDmChatSearch('');
     setShowDmVotePanel(false);
     setShowDmVenueSearch(false);
-    setDmNavOpen(false);
     if (dmSharingLocation) {
       dmStopSharingLocation(dmSharingLocation);
       setDmSharingLocation(null);
@@ -13585,7 +13581,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     AI_CHAT_MAX_MESSAGE_CHARS,
     DialogBehavior,
     aiChatEndRef,
-    aiInputHasText,
     aiInputHasTextRef,
     aiInputRef,
     aiInputValueRef,
@@ -15414,9 +15409,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (currentScreen === 'addFriends') {
       // Every value the screen reads, named once and in one place.
       const addFriendsProps = {
-        DialogBehavior,
         EmailConfirmLine,
-        ListSkeleton,
         SearchInputLocal,
         addFriendsError,
         addFriendsResults,
@@ -15424,7 +15417,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         addFriendsSearching,
         addFriendsTab,
         colors,
-        confirmClick,
         contactsDenied,
         contactsLoading,
         contactsPermission,
@@ -15479,8 +15471,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         phoneLookupUsers,
         phoneOnFile,
         requestsTabBadge,
-        setAddFriendsResults,
-        setAddFriendsSearch,
         setAddFriendsTab,
         setCurrentScreen,
         setFriendCodeInput,
@@ -15671,9 +15661,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         DialogBehavior,
         ListSkeleton,
         SearchInputLocal,
-        colorsLight,
         crowdColorFor,
-        memberCountLabel,
         messagePreview,
         oldestServerId,
         onVenuePhotoError,
@@ -15695,12 +15683,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         budgetSubmitting,
         chatGalleryInputRef,
         chatInputHasText,
-        chatNavOpen,
         chatSearch,
         chatSearchRef,
         colors,
         confirmClick,
-        confirmFlockPlan,
         cancelFlockPlan,
         copiedInviteUrl,
         crowdPredictions,
@@ -15721,14 +15707,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         flockMemberLocations,
         getCategoryColor,
         getMaxPriceLevel,
-        getRelativeTime,
         getSelectedFlock,
         handleChatImageSelect,
         handleChatInputChange,
         handleUnsendFlockMessage,
         handleFlockInviteSearch,
         handleSendFlockInvites,
-        isDark,
         isLoading,
         isTyping,
         loadFlockInviteFriends,
@@ -15753,7 +15737,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         openBirdie,
         pendingImage,
         popularVenues,
-        profilePic,
         renderFlockInviteRow,
         retryFailedMessage,
         discardFailedMessage,
@@ -15768,7 +15751,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setBudgetStatus,
         setBudgetSubmitting,
         setChatInput,
-        setChatNavOpen,
         setChatSearch,
         setCopiedInviteUrl,
         setCurrentScreen,
@@ -15838,7 +15820,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         DM_PAGE_SIZE,
         DialogBehavior,
         SearchInputLocal,
-        colorsLight,
         messagePreview,
         oldestServerId,
         onVenuePhotoError,
@@ -15860,7 +15841,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         dmMessagesLoading,
         dmMessagesError,
         reloadDmMessages,
-        dmNavOpen,
         dmNotConnected,
         dmFirstMessageAsks,
         dmPendingImage,
@@ -15873,10 +15853,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         dmVenueVotes,
         dmVenueVotesError,
         getCategoryColor,
-        getRelativeTime,
         handleDmImageSelect,
         handleDmInputChange,
-        isDark,
         loadDmVenueVotes,
         loadOlderDms,
         loadPopularVenues,
@@ -15886,7 +15864,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         openUserProfile,
         openVenueDetail,
         popularVenues,
-        profilePic,
         retryFailedDm,
         discardFailedDm,
         selectedDm,
@@ -15899,7 +15876,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setDirectMessages,
         setDmChatSearch,
         setDmMemberLocation,
-        setDmNavOpen,
         setDmPendingImage,
         setDmReplyingTo,
         setDmRequestSending,
@@ -16707,7 +16683,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     fetchFeaturedEvents,
     flockMemberLocations,
     friendStatuses,
-    getCategoryColor,
     getMaxPriceLevel,
     handleConnectSearch,
     handleSendFriendRequest,
@@ -17151,9 +17126,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             venueDetailPromos={venueDetailPromos}
             venueDetailEvents={venueDetailEvents}
             venueDetailReviews={venueDetailReviews}
-            setVenueDetailReviews={setVenueDetailReviews}
             venueDetailReviewTotal={venueDetailReviewTotal}
-            setVenueDetailReviewTotal={setVenueDetailReviewTotal}
             venueDetailReviewsError={venueDetailReviewsError}
             loadVenueDetailReviews={loadVenueDetailReviews}
             venueDetailReturnTo={venueDetailReturnTo}

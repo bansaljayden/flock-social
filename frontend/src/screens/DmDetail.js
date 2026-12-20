@@ -49,7 +49,6 @@ const highlightMatches = (text, query) => (
     ))
 );
 
-/* Four props below are no longer read, and they are still in this list on purpose. */
 export default function DmDetail({
   // Module-level helpers, constants and components that live in App.js and are shared
   // with screens other than this one, so they stay declared there and arrive here.
@@ -57,7 +56,6 @@ export default function DmDetail({
   DM_PAGE_SIZE,
   DialogBehavior,
   SearchInputLocal,
-  colorsLight, // unused: the text bubble it tinted is gone
   messagePreview,
   oldestServerId,
   onVenuePhotoError,
@@ -80,7 +78,6 @@ export default function DmDetail({
   dmMessagesLoading,
   dmMessagesError,
   reloadDmMessages,
-  dmNavOpen,
   dmNotConnected,
   // True when the two are known not to be friends: the first message goes with
   // a friend request, and the empty thread says so before it is typed.
@@ -96,10 +93,8 @@ export default function DmDetail({
   dmVenueVotes,
   dmVenueVotesError,
   getCategoryColor,
-  getRelativeTime, // unused: no per-message time stamp in the new stream
   handleDmImageSelect,
   handleDmInputChange,
-  isDark, // unused: the bubble fill it switched is gone
   loadDmVenueVotes,
   loadOlderDms,
   loadPopularVenues,
@@ -109,7 +104,6 @@ export default function DmDetail({
   openVenueDetail,
   popularVenues,
   venuesFromLabel,
-  profilePic, // unused: runs carry a name and a coloured bar, not avatars
   retryFailedDm,
   discardFailedDm,
   selectedDm,
@@ -122,7 +116,6 @@ export default function DmDetail({
   setDirectMessages,
   setDmChatSearch,
   setDmMemberLocation,
-  setDmNavOpen,
   setDmPendingImage,
   setDmReplyingTo,
   setDmRequestSending,
@@ -171,7 +164,6 @@ export default function DmDetail({
     setShowDmVotePanel(false);
     setShowDmVenueSearch(false);
     setDmReplyingTo(null);
-    setDmNavOpen(false);
     setShowDmReactionPicker(null);
     if (dmSharingLocation) { dmStopSharingLocation(dmSharingLocation); setDmSharingLocation(null); }
   };

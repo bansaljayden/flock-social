@@ -18,7 +18,7 @@ const sheetProps = (over = {}) => ({
   DialogBehavior: () => null, SearchInputLocal: () => null, httpUrl: (u) => u || null, colors: { navy: '#0d2847', navyBg: '#0d2847', steel: '#2d5a87', red: '#b91c1c', amber: '#f59e0b', textSecondary: '#475569', textTertiary: '#64748b' },
   venueDetailModal: { place_id: 'p1', name: 'Copper Finch Cantina', formatted_address: '214 Main St', loading: false, rating: 4.3 },
   setVenueDetailModal: noop, venueDetailPhotoIdx: 0, setVenueDetailPhotoIdx: noop, venueDetailPlaceId: 'p1', venueDetailPromos: [], venueDetailEvents: [],
-  venueDetailReviews: [], setVenueDetailReviews: noop, venueDetailReviewTotal: 0, setVenueDetailReviewTotal: noop, venueDetailReviewsError: '', loadVenueDetailReviews: noop,
+  venueDetailReviews: [], venueDetailReviewTotal: 0, venueDetailReviewsError: '', loadVenueDetailReviews: noop,
   venueDetailReturnTo: null, setVenueDetailReturnTo: noop, setVenueDetailHistory: noop,
   showReviewForm: false, setShowReviewForm: noop, reviewRating: 0, setReviewRating: noop, reviewText: '', setReviewText: noop, reviewSubmitting: false, setReviewSubmitting: noop,
   pickingVenueForDm: false, setPickingVenueForDm: noop, pickingVenueForFlockId: null, setPickingVenueForFlockId: noop, setPickingVenueForCreate: noop, setSelectedVenueForCreate: noop,

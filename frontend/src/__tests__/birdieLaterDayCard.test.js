@@ -28,7 +28,6 @@ function panelProps(overrides = {}) {
     AI_CHAT_MAX_MESSAGE_CHARS: 4000,
     DialogBehavior: () => null,
     aiChatEndRef: React.createRef(),
-    aiInputHasText: false,
     aiInputHasTextRef: { current: false },
     aiInputRef: React.createRef(),
     aiInputValueRef: { current: '' },

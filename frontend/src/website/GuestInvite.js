@@ -198,7 +198,7 @@ async function ask(url, options) {
 
 // One place decides what the guest is told when a write fails, so a raw
 // "TypeError: Failed to fetch" can never reach the screen.
-const failureText = (r, fallback, host) => {
+const failureText = (r, fallback) => {
   const serverText = r.body && r.body.error;
   if (r.status === NO_REACH) return 'That did not go through. Check your connection and try again.';
   if (r.status === TOO_SLOW) return 'That took too long to come back. Try it again.';
@@ -659,12 +659,12 @@ export default function GuestInvite() {
     // refusal and both of the answers that were never an answer.
     if (r.status < 200 || r.status >= 300) {
       setPendingRsvp(null);
-      complain('rsvp', failureText(r, 'Your answer did not save. Try again.', host));
+      complain('rsvp', failureText(r, 'Your answer did not save. Try again.'));
       return;
     }
     if (r.torn) {
       setPendingRsvp(null);
-      complain('rsvp', failureText(r, 'Your answer did not save. Try again.', host));
+      complain('rsvp', failureText(r, 'Your answer did not save. Try again.'));
       return;
     }
 
@@ -751,7 +751,7 @@ export default function GuestInvite() {
     }
     if (r.status < 200 || r.status >= 300 || r.torn) {
       // Nothing is at risk in trying it again.
-      complain('vote', failureText(r, 'Your vote did not save. Try again.', host));
+      complain('vote', failureText(r, 'Your vote did not save. Try again.'));
       return;
     }
 
@@ -837,7 +837,7 @@ export default function GuestInvite() {
       return;
     }
     if (r.status < 200 || r.status >= 300 || r.torn) {
-      complain('budget', failureText(r, 'Your answer did not save. Try again.', host));
+      complain('budget', failureText(r, 'Your answer did not save. Try again.'));
       return;
     }
 
@@ -919,7 +919,7 @@ export default function GuestInvite() {
       return;
     }
     if (r.status < 200 || r.status >= 300 || r.torn) {
-      complain('reconfirm', failureText(r, 'That did not save. Try again.', host));
+      complain('reconfirm', failureText(r, 'That did not save. Try again.'));
       return;
     }
 

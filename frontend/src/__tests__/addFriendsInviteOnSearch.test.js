@@ -8,9 +8,7 @@ const noop = () => {};
 
 function renderAddFriends(overrides) {
   const props = {
-    DialogBehavior: () => null,
     EmailConfirmLine: () => null,
-    ListSkeleton: () => null,
     SearchInputLocal: ({ initialValue, onCommit, transform, inputRef, ...rest }) => React.createElement('input', { ...rest, ref: inputRef, defaultValue: initialValue }),
     addFriendsError: '',
     addFriendsResults: [],
@@ -18,7 +16,6 @@ function renderAddFriends(overrides) {
     addFriendsSearching: false,
     addFriendsTab: 'username',
     colors: { navy: '#0d2847', navyBg: '#0d2847', navyMidBg: '#1a3a5c', cream: '#f4ede4', creamDark: '#e5dccd', borderDefault: '#d6d6d6', amber: '#d97706', textTertiary: '#888888', textSecondary: '#555555', redText: '#b91c1c' },
-    confirmClick: jest.fn(),
     contactsDenied: false,
     contactsLoading: false,
     contactsPermission: null,
@@ -69,8 +66,6 @@ function renderAddFriends(overrides) {
     phoneLookupUsers: null,
     phoneOnFile: false,
     requestsTabBadge: 0,
-    setAddFriendsResults: noop,
-    setAddFriendsSearch: noop,
     setAddFriendsTab: noop,
     setCurrentScreen: noop,
     setFriendCodeInput: noop,
@@ -99,8 +94,6 @@ describe('Search, before anything is typed', () => {
 
     fireEvent.click(inviteButton());
     expect(props.handleInviteFriend).toHaveBeenCalledTimes(1);
-    // No success tick before anything has been sent.
-    expect(props.confirmClick).not.toHaveBeenCalled();
   });
 
   test('in the app, with a Contacts tab, the tab it opens on offers it too', () => {

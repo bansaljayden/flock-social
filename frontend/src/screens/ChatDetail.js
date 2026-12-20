@@ -256,9 +256,7 @@ export default function ChatDetail({
   DialogBehavior,
   ListSkeleton,
   SearchInputLocal,
-  colorsLight, // unused: the text bubble it tinted is gone
   crowdColorFor,
-  memberCountLabel,
   messagePreview,
   oldestServerId,
   onVenuePhotoError,
@@ -281,7 +279,6 @@ export default function ChatDetail({
   budgetSubmitting,
   chatGalleryInputRef,
   chatInputHasText,
-  chatNavOpen, // unused: the header rail it opened is gone; the plus holds those five
   chatSearch,
   chatSearchRef,
   colors,
@@ -292,9 +289,7 @@ export default function ChatDetail({
   unpinMessage,
   distanceKm,
   confirmClick,
-  confirmFlockPlan,
-  // App.js owns it beside confirmFlockPlan, and it resolves true only once the server has
-  // agreed, which is what closes the confirm dialog below.
+  // Resolves true only once the server has agreed, which is what closes the confirm dialog below.
   cancelFlockPlan,
   copiedInviteUrl,
   crowdPredictions,
@@ -315,14 +310,12 @@ export default function ChatDetail({
   flockMemberLocations,
   getCategoryColor,
   getMaxPriceLevel,
-  getRelativeTime, // unused: the per-message time stamp; the stream carries none
   getSelectedFlock,
   handleChatImageSelect,
   handleChatInputChange,
   handleUnsendFlockMessage,
   handleFlockInviteSearch,
   handleSendFlockInvites,
-  isDark, // unused: the same bubble fill's dark variant
   isLoading,
   isTyping,
   loadFlockInviteFriends,
@@ -347,7 +340,6 @@ export default function ChatDetail({
   pendingImage,
   popularVenues,
   venuesFromLabel,
-  profilePic, // unused: the 34px own-avatar beside every own message
   renderFlockInviteRow,
   retryFailedMessage,
   discardFailedMessage,
@@ -362,7 +354,6 @@ export default function ChatDetail({
   setBudgetStatus,
   setBudgetSubmitting,
   setChatInput,
-  setChatNavOpen,
   setChatSearch,
   setCopiedInviteUrl,
   setCurrentScreen,
@@ -568,7 +559,6 @@ export default function ChatDetail({
       setShowChatSearch(false);
       setChatSearch('');
       setShowVotePanel(false);
-      setChatNavOpen(false);
     };
 
     /* Hooks must run in the same order on every render, and there is an early return a

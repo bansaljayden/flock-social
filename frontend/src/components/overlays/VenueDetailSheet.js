@@ -90,9 +90,7 @@ const VenueDetailSheet = ({
   // The venue's upcoming events (GET /public-events), [] until they load.
   venueDetailEvents,
   venueDetailReviews,
-  setVenueDetailReviews,
   venueDetailReviewTotal,
-  setVenueDetailReviewTotal,
   venueDetailReviewsError,
   loadVenueDetailReviews,
   // Where the card came from, and the stack it can walk back up.
