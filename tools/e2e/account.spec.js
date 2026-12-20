@@ -695,6 +695,41 @@ for (const [when, hour, theme, part] of [['by day', 13, 'light', 'afternoon'], [
   });
 }
 
+test('an alert whose answer is lost is not called unsent, and the all clear stays in reach', async ({ page }) => {
+  const { email, errors } = await enterApp(page, 'Lost Reply Tester');
+  const id = await confirmEmail(email);
+  await withDb((c) => c.query(
+    `INSERT INTO trusted_contacts (user_id, contact_name, contact_phone, contact_email, relationship)
+     VALUES ($1, 'Rae', '+16105550123', 'rae@flockcorp.com', 'Friend')`,
+    [id],
+  ));
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'You', exact: true })).toBeVisible({ timeout: 20_000 });
+
+  // The line drops after the request has left.
+  let asked = 0;
+  await page.route('**/api/safety/alert', (route) => { asked += 1; return route.abort('connectionreset'); });
+
+  await page.getByRole('button', { name: /safety and emergency sos/i }).click();
+  const sheet = page.getByRole('alertdialog');
+  await sheet.getByRole('button', { name: /alert contacts/i }).click();
+  await sheet.getByRole('button', { name: /tap again to confirm/i }).click();
+
+  const said = page.getByRole('status').getByText(/can't tell whether your alert went out\. If you are in danger, call 911\./i);
+  await expect(said).toBeVisible({ timeout: 30_000 });
+  expect(await toastOnTop(said), 'the answer is drawn underneath something').toBe(true);
+  await expect(page.getByText(/nobody has been alerted/i)).toHaveCount(0);
+  expect(asked).toBeGreaterThan(0);
+
+  // Kept through a restart, which is when a person comes back to it.
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'You', exact: true })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: /safety and emergency sos/i }).click();
+  await expect(sheet.getByText(/may have been alerted\. Flock could not confirm it/i)).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /tell them i'm ok/i })).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
 /* Auto mode turns the app dark at 20:00 on a 60 second check (ThemeContext), which
    re-renders everything under the theme. */
 const SUNSET = localTime(19, 50);
