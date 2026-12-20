@@ -1,58 +1,16 @@
-"""
-Train the XGBoost crowd model.
+"""Train the XGBoost crowd model.
 
-Leave-one-city-out (GroupKFold on `city`) cross-validation, because a venue's
-rows all carry one city, so holding out a city holds out every one of its
-venues. That is the only split shape in this pipeline that does not let a venue
-appear on both sides.
+Cross-validation leaves one whole city out at a time, so no venue is ever on both sides. The
+script stops when an input is wrong: a feature that holds the answer, a label that is not what
+serving adds to the baseline, weights out of order, or a number that is not finite.
 
-WHAT THIS FILE REFUSES TO DO
-----------------------------
-`prepare_features.py` fails loud, and so does this script, the last hop before
-numbers reach `model_metadata.json`. Each guard below was written against a defect
-reproduced on a synthetic fixture:
-
-  * a feature matrix that carries `baseline_busyness` (or the label, or the
-    target) back in under any name — the popular_times leak the retrain doctrine
-    calls THE BIG ONE. It trained happily and reported an excellent number.
-  * a pickle whose `y` is not `y_actual - baseline`, while this script
-    reconstructs `baseline + clamp(y_hat)` anyway. Invisible in training,
-    catastrophic in serving: the server adds the model's output to a baseline.
-  * `delta_clamp_range` in the metadata saying [-45, 45] while this file
-    hardcoded ±30, so the reported metrics described a reconstruction
-    `services/mlPredictor.js` would never perform.
-  * a CV fold that leaves a row unpredicted -> NaN metrics -> `NaN` written into
-    model_metadata.json, which is not valid JSON and takes the backend's model
-    loader down at boot.
-  * training on CUDA and reporting as if the run were reproducible. Same seed,
-    same data, CPU vs GPU: predictions differ by up to 2.0 busyness points.
-    `n_jobs=-1` vs `n_jobs=1` differs by 2.1. RANDOM_STATE=42 covers neither.
-  * `training_metrics` published as the user-facing confidence
-    (`mlPredictor.js` reads `training_metrics.within_15`) while being a blend
-    dominated by weekly rows where the label EQUALS the baseline by
-    construction. The slice production actually serves is reported separately
-    now, next to it, with row counts.
-
-Environment knobs (all recorded in metadata.training_environment):
+Settings, all recorded in the metadata:
   FLOCK_TRAIN_DEVICE=auto|cpu|cuda     default auto
   FLOCK_TRAIN_THREADS=<int>            default os.cpu_count()
   FLOCK_EARLY_STOPPING_ROUNDS=<int>    default 0 (off)
-  FLOCK_HYPERPARAM_SEARCH=true         default off; runs the grouped search
-Model size (recorded in metadata.hyperparameters.size_switches, not above):
+  FLOCK_HYPERPARAM_SEARCH=true         default off
   FLOCK_MAX_DEPTH=<int 1..16>          default FIXED_PARAMS max_depth (8)
   FLOCK_N_ESTIMATORS=<int 1..20000>    default FIXED_PARAMS n_estimators (800)
-
-X beside the pickle: a features_train.pkl whose X lives in features_train.X.npy
-(features_io.py) is memory-mapped, and every fit and predict then reads it a row
-chunk at a time (RowChunks, predict_rows), with the same booster and the same
-model_metadata.json as an X held in the pickle. See the block above RowChunks.
-
-Masked copies: a features_train.pkl prepared with FLOCK_LIVE_MASK_COPIES=on
-carries copies of its realtime rows with the reading-based live features at
-their missing values, marked by the per-row key `masked_copy`. They train in
-every fit and are predicted out of fold, and every number this script has
-always reported is still measured on the original rows. See the block above
-assert_masked_copies.
 """
 
 import json
@@ -72,16 +30,10 @@ from sklearn.model_selection import GroupKFold, RandomizedSearchCV
 from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
 from xgboost import XGBRegressor
 
-# The single definition of "rows production scores with this model". Imported,
-# never re-implemented: prepare_features.py filters TRAINING with it and
-# quick_eval.py gates with it. A third copy here would be a third thing to drift.
-# CAT_KEYS / REFINED_KEYS come from the same place for the same reason: the
-# per-fold refit below has to key its cells exactly the way the map it replaces
-# was keyed, and a second copy of those key lists is a second thing to drift.
+# prepare_features.py filters the training rows with the same mask and keys its cells the same
+# way.
 from prepare_features import serving_population_mask, realtime_flags, CAT_KEYS, REFINED_KEYS
-# The masked copies are defined in prepare_features.py, which writes them: which
-# rows get which copy, the columns masked, the missing values and the row order.
-# Read from there for the same reason as the mask above.
+# Which rows get a masked copy, and the values the mask uses.
 from prepare_features import (CorpusContractError, LIVE_MISSING_AGE_H, LIVE_READING_FEATURES,
                               MASKED_COPY_CODES, live_mask_copy_sources, masked_copy_blocks,
                               masked_copy_flags)
@@ -94,62 +46,50 @@ SCRIPT_DIR = Path(__file__).parent
 MODELS_DIR = SCRIPT_DIR.parent / 'models'
 RANDOM_STATE = 42
 
-# Fallback only. The live value comes from model_metadata.json, which is what
-# services/mlPredictor.js reads at inference (`metadata.delta_clamp_range`).
+# Only when model_metadata.json holds none; mlPredictor.js reads it from there.
 DEFAULT_DELTA_CLAMP = (-30.0, 30.0)
 
 
 class LeakageError(RuntimeError):
-    """A feature carries information the model must not have. Stop."""
+    """A feature holds something the model must not see."""
 
 
 class LabelContractError(RuntimeError):
-    """The label is not the quantity the server reconstructs from. Stop."""
+    """The label is not what the server adds to the baseline."""
 
 
-# ---------------------------------------------------------------------------
-# Leakage guards
-# ---------------------------------------------------------------------------
-# get_feature_columns() in prepare_features.py excludes each of these by name and
-# says why. This is the second lock: if a column ever comes back — renamed,
-# re-derived, or because someone relaxed the exclude set — training refuses
-# rather than producing a model with a wonderful number and no value.
+# get_feature_columns() already leaves these out. Training refuses them too, in case one comes
+# back.
 FORBIDDEN_FEATURES = {
-    # the label, and the target derived from it
     'busyness_pct': 'the absolute label',
     'delta_label': 'the training target',
     'y_actual': 'the absolute label',
-    # the popular_times baseline. Doctrine (ml_overfitting_fixes): including it
-    # lets the model score high by copying it. It is the LABEL SIDE of a delta
-    # model — score = baseline + clamp(delta) — so as a feature it is the answer.
+    # With the baseline as a feature the model could score well by copying it.
     'baseline_busyness': 'the popular_times baseline — it is the answer, not an input',
     'has_venue_baseline': 'a one-bit copy of baseline_busyness > 0',
-    # provenance: encodes which label regime a row belongs to
     'sample_weight': 'the training weight — encodes the label regime',
     'label_provenance': 'encodes the label regime',
     'is_realtime': ('1 on every prediction serving makes, so as a feature it encodes only the '
                     'label regime of a training row; carried in '
                     'the pickle, read through prepare_features.realtime_flags'),
     'venue_id': 'an identifier — as a feature it is pure venue memorization',
-    # geographic overfitting: lat/lng act as a city lookup table
     'latitude': 'geographic overfitting — lat/lng are a city lookup table',
     'longitude': 'geographic overfitting — lat/lng are a city lookup table',
     'lat_bin': 'geographic overfitting',
     'lng_bin': 'geographic overfitting',
 }
 
-# A column may match one of these on this fraction of rows before it is treated
-# as a copy of it. Weekly rows carry delta == 0 by construction on most of the
-# corpus, so a legitimately all-zero feature sits well under this.
+# A feature equal to one of these on this share of rows counts as a copy of it. Weekly rows have
+# a delta of 0, so an honest all-zero feature stays well below.
 COPY_DETECTION_THRESHOLD = 0.99
 COPY_DETECTION_SAMPLE = 200_000
 
-# quick_eval.py uses the same floor for its per-holdout-city table.
+# quick_eval.py uses the same floor for its cities.
 PER_CITY_MIN_ROWS = 50
 
 
 def assert_no_forbidden_features(feature_cols) -> None:
-    """Name-level leak guard. Cheap, exact, and it cannot be argued with."""
+    """Refuse a forbidden feature by name."""
     hits = [(c, FORBIDDEN_FEATURES[c]) for c in feature_cols if c in FORBIDDEN_FEATURES]
     if hits:
         raise LeakageError(
@@ -162,19 +102,11 @@ def assert_no_forbidden_features(feature_cols) -> None:
 
 
 def assert_no_label_shaped_feature(X, feature_cols, probes, rows=None) -> dict:
-    """Value-level leak guard: catch a forbidden quantity that arrived renamed.
+    """Refuse a forbidden feature under another name: any column that equals the baseline, the
+    label or the target on almost every row.
 
-    The name guard above only knows the names it lists. This one compares every
-    feature column against the baseline, the label and the target, and refuses any column that reproduces one of them on essentially every row —
-    which is what a re-derived `baseline_busyness` looks like no matter what it
-    is called. Deterministic subsample so two runs of the same data agree.
-
-    `rows`, when given, scans the first `rows` rows only: the original rows of a
-    matrix that carries masked copies after them. A copy holds constants where
-    its source row held a reading, so a reading-based column that reproduced
-    the target on every original row would match on far fewer of the copies,
-    and counted together the share could fall under the threshold. The sample
-    is then the one the same matrix without its copies would get.
+    A fixed sample, so two runs agree. `rows` limits it to the first rows, the original ones
+    of a matrix with masked copies.
     """
     n = X.shape[0] if rows is None else int(rows)
     if n > COPY_DETECTION_SAMPLE:
@@ -185,21 +117,15 @@ def assert_no_label_shaped_feature(X, feature_cols, probes, rows=None) -> dict:
 
     worst = {}
     offences = []
-    # The sampled rows are read once, and each reference quantity is cut to the
-    # sample once: X may be memory-mapped from beside the pickle, and converting a
-    # whole reference column to float64 for every feature was 3 x 104 full-length
-    # copies. The values compared are the same.
+    # Read once: X may be mapped from a file beside the pickle.
     sampled = np.asarray(X[idx])
     refs = {probe_name: np.asarray(probe)[idx].astype(np.float64)
             for probe_name, probe in probes.items()}
     for j, name in enumerate(feature_cols):
         col = np.asarray(sampled[:, j], dtype=np.float64)
         if len(np.unique(col)) <= 1:
-            # A constant column carries nothing and can leak nothing. Skipping it
-            # also removes the only false-positive class here: an all-zero dead
-            # slot "matches" delta_label on the ~84% of rows that are weekly
-            # snapshots, where the delta is 0 by construction. prepare_features
-            # already reports constant columns as DEAD SLOTS.
+            # A constant column can leak nothing, and an all-zero one would match the many zero
+            # deltas.
             continue
         for probe_name, ref in refs.items():
             share = float(np.mean(np.isclose(col, ref, rtol=1e-3, atol=1e-2)))
@@ -228,17 +154,9 @@ def assert_no_label_shaped_feature(X, feature_cols, probes, rows=None) -> dict:
                                'match_pct': round(top[0][0] * 100, 2)} if top else None)}
 
 
-# ---------------------------------------------------------------------------
-# The delta contract (must agree with services/mlPredictor.js)
-# ---------------------------------------------------------------------------
+# The delta contract, which has to agree with services/mlPredictor.js.
 def resolve_clamp(metadata: dict) -> tuple:
-    """The clamp the SERVER will apply, read from the metadata the server reads.
-
-    mlPredictor.js: `const [lo, hi] = metadata.delta_clamp_range || [-30, 30];`
-    then `score = baseline + clamp(rawOutput, lo, hi)`. Hardcoding ±30 here made
-    the reported metrics describe a reconstruction production would not perform
-    the moment anyone edited that key.
-    """
+    """The clamp the server applies, from the metadata it reads."""
     raw = metadata.get('delta_clamp_range')
     if raw is None:
         logger.warning('model_metadata.json has no delta_clamp_range yet — using the '
@@ -255,14 +173,8 @@ def resolve_clamp(metadata: dict) -> tuple:
 
 
 def assert_delta_label(y, y_actual, baseline, label_type: str) -> None:
-    """The target must be exactly what the server adds to the baseline.
-
-    Production: score = clip(baseline + clamp(delta, lo, hi), 0, 100).
-    Training therefore has to learn `busyness_pct - baseline_busyness`, in the
-    same units (busyness percentage points) and the same sign (positive = busier
-    than a typical week). If `y` is anything else, every metric in this file is
-    computed against a reconstruction the server performs on a different number,
-    and nothing downstream can see it.
+    """The target must be exactly what the server adds to the baseline: busyness_pct -
+    baseline_busyness.
     """
     if label_type != 'delta':
         raise LabelContractError(
@@ -299,24 +211,12 @@ def assert_delta_label(y, y_actual, baseline, label_type: str) -> None:
 
 def assert_weighting_matches_provenance(sample_weight, is_realtime, provenance,
                                         run_length_divisor=None, masked_copy=None) -> dict:
-    """Sample weights must follow the pipeline's tiering, not the other way round.
+    """Weekly rows weigh less than forecast rows, and forecast rows less than live ones, with
+    one weight per kind.
 
-    prepare_features.py sets weekly < vendor-forecast < live-observed, with the
-    reason written out there. The numbers live in that file; what is checked here
-    is that each tier is internally consistent and correctly ordered, so a
-    reordering or a collapsed tier cannot slip through unnoticed.
-
-    `run_length_divisor` (2026-09-25) is what prepare_features divided each
-    row's tier weight by: a live row's run of identical consecutive-hour
-    readings under FLOCK_RUN_LENGTH_WEIGHTS=on, 1 everywhere else. The tier is
-    then weight x divisor, still one number per tier, and only a live row may
-    carry a divisor above 1.
-
-    `masked_copy` (2026-11-27) marks the masked copies of realtime rows. A copy
-    carries its source row's weight, divisor and provenance, so it sits in its
-    source's tier and is held to that tier's one weight like any row. The
-    summary describes the loss, so each tier's rows, weight share and weight
-    sum count the copies; `masked_copy_rows` says how many of the rows they are.
+    prepare_features.py sets the numbers; only the order and consistency are checked here. A
+    live row's weight may have been divided by `run_length_divisor`, and a masked copy keeps
+    its source row's weight.
     """
     if sample_weight is None:
         raise LabelContractError(
@@ -388,55 +288,20 @@ def assert_weighting_matches_provenance(sample_weight, is_realtime, provenance,
     return summary
 
 
-# ---------------------------------------------------------------------------
-# Masked copies of the realtime rows (FLOCK_LIVE_MASK_COPIES)
-# ---------------------------------------------------------------------------
-# prepare_features.append_live_mask_copies may append, after the matrix's own
-# rows, copies of its realtime rows with the reading-based live features at the
-# values serving sends when it has no reading (the block above that function).
-# A copy trains in every fit, sits in its source row's city, so the split is
-# the one the original rows give, and is predicted out of fold like any row.
-#
-# Until then this file could count one pickle row as one source row, and did so
-# in the places below. Each now counts ORIGINAL rows:
-#
-#   * the metrics: training_metrics, the three populations earlier artifacts
-#     and mlPredictor read (all_rows, realtime_served, weekly_anchor; the card's
-#     confidence is realtime_served.within_15), training_loco_per_city and
-#     training_city_rows. The copies are reported beside them, as
-#     realtime_offset_only and realtime_no_reading.
-#   * the subset rule in FoldCategoryBaselines: no cell may hold more matrix
-#     rows than the pre-filter frame its aggregates were fitted on. A copy is a
-#     second row of its source's cell, so the rule is held on the original
-#     rows, exactly as strictly as before.
-#   * the leak scan, where the copies' constants would dilute a real match
-#     under its threshold, and the per-fold feature shifts.
-#   * the early-stopping split, sized and scored on original rows, and the
-#     hyperparameter search, which scores every validation row once and is
-#     refused on a matrix with copies.
-#
-# That is sound only if a row marked as a copy IS one, so the mark is not taken
-# on its word. assert_masked_copies rebuilds, from the original rows alone,
-# which rows get which copy (prepare_features.live_mask_copy_sources, the
-# function that made them), and requires every copy to equal its source row in
-# every per-row value this script holds: the masked columns at their missing
-# values and nothing else changed. A row carrying the mark that is not such a
-# copy stops the run, and no environment variable waives any of it.
+# A matrix prepared with FLOCK_LIVE_MASK_COPIES=on carries copies of its live rows with the
+# readings masked. They train in every fit, but every metric, the leak scan and the
+# early-stopping split read the original rows only. Each copy is checked against its source row
+# before anything counts on the mark.
 def _same_rows(a, b) -> bool:
     a, b = np.asarray(a), np.asarray(b)
     return bool(np.array_equal(a, b, equal_nan=a.dtype.kind == 'f'))
 
 
 def assert_masked_copies(masked_copy, X, feature_cols, is_realtime, per_row, cell_stats) -> dict:
-    """Every row marked a masked copy is the copy prepare_features writes of its source row.
+    """Every row marked as a masked copy is the one prepare_features writes of its source row.
 
-    `per_row` is {name: array} of the other per-row values this script reads
-    (label, baseline, weight, city, ...); None values are skipped. `cell_stats`
-    is the pickle's category_cell_stats (None when it carries none): a copy's
-    group and category-cell indexes must be its source row's, because
-    FoldCategoryBaselines holds its subset rule on the original rows and reads
-    a copy's per-fold category features through those indexes. Returns the row
-    counts, or None for a matrix with no copies.
+    `per_row` is {name: array} of the other per-row values; `cell_stats` is the pickle's
+    category_cell_stats. Returns the row counts, or None without copies.
     """
     flags = np.asarray(masked_copy)
     if not flags.any():
@@ -518,81 +383,23 @@ def assert_masked_copies(masked_copy, X, feature_cols, is_realtime, per_row, cel
             'matrix_rows': int(len(flags))}
 
 
-# ---------------------------------------------------------------------------
-# Per-fold category baselines — see "Category baselines" in RETRAIN.md
-# ---------------------------------------------------------------------------
-# The leak this closes, and the exact sense in which it closes it.
+# category_baseline and refined_category_baseline are averages of the label over every training
+# city. In cross-validation the held-out city would have helped build its own features, so both
+# are refitted for each fold without it. RETRAIN.md explains why one shared map per fold is the
+# only safe way, under "Category baselines".
 #
-# `category_baseline` and `refined_category_baseline` are means of `busyness_pct`
-# — the label. prepare_features.py fits both on the whole training frame and
-# applies them to that same frame, and it has no folds to fit inside of. The CV
-# below holds out one CITY per fold, so a held-out city had already contributed
-# to the category cells its own rows are then scored against, and the REPORTED
-# cross-validation numbers came out optimistic.
-#
-# What changes here is the reporting and nothing else. The final model is still
-# fitted on the matrix prepare_features wrote, because the map that matrix
-# carries is the map `services/mlPredictor.js` is shipped and serves — for
-# inference there is no held-out group, so every training row is the right
-# estimate. The ship gate is untouched: it runs on the separate holdout cities,
-# whose category features were built from training rows only.
-#
-# The formulation, and why this one and not the cheap one. Inside a fold the map
-# must be ONE value per cell, shared by that fold's training and validation rows
-# alike. The tempting substitute — one leave-one-city-out map computed once,
-# each row reading (cell_sum - own_city_sum) / (cell_n - own_city_n) — is not
-# equivalent and was measured to be roughly six times worse than the leak it
-# claims to remove: the feature then varies BY CITY inside a fold, and its
-# deviation from the cell's typical value is an invertible function of the
-# held-out city's own labels, so a tree splits to identify the cell and reads
-# that city's level straight off the feature. It also PASSES a label-perturbation
-# invariance check, which is why invariance is necessary and not sufficient and
-# why the fix below is validated against a held-out population instead. See
-# prepare_features.build_category_cell_aggregates and "Category baselines" in RETRAIN.md.
-#
-# The population trap this already fell into once, and the assertion that makes
-# it unrepeatable. The first version of these statistics was aggregated after the
-# serving-population filter, because row_cell/row_group are positional indexes
-# into X and X is the filtered matrix. But the map being replaced is fitted
-# BEFORE that filter, on 3,516,876 rows rather than 1,934,988. Measured on the shipped
-# pickle: a fold map built that way moved category_baseline on 99.9% of rows by a
-# mean of 9.27 points, while removing the held-out city — the entire point — moved
-# it on 75% of rows by a mean of 0.17. Reporting the resulting cross-validation
-# figure as "the leak-corrected number" would have published a number describing a
-# model whose category feature is not the one shipped: the same sin as the 84%
-# confidence, in a new place.
-#
-# prepare_features.build_category_cell_aggregates now fits on the pre-filter frame
-# and index_category_cells attaches the indexes afterwards, so the ONLY difference
-# a fold map carries is the held-out city. That is checkable exactly, and it is
-# checked: verify_reproduces_shipped() holds out nothing and requires the rebuilt
-# columns to equal X's own columns bit for bit before any fold is fitted. A v1
-# pickle is refused rather than silently producing the confounded number.
+# The shipped model still trains on the whole-frame map, because that is the one mlPredictor.js
+# serves.
 CATEGORY_FEATURES = ('category_baseline', 'refined_category_baseline')
 CELL_STATS_MIN_VERSION = 2
 
 
 class FoldCategoryBaselines:
-    """Rebuild both category label-means from a fold's TRAINING rows only.
+    """Both category averages, refitted from a fold's training rows only.
 
-    Consumes `features_train.pkl['category_cell_stats']`: per-(city, cell) label
-    sums and counts, each row's cell index and group index, and the cell key
-    tuples so the coarse map's 0.6/0.2/0.2 adjacent-hour smoothing can be redone
-    on the cells a fold actually supports. One fold costs two dense sums over a
-    (30 x 2184) and a (30 x 7316) matrix — no second pass over the CSV, and no
-    refit of anything expensive.
-
-    Every check in __init__ is about one failure mode: `row_cell` and `row_group`
-    are POSITIONAL indexes into X, so a pickle whose statistics were computed
-    against a different row order would score every row against the wrong
-    category cell, silently, and produce better-looking numbers that mean
-    nothing. The aggregate rebuild (`sums` re-derived from the rows themselves)
-    is what makes that structural rather than trusted.
-
-    `masked_copy` marks the masked copies of realtime rows (the block above
-    assert_masked_copies), 0 on an original row. The rebuild above is made over
-    every row, copies included; the rule that the matrix rows are a subset of
-    the rows the aggregates were fitted on is held on the original rows.
+    It reads `category_cell_stats` from the pickle: label sums and counts per city and cell,
+    and each row's position in them. Those positions only mean something for this exact X, so
+    they are checked against the rows first.
     """
 
     def __init__(self, cell_stats, cities, feature_cols, y_actual, masked_copy=None):
@@ -600,7 +407,7 @@ class FoldCategoryBaselines:
         self.reason = None
         self.version = None
         self.col_index = {}
-        # The original rows, or None when every row is one.
+        # None when every row is an original.
         self.original = None
         if masked_copy is not None and np.asarray(masked_copy).any():
             self.original = np.asarray(masked_copy) == 0
@@ -662,9 +469,7 @@ class FoldCategoryBaselines:
                 f'category_cell_stats.row_group has {len(row_group)} entries for {n} rows. '
                 'It is a positional index into X; a length mismatch means the statistics '
                 'and the matrix came from different prepare_features.py runs.')
-        # Compared as integer city codes (city_codes), the same equality as comparing
-        # each row's group name with its city name: two <U copies of the city column
-        # were ~4 GB each at the third candidate's ~90 million rows.
+        # City codes instead of strings, which would take gigabytes.
         names, codes = city_codes(cities)
         code_of = {name: k for k, name in enumerate(names)}
         group_code = np.array([code_of.get(g, -1) for g in self.groups], dtype=np.int32)
@@ -705,13 +510,9 @@ class FoldCategoryBaselines:
                 raise LabelContractError(
                     f'category_cell_stats[{name!r}] sums/counts are {sums.shape}/'
                     f'{counts.shape}, expected {(len(self.groups), n_cells)}.')
-            # Rebuild the ROW-restricted statistics from the rows they claim to
-            # describe. This is the check that cannot be satisfied by a coincidence:
-            # if row_cell or row_group belonged to a different frame, the totals
-            # would not land back on the shipped matrices. It compares against
-            # rows_sums/rows_counts, NOT sums/counts — the latter are fitted on the
-            # wider pre-filter frame on purpose, and comparing to them would fail
-            # for the very reason the design is correct.
+            # Recount the sums from the rows themselves: if the positions belonged to another
+            # matrix, the totals would differ. Compared with rows_sums, because sums covers more
+            # rows than X.
             rows_counts = np.asarray(block['rows_counts'], dtype=np.int64)
             rows_sums = np.asarray(block['rows_sums'], dtype=np.float64)
             flat = row_group.astype(np.int64) * n_cells + row_cell
@@ -729,13 +530,7 @@ class FoldCategoryBaselines:
                 raise LeakageError(
                     f'category_cell_stats[{name!r}].rows_sums do not match the label sums '
                     'implied by row_cell/row_group on this pickle\'s own rows.')
-            # The subset rule, on the ORIGINAL rows. With no masked copies those
-            # are every row and rows_counts, just shown equal to the rebuild, is
-            # their count. A masked copy is a second row of its source's cell, so
-            # with copies the count is rebuilt over the rows marked original
-            # (each copy is checked against its source row before this runs,
-            # these indexes included: assert_masked_copies) and those are held
-            # to the same rule.
+            # No cell may hold more original rows than the frame it was fitted on.
             if self.original is None:
                 original_counts = rows_counts
             else:
@@ -751,11 +546,8 @@ class FoldCategoryBaselines:
             self.blocks[name] = {'row_cell': row_cell, 'sums': sums, 'counts': counts,
                                  'n_cells': n_cells}
 
-        # Smoothing order for the coarse map. _smooth_category_hours sorts by
-        # (venue_category, day_of_week, hour) and shifts WITHIN
-        # (venue_category, day_of_week), so a cell's neighbour is the adjacent
-        # hour PRESENT in the map — which is why the order is rebuilt per fold
-        # over the cells that fold supports, not once over all of them.
+        # A cell's neighbours are the hours present in the map, so the order is rebuilt for each
+        # fold.
         cells = list(cell_stats['category']['cells'])
         cat_key = np.array([c[0] for c in cells], dtype=object)
         try:
@@ -780,7 +572,6 @@ class FoldCategoryBaselines:
             self.blocks['category']['n_cells'], self.blocks['refined']['n_cells'],
             len(self.groups))
 
-    # -- the arithmetic, one fold at a time ---------------------------------
     def _cell_means(self, name, keep):
         block = self.blocks[name]
         s = block['sums'][keep].sum(0)
@@ -791,7 +582,7 @@ class FoldCategoryBaselines:
         return means, supported, float(s.sum()), int(c.sum())
 
     def _smooth_coarse(self, means, supported):
-        """prepare_features._smooth_category_hours, restricted to supported cells."""
+        """prepare_features._smooth_category_hours, on the cells the fold supports."""
         order = self._cell_order[supported[self._cell_order]]
         out = np.full(len(means), np.nan)
         if len(order) == 0:
@@ -808,13 +599,11 @@ class FoldCategoryBaselines:
         return out
 
     def columns_for_fold(self, held_out_city):
-        """The two feature columns as a map fitted WITHOUT `held_out_city`.
+        """The two feature columns as a map fitted without `held_out_city` (one name or
+        several).
 
-        `held_out_city` is one city name or an iterable of them (the early-stopping
-        split holds out several). Returned for EVERY row, training and validation
-        alike: one value per cell, shared by both sides of the fold. That sharing
-        is the property that makes this honest — it leaves no city-varying residual
-        for a tree to invert back into the held-out city's own label level.
+        Every row of the fold gets the same map, so nothing in it can give the held-out city
+        away.
         """
         if not self.active:
             raise RuntimeError('columns_for_fold called on an inactive refitter.')
@@ -834,7 +623,6 @@ class FoldCategoryBaselines:
             raise LabelContractError(
                 f'Removing {held_out_city!r} leaves no labelled rows to fit the category '
                 'baselines on.')
-        # prepare_features: round(float(df['busyness_pct'].mean()), 1)
         global_mean = round(s_total / n_total, 1)
         cat_map = self._smooth_coarse(cat_means, cat_supported)
         cat_col = cat_map[self.blocks['category']['row_cell']]
@@ -842,31 +630,20 @@ class FoldCategoryBaselines:
 
         ref_means, _, _, _ = self._cell_means('refined', keep)
         ref_col = ref_means[self.blocks['refined']['row_cell']]
-        # add_baseline_features fills a missing refined cell with the row's
-        # (already filled) coarse value, not with the global mean.
+        # As add_baseline_features fills it: from the row's category value.
         ref_col = np.where(np.isnan(ref_col), cat_col, ref_col)
         return {self.col_index['category_baseline']: cat_col.astype(np.float32),
                 self.col_index['refined_category_baseline']: ref_col.astype(np.float32)}
 
     def apply_to(self, X_block, rows, fold_cols):
-        """Write a fold's map into a COPY of the matrix. X itself is never touched."""
+        """A fold's map written into a copy of the matrix."""
         for j, col in fold_cols.items():
             X_block[:, j] = col[rows]
         return X_block
 
     def verify_reproduces_shipped(self, X):
-        """Hold out NOTHING and require the rebuilt columns to equal X's own.
-
-        This is the whole design compressed into one assertion. If the aggregates
-        were fitted on the same population as the shipped map, and the smoothing,
-        the rounding and the two fallbacks were all reproduced faithfully, then a
-        map built from every group is the shipped map and the columns must match
-        exactly. Anything else — a population difference, a rounding difference, a
-        misremembered fallback — shows up here as a nonzero diff, BEFORE thirty
-        folds are fitted and a number is written into the artifact.
-
-        Returns the largest absolute difference (0.0 on success) so the metadata
-        can carry the evidence rather than the claim.
+        """Leave out no city and require the rebuilt columns to equal X's own exactly. Run
+        before any fold is fitted. Returns the largest difference.
         """
         if not self.active:
             return None
@@ -893,10 +670,7 @@ class FoldCategoryBaselines:
         return worst
 
     def fold_shift(self, X, fold_cols):
-        """How far this fold's map moved the two features, for the metadata.
-        Measured on the original rows: a masked copy repeats its source row's
-        two values, so counting it would weigh the realtime rows up to three
-        times in a figure earlier artifacts report per row."""
+        """How far this fold's map moved the two features, on the original rows."""
         out = {}
         for name, j in self.col_index.items():
             before = np.asarray(X[:, j], dtype=np.float64)
@@ -910,19 +684,9 @@ class FoldCategoryBaselines:
         return out
 
 
-# ---------------------------------------------------------------------------
-# The split
-# ---------------------------------------------------------------------------
 def city_codes(cities) -> tuple:
-    """(names, codes): the distinct cities as sorted strings, and each row's city
-    as its index into them (int16 below 32,768 cities).
-
-    The fold machinery compares these integers where it compared city strings: at
-    the third candidate's ~90 million rows a <U copy of the city column is ~4 GB,
-    and a set or np.unique over the object column walks every row through
-    Python's string comparison. Each value is read as str(value), as
-    .astype(str) read it, and the names sort as np.unique sorts them, so code
-    order is name order.
+    """(names, codes): the distinct cities as sorted strings, and each row's index into them.
+    Integers instead of strings, for memory.
     """
     local, uniques = pd.factorize(np.asarray(cities, dtype=object), use_na_sentinel=False)
     labels = [str(u) for u in uniques]
@@ -934,9 +698,7 @@ def city_codes(cities) -> tuple:
 
 
 def _row_index(values) -> np.ndarray:
-    """A per-row integer index, kept at its stored width when that is int32 or
-    narrower (prepare_features writes int32), else int64 as it always was. The
-    int64 copies of the group and cell indexes held 24 bytes a row."""
+    """A per-row index, int32 where it fits and int64 otherwise."""
     a = np.asarray(values)
     if (a.dtype.kind == 'i' and a.dtype.itemsize <= 4) or (a.dtype.kind == 'u' and a.dtype.itemsize <= 2):
         return a.astype(np.int32, copy=False)
@@ -944,22 +706,15 @@ def _row_index(values) -> np.ndarray:
 
 
 def _cities_in(codes, rows, names) -> set:
-    """The names of the cities among `rows`, counted on the integer codes."""
+    """The names of the cities among `rows`."""
     present = np.bincount(codes[rows], minlength=len(names))
     return {names[k] for k in np.flatnonzero(present)}
 
 
 class LocoFolds:
-    """The leave-one-city-out folds as (train rows, validation rows, city).
-
-    Only each fold's validation rows are kept; its training rows are rebuilt
-    when the fold is reached, as the complement in row order, which is what
-    GroupKFold itself yields (np.arange(n)[~test_mask]): the same values in the
-    same order and dtype. A list of all thirty training index arrays held about
-    29 x 8 = 232 bytes a row for the whole run, several gigabytes at the
-    harvest-inclusive candidate's size. The validation rows are kept as int32
-    while the row count allows (to 2^31 rows); together they cover every row
-    once, 4 bytes a row instead of 8.
+    """The leave-one-city-out folds as (train rows, validation rows, city). The training rows
+    are rebuilt when a fold is reached, as GroupKFold would give them, instead of keeping
+    thirty long index arrays.
     """
 
     def __init__(self, n_rows):
@@ -975,12 +730,11 @@ class LocoFolds:
         return len(self._held)
 
     def held_out(self, i):
-        """Fold i's validation rows and city, without building its training rows."""
+        """Fold i's validation rows and city."""
         return self._held[i]
 
     def training_mask(self, i):
-        """Fold i's training rows as a boolean mask over every row: 1 byte a row
-        where the index array np.flatnonzero makes of it is 8."""
+        """Fold i's training rows as a mask."""
         va, _ = self._held[i]
         keep = np.ones(self._n, dtype=bool)
         keep[va] = False
@@ -996,18 +750,8 @@ class LocoFolds:
 
 
 def assert_group_disjoint(cv, X, y, groups) -> LocoFolds:
-    """Every fold's train and validation sides must share no city.
-
-    A venue belongs to exactly one city, so a city-disjoint fold is a
-    venue-disjoint fold; that is the whole reason the split is grouped on city.
-    Also checks LOCO shape (one city held out per fold) and that every row is
-    predicted exactly once — an unpredicted row leaves NaN in the out-of-fold
-    vector, which turns every metric NaN and writes the literal `NaN` into
-    model_metadata.json, where it is not valid JSON and takes mlPredictor down.
-
-    The split is made on the integer city codes, and the city sets compared are
-    counted on them. GroupKFold groups through np.unique and the codes sort as the
-    names do, so it makes the same folds, in the same order, as from the names.
+    """No fold may share a city between its two sides, each fold holds out one city, and every
+    row is predicted exactly once.
     """
     names, codes = city_codes(groups)
     seen = np.zeros(len(y), dtype=np.int32)
@@ -1038,34 +782,19 @@ def assert_group_disjoint(cv, X, y, groups) -> LocoFolds:
     return folds
 
 
-# ---------------------------------------------------------------------------
-# Row chunks: an X kept beside its pickle is never copied whole
-# ---------------------------------------------------------------------------
-# The November third candidate (~54 to 90 million training rows) does not fit
-# the training PC as one in-memory X plus the copies a fit makes of it: X[tr]
-# was a near-whole second copy in every fold. prepare_features.py may therefore
-# write X to a float32 .npy beside the pickle (features_io.py), main() memory-maps
-# it, and every fit and predict reads it a row chunk at a time: the fit is
-# XGBRegressor.fit(RowChunks(...), None), which builds XGBoost's quantile matrix
-# from the chunks, and predict_rows predicts chunk by chunk.
-#
-# Exact, not an approximation, and measured before it was used (XGBoost 3.2, the November registered
-# features, 3,533,480 rows x 104): the same cut points, booster bytes and predictions as fitting the
-# whole in-memory matrix, for 1, 4, 16 and 5 uneven chunks, for a leave-one-city-out fold with
-# its category refit, and for the early-stopping fit; and a 20-tree run of this
-# file wrote the same best_model.pkl booster and model_metadata.json with X in
-# the pickle and beside it. test_iter_train.py pins it on a fixture, at chunk
-# sizes that split cities. An X held in the pickle is fitted exactly as before.
+# A very large X is kept in a .npy file beside its pickle and read in row chunks, because X[tr]
+# would be a second whole copy in memory. XGBoost gets the same rows either way;
+# test_iter_train.py checks that the model comes out the same.
 ITER_CHUNK_ROWS = 262_144
 
 
 def reads_in_chunks(X) -> bool:
-    """True for an X memory-mapped from beside its pickle (features_io)."""
+    """True for an X mapped from beside its pickle."""
     return isinstance(X, np.memmap)
 
 
 def _check_rows(n_rows, rows):
-    """None (every row), a boolean mask over the rows, or sorted distinct indices."""
+    """None (every row), a mask, or sorted row indices."""
     if rows is None:
         return None
     rows = np.asarray(rows)
@@ -1082,11 +811,8 @@ def _check_rows(n_rows, rows):
 
 
 def _row_chunks(n_rows, rows, chunk_rows):
-    """(start, stop, picked) per chunk, in row order.
-
-    Chunks are cut on row POSITION, so each reads one contiguous slice of X.
-    `picked` is None when every row in [start, stop) is taken, else the indices
-    of the taken rows; a chunk that takes no row is skipped.
+    """(start, stop, picked) per chunk, in row order. `picked` is None when the whole chunk is
+    taken; a chunk that takes no row is skipped.
     """
     if rows is not None and rows.dtype != bool:
         bounds = np.searchsorted(rows, np.arange(0, n_rows + chunk_rows, chunk_rows))
@@ -1110,9 +836,9 @@ def _row_chunks(n_rows, rows, chunk_rows):
 
 
 def _chunk_matrix(X, start, stop, picked, fold_cats=None, fold_cols=None):
-    """A C-ordered COPY of X's rows [start, stop), or of `picked` among them, with
-    the fold's category map written in as apply_to writes it into X[tr]. Always a
-    copy: X itself is never written."""
+    """A copy of X's rows [start, stop), or of `picked` among them, with the fold's category map
+    written in.
+    """
     block = np.array(X[start:stop], order='C')
     if picked is not None:
         block = block[picked - start]
@@ -1122,13 +848,10 @@ def _chunk_matrix(X, start, stop, picked, fold_cats=None, fold_cols=None):
 
 
 class RowChunks(xgboost.DataIter):
-    """Rows of X, in row order, handed to XGBoost a chunk at a time.
+    """Rows of X handed to XGBoost a chunk at a time, in row order.
 
-    `rows`: None (every row), a boolean mask, or sorted row indices. `label` and
-    `weight` are full-length and cut to the same rows; `fold_cols` (from
-    FoldCategoryBaselines.columns_for_fold) is written into each chunk's copy.
-    XGBRegressor.fit(RowChunks(...), None) then fits what fit(X[rows],
-    label[rows], sample_weight=weight[rows]) fits, without that copy.
+    `rows` is None (every row), a mask or sorted indices. `fold_cols` is written into each
+    chunk's copy.
     """
 
     def __init__(self, X, rows, label, weight=None, fold_cats=None, fold_cols=None,
@@ -1162,9 +885,7 @@ class RowChunks(xgboost.DataIter):
 
 def predict_rows(model, X, rows=None, fold_cats=None, fold_cols=None, chunk_rows=None,
                  **predict_kwargs):
-    """model.predict over `rows` of X (every row when None), a chunk at a time,
-    in row order. A prediction depends on its own row only, so these are the
-    values of one call on the whole matrix (measured equal, not assumed)."""
+    """model.predict over `rows` of X, a chunk at a time."""
     rows = _check_rows(X.shape[0], rows)
     parts = [model.predict(_chunk_matrix(X, start, stop, picked, fold_cats, fold_cols),
                            **predict_kwargs)
@@ -1174,8 +895,7 @@ def predict_rows(model, X, rows=None, fold_cats=None, fold_cols=None, chunk_rows
 
 
 def _fold_parts(folds):
-    """(training rows, validation rows, city) per fold. A LocoFolds hands its
-    training rows as a boolean mask rather than an index array."""
+    """(training rows, validation rows, city) per fold."""
     if isinstance(folds, LocoFolds):
         for i in range(len(folds)):
             va, city = folds.held_out(i)
@@ -1184,9 +904,6 @@ def _fold_parts(folds):
         yield from folds
 
 
-# ---------------------------------------------------------------------------
-# Metrics — measured the way they are labelled
-# ---------------------------------------------------------------------------
 def _metrics(target, preds) -> dict:
     errors = np.abs(target - preds)
     out = {
@@ -1207,46 +924,18 @@ def _metrics(target, preds) -> dict:
 
 
 def reconstruct(raw_delta, baseline, clamp) -> np.ndarray:
-    """Production's reconstruction, from services/mlPredictor.js:
-
-        const clampedDelta = Math.max(lo, Math.min(hi, rawOutput));
-        score = (baseline || 0) + clampedDelta;
-        score = Math.max(0, Math.min(100, Math.round(score)));
-
-    The rounding is left off deliberately: quick_eval.py's `reconstruct` does the
-    same, so the gate and these numbers stay comparable to each other.
-    """
+    """The server's arithmetic from services/mlPredictor.js, without its rounding."""
     lo, hi = clamp
     return np.clip(baseline + np.clip(raw_delta, lo, hi), 0, 100)
 
 
 def evaluate_city_cv(model, X, y, folds, baseline, y_actual, sample_weight, clamp,
                      fold_cats=None, chunk_rows=None, report_rows=None) -> tuple:
-    """Leave-one-city-out out-of-fold predictions, on the ABSOLUTE scale.
+    """Predictions for every city from a model that never saw it, on the absolute scale.
 
-    Each fold refits from scratch (clone drops the fitted state) WITH the sample
-    weights of its own training rows, so the numbers describe the model that is
-    actually shipped rather than an unweighted stand-in.
-
-    `fold_cats` rebuilds the two category label-mean features from the fold's own
-    training rows before that fold is fitted or scored, so the held-out city no
-    longer contributes to the cells its rows are measured against. Both sides of
-    the fold get the SAME map (see FoldCategoryBaselines). The write goes into
-    the per-fold COPIES `X[tr]` / `X[va]` already produce; `X` is never mutated,
-    and the assertion at the end proves it, because the final model — the shipped
-    artifact — is fitted on the whole-frame matrix on purpose.
-
-    An X memory-mapped from beside the pickle takes the first branch: each fold
-    is fitted from RowChunks and predicted by predict_rows, the map written into
-    each chunk's copy, so neither X[tr] nor X[va] is ever made whole. Same
-    boosters and out-of-fold predictions as the second branch.
-
-    `report_rows` is a boolean mask of the rows the returned metrics describe:
-    the original rows of a matrix that carries masked copies (the block above
-    assert_masked_copies). Every row still trains in the folds it is not held
-    out of and is predicted out of fold, and `absolute` is returned for every
-    row; only the overall and per-city numbers are cut to the mask. None
-    measures every row.
+    Each fold trains with its own rows' weights and its own category map. `X` is never
+    changed, because the shipped model is fitted on it afterwards. `report_rows` limits the
+    metrics to the original rows; None measures every row.
     """
     oof = np.full(len(y), np.nan)
     per_city = {}
@@ -1272,9 +961,7 @@ def evaluate_city_cv(model, X, y, folds, baseline, y_actual, sample_weight, clam
                         i + 1, len(folds), city, len(va), time.time() - t0)
             del m, fold_cols
     else:
-        # One fold's copies at a time: the validation copy is made after the fit,
-        # and both are released before the next fold's are made, so the loop holds
-        # X and one training copy rather than X and two whole-matrix pairs.
+        # One fold's copies at a time, each released before the next.
         for tr, va, city in folds:
             fold_cols = None
             if fold_cats is not None and fold_cats.active:
@@ -1310,10 +997,8 @@ def evaluate_city_cv(model, X, y, folds, baseline, y_actual, sample_weight, clam
         overall = _metrics(y_actual, absolute)
     else:
         overall = _metrics(np.asarray(y_actual)[report_rows], absolute[report_rows])
-    # Per-fold numbers, so a fold that is a whole city of 48 rows is visible as
-    # noise instead of being blended into the headline. Below
-    # the floor the row count is still reported; the metrics are not, because a
-    # 48-row R2 is not a measurement.
+    # Per city. Below the floor only the row count is reported: 48 rows say nothing about
+    # accuracy.
     city_metrics = {}
     for c, idx in per_city.items():
         if report_rows is not None:
@@ -1327,23 +1012,12 @@ def evaluate_city_cv(model, X, y, folds, baseline, y_actual, sample_weight, clam
 
 
 def slice_report(y_actual, absolute, is_realtime, baseline, masked_copy=None) -> dict:
-    """The same numbers, split by the population they describe.
+    """The same numbers for each kind of row.
 
-    `training_metrics` is a blend that is ~84% weekly popular_times snapshots
-    where busyness_pct EQUALS baseline_busyness by construction, so its
-    within-15 is close to a tautology — and services/mlPredictor.js publishes
-    exactly that figure to users as the venue card's `confidence`. The rows
-    production actually scores with this model are the realtime ones with a
-    baseline. Both are reported, each labelled with its own row count, so
-    nobody has to guess which population a number came from.
-
-    `masked_copy` marks the masked copies of realtime rows (the block above
-    assert_masked_copies). The three populations are then measured on the
-    original rows, as they always were, so each still means what it meant in
-    earlier artifacts and realtime_served is still what mlPredictor publishes.
-    The copies are two more populations: realtime_offset_only and
-    realtime_no_reading, the served rows scored as the model sees them with the
-    newest reading masked, and with no reading at all.
+    Most rows are weekly ones whose label equals the baseline, so the blend looks better than
+    the model is. realtime_served is what production serves, and mlPredictor.js publishes it
+    as the confidence. Masked copies are two more groups: the newest reading masked, and no
+    reading at all.
     """
     copy_masks = {}
     all_rows_note = 'every training row (weekly anchor + realtime)'
@@ -1403,15 +1077,9 @@ def slice_report(y_actual, absolute, is_realtime, baseline, masked_copy=None) ->
     return out
 
 
-# ---------------------------------------------------------------------------
-# Reproducibility
-# ---------------------------------------------------------------------------
 def resolve_device() -> tuple:
-    """Pick the training device, explicitly, and say so.
-
-    The same code and the same seed produce a different model on a CPU box than on
-    the RTX 5080, so the choice is recorded. Measured on a synthetic fixture: max |cpu - cuda| prediction gap
-    2.02 busyness points, which is a whole label band on some venues.
+    """The training device. Recorded, because the same seed gives slightly different models on a
+    CPU and a GPU.
     """
     choice = os.environ.get('FLOCK_TRAIN_DEVICE', 'auto').strip().lower()
     if choice not in {'auto', 'cpu', 'cuda'}:
@@ -1444,12 +1112,7 @@ def resolve_device() -> tuple:
 
 
 def resolve_threads() -> int:
-    """Thread count changes the model, so it is pinned and recorded.
-
-    Measured on the same fixture: n_jobs=-1 vs n_jobs=1 moved predictions by up
-    to 2.06 busyness points. `-1` means "however many cores this box has", which
-    is not a reproducible setting.
-    """
+    """The thread count. Recorded, because it changes the model slightly too."""
     raw = os.environ.get('FLOCK_TRAIN_THREADS', '').strip()
     if raw:
         n = int(raw)
@@ -1482,13 +1145,7 @@ def environment_fingerprint(device: str, device_reason: str, threads: int) -> di
     }
 
 
-# ---------------------------------------------------------------------------
-# Hyperparameters
-# ---------------------------------------------------------------------------
-# Found by the v2.3.0 realtime-only RandomizedSearchCV (grouped on city). Depth 8
-# won the v2.3.1 blend bake-off against v2.3.2's depth 4 on every slice
-# (realtime 34.46 vs 34.87, weekly 1.06 vs 1.61). They are FIXED values, not a
-# search result from this run — metadata.hyperparameters says which.
+# Fixed values from an earlier search grouped by city.
 FIXED_PARAMS = {
     'subsample': 0.9, 'reg_lambda': 1.0, 'reg_alpha': 0.5,
     'n_estimators': 800, 'min_child_weight': 7, 'max_depth': 8,
@@ -1507,10 +1164,8 @@ PARAM_DIST = {
 }
 SEARCH_ITERATIONS = 24
 
-# The model's size, changed only by an explicit switch. The November runbook chooses depth and tree
-# count with the capacity probe on training cities, and the choice reaches every candidate and the
-# final refit through these two variables. Unset, FIXED_PARAMS stands. Only the size moves: the
-# learning rate and every other setting stay as registered.
+# Only the model's size can be changed from outside, for the candidates and the final refit
+# alike.
 SIZE_SWITCHES = {
     'FLOCK_MAX_DEPTH': ('max_depth', 1, 16),
     'FLOCK_N_ESTIMATORS': ('n_estimators', 1, 20000),
@@ -1518,12 +1173,8 @@ SIZE_SWITCHES = {
 
 
 def size_overrides() -> dict:
-    """{param: value} for each size switch that is set; {} when none is.
-
-    A value that is not a whole number in range is refused, never rounded or
-    clipped, so a typo cannot train a model of a size nobody chose. A switch
-    that is present but blank (a failed shell substitution) is refused too,
-    rather than read as unset.
+    """{param: value} for each size switch that is set. A value out of range, or a blank one, is
+    refused.
     """
     out = {}
     for var, (param, lo, hi) in SIZE_SWITCHES.items():
@@ -1540,20 +1191,10 @@ def size_overrides() -> dict:
 
 
 def run_hyperparameter_search(base_model, X, y, cv, groups, sample_weight) -> tuple:
-    """Grouped randomized search, with the weights routed into each fold.
+    """Randomized search grouped by city, with the weights routed into each fold.
 
-    Without metadata routing sklearn hands the FULL sample_weight to a fold fitting
-    on a subset, so the routing is switched on here.
-
-    scoring is MAE, not RMSE. On a delta model the two error scales are the same
-    quantity: y_actual - (baseline + delta_hat) == (y_actual - baseline) - delta_hat,
-    so MAE on the delta label IS the gate's MAE up to the clamp. Tuning on RMSE
-    while gating on MAE optimised a different loss than the one that decides
-    whether the artifact ships.
-
-    The weights are routed to `fit` only. The SCORER stays unweighted on purpose:
-    the ship gate counts every held-out row once, so a weighted score would rank
-    candidates by a number no gate ever computes.
+    Scored by plain mean absolute error, which is what the release check reads. The scorer is
+    unweighted, because that check counts every row once.
     """
     sklearn.set_config(enable_metadata_routing=True)
     try:
@@ -1581,20 +1222,9 @@ def run_hyperparameter_search(base_model, X, y, cv, groups, sample_weight) -> tu
     }
 
 
-# ---------------------------------------------------------------------------
-# Early stopping
-# ---------------------------------------------------------------------------
 def early_stopping_split(groups, rows_fraction=0.15, counted=None) -> tuple:
-    """Whole cities, never a random row split.
-
-    A random split would put the same venue's Tuesday 9 PM on both sides and the
-    stopping round would be chosen against rows the model had already seen.
-    Deterministic: cities in name order, accumulated until the fraction is met.
-
-    `counted` is a boolean mask of the rows the fraction is counted on (the
-    original rows of a matrix with masked copies), so the cities held out are
-    the ones the same matrix without its copies holds out. The masks returned
-    still cover every row.
+    """Whole cities, in name order, until the fraction is met. `counted` marks the rows the
+    fraction is counted on; the masks returned cover every row.
     """
     g = np.asarray(groups)
     sized = g if counted is None else g[counted]
@@ -1616,22 +1246,10 @@ def early_stopping_split(groups, rows_fraction=0.15, counted=None) -> tuple:
 def fit_with_early_stopping(base_model, params, X, y, groups, sample_weight,
                             baseline, y_actual, clamp, rounds, fold_cats=None,
                             chunk_rows=None, report_rows=None) -> tuple:
-    """Choose n_estimators on held-out CITIES, scored with the gate's own metric.
+    """Choose the number of trees on held-out cities, by the release check's own error.
 
-    The eval metric is MAE on the reconstructed absolute scale — the same
-    quantity quick_eval.py's gate compares against the popular_times baseline
-    and against the incumbent. Stopping on RMSE, or on the raw delta, would tune
-    the model on one number and judge it on another.
-
-    The category label-means are refitted on this split's training side too, for
-    the same reason they are refitted per CV fold: otherwise the stopping round
-    is chosen against held-out cities that helped build their own features.
-
-    `report_rows` (the original rows of a matrix with masked copies): the cities
-    are chosen by their original rows and the stopping metric is scored on the
-    held-out cities' original rows, which is what the gate scores. The masked
-    copies of the other cities train; those of the held-out cities are on
-    neither side.
+    The category averages are refitted without those cities. `report_rows` limits the score
+    to the original rows.
     """
     tr, va, held = early_stopping_split(groups, counted=report_rows)
     if report_rows is not None:
@@ -1647,8 +1265,7 @@ def fit_with_early_stopping(base_model, params, X, y, groups, sample_weight,
     probe = clone(base_model).set_params(**params, early_stopping_rounds=rounds,
                                          eval_metric=gate_mae)
     if reads_in_chunks(X):
-        # X beside the pickle: both sides are fed a row chunk at a time, the map
-        # written into each chunk's copy. Same stopping round and booster as below.
+        # Fed a chunk at a time, with the map written into each chunk.
         fold_cols = None
         if fold_cats is not None and fold_cats.active:
             fold_cols = fold_cats.columns_for_fold(held)
@@ -1665,10 +1282,7 @@ def fit_with_early_stopping(base_model, params, X, y, groups, sample_weight,
         probe.fit(Xtr, y[tr], sample_weight=sample_weight[tr],
                   eval_set=[(Xva, y[va])], verbose=False)
 
-    # XGBoost keeps its default `rmse` alongside a custom metric and stops on the
-    # LAST one in the list. Verify that the round it chose is the minimum of OUR
-    # gate-aligned series, not of the RMSE it also happens to record — otherwise
-    # the model is stopped on one metric and gated on another.
+    # XGBoost also records rmse and stops on the last metric listed. Check that it used ours.
     history = probe.evals_result()['validation_0']
     if 'gate_mae' not in history or list(history)[-1] != 'gate_mae':
         raise LeakageError(
@@ -1708,10 +1322,8 @@ def train_xgboost(X, y, cv, folds, groups, baseline, y_actual, sample_weight, cl
                   device, threads, fold_cats=None, chunk_rows=None, report_rows=None) -> tuple:
     """Fit the shipped model on every row, then measure it leave-one-city-out.
 
-    `report_rows` is a boolean mask of the original rows when the matrix carries
-    masked copies (the block above assert_masked_copies), else None: the copies
-    train in every fit, and the metrics returned, the early-stopping split and
-    its metric are measured on the original rows.
+    `report_rows` is a mask of the original rows when the matrix carries masked copies, else
+    None.
     """
     logger.info('\n=== Training XGBoost ===')
     start = time.time()
@@ -1758,7 +1370,7 @@ def train_xgboost(X, y, cv, folds, groups, baseline, y_actual, sample_weight, cl
                      'RandomizedSearchCV object, never fitted it, and wrote this same '
                      'dict into metadata.best_params as if it were the search result.'),
         }
-    # Which switch set the size, by variable name; {} means FIXED_PARAMS' size.
+    # {} means FIXED_PARAMS' size.
     hp_info['size_switches'] = {var: sizes[param] for var, (param, _, _) in SIZE_SWITCHES.items()
                                 if param in sizes}
 
@@ -1774,8 +1386,7 @@ def train_xgboost(X, y, cv, folds, groups, baseline, y_actual, sample_weight, cl
             report_rows=report_rows)
         params = {**params, 'n_estimators': best_iter}
     if hp_info.get('searched_this_run') is False:
-        # The fixed path's note names every value that is not the v2.3.0 search's;
-        # with no switch and no early stopping it stays as it was.
+        # Name every value that differs from the fixed ones.
         moved = []
         if sizes:
             moved.append('the size switches set ' + ' and '.join(sorted(sizes)) + ' (size_switches)')
@@ -1785,9 +1396,7 @@ def train_xgboost(X, y, cv, folds, groups, baseline, y_actual, sample_weight, cl
             said = '; '.join(moved)
             hp_info['note'] += f" {said[0].upper()}{said[1:]}; every other value is the v2.3.0 search's."
 
-    # Nothing may reach .fit() with early stopping configured but no eval set:
-    # XGBoost would either raise, or (with an eval_set that came from somewhere
-    # else) choose the stopping round against rows it trained on.
+    # Early stopping without an eval set would fail, or stop on rows the model trained on.
     if 'early_stopping_rounds' in params or 'eval_metric' in params:
         raise LeakageError(
             'early_stopping_rounds / eval_metric must not be baked into the parameter '
@@ -1797,9 +1406,7 @@ def train_xgboost(X, y, cv, folds, groups, baseline, y_actual, sample_weight, cl
 
     logger.info('Params (%s): %s', hp_info['source'], params)
     model = clone(base_model).set_params(**params)
-    # The SHIPPED fit, on the matrix prepare_features wrote — whole-frame category
-    # maps included, because those are the maps mlPredictor.js is handed and
-    # serves. Only the fold fits below swap in a fold-local map.
+    # The shipped fit, with the whole-frame category map that mlPredictor.js serves.
     if reads_in_chunks(X):
         model.fit(RowChunks(X, None, y, sample_weight, chunk_rows=chunk_rows), None)
     else:
@@ -1820,19 +1427,15 @@ def train_xgboost(X, y, cv, folds, groups, baseline, y_actual, sample_weight, cl
             cat_shifts)
 
 
-# What main() reads from features_train.pkl; realtime_flags falls back to X and
-# feature_cols for a pickle written before is_realtime was carried.
+# What main() reads from features_train.pkl.
 TRAINER_KEYS = ('X', 'y', 'feature_cols', 'cities', 'baseline', 'y_actual', 'sample_weight',
                 'label_provenance', 'label_type', 'is_realtime', 'run_length_divisor',
                 'category_cell_stats', 'masked_copy')
 
 
 def assert_copies_match_metadata(copies, metadata: dict) -> None:
-    """The pickle's masked copies and corpus_contract.live_mask_copies are one prepare run's.
-
-    prepare_features.py writes the record only under FLOCK_LIVE_MASK_COPIES=on,
-    with the copy counts and the count of source rows; no record means no
-    copies. `copies` is assert_masked_copies' result (None for none).
+    """The pickle's masked copies and the metadata's record of them have to come from one
+    prepare run.
     """
     record = (metadata.get('corpus_contract') or {}).get('live_mask_copies')
     if record is None:
@@ -1861,17 +1464,12 @@ def main():
         raise FileNotFoundError(
             f'{features_path} does not exist. Run `node export_training_data.js` then '
             '`python prepare_features.py` first — a retrain starts at the export.')
-    # X in the pickle loads as pickle.load gave it; X beside it (features_io) is
-    # memory-mapped read-only after its SHA-256 is checked against the pickle, and
-    # is then fitted and predicted a row chunk at a time (RowChunks).
+    # An X beside the pickle is mapped read-only once its checksum matches.
     data = load_features(features_path, verify=True)
     if reads_in_chunks(data['X']):
         logger.info('X is memory-mapped from %s (%d x %d); it is read a row chunk at a time.',
                     data.get('X_file'), *data['X'].shape)
-    # Only the keys this script reads stay in memory for the run. The others
-    # (hour, venue_category, label_source, observed_date, ...) are for
-    # evaluate_model.py and the diagnostics, and at the third candidate's size
-    # they are several GB the whole run would otherwise hold.
+    # The other keys are for the diagnostics and would take gigabytes.
     data = {k: v for k, v in data.items() if k in TRAINER_KEYS}
 
     X, y = data['X'], data['y']
@@ -1897,8 +1495,7 @@ def main():
                          f'{len(feature_cols)}.')
     if not np.all(np.isfinite(y)):
         raise ValueError(f'{int((~np.isfinite(y)).sum())} target values are not finite.')
-    # Column at a time: `np.isfinite(X)` on the whole matrix allocates a bool
-    # array the size of the corpus, and this way the message names the column.
+    # One column at a time, to save memory and to name the column.
     non_finite = {feature_cols[j]: int((~np.isfinite(X[:, j])).sum())
                   for j in range(X.shape[1])
                   if not np.isfinite(X[:, j]).all()}
@@ -1916,7 +1513,7 @@ def main():
             'Some rows have no city. City is the grouping key for the whole split; a '
             'row without one cannot be assigned to a fold. Fix the export.')
 
-    # ── metadata first: the clamp the SERVER applies is an input to every metric
+    # The metadata first: every metric needs the server's clamp.
     meta_path = MODELS_DIR / 'model_metadata.json'
     if not meta_path.exists():
         raise FileNotFoundError(
@@ -1930,10 +1527,8 @@ def main():
         raise LabelContractError(
             f'features_train.pkl says label_type={label_type!r} but model_metadata.json '
             f'says {meta_label_type!r}. mlPredictor.js branches on the metadata value.')
-    # The pickle and the metadata must come from the SAME prepare_features run.
-    # export_model.py ships metadata.feature_names as the input contract and
-    # mlPredictor builds its vector in that order; if the pickle's columns differ,
-    # the served vector is a permutation of what the model was fitted on.
+    # The pickle and the metadata have to come from the same run: serving builds its inputs in
+    # the metadata's order.
     meta_features = metadata.get('feature_names')
     if meta_features is not None and list(meta_features) != feature_cols:
         raise LabelContractError(
@@ -1943,13 +1538,9 @@ def main():
             'mlPredictor.js builds its input vector from feature_names, so a mismatch '
             'feeds the model a permuted vector at serving time. Re-run prepare_features.py.')
 
-    # ── contracts ────────────────────────────────────────────────────────────
     assert_no_forbidden_features(feature_cols)
     assert_delta_label(y, y_actual, baseline, label_type)
-    # Masked copies of the realtime rows (FLOCK_LIVE_MASK_COPIES=on), absent from
-    # every pickle prepared without the switch. Each is checked against its
-    # source row here, before anything below counts rows; from here on
-    # `original` is the mask of original rows, or None when every row is one.
+    # From here on `original` is the mask of original rows, or None when every row is one.
     masked_copy = masked_copy_flags(data)
     copies = None
     if masked_copy.any():
@@ -1968,9 +1559,7 @@ def main():
         'delta_label (the target)': y,
     }, rows=copies['original_rows'] if copies else None)
 
-    # The carried key (prepare_features.realtime_flags), never a zero fill: the
-    # weight tiers and the realtime_served slice mlPredictor publishes as the
-    # card's confidence are both cut on it.
+    # Carried beside the features, never filled with zeros.
     is_realtime = realtime_flags(data) == 1
     if len(is_realtime) != n:
         raise ValueError(f'is_realtime has {len(is_realtime)} rows but y has {n}. Re-run '
@@ -1987,9 +1576,7 @@ def main():
 
     unique_cities = np.unique(cities)
     n_cities = len(unique_cities)
-    # Rows per city are ORIGINAL rows: training_city_rows and the thin-fold
-    # warning below describe the corpus, and a masked copy is a second row of a
-    # reading already counted. With no copies these are every row.
+    # Original rows only: a masked copy is not another reading.
     counted_cities = cities if original is None else cities[original]
     n_counted = len(counted_cities)
     city_rows = {str(c): int(np.sum(counted_cities == c)) for c in unique_cities}
@@ -2016,8 +1603,7 @@ def main():
 
     fold_cats = FoldCategoryBaselines(data.get('category_cell_stats'), cities,
                                       feature_cols, y_actual, masked_copy=masked_copy)
-    # Before any fold is fitted: prove the refit is the shipped map minus a city,
-    # and nothing else. Raises rather than reporting a confounded number.
+    # Before any fold is fitted.
     shipped_repro = fold_cats.verify_reproduces_shipped(X)
 
     (model, metrics, absolute, per_city, params, hp_info, es_info, elapsed,
@@ -2143,9 +1729,7 @@ def main():
                  'and every row predicted exactly once',
         'sample_weight_tiers': weight_tiers,
         'category_baselines_refit_per_fold': cat_refit_contract,
-        # Kept as a key, and kept honest. The leak that made the REPORTED
-        # cross-validation optimistic is closed above; what remains is named here
-        # so nobody reads a missing key as "there was never anything here".
+        # What is still open, so nobody reads a missing key as nothing.
         'known_residual_leak': (
             'CLOSED FOR THE REPORTED METRICS, still present in the shipped feature '
             'matrix by design. category_baseline and refined_category_baseline are '
@@ -2167,8 +1751,7 @@ def main():
             'and this is where that is closed.'),
     }
     if copies:
-        # Written only for a matrix that carries masked copies; training_contracts
-        # is replaced whole each run, so a later run without them leaves no trace.
+        # Only for a matrix with masked copies.
         metadata['training_contracts']['masked_copies'] = {
             **copies,
             'checked': ('every row marked a masked copy equals its source row in the label, '
@@ -2190,10 +1773,7 @@ def main():
                                     'was trained; masked_copy_rows per tier)'],
         }
 
-    # allow_nan=False: Python happily writes (and reads) a bare NaN / Infinity
-    # token, JSON.parse does not. A single non-finite number anywhere in this file
-    # makes mlPredictor.init() fail to parse it at all, and the backend serves the
-    # rule engine from then on with no obvious cause.
+    # JSON.parse rejects NaN, and then the server could not load the model at all.
     try:
         rendered = json.dumps(metadata, indent=2, allow_nan=False)
     except ValueError as err:
