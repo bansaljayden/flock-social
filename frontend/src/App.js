@@ -11160,8 +11160,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [showToast]);
 
   /* stopCameraTracks() is the ONLY way a stream held in cameraStreamRef is released and
-     it is called on close, on flip, on capture and on unmount. */
+     it is called on close, on flip, on capture and on unmount. Each call also ends any
+     start still waiting for its stream (cameraSessionRef). */
   const stopCameraTracks = useCallback(() => {
+    cameraSessionRef.current += 1;
     const stream = cameraStreamRef.current;
     if (stream) {
       stream.getTracks().forEach(t => { try { t.stop(); } catch { /* already ended */ } });
@@ -11185,30 +11187,31 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (caps.zoom) setCameraZoom(settings.zoom ?? caps.zoom.min);
   }, []);
 
-  // Acquire (or re-acquire) the preview stream for one facing direction.
+  // Acquire (or re-acquire) the preview stream for one facing direction. A start that
+  // something has stopped since ends quietly; only a refusal somebody is waiting on throws.
   const startCameraStream = useCallback(async (facing, session = cameraSessionRef.current) => {
     // A start for a viewfinder that has closed since does nothing. Stopping
     // tracks here would stop the stream of a viewfinder opened after it.
     if (cameraSessionRef.current !== session) return;
     stopCameraTracks();
+    const mine = cameraSessionRef.current;
     setCameraTorch(false);
-    let stream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: facing }, ...CAMERA_RES }, audio: false,
-      });
-    } catch {
-      // Some devices have exactly one camera and reject the hint outright.
+    let stream = null;
+    let refusal = null;
+    // Some devices have exactly one camera and reject the hint outright.
+    for (const video of [{ facingMode: { ideal: facing }, ...CAMERA_RES }, { ...CAMERA_RES }, true]) {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { ...CAMERA_RES }, audio: false });
-      } catch {
-        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+      } catch (err) {
+        refusal = err;
       }
+      if (stream || cameraSessionRef.current !== mine) break;
     }
-    if (cameraSessionRef.current !== session) {
-      stream.getTracks().forEach(t => { try { t.stop(); } catch { /* already ended */ } });
+    if (cameraSessionRef.current !== mine) {
+      if (stream) stream.getTracks().forEach(t => { try { t.stop(); } catch { /* already ended */ } });
       return;
     }
+    if (!stream) throw refusal;
     cameraStreamRef.current = stream;
     const v = cameraVideoRef.current;
     if (v) {
@@ -11234,9 +11237,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       try {
         await startCameraStream('environment', session);
       } catch (err) {
-        // Closed while it was being asked for: nobody is waiting on this
-        // camera, and the teardown below would close a viewfinder opened since.
-        if (cameraSessionRef.current !== session) return;
         console.error('Camera access error:', err);
         showToast(cameraErrorCopy(err, isNativeShell()), 'error');
         stopCameraTracks();
@@ -11246,7 +11246,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [showToast, startCameraStream, stopCameraTracks]);
 
   const closeCameraViewfinder = useCallback(() => {
-    cameraSessionRef.current += 1;
     stopCameraTracks();
     setShowCameraViewfinder(null);
     setCameraCaps({});

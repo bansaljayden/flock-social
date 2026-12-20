@@ -675,28 +675,54 @@ describe('a camera closed while its stream is still on the way', () => {
       mediaDevices: { getUserMedia: () => { const d = deferred(); asks.push(d); return d.promise; } },
     };
     const noop = () => {};
-    const stopCameraTracks = lifted('stopCameraTracks', { cameraStreamRef, cameraVideoRef });
+    const stopCameraTracks = lifted('stopCameraTracks', { cameraSessionRef, cameraStreamRef, cameraVideoRef });
     const startCameraStream = lifted('startCameraStream', {
       cameraSessionRef, cameraStreamRef, cameraVideoRef, stopCameraTracks, navigator,
       setCameraTorch: noop, readCameraCaps: noop, CAMERA_RES: {},
     });
     const closeCameraViewfinder = lifted('closeCameraViewfinder', {
-      cameraSessionRef, stopCameraTracks,
+      stopCameraTracks,
       setShowCameraViewfinder: (v) => shown.push(v),
       setCameraCaps: noop, setCameraTorch: noop, setCameraFocusPoint: noop, setCameraReview: noop, setCameraBusy: noop,
     });
     const openCameraViewfinder = lifted('openCameraViewfinder', {
       navigator, cameraSessionRef, startCameraStream, stopCameraTracks,
       showToast: (m) => toasts.push(m),
+      cameraErrorCopy: () => 'camera refused', isNativeShell: () => false,
       setShowCameraViewfinder: (v) => shown.push(v),
       setCameraFacing: noop, setCameraCaps: noop, setCameraFocusPoint: noop,
       setTimeout: (fn) => { ticks.push(fn); },
     });
-    return { cameraStreamRef, asks, ticks, toasts, shown, openCameraViewfinder, closeCameraViewfinder };
+    const controls = {
+      startCameraStream, closeCameraViewfinder,
+      showToast: (m) => toasts.push(m),
+      setCameraFacing: noop, setCameraFocusPoint: noop, setCameraReview: noop,
+    };
+    const flipCamera = (cameraFacing = 'environment') => lifted('flipCamera', { ...controls, cameraFacing })();
+    const retakePhoto = () => lifted('retakePhoto', { ...controls, cameraFacing: 'environment' })();
+    return { cameraStreamRef, asks, ticks, toasts, shown, stopCameraTracks, openCameraViewfinder, closeCameraViewfinder, flipCamera, retakePhoto };
   }
+  // A viewfinder whose first stream is running.
+  const opened = async () => {
+    const r = rig();
+    r.openCameraViewfinder('dm');
+    const tick = r.ticks[0]();
+    const stream = fakeStream();
+    r.asks[0].resolve(stream);
+    await tick;
+    return { r, stream };
+  };
   const fakeStream = () => {
     const track = { stop: jest.fn() };
     return { track, getTracks: () => [track], getVideoTracks: () => [track] };
+  };
+  const denied = () => Object.assign(new Error('denied'), { name: 'NotAllowedError' });
+  // Refuse the next `n` ways the camera is asked for.
+  const refuse = async (r, n, from = 0) => {
+    for (let i = from; i < from + n; i += 1) {
+      r.asks[i].reject(denied());
+      await flush();
+    }
   };
 
   test('an open that runs its course holds the stream', async () => {
@@ -754,14 +780,82 @@ describe('a camera closed while its stream is still on the way', () => {
     const tick = r.ticks[0]();
     r.closeCameraViewfinder();
     const shownAtClose = r.shown.slice();
-    // Every fallback startCameraStream tries is refused.
-    const denied = Object.assign(new Error('denied'), { name: 'NotAllowedError' });
-    r.asks[0].reject(denied);
-    await flush();
-    r.asks[1].reject(denied);
-    await flush();
-    r.asks[2].reject(denied);
+    r.asks[0].reject(denied());
     await tick;
+    expect(r.toasts).toEqual([]);
+    expect(r.shown).toEqual(shownAtClose);
+    // Nor is the camera asked for a second time.
+    expect(r.asks).toHaveLength(1);
+  });
+
+  test('an open the phone refuses every way says why and closes', async () => {
+    const r = rig();
+    r.openCameraViewfinder('dm');
+    const tick = r.ticks[0]();
+    await refuse(r, 3);
+    await tick;
+    expect(r.toasts).toEqual(['camera refused']);
+    expect(r.shown).toEqual(['dm', null]);
+  });
+
+  test('closed while a flip is being refused, the camera stays off', async () => {
+    const { r, stream } = await opened();
+    const flip = r.flipCamera();
+    expect(stream.track.stop).toHaveBeenCalledTimes(1);
+    r.closeCameraViewfinder();
+    r.asks[1].reject(denied());
+    await flip;
+    expect(r.asks).toHaveLength(2);
+    expect(r.cameraStreamRef.current).toBe(null);
+    expect(r.toasts).toEqual([]);
+  });
+
+  test('two quick flips keep one stream, the last one asked for', async () => {
+    const { r } = await opened();
+    const first = r.flipCamera('environment');
+    const second = r.flipCamera('user');
+    const front = fakeStream();
+    const back = fakeStream();
+    r.asks[1].resolve(front);
+    await first;
+    r.asks[2].resolve(back);
+    await second;
+    expect(front.track.stop).toHaveBeenCalledTimes(1);
+    expect(r.cameraStreamRef.current).toBe(back);
+    expect(back.track.stop).not.toHaveBeenCalled();
+  });
+
+  test('a flip the phone refuses goes back to the lens that worked', async () => {
+    const { r } = await opened();
+    const flip = r.flipCamera();
+    await refuse(r, 3, 1);
+    const again = fakeStream();
+    r.asks[4].resolve(again);
+    await flip;
+    expect(r.toasts).toEqual(['Could not switch cameras. Try again.']);
+    expect(r.cameraStreamRef.current).toBe(again);
+  });
+
+  // A shot and a sign-out both stop the camera without closing the viewfinder.
+  test('anything that stops the camera stops the stream still on its way', async () => {
+    const { r } = await opened();
+    const flip = r.flipCamera();
+    r.stopCameraTracks();
+    const late = fakeStream();
+    r.asks[1].resolve(late);
+    await flip;
+    expect(late.track.stop).toHaveBeenCalledTimes(1);
+    expect(r.cameraStreamRef.current).toBe(null);
+  });
+
+  test('closed while a retake is being refused, nothing more is said or closed', async () => {
+    const { r } = await opened();
+    r.stopCameraTracks();
+    const retake = r.retakePhoto();
+    r.closeCameraViewfinder();
+    const shownAtClose = r.shown.slice();
+    r.asks[1].reject(denied());
+    await retake;
     expect(r.toasts).toEqual([]);
     expect(r.shown).toEqual(shownAtClose);
   });
