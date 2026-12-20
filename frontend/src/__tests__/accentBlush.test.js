@@ -351,7 +351,7 @@ describe('3: Out tonight', () => {
     expect(mount(<NestPulse {...pulseProps({ friends: null })} />).innerHTML).not.toMatch(/accent-blush/);
   });
 
-  test('7: Plan with them is a blush pill with navy words and chevron, giving its padding back to the line', () => {
+  test('7: Plan with them is a blush pill with navy words and chevron, inside its column', () => {
     const band = mount(<NestPulse {...pulseProps()} />);
     const plan = [...band.querySelectorAll('button')].find((b) => /^Plan with them/.test(b.textContent));
     expect(styleOf(plan)).toMatchObject({
@@ -360,8 +360,9 @@ describe('3: Out tonight', () => {
       'border-radius': 'var(--r-pill)',
       padding: '0 9px 0 11px',
       'min-height': '32px',
-      margin: '0 -9px 0 -11px',
     });
+    // A filled pill that gives its padding back hangs past the card above it and touches the names.
+    expect(styleOf(plan)).not.toHaveProperty('margin');
     expect(styleOf(plan.querySelector('.flock-icon-wrap')).color).toBe('var(--on-accent-blush)');
   });
 
