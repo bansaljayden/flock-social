@@ -1,27 +1,10 @@
-# Reset pass for the review recording, run off camera BEFORE and AFTER
-# apple-2-1.yaml by the ios-review-recording workflow. Accounts A and B are
-# persistent, so every run has to leave them in a state the next run can pass
-# from. Every step is optional: this flow reports, it never fails the build.
+# Puts the two review accounts back after apple-2-1.yaml. Every step is optional. codemagic.yaml
+# does not run it, because the API can do the same for free.
 #
-# What it puts back, as A:
-#   * unblocks B, in case a run died between the block (shot 13) and the
-#     unblock (shot 15);
-#   * leaves the flock created this run, which for its creator DELETES it
-#     (backend/routes/flocks.js POST /:id/leave, isCreator -> DELETE FROM flocks).
-#     The name carries the build number, so an older leftover never collides.
-# Then, as C: deletes the throwaway if the on-camera deletion did not happen.
+#   As A: unblock B, and leave this run's flock, which deletes it for its creator.
+#   As C: delete the account, if that did not happen on camera.
 #
-# Friendship is NOT reset here, and it does not need to be. Blocking B
-# deletes the friendship row (backend/routes/moderation.js:558), so a run
-# that reached shot 13 leaves A and B unfriended and the next run's friend
-# shots happen again for real. A run that died earlier leaves them friends,
-# and apple-2-1.yaml tolerates that (the "Add" and "Accept friend request"
-# taps are optional). There is no in-app control for removing an accepted
-# friend: removeFriend (services/api.js:1736) is only reachable from the
-# "Sent Requests" cancel button (AddFriends.js:212, handleCancelOutgoingRequest).
-#
-# Env: REVIEW_EMAIL_A, REVIEW_PASSWORD, REVIEW_EMAIL_C, REVIEW_PASSWORD_C,
-# NAME_B, REVIEW_RUN.
+# Env: REVIEW_EMAIL_A, REVIEW_PASSWORD, REVIEW_EMAIL_C, REVIEW_PASSWORD_C, NAME_B, REVIEW_RUN
 appId: com.flockcorp.flock
 ---
 - launchApp:
@@ -30,27 +13,27 @@ appId: com.flockcorp.flock
       all: unset
       contacts: allow
 - extendedWaitUntil:
-    visible: "Welcome back|Plan the night"                     # LoginScreen.js:146
+    visible: "Welcome back|Plan the night"
     timeout: 20000
     optional: true
 
-# --- A: unblock B, delete this run's flock, log out ------------------------
+# As A.
 - runFlow:
     file: parts/login.yaml
     env:
       EMAIL: ${REVIEW_EMAIL_A}
       PASSWORD: ${REVIEW_PASSWORD}
 - extendedWaitUntil:
-    visible: "Nest"                             # App.js tab table, label: 'Nest'
+    visible: "Nest"
     timeout: 25000
     optional: true
 - runFlow:
     when:
       visible: "Nest"
     commands:
-      - tapOn: "You"                            # App.js tab table, label: 'You'
+      - tapOn: "You"
       - scrollUntilVisible:
-          element: "Blocked accounts.*"           # ProfileSettings.js:675 row; its label is the title plus the count, so the whole label is matched (every cleanup pass missed the exact text)
+          element: "Blocked accounts.*"  # the title and a count
           direction: DOWN
           centerElement: true
           timeout: 8000
@@ -61,43 +44,42 @@ appId: com.flockcorp.flock
           optional: true
       - waitForAnimationToEnd
       - tapOn:
-          text: "Unblock ${NAME_B}"             # ProfileSettings.js:447 row button aria-label
+          text: "Unblock ${NAME_B}"
           optional: true
       - tapOn:
-          text: "Unblock"                       # ProfileSettings.js:466 confirm
+          text: "Unblock"
           optional: true
       - waitForAnimationToEnd
       - tapOn:
-          text: "Back"                          # ProfileSettings.js:198 subscreen back -> You tab
+          text: "Back"
           optional: true
       - tapOn: "Nest"
       - tapOn:
-          text: "Review night ${REVIEW_RUN}"    # App.js:14598 flock card <h2>, opens chatDetail
+          text: "Review night ${REVIEW_RUN}"
           index: 0
           optional: true
       - waitForAnimationToEnd
       - runFlow:
           when:
-            visible: "Type a message...|Message"        # ChatDetail.js:1269, so we are in the chat
+            visible: "Type a message...|Message"
           commands:
             - tapOn:
-                text: "More options"            # ChatDetail.js:536 aria-label
+                text: "More options"
                 optional: true
             - tapOn:
-                text: "Leave flock"             # ChatDetail.js:540 menu item
+                text: "Leave flock"
                 optional: true
             - tapOn:
-                text: "Leave"                   # ChatDetail.js:2202 confirm; "Leave Flock?" (:2166) is the heading and does not match
+                text: "Leave"
                 optional: true
             - waitForAnimationToEnd
-            # Leaving returns to Nest (ChatDetail.js leave handler setCurrentTab('home')).
-            # If the confirm never fired we are still in the chat; leave it.
+            # Leaving goes back to Nest. If it did not happen, leave the chat.
             - tapOn:
-                text: "Back"                    # ChatDetail.js:487
+                text: "Back"
                 optional: true
       - runFlow: parts/logout.yaml
 
-# --- C: delete the throwaway if it still exists ---------------------------
+# As C.
 - runFlow:
     when:
       visible: "Welcome back|Plan the night"
@@ -117,7 +99,7 @@ appId: com.flockcorp.flock
           commands:
             - tapOn: "You"
             - scrollUntilVisible:
-                element: "Delete account.*"       # ProfileSettings.js:812 row; WKWebView exposes the whole button as one label (runs 5 and 7 never opened the dialog on the exact text)
+                element: "Delete account.*"
                 direction: DOWN
                 centerElement: true
                 timeout: 15000
@@ -127,9 +109,8 @@ appId: com.flockcorp.flock
                 index: 0
                 optional: true
             - waitForAnimationToEnd
-            # Run 5: the first "Delete account" match on the You screen is
-            # not always the row, and the dialog never opened. Try the next matches
-            # until the dialog heading is on screen.
+            # The first match is not always the row, so try the next ones until the dialog
+            # opens.
             - runFlow:
                 when:
                   notVisible: "Delete your account?"
@@ -149,20 +130,20 @@ appId: com.flockcorp.flock
                       optional: true
                   - waitForAnimationToEnd
             - tapOn:
-                text: "Your password"           # ProfileSettings.js:861 <label htmlFor="delete-password">
+                text: "Your password"
                 optional: true
             - inputText: ${REVIEW_PASSWORD_C}
             - tapOn:
-                text: "Type DELETE to confirm"  # ProfileSettings.js aria-label on the confirm input; it replaces the placeholder for matching
+                text: "Type DELETE to confirm"
                 optional: true
             - tapOn:
-                text: "DELETE"                  # ProfileSettings.js:891 placeholder
+                text: "DELETE"
                 optional: true
             - inputText: "DELETE"
-            - pressKey: Enter                   # ProfileSettings.js onKeyDown blur closes the keyboard
+            - pressKey: Enter
             - waitForAnimationToEnd
             - tapOn:
-                text: "Delete account, permanently"   # ProfileSettings.js confirm button aria-label
+                text: "Delete account, permanently"
                 optional: true
             - tapOn:
                 text: "Delete account"

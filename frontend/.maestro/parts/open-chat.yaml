@@ -1,33 +1,28 @@
-# Wait for the flock chat composer. Every route in these flows that opens a
-# flock (the create success path, the Nest card, the accepted invite) lands on
-# chatDetail directly (App.js `setSelectedFlockId(f.id); setCurrentScreen('chatDetail')`),
-# so there is nothing to tap; the plan view's "Open Chat" is never on screen.
+# Wait for the flock's chat. Everything that opens a flock lands there, so there is nothing to
+# tap.
 appId: com.flockcorp.flock
 ---
-# Runs 7 and 8 tapped Create Flock and then never saw the
-# composer, so first say which screen is on camera (every probe is optional
-# and only leaves a line in the log), then recover through the plan view's
-# Open Chat, or through Nest and the flock card, before the required wait.
+# First note in the log which screen this is, then try to reach the chat from there.
 - assertVisible:
     text: "Type a message...|Message"
     optional: true
 - assertVisible:
-    text: "Start a flock"                       # still on the create screen: creation did not go through
+    text: "Start a flock"
     optional: true
 - assertVisible:
-    text: ".*didn't get created.*"              # CreateScreen.js error toast: the request failed and the form came back
+    text: ".*didn't get created.*"
     optional: true
 - assertVisible:
-    text: ".*[Vv]erif.*"                        # the verification refusal, if the server thinks the account is unverified
+    text: ".*[Vv]erif.*"
     optional: true
 - assertVisible:
-    text: "Open Chat|Open chat"                 # FlockDetail plan view
+    text: "Open Chat|Open chat"
     optional: true
 - assertVisible:
-    text: "Share invite link.*"                 # invite modal opened by itself
+    text: "Share invite link.*"
     optional: true
 - assertVisible:
-    text: "Nest"                                # back on the tab bar
+    text: "Nest"
     optional: true
 - runFlow:
     when:
@@ -53,9 +48,7 @@ appId: com.flockcorp.flock
           text: "Open Chat|Open chat"
           optional: true
       - waitForAnimationToEnd
-# The Send button (ChatDetail.js aria-label "Send message") sits beside the
-# composer and is a plain button, so it counts as proof the chat is open if
-# the input's own text never answers.
+# The Send button also shows that the chat is open.
 - extendedWaitUntil:
-    visible: "Type a message...|Message|Send message"                          # ChatDetail.js:1267 composer aria-label "Message"; on iOS the label replaces the placeholder (run 7)
+    visible: "Type a message...|Message|Send message"
     timeout: 20000

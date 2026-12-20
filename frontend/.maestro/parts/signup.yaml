@@ -1,82 +1,42 @@
-# Sign up one account from the login screen and end on the login screen
-# again, whether or not the signup went through. Env: NAME, EMAIL, PASSWORD.
+# Sign up one account from the sign-in screen, and end there again whether or not it worked.
+# Env: NAME, EMAIL, PASSWORD.
 #
-# Signup never lands on Nest. POST /api/auth/signup always answers
-# emailVerificationRequired (backend/routes/auth.js, unconditional), and
-# SignupScreen.js:182-189 then renders "Confirm your email" instead of calling
-# onSignupSuccess. That screen IS shot 3 of the reply, so it is left on camera
-# for a moment, and its "Sign in" (SignupScreen.js:239) is the way back to the
-# login form. If the signup did not go through (the date of birth is the step
-# most likely to miss, see below), the form stays put with an inline error and
-# the bottom "Sign in" (SignupScreen.js:446) is used instead. Either way the
-# caller can go on.
-#
-# Field order on the form (SignupScreen.js:264-330): Name, Email, Date of
-# birth, Password, then the submit. The date of birth is filled BEFORE the
-# password on purpose: client validation refuses to submit without it
-# (firstProblem, SignupScreen.js:151), and the password field is the last
-# keyboard field, so Enter from it submits the <form onSubmit>
-# (SignupScreen.js:264, noValidate). That is the same Enter-submit the login
-# part uses and that the 2026-09-01 Simulator run confirmed.
-#
-# Keyboard dismissal: NEVER by tapping the "Create your account" heading. On
-# the 2026-09-01 run that heading had scrolled off screen behind the keyboard
-# by the time the password was typed and the tap failed with element not
-# found. Nothing here depends on dismissing the keyboard by a tap.
-#
-# Date of birth: an <input type="date"> with no min, max or defaultValue
-# (SignupScreen.js:299-308), labelled by <label htmlFor> (:298), so on iOS it
-# is a native picker, not a keyboard field. Tapping the popover's month-year
-# header switches it to wheels. XCTest exposes a wheel as ONE element whose
-# value is the selected row, so "2008" is not something that can be scrolled
-# to and tapped; instead the year wheel is swiped upward (earlier years sit
-# above the current one) until its value reads any year of 2012 or earlier,
-# which is what the server's age check needs (MIN_AGE = 13, backend/utils/age.js).
-# UIDatePicker writes the value as the wheel settles, so nothing has to be
-# tapped to confirm it. Every step of that is optional so the debug output
-# shows which one missed.
+# Signing up ends on "Confirm your email", whose "Sign in" leads back. The birth date is filled
+# in before the password, so that Return in the password field submits the form. It is a native
+# picker with wheels.
 appId: com.flockcorp.flock
 ---
-- tapOn: "Create an account"                    # LoginScreen.js:371
-- assertVisible: "Create your account"          # SignupScreen.js:201 <h1>
-- tapOn: "What your friends call you"           # SignupScreen.js:275 placeholder
+- tapOn: "Create an account"
+- assertVisible: "Create your account"
+- tapOn: "What your friends call you"
 - inputText: ${NAME}
-- tapOn: "you@example.com"                      # SignupScreen.js:289 placeholder
+- tapOn: "you@example.com"
 - inputText: ${EMAIL}
 
-# Date of birth. Index 1 is the input; index 0 is the <label> element
-# (SignupScreen.js:298). Tapping the input while the email keyboard is up
-# swaps the keyboard for the date popover.
+# The first match is the label and the second is the field. Tapping it swaps the keyboard for
+# the date picker.
 - tapOn:
     text: "Date of birth"
     index: 1
     optional: true
 - waitForAnimationToEnd
-# If index 1 did not exist (label merged into the input), no popover is open
-# yet; tap the label, which focuses the input through htmlFor.
+# If there was no second match, tap the label, which opens the same picker.
 - runFlow:
     when:
-      notVisible: "[A-Z][a-z]+ 20[0-9][0-9]"    # the popover's month-year header, e.g. "September 2026"
+      notVisible: "[A-Z][a-z]+ 20[0-9][0-9]"
     commands:
       - tapOn:
           text: "Date of birth"
           optional: true
       - waitForAnimationToEnd
-# Calendar to wheels.
+# From the calendar to the wheels.
 - tapOn:
     text: "[A-Z][a-z]+ 20[0-9][0-9]"
     index: 0
     optional: true
 - waitForAnimationToEnd
-# Move the year wheel to an earlier year. Run 4 showed the wheel
-# exposes no row text Maestro can scroll toward: scrollUntilVisible on
-# "19xx|200x|201x" timed out and the signup was refused for the missing date.
-# So the wheel is swiped blind, finger moving DOWN, which on an iOS picker
-# brings the rows above (earlier years) into the selection. First from the
-# element that shows the selected year, if XCTest exposes one, then from the
-# right-hand column of the popover where the year wheel sits. Each swipe moves
-# roughly eight rows; three take 2026 into the early 2000s, which satisfies
-# the server's age check (MIN_AGE = 13, backend/utils/age.js) by a wide margin.
+# The wheel's rows cannot be read, so swipe the year. Moving the finger down brings earlier
+# years, about eight a swipe, and three swipes are enough for the age check.
 - repeat:
     times: 3
     commands:
@@ -96,30 +56,29 @@ appId: com.flockcorp.flock
           duration: 500
           optional: true
       - waitForAnimationToEnd
-# Close the popover by tapping outside it, in the hero area at the top of the
-# screen (AuthShell hero, above the form). Static content, nothing focuses.
+# Close the picker by tapping the top of the screen, where there is no control.
 - tapOn:
     point: "50%,10%"
     optional: true
 - waitForAnimationToEnd
 
-# Password, then Enter submits the form.
+# The password, and Return submits.
 - scrollUntilVisible:
-    element: "At least 8 characters"            # SignupScreen.js:324 placeholder
+    element: "At least 8 characters"
     direction: DOWN
     timeout: 5000
     optional: true
 - tapOn: "At least 8 characters"
 - inputText: ${PASSWORD}
-- pressKey: Enter                               # SignupScreen.js:264 <form onSubmit={handleSubmit} noValidate>
+- pressKey: Enter
 - waitForAnimationToEnd
-# Fallback if Enter did not submit: the button is below the requirements list.
+# If Return did not submit, the button is below the password rules.
 - runFlow:
     when:
-      notVisible: "Confirm your email"          # SignupScreen.js:211
+      notVisible: "Confirm your email"
     commands:
       - scrollUntilVisible:
-          element: "Create account"             # SignupScreen.js:374 submit
+          element: "Create account"
           direction: DOWN
           timeout: 5000
           optional: true
@@ -127,22 +86,22 @@ appId: com.flockcorp.flock
           text: "Create account"
           optional: true
 - extendedWaitUntil:
-    visible: "Confirm your email"               # SignupScreen.js:211 <h1>, shot 3
+    visible: "Confirm your email"
     timeout: 25000
     optional: true
 
-# Back to the login screen from wherever the signup ended.
+# Back to the sign-in screen from wherever this ended.
 - runFlow:
     when:
       visible: "Confirm your email"
     commands:
-      - tapOn: "Sign in"                        # SignupScreen.js:239 -> onSwitchToLogin
+      - tapOn: "Sign in"
 - runFlow:
     when:
-      notVisible: "Welcome back|Plan the night"                # LoginScreen.js:146
+      notVisible: "Welcome back|Plan the night"
     commands:
       - scrollUntilVisible:
-          element: "Sign in"                    # SignupScreen.js:446, bottom of the form
+          element: "Sign in"
           direction: DOWN
           timeout: 5000
           optional: true
@@ -150,5 +109,5 @@ appId: com.flockcorp.flock
           text: "Sign in"
           optional: true
 - extendedWaitUntil:
-    visible: "Welcome back|Plan the night"                     # LoginScreen.js:146
+    visible: "Welcome back|Plan the night"
     timeout: 10000

@@ -1,56 +1,10 @@
-# Open Discover, answer the location prompt, and let the venue list load.
-#
-# Two reasons this is not optional, and the first one is invisible until it
-# bites.
-#
-# 1. IT IS WHERE userLocation COMES FROM. App.js:8270 `loadPopularVenues`
-#    opens with `if (!userLocation) return`, so with no location the vote
-#    panel's "Popular Chains Nearby" section never populates and the demo's
-#    required wait for that heading, and the row tap under it, both fail. A
-#    fresh Simulator launched with clearState has no stored
-#    flock_user_lat/lng, so the only way to get a fix is to ask for one:
-#    tapping Discover calls requestUserLocation() (App.js `tabId === 'explore'
-#    && locationEnabled`, locationEnabled defaults true, App.js:4629), which
-#    uses navigator.geolocation and raises the iOS dialog.
-#
-#    apple-2-1.yaml has always done this, at shot 5, and says so at its shot 9:
-#    the chain rows are "fed by the location granted in shot 5". The demo flow
-#    was written without it and would have died at the vote panel with an empty
-#    list, which reads in a log as a missing element rather than a missing
-#    permission.
-#
-# 2. It is beat 5 of the narration. "The crowd card" is the model's whole
-#    visible surface, and it lives on this screen.
-#
-# The launch block grants location up front (see the permissions note in
-# demo-person.yaml), which is why this part does not wait on the dialog. It is
-# NOT true that the app never asks: run 66 caught the iOS location alert on
-# screen mid-take and it ended the run. There is a guarded answer below.
+# Open Discover, answer the location question and let the venues load. The vote panel needs the
+# location from here, and this is where the crowd numbers are.
 appId: com.flockcorp.flock
 ---
-# The banner films, on purpose. Builds 46 to 48 opened Discover on "Could not
-# get your location just now, so this is Philadelphia": the request times out
-# ten seconds after the tap even though `simctl location set` ran clean before
-# Maestro started, and mobile-dev-inc/maestro#1458 is the same symptom under
-# Maestro's launch with no resolution. Maestro's own setLocation is the same
-# simctl call from the other side of the launch (its runner has no location
-# route), so it is not used. A build-time seed that answered the read itself
-# was tried in builds 50 and 51 and on both the tab then loaded neither venues
-# nor the map, so the honest state is what the take shows: the fallback city,
-# with every venue, number and card real.
-- tapOn: "Discover"                             # App.js tab table, label: 'Discover'
-# The dialog does appear, sometimes, and saying it never does cost three runs.
-# This part used to state that the launch block's `location: inuse` means the
-# app never asks, and the line above it in this file's header still said so.
-# Run 66's failure dump prints every string that was on screen when the take
-# died, and it reads "Allow Once / Allow While Using App / Don't Allow" -- the
-# iOS location alert, up, owning the screen, with nothing of ours in the
-# hierarchy underneath it. That is why the next required tap could not find the
-# tab bar and read as a covered screen rather than a system alert.
-#
-# Still no WAIT for it: a blocking wait would be twenty seconds of polling on
-# every run that does not get one, which is most of them. A guarded tap costs
-# nothing when the alert is absent and saves the take when it is not.
+# Under Maestro a Simulator often gives no location, and Discover then shows Philadelphia.
+- tapOn: "Discover"
+# iOS may ask for the location here. There is no wait for it, because it usually does not.
 - runFlow:
     when:
       visible: "Allow While Using App|Allow Once|Don.t Allow"
@@ -59,57 +13,28 @@ appId: com.flockcorp.flock
           text: "Allow While Using App|Allow Once"
           optional: true
       - waitForAnimationToEnd
-#
-# And no wait for a crowd label. The 30-second wait that used to sit here was
-# for "busy", "Quiet" or "Packed" on the map, and the map pins carry no such
-# text, so it never matched once and ran to its timeout on every take: fifty
-# seconds of every recording spent watching a loaded screen. Both waits are
-# gone, and the take is that much shorter.
-#
-# What replaces them is a wait that MATCHES and so stops the moment it does:
-# the results button appears once Places has answered (App.js
-# "All {n} results"), which is also the state the vote panel needs, since it
-# reads the same cache this populates.
+# The results button appears once the places have loaded, which the vote panel needs as well.
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible: 'All \d+ results'
     timeout: 30000
     optional: true
 - waitForAnimationToEnd
-# The model's number, on camera. Beat 5 of the narration is "this is a real
-# venue, and this number is my own model predicting how busy it will be at
-# this hour", and the heat map alone has no number on it. The results list
-# does: every row carries the crowd pill, "Crowd level 62 out of 100, Steady"
-# in the accessibility tree and the figure with its word on screen (App.js
-# search results, `crowdLabel` / `(est.)`). So the list is opened, held long
-# enough to read, and closed again with its own back control, whose accessible
-# name is the one word "Map".
-#
-# Optional throughout: a shot, not a gate. If Places answered with nothing the
-# button is not there and the take carries on to the flock.
+# The list shows a crowd number on every row. Open it, hold it, and close it with its own back
+# control, named Map. Every step is optional.
 - tapOn:
-    text: 'All \d+ results'                     # App.js "All {n} results"
+    text: 'All \d+ results'
     optional: true
 - extendedWaitUntil:
     visible: '[\s\S]*Crowd level \d+ out of 100[\s\S]*'
     timeout: 10000
     optional: true
 - waitForAnimationToEnd
-# One place, opened from the list, so the card with the dial is on screen.
-# Two takes tried to tap a map pin and neither opened the card: in build 48 the
-# pin's accessible frame was the whole marker column and the centre tap landed
-# beside the circle; in build 50, with the name moved onto the circle, the tree
-# exposed no pin at all. The list row is the reliable door. Tapping a row
-# (App.js search results `onClick`) closes the list, pans the map to the venue
-# and sets it active (`__flockPanToVenue`), which is what draws the map card
-# with the dial (renderConsumerVenueCard, AnimatedDial), and it also opens the
-# venue detail sheet on top. The sheet's own Close is the SECOND "Close" in the
-# tree (the map card's comes first in document order), so index 1 dismisses
-# the sheet and leaves the card; if the card is not there the same tap simply
-# finds nothing. The card is then held long enough to read and closed with its
-# own Close, index 0, so the flow lands where the next part expects it.
+# Open one place from the list, because a map pin cannot be tapped reliably. That opens the map
+# card with the details sheet on top. The sheet's Close is the second one, so index 1 closes it
+# and leaves the card.
 - tapOn:
-    text: '[\s\S]*Crowd level \d+ out of 100[\s\S]*'   # the first row's crowd pill; the click bubbles to the row
+    text: '[\s\S]*Crowd level \d+ out of 100[\s\S]*'
     index: 0
     optional: true
 - extendedWaitUntil:
@@ -122,9 +47,7 @@ appId: com.flockcorp.flock
     index: 1
     optional: true
 - waitForAnimationToEnd
-# The card is the only thing left on this screen that prints a street address
-# (App.js renderConsumerVenueCard, `activeVenue.addr`), so the address is the
-# wait: it appears when the card does and not before.
+# Only the card prints the street address, so that is what to wait for.
 - extendedWaitUntil:
     visible: '[\s\S]*, PA [\s\S]*'
     timeout: 6000
@@ -135,9 +58,9 @@ appId: com.flockcorp.flock
     index: 0
     optional: true
 - waitForAnimationToEnd
-# If the row tap never happened the list is still open and the tab bar is
-# under it; its own back control puts the map back before the next part.
+# If the row tap did nothing, the list still covers the tab bar. Its back control returns to the
+# map.
 - tapOn:
-    text: "Map"                                 # App.js results header, back to the map
+    text: "Map"
     optional: true
 - waitForAnimationToEnd

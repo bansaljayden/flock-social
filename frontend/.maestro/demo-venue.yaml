@@ -1,19 +1,8 @@
-# Demonstration video, venue side. Congressional App Challenge, Oct 2026.
+# Films the venue side of the demo video, about 30 seconds of it. The rules for finding things
+# on iOS are in apple-2-1.yaml.
 #
-# Short: about 30 seconds of a 2:45 cut, against 1:45 for the person side. It
-# shows that the owner's half of the product is real and does not tour it.
-#
-# Env:
-#   DEMO_VENUE_EMAIL, DEMO_VENUE_PASSWORD
-#       An account whose `role` is 'venue_owner' (or 'admin'). This is not an
-#       ordinary account and the flow cannot create one: the row that opens the
-#       dashboard is rendered only for those roles
-#       (ProfileSettings.js:680), and role is set server-side. If this account
-#       is a plain user the You tab simply will not have the row, and the flow
-#       ends at the first required wait below with the reason on screen.
-#
-# Selector rules, the same as apple-2-1.yaml: text only, no `id:`, no
-# `back`, no `hideKeyboard`, and an aria-label REPLACES visible text on iOS.
+#   DEMO_VENUE_EMAIL, DEMO_VENUE_PASSWORD   an account whose role is venue_owner or admin; the
+#                                           dashboard's row only shows for those
 appId: com.flockcorp.flock
 ---
 - launchApp:
@@ -21,64 +10,23 @@ appId: com.flockcorp.flock
     permissions:
       all: unset
       contacts: allow
-      # Location is granted up front, and `all: unset` above is why it has to
-      # be said here. Maestro applies these AFTER its clear-state reinstall,
-      # so `unset` wipes the grant the build script gives the Simulator and the
-      # app is back to asking. In build 40 it asked and no prompt was ever
-      # drawn: CoreLocation never answered, Discover held "Finding where you
-      # are", and the vote panel's nearby list stayed empty because that list
-      # is fed by the granted location. The flow died there.
-      #
-      # A demonstration is not a permissions checklist. The Apple 2.1 flow is
-      # the one that has to film the prompt being accepted, and it still does;
-      # this one is about what the product DOES, and every shot after Discover
-      # needs a real coordinate behind it.
-      #
-      # `inuse`, NOT `allow`. Location is the one permission Maestro does not
-      # route through applesimutils: LocalSimulatorUtils.setLocationPermission
-      # takes always / inuse / never / unset and throws on anything else, which
-      # is what killed build 41 nine seconds in ("wrong argument value 'allow'
-      # was provided for 'location' permission"). The docs' own example says
-      # `location: allow` and it is wrong. `inuse` runs
-      # `simctl privacy grant location`, which is While Using the App, which is
-      # exactly what the app asks for. An explicit entry beats `all: unset`
-      # above whatever order they appear in.
+      # Location is allowed up front, because `all: unset` above takes the grant away again.
+      # `inuse` is the only word Maestro takes for it; `allow` stops the run.
       location: inuse
-# The first screen on a fresh simulator is signup, not login.
-#
-# Build 6a9fedb7 lost both flows here, each waiting the full 90 seconds for
-# "Welcome back" and then failing the run. App.js:21052 decides the opening
-# screen:
-#
-#   return (window.Capacitor?.isNativePlatform?.() && !hasToken) ? 'signup' : 'login';
-#
-# On NATIVE with no stored token that is 'signup', and `clearState: true`
-# guarantees no stored token, so a fresh Simulator can never show the login
-# form first. On the web it is 'login', which is where the wrong assumption
-# came from; apple-2-1.yaml still carries it in a comment that says a fresh
-# launch shows LoginScreen.
-#
-# So: wait for EITHER screen, then cross to login if we landed on signup.
+# A cold start takes a while. With nobody signed in, the iPhone app opens on sign-up, not on
+# sign-in.
 - extendedWaitUntil:
-    visible: "Welcome back|Plan the night|Create your account"   # LoginScreen.js:164 / SignupScreen.js:240
+    visible: "Welcome back|Plan the night|Create your account"
     timeout: 90000
-# The analytics consent bar is up on every take, because clearState wipes the
-# stored answer and ConsentBanner.js renders whenever the question is
-# unanswered. It is fixed to the bottom of the screen and covers the footer AND
-# the tab bar strip, so it breaks taps long before it spoils a frame. Answer it
-# once, here, and it does not come back for the rest of the run.
+# The analytics question covers the footer and the tab bar, so answer it first. It does not come
+# back.
 - runFlow:
     file: parts/dismiss-consent.yaml
-# A fresh Simulator with clearState has no token, so App.js:21052 opens on
-# SIGNUP, not login. The crossover is shared with parts/login.yaml, whose own
-# relaunch lands on the same screen for the same reason, and it carries the
-# two non-obvious fixes that cost a build each: the page does not scroll (an
-# inner .auth-root does), and the tap must not be retried or its second
-# delivery lands on "Create an account" and bounces back here.
+# From sign-up to sign-in.
 - runFlow:
     file: parts/signup-to-login.yaml
 - extendedWaitUntil:
-    visible: "Welcome back|Plan the night"                     # LoginScreen.js:164
+    visible: "Welcome back|Plan the night"
     timeout: 30000
 
 - runFlow:
@@ -86,150 +34,83 @@ appId: com.flockcorp.flock
     env:
       EMAIL: ${DEMO_VENUE_EMAIL}
       PASSWORD: ${DEMO_VENUE_PASSWORD}
-# A venue-owner or admin account lands on a mode chooser, not on Nest
-# (App.js:14156). Build 38's venue flow signed in perfectly as review-b and
-# then failed its wait for "Nest" because Nest sits behind this screen. Guarded,
-# so a plain user passes straight through.
-#
-# And it picks the person side, not the dashboard. Build 39 chose "Venue
-# Dashboard" here and failed the same wait for a second reason: the chooser had
-# already taken the account where shot 1 was supposed to walk it. Shot 1 is the
-# crossover -- the same login going from Nest, through You, into the dashboard
-# -- and it is the shot that shows a judge the two halves are one app. Landing
-# on the dashboard directly deletes it. The button's accessible text is the
-# logo's alt, the heading and the chevron run together, hence the wildcards
-# (App.js:14275).
+# An owner gets a mode chooser before Nest. Take the person side, because shot 1 is the walk
+# from Nest into the dashboard.
 - runFlow:
     file: parts/choose-mode.yaml
     env:
-      # Exact text, no wildcards. Build 42 matched the wildcard form and the
-      # tap did nothing: a pattern that swallows the whole string also matches
-      # the chooser's CONTAINER, whose text includes every button, and the
-      # container's centre is the blank space between them. The run still
-      # passed, because "Nest" is in the hierarchy under the overlay and the
-      # later tap on "Venue dashboard" matched the chooser's own button (the
-      # match is case-insensitive), so the dashboard opened with the crossover
-      # shot never filmed. The <h3> carries exactly this text and nothing else
-      # (App.js:14275), and its centre is inside the button.
+      # Exact text: a pattern would match the chooser itself, and a tap on its centre hits
+      # nothing.
       MODE: "I'm Going Out"
-      # The fallback, by position: see parts/choose-mode.yaml for the two builds
-      # that made it necessary and the footage it was measured from.
+      # The same button by its position (parts/choose-mode.yaml).
       MODE_POINT: "50%,58%"
 - extendedWaitUntil:
     visible: "Nest"
     timeout: 30000
 
-# ---------------------------------------------------------------------------
-# SHOT 1 - the same account crosses into the venue product.
-#
-# Worth filming as a transition rather than cutting to the dashboard: it shows
-# the two halves are one app and one login, which is the point a judge would
-# otherwise miss. The door is in the You tab, and it exists because the welcome
-# screen used to promise a switch "in your profile" and there was none
-# (App.js openVenueDashboard).
-# ---------------------------------------------------------------------------
+# Shot 1: the same account goes from the You tab into the venue dashboard.
 - tapOn:
-    text: "You"                                 # tab bar
+    text: "You"
 - waitForAnimationToEnd
 - scrollUntilVisible:
-    element: "Venue dashboard"                  # ProfileSettings.js:680, role-gated row
+    element: "Venue dashboard"
     direction: DOWN
     timeout: 8000
     optional: true
 - tapOn:
     text: "Venue dashboard"
 - extendedWaitUntil:
-    visible: "Analytics"                        # VenueDashboard.js:220 tab label
+    visible: "Analytics"
     timeout: 30000
 
-# ---------------------------------------------------------------------------
-# SHOT 2 - The live capacity control. The strongest venue shot in the product.
-#
-# This is the owner overriding the model in real time: they set how full the
-# room actually is, and users see that number instead of the forecast, labelled
-# as the venue's own. It expires by itself so nobody has to remember to turn it
-# off. Film the slider moving.
-#
-# Note for the edit: the forecast card BELOW this one will read "The forecast
-# couldn't load". That is not a defect. routes/venueDashboard.js does a live
-# Google Places Details lookup on the venue's google_place_id, and a demo venue
-# that is not a real Google listing can never resolve. Frame the shot on the
-# capacity control, or cut before the forecast card. Do not fake the forecast.
-# ---------------------------------------------------------------------------
+# Shot 2: the live capacity control. The owner says how full the room is, people see that number
+# instead of the estimate, and it expires by itself. The forecast card below it cannot load for
+# a venue Google does not know, so keep it out of the frame.
 - assertVisible:
-    text: "How full are you compared to your capacity?"   # VenueDashboard.js:263
-# Drag the thumb, do not tap it. The note above says to film the slider moving,
-# and a tap does not move an iOS range thumb, so the shot would have been a
-# still control and a number that changed by itself. A swipe from the element
-# drags it, which is both the shot and the thing that sets venueBusyDraft.
-#
-# The draft matters when a reading is already live: VenueDashboard.js:323
-# disables the CTA on `!!live && venueBusyDraft == null`, deliberately, so that
-# re-posting an unchanged number is not a no-op button. With no live reading
-# the 50 on screen is already postable and the button is enabled either way,
-# which is why this stays optional: if the drag ever misses, the take still
-# gets the post rather than ending the run.
-# Swipe left, not right, and this is why the shot was dead.
-#
-# The take filmed on build 60 shows the thumb pinned at the far right, 98%,
-# with "Update live number" greyed for the whole beat: the slider never moves
-# and the number never changes, under narration about the owner correcting the
-# model. The cause is the direction. A live reading was already posted at 98%,
-# so the thumb starts at the right-hand stop and a RIGHT swipe cannot move it.
-# No movement means venueBusyDraft stays null, and :323 disables the CTA on
-# `!!live && venueBusyDraft == null`, so the button stays dead too.
-#
-# LEFT moves it off the stop wherever it starts, which films the movement AND
-# creates the draft that enables the post. Still optional: a miss leaves the
-# control on screen rather than ending the run.
+    text: "How full are you compared to your capacity?"
+# Drag it, because a tap does not move the thumb of an iOS slider. To the left, because a number
+# that is already live may have it at the right end. Optional: a miss leaves the control on
+# screen.
 - swipe:
     from:
-      text: "How full is your venue compared to its capacity, 0 to 100 percent"  # :302 aria-label on the slider
+      text: "How full is your venue compared to its capacity, 0 to 100 percent"
     direction: LEFT
     optional: true
 - waitForAnimationToEnd
 - tapOn:
-    text: "Set live number|Update live number"  # VenueDashboard.js:326
+    text: "Set live number|Update live number"
     optional: true
 - waitForAnimationToEnd
 
-# ---------------------------------------------------------------------------
-# SHOT 3 - promotions and events, the owner's own surfaces.
-# Both may be empty on a fresh account; the empty states are named so the flow
-# does not stall waiting for content that was never created.
-# ---------------------------------------------------------------------------
+# Shot 3: promotions and events. Either may be empty on a new account.
 - tapOn:
-    text: "Promotions"                          # VenueDashboard.js:228
+    text: "Promotions"
 - waitForAnimationToEnd
 - assertVisible:
-    text: ".*"                                  # either a promo row or "No promotions yet. Create your first one!" (:1462)
+    text: ".*"  # a row, or the empty state
     optional: true
 - tapOn:
-    text: "Events"                              # :229
+    text: "Events"
 - waitForAnimationToEnd
 - assertVisible:
-    text: ".*"                                  # or "No events yet. Create your first one!" (:1630)
+    text: ".*"  # a row, or the empty state
     optional: true
 
-# ---------------------------------------------------------------------------
-# SHOT 4 - a review with an owner reply. The two-sided moment: a customer wrote
-# it, the owner answers it, inside the same product the group used to pick the
-# place.
-# ---------------------------------------------------------------------------
+# Shot 4: a review with the owner's reply.
 - tapOn:
-    text: "Reviews"                             # :230
+    text: "Reviews"
 - extendedWaitUntil:
-    visible: "Recent Reviews"                   # VenueDashboard.js:1764
+    visible: "Recent Reviews"
     timeout: 20000
 - tapOn:
     text: "Reply"
     optional: true
 - tapOn:
-    text: "Your reply"                          # :1804 aria-label on the reply field
+    text: "Your reply"
     optional: true
 - waitForAnimationToEnd
 
-# End on the dashboard so the editor has a clean tail to cut from.
+# End on the dashboard, so there is a clean end to cut from.
 - assertVisible:
     text: "Reviews|Analytics"
     optional: true

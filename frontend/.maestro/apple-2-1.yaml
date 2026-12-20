@@ -1,77 +1,33 @@
-# Apple Guideline 2.1 review recording, driven end to end with nobody at the
-# keyboard. Shot numbers match APPLE-2.1-REPLY.md section B. Run by the
-# ios-review-recording workflow in codemagic.yaml, which boots a Simulator,
-# starts xcrun simctl recordVideo, and passes these env vars:
+# Films the App Review shot list (guideline 2.1) in a Simulator, with nobody at the keyboard.
+# The ios-review-recording workflow in codemagic.yaml runs it and passes these in:
 #
 #   REVIEW_EMAIL_A, REVIEW_EMAIL_B, REVIEW_PASSWORD
-#       Two FIXED, pre-verified, persistent accounts created once by
-#       ordinary signup and confirmed by email. Everything that needs a
-#       verified account (create flock, invite, friend request, chat, vote,
-#       photo, report, block) happens on these two. They are never deleted.
+#       Two permanent, confirmed accounts. Anything a confirmed account is needed for
+#       (a flock, an invite, a vote, a photo, a report, a block) happens on these.
 #   REVIEW_EMAIL_C, REVIEW_PASSWORD_C
-#       A per-run throwaway minted from the build number. It is never
-#       verified, and that is fine: it exists only for the signup shot and the
-#       account-deletion shot. An unverified account can log in and delete
-#       itself; it cannot create flocks, invite, or befriend
-#       (backend/middleware/auth.js UNVERIFIED_DENY).
+#       Made up for each run, never confirmed. Only for signing up and for deleting the account.
 #   NAME_B, NAME_C
-#       Display names. NAME_B must be the name account B was signed up with,
-#       because it is what the friend search, the invite list, the block sheet
-#       and the Blocked accounts row show.
+#       Display names. NAME_B has to be the name on account B.
 #   REVIEW_RUN
-#       The build number. The flock is named "Review night <REVIEW_RUN>" so a
-#       leftover from a failed run can never collide with the next one.
+#       The build number, which goes into the flock's name.
 #
-# Selector rules, read against Maestro's iOS driver:
-#   * text only. `id:` matches nothing in a WKWebView. An aria-label REPLACES
-#     the visible text for matching.
-#   * no `back`: it is a no-op on iOS. In-app "Back" controls are tapped by
-#     their aria-label instead.
-#   * no `hideKeyboard`: on iOS it only nudges the screen centre. Forms are
-#     submitted with Enter; other keyboards are closed by tapping static text
-#     that stays on screen (a screen header), never a heading that can scroll
-#     away behind the keyboard.
-#   * every source line is quoted next to the step that uses it.
-#
-# What is required and what is optional: a step whose failure would lose one
-# shot is `optional: true`, so one stale label costs that shot and not the
-# recording. The steps that gate everything after them (the logins of A and
-# B, opening the created flock's chat) are required.
-#
-# Run order (five sessions; A and B are already friends on the production
-# accounts, which the chat's invite list requires, ChatDetail.js:2040-2060 /
-# App.js flockInviteAllFriends):
-#   C   signup (shots 1-3), back to the login screen
-#   A2  sign in (4), location prompt (5), create flock (6), share invite
-#       link (7), invite B, vote (9), camera prompt + photo + text (11)
-#   B2  accept flock invite (8, the RSVP), post the message A will report,
-#       log out
-#   A3  report (12), block (13), blocked accounts + unblock (15), log out
-#   C   delete account (16)
-# Shot 10 (budget) and shot 14 (post-hangout slider) are not attempted: the
-# reply calls 10 optional, and 14 needs a confirmed flock with a chosen venue.
+# How Maestro finds things on iOS:
+#   * By text only: `id:` finds nothing in a web view, and an aria-label replaces the visible text.
+#   * `back` does nothing, so the app's own Back buttons are tapped.
+#   * A match covers the whole text and ignores capitals. "." does not match a line break.
+#   * `optional: true` gives up quietly after a few seconds.
 appId: com.flockcorp.flock
 ---
-# Permissions are left unset on purpose. The point of the recording is that
-# the iOS dialogs appear in context and are accepted on camera.
+# Permissions are left unset, so that the system's own questions are on the tape.
 - launchApp:
     clearState: true
     permissions:
       all: unset
       contacts: allow
-# ---------------------------------------------------------------------------
-# Shots 1-4, account C: launch to the login screen, sign up with the date of
-# birth on screen, land on "Confirm your email", go back to the login form
-# and sign in. Nothing in this block is allowed to end the recording: if the
-# signup did not stick, C's login fails, the login screen stays up with C's
-# email in it, and A's login below clears the fields (parts/login.yaml).
-# ---------------------------------------------------------------------------
-# This is the app's FIRST launch on a fresh simulator now that the warm-up
-# pass is gone, so it is a cold start: the WKWebView has to load
-# the bundle before the login screen paints. Run 24 asserted with no wait and
-# died here in the first seconds. Wait for it.
+# Shots 1 to 4, account C: sign up, "Confirm your email", back to the login form. A cold start
+# takes a while. Nothing here may end the recording: A's login below clears the form.
 - extendedWaitUntil:
-    visible: "Welcome back|Plan the night"                     # LoginScreen.js:146, fresh launch shows LoginScreen (App.js authScreen default 'login')
+    visible: "Welcome back|Plan the night"
     timeout: 90000
 - runFlow:
     file: parts/signup.yaml
@@ -79,19 +35,8 @@ appId: com.flockcorp.flock
       NAME: ${NAME_C}
       EMAIL: ${REVIEW_EMAIL_C}
       PASSWORD: ${REVIEW_PASSWORD_C}
-# The sign-in check for C and the friend request and accept between A and B
-# were cut on 2026-09-02 for the one build the remaining free minutes allow:
-# none of them is a numbered shot (A logs in on camera below, and A and B
-# are already friends on the production accounts), and together they cost
-# five minutes of a fifty-minute budget. They live in git history at 193d4b0.
-# The trim that cut them (3d98245) took the signup block above with them by
-# mistake, so build 19's take has no shots 1 to 3; this restores it.
-# ---------------------------------------------------------------------------
 
-
-# ---------------------------------------------------------------------------
-# A2, the main session. Shot 4 for real: A logs in.
-# ---------------------------------------------------------------------------
+# Shot 4: A logs in.
 - runFlow:
     file: parts/login.yaml
     env:
@@ -101,44 +46,35 @@ appId: com.flockcorp.flock
     visible: "Nest"
     timeout: 25000
 
-# Shot 5: the location dialog, in context, with the usage string visible.
-# Tapping Discover calls requestUserLocation() (App.js `tabId === 'explore' && locationEnabled`,
-# locationEnabled defaults true, App.js:4629), which uses navigator.geolocation.
-- tapOn: "Discover"                             # App.js tab table, label: 'Discover'
+# Shot 5: the location question. Opening Discover asks for it.
+- tapOn: "Discover"
 - extendedWaitUntil:
-    visible: "Allow While Using App"            # iOS dialog, NSLocationWhenInUseUsageDescription (Info.plist:50)
+    visible: "Allow While Using App"
     timeout: 15000
     optional: true
 - tapOn:
     text: "Allow While Using App"
     optional: true
 - waitForAnimationToEnd
-# WebKit may add its own per-origin prompt after the system one.
+# The web view may ask once more after the system has.
 - tapOn:
     text: "Allow|OK"
     optional: true
 - waitForAnimationToEnd
 
-# Shot 6: create a flock. The form submits with a name alone (CreateScreen.js:160
-# is the only validation). Nobody is added on this screen: one invitee turns
-# it into a direct message (CreateScreen.js:156 dmTarget). B is invited from
-# the chat afterwards.
+# Shot 6: create a flock. Nobody is added here, because one invited person would turn it into a
+# direct message. B is invited from the chat.
 - tapOn: "Nest"
 - tapOn:
-    text: "Start a flock"                       # App.js:12374 header button (flocks exist) or :12434 empty state; same text, either opens the create screen
+    text: "Start a flock"
     index: 0
 - extendedWaitUntil:
-    visible: "Start a flock"                    # CreateScreen.js:293 <h1>
+    visible: "Start a flock"
     timeout: 10000
-- tapOn: "Movie night, dinner, party..."        # CreateScreen.js:328 placeholder
+- tapOn: "Movie night, dinner, party..."
 - inputText: "Review night ${REVIEW_RUN}"
-# The name commits on a 120 ms debounce (SearchInputLocal, App.js:4071).
-# Close the keyboard for real. Runs 7 to 11 all tapped Create
-# Flock with the keyboard still up: on iOS a tap on a button does not take
-# focus from a text field, so the day-chip tap of run 10 changed nothing, and
-# the request never left the app (Railway http log). Three things that do
-# close it, each optional: the keyboard's own Done bar, the Return key (the
-# name field blurs on Return since this commit), and only then the chip.
+# The name is saved 120 ms after the last key. A tap on a button does not close the iOS
+# keyboard, so close it first: Done, then Return, then a tap elsewhere.
 - tapOn:
     text: "Done"
     optional: true
@@ -150,21 +86,21 @@ appId: com.flockcorp.flock
     optional: true
 - waitForAnimationToEnd
 - scrollUntilVisible:
-    element: "Create flock"                     # CreateScreen.js:573 submit; NOT "Start a Flock", which is the heading
+    element: "Create flock"
     direction: DOWN
     timeout: 8000
     optional: true
 - tapOn: "Create flock"
 - waitForAnimationToEnd
-# Probes: which of these is on screen says what the tap did.
+# Which of these is on screen says what the tap did.
 - assertVisible:
-    text: "Name your flock first"                 # CreateScreen.js handleCreate: name state was empty
+    text: "Name your flock first"
     optional: true
 - assertVisible:
-    text: "Movie night, dinner, party..."       # placeholder visible = the field is empty
+    text: "Movie night, dinner, party..."
     optional: true
 - assertVisible:
-    text: "Create flock"                        # still on the create screen
+    text: "Create flock"
     optional: true
 - repeat:
     times: 2
@@ -182,36 +118,21 @@ appId: com.flockcorp.flock
                 text: "Create flock"
                 optional: true
             - waitForAnimationToEnd
-# The create success path opens the chat directly (App.js newlyCreatedFlockRef,
-# setCurrentScreen('chatDetail')). This gates every shot below.
+# Creating a flock opens its chat. Every shot below needs it.
 - runFlow: parts/open-chat.yaml
 
-# Shot 7: invite B from the chat's invite modal, then the share sheet.
-# The header controls are hidden until the "Features" pill is tapped
-# (ChatDetail.js:512-527 visibility: hidden until chatNavOpen).
-# Run 12 did the share sheet first: its Close closed something,
-# then nothing on the page answered (B's row, the send button, the modal's
-# Close, and finally "Features", which was required and ended the recording
-# with B never invited). So B is invited BEFORE the share sheet, the sheet is
-# last, and the block ends by getting back to a chat with "Features" on it
-# even if that takes a relaunch.
-- tapOn: "Features"                             # ChatDetail.js:533 aria-label
+# Shot 7: invite B, then the share sheet. The sheet comes last because the page can stop
+# answering after it.
+- tapOn: "Features"
 - tapOn:
-    text: "Invite friends"                      # ChatDetail.js:529 aria-label (nav) / :912 (empty chat), either opens the modal
+    text: "Invite friends"
     index: 0
 - extendedWaitUntil:
-    visible: "Share invite link (no account needed)"   # ChatDetail.js:2014
+    visible: "Share invite link (no account needed)"
     timeout: 10000
     optional: true
-# The modal lists friends only (App.js flockInviteAllFriends from getFriends);
-# each row is one <button> holding the avatar's initial, the name and an "Add"
-# tag (App.js renderFlockInviteRow), so WKWebView's label for it starts with
-# the initial, not the name: run 13 had A and B as friends
-# (GET /api/friends confirmed it) and "${NAME_B}.*" still matched nothing.
-# Match the name anywhere in the label, and give the list time to load,
-# since the share-link section renders before getFriends returns.
-# Tapping a row selects it and the send button appears reading "Invite 1 Friend"
-# (ChatDetail.js:2151); the modal closes itself after the send.
+# The list holds friends only and loads after the link section. A row's label starts with the
+# avatar's initial, so the name is matched anywhere in it. Sending closes the sheet.
 - extendedWaitUntil:
     visible: ".*${NAME_B}.*"
     timeout: 10000
@@ -225,7 +146,7 @@ appId: com.flockcorp.flock
     text: "Invite 1 Friend"
     optional: true
 - waitForAnimationToEnd
-# Reopen the modal for the share link if the send closed it.
+# Open it again for the share link, if sending closed it.
 - runFlow:
     when:
       notVisible: "Share invite link (no account needed)"
@@ -242,20 +163,18 @@ appId: com.flockcorp.flock
           timeout: 8000
           optional: true
 - tapOn:
-    text: "Share invite link (no account needed)"       # needs POST /:id/invite-link, verified account
+    text: "Share invite link (no account needed)"
     optional: true
 - waitForAnimationToEnd
 - tapOn:
-    text: "Close"                               # iOS share sheet close; if navigator.share was unavailable the URL is shown inline and this is a no-op
+    text: "Close"
     optional: true
 - waitForAnimationToEnd
 - tapOn:
-    text: "Close"                               # ChatDetail.js:1977 the modal's own close
+    text: "Close"
     optional: true
 - waitForAnimationToEnd
-# Back to a chat with its header. A sheet that is still up takes a swipe down;
-# a page that stopped answering after the native sheet takes a relaunch, which
-# keeps the session and lands on Nest, and open-chat.yaml finds the flock again.
+# Back to a chat with its header: swipe a sheet down, or relaunch, which keeps the session.
 - runFlow:
     when:
       notVisible: "Features"
@@ -278,11 +197,8 @@ appId: com.flockcorp.flock
             all: unset
             contacts: allow
       - waitForAnimationToEnd
-      # Every launch leaves permissions unset, which also resets what an earlier
-      # launch granted, so a relaunch after the Discover session brings the iOS
-      # location alert straight back over the app (run 20, 2026-09-02: two
-      # relaunches in a row, neither the tab bar nor the login form ever visible).
-      # Answer whatever alert is up before looking for anything of ours.
+      # A relaunch resets the permissions, so answer the location question before looking for
+      # the app.
       - tapOn:
           text: "Allow While Using App|Allow Once"
           optional: true
@@ -295,48 +211,32 @@ appId: com.flockcorp.flock
     visible: "Features"
     timeout: 10000
 
-# Shot 9: the vote panel. There is no venue search in it; it offers current
-# votes, "Popular Chains Nearby" rows
-# (each a button whose tap casts a vote, ChatDetail.js:1805 handleQuickVote,
-# fed by the location granted in shot 5) and "Share a venue to chat". Tapping a
-# chain row is the vote; the header then reads "1 vote cast".
-- tapOn: "Features"                             # ChatDetail.js:533
+# Shot 9: the vote panel. Tapping a place casts the vote.
+- tapOn: "Features"
 - tapOn:
-    text: "Vote on a venue"                     # ChatDetail.js:528 aria-label
+    text: "Vote on a venue"
     optional: true
 - extendedWaitUntil:
-    visible: "Vote for a venue"                 # ChatDetail.js:1727 <h2>
+    visible: "Vote for a venue"
     timeout: 10000
     optional: true
 - extendedWaitUntil:
-    visible: "Popular Chains Nearby"            # ChatDetail.js:1802
+    visible: "Popular Chains Nearby"
     timeout: 15000
     optional: true
-# Run 26 cast no vote at all and still reported COMPLETED. Maestro's textRegex
-# is case-INSENSITIVE and full-match, so ".*Vote" matched the header's own
-# "0 votes cast" -- the tapped element's text was literally " vote" in a 28x17
-# box. The venue rows are what we want: each is one <button> whose WKWebView
-# label concatenates name, category, rating, price and the "Vote" pill, e.g.
-# "Good Dog Bar Bar - 4.4 * - $$ Vote". Requiring at least twelve characters
-# before "Vote" excludes " vote" and "0 votes cast" while matching every real
-# row. The names come from Google Places near the Simulator's location and
-# change between runs, so they cannot be hardcoded.
+# At least twelve characters before "Vote", so this finds a place's row and not the "0 votes
+# cast" header. The places come from Google and change between runs.
 - tapOn:
-    text: ".{12,}Vote"                          # ChatDetail.js:1807 chain row button
+    text: ".{12,}Vote"
     index: 0
     optional: true
 - waitForAnimationToEnd
-# Proof a vote actually landed, and it is proof ON CAMERA: the header line is
-# `{totalVoters} vote(s) cast` plus ` - You voted for {venue}` once myVote is
-# set (ChatDetail.js:1726). Without a vote it reads "0 votes cast" and nothing
-# more, which is exactly what run 26 filmed.
+# The header names the place once a vote has landed.
 - extendedWaitUntil:
     visible: ".*You voted for.*"
     timeout: 15000
     optional: true
-# One retry on the next row, in case index 0 landed on something inert. Both
-# taps are optional and the assertion above is optional, so a venue list that
-# never loads costs this shot and nothing after it.
+# One more try on the next row. If no place ever loads, only this shot is lost.
 - runFlow:
     when:
       notVisible: ".*You voted for.*"
@@ -351,18 +251,15 @@ appId: com.flockcorp.flock
           optional: true
 - waitForAnimationToEnd
 - tapOn:
-    text: "Close"                               # ChatDetail.js:1730 aria-label
+    text: "Close"
     optional: true
 - waitForAnimationToEnd
 
-# Shot 11: the camera dialog in context, then a photo message and a text
-# message. The Simulator has no camera: after the dialog the app either shows
-# the viewfinder (closed here) or toasts and closes it itself (App.js:9723
-# 'Could not access camera'), so the dialog wait is optional. A library photo
-# is sent instead; the workflow seeded one with simctl addmedia.
-- tapOn: "Take a photo"                         # ChatDetail.js:1255 aria-label -> openCameraViewfinder (getUserMedia)
+# Shot 11: the camera question, then a photo and a text message. The Simulator has no camera, so
+# the photo comes from its library.
+- tapOn: "Take a photo"
 - extendedWaitUntil:
-    visible: "OK|Allow"                         # iOS dialog, NSCameraUsageDescription (Info.plist:73)
+    visible: "OK|Allow"
     timeout: 15000
     optional: true
 - tapOn:
@@ -370,17 +267,17 @@ appId: com.flockcorp.flock
     optional: true
 - waitForAnimationToEnd
 - tapOn:
-    text: "Close the camera"                    # App.js:17456 aria-label on the viewfinder
+    text: "Close the camera"
     optional: true
 - waitForAnimationToEnd
-- tapOn: "Choose a photo from your library"     # ChatDetail.js:1258 aria-label -> hidden <input type=file accept="image/*">
+- tapOn: "Choose a photo from your library"
 - waitForAnimationToEnd
 - tapOn:
-    text: "Photo Library"                       # WebKit's file action sheet
+    text: "Photo Library"
     optional: true
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: "Photo,.*"                         # PHPicker cells are labelled "Photo, <date>"; the nav title "Photos" does not match
+    visible: "Photo,.*"  # a picker cell reads "Photo, <date>"
     timeout: 15000
     optional: true
 - tapOn:
@@ -389,10 +286,10 @@ appId: com.flockcorp.flock
     optional: true
 - waitForAnimationToEnd
 - tapOn:
-    text: "Choose|Done|Add"                     # single-select returns on its own; kept for a picker that asks
+    text: "Choose|Done|Add"
     optional: true
 - extendedWaitUntil:
-    visible: "Send photo"                       # ChatDetail.js:1225 aria-label on the preview bar
+    visible: "Send photo"
     timeout: 15000
     optional: true
 - tapOn:
@@ -400,10 +297,9 @@ appId: com.flockcorp.flock
     optional: true
 - waitForAnimationToEnd
 - tapOn:
-    text: "Type a message...|Message"                    # ChatDetail.js:1269
+    text: "Type a message...|Message"
     optional: true
-# If the input answers to neither text, it still sits at the bottom of
-# the chat above the home indicator; tap where it is.
+# If the field answers to neither text, tap where it sits.
 - runFlow:
     when:
       notVisible: "Type a message...|Message"
@@ -412,20 +308,17 @@ appId: com.flockcorp.flock
           point: "45%,92%"
           optional: true
 - inputText: "Here for the recording"
-- pressKey: Enter                               # ChatDetail.js:1269 onKeyDown Enter -> sendChatMessage
+- pressKey: Enter
 - tapOn:
-    text: "Send message"                        # ChatDetail.js:1276 aria-label; disabled once the text is gone, so a no-op after Enter
+    text: "Send message"
     optional: true
 - waitForAnimationToEnd
 - tapOn:
-    text: "Back"                                 # ChatDetail.js:487 aria-label; the chat has no tab bar
+    text: "Back"
     optional: true
 
-# ---------------------------------------------------------------------------
-# B2: B accepts the flock invite (shot 8, the RSVP in this app) and posts the
-# message A will report. Optional as a block: if the invite never reached B,
-# the report and block shots are lost, not the recording.
-# ---------------------------------------------------------------------------
+# B accepts the invite (shot 8) and writes the message that A will report. If the invite never
+# reached B, only these shots are lost.
 - runFlow:
     file: parts/login.yaml
     env:
@@ -434,27 +327,18 @@ appId: com.flockcorp.flock
 - extendedWaitUntil:
     visible: "Nest"
     timeout: 25000
-# B's pending invite renders on the MESSAGES tab, not Nest. The Pending
-# Invites block (App.js:14469) sits inside the conversations screen, directly
-# under the Direct Messages section, on the same screen as the conversation
-# search. Runs 21, 22 and 23 all looked on Nest and never found it, while
-# GET /api/flocks as B returned the flock with member_status "invited" the
-# whole time (checked against production each run). The tab's accessible name
-# carries an unread count, so it is matched as a pattern.
+# The pending invite is on the Messages tab, below the direct messages. The tab's name carries
+# an unread count, so it is matched as a pattern.
 - tapOn:
     text: "Messages.*"
     index: 0
     optional: true
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: "Review night ${REVIEW_RUN}"       # App.js:14497 pending invite <h2>{f.name}
+    visible: "Review night ${REVIEW_RUN}"
     timeout: 30000
     optional: true
-# Runs 21 and 22 both missed this with the invite sitting in B's list the
-# whole time: GET /api/flocks as B returned the flock with member_status
-# "invited" while Maestro saw nothing, because the Pending Invites section
-# renders BELOW the flock list and the DMs (App.js:14469) and a visibility
-# check does not scroll. Scroll to it.
+# Scroll to it, because a visibility check does not scroll.
 - scrollUntilVisible:
     element: "Review night ${REVIEW_RUN}[\\s\\S]*"
     direction: DOWN
@@ -496,28 +380,11 @@ appId: com.flockcorp.flock
           centerElement: true
           optional: true
 - tapOn:
-    text: "Accept invite"                       # App.js:14519 aria-label
+    text: "Accept invite"
     optional: true
 - waitForAnimationToEnd
-# Runs 25, 26 and 28 all accepted the invite and then "found nothing", and the
-# reason turned out to be different each time. Run 28 settled it with the
-# hierarchy Maestro itself captured (step-214): the card was ON SCREEN, and
-# the whole card is ONE element whose accessibility label is the flock name,
-# then a newline, then TBD, then a newline, then Needs Votes, then the member
-# initials and the time. Maestro's textRegex is a FULL match and Java's "."
-# does not cross a newline, so both "Review night 28" and "Review night 28.*"
-# fail against that label while the card sits there in plain sight for over
-# thirty seconds. Every Nest-side lookup below therefore matches the tail with
-# a character class that does include newlines. The Messages-tab lookup above
-# keeps the exact name, because the pending invite exposes its heading as its
-# own element and matches exactly.
-#
-# handleAcceptFlockInvite (App.js:5938)
-# moves the flock out of pendingFlockInvites and into `flocks`, and `flocks` is
-# what the NEST tab draws. The Messages tab draws pending invites and direct
-# messages, so once the invite is accepted its card is gone from this screen
-# and no amount of waiting or scrolling here will find it. Go to Nest, which is
-# exactly where A's own session finds the same flock.
+# An accepted flock moves from Messages to Nest. Its card is one label with line breaks in it,
+# and "." does not match those, so the rest of the label is matched with [\s\S]*.
 - tapOn:
     text: "Nest"
     index: 0
@@ -535,10 +402,9 @@ appId: com.flockcorp.flock
     optional: true
 - runFlow:
     when:
-      visible: "Review night ${REVIEW_RUN}[\\s\\S]*"     # App.js:14598 flock card <h2>, card opens chatDetail (App.js:14571)
+      visible: "Review night ${REVIEW_RUN}[\\s\\S]*"
     commands:
-      # Accepting may already have opened the chat; then the flock's name is
-      # the chat header and tapping it is not wanted.
+      # Accepting may have opened the chat already.
       - runFlow:
           when:
             notVisible: "Type a message...|Message"
@@ -549,10 +415,9 @@ appId: com.flockcorp.flock
                 optional: true
       - runFlow: parts/open-chat.yaml
       - tapOn:
-          text: "Type a message...|Message"              # ChatDetail.js:1269
+          text: "Type a message...|Message"
           optional: true
-      # If the input answers to neither text, it still sits at the bottom of
-      # the chat above the home indicator; tap where it is.
+      # If the field answers to neither text, tap where it sits.
       - runFlow:
           when:
             notVisible: "Type a message...|Message"
@@ -560,38 +425,21 @@ appId: com.flockcorp.flock
             - tapOn:
                 point: "45%,92%"
                 optional: true
-      # Leave this required. It is the last unguarded step on the half of
-      # the flow that has never executed, so it is the obvious thing to want
-      # to soften, and softening it is the wrong call.
-      #
-      # Checked against Maestro's own docs corpus (docs.maestro.dev
-      # llms-full.txt): inputText is documented ONLY in the
-      # scalar form used here, and `optional` is not documented as a field
-      # available on every command. It plainly works on tapOn and
-      # scrollUntilVisible throughout this file, but an unsupported key on
-      # inputText would fail at PARSE time, which loses the WHOLE run
-      # instead of this one step. That is a worse failure than the one it
-      # would prevent, and a run costs about $4.75.
-      #
-      # The gate above is the protection instead: if the composer text is
-      # not visible, it taps where the field sits. If a future run does die
-      # here, the fix is another focus attempt above this line, not a key on
-      # it.
+      # `inputText` takes no `optional`: the key would fail the whole file. The step above makes
+      # sure the field has focus.
       - inputText: "message from B for the report shot"
-      - pressKey: Enter                         # ChatDetail.js:1269 onKeyDown Enter
+      - pressKey: Enter
       - tapOn:
-          text: "Send message"                  # ChatDetail.js:1276
+          text: "Send message"
           optional: true
       - waitForAnimationToEnd
       - tapOn:
-          text: "Back"                           # ChatDetail.js:487
+          text: "Back"
           optional: true
 - runFlow: parts/logout.yaml
 
-# ---------------------------------------------------------------------------
-# A3: report B's message (shot 12), block B from the same sheet (13), then
-# Blocked accounts and unblock (15).
-# ---------------------------------------------------------------------------
+# A reports B's message (shot 12), blocks B from the same sheet (13), then opens Blocked
+# accounts and unblocks (15).
 - runFlow:
     file: parts/login.yaml
     env:
@@ -602,50 +450,41 @@ appId: com.flockcorp.flock
     timeout: 25000
 - tapOn: "Nest"
 - tapOn:
-    text: "Review night ${REVIEW_RUN}[\\s\\S]*"          # App.js:14598 flock card <h2>
+    text: "Review night ${REVIEW_RUN}[\\s\\S]*"
     index: 0
-    optional: true                              # open-chat.yaml retries this from Nest itself; a miss here must not end the take
+    optional: true
 - runFlow: parts/open-chat.yaml
-# The bubble is a <button> with no aria-label whose content is the message
-# (ChatDetail.js:1053-1085); tapping it opens the reaction row with "Report".
+# Tapping a message opens its reactions, with Report among them.
 - tapOn:
     text: "message from B for the report shot"
     optional: true
 - tapOn:
-    text: "Report"                              # ChatDetail.js:1124 aria-label
+    text: "Report"
     optional: true
 - tapOn:
-    text: "Report this message"                 # ModerationSheet.js:204, "Report " + NOUNS.flock_message (:42)
+    text: "Report this message"
     optional: true
 - tapOn:
-    text: "Spam"                                # ModerationSheet.js:24
+    text: "Spam"
     optional: true
 - tapOn:
-    text: "Submit report"                       # ModerationSheet.js:245, enabled once a reason is picked
+    text: "Submit report"
     optional: true
 - extendedWaitUntil:
-    visible: "Report sent"                      # ModerationSheet.js:252, the 'reported' step (a userId is present)
+    visible: "Report sent"
     timeout: 15000
     optional: true
-# One tap blocks and closes the sheet (ModerationSheet.js:146-159 confirmBlock);
-# there is no second confirm. The block also removes the friendship
-# (backend/routes/moderation.js:558), which is what lets the next run's friend
-# shots happen again.
+# One tap blocks and closes the sheet. It also ends the friendship.
 - tapOn:
-    text: "Block ${NAME_B}"                     # ModerationSheet.js:256
+    text: "Block ${NAME_B}"
     optional: true
 - waitForAnimationToEnd
 - tapOn:
-    text: "Back"                                 # ChatDetail.js:487
+    text: "Back"
     optional: true
 
-# Shot 15: blocked accounts list, unblock B, list empties. There is no
-# "Settings" control on the You tab; the row is "Blocked accounts"
-# (ProfileSettings.js:670). The row button reads "Unblock <name>"
-# (ProfileSettings.js:447 aria-label); the confirm button is the plain
-# "Unblock" (ProfileSettings.js:466), which only exists once the dialog is up.
-# The tab bar is the one thing this tap needs. If the chat's Back tap missed
-# and the chat is still up, a relaunch keeps the session and lands on Nest.
+# Shot 15: Blocked accounts, on the You tab. The row's button is "Unblock <name>" and the one
+# that confirms is "Unblock". If the chat is still up, relaunch to get the tab bar back.
 - runFlow:
     when:
       notVisible: "You"
@@ -655,11 +494,8 @@ appId: com.flockcorp.flock
             all: unset
             contacts: allow
       - waitForAnimationToEnd
-      # Every launch leaves permissions unset, which also resets what an earlier
-      # launch granted, so a relaunch after the Discover session brings the iOS
-      # location alert straight back over the app (run 20, 2026-09-02: two
-      # relaunches in a row, neither the tab bar nor the login form ever visible).
-      # Answer whatever alert is up before looking for anything of ours.
+      # A relaunch resets the permissions, so answer the location question before looking for
+      # the app.
       - tapOn:
           text: "Allow While Using App|Allow Once"
           optional: true
@@ -667,25 +503,13 @@ appId: com.flockcorp.flock
           text: "Allow"
           optional: true
       - waitForAnimationToEnd
-# Guarded the way the nest tap at the head of A3 is (search extendedWaitUntil
-# above). The block immediately above this relaunches, and every launch
-# leaves permissions unset, which brings the iOS location alert back over
-# the app; the alert taps are optional, so the flow arrives here whether or
-# not the tab bar has finished painting. Unguarded, this REQUIRED tap races
-# that paint, and losing it ends the take before shots 15 and 16 and the
-# contacts screen.
-#
-# That is the exact shape that killed run 19 at B2's login: a required step
-# reached on a screen that had not settled. Everything from B2 onward has
-# never executed on a Simulator, not on any of the 19 runs, so this path is
-# unproven and a run costs real money. Waiting costs nothing when the bar is
-# already there.
+# Wait for the tab bar, because the next tap is required.
 - extendedWaitUntil:
     visible: "You"
     timeout: 25000
 - tapOn: "You"
 - scrollUntilVisible:
-    element: "Blocked accounts.*"                 # ProfileSettings.js:675 row; its label is the title plus the count, so the whole label is matched (every cleanup pass missed the exact text)
+    element: "Blocked accounts.*"  # the title and a count
     direction: DOWN
     centerElement: true
     timeout: 8000
@@ -695,26 +519,23 @@ appId: com.flockcorp.flock
     index: 0
     optional: true
 - extendedWaitUntil:
-    visible: ${NAME_B}                          # ProfileSettings.js:434 row <p>
+    visible: ${NAME_B}
     timeout: 10000
     optional: true
 - tapOn:
-    text: "Unblock ${NAME_B}"                   # ProfileSettings.js:447
+    text: "Unblock ${NAME_B}"
     optional: true
 - tapOn:
-    text: "Unblock"                             # ProfileSettings.js:466 confirm
+    text: "Unblock"
     optional: true
 - waitForAnimationToEnd
 - tapOn:
-    text: "Back"                                # ProfileSettings.js:198 subscreen back -> You tab
+    text: "Back"
     optional: true
 - runFlow: parts/logout.yaml
 
-# ---------------------------------------------------------------------------
-# Shot 16: delete account C on camera, landing on the logged-out screen.
-# Unverified accounts may delete themselves. Optional as a block: if C never
-# existed the recording still ends cleanly on the login screen.
-# ---------------------------------------------------------------------------
+# Shot 16: delete account C, ending on the signed-out screen. If C was never made, the recording
+# still ends on the login screen.
 - runFlow:
     file: parts/login.yaml
     env:
@@ -730,17 +551,15 @@ appId: com.flockcorp.flock
     commands:
       - tapOn: "You"
       - scrollUntilVisible:
-          element: "Delete account.*"       # ProfileSettings.js:812 row; WKWebView exposes the whole button as one label (runs 5 and 7 never opened the dialog on the exact text)
+          element: "Delete account.*"
           direction: DOWN
           centerElement: true
           timeout: 15000
       - tapOn:
           text: "Delete account.*"
-          index: 0                              # only the row exists before the dialog opens
+          index: 0
       - waitForAnimationToEnd
-      # Run 5: the first "Delete account" match on the You screen is
-      # not always the row, and the dialog never opened. Try the next matches
-      # until the dialog heading is on screen.
+      # The first match is not always the row, so try the next ones until the dialog opens.
       - runFlow:
           when:
             notVisible: "Delete your account?"
@@ -759,67 +578,37 @@ appId: com.flockcorp.flock
                 index: 2
                 optional: true
             - waitForAnimationToEnd
-      # The password input is labelled by <label htmlFor="delete-password">
-      # "Your password" (ProfileSettings.js:861); index 0 is the label, which
-      # focuses the input through htmlFor, so either index works.
+      # The first match is the label, which puts the cursor in the field, so either one works.
       - tapOn:
           text: "Your password"
           optional: true
       - inputText: ${REVIEW_PASSWORD_C}
-      # Blur the password field before reaching for the next one. This input
-      # blurs itself on Enter (ProfileSettings.js:880), which drops the
-      # keyboard. Run 28 skipped this and paid for it: the hierarchy Maestro
-      # aimed at was captured with the keyboard up, so the tap meant for the
-      # confirm input landed on the keyboard instead, focus never moved, and
-      # "DELETE" was appended to the PASSWORD field -- the frames show 22 dots
-      # for a 16 character password, and the confirm button stayed disabled.
+      # Return closes the keyboard, which would otherwise take the next tap.
       - pressKey: Enter
       - waitForAnimationToEnd
-      # Run 26 opened this dialog, typed the password, and then never deleted
-      # anything. There used to be a second tap here on the bare word
-      # "DELETE"; it matched the BOLD
-      # "DELETE" inside the sentence "Type DELETE to confirm" (a 43x17 box at
-      # [75,547]) rather than the input, which moved focus off the field, so
-      # the inputText that followed went nowhere. deleteConfirmText stayed
-      # empty, the confirm button stayed disabled=true (ProfileSettings.js:908
-      # gates on deleteConfirmText.trim().toUpperCase() !== 'DELETE'), and the
-      # flow logged out instead. The input carries its own aria-label, so one
-      # tap on that is precise and the second tap must not exist.
+      # One tap on the field's own label. The word DELETE alone also matches the sentence above
+      # the field.
       - tapOn:
-          text: "Type DELETE to confirm"          # ProfileSettings.js:903 aria-label ON the input
+          text: "Type DELETE to confirm"
           optional: true
       - inputText: "DELETE"
-      # Return closes the keyboard (ProfileSettings.js onKeyDown blur on the
-      # confirm input, added after run 12: a tap on the heading never blurred
-      # the field, so the keyboard kept covering the buttons). The confirm
-      # button carries its own accessible name so no index guessing is needed.
+      # Return closes the keyboard, which covers the buttons.
       - pressKey: Enter
       - waitForAnimationToEnd
       - tapOn:
-          text: "Delete account, permanently"   # ProfileSettings.js confirm button aria-label
+          text: "Delete account, permanently"
           optional: true
       - tapOn:
           text: "Delete account"
           index: 2
           optional: true
       - extendedWaitUntil:
-          visible: "Welcome back|Plan the night"               # ProfileSettings.js:906 onLogout(sessionEndCopy('account_deleted')) -> LoginScreen
+          visible: "Welcome back|Plan the night"
           timeout: 20000
           optional: true
 
-# ---------------------------------------------------------------------------
-# Shot 11b, LAST on purpose: the contacts screen. Runs 14 and 15
-# both ended here: on iOS 18 and later the contacts request puts up a
-# two-step access UI, and its second step is drawn by a system process that
-# Maestro cannot read; it stayed over the app through a relaunch and a
-# clean-state reinstall. The workflow keeps contacts granted for the whole
-# recording, but a clean-state launch reinstalls the app and can wipe that
-# grant, so this shot goes at the very end where nothing depends on the
-# screen coming back: shots 8, 12, 13, 15 and 16 are already on tape.
-# "Contacts" is a tab that only renders on native (AddFriends.js:131);
-# "Check my contacts" (AddFriends.js:511) calls Contacts.requestPermissions()
-# (services/contacts.js) only when the permission is still undecided.
-# ---------------------------------------------------------------------------
+# Contacts, last: iOS draws part of its own question in another process, which Maestro cannot
+# read, and it can stay over the app until the end.
 - runFlow:
     file: parts/login.yaml
     env:
@@ -829,8 +618,7 @@ appId: com.flockcorp.flock
     visible: "Nest"
     timeout: 25000
     optional: true
-# The tab bar is the one thing this tap needs. If the chat's Back tap missed
-# and the chat is still up, a relaunch keeps the session and lands on Nest.
+# If the chat is still up, relaunch to get the tab bar back.
 - runFlow:
     when:
       notVisible: "You"
@@ -840,11 +628,8 @@ appId: com.flockcorp.flock
             all: unset
             contacts: allow
       - waitForAnimationToEnd
-      # Every launch leaves permissions unset, which also resets what an earlier
-      # launch granted, so a relaunch after the Discover session brings the iOS
-      # location alert straight back over the app (run 20, 2026-09-02: two
-      # relaunches in a row, neither the tab bar nor the login form ever visible).
-      # Answer whatever alert is up before looking for anything of ours.
+      # A relaunch resets the permissions, so answer the location question before looking for
+      # the app.
       - tapOn:
           text: "Allow While Using App|Allow Once"
           optional: true
@@ -854,10 +639,10 @@ appId: com.flockcorp.flock
       - waitForAnimationToEnd
 - tapOn:
     text: "You"
-    optional: true                              # end of the take: nothing after this may end the run
+    optional: true
 - scrollUntilVisible:
     element:
-      text: "Add friends.*"                     # ProfileSettings.js:633 row; WKWebView exposes the whole button, title plus subtitle, as one label (run 5 missed the exact text)
+      text: "Add friends.*"  # the title and its subtitle
     direction: DOWN
     timeout: 8000
     optional: true
@@ -865,24 +650,19 @@ appId: com.flockcorp.flock
     text: "Add friends.*"
     optional: true
 - tapOn:
-    text: "Contacts"                            # AddFriends.js:131 tab label
+    text: "Contacts"
     optional: true
 - scrollUntilVisible:
-    element: "Check my contacts.*"                # AddFriends.js:511
+    element: "Check my contacts.*"
     direction: DOWN
     timeout: 5000
     optional: true
 - tapOn:
     text: "Check my contacts.*"
     optional: true
-# Run 14: with permissions left unset the tap put up something
-# that matched neither "Allow.*" nor "Back", and the logout's "You" tap
-# failed against it. iOS 18 and later ask in two shapes: an alert with
-# "Select Contacts", "Allow Full Access" and "Don't Allow", or a picker sheet
-# with "Continue", "Done" and "Cancel". Answer whichever is up, then make
-# sure the app's own screen is back before the logout.
+# iOS 18 asks in two shapes, an alert or a picker. Answer whichever is up.
 - extendedWaitUntil:
-    visible: "Allow.*|Select Contacts.*|Continue|OK"   # iOS dialog, NSContactsUsageDescription (Info.plist:119)
+    visible: "Allow.*|Select Contacts.*|Continue|OK"
     timeout: 15000
     optional: true
 - tapOn:
@@ -897,7 +677,7 @@ appId: com.flockcorp.flock
     text: "Continue|OK"
     optional: true
 - waitForAnimationToEnd
-# Second step of the iOS 18+ flow, if it is readable: full access first.
+# The second step, if it can be read: full access first.
 - tapOn:
     text: "Allow Full Access|Allow.*"
     index: 0
@@ -911,7 +691,6 @@ appId: com.flockcorp.flock
     optional: true
 - waitForAnimationToEnd
 - assertVisible:
-    text: "Contacts on Flock|No .*|.*contacts.*"   # whichever state the tab landed in, for the log
+    text: "Contacts on Flock|No .*|.*contacts.*"
     optional: true
-# No logout here: this is the end of the take, and a required tap against
-# a sheet that outlived the app is what ended runs 14 and 15.
+# The take ends here, so there is no sign-out.
