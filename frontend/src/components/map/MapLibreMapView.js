@@ -410,7 +410,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
   const userMarkerRef = useRef(null);
   const userElRef = useRef(null);
   const memberMarkersRef = useRef({}); // userId -> { marker, popup }
-  const photoCacheRef = useRef({}); // place_id -> dataURL
+  const photoCacheRef = useRef({}); // photoKey -> dataURL
   const prevActiveRef = useRef(null);
   const watchIdRef = useRef(null);
   const mapLibreRef = useRef(null); // Marker, Popup, LngLatBounds from the map engine, once it has loaded
@@ -557,6 +557,36 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
     });
   }, [mapIsDark]);
 
+  // A place's photo pin, and the ringed one it wears while its card is open.
+  const photoKey = useCallback((venue, isActive) => (
+    `${venue.place_id || venue.id}${isActive ? `|${mapIsDark ? 'dark' : 'light'}` : ''}`
+  ), [mapIsDark]);
+  const paintPhoto = useCallback((inner, venue, isActive) => {
+    const put = (dataUrl) => {
+      inner.innerHTML = '';
+      inner.style.backgroundImage = `url("${dataUrl}")`;
+      inner.style.backgroundSize = 'cover';
+      inner.style.backgroundPosition = 'center';
+      inner.style.borderRadius = '50%';
+      inner.style.boxShadow = `0 0 0 1px ${mapIsDark ? 'rgba(11,18,32,0.9)' : 'rgba(30,41,59,0.28)'}, 0 4px 14px rgba(0,0,0,0.35)`;
+    };
+    const held = photoCacheRef.current[photoKey(venue, isActive)]
+      || (!venue.photo_url && photoCacheRef.current[photoKey(venue, false)]);
+    if (held) { put(held); return; }
+    if (!venue.photo_url) return;
+    /* resolveVenuePhoto and not the raw field: `photo_url` is the relative path
+       "/api/venues/photo?ref=..." and the API is on another origin, so the raw value would 404
+       against the website and the pin would keep its lettered fallback. */
+    buildPhotoPin(resolveVenuePhoto(venue.photo_url), isActive).then((dataUrl) => {
+      if (!dataUrl) return;
+      photoCacheRef.current[photoKey(venue, isActive)] = dataUrl;
+      // Opened or closed while the photo was on its way.
+      const open = activeVenueIdRef.current === venue.id;
+      if (open === isActive) put(dataUrl);
+      else paintPhoto(inner, venue, open);
+    });
+  }, [buildPhotoPin, mapIsDark, photoKey, resolveVenuePhoto]);
+
   // Build a marker DOM element (pin or photo).
   const buildMarkerEl = useCallback((venue, isActive) => {
     const el = document.createElement('div');
@@ -581,40 +611,18 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
     inner.style.height = size + 'px';
     inner.style.display = 'block';
     // Scaling about any other point would walk the pin off its venue as the zoom changed.
-    const roundPin = !!(photoCacheRef.current[venue.place_id] || venue.photo_url);
+    const roundPin = !!(photoCacheRef.current[photoKey(venue, false)] || venue.photo_url);
     inner.style.transformOrigin = roundPin ? 'center center' : 'bottom center';
+    inner.dataset.round = roundPin ? '1' : '';
 
-    /* A photo pin wore a 3px ring in its category's colour, and the category is Food for
-       most of what Discover lists, so nearly every pin stood in an orange ring. */
-    const applyPhotoStyle = () => {
-      inner.style.backgroundSize = 'cover';
-      inner.style.backgroundPosition = 'center';
-      inner.style.borderRadius = '50%';
-      inner.style.boxShadow = `0 0 0 1px ${mapIsDark ? 'rgba(11,18,32,0.9)' : 'rgba(30,41,59,0.28)'}, 0 4px 14px rgba(0,0,0,0.35)`;
-    };
-
-    const cached = photoCacheRef.current[venue.place_id];
-    if (cached) {
-      inner.style.backgroundImage = `url("${cached}")`;
-      applyPhotoStyle();
-    } else if (venue.photo_url) {
+    if (roundPin) {
       // The glyph's own kind of place, not the filter's category, whose
       // fallback is Food (lib/categoryGlyph.js glyphCategoryFor).
       const svg = buildDiscSvg(isActive, glyphCategoryFor(venue.types));
       inner.innerHTML = svg;
       const svgEl = inner.querySelector('svg');
       if (svgEl) { svgEl.setAttribute('width', size); svgEl.setAttribute('height', size); }
-      /* resolveVenuePhoto and not the raw field: `photo_url` is the relative path
-         "/api/venues/photo?ref=..." and the API is on another origin, so the raw value would 404
-         against the website and the pin would keep its lettered fallback. */
-      buildPhotoPin(resolveVenuePhoto(venue.photo_url), isActive).then(dataUrl => {
-        if (dataUrl) {
-          photoCacheRef.current[venue.place_id] = dataUrl;
-          inner.innerHTML = '';
-          inner.style.backgroundImage = `url("${dataUrl}")`;
-          applyPhotoStyle();
-        }
-      });
+      paintPhoto(inner, venue, isActive);
     } else {
       const svg = buildPinSvg(isActive, glyphCategoryFor(venue.types));
       inner.innerHTML = svg;
@@ -646,7 +654,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
     el.appendChild(under);
 
     return el;
-  }, [buildPinSvg, buildDiscSvg, buildPhotoPin, mapIsDark, resolveVenuePhoto]);
+  }, [buildPinSvg, buildDiscSvg, paintPhoto, photoKey]);
 
   // place_id -> the compact table line on its pin, for the venues whose sensor answered.
   const tableLinesRef = useRef(new Map());
@@ -1205,7 +1213,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
         setActiveVenue(v);
         mapEase(map, { center: [loc.longitude, loc.latitude], zoom: Math.max(map.getZoom(), 15), duration: 600 });
       });
-      const anchor = (photoCacheRef.current[v.place_id] || v.photo_url) ? 'center' : 'bottom';
+      const anchor = (photoCacheRef.current[photoKey(v, false)] || v.photo_url) ? 'center' : 'bottom';
       if (!shown) el.style.display = 'none';
       const marker = new ml.Marker({ element: el, anchor, subpixelPositioning: true }).setLngLat([loc.longitude, loc.latitude]).addTo(map);
       markersRef.current.push({ marker, el, venue: v });
@@ -1222,9 +1230,9 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
     // And which buildings wear a crowd band, for the new list.
     if (crowdPassRef.current) crowdPassRef.current();
 
-    /* Fit the viewport to the pins whenever the RESULT SET changes (not on every render,
-       or a pan would snap back under the user's finger). */
-    const key = venues.map(v => v.place_id || v.id).join(',');
+    /* Fit the viewport to the pins whenever the RESULT SET changes (not on every render, nor for
+       the same places in another order, or a pan would snap back under the user's finger). */
+    const key = venues.map(v => v.place_id || v.id).sort().join(',');
     if (key === fittedKeyRef.current) return;
     fittedKeyRef.current = key;
 
@@ -1309,17 +1317,12 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
       const svgEl = inner.querySelector('svg');
       if (svgEl) {
         svgEl.setAttribute('width', size);
-        svgEl.setAttribute('height', Math.round(size * 1.32));
-      } else if (photoCacheRef.current[venue.place_id] && isActive && venue.photo_url) {
-        buildPhotoPin(resolveVenuePhoto(venue.photo_url), true).then(dataUrl => {
-          if (dataUrl) {
-            photoCacheRef.current[venue.place_id] = dataUrl;
-            inner.style.backgroundImage = `url("${dataUrl}")`;
-          }
-        });
+        svgEl.setAttribute('height', inner.dataset.round ? size : Math.round(size * 1.32));
+      } else {
+        paintPhoto(inner, venue, isActive);
       }
     });
-  }, [activeVenue, buildPhotoPin, resolveVenuePhoto]);
+  }, [activeVenue, paintPhoto]);
 
   // ---------- category filter (toggle visibility) ----------
   useEffect(() => {
