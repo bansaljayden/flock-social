@@ -7,6 +7,7 @@ import { categoryOf } from '../lib/eventCategory';
 import { clockOf, dayAndTime, hasStarted, typedDay } from '../lib/planDay';
 import { weatherForCard } from '../lib/weatherCard';
 import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
+import useShortScreen from '../hooks/useShortScreen';
 
 const whenRow = { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' };
 const whenName = { fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', flexShrink: 0, minWidth: '30px' };
@@ -29,6 +30,7 @@ export default function CalendarScreen({
   closeEventForm,
   colors,
   confirmClick,
+  dockedRowHeight = 0,
   calendarEdit,
   calendarSavingId,
   feedScroll,
@@ -84,6 +86,10 @@ export default function CalendarScreen({
     const rememberPlace = feedScroll.calendar.ref;
     const setBox = React.useCallback((el) => { boxRef.current = el; if (rememberPlace) rememberPlace(el); }, [rememberPlace]);
     useScrollBoxKeyboard(boxRef, kbSpacerRef);
+    // A short screen scrolls as one page. Under a month of six weeks, the box was no taller than
+    // the SOS button, which covered Add.
+    const short = useShortScreen();
+    const { onScroll } = feedScroll.calendar;
 
     React.useLayoutEffect(() => {
       const box = boxRef.current;
@@ -174,6 +180,7 @@ export default function CalendarScreen({
 
     return (
       <div key="calendar-screen-container" style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-primary)' }}>
+        <div ref={short ? setBox : null} data-kb-scroll={short ? '' : undefined} onScroll={short ? onScroll : undefined} style={short ? { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' } : { display: 'contents' }}>
         {/* Header */}
         <div style={{ padding: '12px', background: colors.navyBg, flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
@@ -198,7 +205,7 @@ export default function CalendarScreen({
         </div>
 
         {/* Day names header */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '2px', padding: '8px', backgroundColor: 'var(--bg-card-solid)' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '2px', padding: '8px', backgroundColor: 'var(--bg-card-solid)', flexShrink: 0 }}>
           {dayNames.map((d, i) => <div key={i} style={{ textAlign: 'center', fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-tertiary)' }}>{d}</div>)}
         </div>
 
@@ -231,7 +238,7 @@ export default function CalendarScreen({
         </div>
 
         {/* Events section */}
-        <div ref={setBox} data-kb-scroll="" onScroll={feedScroll.calendar.onScroll} style={{ flex: 1, padding: '12px', overflowY: 'auto' }}>
+        <div ref={short ? null : setBox} data-kb-scroll={short ? undefined : ''} onScroll={short ? undefined : onScroll} style={{ flex: short ? '1 0 auto' : 1, padding: `12px 12px ${12 + dockedRowHeight}px`, overflowY: short ? 'visible' : 'auto' }}>
           {/* Weather module */}
           {weatherReady ? (() => {
             const w = weatherData;
@@ -395,6 +402,7 @@ export default function CalendarScreen({
           {/* Room for the keyboard, sized by useScrollBoxKeyboard. Last, and
               never given a style here. */}
           <div ref={kbSpacerRef} aria-hidden="true" />
+        </div>
         </div>
 
         {SafetyButton()}

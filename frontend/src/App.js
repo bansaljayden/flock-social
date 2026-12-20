@@ -16304,6 +16304,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           closeEventForm,
           colors,
           confirmClick,
+          dockedRowHeight,
           calendarEdit,
           calendarSavingId,
           feedScroll,

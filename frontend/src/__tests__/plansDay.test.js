@@ -1,6 +1,6 @@
 /** Its order, what is still coming up, and the add form. */
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import CalendarScreen from '../screens/CalendarScreen';
 import { dayAndTime, hasStarted, inDayOrder, minutesOf } from '../lib/planDay';
 
@@ -149,6 +149,50 @@ test('an empty day does not sit under the open form, and the box still remembers
   expect(remember).toHaveBeenCalledTimes(1);
   unmount();
   expect(remember).toHaveBeenLastCalledWith(null);
+});
+
+describe('what scrolls', () => {
+  const size = { w: window.innerWidth, h: window.innerHeight };
+  const sizeTo = (w, h) => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: w });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: h });
+  };
+  afterEach(() => sizeTo(size.w, size.h));
+  const scroller = () => document.querySelectorAll('[data-kb-scroll]');
+  const monthScrolls = () => {
+    expect(scroller()).toHaveLength(1);
+    const box = scroller()[0];
+    expect(box.style.overflowY).toBe('auto');
+    expect(box.contains(screen.getByRole('button', { name: 'Add' }))).toBe(true);
+    return box.contains(screen.getByRole('heading', { level: 1 }));
+  };
+
+  test('a tall screen keeps the month in place over the day', () => {
+    sizeTo(390, 844);
+    render(<Plans day={DAY} />);
+    expect(monthScrolls()).toBe(false);
+  });
+
+  test('a short one scrolls as one page, and that page is the box whose place is remembered', () => {
+    sizeTo(320, 568);
+    const remember = jest.fn();
+    render(<Plans day={DAY} onRemember={remember} />);
+    expect(monthScrolls()).toBe(true);
+    expect(remember).toHaveBeenCalledTimes(1);
+    expect(remember).toHaveBeenCalledWith(scroller()[0]);
+  });
+
+  test('the keyboard shortens the window and moves nothing; turning the phone does', () => {
+    sizeTo(390, 844);
+    render(<Plans day={DAY} open />);
+    sizeTo(390, 500);
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(scroller()[0].contains(screen.getByRole('heading', { level: 1 }))).toBe(false);
+    sizeTo(844, 390);
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(scroller()).toHaveLength(1);
+    expect(scroller()[0].contains(screen.getByRole('heading', { level: 1 }))).toBe(true);
+  });
 });
 
 /* ── App.js ─────────────────────────────────────────────────────────────── */
