@@ -979,7 +979,19 @@ export function userMessage(err, fallback) {
   return fallback;
 }
 
+// An error marked `notSent` is one whose request the server cannot have acted on: it never left
+// this device, or was turned away unread (lib/sosFailure.js rests on it).
 async function request(endpoint, options = {}) {
+  const trip = { out: false };
+  try {
+    return await makeRequest(endpoint, options, trip);
+  } catch (err) {
+    if (!trip.out && err && typeof err === 'object') err.notSent = true;
+    throw err;
+  }
+}
+
+async function makeRequest(endpoint, options, trip) {
   const { timeout, retry, account, ...fetchOptions } = options;
   // Captured with nobody signed in, there is nobody to send it for.
   if (account === null) throw sessionEndedError();
@@ -1017,11 +1029,12 @@ async function request(endpoint, options = {}) {
   for (;;) {
     // Fail fast when the device knows it has no network. The alternative is
     // a spinner that runs the full timeout for a request that cannot succeed.
-    if (isOffline()) throw Object.assign(connectionError(), { notSent: true });
+    if (isOffline()) throw connectionError();
 
     let res;
     let data;
     try {
+      trip.out = true;
       // The body is read inside the deadline, not after it.
       ({ res, data } = await fetchWithTimeout(`${BASE_URL}${endpoint}`, { ...fetchOptions, headers }, timeoutMs));
     } catch (err) {
@@ -1047,6 +1060,7 @@ async function request(endpoint, options = {}) {
     if (res.status === 401 && token && mayRenew && !renewedAfterExpiry
       && data && data !== PARSE_FAILED && data.error === 'Token expired') {
       renewedAfterExpiry = true;
+      trip.out = false;
       const next = await renewAfterExpiry(token);
       if (madeFor && accountOf(next || getToken()) !== madeFor) throw sessionEndedError();
       if (next) {

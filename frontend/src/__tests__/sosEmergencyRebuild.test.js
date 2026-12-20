@@ -414,7 +414,9 @@ describe('SOS stand-down', () => {
     const body = h.slice(0, h.indexOf('const handleStandDown'));
     // A 200 reached a contact. What a failure did is lib/sosFailure.js's to say (sosFailure.test.js).
     expect(body).toContain('rememberSosAlert(Date.now(), true);');
-    expect(body).toContain('if (reached !== null) rememberSosAlert(Date.now(), reached);');
+    expect(body).toContain("sosFailure(err, userMessage(err, 'Your alert was not sent.'), standingSosAlert())");
+    // Never on the account that signed in while it was out.
+    expect(body).toContain('if (reached !== null && currentAccount() === account) rememberSosAlert(Date.now(), reached);');
   });
 
   it('the stand-down ends the location chase before it asks the server anything', () => {

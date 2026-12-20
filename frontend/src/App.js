@@ -7554,11 +7554,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const sosAlertMemoryRef = useRef({ at: sosAlertAt, reached: sosContactsReached });
   const [sosStandingDown, setSosStandingDown] = useState(false);
 
+  // What the alert still standing is known to have done, or null when there is none.
+  const standingSosAlert = useCallback(() => {
+    const { at, reached } = sosAlertMemoryRef.current;
+    return at > 0 && (Date.now() - at) < SOS_CANCEL_WINDOW_MS ? reached : null;
+  }, []);
+
   const rememberSosAlert = useCallback((at, contactsReached = true) => {
-    const prev = sosAlertMemoryRef.current;
-    const prevLive = prev.at > 0 && (Date.now() - prev.at) < SOS_CANCEL_WINDOW_MS;
     // The most any live alert is known to have done: true, then 'maybe', then false.
-    const before = prevLive ? prev.reached : false;
+    const before = standingSosAlert() || false;
     const reached = !!at && (before === true || contactsReached === true || contactsReached || before);
     sosAlertMemoryRef.current = { at, reached };
     setSosAlertAt(at);
@@ -7572,7 +7576,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         window.localStorage.removeItem('flock.sosContactsReached');
       }
     } catch (_) { /* see above */ }
-  }, []);
+  }, [standingSosAlert]);
 
   const sosAlertLive = sosAlertAt > 0 && (Date.now() - sosAlertAt) < SOS_CANCEL_WINDOW_MS;
 
@@ -12081,12 +12085,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // A fresh press supersedes any location follow-up still chasing the last one.
     cancelSosLocationFollowUp();
     setSosAlertSending(true);
+    // Whose alert this is, taken before the wait for a fix: a sign-out and
+    // another sign-in in those seconds must not send it from the next account.
+    const account = currentAccount();
     try {
       // Nothing is worth that in an emergency.
       hapticAlarm();
-      // Whose alert this is, taken before the wait for a fix: a sign-out and
-      // another sign-in in those seconds must not send it from the next account.
-      const account = currentAccount();
       const first = geolocationAvailable() ? await getSosPosition(SOS_FIRST_FIX_MS, 60000) : { coords: null, denied: false };
       const loc = first.coords;
       // `fresh` says this is somebody pressing SOS, not the location chase,
@@ -12113,13 +12117,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // permission the user has already refused.
       if (!loc && !first.denied && geolocationAvailable()) startSosLocationFollowUp(data.alertId);
     } catch (err) {
-      const { reached, text } = sosFailure(err, userMessage(err, 'Your alert was not sent.'));
-      if (reached !== null) rememberSosAlert(Date.now(), reached);
+      const { reached, text } = sosFailure(err, userMessage(err, 'Your alert was not sent.'), standingSosAlert());
+      if (reached !== null && currentAccount() === account) rememberSosAlert(Date.now(), reached);
       showToast(text, 'error');
     } finally {
       setSosAlertSending(false);
     }
-  }, [trustedContacts, trustedContactsLoaded, showToast, startSosLocationFollowUp, cancelSosLocationFollowUp, rememberSosAlert]);
+  }, [trustedContacts, trustedContactsLoaded, showToast, startSosLocationFollowUp, cancelSosLocationFollowUp, rememberSosAlert, standingSosAlert]);
 
   /* The person has said they are OK, so nothing more from the chase may go out, even if this
      request then fails. A follow-up already on the wire cannot be recalled, so the stand-down waits
