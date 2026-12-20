@@ -1,118 +1,27 @@
-"""
-Two-head crowd model, the v2.7 candidate: a PROFILE head plus a DEVIATION head.
+"""An experiment with two models instead of one. It never shipped.
 
-WHY TWO HEADS. The shipped v2.6.0-starling is one delta regressor fitted on a
-corpus that is 81% weekly rows at sample weight 0.05 and 19% live readings at
-weight 1.0. On a weekly row the label equals the smoothed baseline by
-construction, so the correct delta is about zero, and those rows exist to
-anchor ordinary nights. They do that job by shrinking every deviation the
-model learns toward zero, on the only rows that carry a real deviation. This
-script gives the two jobs to two models. A PROFILE head learns a venue's
-typical curve from the weekly rows alone (label: busyness_pct). A DEVIATION
-head learns how a live reading departs from that curve from the realtime rows
-alone (label: busyness_pct minus the profile head's own prediction for the
-row). Serving adds them: score = profile + clamp(deviation). That is roughly
-how Popular Times is structured: a typical curve, then a live correction.
+The profile head learns a venue's usual curve from the weekly rows. The deviation head learns
+how a live reading differs from that curve, from proven live rows only. Serving adds the two.
+The profile head may read the stored baseline, because reproducing it is its job, and it sees
+no weather or events, because a usual week has none. The deviation head is fitted on absolute
+error: a mean would land between two common cases and match neither.
 
-WHAT THE PROFILE HEAD SEES, AND WHY THAT INCLUDES THE STORED BASELINE.
-train_model.py forbids baseline_busyness as a feature and is right to: for a
-delta model the baseline is the label side of the target. The profile head has
-a different target. On a venue with a stored curve its job is to reproduce and
-smooth that curve, and on one without it is to fall back to what the category
-and the neighbours say, so the stored baseline is its most important input
-rather than its answer. It is the same number services/mlPredictor.js already
-builds as `baseline_busyness` in buildFeatureMap (the smoothed value
-getBaseline returns), so serving needs no new feature for it. What the profile
-head does NOT see: weather, events, special nights, the calendar epoch (month,
-season, school break, holiday), astronomy and user feedback. A typical week has
-no weather. On weekly rows those columns describe the moment a collection
-batch happened to run, which is the fabrication repairWeeklyWeather.js clears,
-and a curve that depends on them is a curve that moves with the collector's
-clock.
+It reuses prepare_features' matrix, train_model's settings and fold refits, and
+export_model's conversion. Columns the server cannot build are dropped. It writes to
+models/candidate/ only, and the server refuses the result until eval_two_head.py has scored
+it.
 
-WHAT THE DEVIATION HEAD SEES. Every servable feature the shipped model sees,
-minus is_realtime (constant 1 on its rows, constant 1 at serving), plus
-baseline_busyness and the profile head's prediction (profile_pred). Those two
-are what let it learn mean reversion in the coordinates it is scored in: a
-venue whose curve says 90 at 10 PM tends to read lower live, and a delta model
-that cannot see the level cannot learn that.
-
-WHICH LOSS, AND WHY IT IS THE POINT. The deviation head is fitted with
-reg:absoluteerror, the conditional MEDIAN, and the profile head with the
-default squared error. The served number is scored on MAE and on within-N hit
-rates, and the median is the functional MAE is consistent for (Gneiting 2011,
-cited in QMAP-DECISION.md). A squared-error head learns the conditional mean
-of a deviation whose distribution is bimodal (a quarter of served venue-hours
-at or below 5, a quarter at or above 90), and the mean of two modes is a
-number in the middle that neither mode contains. Measured on the pre-merge
-served holdout (67,249 rows, 2026-09-04) before the loss was fixed here: the
-squared-error head won point MAE by 0.62 against the shipped model and lost
-within-15 by 2.7pp and band exact by 3.5pp, with its prediction spread
-compressed from 22.2 to 16.3. The same head under absolute error won MAE by
-0.92, within-15 by 2.8pp and band exact by 2.9pp at spread 22.8. That grid is
-in the report; the objective was fixed here before the post-merge corpus was
-scored, so the post-merge number is a confirmation and not a second search.
-
-WHICH ROWS. Profile: is_realtime == 0, label_provenance 'weekly'. Deviation:
-is_realtime == 1 with label_provenance 'live', and nothing else by default.
-'forecast' and 'owner_report' are known NOT to be observations of a room.
-'unknown' is the 457,402-row March to May window where migration 025 proved a
-live reading and a vendor forecast cannot be told apart; a deviation head fed
-those may be learning labels that equal the baseline by construction, which is
-the shrinkage this design exists to escape. FLOCK_TWO_HEAD_ADMIT_UNKNOWN=true
-admits them at the live weight, the policy is written into the metadata as
-two_head.deviation.provenance_policy, and a run that used it is not a clean
-run. The run reports how many rows of each provenance it used and refused.
-Both populations come from features_train.pkl, which prepare_features.py
-already filtered to baseline > 0, the population production serves.
-
-THE PROVEN-LIVE FORWARD SLICE. The geographic holdout cities carry no 'live'
-row at all (every realtime row there is from the March to May window), so the
-served holdout cannot say how either model does on a label that is known to be
-a room. The latest FLOCK_TWO_HEAD_LIVE_HOLDOUT_DAYS observation dates among the
-'live' rows (default 1) are therefore held out of ALL training here, written
-to <out dir>/live_holdout.pkl, and eval_two_head.py scores both artifacts on
-them as a labelled diagnostic beside the gate table. Small, by construction:
-it is as many proven rows as the nightly cron has written for those dates.
-
-WHAT IT REUSES, AND WHAT IT DOES NOT TOUCH. The feature matrix from
-prepare_features.py (never edited here: the two heads select columns by
-name), FIXED_PARAMS, the device and thread pinning, the metric helpers and the
-per-fold category refit from train_model.py, and the ONNX conversion plus
-graph verification from export_model.py. Which pickle columns a head may use
-is asked of services/mlPredictor.js itself: a node probe hands the pickle's
-column names to missingFeatureNames and whatever buildFeatureMap cannot
-produce is dropped and named in the metadata, so the candidate can never
-carry a feature the server would zero-fill. The sports_* ablation columns go
-that way, and so does any column prepare_features grows before its inference
-twin lands. If node is unavailable the shipped artifact's feature_names stand
-in as the servable vocabulary. The serving maps (category_baselines,
-refined_baselines, category_encoding, top_google_types, the medians,
-temp_norms) are copied from the metadata of the prepare_features run the
-pickles came from, and the copy is checked against the pickle's own
-category_baseline column before anything is trained.
-
-WHAT IT WRITES, AND WHERE. models/candidate/ only: profile.onnx,
-deviation.onnx and model_metadata.json with label_type 'two_head'. The shipped
-artifact in models/ is never written. The candidate carries NO ship_gate until
-eval_two_head.py has scored it against the shipped ONNX on the served holdout
-and written one, so mlPredictor.init() refuses it until then. That is the
-fail-closed behaviour the single-head path has, kept on purpose.
-
-Environment knobs, all recorded in the metadata:
-  FLOCK_TRAIN_DEVICE=auto|cpu|cuda    train_model.resolve_device, default auto
-  FLOCK_TRAIN_THREADS=<int>           train_model.resolve_threads
-  FLOCK_TWO_HEAD_CV=loco|none|<k>     default loco (one city held out per fold)
-  FLOCK_TWO_HEAD_METADATA=<path>      where the serving maps come from; default
-                                      models/candidate/prepared_metadata.json
-                                      when run_two_head.sh has staged it, else
-                                      models/model_metadata.json
-  FLOCK_TWO_HEAD_DIR=<path>           output directory, default models/candidate
-  FLOCK_TWO_HEAD_ADMIT_UNKNOWN=true   admit 'unknown' provenance rows to the
-                                      deviation head (NOT a clean run; recorded)
-  FLOCK_TWO_HEAD_LIVE_HOLDOUT_DAYS=n  proven-live dates held out for the
-                                      forward slice, default 1, 0 to disable
-  MODEL_VERSION=<string>              default 2.7.0-two-head-candidate
+Settings, all recorded in the metadata:
+  FLOCK_TRAIN_DEVICE, FLOCK_TRAIN_THREADS   as in train_model.py
+  FLOCK_TWO_HEAD_CV=loco|none|<k>           default loco, one city held out per fold
+  FLOCK_TWO_HEAD_METADATA=<path>            where the serving maps come from; default
+                                            models/candidate/prepared_metadata.json if it is
+                                            there, else models/model_metadata.json
+  FLOCK_TWO_HEAD_DIR=<path>                 default models/candidate
+  FLOCK_TWO_HEAD_ADMIT_UNKNOWN=true         also train on rows of unknown provenance
+  FLOCK_TWO_HEAD_LIVE_HOLDOUT_DAYS=n        live dates held out for eval_two_head.py, default
+1
+  MODEL_VERSION=<string>                    default 2.7.0-two-head-candidate
 """
 
 import json
@@ -149,20 +58,14 @@ BACKEND_DIR = SCRIPT_DIR.parent.parent.parent
 DEFAULT_VERSION = '2.7.0-two-head-candidate'
 LIVE_HOLDOUT_FILE = 'live_holdout.pkl'
 
-# The loss per head. See the header: the deviation head is scored on MAE and
-# hit rates, both of which the median serves and the mean does not.
+# The loss of each head.
 PROFILE_OBJECTIVE = 'reg:squarederror'
 DEVIATION_OBJECTIVE = 'reg:absoluteerror'
 
-# The serve clamp production applies to the delta model (mlPredictor.js
-# DELTA_CLAMP_LO/HI). The deviation head is clamped the same width so the two
-# candidates are compared under one rule; recorded in the metadata as
-# two_head.deviation_clamp, which is the value mlPredictor.js reads.
+# The clamp serving applies; mlPredictor.js reads it from two_head.deviation_clamp.
 DEVIATION_CLAMP = (-50.0, 50.0)
 
-# The two features this script adds on top of prepare_features' matrix.
-# baseline_busyness is a column the pickle carries separately (as `baseline`),
-# never inside X; profile_pred is the profile head's own output.
+# Added to prepare_features' matrix: the baseline and the profile head's own output.
 BASELINE_FEATURE = 'baseline_busyness'
 PROFILE_FEATURE = 'profile_pred'
 
@@ -171,18 +74,12 @@ LIVE_PROVENANCES = frozenset({'live', 'unknown'}) if ADMIT_UNKNOWN else frozense
 PROVENANCE_POLICY = ('live + unknown ADMITTED at the live weight (FLOCK_TWO_HEAD_ADMIT_UNKNOWN); '
                      'not a clean run' if ADMIT_UNKNOWN else 'live only (clean)')
 MIN_PROFILE_ROWS = 100_000
-# The deviation head's own floor. prepare_features refuses a corpus with
-# fewer than MIN_REALTIME_ROWS proven rows; that guard has already run by the
-# time a pickle exists, and a head fitted on fewer rows than this is noise
-# whatever the verdict says.
+# Fewer rows than this would teach the deviation head only noise.
 MIN_DEVIATION_ROWS = 1_000
 LIVE_HOLDOUT_DAYS = int(os.environ.get('FLOCK_TWO_HEAD_LIVE_HOLDOUT_DAYS', '1') or 0)
 SERVABLE_PROBE_TIMEOUT_S = 180
 
-# What a typical-week curve is NOT a function of. Prefix families first, then
-# the named columns. Everything not listed here that the shipped model sees is
-# a profile feature: the clock, the calendar-free time flags, venue attributes,
-# the Google-type one-hots, the category curves, the neighbour curve.
+# What a usual week does not depend on. Every other feature goes to the profile head.
 PROFILE_EXCLUDED_PREFIXES = ('weather_', 'season_', 'etype_', 'event_x_')
 PROFILE_EXCLUDED = frozenset({
     'is_realtime',
@@ -198,10 +95,7 @@ PROFILE_EXCLUDED = frozenset({
     'has_user_feedback',
 })
 
-# Refused in BOTH heads, by name. The list is train_model.FORBIDDEN_FEATURES
-# minus baseline_busyness (allowed here, see the header) plus the carried
-# columns prepare_features never featurises. is_realtime is refused because it
-# is constant within each head's population and constant at serving.
+# Refused in both heads. is_realtime never changes within a head.
 FORBIDDEN_IN_BOTH = {
     'busyness_pct': 'the absolute label',
     'delta_label': 'the delta target',
@@ -220,8 +114,7 @@ FORBIDDEN_IN_BOTH = {
     'is_realtime': 'constant within each head and constant at serving',
 }
 
-# Keys mlPredictor.buildFeatureMap reads from the metadata. They are copied
-# from the prepare_features run the pickles came from, never recomputed here.
+# What the server's feature builder reads, copied from the prepare run the pickles came from.
 SERVING_MAP_KEYS = [
     'category_encoding', 'median_price_level', 'median_rating', 'median_review_count',
     'top_google_types', 'temp_norms', 'weather_code_groups', 'category_baselines',
@@ -232,14 +125,8 @@ COPY_DETECTION_THRESHOLD = 0.99
 COPY_DETECTION_SAMPLE = 200_000
 
 
-# ---------------------------------------------------------------------------
-# Which pickle columns the server can build. Asked of mlPredictor.js directly:
-# the probe loads the shipped artifact (buildFeatureMap reads its maps), hands
-# it every candidate name, and reads back the ones it cannot produce. That is
-# the check mlPredictor.init() performs at load, run before training instead
-# of after, so a feature with no inference twin is dropped here rather than
-# refused there.
-# ---------------------------------------------------------------------------
+# Ask mlPredictor.js itself which columns it can build, so a feature it lacks is dropped here
+# instead of refused at load.
 PROBE_SCRIPT = (
     "console.log = console.warn = console.error = () => {};"
     "const m = require('./services/mlPredictor');"
@@ -280,11 +167,7 @@ def servable_feature_names(candidates) -> tuple:
             'fallback: models/model_metadata.json feature_names')
 
 
-# ---------------------------------------------------------------------------
-# Feature lists, one per head. Sorted, because mlPredictor.js orders each
-# head's vector by that head's feature_names and export_model's contract is
-# that a sorted list is the only checkable half of a positional contract.
-# ---------------------------------------------------------------------------
+# One sorted list per head: mlPredictor.js builds each vector in that order.
 def head_feature_lists(feature_cols, servable) -> tuple:
     base = [c for c in feature_cols if c in servable and c not in FORBIDDEN_IN_BOTH]
     profile = sorted(
@@ -304,11 +187,9 @@ def head_feature_lists(feature_cols, servable) -> tuple:
 
 def build_matrix(names, rows, X, feature_cols, baseline, profile_pred_rows=None,
                  overrides=None) -> np.ndarray:
-    """One head's matrix for `rows`, column by column, by NAME.
+    """One head's matrix for `rows`, by column name.
 
-    `profile_pred_rows` is already aligned to `rows`. `overrides` maps a feature
-    name to a FULL-length column that replaces X's, which is how a fold's
-    rebuilt category maps get in without copying the whole matrix.
+    `overrides` replaces whole columns, which is how a fold's category maps get in.
     """
     col_index = {c: j for j, c in enumerate(feature_cols)}
     out = np.empty((len(rows), len(names)), dtype=np.float32)
@@ -328,32 +209,17 @@ def build_matrix(names, rows, X, feature_cols, baseline, profile_pred_rows=None,
 
 
 def reconstruct_two_head(profile, deviation, clamp, rounded=False) -> np.ndarray:
-    """The serving arithmetic, one formula in two languages.
-
-    mlPredictor.js reconstructTwoHeadScore:
-        curve = clamp(profile, 0, 100)
-        correction = clamp(deviation, lo, hi)
-        score = round(clamp(curve + correction, 0, 100))
-
-    Training-side metrics leave the rounding off, the way train_model.reconstruct
-    does; eval_two_head.py rounds, the way quick_eval.reconstruct does since
-    2026-08-28. __tests__/mlTwoHeadReconstruction.test.js pins the JS side.
+    """The server's formula, without its rounding: the profile clamped to 0-100, plus the
+    clamped deviation. mlTwoHeadReconstruction.test.js checks the server's side.
     """
     lo, hi = clamp
     score = np.clip(np.clip(profile, 0, 100) + np.clip(deviation, lo, hi), 0, 100)
     return np.round(score) if rounded else score
 
 
-# ---------------------------------------------------------------------------
-# Contracts. Each one stops the run rather than producing a number.
-# ---------------------------------------------------------------------------
 def assert_no_copy(names, M, targets, exempt) -> dict:
-    """No head feature may be a near-copy of a label it is scored against.
-
-    `exempt` names the columns that are allowed to track a target and says why
-    (the profile head's baseline input on weekly rows IS the typical value it
-    is asked to reproduce). Everything else is held to the same 99% rule
-    train_model.assert_no_label_shaped_feature uses.
+    """No feature may be a near-copy of a label it is scored against. `exempt` names the ones
+    that are allowed to be.
     """
     n = M.shape[0]
     rng = np.random.default_rng(RANDOM_STATE)
@@ -381,12 +247,8 @@ def assert_no_copy(names, M, targets, exempt) -> dict:
 
 
 def verify_serving_maps(meta, X, feature_cols, hour, venue_category) -> dict:
-    """The metadata's category curve must be the one the pickle's column holds.
-
-    The candidate ships metadata.category_baselines so buildFeatureMap can
-    build category_baseline at serving time. If that map came from a different
-    prepare_features run than the pickles, the model is trained against one
-    curve and served another. Checked on a sample, exactly, before training.
+    """The category map in the metadata has to be the one in the pickle's column, or the model
+    would be trained on one and served another. Checked on a sample.
     """
     for key in ('category_baselines', 'refined_baselines', 'category_encoding',
                 'top_google_types'):
@@ -419,9 +281,6 @@ def verify_serving_maps(meta, X, feature_cols, hour, venue_category) -> dict:
             'max_abs_diff': round(worst, 6)}
 
 
-# ---------------------------------------------------------------------------
-# Fitting
-# ---------------------------------------------------------------------------
 def make_model(device, threads, objective):
     return XGBRegressor(random_state=RANDOM_STATE, tree_method='hist', device=device,
                         n_jobs=threads, verbosity=0, objective=objective, **FIXED_PARAMS)
@@ -429,11 +288,8 @@ def make_model(device, threads, objective):
 
 def fit_heads(base_models, names, rows_profile, rows_deviation, X, feature_cols, baseline,
               y_actual, overrides=None) -> tuple:
-    """Fit the profile head, then the deviation head against its output.
-
-    The deviation label is computed from the profile head fitted in THIS call,
-    on the profile head's own feature list, so a fold's deviation head never
-    sees a profile prediction that a held-out city helped build.
+    """Fit the profile head, then the deviation head against its output. Both from the same
+    rows, so a fold's held-out city helps neither.
     """
     profile_base, deviation_base = base_models
     profile_names, deviation_names = names
@@ -480,8 +336,7 @@ def predict_heads(profile, deviation, names, rows, X, feature_cols, baseline,
 
 
 def resolve_folds(mode, X, y_actual, cities) -> tuple:
-    """'loco' (one city per fold, train_model's own check), an integer k
-    (GroupKFold(k) on city, city-disjoint, several cities per fold), or 'none'."""
+    """'loco' (one city per fold), an integer k (groups of cities), or 'none'."""
     unique = np.unique(cities)
     if mode == 'none':
         return [], 'none'
@@ -548,7 +403,7 @@ def cross_validate(folds, fold_cats, base_models, names, X, feature_cols, baseli
 
 
 def population_report(y_actual, oof_profile, oof_deviation, is_realtime, baseline) -> dict:
-    """train_model.slice_report's three populations, plus the profile alone."""
+    """train_model.slice_report's groups, plus the profile alone."""
     absolute = reconstruct_two_head(oof_profile, oof_deviation, DEVIATION_CLAMP)
     served = serving_population_mask(baseline)
     y = y_actual.astype(np.float64)
@@ -593,11 +448,8 @@ def population_report(y_actual, oof_profile, oof_deviation, is_realtime, baselin
     return out
 
 
-# ---------------------------------------------------------------------------
-# Export
-# ---------------------------------------------------------------------------
 def export_head(model, names, filename) -> str:
-    """Convert one head, verify the graph the way export_model does, install it."""
+    """Convert one head, check the graph and install it."""
     onnx_model = convert(model, 'xgboost', len(names))
     final = OUT_DIR / filename
     staging = OUT_DIR / f'.{filename}.{os.getpid()}.staging'
@@ -623,8 +475,9 @@ def serving_maps_path() -> Path:
 
 
 def hold_out_live_dates(rows_deviation_mask, provenance, dates, days) -> tuple:
-    """Take the latest `days` observation dates among the PROVEN live rows out
-    of every training set. Returns (training mask, held-out mask, dates held)."""
+    """Take the latest `days` dates of the proven live rows out of training. Returns (training
+    mask, held-out mask, dates).
+    """
     held = np.zeros(len(provenance), dtype=bool)
     if days <= 0:
         return rows_deviation_mask, held, []
@@ -640,9 +493,7 @@ def hold_out_live_dates(rows_deviation_mask, provenance, dates, days) -> tuple:
 
 
 def main():
-    # The trainer's size switches (FLOCK_MAX_DEPTH, FLOCK_N_ESTIMATORS) do not
-    # reach this experiment, which fits the registered size only; refuse them
-    # rather than report a number measured at a size nobody asked for.
+    # This experiment fits the registered size only.
     for var in ('FLOCK_MAX_DEPTH', 'FLOCK_N_ESTIMATORS'):
         if var in os.environ:
             raise SystemExit(f'{var} is set, but {os.path.basename(__file__)} fits the '
@@ -655,13 +506,11 @@ def main():
             '`python prepare_features.py` first; a retrain starts at the export.')
     data = load_features(features_path)
     if x_is_external(data):
-        # Both heads fit on in-memory slices of X; a frame whose X had to live
-        # beside the pickle (features_io) is the size this experiment cannot hold.
+        # Both heads need X in memory.
         raise SystemExit(f'features_train.pkl keeps X beside it ({data.get("X_file")}): '
                          'train_two_head.py fits in memory and does not support that '
                          'layout. Run it on a frame that keeps X in the pickle.')
-    # Both heads, their folds and every reported population read each pickle
-    # row as one source row.
+    # Every pickle row is read as one source row.
     refuse_masked_copies(data, 'train_two_head.py')
 
     X = data['X']
@@ -679,8 +528,6 @@ def main():
                          'features with 0 before saving, so this pickle was not written by it')
     assert_delta_label(y, y_actual, baseline, data.get('label_type', 'absolute'))
 
-    # The two heads are split on is_realtime, taken from the carried key (it left
-    # the feature matrix on 2026-09-25; prepare_features.realtime_flags).
     is_realtime = realtime_flags(data) == 1
     served = serving_population_mask(baseline)
     if not served.all():
@@ -726,7 +573,6 @@ def main():
                        'tell a live reading from a vendor forecast on those rows (migration '
                        '025). This is not a clean run and the metadata says so.')
 
-    # The serving maps, from the prepare_features run the pickles came from.
     maps_path = serving_maps_path()
     with open(maps_path, 'r', encoding='utf-8') as f:
         maps_meta = json.load(f)
@@ -745,7 +591,7 @@ def main():
     if dropped:
         logger.info('dropped from both heads (no inference twin): %s', dropped)
 
-    # Copy detection, per head, on the rows that head trains on.
+    # Look for copies on the rows each head trains on.
     rows_p = np.where(rows_profile_mask)[0]
     rows_d = np.where(rows_deviation_mask)[0]
     Xp_check = build_matrix(profile_names, rows_p, X, feature_cols, baseline)
@@ -773,9 +619,7 @@ def main():
     base_models = (make_model(device, threads, PROFILE_OBJECTIVE),
                    make_model(device, threads, DEVIATION_OBJECTIVE))
 
-    # Cross-validation, city-disjoint, with the category maps refit per fold
-    # exactly as train_model.py does, so the reported number is not inflated
-    # by a held-out city having built its own category cells.
+    # Held out by city, with the category maps refitted per fold as in train_model.py.
     cv_mode = os.environ.get('FLOCK_TWO_HEAD_CV', 'loco').strip().lower() or 'loco'
     folds, cv_label = resolve_folds(cv_mode, X, y_actual, cities)
     fold_cats = None
@@ -804,8 +648,7 @@ def main():
                        '(verifyModelShape wants training_metrics.within_15). Use this only '
                        'to iterate on the holdout with eval_two_head.py.')
 
-    # The final fit, on the whole-frame category maps, which are the maps the
-    # candidate ships and serves.
+    # The final fit, on the maps that ship.
     logger.info('final fit: profile on %d weekly rows, deviation on %d realtime rows',
                 len(rows_p), len(rows_d))
     t_fit = time.time()
@@ -850,8 +693,7 @@ def main():
         'label_type': 'two_head',
         'model_type': 'xgboost',
         'best_model': 'xgboost',
-        # The union, so anything that asks "does this model use temperature"
-        # gets the right answer. The positional contracts are per head, below.
+        # Both heads' features together; each head's own order is below.
         'feature_names': union,
         'feature_count': len(union),
         'feature_types': compute_feature_types(union),

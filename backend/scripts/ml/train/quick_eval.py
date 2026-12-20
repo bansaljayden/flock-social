@@ -583,7 +583,7 @@ def main():
             f"{incumbent['comparable_rows']} corrected-axis holdout rows "
             f"({incumbent['basis']}); challenger within-10 on those rows = "
             f"{floor_subject_within10}%. Replaces the stale pre-clock-fix "
-            f"constant {STATIC_FLOOR_FALLBACK}% per RETRAIN.md/MODEL-METRICS.md."
+            f"constant {STATIC_FLOOR_FALLBACK}%."
         )
     elif incumbent_deferred:
         floor_value = None

@@ -1,57 +1,17 @@
-"""
-Export the best trained model to ONNX format for Node.js inference.
+"""Export the trained model to ONNX for the server.
 
-THE ARTIFACT AND THE FILE THAT DESCRIBES IT MUST AGREE, AND THIS IS WHERE THEY
-ARE MADE TO.
+The graph reads its inputs by position and does not know their names. model_metadata.json's
+feature_names is the only record, so the export stops unless that list equals the pickle's
+feature_cols, and it writes the names from the pickle.
 
-The ONNX graph consumes POSITIONS: column i of the input tensor is whatever
-column i of `X` was during training, and the graph carries no record of what
-that column meant. `model_metadata.json.feature_names` is the ONLY record, and
-services/mlPredictor.js builds every inference vector by walking that list in
-order. So the two lists have to be the same list.
+Everything the server would refuse is checked here first, because there a refusal only shows
+up as the rule engine quietly taking over. The files are written beside the old ones and
+swapped in once the new graph has reproduced the model's own predictions, so a failed export
+leaves the old pair in place.
 
-Until this round nothing checked that. `feature_names` was written by
-prepare_features.py; the ONNX column order came from `best_model.pkl`'s
-`feature_cols`, written later by train_model.py; and this script wrote neither.
-They agree only if nothing ran out of order — and RETRAIN.md's ordering rules
-are prose, not code. Re-running prepare_features.py after training (a different
-top-30 Google-type list, one more `gtype_*` level, a policy flag flipped) leaves
-a metadata file whose names are a DIFFERENT ORDER from the graph's columns, and
-mlPredictor's verifyModelShape cannot see it: the widths still match, nothing
-throws, and every prediction is a confidently wrong number built from a shuffled
-vector.
-
-The fix is one assertion and one rule:
-  * `best_model.pkl['feature_cols']` must equal `metadata['feature_names']`
-    element for element, or the export STOPS;
-  * the metadata this script writes takes `feature_names`, `feature_count` and
-    `feature_types` from the PICKLE — the same object that defined the graph's
-    column order — so the names shipped and the columns trained can only ever
-    come from one place.
-
-Everything the server refuses to load is also checked here, before the artifact
-is written, so a failure is a message in this terminal rather than a silent
-demotion to the rule engine in production: the ship gate must exist,
-training_metrics.within_15 must be a usable number (it is served to users as
-`confidence`), the graph must have the input name and width the metadata
-claims, and its head must be a single value.
-
-WRITES ARE ATOMIC. Both files are written to a temporary path in the same
-directory and os.replace()d into place only after the freshly-written graph has
-loaded, matched the metadata and reproduced the trained model's own
-predictions. A killed or failed export therefore leaves the PREVIOUS artifact
-pair intact and coherent, instead of a new .onnx beside old .json (widths that
-happen to match, a model that is not the one described) or a truncated
-metadata file.
-
-A GZIPPED COPY IS WRITTEN BESIDE THE GRAPH. crowd_model.onnx.gz holds the same
-bytes, compressed deterministically (model_files.gzip_bytes: level 9, mtime 0,
-no file name), checked to decompress back to the graph before anything is
-written, and replaced atomically like the other two. A 2,000-tree model is over
-GitHub's 100 MB per-file limit as a plain .onnx; models/README.md says when to
-commit the .gz instead, and mlPredictor.js reads it when the .onnx is absent.
-The metadata records both files' sha256 and size (onnx_sha256, onnx_bytes,
-onnx_gz_sha256, onnx_gz_bytes) so either can be checked against the export.
+crowd_model.onnx.gz holds the same bytes. GitHub takes no file over 100 MB, so a large model
+is committed that way, and mlPredictor.js reads it when the plain file is absent. The
+metadata records both fingerprints.
 """
 
 import json
@@ -65,8 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-# model_files sits beside this file; the path is added for a caller that loads
-# this module by file path from elsewhere (mlExportContracts.test.js does).
+# Tests load this file by path, so its folder is added for model_files.
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_files import GZ_NAME, gunzip_bytes, gzip_bytes, sha256_hex  # noqa: E402
@@ -79,13 +38,11 @@ MODELS_DIR = SCRIPT_DIR.parent / 'models'
 
 
 class ExportContractError(RuntimeError):
-    """The artifact and its metadata do not agree. Never ship — stop."""
+    """The model and its metadata do not agree. Never ship it."""
 
 
-# Keys services/mlPredictor.js reads on the load path. A missing one is either a
-# refusal to promote (ship_gate, feature_names, training_metrics) or a silently
-# wrong vector (category_baselines, top_google_types, category_encoding), so the
-# export refuses rather than producing an artifact the server will reject.
+# What mlPredictor.js reads when it loads a model. Without one of these it refuses the model or
+# builds wrong inputs.
 REQUIRED_METADATA_KEYS = [
     'feature_names',       # positional contract
     'ship_gate',           # written by quick_eval.py; mlPredictor fails closed without it
@@ -109,7 +66,7 @@ def load_metadata(meta_path: Path) -> dict:
 
 
 def check_pipeline_ran(metadata: dict) -> None:
-    """Everything that must already be in the file before an artifact is built."""
+    """Everything that has to be in the file before a model is exported."""
     missing = [k for k in REQUIRED_METADATA_KEYS if k not in metadata]
     if missing:
         raise ExportContractError(
@@ -125,9 +82,8 @@ def check_pipeline_ran(metadata: dict) -> None:
     if not isinstance(gate, dict):
         raise ExportContractError('model_metadata.json.ship_gate is not an object.')
     if gate.get('overall_pass') is not True:
-        # Not fatal: an honest failing artifact is worth exporting to inspect.
-        # It simply will not be promoted — mlPredictor.evaluateShipGate refuses
-        # anything whose overall_pass is not exactly true.
+        # Not fatal: a model that failed its check is still worth looking at. The server will
+        # not load it.
         logger.error(
             'SHIP GATE FAILED (verdict=%s, basis=%s). Exporting anyway, but '
             'mlPredictor.init() WILL REFUSE this artifact and the backend will serve '
@@ -145,7 +101,7 @@ def check_pipeline_ran(metadata: dict) -> None:
 
 
 def check_feature_order(feature_cols, metadata: dict) -> None:
-    """The one check that makes a shuffled inference vector impossible."""
+    """The columns have to be in the same order as in training."""
     names = metadata.get('feature_names')
     if not isinstance(names, list) or not names:
         raise ExportContractError(
@@ -171,8 +127,7 @@ def check_feature_order(feature_cols, metadata: dict) -> None:
     if list(names) == list(feature_cols):
         return
 
-    # Name the failure precisely — same set in a different order is the
-    # dangerous one, because every width check in the stack still passes.
+    # The same names in another order is the dangerous case: every width check would pass.
     if sorted(names) == sorted(feature_cols):
         pairs = [(i, a, b) for i, (a, b) in enumerate(zip(names, feature_cols)) if a != b]
         first = pairs[0] if pairs else None
@@ -224,12 +179,8 @@ def convert(model, model_name: str, n_features: int):
 
 
 def verify_graph(onnx_path: Path, model, feature_cols) -> str:
-    """Run the server's own load-time checks against the freshly written graph.
-
-    Returns the graph's input name. Raises if anything mlPredictor.verifyModelShape
-    would refuse is true, and additionally proves the converted graph reproduces
-    the trained model's predictions — a converter that drops or reorders columns
-    shows up here and nowhere else.
+    """The server's own load checks on the new graph, and the trained model's predictions from
+    it. Returns the graph's input name.
     """
     import onnxruntime as ort
 
@@ -265,16 +216,14 @@ def verify_graph(onnx_path: Path, model, feature_cols) -> str:
             f"the graph's output is {out_width} wide, not a single value."
         )
 
-    # Zeros: the smoke test this file always did.
+    # Does it run at all?
     dummy = np.zeros((1, n_features), dtype=np.float32)
     zero_pred = float(np.asarray(session.run(None, {input_name: dummy})[0]).flat[0])
     if not np.isfinite(zero_pred):
         raise ExportContractError(f'the graph returns {zero_pred} on an all-zero input.')
     logger.info(f'ONNX test prediction (zeros input): {zero_pred:.2f}')
 
-    # Parity with the trained model on random vectors. This is what catches a
-    # converter that silently reorders or drops a column: the widths agree, the
-    # graph runs, and only the NUMBERS disagree.
+    # Random rows: a converter that moves a column changes only the numbers.
     rng = np.random.default_rng(42)
     probe = rng.normal(size=(16, n_features)).astype(np.float32)
     onnx_pred = np.asarray(session.run(None, {input_name: probe})[0]).reshape(-1)
@@ -309,12 +258,8 @@ def compute_feature_types(feature_cols):
 
 
 def write_atomic(path: Path, write_body) -> None:
-    """Write through a temp file in the same directory, then os.replace().
-
-    os.replace is atomic on both POSIX and Windows, so a reader (the running
-    backend, a concurrent test) sees either the old file or the new one — never
-    a half-written one, and never a new .onnx paired with an old .json because
-    the process died between the two writes.
+    """Write to a temporary file in the same folder, then swap it in, so a reader sees the old
+    file or the new one.
     """
     fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f'.{path.name}.', suffix='.tmp')
     tmp = Path(tmp_name)
@@ -361,28 +306,23 @@ def main():
     onnx_path = MODELS_DIR / 'crowd_model.onnx'
     gz_path = MODELS_DIR / GZ_NAME
 
-    # ── Everything that can refuse, refuses BEFORE anything is written ───────
+    # Everything that can refuse does so before anything is written.
     metadata = load_metadata(meta_path)
     check_pipeline_ran(metadata)
     check_feature_order(feature_cols, metadata)
 
     onnx_model = convert(model, model_name, n_features)
 
-    # Write the graph to a temp path, verify THAT file, and only then let it
-    # become crowd_model.onnx.
+    # Check the new graph under a temporary name first.
     staging = MODELS_DIR / f'.crowd_model.onnx.{os.getpid()}.staging'
     try:
         staging.write_bytes(onnx_model.SerializeToString())
         logger.info('Verifying ONNX model...')
         input_name = verify_graph(staging, model, feature_cols)
 
-        # ── Metadata, from the pickle where it can be ────────────────────────
-        # The crowd model's name is Starling (Flock / Birdie / Flux / Starling).
+        # The names come from the pickle.
         metadata['model_name'] = 'Starling'
-        # Version: MODEL_VERSION env var, else a dated dev tag. This used to be a
-        # hardcoded '2.5.0-starling', which meant every future retrain silently
-        # shipped under the OLD version string — logs, ship-gate messages, and the
-        # API's modelVersion field could no longer tell two models apart.
+        # MODEL_VERSION, or a dated dev tag, so two models never carry the same version.
         env_version = (os.environ.get('MODEL_VERSION') or '').strip()
         if env_version:
             metadata['model_version'] = env_version
@@ -396,23 +336,15 @@ def main():
         metadata['delta_clamp_range'] = metadata.get('delta_clamp_range', [-30, 30])
         metadata['model_type'] = model_name
         metadata['onnx_input_name'] = input_name
-        # The positional contract, restated from the object that defined it.
-        # check_feature_order already proved these equal what was in the file;
-        # writing them from the pickle means the names shipped and the graph's
-        # columns have exactly one source.
+        # From the pickle, which set the graph's column order.
         metadata['feature_names'] = feature_cols
         metadata['feature_count'] = n_features
         metadata['feature_types'] = compute_feature_types(feature_cols)
-        # Feedback-error feature semantics. The training export now computes
-        # avg_prediction_error as mapped 20/50/80 minus score; models exported from
-        # here on declare that, and mlPredictor.js serves the matching variant.
-        # (Models without this key — v2.5-starling and earlier — trained on the
-        # legacy raw-ordinal difference and are served that at inference.)
+        # Tells mlPredictor.js which version of the feedback feature this model was trained on.
         metadata['feedback_error_semantics'] = 'mapped'
         metadata['trained_at'] = datetime.now(timezone.utc).isoformat()
 
-        # The gzipped copy, proven to decompress to the verified graph before
-        # either is written, and both files' fingerprints in the metadata.
+        # The compressed copy has to unpack to the checked graph.
         graph = staging.read_bytes()
         gz = gzip_bytes(graph)
         if gunzip_bytes(gz) != graph:
@@ -424,11 +356,7 @@ def main():
 
         payload = json.dumps(metadata, indent=2).encode('utf-8')
 
-        # Graph first, then its gzipped copy, then metadata. All are atomic
-        # replaces and the pair is already proven coherent, so the only window
-        # is between the replaces — and in that window the metadata still
-        # describes the same feature set, because check_feature_order refused
-        # otherwise.
+        # The graph, then its copy, then the metadata.
         write_atomic(onnx_path, lambda f: f.write(graph))
         write_atomic(gz_path, lambda f: f.write(gz))
         write_atomic(meta_path, lambda f: f.write(payload))

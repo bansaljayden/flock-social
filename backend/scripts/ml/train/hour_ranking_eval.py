@@ -1,30 +1,10 @@
-"""
-WITHIN-VENUE HOUR-RANKING EVALUATION.
+"""Does the model order two hours at the same venue the way reality does? That is what "go at 9
+instead of 8" claims.
 
-The question this answers, and the one it does NOT answer.
+It reads the 2.6.0 model in models/incumbent/ and writes only to FLOCK_EVAL_OUT, or to
+hour_ranking_out beside this file.
 
-  ASKED HERE: inside ONE venue on ONE day, does the model order two hours the
-  same way reality does? That is the claim "go at 9pm instead of 8pm". It is a
-  RANKING claim, and its unit is a pair of hours at the same venue.
-
-  NOT ASKED HERE: is the published number right (that is MODEL-METRICS.md, MAE
-  29.42 / within-10 20.7%), and is venue A busier than venue B at one hour
-  (that is the strip, measured 43.1% backwards in ADVISOR-GROUNDING.md). Both
-  are different questions with different units. Do not conflate them.
-
-Read-only. Loads the SHIPPED v2.6.0-starling artifacts from models/incumbent/
-(train/best_model.pkl and train/features_holdout.pkl were overwritten by the
-v2.7 prep on 2026-08-18 22:55 — see RETRAIN-V27-LOG.md "Dispersion lab"), and
-writes nothing outside the output directory.
-
-Reproduce:
-
-    cd backend/scripts/ml/train
-    FLOCK_TRAIN_THREADS=4 python hour_ranking_eval.py
-
-Results land in <out>/hour_ranking_results.json. Default <out> is the value of
-FLOCK_EVAL_OUT, else a `hour_ranking_out` directory next to this file's parent
-that is NOT one of the protected artifact paths.
+Run:  FLOCK_TRAIN_THREADS=4 python hour_ranking_eval.py
 """
 
 import json
@@ -50,8 +30,7 @@ HOLDOUT_CSV = SCRIPT_DIR / 'holdout_data.csv'
 
 OUT_DIR = Path(os.environ.get('FLOCK_EVAL_OUT', SCRIPT_DIR / 'hour_ranking_out'))
 
-# The gate numbers this run must reproduce before anything below it is trusted.
-# From RETRAIN-V27-LOG.md CP1 and gate_v27_cpu.log.
+# What that model measured in its release check. The run stops unless it gets the same.
 EXPECT_ROWS = 67249
 EXPECT_MODEL_MAE = 29.4191
 EXPECT_MODEL_W10 = 20.67
@@ -61,7 +40,7 @@ EXPECT_BASE_W10 = 19.16
 RNG_SEED = 42
 BOOTSTRAP_RESAMPLES = 1000
 
-# TRUE-gap buckets. Labels are integers, so [1,5] means gap in {1..5}.
+# The true gap between the two hours.
 BUCKETS = [
     ('1-5', 1, 5),
     ('5-10', 6, 10),
@@ -74,12 +53,8 @@ def log(msg=''):
     print(msg, flush=True)
 
 
-# ---------------------------------------------------------------------------
-# Reconstruction — production's, byte-for-byte with mlPredictor.reconstructScore
-# ---------------------------------------------------------------------------
 def reconstruct_served(raw_delta, baseline):
-    """What a user is shown: round(clip(baseline + clamp(delta, -50, 50))) then
-    the 1-point extremes push. Integer, because the app compares integers."""
+    """What a person is shown, as mlPredictor.reconstructScore computes it: whole numbers."""
     score = np.clip(np.round(baseline + np.clip(raw_delta, -50.0, 50.0)), 0, 100)
     score = np.where(score < 25, np.maximum(0, score - 1),
                      np.where(score > 65, np.minimum(100, score + 1), score))
@@ -87,15 +62,13 @@ def reconstruct_served(raw_delta, baseline):
 
 
 def reconstruct_gate_legacy(raw_delta, baseline):
-    """The +-30 unrounded reconstruction every published gate number was
-    computed under (MODEL-METRICS.md, gate logs). Used only to prove the
-    artifact is the shipped one."""
+    """The older formula the numbers above were measured with, to prove this is the same model.
+    """
     return np.clip(baseline + np.clip(raw_delta, -30.0, 30.0), 0, 100)
 
 
 def reconstruct_serve_float(raw_delta, baseline):
-    """Production arithmetic without the final rounding — the sensitivity arm,
-    so a reader can see how much of any tie rate is the rounding."""
+    """The same without rounding, to see how many ties the rounding makes."""
     score = np.clip(baseline + np.clip(raw_delta, -50.0, 50.0), 0, 100)
     score = np.where(score < 25, score - 1, np.where(score > 65, score + 1, score))
     return np.clip(score, 0, 100)
@@ -112,9 +85,6 @@ def point_metrics(y_true, y_pred):
     }
 
 
-# ---------------------------------------------------------------------------
-# Load + reproduce
-# ---------------------------------------------------------------------------
 def load_and_reproduce():
     mp = INCUMBENT / 'best_model.pkl'
     hp = INCUMBENT / 'features_holdout.pkl'
@@ -122,8 +92,7 @@ def load_and_reproduce():
         if not p.exists():
             sys.exit(f'MISSING: {p}')
 
-    # The holdout is small: an X kept beside it (features_io) is read into memory,
-    # after its SHA-256 is checked against the pickle.
+    # Small enough to load whole.
     hold = load_features(hp, mmap=False, verify=True)
     with open(mp, 'rb') as f:
         bundle = pickle.load(f)
@@ -138,10 +107,7 @@ def load_and_reproduce():
     y = np.asarray(hold['y_actual'], dtype=float)
     baseline = np.asarray(hold['baseline'], dtype=float)
     cities = np.asarray(hold['cities'])
-    # The carried key when the pickle has one (every pickle since 2026-09-25, when
-    # the flag stopped being a feature); the incumbent's 2026-08-18 pickle predates
-    # the key and still has the flag as a feature, so it is read there by position.
-    # prepare_features.realtime_flags, restated for the reason below.
+    # Older pickles hold the flag as a feature.
     if 'is_realtime' in hold:
         is_realtime = np.asarray(hold['is_realtime']).astype(int)
     elif 'is_realtime' in hold_cols:
@@ -149,10 +115,7 @@ def load_and_reproduce():
     else:
         sys.exit('features_holdout.pkl carries no is_realtime, as a key or a feature')
 
-    # The gate slice: exactly quick_eval's `serving_population_mask(baseline) &
-    # is_realtime`. Reimplemented as `baseline > 0` here only because importing
-    # prepare_features drags the whole v2.7 module in; the predicate is one
-    # comparison and is asserted against the published row count below.
+    # The rows the server would serve; the count is checked below.
     gate = (is_realtime == 1) & (baseline > 0)
     n_gate = int(gate.sum())
 
@@ -183,10 +146,8 @@ def load_and_reproduce():
     if not exact:
         log('  *** the numbers below are NOT on the published gate slice ***')
 
-    # Row identity, proven not assumed. features_holdout.pkl carries no
-    # venue_id and no date; holdout_data.csv does. prepare_features' holdout
-    # path only drops null labels and never reorders, so a positional join is
-    # legitimate ONLY if it verifies. It is verified on three columns.
+    # The pickle holds no venue or date, so they come from the CSV by position, after three
+    # columns prove that the rows line up.
     csv = pd.read_csv(HOLDOUT_CSV, usecols=[
         'venue_id', 'day_of_week', 'hour', 'busyness_pct', 'is_realtime',
         'baseline_busyness', 'observed_date', 'city', 'venue_category'])
@@ -198,15 +159,8 @@ def load_and_reproduce():
         'is_realtime_identical': bool(np.array_equal(csv['is_realtime'].to_numpy(dtype=int), is_realtime)),
         'city_identical': bool(np.array_equal(csv['city'].astype(str).to_numpy(), cities.astype(str))),
     }
-    # NOT checked for identity on purpose: the pickle's `baseline` is the
-    # neighbour-SMOOTHED anchor (prepare_features.smooth_baseline_hours,
-    # floor(0.6*h + 0.2*prev + 0.2*next + 0.5)), while holdout_data.csv carries
-    # the raw popular-times column. They differ on 182,327 of 395,464 rows by up
-    # to 17 points. The smoothed one is what the model's delta is added to and
-    # what every published "baseline alone" number is, so it is the primary
-    # baseline arm here; the raw column is carried as a third predictor because
-    # smoothing is itself a curve-shape edit and its effect on ordering is worth
-    # seeing.
+    # The pickle's baseline is the smoothed one that serving uses, and the CSV holds the raw
+    # curve. The raw one is scored as a third predictor.
     log('  row alignment (pickle <-> holdout_data.csv):')
     for k, v in align.items():
         log(f'    {k:24s} {v}')
@@ -234,12 +188,10 @@ def load_and_reproduce():
     return df, repro
 
 
-# ---------------------------------------------------------------------------
-# Pair construction
-# ---------------------------------------------------------------------------
 def build_pairs(df, keys, require_distinct_hour=True, same_hour_only=False):
-    """All unordered pairs of rows sharing `keys`. Returns arrays of the two
-    sides' true values and each predictor's values, plus the group id."""
+    """All pairs of rows that share `keys`, with both sides' true and predicted values and the
+    group id.
+    """
     idx_by_group = df.groupby(keys, sort=False).indices
     a_list, b_list, g_list = [], [], []
     for gi, (_, idx) in enumerate(idx_by_group.items()):
@@ -278,8 +230,7 @@ def build_pairs(df, keys, require_distinct_hour=True, same_hour_only=False):
 
 
 def order_outcomes(y_a, y_b, p_a, p_b):
-    """+1 correct, -1 backwards, 0 predictor tie. True ties must be filtered
-    out before this is called."""
+    """+1 correct, -1 backwards, 0 a tie. Leave true ties out before calling it."""
     true_sign = np.sign(y_a - y_b)
     pred_sign = np.sign(p_a - p_b)
     out = np.zeros(len(y_a), dtype=np.int8)
@@ -295,7 +246,7 @@ def bucket_table(pairs, pred_name):
     tie_truth = gap == 0
 
     rows = []
-    # ties in truth, reported separately and never scored as right or wrong
+    # counted apart, neither right nor wrong
     rows.append({
         'bucket': 'true tie (gap 0)',
         'n_pairs': int(tie_truth.sum()),
@@ -331,9 +282,9 @@ def bucket_table(pairs, pred_name):
 
 
 def paired_bootstrap(pairs, gap_lo, gap_hi, resamples=BOOTSTRAP_RESAMPLES, seed=RNG_SEED):
-    """Venue-block bootstrap of (model correct% - baseline correct%) on one
-    gap bucket. Blocks are venues, because a venue's hours are not independent
-    draws."""
+    """A confidence interval for (model - baseline) share correct in one gap bucket. Whole
+    venues are drawn, because one venue's hours go together.
+    """
     y_a, y_b = pairs['y_a'], pairs['y_b']
     gap = np.abs(y_a - y_b)
     mask = (gap >= gap_lo) & (gap <= gap_hi) & (gap > 0)
@@ -369,22 +320,11 @@ def paired_bootstrap(pairs, gap_lo, gap_hi, resamples=BOOTSTRAP_RESAMPLES, seed=
     }
 
 
-# ---------------------------------------------------------------------------
-# Quietest-open-hour
-# ---------------------------------------------------------------------------
 def quietest_hour(df, keys, pred_col, seed=RNG_SEED):
-    """For each group, take the predictor's argmin hour and ask where it sits
-    in the TRUE ordering.
+    """Where the predicted quietest hour sits in the true order. Ties count as a random pick.
 
-    Ties in the prediction are handled by expectation under uniform random
-    tie-breaking, which is what an app that picks the first minimum does on
-    average and does not flatter either predictor.
-
-    'Open' is proxied by membership in the gate slice: the hours that exist in
-    this venue-day are the hours production has both a live reading and a
-    baseline for. The corpus carries no opening-hours column, so this is the
-    only defensible candidate set, and it is a GENEROUS one: it hands the
-    predictor a shortlist of at most 5 hours instead of a whole day.
+    The candidates are the 2 to 5 hours with a live reading, which is easier than a whole
+    day.
     """
     y = df['y'].to_numpy()
     p = df[pred_col].to_numpy()
@@ -400,13 +340,13 @@ def quietest_hour(df, keys, pred_col, seed=RNG_SEED):
         mn = pp.min()
         cand = np.flatnonzero(pp == mn)          # predicted-quietest set
         ys = np.sort(yy)
-        # inclusive top-k: an hour is top-k if its true value <= the k-th smallest
+        # An hour tied with the k-th quietest counts too.
         def topk_hit(k):
             if k >= n:
                 return None
             thr = ys[k - 1]
             return float(np.mean(yy[cand] <= thr))
-        # true percentile: 0 = quietest, 1 = busiest, average ranks for ties
+        # 0 = quietest, 1 = busiest
         ranks = pd.Series(yy).rank(method='average').to_numpy()
         pct = float(np.mean((ranks[cand] - 1) / (n - 1)))
 
@@ -464,28 +404,13 @@ def quietest_hour(df, keys, pred_col, seed=RNG_SEED):
     return out
 
 
-# ---------------------------------------------------------------------------
-# The shipped serve configuration
+# What the app would say: a predictor plus a rule for when to speak.
 #
-# Everything above measures two PREDICTORS. This measures two PRODUCTS, which
-# is a different thing: a served recommendation is a predictor plus a rule
-# about when it is allowed to speak.
+#   previous   the model's score, when the other hour is more than 5 points quieter
+#   shipped    the venue's usual curve, when it is more than 10 points quieter
+#              (services/crowdEngine.js HOUR_ORDERING_MIN_GAP)
 #
-#   previous  = rank hours on the model's reconstructed score, speak whenever
-#               the quieter hour is more than TIE_MARGIN (5) below now.
-#   shipped   = rank hours on the smoothed popular-times curve, speak only when
-#               the quieter hour is more than HOUR_ORDERING_MIN_GAP (10) below
-#               now (services/crowdEngine.js).
-#
-# The thresholds are PREDICTED separation, not true separation, because that is
-# all production can see. Comparisons use strict `>`, matching
-# `rank(best) < nowRank - HOUR_ORDERING_MIN_GAP` in crowdEngine.
-#
-# Two numbers matter for each config and neither is meaningful alone:
-#   COVERAGE  — how often it says anything at all. A rule that never speaks is
-#               100% right and worthless.
-#   ACCURACY  — of the times it did speak, how often reality agreed.
-# ---------------------------------------------------------------------------
+# Read coverage and accuracy together: a rule that never speaks is never wrong.
 SERVE_CONFIGS = [
     ('shipped_2026_08_20', 'baseline', 10),
     ('previous', 'model', 5),
@@ -496,9 +421,9 @@ SERVE_CONFIGS = [
 
 
 def hedged_pair_accuracy(pairs, pred_name, min_gap):
-    """Pairwise ordering, but only over the pairs a served config would speak
-    about. `min_gap` is applied to the PREDICTED gap (strict >), the only gap
-    production can see."""
+    """The share of pairs in the right order, among those predicted further apart than
+    `min_gap`.
+    """
     p_a, p_b = pairs['preds'][pred_name]
     y_a, y_b = pairs['y_a'], pairs['y_b']
     n_all = len(y_a)
@@ -523,9 +448,7 @@ def hedged_pair_accuracy(pairs, pred_name, min_gap):
 
 
 def serve_pair_blocks(pairs, pred_name, min_gap):
-    """Per-venue (correct, backwards) counts for one served config, so two
-    configs can be compared by a venue-block bootstrap even though they speak
-    about different subsets of pairs."""
+    """Correct and backwards pairs per venue for one rule."""
     p_a, p_b = pairs['preds'][pred_name]
     y_a, y_b = pairs['y_a'], pairs['y_b']
     live = (np.abs(p_a - p_b) > min_gap) & (np.abs(y_a - y_b) > 0)
@@ -535,7 +458,7 @@ def serve_pair_blocks(pairs, pred_name, min_gap):
 
 def block_bootstrap_rate_diff(venues, a_ok, a_bad, b_ok, b_bad,
                               resamples=BOOTSTRAP_RESAMPLES, seed=RNG_SEED):
-    """Venue-block bootstrap of (A correct% - B correct%) from per-PAIR masks."""
+    """A confidence interval for (A - B) share correct, drawing whole venues."""
     uv, vidx = np.unique(venues, return_inverse=True)
     sums = []
     for arr in (a_ok, a_bad, b_ok, b_bad):
@@ -546,8 +469,7 @@ def block_bootstrap_rate_diff(venues, a_ok, a_bad, b_ok, b_bad,
 
 
 def align_blocks(a, b):
-    """Two configs' per-venue sums onto one venue axis (their union), so a
-    resample draws the same venues for both sides."""
+    """Both rules' sums on one list of venues, so a draw takes the same venues for both."""
     uv = np.union1d(a['venues'], b['venues'])
     def lay(blocks, field):
         out = np.zeros(len(uv))
@@ -560,14 +482,8 @@ def align_blocks(a, b):
 
 def bootstrap_rate_diff_from_sums(a_ok_s, a_bad_s, b_ok_s, b_bad_s,
                                   resamples=BOOTSTRAP_RESAMPLES, seed=RNG_SEED):
-    """Venue-block bootstrap of (A correct% - B correct%) where each side's
-    denominator is its OWN spoken count. Blocks are venues, drawn once per
-    resample and applied to both sides.
-
-    This is NOT a paired test on a common set of pairs and must not be read as
-    one: the two configs deliberately speak about different subsets. What it
-    bounds is the difference between two PUBLISHED rates, which is the quantity
-    a product decision turns on.
+    """The same, where each rule is measured on the pairs it spoke about. The two sets differ,
+    so this is not a paired test.
     """
     nv = len(a_ok_s)
     if nv < 30:
@@ -594,23 +510,12 @@ def bootstrap_rate_diff_from_sums(a_ok_s, a_bad_s, b_ok_s, b_bad_s,
 
 
 def served_recommendation(df, keys, pred_col, min_gap):
-    """Simulate the shipped best-time decision.
+    """The best-time card, replayed.
 
-    For every venue-night and every hour in it taken as "now", the candidate is
-    the predictor's argmin over the OTHER hours in that night. The card speaks
-    only when pred(candidate) < pred(now) - min_gap, which is the rule
-    crowdEngine.recommendBestTime applies. When it speaks, it is CORRECT if the
-    hour it named really was quieter, BACKWARDS if it was busier, and a WASH if
-    the two were truly equal.
-
-    Predictor ties among the minima are resolved by expectation over the tied
-    candidates, the same convention quietest_hour uses.
-
-    THE PROXY, stated so it cannot be quoted as more than it is: the candidate
-    pool is the 2-5 hours this venue-night has in the gate slice, not the 12
-    open hours the app ranks, and "now" here is any hour rather than the
-    current one. Section 5 of HOUR-RANKING-EVAL.md owns that limit; it applies
-    to every number this function returns.
+    Every hour of a night is taken as now, and the candidate is the quietest of the others.
+    The card speaks when that one is more than `min_gap` below now, as
+    crowdEngine.recommendBestTime does, and it is right when that hour really was quieter.
+    Only 2 to 5 hours a night have a reading here, against 12 in the app.
     """
     y = df['y'].to_numpy()
     p = df[pred_col].to_numpy()
@@ -689,7 +594,7 @@ def main():
 
     results = {'reproduction': repro, 'seed': RNG_SEED, 'threads': THREADS}
 
-    # ---- Arm A: same venue, same calendar day, different hours (the strict arm)
+    # Arm A: one venue, one day, different hours.
     log('\n========== ARM A: within-venue, within-CALENDAR-DAY hour pairs ==========')
     grp = df.groupby(['venue_id', 'observed_date']).size()
     log(f'  venue-day groups: {len(grp):,}   with >=2 scored hours: {int((grp >= 2).sum()):,}')
@@ -721,7 +626,7 @@ def main():
             log(f'    {k:<14} {v["observed_diff_pp"]:+.2f}pp  CI95 [{v["ci95"][0]:+.2f}, {v["ci95"][1]:+.2f}]'
                 f'  n={v["n_pairs"]:,} over {v["venue_blocks"]:,} venues')
 
-    # ---- Arm B: same venue, same weekday, pooled across dates
+    # Arm B: one venue, one weekday, over all dates.
     log('\n========== ARM B: within-venue, within-WEEKDAY, pooled across dates ==========')
     log('  (larger n, but each pair may span two different nights, so the true gap')
     log('   carries night-to-night variation on top of hour-of-day shape)')
@@ -736,7 +641,7 @@ def main():
         'n_pairs': int(len(pairs_b['a'])), 'model': rows_b_m, 'baseline': rows_b_b,
     }
 
-    # ---- Arm C (control): same venue, same weekday, SAME hour, different dates
+    # Arm C, the control: one venue, weekday and hour, different dates.
     log('\n========== ARM C (NULL CONTROL): same venue, same weekday, SAME hour, different nights ==========')
     log('  Nothing about hour-of-day shape can help here. If A and B do not beat C')
     log('  at the same gap, the ordering is coming from level, not from the curve.')
@@ -755,7 +660,7 @@ def main():
         results['arm_c'] = None
         log('  no same-hour repeat pairs exist')
 
-    # ---- Quietest open hour
+    # The quietest open hour.
     log('\n========== QUIETEST OPEN HOUR (venue-day groups, gate slice) ==========')
     q_model = quietest_hour(df, ['venue_id', 'observed_date'], 'pred_model')
     q_base = quietest_hour(df, ['venue_id', 'observed_date'], 'pred_base')
@@ -774,7 +679,7 @@ def main():
         'model': q_model, 'baseline': q_base,
     }
 
-    # ---- The shipped serve configuration vs the one it replaced
+    # The rule that ships against the one before it.
     log('\n========== SERVED CONFIGURATION: predictor + when it is allowed to speak ==========')
     log('  Thresholds are on PREDICTED separation (strict >), which is all production sees.')
     log('\n--- pairwise, restricted to the pairs each config would rank out loud ---')
@@ -803,11 +708,7 @@ def main():
             f'{r["backwards_pct_excl_true_ties"]:>12.2f}'
             f'{r["mean_true_points_saved_when_spoken"]:>11.2f}')
 
-    # Which half of the change did the work: the PREDICTOR or the HEDGE?
-    # 'shipped vs previous' is the whole change. 'shipped vs model_at_gap_10'
-    # isolates the predictor at a fixed hedge; 'model_at_gap_10 vs previous'
-    # isolates the hedge at a fixed predictor. Without these three a +1.8pp
-    # headline gets attributed to whichever half the writer already believed in.
+    # Which half of the change helped: the predictor or the wider gap.
     COMPARISONS = [
         ('shipped_vs_previous', 'shipped_2026_08_20', 'previous'),
         ('predictor_effect_at_gap_10', 'shipped_2026_08_20', 'model_at_gap_10'),
@@ -840,7 +741,7 @@ def main():
                          'HOUR_ORDERING_MIN_GAP, previous is the model score + TIE_MARGIN'),
         'threshold_is_on': 'predicted separation, strict greater-than',
         'candidate_pool_caveat': ('2-5 gate-slice hours per venue-night, not the 12 open '
-                                  'hours the app ranks; see section 5'),
+                                  'hours the app ranks'),
         'pairwise': serve_pairs,
         'recommendation': serve_recs,
     }

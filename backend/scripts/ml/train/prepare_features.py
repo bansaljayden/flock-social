@@ -1183,7 +1183,7 @@ def log_event_provenance(n: int, observed: int, unavailable: int, unrecorded: in
             'event-positive rows, 56.1%% of it, which is a statement about '
             'Ticketmaster collection coverage that the model reads as a statement '
             'about those cities. Not fixable here and not fixable by a backfill. '
-            'See scripts/ml/MODEL-METRICS.md before trusting the importance of any '
+            'Check each one before trusting the importance of any '
             'event feature in this run.', label)
 
 

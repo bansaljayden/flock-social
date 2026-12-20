@@ -1,50 +1,15 @@
-"""
-Scores the SHIPPED artifact and the two-head CANDIDATE on the identical served
-holdout, prints one table, and decides go or no-go against the stated conditions.
+"""Scores the shipped model and the two-head candidate on the same served holdout rows and
+decides go or no-go.
 
-WHAT IS COMPARED, AND HOW. Both sides are read from their ONNX files with
-onnxruntime, the way the backend reads them. Not from best_model.pkl, not from
-a freshly trained stand-in: a research pass on 2026-09-04 trained a fresh delta
-regressor on features_holdout.pkl, called it "CURRENT", and concluded the
-shipped model lost to the untouched curve. MODEL-METRICS.md records the
-correction. The shipped side here is models/crowd_model.onnx, and this script
-proves it is scoring the right thing by reproducing the artifact's own gate
-number (ship_gate.incumbent.new_realtime_mae, 29.4191 on the 2026-08-18 rows)
-to four decimals before any candidate number is printed.
+Both are read from their ONNX files, as the server reads them. The run first has to reproduce
+the shipped model's own recorded error, so it cannot score a stand-in by mistake. The score
+map is off for both, because it belongs to one model; the mapped number is printed as a third
+row.
 
-THE ROWS. features_holdout.pkl rows with is_realtime == 1 AND baseline > 0,
-which is quick_eval.py's gate slice and the population production scores with
-the model (serving_population_mask, imported from prepare_features, never
-re-implemented). 67,249 rows on the 2026-08-30 pickles.
-
-THE RECONSTRUCTIONS. Shipped: quick_eval.reconstruct, which is
-mlPredictor.reconstructScore in Python (clamp +-50, one-point extremes push,
-0..100, rounded) with the score quantile map OFF. It is off on purpose and
-for both sides: the map is a table fitted to v2.6.0's output distribution,
-mlPredictor refuses to apply it to any other model_version, so a candidate
-could never be served through it, and comparing a mapped incumbent to an
-unmapped challenger would be comparing two products. The mapped number is
-printed as a third row, labelled, because it is what production publishes
-today. Candidate: train_two_head.reconstruct_two_head, rounded, which is
-mlPredictor.reconstructTwoHeadScore.
-
-THE METRICS. The MODEL-METRICS.md band table: band exact, band off-by-one and
-band MAE on the ladder crowdEngine cuts at (Quiet <= 20, Not Busy <= 39,
-Steady <= 69, Busy <= 84, Packed), plus point MAE, within-10 and within-15.
-R2, within-20 and the prediction spread ride along as context. Deltas are
-candidate minus shipped, with a 2000-resample date-block bootstrap for the
-three that decide the verdict, the same block structure GATE-B uses.
-
-THE VERDICT. The candidate ships only if within-15 AND point MAE both beat the
-shipped model on this population, and band exact does not get worse. Anything
-else is NO-GO, and the script says so with the numbers. The result is written
-into models/candidate/model_metadata.json as ship_gate (overall_pass is the
-verdict), which is the key mlPredictor.init() reads, and the whole table goes
-to models/candidate/eval_two_head.json.
-
-FLOCK_CORPUS_LABEL names the corpus the numbers describe (PRE-MERGE for the
-2026-08-30 pickles, before the 933 duplicate venue groups are merged) and is
-printed on every line of the verdict so a number cannot be quoted without it.
+The candidate passes only if it is better within 15 points and on mean error, and no worse at
+naming the crowd band. The verdict goes into models/candidate/model_metadata.json as
+ship_gate, and the table into eval_two_head.json beside it. FLOCK_CORPUS_LABEL names the data
+the numbers describe.
 """
 
 import json
@@ -54,9 +19,8 @@ import pickle
 from datetime import datetime, timezone
 from pathlib import Path
 
-# quick_eval reads CROWD_QMAP_ENABLED at import time. It is forced off here,
-# before that import, for the reason the header gives: the map belongs to one
-# artifact and neither side of this comparison is served through it.
+# quick_eval reads this when it is imported. The map was fitted on one model and would change
+# the comparison.
 os.environ['CROWD_QMAP_ENABLED'] = 'false'
 
 import numpy as np  # noqa: E402
@@ -80,9 +44,7 @@ CANDIDATE_DIR = Path(os.environ.get('FLOCK_TWO_HEAD_DIR', '').strip() or (MODELS
 CORPUS_LABEL = os.environ.get('FLOCK_CORPUS_LABEL', '').strip() or 'UNLABELLED (set FLOCK_CORPUS_LABEL)'
 LIVE_HOLDOUT_FILE = 'live_holdout.pkl'
 
-# crowdEngine.getLabel's ladder, re-cut 2026-08-28: a score lands in band k
-# when it exceeds k of these. Integer scores, so <= 20 is band 0 and 21 is
-# band 1, exactly as the JS reads it.
+# crowdEngine.getLabel's bands: 20 is still Quiet, 21 is Not Busy.
 BAND_CUTS = (20, 39, 69, 84)
 BAND_NAMES = ('Quiet', 'Not Busy', 'Steady', 'Busy', 'Packed')
 BOOTSTRAP_RESAMPLES = 2000
@@ -99,7 +61,7 @@ def band_of(score) -> np.ndarray:
 
 
 def row_metrics(y_true, pred) -> dict:
-    """quick_eval.metrics plus the band ladder plus the spread."""
+    """quick_eval.metrics, the bands and the spread."""
     p = np.clip(np.asarray(pred, dtype=np.float64), 0, 100)
     y = np.asarray(y_true, dtype=np.float64)
     bt, bp = band_of(y), band_of(p)
@@ -117,9 +79,7 @@ def row_metrics(y_true, pred) -> dict:
 
 def bootstrap_deltas(dates, y_true, cand, ship, n_resamples=BOOTSTRAP_RESAMPLES,
                      seed=BOOTSTRAP_SEED) -> dict:
-    """CI for candidate minus shipped on the three verdict metrics, resampling
-    observation DATES with replacement so a day's weather and event shocks
-    stay together inside each resample (quick_eval.date_block_bootstrap)."""
+    """Confidence intervals for candidate minus shipped, drawing whole dates."""
     dates = np.asarray(dates)
     uniq = np.unique(dates[dates != ''])
     if len(uniq) < 5:
@@ -151,7 +111,7 @@ def bootstrap_deltas(dates, y_true, cand, ship, n_resamples=BOOTSTRAP_RESAMPLES,
 
 
 def shipped_onnx() -> Path:
-    """models/crowd_model.onnx, or its .gz when only that is there (model_files)."""
+    """models/crowd_model.onnx, or its .gz when only that is there."""
     found = onnx_file(MODELS_DIR)
     if found is None:
         raise SystemExit(f'{MODELS_DIR} holds neither crowd_model.onnx nor crowd_model.onnx.gz')
@@ -184,12 +144,9 @@ GOOGLE_TYPE_COLS = ('google_type_1', 'google_type_2', 'google_type_3')
 
 
 def rebuild_gtype_levels(absent, csv_path: Path, y_actual, baseline) -> dict:
-    """A gtype_* level the shipped model consumes that the current top-30 list
-    dropped (the post-merge corpus swapped bakery for night_club). The one-hot
-    is a fact about the venue's raw Google types, which the export CSV still
-    carries, so it is rebuilt from there rather than zero-filled against the
-    incumbent. Row alignment is proved, not assumed: the CSV rows with a label
-    must match the pickle one for one on busyness_pct and on baseline > 0."""
+    """A Google type the shipped model uses may be missing from the current top 30. It is
+    rebuilt from the export CSV, whose rows are first proven to line up with the pickle.
+    """
     wanted = [c for c in absent if c.startswith('gtype_')]
     if not wanted or not csv_path.exists():
         return {}
@@ -224,9 +181,9 @@ def rebuild_gtype_levels(absent, csv_path: Path, y_actual, baseline) -> dict:
 
 def select_by_name(names, X, feature_cols, baseline=None, profile_pred=None,
                    rebuilt=None, zero_filled=None) -> np.ndarray:
-    """One model's matrix by NAME. A name the pickle lacks is taken from
-    `rebuilt` when it was recovered from the raw export, zero-filled when it
-    is a one-hot level (and recorded in `zero_filled`), and refused otherwise."""
+    """One model's matrix by column name. A missing name is taken from `rebuilt`, or filled with
+    zeros if it is a Google type; anything else is refused.
+    """
     rebuilt = rebuilt or {}
     overrides = dict(rebuilt)
     absent = [c for c in names if c not in feature_cols and c not in (BASELINE_FEATURE, PROFILE_FEATURE)
@@ -247,9 +204,9 @@ def select_by_name(names, X, feature_cols, baseline=None, profile_pred=None,
 
 
 def score_before_qmap(raw_delta, baseline) -> np.ndarray:
-    """mlPredictor.reconstructScore up to (not including) the rounding, so the
-    quantile map can be applied where production applies it. Cross-checked
-    below against quick_eval.reconstruct so the two copies cannot drift."""
+    """mlPredictor.reconstructScore up to the rounding, so the map can be applied where the
+    server applies it. Checked below against quick_eval.reconstruct.
+    """
     score = np.clip(baseline + np.clip(raw_delta, -50, 50), 0, 100)
     score = np.where(score < 25, score - 1, np.where(score > 65, score + 1, score))
     return np.clip(score, 0, 100)
@@ -263,7 +220,7 @@ def fmt_row(label, m) -> str:
 
 def score_both(Xrows, feature_cols, baseline, ship_meta, cand_meta, rebuilt=None,
                zero_filled=None) -> tuple:
-    """Shipped raw delta and candidate (profile, deviation) on one row set."""
+    """The shipped delta and the candidate's two outputs on the same rows."""
     ship_names = list(ship_meta['feature_names'])
     Ms = select_by_name(ship_names, Xrows, feature_cols, rebuilt=rebuilt, zero_filled=zero_filled)
     ship_raw, _ = run_session(shipped_onnx(), Ms, len(ship_names))
@@ -282,10 +239,9 @@ def score_both(Xrows, feature_cols, baseline, ship_meta, cand_meta, rebuilt=None
 
 
 def live_forward_slice(ship_meta, cand_meta, clamp) -> dict:
-    """Both artifacts on the proven-live rows train_two_head held out of every
-    training set: the only rows in the corpus whose label is known to be a
-    room. A diagnostic beside the gate, never the gate: small, PA only, and
-    the shipped model was not trained on them either."""
+    """Both models on the live rows train_two_head kept out of training. Reported beside the
+    verdict, never part of it.
+    """
     p = CANDIDATE_DIR / LIVE_HOLDOUT_FILE
     if not p.exists():
         return None
@@ -298,10 +254,8 @@ def live_forward_slice(ship_meta, cand_meta, clamp) -> dict:
     n = len(y)
     if n < 50:
         return {'rows': n, 'note': 'fewer than 50 proven-live rows held out; not measured'}
-    # These rows are a subset of the training pickle, whose raw google types
-    # are not recoverable by position, so a shipped one-hot level the current
-    # top-30 dropped is zero-filled here and said so. A diagnostic slice, and
-    # the zero fill can only cost the shipped model, never the candidate.
+    # These rows cannot be lined up with the CSV, so a missing type is filled with zeros. That
+    # can only hurt the shipped model.
     zero_filled = []
     ship_raw, profile, deviation = score_both(X, fc, b, ship_meta, cand_meta, zero_filled=zero_filled)
     if zero_filled:
@@ -348,8 +302,7 @@ HEADER = (f'{"candidate":52s} {"band ex":>8s} {"off-by-1":>9s} {"band MAE":>8s} 
 
 def main():
     logger.info('corpus: %s', CORPUS_LABEL)
-    # The holdout is small: an X kept beside it (features_io) is read into memory,
-    # after its SHA-256 is checked against the pickle.
+    # Small enough to load whole.
     hold = load_features(SCRIPT_DIR / 'features_holdout.pkl', mmap=False, verify=True)
     X = hold['X']
     feature_cols = list(hold['feature_cols'])
@@ -380,7 +333,7 @@ def main():
     dates_g = dates[gate]
     cities_g = cities[gate]
 
-    # ---- the shipped artifact, read from disk exactly as the backend reads it
+    # The shipped model, from disk.
     with open(MODELS_DIR / 'model_metadata.json', 'r', encoding='utf-8') as f:
         ship_meta = json.load(f)
     ship_names = list(ship_meta['feature_names'])
@@ -409,9 +362,7 @@ def main():
     ship_mapped = np.round(apply_score_qmap(pre))
     curve = np.clip(b, 0, 100)
 
-    # Reproduction check: the artifact's own gate figure, the metadata clamp
-    # (+-30), unrounded, which is how ship_gate.incumbent.new_realtime_mae
-    # was measured on 2026-08-18.
+    # Its recorded error, with the formula it was measured with: a clamp of 30 and no rounding.
     mae30 = float(np.mean(np.abs(y - np.clip(b + np.clip(ship_raw, -30, 30), 0, 100))))
     recorded = ((ship_meta.get('ship_gate') or {}).get('incumbent') or {}).get('new_realtime_mae')
     recorded_rows = (ship_meta.get('ship_gate') or {}).get('realtime_rows')
@@ -428,7 +379,7 @@ def main():
                     'recorded_new_realtime_mae': recorded, 'recorded_rows': recorded_rows,
                     'gate_rows': n_gate, 'identical_rows': bool(same_rows)}
 
-    # ---- the candidate
+    # The candidate.
     cand_meta_path = CANDIDATE_DIR / 'model_metadata.json'
     with open(cand_meta_path, 'r', encoding='utf-8') as f:
         cand_meta = json.load(f)
@@ -506,7 +457,7 @@ def main():
 
     live_slice = live_forward_slice(ship_meta, cand_meta, clamp)
 
-    # ---- the verdict
+    # The verdict.
     policy = ((th.get('deviation') or {}).get('provenance_policy')) or 'unrecorded'
     w15_better = cand['within_15'] > ship['within_15']
     mae_better = cand['mae'] < ship['mae']

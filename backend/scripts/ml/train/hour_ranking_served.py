@@ -1,47 +1,18 @@
-"""
-WITHIN-NIGHT HOUR RANKING ON THE SERVED ARITHMETIC (2026-10-14).
+"""Does the served forecast put the hours of one night in the right order?
 
-HOUR-RANKING-EVAL.md measured hour ordering on the v2.6.0 holdout (2-5 hours a
-night) and, in section 9, the best-time rule as it shipped on 2026-08-20. Since
-2026-09-26 production serves curve + 0.85 x trailing offset, and since
-2026-10-14 a reading one hour old as it is (services/mlPredictor.js
-NOWCAST_WEIGHTS). This re-runs the ordering question on the month of live
-readings bandEval.js replays, which reach up to 21 hours of one venue's night.
+Reads the rows CSV that bandEval.js writes with --rows-out, one row per live reading, and
+scores what each choice would have ranked on:
 
-Input: the rows CSV bandEval.js writes (`--rows-out`), the 2026-10-08 export
-replayed from 2026-09-09, one row per live reading with these columns read:
-venue_id, date, hour, y (the live reading), ml (1 = model-served row),
-smoothed (the served curve, which crowdEngine.orderingAxis ranks on as
-baselineScore), served_curve_offset (round(curve + 0.85 x offset), the number a
-future hour is served), served_nowcast_reading and served_nowcast_lag_hours
-(the newest earlier reading and its age).
+  curve         the venue's usual curve (crowdEngine.orderingAxis)
+  curve_offset  the curve plus the venue's offset as known at the first scored hour
+  served_now    now: the number the dial shows; later hours: curve plus the offset known now
 
-What a decision at hour h1 can see, and so what each arm ranks on:
-  curve           the curve at every hour (production's orderingAxis today)
-  curve_offset    the curve plus the venue's trailing offset as known at the
-                  night's first scored hour, one shift for the whole night: what
-                  a strip fetched before the night shows for its future hours
-  served_now      for the now-versus-later decision only: "now" is the number
-                  the card's dial shows at h1 (the reading one hour old when
-                  there is one, else curve + offset), and each later hour is
-                  curve + the offset known at h1
+Three questions, each on two live readings of one venue on one date: A any two hours ranked
+before the night, N now against a later hour, R the best-time line itself, which speaks only
+when a later hour is more than 10 points below now. A tie in the prediction counts half;
+readings that are equal are not scored.
 
-Arms (each pair is two live readings of one venue on one date):
-  A  every pair, both hours ranked from before the night (curve vs curve_offset)
-  N  every pair taken as now (the earlier hour) against later (the later one):
-     curve vs served_now. This is the pair the best-time line decides.
-  R  the decision itself, HOUR-RANKING-EVAL.md 9.3 with candidates restricted to
-     LATER hours: at each hour, the argmin over the night's later hours, spoken
-     only when it is more than HOUR_ORDERING_MIN_GAP (10) below now.
-
-Pairwise accuracy is concordance: 1 when the predictor orders the pair as the
-readings do, 0 when backwards, 0.5 on a predictor tie; pairs whose readings are
-equal are not scored. Intervals: venue-block and date-block bootstraps of the
-paired difference, 1000 resamples, seed 42.
-
-Read-only. Trains and fits nothing.
-
-    python hour_ranking_served.py <rows.csv> [<out.json>]
+Run:  python hour_ranking_served.py <rows.csv> [<out.json>]
 """
 
 import json
@@ -59,8 +30,8 @@ BUCKETS = [('1-5', 1, 5), ('6-10', 6, 10), ('11-20', 11, 20), ('21+', 21, 10 ** 
 
 
 def load(path):
-    # The replay stamp (features_io.require_replay_stamp): rows scored before
-    # the label quarantine may score readings the provider generated.
+    # The rows have to be scored after the label check, which removed readings the provider had
+    # generated.
     features_io.require_replay_stamp(path)
     d = pd.read_csv(path)
     d = d[d['ml'] == 1].copy()
@@ -68,15 +39,14 @@ def load(path):
     d['co'] = d['served_curve_offset']
     fresh = d['served_nowcast_lag_hours'] == 1
     d['dial'] = np.where(fresh, d['served_nowcast_reading'], d['co'])
-    # The integer shift curve + offset applies to this hour's curve, the offset
-    # as known at this hour (exact wherever the clamp did not bite).
+    # curve + offset in whole points, as known at this hour.
     d['shift'] = d['co'] - d['curve']
     d = d.sort_values(['venue_id', 'date', 'hour']).reset_index(drop=True)
     return d
 
 
 def pairs(d):
-    """Every pair (i earlier, j later) inside one venue-date."""
+    """Every (earlier, later) pair inside one venue and date."""
     a_idx, b_idx = [], []
     for _, idx in d.groupby(['venue_id', 'date'], sort=False).indices.items():
         n = len(idx)
@@ -110,8 +80,9 @@ def block_ci(keys, diff, resamples=RESAMPLES, seed=SEED):
 
 
 def pair_table(d, a, b, arms):
-    """arms: name -> (pred_a, pred_b). Paired comparison of the second arm
-    against the first, per true-gap bucket."""
+    """The second arm against the first, per bucket of the true gap. arms: name -> (pred_a,
+    pred_b).
+    """
     y_a = d['y'].to_numpy()[a]
     y_b = d['y'].to_numpy()[b]
     gap = np.abs(y_b - y_a)
@@ -139,10 +110,9 @@ def pair_table(d, a, b, arms):
 
 
 def recommendation(d, now_pred, later_pred_fn, gap=MIN_GAP):
-    """At each hour with later hours that night: argmin of the later hours on
-    later_pred_fn(now_index, later_indices); speak iff it is more than `gap`
-    below now_pred[now]. Returns totals and per-row outcomes for the
-    bootstrap."""
+    """At each hour, the quietest later hour; it speaks when that one is more than `gap` below
+    now. Returns totals and one outcome per row.
+    """
     y = d['y'].to_numpy()
     rows = []
     for _, idx in d.groupby(['venue_id', 'date'], sort=False).indices.items():
@@ -177,8 +147,9 @@ def summarize_rec(r):
 
 
 def rec_diff_ci(d, ra, rb, key, resamples=RESAMPLES, seed=SEED):
-    """Block bootstrap of correct% (B minus A), each side over its own spoken
-    decisions, blocks drawn once per resample for both."""
+    """A confidence interval for the share correct (B minus A), each over its own spoken
+    decisions, with the same venues drawn for both.
+    """
     keys = d[key].to_numpy()[ra[:, 0].astype(int)]
     uk, inv = np.unique(keys, return_inverse=True)
 
@@ -209,7 +180,7 @@ def main():
     shift = d['shift'].to_numpy()
     dial = d['dial'].to_numpy()
     co_row = d['co'].to_numpy()
-    # The night's first scored hour's shift, for every hour of that night.
+    # The first scored hour's offset, for every hour of that night.
     first_shift = d.groupby(['venue_id', 'date'])['shift'].transform('first').to_numpy()
     night_co = np.clip(curve + first_shift, 0, 100)
 
@@ -228,7 +199,7 @@ def main():
         'curve': (curve[a], curve[b]),
         'served_per_row': (co_row[a], co_row[b]),
     })
-    # Now (a) versus later (b): later hours carry the offset known at now.
+    # Later hours carry the offset known at now.
     later_co = np.clip(curve[b] + shift[a], 0, 100)
     res['arm_n_now_versus_later'] = pair_table(d, a, b, {
         'curve': (curve[a], curve[b]),
