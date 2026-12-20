@@ -151,7 +151,7 @@ router.get('/contacts', authenticateAllowBanned, async (req, res) => {
 });
 
 const MAX_TRUSTED_CONTACTS = 5;
-// services/moderationAlerts.js already refused all three for the operator- facing list.
+// services/moderationAlerts.js already refused all three for the operator-facing list.
 const EMAIL_RE = emailService.MAILABLE_RE;
 
 // Email is the ONLY delivery channel an alert has — nothing in this file sends SMS — so a
@@ -365,7 +365,8 @@ const ESCALATION_METERS = 250;             // "I have moved" threshold
 
 const LOCATION_FOLLOWUP_WINDOW_MS = 60 * 1000;
 
-// the first answer under 30 s.
+// A location found late must not go out after "I'm OK". The app can take 30 s over the alert's own
+// answer, 46 s over the fix and 30 s over sending it, counted from the alert.
 const STOOD_DOWN_CHASE_HOLD_MS = 120 * 1000;
 
 // How long after a withdrawn alert's claim this request is refused. See
@@ -746,8 +747,9 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
           if (!original) original = last;
         }
 
-        // In flight: a claim row with nothing confirmed yet.
-        if (!delivered && ageMs < ALERT_FLOOR_MS && !locationFollowUp) {
+        // In flight: a claim row with nothing confirmed yet. Only for as long as it can still be
+        // mailed, so a server that stopped halfway does not hold the next press back.
+        if (stillSending(last) && !locationFollowUp) {
           await client.query('ROLLBACK');
           return res.status(429).json({
             error: `An alert is already going out. Give it a moment before trying again. ${CALL_911}`,
@@ -834,8 +836,10 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
         .filter((c) => isMailableAddress(c.contact_email))
         .map((c) => contactOnRow(c, false));
       const claim = await client.query(
-        `INSERT INTO emergency_alerts (user_id, latitude, longitude, contacts_alerted, flock_recipient_ids, contact_recipients)
-         VALUES ($1, $2, $3, 0, '{}'::int[], $4::jsonb) RETURNING id`,
+        // clock_timestamp(): NOW() is when the transaction began, which may be a wait for the lock
+        // ago, and "I'm OK" counts this alert's mailing time from here (SENDING_MAX_MS).
+        `INSERT INTO emergency_alerts (user_id, latitude, longitude, contacts_alerted, flock_recipient_ids, contact_recipients, created_at)
+         VALUES ($1, $2, $3, 0, '{}'::int[], $4::jsonb, clock_timestamp() AT TIME ZONE 'UTC') RETURNING id`,
         [req.user.id, coords?.lat ?? null, coords?.lng ?? null, JSON.stringify(mailing)]
       );
       alertId = claim.rows[0].id;
@@ -1066,6 +1070,8 @@ function reachedAnybody(row) {
     || (Array.isArray(row.flock_recipient_ids) && row.flock_recipient_ids.length > 0);
 }
 
+const addressKey = (email) => String(email).trim().toLowerCase();
+
 function giveBackCancel(userId) {
   const entry = cancelWrites.get(userId);
   if (entry && entry.count > 0) entry.count -= 1;
@@ -1105,6 +1111,20 @@ function standDownCoverage(found, marked = []) {
 
   const contacts = [];
   const seen = new Map();
+  const add = (c) => {
+    if (!c || !isMailableAddress(c.email)) return;
+    const key = addressKey(c.email);
+    const known = seen.get(key);
+    if (known) {
+      // One confirmed alarm is enough to speak of it as received.
+      if (c.unconfirmed !== true) delete known.unconfirmed;
+      return;
+    }
+    const contact = { contact_name: String(c.name || 'Your contact').slice(0, 100), contact_email: c.email };
+    if (c.unconfirmed === true) contact.unconfirmed = true;
+    seen.set(key, contact);
+    contacts.push(contact);
+  };
   let legacyCutoff = null;
   for (const { now } of covered) {
     // A recorded empty list is "no contact got this alarm", so nobody gets an
@@ -1113,21 +1133,14 @@ function standDownCoverage(found, marked = []) {
       if (legacyCutoff === null) legacyCutoff = now.created_at;
       continue;
     }
-    for (const c of now.contact_recipients) {
-      if (!c || !isMailableAddress(c.email)) continue;
-      const key = String(c.email).trim().toLowerCase();
-      const known = seen.get(key);
-      if (known) {
-        // One confirmed alarm is enough to speak of it as received.
-        if (c.unconfirmed !== true) delete known.unconfirmed;
-        continue;
-      }
-      const contact = { contact_name: String(c.name || 'Your contact').slice(0, 100), contact_email: c.email };
-      if (c.unconfirmed === true) contact.unconfirmed = true;
-      seen.set(key, contact);
-      contacts.push(contact);
-    }
+    now.contact_recipients.forEach(add);
   }
+  // Anybody an earlier "I'm OK" did not tell, or was cut off before it could say, still holds that
+  // alarm, whichever one this is for.
+  const owed = reached.filter(({ was }) => was.withdrawn_at != null).map(({ now }) => ({
+    id: now.id, contacts: (now.contact_recipients || []).filter((c) => c && c.told !== true),
+  })).filter((row) => row.contacts.length > 0);
+  owed.forEach((row) => row.contacts.forEach(add));
 
   const oldest = covered.length > 0 ? covered[covered.length - 1].now.created_at : null;
   // When the stand-down covering these alerts took effect, for the all-clear's
@@ -1136,10 +1149,12 @@ function standDownCoverage(found, marked = []) {
   // process's zone). On a repeat that is the earlier stand-down's own time.
   const stamps = covered.map(({ now }) => Number(now.withdrawn_ms)).filter((n) => Number.isFinite(n) && n > 0);
   const stoodDownAt = stamps.length > 0 ? Math.max(...stamps) : null;
-  return { alerts: covered.length, flockIds, contacts, legacyCutoff, oldestAt: oldest, stoodDownAt };
+  const ids = [...new Set([...covered.map(({ now }) => Number(now.id)), ...owed.map((row) => Number(row.id))])];
+  return { alerts: covered.length, flockIds, contacts, legacyCutoff, oldestAt: oldest, stoodDownAt, ids };
 }
 
 router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
+  let counted = false;
   try {
     const { timezone } = req.body || {};
 
@@ -1179,6 +1194,7 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
           error: 'You have already told your contacts you are OK a few times just now. Give it a few minutes.',
         });
       }
+      counted = true;
 
       // withdrawn_at and nothing else: created_at and contacts_alerted are what the
       // cooldown reads, and this must never block the next real SOS.
@@ -1231,15 +1247,17 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
     // from before migration 063 falls back to the list as it stood when that
     // alarm went out, merged in without repeating anybody the recorded lists
     // already name.
-    let withEmail = cover.contacts;
+    let { contacts: withEmail, ids: coveredIds } = cover;
     const alertIds = found.rows.map((r) => Number(r.id));
     let now = found;
-    while (now.rows.some(stillSending)) {
+    // One read that fails is not the end of an all-clear, so this clock ends the wait too.
+    const waitEnds = Date.now() + SENDING_MAX_MS;
+    while (now.rows.some(stillSending) && Date.now() < waitEnds) {
       await new Promise((resolve) => setTimeout(resolve, SENDING_POLL_MS));
       now = await pool.query(
         `SELECT ${STAND_DOWN_COLUMNS} FROM emergency_alerts WHERE user_id = $1 AND id = ANY($2::int[]) ORDER BY created_at DESC`,
         [req.user.id, alertIds]
-      );
+      ).catch(() => now);
     }
     if (now !== found) {
       if (!now.rows.some(reachedAnybody)) {
@@ -1249,7 +1267,7 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
           nothingToCancel: true,
         });
       }
-      withEmail = standDownCoverage(found.rows, now.rows).contacts;
+      ({ contacts: withEmail, ids: coveredIds } = standDownCoverage(found.rows, now.rows));
     }
     if (cover.legacyCutoff !== null) {
       const contacts = await pool.query(
@@ -1259,10 +1277,10 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
           ORDER BY created_at ASC`,
         [req.user.id, cover.legacyCutoff]
       );
-      const named = new Set(withEmail.map((c) => String(c.contact_email).trim().toLowerCase()));
+      const named = new Set(withEmail.map((c) => addressKey(c.contact_email)));
       for (const c of contacts.rows) {
         if (!isMailableAddress(c.contact_email)) continue;
-        const key = String(c.contact_email).trim().toLowerCase();
+        const key = addressKey(c.contact_email);
         if (named.has(key)) continue;
         named.add(key);
         withEmail.push(c);
@@ -1326,13 +1344,27 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
     );
 
     const told = [];
+    const toldKeys = [];
     settled.forEach((outcome, i) => {
       const c = withEmail[i];
       if (outcome.status === 'rejected') {
         console.error('[Safety] Stand-down email threw for', maskAddress(c.contact_email), outcome.reason?.message);
       }
-      if (outcome.status === 'fulfilled' && outcome.value?.sent === true) told.push(c.contact_name);
+      if (outcome.status === 'fulfilled' && outcome.value?.sent === true) {
+        told.push(c.contact_name);
+        toldKeys.push(addressKey(c.contact_email));
+      }
     });
+    // Who has been told goes on the rows, so anybody this did not reach is owed it by the next one.
+    await pool.query(
+      `UPDATE emergency_alerts
+          SET contact_recipients = (
+                SELECT jsonb_agg(c || jsonb_build_object('told',
+                         COALESCE((c->>'told')::boolean, FALSE) OR LOWER(TRIM(c->>'email')) = ANY($3::text[])))
+                  FROM jsonb_array_elements(contact_recipients) c)
+        WHERE user_id = $1 AND id = ANY($2::int[]) AND contact_recipients <> '[]'::jsonb`,
+      [req.user.id, coveredIds, toldKeys]
+    ).catch((e) => console.error('[Safety] Could not record who was told:', e.message));
 
     // Best-effort and never awaited by the response.
     if (told.length === 0) {
@@ -1363,6 +1395,8 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
     return undefined;
   } catch (err) {
     console.error('[Safety] Alert cancel error:', err);
+    // Ours to fail, so not one of the person's tries.
+    if (counted) giveBackCancel(req.user.id);
     res.status(500).json({
       error: 'Something went wrong and we could not tell your contacts you are OK. They still have your alert. Try again, or call them.',
       canRetry: true,
