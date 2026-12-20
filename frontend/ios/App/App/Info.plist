@@ -24,13 +24,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<!-- The UIScene lifecycle. An app built with the iOS 27 SDK does not launch
-	     on iOS 27 without this manifest. One scene, one window: the delegate
-	     named here (SceneDelegate.swift) builds the window and the Capacitor
-	     view controller in code, which is why there is no UISceneStoryboardFile
-	     entry. Adding one makes iOS build a second, unused view controller from
-	     Main.storyboard on every launch. The configuration name is the one
-	     AppDelegate.swift returns from configurationForConnecting. -->
+	<!-- The iOS 27 SDK needs this. SceneDelegate.swift builds the window, so no storyboard is
+	     named. -->
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -56,206 +51,45 @@
 	<array>
 		<string>arm64</string>
 	</array>
-	<!-- Portrait only. Every screen in the app is laid out as a single portrait
-	     column (bottom tab bar, full-height chat, bottom sheets), so declaring
-	     landscape advertised a layout the app has never supported. -->
+	<!-- Every screen is one portrait column. -->
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
-	<!-- When-in-use only, and that is the whole story: the app reads location
-	     for nearby venues, in-flock live share and the SOS alert, through the
-	     @capacitor/geolocation plugin in this shell (frontend/src/services/
-	     geolocation.js; the web API is the fallback in a browser). Nothing asks
-	     for always authorization, and no location background mode is declared.
-	     The plugin is still linked (frontend/package.json, and the generated
-	     capacitor.config.json lists GeolocationPlugin), and it references the
-	     always API, which is why the always-usage string below has to stay for
-	     as long as it links. -->
+	<!-- Asked for only while the app is open, and there is no background mode. -->
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Flock uses your location to show nearby venues and crowd levels, share live location with your group while a flock is active, and send your location to trusted contacts when you tap SOS.</string>
-	<!-- App Store Connect warned on build 28 (ITMS-90683) that the geolocation
-	     plugin references the always-on API, so this string is required even
-	     though the app asks only for while-in-use and never tracks in the
-	     background: there is no location entry in UIBackgroundModes. -->
+	<!-- Required because the geolocation plugin mentions the always-on API (ITMS-90683). The app
+	     never asks for it. -->
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Flock uses your location only while the app is open, to show nearby venues and crowd levels, share live location with your group while a flock is active, and send your location to trusted contacts when you tap SOS. It does not track you in the background.</string>
-	<!-- Camera. Three ways in, all started by an explicit tap:
-	       1. the in-app viewfinder (App.js `openCameraViewfinder`, getUserMedia,
-	          opened from the flock chat composer and the DM composer),
-	       2. the friend-code scanner (App.js `startQrScanner`, html5-qrcode,
-	          which decodes to `addFriendByCode`), and
-	       3. "Take Photo" on any of the three <input type="file" accept="image/*">
-	          pickers, which is the path that also reaches the profile picture.
-	          That third one is easy to miss when reading the code, because no
-	          line in the client mentions the camera: iOS puts the option in the
-	          file-input action sheet on its own. (The venue logo is no longer a
-	          picker: it is chosen from the linked Google listing's own photos,
-	          so neither the camera nor the library ever reaches it.)
-	     Every getUserMedia call passes { audio: false }, so no microphone string
-	     belongs here.
-
-	     These strings used to promise "stories". No client code renders, posts
-	     or reads a story: App.js states it outright at the `story: 'none'`
-	     takedown entry, and services/api.js `getStories` has zero callers. The
-	     claim was removed from the privacy policy and the community guidelines
-	     in f8dad66, and the permission prompt was the last place it survived.
-	     If a story UI ever ships, these strings change with it. -->
+	<!-- The photo viewfinder, the friend-code scanner, and "Take Photo" in the file pickers. No
+	     sound, so no microphone text. -->
 	<key>NSCameraUsageDescription</key>
 	<string>Flock uses the camera when you take a photo to send in a flock chat or a direct message or to set as your profile picture, and when you scan a friend's Flock code to add them.</string>
-	<!-- Photo library, read only. Three "choose a photo" file inputs, all
-	     <input type="file" accept="image/*"> handled in the web view:
-	     profile picture (`handlePhotoUpload`), flock chat (`handleChatImageSelect`),
-	     DM (`handleDmImageSelect`). The venue logo is NOT one of them: it is
-	     picked from the venue's own Google listing photos, never the library.
-	     Writing to the library has its own string, below. -->
+	<!-- Choosing a photo for a chat, a message or the profile picture. -->
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Flock uses your photo library when you pick a photo to send in a flock chat or a direct message or to set as your profile picture.</string>
-	<!-- Photo library, add only. No native code writes a photo, but two things
-	     the web view shows can, and both run inside this app's own process:
-	       1. "Share the night" on a finished plan (App.js `shareNightRecap`)
-	          draws a PNG and hands it to navigator.share as a file. WebKit
-	          presents that as a UIActivityViewController in the app, so the
-	          sheet's Save Image is a library write by Flock, not by the sheet.
-	       2. Long-pressing a full-size photo in a chat offers Save to Photos,
-	          which is the same write.
-	     Without this string iOS either leaves Save Image out of the sheet or
-	     stops the app when it is chosen. It was left out once on the belief
-	     that the share sheet carries its own permission; it does not. -->
+	<!-- Save Image in the share sheet counts as the app writing to the library. -->
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Flock saves an image to your photo library only when you choose to save one, like the card from Share the night.</string>
-	<!-- Contacts, read only, and only phone numbers.
-
-	     WHAT ASKS FOR IT. One thing:
-	     frontend/src/services/contacts.js `readContactPhoneNumbers`, which calls
-	     Contacts.requestPermissions() and then Contacts.getContacts() with the
-	     projection { phones: true } and nothing else. No name, no email, no
-	     image, no note, no postal address leaves the phone. There is no
-	     createContact or deleteContact call anywhere in the client, which is why
-	     this is the read string and there is nothing here about writing.
-
-	     WHEN IT FIRES, and this is the part that is easy to get wrong. iOS asks
-	     for contacts ONCE per install: a denial is permanent until the person
-	     opens Settings, and almost nobody does. So the prompt must never appear
-	     on launch, on sign-up, or on any screen the user did not ask for. The
-	     only call site is behind an explicit tap on the "Find friends from your
-	     contacts" control inside Add friends, after a screen that has already
-	     said in words what will be sent and what will be kept. Anything that
-	     fires this earlier is spending the one prompt this app gets on a moment
-	     when the user has no reason to say yes. (The notification prompt was
-	     the cautionary example: it used to be spent at cold start, and now it
-	     is asked only from a tap, services/firebase.js, pinned by
-	     pushPermissionMoment.test.js.)
-
-	     iOS 18 LIMITED ACCESS is a success, not a fallback. The plugin reports
-	     `limited` when the person chose which contacts to share, getContacts
-	     then returns only those, and the app treats that as a completed sync
-	     rather than nagging for full access. Do not add a "grant full access"
-	     prompt on top of it.
-
-	     WHY NOT THE PICKER INSTEAD. CNContactPickerViewController needs no
-	     authorization at all, which would be better, but the plugin's
-	     pickContact() requests full contacts permission before presenting it
-	     (see isContactsPermissionGranted in
-	     node_modules/@capacitor-community/contacts/ios/Sources/ContactsPlugin/ContactsPlugin.swift)
-	     and returns one contact per call. So it costs the same prompt and
-	     delivers less. If that plugin ever presents the picker without asking,
-	     the picker becomes the better path and this key can go. -->
+	<!-- Read only, phone numbers only, and asked only after a tap on "Find friends from your
+	     contacts", because iOS asks once per install. -->
 	<key>NSContactsUsageDescription</key>
 	<string>Flock checks your contacts against the people already using Flock so you can add the friends you already have. Only phone numbers are sent, they are not stored, and nothing else from a contact card leaves your phone.</string>
-	<!-- Exactly the custom schemes the app can be asked to open, and no more.
-
-	     The bill-split screen is the only place that opens one. The authority is
-	     backend/routes/billing.js, which builds `deepLink` for exactly two
-	     methods: venmo://paycharge (also used by /venmo-link) and
-	     cashapp://cash.app/pay. Its third method, Zelle, is built with
-	     `deepLink: null` and shows written instructions instead, because Zelle
-	     lives inside each bank's own app and has no shared scheme. `zelle` and
-	     `cash-app` were both listed here and neither is ever constructed, so
-	     they are gone. tel/sms/mailto are system schemes and need no entry.
-
-	     Be precise about what this key does and does not do here, because it is
-	     easy to assume it is load-bearing and it currently is not. Opening the
-	     link does NOT depend on it: window.open() on a non-http URL reaches
-	     Capacitor's WebViewDelegationHandler, which calls
-	     UIApplication.open(url) directly, and -open: needs no declaration. Only
-	     -canOpenURL: consults this list, and nothing in the app calls it.
-
-	     It is kept, accurate and trimmed, because it is the list -canOpenURL:
-	     would consult on the day something can call it. Nothing can today:
-	     @capacitor/app 8.x exposes getInfo, getState, getLaunchUrl, exitApp,
-	     minimizeApp and the listeners, and no canOpenUrl, and no other installed
-	     plugin bridges it either. So this array is still not load-bearing, and
-	     the silent-failure bug it used to describe was fixed WITHOUT it.
-
-	     What that bug was: with no Venmo app installed, -open: fails silently
-	     and the Pay button did nothing, because App.js reached for `webLink`
-	     only when `deepLink` was null, never when opening the deep link failed.
-	     App.js `attemptPaymentHandoff` now opens the deep link inside the tap
-	     and races the app going to the background (visibilitychange to hidden,
-	     pagehide) against a 1.5s timer. Background wins: the wallet took the
-	     link and nothing else happens. The timer wins: the payer gets a sheet
-	     with the web route on a fresh tap. Read the comment above that function
-	     before changing either side; the timing and the choice of signals are
-	     the whole correctness argument.
-
-	     If a canOpenURL bridge is ever added, this array stops being decorative
-	     and the race can become a straight question. Either way, keep these two
-	     entries in step with billing.js. -->
+	<!-- The payment apps a bill can open (backend/routes/billing.js). -->
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>venmo</string>
 		<string>cashapp</string>
 	</array>
-	<!-- No UIBackgroundModes. `remote-notification` used to be declared, and
-	     nothing earns it: backend/services/firebaseService.js sends every push
-	     with 'apns-push-type': 'alert' and an aps payload of sound + thread-id
-	     only. There is no content-available anywhere, so iOS never wakes the app
-	     in the background and the mode was a capability the app does not use.
-	     Alert push is unaffected by removing it; what push needs is the
-	     aps-environment entitlement, which App.entitlements still declares.
-	     If a silent/data push is ever added, add `content-available` there and
-	     this array back here in the same change. -->
-	<!-- No NSAppTransportSecurity key, i.e. no ATS exception of any kind, and
-	     that is correct rather than an oversight. The web layer is served from
-	     the bundle over capacitor://localhost and every origin it then talks to
-	     is https: the Railway API, MapTiler, Google Places, Firebase, PostHog.
-	     Nothing in frontend/ loads an http:// URL. If an exception is ever
-	     needed, scope it to the one domain with NSExceptionDomains rather than
-	     reaching for NSAllowsArbitraryLoads. -->
+	<!-- No UIBackgroundModes: every push is an alert, which needs none. -->
 
-	<!-- ONE URL scheme, and it is not a deep link. Google's iOS SDK completes
-	     sign-in by redirecting to the REVERSED form of the app's iOS OAuth
-	     client id, so that scheme has to be declared here or the sheet opens
-	     and never comes back. Nothing in the app builds or receives such a URL
-	     itself; it exists only as the callback GoogleSignIn hands to
-	     ASWebAuthenticationSession.
-
-	     THE VALUE BELOW IS THE REAL REVERSED CLIENT ID, set in 8e14b96, and it
-	     is not a placeholder any more. This comment said the opposite for two
-	     days after that commit landed, which is worse than saying nothing: the
-	     next reader's instruction was to replace a working callback scheme, and
-	     a wrong one here is a Google sheet that opens and never comes back.
-	     Change it only if the iOS OAuth client itself is reissued.
-
-	     Where it comes from, if it ever has to be reissued: Google Cloud
-	     console → APIs & Services → Credentials → Create credentials → OAuth
-	     client ID → Application type "iOS" → Bundle ID com.flockcorp.flock. The
-	     client id it issues reads <digits>-<hash>.apps.googleusercontent.com;
-	     the reversed form, which is what goes in the <string> below, is the same
-	     thing with the two halves swapped.
-	     The UNreversed client id also has to be set as REACT_APP_GOOGLE_IOS_-
-	     CLIENT_ID in the Codemagic `flock_web` env group; the two are read
-	     together by src/components/auth/useGoogleAuth.js, and while the env
-	     var is unset the Google button hides itself on native rather than
-	     shipping a button that cannot work.
-
-	     This is deliberately NOT a `flock://` deep-link entry. Nothing in the
-	     repo emits a flock: URL (push payloads carry relative paths, invites
-	     carry https links), so declaring one would be a capability no code
-	     uses — see the associated-domains note below, which is unchanged. -->
+	<!-- Google's sign-in callback: the iOS client id, reversed. Change it together with
+	     REACT_APP_GOOGLE_IOS_CLIENT_ID. There is no flock:// scheme, because nothing makes such a
+	     link; web links are handled in frontend/api/apple-app-site-association.js. -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -268,88 +102,7 @@
 		</dict>
 	</array>
 
-	<!-- ASSOCIATED DOMAINS IS ON NOW, AND STILL NOTHING OPENS THE APP. This
-	     block said the opposite until 2026-08-26 and the correction matters,
-	     because the two states look identical from a phone and have different
-	     fixes.
-
-	     What changed in 9fab8a9: the Associated Domains capability was enabled
-	     on App ID com.flockcorp.flock and App.entitlements now declares
-	     com.apple.developer.associated-domains for flockcorp.com and
-	     www.flockcorp.com. What did NOT change: every path in the association
-	     file is excluded. frontend/api/apple-app-site-association.js claims
-	     nothing, on purpose, and says at each entry why. iOS fetches the file,
-	     finds no path claimed, and hands the app no universal link, so the path
-	     branches of services/pushNavigation.js `intentFromUrl` (/f/123, /dm/45)
-	     are still unreachable on device. The reason is now "no path is claimed",
-	     not "no entitlement exists". Look in that file, not this one.
-
-	     `appUrlOpen` itself is NOT dead any more, and that is the other half of
-	     the correction. CFBundleURLTypes above declares Google's reversed client
-	     id, so iOS already delivers that callback URL to the app on every native
-	     Google sign-in, and pushNavigation's listener already sees it.
-	     `intentFromUrl` answers null for it (no invite, flock, dm, admin or tab
-	     parameter, and a pathname of /oauth2redirect), which is the correct
-	     answer and is why nothing misroutes. Do not "simplify" that function on
-	     the belief that no URL ever reaches it.
-
-	     Push taps still route through the FCM notification payload rather than a
-	     URL, unchanged by any of this.
-
-	     A `flock://` CFBundleURLTypes entry stays out, and the array above is
-	     not one: that entry is Google's OAuth callback, which the SDK itself
-	     produces and consumes. An app-owned scheme would be a declaration
-	     nothing produces — a repo-wide search for a flock scheme URL finds this
-	     comment, services/pushNavigation.js's own comment, and the abandoned
-	     mobile/ React Native port, and nothing that builds one.
-	     backend/services/firebaseService.js deepLinkPath emits relative paths
-	     (/?flock=12, /?dm=45, /?tab=you); routes/flocks.js emits
-	     PUBLIC_WEB_URL/i/<token>; emailService.js emits https links. Declaring
-	     an entry point no push, no email, no invite and no web page ever hands
-	     out is the "capability declared that no code uses" defect this shell's
-	     test file exists to catch, and iosShellConfigMatchesCode.test.js pins
-	     the absence of a flock scheme. It also would not move the problem
-	     people actually hit, which is the next paragraph. Add it in the SAME
-	     change as the first thing that emits such a URL, not before.
-
-	     The half that still costs growth is the invite link. An invite
-	     (https://www.flockcorp.com/i/<token>, shared via navigator.share) still
-	     opens the web invite page in Safari on a phone that has the app,
-	     because /i/* is excluded in the association file. Two things have to
-	     land together before that exclusion can be dropped, and both are code
-	     rather than configuration.
-
-	     services/pushNavigation.js `intentFromUrl` parses /f/:id and /dm/:id and
-	     does NOT parse /i/<token>, so an invite universal link would be
-	     delivered and then resolve to no intent at all. And the app has no
-	     screen that redeems an invite token; today that is the guest web page.
-	     Claiming /i/* before both exist would replace "opens Safari", which
-	     works, with "opens the app on whatever screen it was already on", which
-	     leaves the person no route to the plan at all. That is why the
-	     exclusion is written as a decision in the association file and not as a
-	     TODO. -->
-
-	<!-- Export compliance, verified against the bundle on 2026-08-14. The only
-	     cryptography this app performs is standard TLS supplied by the OS: the
-	     web layer talks HTTPS/WSS through WKWebView's stack, and every native
-	     plugin (Sign in with Apple, Firebase Messaging, RevenueCat) rides OS
-	     frameworks that do the same. What was checked, so the next reader does
-	     not have to re-derive it: no crypto library appears in frontend
-	     package.json dependencies, no file under frontend/src calls WebCrypto
-	     or any cipher API, and the one lockfile hit (crypto-random-string) is
-	     react-scripts build tooling that never ships. That usage is exempt, so
-	     false is the correct value, and declaring it here answers App Store
-	     Connect's export question once instead of on every single upload.
-
-	     France: the French declaration obligation attaches to NON exempt
-	     encryption only, so this value also means no French paperwork exists
-	     for this app. The day someone adds encryption of their own (an E2E
-	     chat layer, a custom cipher, a bundled crypto library) this key flips,
-	     the per-build question returns, and the France answer has to be
-	     revisited in the same change. iosShellConfigMatchesCode.test.js pins
-	     the premise: it fails if a crypto dependency or a WebCrypto call ever
-	     appears, which is the moment this comment stops being true.
-	     Submission-day answers live in APP-STORE-SUBMISSION.md at repo root. -->
+	<!-- Only the system's own HTTPS encryption, which is exempt. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

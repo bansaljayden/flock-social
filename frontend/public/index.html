@@ -3,160 +3,28 @@
   <head>
     <meta charset="utf-8" />
 
-    <!-- ═══════════════════════════════════════════════════════════════════
-         CONTENT SECURITY POLICY — the copy that reaches the iOS binary.
-
-         There are two origins that run this app and only one of them was
-         covered. frontend/vercel.json sends an enforcing CSP as an HTTP
-         response header, which is www.flockcorp.com and nothing else. The
-         App Store build is a Capacitor shell with `webDir: 'build'` and no
-         `server.url`, so it serves this same bundle out of the app package
-         over capacitor://localhost and never fetches a Vercel response at
-         all. Same localStorage token, same innerHTML/setHTML sinks, same
-         13-year-old audience floor, and until this tag it had no policy of
-         any kind. A meta CSP is the only form that travels with the bundle.
-
-         This tag applies on the web too, and that is the constraint that
-         shapes it. When a document carries both a header policy and a meta
-         policy, BOTH are enforced and the effective policy is their
-         INTERSECTION — the narrower of the two wins for every directive. So
-         this value is derived from vercel.json's header and is a
-         SUPERSET-OR-EQUAL of it, directive for directive: every source in
-         the header is here, and the only additions are the two native
-         schemes, which no browser origin can ever match. The intersection on
-         www.flockcorp.com is therefore exactly the header, unchanged.
-         `frontend/src/__tests__/appOriginCsp.test.js` reads both out of
-         source and fails if this stops being true. Do not tighten a
-         directive here to harden native — tightening here narrows the WEB
-         app as well. Native-only tightening belongs in a separate file, or
-         nowhere.
-
-         What was dropped, and why it is not a loss:
-           frame-ancestors — IGNORED in a meta policy by every browser
-             (HTML-delivered policies cannot govern who frames the document).
-             vercel.json still sends `frame-ancestors 'self'` for the web,
-             alongside X-Frame-Options: SAMEORIGIN. A native WebView cannot be
-             framed by anything, so there is nothing to lose on that side.
-           report-uri / report-to / sandbox — also meta-ignored. The header
-             carries none of them today; if one is ever added to vercel.json
-             it stays header-only for the same reason.
-         Those three are why the header is NOT redundant with this tag. The
-         two are complementary and both have to stay.
-
-         WHY capacitor://localhost AND ionic://localhost are spelled out.
-         On native, 'self' resolves to the custom-scheme origin the WebView
-         was loaded from, which is capacitor://localhost for this config
-         (`ios` block in capacitor.config.ts, no `server` override, so the
-         Capacitor default). Listing it literally costs nothing on the web —
-         a page on https://www.flockcorp.com can never match a
-         capacitor:-scheme source — and it means a WebKit build that declines
-         to match 'self' against a custom scheme still loads the bundle
-         instead of white-screening. ionic://localhost is the other scheme
-         Capacitor has shipped as a default; it is here for the same reason.
-         They are added, never substituted, so the web behaviour is untouched.
-
-         The two entries that look removable on native and are not removable
-         here. Native does not need https://accounts.google.com in script-src
-         (useGoogleAuth.js guards the GSI web script behind isNativeIos() and
-         the native path is the plugin) and it does not need
-         https://www.gstatic.com (there is no service worker under
-         capacitor://; push is @capacitor-firebase/messaging). Both stay
-         because the web needs them: gstatic is load-bearing for
-         firebase-messaging-sw.js's importScripts — dropping it does not lose
-         a script tag, it makes serviceWorker.register() reject and web push
-         silently stops registering anyone. Removing either from this tag
-         would intersect them out of the web policy.
-
-         `worker-src blob:` and `img-src blob: data:` are MapLibre. Without
-         them the map is a blank rectangle and nothing logs an error anyone
-         reads.
-
-         This tag sits directly after <meta charset> because a meta policy
-         governs only what is parsed after it, and the icon/manifest links
-         below are real subresource loads.
-         ═══════════════════════════════════════════════════════════════════ -->
+    <!-- Content security policy. The iPhone app serves this page from its own bundle and gets no
+         headers, so the policy has to be here. On the web the browser applies the header's policy
+         as well, so this one must allow everything that one allows (appOriginCsp.test.js). -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor://localhost ionic://localhost; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self' capacitor://localhost ionic://localhost https://accounts.google.com https://appleid.cdn-apple.com https://www.gstatic.com https://us-assets.i.posthog.com; style-src 'self' capacitor://localhost ionic://localhost 'unsafe-inline'; img-src 'self' capacitor://localhost ionic://localhost data: blob: https://api.flockcorp.com https://flock-app-production.up.railway.app https://api.maptiler.com https://basemaps.cartocdn.com https://*.basemaps.cartocdn.com https://api.dicebear.com https://*.ticketm.net https://maps.ticketmaster.com https://mapsapi.tmol.io https://maps.googleapis.com https://www.gstatic.com; font-src 'self' capacitor://localhost ionic://localhost data:; media-src 'self' capacitor://localhost ionic://localhost; worker-src 'self' capacitor://localhost ionic://localhost blob:; child-src 'self' capacitor://localhost ionic://localhost blob:; frame-src 'self' capacitor://localhost ionic://localhost https://accounts.google.com https://www.youtube-nocookie.com; connect-src 'self' capacitor://localhost ionic://localhost https://api.flockcorp.com wss://api.flockcorp.com https://flock-app-production.up.railway.app wss://flock-app-production.up.railway.app https://api.maptiler.com https://basemaps.cartocdn.com https://*.basemaps.cartocdn.com https://us.i.posthog.com https://us-assets.i.posthog.com https://accounts.google.com https://*.googleapis.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io; manifest-src 'self' capacitor://localhost ionic://localhost" />
 
-    <!-- viewport-fit=cover is REQUIRED and must not be removed: it is what makes
-         the Capacitor WebView edge to edge, so the app paints into the rounded
-         screen corners like a native app instead of sitting in a letterboxed
-         rectangle. It also means the WebView extends UNDER the Dynamic Island
-         and the home indicator, and env(safe-area-inset-*) only reports real
-         values while it is present. Honouring those insets is the app's job:
-         see the SAFE-AREA CONTRACT block at the top of src/index.css. Removing
-         this tag to "fix" clipped content is the wrong fix. -->
-    <!-- No maximum-scale / user-scalable=no. Blocking pinch zoom fails WCAG 1.4.4
-         (Resize Text) and is the only enlargement mechanism a low-vision user has
-         in an app whose type is hardcoded px. Do not re-add them: if pinch zoom
-         reveals a broken fixed element, fix the element. -->
+    <!-- viewport-fit=cover lets the app draw under the rounded corners; index.css keeps content
+         inside the safe areas. -->
+    <!-- No maximum-scale: people need to be able to zoom in. -->
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 
-    <!-- The launch navy, #0b1a2e. The same value is hardcoded three places on
-         purpose and they must move together: the iOS LaunchScreen.storyboard
-         background, `ios.backgroundColor` in capacitor.config.ts, and this tag.
-         It is deliberately NOT either app theme (cream #f1ede0 / slate #0f172a):
-         it only shows during the splash-to-first-paint handoff, and matching the
-         splash is what makes that handoff invisible. manifest.json repeats it as
-         theme_color and background_color for the same reason. -->
+    <!-- The launch navy, the same as in LaunchScreen.storyboard and capacitor.config.ts. -->
     <meta name="theme-color" content="#0b1a2e" />
 
-    <!-- iOS turns bare digit runs into blue tel: links. In a planning app that
-         means "9 PM", "$40", and "Fri 8:30" become tappable. This kills the
-         auto-detection only; the explicit <a href="tel:911"> in the SOS sheet
-         and the venue phone links keep working. -->
+    <!-- Stops iOS from turning "9 PM" or "$40" into phone links. -->
     <meta name="format-detection" content="telephone=no" />
 
     <meta name="description" content="Flock, founded by Jayden Bansal, a high school junior in Pennsylvania, is an app for bringing friends together and venues to life." />
 
-    <!-- ═══════════════════════════════════════════════════════════════════
-         SHARE PREVIEW (Open Graph + Twitter)
-
-         These are the DEFAULT tags. One index.html is served for every route
-         (CRA has no server rendering), so whatever is written here is what
-         iMessage, Slack, Discord and WhatsApp show for the homepage and for
-         every page that is not prerendered. The pages the Cloudflare build
-         prerenders besides "/" (scripts/build-cloudflare.js PRERENDER) write
-         their own title, description and og:url over these from their
-         effects (src/website/shareCard.js, which restores these values on the
-         way out), and the snapshot keeps what they wrote.
-
-         Invite links are the EXCEPTION and no longer fall back to this block.
-         frontend/api/invite-preview.js now answers /i/<token> for the preview
-         bots, via the UA-conditional rewrite in vercel.json, and returns
-         "Sarah invited you to Friday Night Out" with the date, the venue and
-         the going count. Verified live 2026-08-14: facebookexternalhit,
-         Twitterbot, Slackbot, Discordbot, WhatsApp, Applebot and the real
-         iMessage user agent all reach the function; humans still get the React
-         app at the same URL. That function falls back to exactly the tags
-         below whenever the token is missing, malformed, revoked, or the
-         backend does not answer inside 2.5s, so this block is still the floor
-         for invites and must stay generic and true.
-
-         Rules for editing this block:
-         - og:image must be an ABSOLUTE url on the canonical host. www is
-           canonical; the apex 308-redirects to it, and several scrapers do not
-           follow redirects when fetching an image.
-         - og:image and twitter:image end in ?v= and the first 8 hex digits of
-           og-image.png's sha256. Cloudflare's edge keeps /og-image.png for a
-           day (cloudflare/_headers) and preview sites keep an image by its URL
-           for longer, so a card regenerated under the same name went on
-           showing the old one. A new hash is a new URL no cache holds.
-           ogImageCopy.test.js fails until this file, api/marketing-page.js
-           and api/invite-preview.js all name the PNG's current hash.
-         - There is deliberately NO og:url. A static one would claim every
-           invite link IS the homepage, and Facebook/Messenger would then
-           collapse the preview onto flockcorp.com and send the tap there
-           instead of to the invite. With it absent, scrapers use the URL they
-           actually fetched, which is correct on every route. A prerendered
-           page's own og:url is safe because its snapshot is served only at
-           that page's path, and shareCard.js removes it on navigation.
-         - shareCard.js repeats this block's title and description as
-           DEFAULT_CARD; marketingRouteMetadata.test.js holds them equal.
-         - Every claim here has to be true of the shipping build. Voting, the
-           crowd read, and bill splitting all ship. PAYWALL_ENABLED has been on
-           since 2026-11-13, so any "free" added here has to mean free to use,
-           with Flock Pro optional, as the JSON-LD below says it.
-         ═══════════════════════════════════════════════════════════════════ -->
+    <!-- Share previews. These are the defaults for every page that does not set its own
+         (src/website/shareCard.js). The picture's ?v= is the start of its sha256, so a new picture
+         gets a new address (ogImageCopy.test.js). There is no og:url, because it would send every
+         invite link to the homepage. -->
     <meta property="og:title" content="Flock | Nurturing friendship, one flock at a time" />
     <meta property="og:description" content="Flock, founded by Jayden Bansal, a high school junior in Pennsylvania, is an app for bringing friends together and venues to life." />
     <meta property="og:image" content="https://www.flockcorp.com/og-image.png?v=b3512f5c" />
@@ -173,11 +41,6 @@
     <meta name="twitter:image" content="https://www.flockcorp.com/og-image.png?v=b3512f5c" />
     <meta name="twitter:image:alt" content="Flock. Nurturing friendship, one flock at a time." />
 
-    <!-- Icons. The sizes below are the real contents of each file, not a wish
-         list: favicon.ico is a 3-image ICO (16/32/48, verified by reading its
-         directory), logo192.png is 192, apple-touch-icon.png is 180. All are the
-         cream disc with the three-bird mark, so the app is recognisable at 16px
-         and at 180px. If you regenerate favicon.ico, re-check these numbers. -->
     <link rel="icon" href="%PUBLIC_URL%/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/png" sizes="192x192" href="%PUBLIC_URL%/logo192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="%PUBLIC_URL%/apple-touch-icon.png" />
@@ -186,126 +49,24 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Flock" />
-    <!-- Safari on an iPhone shows its own banner for the App Store app from
-         this tag: "Open" where the app is installed, the listing where it is
-         not. Safari there has no web notifications outside a home-screen
-         install, so the app is the only way that phone can be told anything.
-         The tag does nothing in other browsers or inside the app's own web
-         view. No app-argument: the links the app claims already
-         open in it as universal links. -->
+    <!-- Safari's own banner for the App Store app. -->
     <meta name="apple-itunes-app" content="app-id=6781442127" />
 
-    <!-- Which build this is. scripts/build.js names the build (the short
-         commit it came from, or the build date) and the build writes that
-         name here; the foot of the web's You screen reads it off this tag
-         (src/lib/appVersion.js). It is in the HTML, which is fetched fresh on
-         every load, and not in a script: compiled into the JavaScript it
-         changed that file's bytes on every deploy, so the file and the main
-         bundle were renamed even when no code had changed, and a tab left
-         open asked for a script the site no longer had. A page served by
-         `npm start` keeps the placeholder, which the reader does not take
-         for an id. -->
+    <!-- Which build this is, shown at the foot of the You screen. It is not in a script, so a
+         script's name does not change with every build. -->
     <meta name="flock-build" content="%REACT_APP_BUILD_ID%" />
 
-    <!-- The API handshake, moved off the critical path.
-         The first call to the backend (getCurrentUser, and the landing page's
-         /api/pro-offer read) cannot start until the app chunk has downloaded
-         AND executed, and only then does it pay DNS + TCP + TLS to a second
-         origin. Measured from Pennsylvania that handshake is 60 to 100 ms,
-         and every millisecond of it was serial with the JavaScript.
-
-         This starts it during HTML parse instead, in parallel with the chunk
-         download, so by the time the code wants the connection it is already
-         open. It is here rather than injected from index.js on app routes
-         only because the whole point is to beat main.js, and code inside
-         main.js cannot.
-
-         crossorigin because these are CORS requests carrying an
-         Authorization header; without the attribute the browser would warm a
-         connection in the wrong credentials mode and open a second one
-         anyway. On the marketing pages the cost of being wrong is one idle
-         socket the browser reaps on its own. -->
+    <!-- Opens the connection to the API while the scripts are still downloading. crossorigin
+         matches the requests that use it. -->
     <link rel="preconnect" href="https://api.flockcorp.com" crossorigin />
 
     <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
     <title>Flock | Nurturing friendship, one flock at a time</title>
 
-    <!-- ═══════════════════════════════════════════════════════════════════
-         STRUCTURED DATA (JSON-LD)
-
-         Before this block the site had zero structured data on every route,
-         so nothing told a search or answer engine what Flock is, who makes
-         it, or that it costs nothing.
-
-         Only SITE-LEVEL entities belong here, because this one file is the
-         response for /, /about, /privacy, /terms, /i/<token> and the
-         Capacitor shell alike. Every entity below is true on all of them.
-         Each carries an @id anchored to the homepage, so a crawler that meets
-         it on /privacy still resolves one Organization and one WebApplication
-         for the whole site rather than seven copies.
-
-         Page-SPECIFIC schema must NOT go here. The FAQ on /support is the
-         obvious candidate for FAQPage and it would be wrong in this file: it
-         would claim /privacy and /terms carry those same questions. That one
-         belongs in src/website/SupportPage.js, injected per route.
-
-         This same @graph is duplicated, on purpose, in api/marketing-page.js,
-         which serves a static HTML rendering of the five marketing routes to
-         AI crawlers that cannot execute JavaScript (UA-conditional rewrites
-         in vercel.json, same pattern as the invite preview). The two copies
-         are pinned to each other by src/__tests__/aiCrawlerSurface.test.js:
-         edit this block and that suite tells you where the other copy is.
-
-         Rules for editing:
-         - No aggregateRating, no ratingValue, no userInteractionCount, no
-           downloadCount. Nothing on the site publishes those figures, and
-           inventing any of them is fabricated review markup and is a
-           manual-action risk, not a shortcut.
-         - The one credibility claim, `award`, is the DECA credential in the
-           same words the visible site uses. Do not add anything here the
-           rendered pages do not say.
-         - The App Store listing, https://apps.apple.com/app/id6781442127,
-           is live since Apple released Flock 1.0 on 2026-11-04. It is the
-           app entity's sameAs and installUrl, never the Organization's: the
-           seller on the listing is the developer account's holder, not
-           Flock Social LLC. It went in with the App Store badges
-           (src/website/AppStoreBadge.js, TapPage.js APP_STORE_LIVE).
-         - The Organization's sameAs lists only profiles the site itself
-           links to: the YouTube channel (footer and /about) and the GitHub
-           repository (home page).
-           The two Person entries carry the names and titles /about shows, in
-           the same words, so a search for either name can resolve to Flock.
-           The address is the state only, as /about says it ("a Pennsylvania
-           company").
-         - operatingSystem names both ways Flock runs: the iPhone app (the
-           listing requires iOS 15 or later) and any web browser.
-         - applicationCategory is LifestyleApplication, and it said
-           SocialNetworkingApplication until 2026-09-22. That value is a
-           machine-readable claim about what the product IS, and it contradicted
-           what the site says in words: llms.txt states Flock "is not a
-           messaging app, a calendar app, a standalone bill splitter, a social
-           feed, or a venue review site", and AboutPage.js says "There is
-           nothing to scroll and nobody to follow." An answer engine reads this
-           field, not the prose, so the field was the version being quoted.
-           There is no feed, no follow graph and no profile to browse; the
-           category has to describe the product the prose describes.
-         - offers is what Flock sells. The price 0 Offer stood alone while
-           PAYWALL_ENABLED was unset, and was true only then. Flock Pro went on
-           sale with it on 2026-11-13, so the free Offer sits beside Pro's
-           monthly and yearly Offers, at the prices /pro sells them for (GET
-           /api/pro-offer reads them from Stripe). A Pro price change moves
-           these two, and the copy in api/marketing-page.js, in the same
-           change; aiCrawlerSurface.test.js holds them to the stated-price
-           registry (backend/services/statedPrices.js). If the paywall is ever
-           switched off, the Pro Offers come out.
-         - featureList entries must each be a feature that ships today.
-         - legalName is "Flock Social LLC", the registered name of the
-           Pennsylvania company that operates Flock. It was absent from
-           2026-08-21 until the company existed: the string it said before,
-           "Flock Corp", had no registration behind it, and legalName is a
-           machine-readable claim that one exists. It moves with OPERATOR in
-           PrivacyPolicy.js and TermsOfService.js.
-         ═══════════════════════════════════════════════════════════════════ -->
+    <!-- Structured data for the whole site. api/marketing-page.js has the same block for crawlers
+         (aiCrawlerSurface.test.js keeps the two equal). Every claim here is also on the pages,
+         there are no ratings or download counts, and the prices follow
+         backend/services/statedPrices.js. -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -431,46 +192,13 @@
       ]
     }
     </script>
-    <!-- Fraunces (display) + Hanken Grotesk (body) are self-hosted and bundled
-         from src/fonts (@font-face in index.css), so they render offline inside
-         the Capacitor WebView instead of relying on a CDN. Nothing render-
-         blocking belongs in this head: no font CDN link, no analytics tag, no
-         third-party script. Sentry and PostHog are dynamic imports in
-         src/index.js and are not fetched at all unless their env keys are set.
-         There is no rel=canonical here either: one static canonical would point
-         /about, /privacy and /terms at the homepage and get them dropped from
-         the index. Canonicals are served per route as HTTP Link headers from
-         frontend/vercel.json, which is also where caching, the security headers
-         and the noindex on /i/ and /admin/ live. vercel.json is validated
-         against Vercel's own schema and rejects unknown keys, so it can carry
-         no comments of its own; this block is its documentation. -->
-
-    <!-- The landing page hero screenshot is preloaded, but not from here.
-         It is a per-route HTTP Link header on "/" in frontend/vercel.json
-         (beside the canonical), because this one file is also the response for
-         /app, /signup, /about, /privacy, /i/<token>, /admin and the Capacitor
-         shell, and a preload here would make every one of them fetch 57 KB they
-         never paint.
-
-         Until 2026-10-02 there was no preload at all: the Fraunces h1 measured
-         as the largest contentful paint at every width, so the screenshot was
-         off the LCP path. The fold has changed since. Measured 2026-10-02 the
-         screenshot IS the LCP element, on Lighthouse's mobile run (412px, Slow
-         4G) and on a 1366px desktop, and on mobile it was not requested until
-         270 ms, after the JavaScript that renders it. The header starts it with
-         the HTML. `type` gates it on WebP support, which matches the
-         <source type="image/webp"> in LandingPage.js exactly, so a browser
-         without WebP preloads nothing and still gets the PNG from <picture>.
-         If the fold is recomposed again, re-measure which element is the LCP
-         before keeping or dropping it. -->
+    <!-- Fonts are bundled, and Sentry and PostHog load later, so nothing here blocks the first
+         paint. This file serves every page, so canonical addresses and the home page's preload are
+         sent as headers (vercel.json). -->
 
   </head>
   <body>
-    <!-- The CRA default read "You need to enable JavaScript to run this app.",
-         which names no product and offers no next step. This is the whole page
-         for anyone with scripting off, and on /tap that person is a stranger
-         who just tapped an NFC tag, so it says who we are and where else to
-         go. It is one string served on every route; keep it generic. -->
+    <!-- Shown on any page to somebody with scripting off. -->
     <noscript>
       Flock needs JavaScript to run. Turn it on and reload this page, or open
       flockcorp.com in another browser.

@@ -2,20 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- No tracking: no ad SDK, no data broker, no cross-app identifier, and
-	     AppTrackingTransparency is not linked (iosShellConfigMatchesCode pins
-	     that). So there are no tracking domains to list either. -->
+	<!-- No ad SDK, no data broker and no identifier across apps, so there are no tracking domains
+	     either. -->
 	<key>NSPrivacyTracking</key>
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
-	<!-- The same selections as the App Privacy answers in App Store Connect:
-	     every type is linked to the account except crash reports, none is used
-	     for tracking, and the only purposes are app functionality and
-	     first-party analytics. A change here is a change to those answers, and
-	     the other way round.
-	     No date of birth: the iPhone app asks for none (App Review, 2026-10-18,
-	     guideline 5.1.1(v)); only the website's sign-up asks for a year. -->
+	<!-- The same answers as App Privacy in App Store Connect, so the two change together. Only the
+	     website's sign-up asks for a birth year. -->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
 		<!-- Display name, shown to friends. -->
@@ -165,11 +159,9 @@
 				<string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
 			</array>
 		</dict>
-		<!-- A crash report the person chooses to send from the crash screen
-		     ("Send this to Flock"): the boundary, the error name, a scrubbed
-		     message, the build. backend/routes/clientCrash.js takes no auth and
-		     stores no account, IP or user agent, so it is NOT linked, and it is
-		     kept 90 days. -->
+		<!-- A crash report sent from the crash screen ("Send this to Flock"). It carries no
+		     account, IP address or user agent, so it is not linked, and it is kept for 90 days
+		     (backend/routes/clientCrash.js). -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeCrashData</string>
@@ -183,14 +175,8 @@
 			</array>
 		</dict>
 	</array>
-	<!-- Required-reason APIs compiled into the App binary. SwiftPM links the
-	     plugin targets statically, so their calls are the app's calls, and
-	     neither plugin below ships a manifest of its own.
-	     UserDefaults: @capacitor-community/apple-sign-in parks the pending
-	     sign-in call id in app-only defaults until Apple answers, and
-	     @capgo/capacitor-social-login keeps its provider sessions there. CA92.1
-	     is Apple's reason for reading and writing defaults only this app can
-	     see. -->
+	<!-- The two sign-in plugins keep their state in UserDefaults that only this app can read
+	     (CA92.1). They are compiled into the app and ship no manifest of their own. -->
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>
