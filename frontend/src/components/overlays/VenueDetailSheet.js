@@ -7,7 +7,7 @@ import Icons from '../ui/Icons';
 import { openMapsChooser } from '../ui/MapsChooser';
 import StaticVenueMap, { paletteIsDark } from '../map/StaticVenueMap';
 import { BirdNote, WARM_BIRD } from '../ui/BirdieBird';
-import { onVenuePhotoError } from '../../lib/venuePhoto';
+import { isPlaceholder, onVenuePhotoError } from '../../lib/venuePhoto';
 import { submitVenueReview, userMessage } from '../../services/api';
 import VenueEventsSection from './VenueEventsSection';
 import { GoogleMapsMark, PhotoCredit, creditAt, usableCredit } from '../ui/GoogleCredit';
@@ -30,7 +30,7 @@ function CreditedPhoto({ src, credit }) {
   const [failed, setFailed] = React.useState(false);
   return (
     <>
-      <img src={src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} onError={(e) => { setFailed(true); onVenuePhotoError(e); }} />
+      <img src={src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} onError={(e) => { setFailed(true); onVenuePhotoError(e); }} onLoad={(e) => { if (!isPlaceholder(e.target)) setFailed(false); }} />
       {!failed && (
         // Top left, the one corner the close button, the arrows, the dots and
         // the name leave free.

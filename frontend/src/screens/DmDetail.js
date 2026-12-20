@@ -914,7 +914,7 @@ export default function DmDetail({
                           src={resolveVenuePhoto(venue.photo_url)}
                           alt=""
                           style={{ width: '44px', height: '44px', borderRadius: 'var(--r-md)', objectFit: 'cover', flexShrink: 0 }}
-                          onError={(e) => { e.target.onerror = null; e.target.src = VENUE_PHOTO_PLACEHOLDER; }}
+                          onError={onVenuePhotoError}
                         />
                       ) : (
                         <div style={{ width: '44px', height: '44px', borderRadius: 'var(--r-md)', backgroundColor: getCategoryColor(venue.category), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

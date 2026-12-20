@@ -241,6 +241,18 @@ describe('the venue sheet', () => {
     const header = container.querySelector(`img[src="${PHOTO_A}"]`);
     fireEvent.error(header);
     expect(screen.queryByTestId('photo-credit')).toBeNull();
+    fireEvent.load(header);
+    expect(screen.queryByTestId('photo-credit')).toBeNull();
+  });
+
+  test('the photo that comes back with the connection brings its credit', () => {
+    const { container } = render(React.createElement(VenueDetailSheet, props()));
+    const header = container.querySelector(`img[src="${PHOTO_A}"]`);
+    fireEvent.error(header);
+    act(() => { window.dispatchEvent(new Event('online')); });
+    expect(header.getAttribute('src')).toBe(PHOTO_A);
+    fireEvent.load(header);
+    expect(screen.getByTestId('photo-credit')).toBeTruthy();
   });
 
   test('a seed photo that came without its credit is not drawn: the map stands in, and the events go on the art', () => {
