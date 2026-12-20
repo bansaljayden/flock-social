@@ -22,6 +22,7 @@ process.env.JWT_SECRET = 'test-secret-for-friend-withdrawn';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 delete process.env.RESEND_API_KEY;
 
+let app;
 let pg;
 let pool;
 let dataDir;
@@ -39,7 +40,7 @@ test.before(async () => {
   const { migrate } = require('../db/migrate');
   await migrate(pool);
   ({ signUserToken } = require('../middleware/auth'));
-  const app = express();
+  app = express();
   app.use(express.json());
   app.set('io', null);
   app.use('/api/friends', require('../routes/friends'));
@@ -81,6 +82,24 @@ const rowOf = async (a, b) => (await pool.query(
   'SELECT status, created_at FROM friendships WHERE requester_id = $1 AND addressee_id = $2', [a.id, b.id]
 )).rows[0];
 const sent = async (who) => (await call('GET', '/api/friends/outgoing', who)).body.requests.map((r) => r.id);
+
+test('a friend who is removed leaves both Tonight lists, as a cleared status does, and a cancelled request tells nobody', async () => {
+  const [ada, bo, cy] = [await user('Ada'), await user('Bo'), await user('Cy')];
+  await pool.query("INSERT INTO friendships (requester_id, addressee_id, status) VALUES ($1, $2, 'accepted'), ($3, $1, 'pending')", [ada.id, bo.id, cy.id]);
+  const emitted = [];
+  app.set('io', { to: (room) => ({ emit: (...event) => emitted.push([room, ...event]) }) });
+  try {
+    assert.equal((await call('DELETE', `/api/friends/${ada.id}`, cy)).status, 200);
+    assert.deepEqual(emitted, []);
+    assert.equal((await call('DELETE', `/api/friends/${bo.id}`, ada)).status, 200);
+    assert.deepEqual(emitted, [
+      [`user:${bo.id}`, 'availability_updated', { userId: ada.id, status: null }],
+      [`user:${ada.id}`, 'availability_updated', { userId: bo.id, status: null }],
+    ]);
+  } finally {
+    app.set('io', null);
+  }
+});
 
 test('the widened CHECK holds withdrawn and still refuses anything else', async () => {
   const a = await user('Ada');

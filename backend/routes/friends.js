@@ -619,7 +619,7 @@ router.delete('/:userId', async (req, res) => {
       `DELETE FROM friendships
        WHERE ((requester_id = $1 AND addressee_id = $2) OR (requester_id = $2 AND addressee_id = $1))
          AND NOT (status IN ('declined', 'withdrawn') AND requester_id = $1)
-       RETURNING id`,
+       RETURNING id, status`,
       [req.user.id, userId]
     );
 
@@ -633,6 +633,12 @@ router.delete('/:userId', async (req, res) => {
       return res.status(404).json({ error: 'No friendship found' });
     }
 
+    // Each leaves the other's Tonight list, with the event a cleared status sends.
+    const io = req.app.get('io');
+    if (io && result.rows.some((r) => r.status === 'accepted')) {
+      io.to(`user:${userId}`).emit('availability_updated', { userId: req.user.id, status: null });
+      io.to(`user:${req.user.id}`).emit('availability_updated', { userId, status: null });
+    }
     res.json({ message: 'Removed' });
   } catch (err) {
     console.error('Remove friend error:', err);

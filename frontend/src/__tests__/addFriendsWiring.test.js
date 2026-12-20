@@ -1501,6 +1501,7 @@ describe('8. a block, and what was still on its way about them', () => {
       withoutPersonPin: (pins) => pins,
       setDmMemberLocation: noop,
       refreshFlockRoster: noop,
+      refreshFriendsPulses: noop,
       loadFlockMessages: noop,
       loadBlockedUsers: noop,
     });
