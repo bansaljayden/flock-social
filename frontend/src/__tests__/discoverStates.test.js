@@ -53,7 +53,7 @@ test('the category filter drives pins, heat and an empty sentence from one predi
 });
 
 test('a quota refusal that names its window, or search turned off, does not offer a retry that cannot work', () => {
-  expect(explore).toMatch(/\{!\/again in \\d\+\/i\.test\(venueLoadError \|\| ''\) && !\(!locationError && \/turned off right now\/i\.test\(venueLoadError \|\| ''\)\) && <button className="hit44" onClick=\{\(\) => \{ setLocationError\(''\); setVenueLoadError\(''\);/);
+  expect(explore).toMatch(/\{!\/again in \\d\+\/i\.test\(venueLoadError \|\| ''\) && !\(!locationError && \/turned off right now\/i\.test\(venueLoadError \|\| ''\)\) && <button className="hit44" onClick=\{\(\) => \{ if \(boxSearchFailed && !locationError\) \{ commitVenueSearch\(\); return; \} setLocationError\(''\); setVenueLoadError\(''\);/);
 });
 
 test('a category-shaped hourly curve says so in the chart\'s heading', () => {
