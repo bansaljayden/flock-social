@@ -30,6 +30,13 @@ touched() { echo "$CHANGED" | grep -q "^$1"; }
 
 FAILED=""
 
+# The suites test what is installed, so a stale install would pass them on packages that do not ship.
+for part in backend frontend; do
+  if touched "$part/"; then
+    node tools/hooks/installed-vs-lock.js "$part" || { echo "pre-push: REFUSED."; exit 1; }
+  fi
+done
+
 if touched "flock-sensor/"; then
   echo "pre-push: sensor suite"
   ( cd flock-sensor && python -m unittest -q test_main.py ) || FAILED="$FAILED sensor"
