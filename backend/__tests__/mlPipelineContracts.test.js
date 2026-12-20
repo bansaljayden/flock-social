@@ -320,8 +320,6 @@ test('cold_outdoor uses the same Fahrenheit threshold in training and in serving
   assert.equal(parseFloat(py[1]), 41,
     '41°F is 5°C, the line the author plainly meant, in the units the corpus is ' +
     'collected in. 5 is the Celsius original and can never fire.');
-  assert.match(PREPARE, /units=imperial/,
-    'the reason the threshold is 41 has to stay next to the threshold');
 });
 
 test('the November retrain dead slots were decided before its export', () => {

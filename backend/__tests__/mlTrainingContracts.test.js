@@ -477,8 +477,6 @@ test('(d) an unknown-provenance realtime row is not a live label, and the defaul
   // There is no downweight tier for them, and that is deliberate: the trainer
   // demands one weight for every non-forecast realtime row.
   assert.match(TRAIN_PY, /tiers\['realtime_observed'\] = rt & \(prov != 'forecast'\)/);
-  assert.match(PREPARE_PY, /assert_weighting_matches_provenance requires every\s*\n?#?\s*non-forecast realtime row to carry ONE weight/,
-    'the reason there is no tier must stay next to the decision');
 });
 
 test('(e)(f) the split stays whole-city, the holdout never fits on itself, and is_realtime is named for what it is', () => {

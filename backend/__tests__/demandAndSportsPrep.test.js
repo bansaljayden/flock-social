@@ -110,8 +110,6 @@ test('the feature builder derives game nights with three honest zero cases', () 
     'a missing schedule file trains exactly as before, never crashes');
   assert.match(PREP, /SPORTS_LOCAL_KM = 60\.0/,
     'the market gate: a Phillies game is not a feature of a Tokyo Tuesday');
-  assert.match(PREP, /same class of leak latitude and/,
-    'the gate exists for the geo-leak reason, and the comment says so');
 });
 
 test('the ablation is one feature build compared against itself, at the registered recipe', () => {

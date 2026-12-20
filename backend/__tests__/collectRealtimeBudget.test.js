@@ -422,9 +422,9 @@ test('a missing review count is imputed like a missing rating, not like a measur
     prepareFeatures.slice(idx, idx + 200).includes("df['log_review_count'] = np.log1p(df['review_count'])"),
     'log_review_count is not recomputed from the imputed review_count'
   );
-  // And the serving side is named at the site, because a model trained with a
-  // median fill and served with `|| 0` has the same skew the other way round.
-  assert.match(prepareFeatures, /The serving side must match before the next model ships/);
+  // Serving fills a missing count with the same stored median.
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'services', 'mlPredictor.js'), 'utf8'),
+    /\?\? venue\.review_count\s+\?\? \(metadata\.median_review_count \?\? 0\)/);
 });
 
 test('the weekly collector survives two Google places resolving to one BestTime venue', () => {

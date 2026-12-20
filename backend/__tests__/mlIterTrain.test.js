@@ -62,7 +62,7 @@ test('the chunked fits keep the weights, the fold maps and the reads through fea
   assert.match(evaluate, /train_data = load_features\(SCRIPT_DIR \/ 'features_train\.pkl', verify=True\)/);
 
   const gate = read('quick_eval.py');
-  assert.match(gate, /train_data = load_features\(SCRIPT_DIR \/ 'features_train\.pkl'\)\n/,
+  assert.match(gate, /train_data = load_features\(SCRIPT_DIR \/ 'features_train\.pkl'\)\r?\n/,
     'the gate reads only baseline, y_actual and feature_cols, so an X beside the pickle stays mapped');
   for (const [name, re] of [
     ['quick_eval.py', /hold_data = load_features\(SCRIPT_DIR \/ 'features_holdout\.pkl', mmap=False, verify=True\)/],
