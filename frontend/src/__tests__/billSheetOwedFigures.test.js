@@ -159,6 +159,7 @@ function chatProps(over = {}) {
     setModerationTarget: fn(),
     setNotifStatus: fn(),
     setPaymentOptions: fn(),
+    chatStillOn: () => true,
     setPendingImage: fn(),
     setPickingVenueForCreate: fn(),
     setPickingVenueForFlockId: fn(),

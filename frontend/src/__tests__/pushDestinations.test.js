@@ -159,11 +159,9 @@ describe('a notification opens the surface it names', () => {
       .toEqual({ screen: 'friends', tab: 'profile', type: 'attendance_marked' });
   });
 
-  test('App.js opens the cash pool for money and the plan screen for the plan', () => {
+  // The votes and money sheets over the chat are run in chatThreadSwitch.test.js.
+  test('App.js opens the plan screen for the plan', () => {
     expect(APP).toMatch(/if \(intent\.view === 'plan'\) \{\s*\n\s*setCurrentScreen\('detail'\);/);
-    expect(APP).toMatch(/if \(intent\.view === 'bill' \|\| intent\.view === 'budget'\) setShowChatPool\(true\);/);
-    // And the vote panel over the chat for the host's "votes are in".
-    expect(APP).toMatch(/if \(intent\.view === 'votes'\) setShowVotePanel\(true\);/);
   });
 
   test('the client map and the server map name the same surfaces', () => {

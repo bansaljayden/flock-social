@@ -181,6 +181,7 @@ function chatProps(over = {}) {
     setModerationTarget: fn(),
     setNotifStatus: fn(),
     setPaymentOptions: fn(),
+    chatStillOn: () => true,
     setPendingImage: fn(),
     setPickingVenueForCreate: fn(),
     setPickingVenueForFlockId: fn(),
@@ -454,7 +455,7 @@ function runInviteHandler(scope) {
     // The confirm-your-email branch: answers false here, so
     // every existing expectation about the generic toast still holds.
     'needsEmailVerification',
-    'setFlockInviteSelected', 'setFlockInviteSearch',
+    'setFlockInviteSelected', 'setFlockInviteSearch', 'openThreadRef',
     // api.js's userMessage: only an error it wrote for people
     // reaches the toast.
     'userMessage',
@@ -473,6 +474,7 @@ const inviteScope = (over = {}) => ({
   setShowFlockInviteModal: jest.fn(),
   setFlockInviteSelected: jest.fn(),
   setFlockInviteSearch: jest.fn(),
+  openThreadRef: { current: 'flock:1' },
   userMessage: jest.requireActual('../services/api').userMessage,
   ...over,
 });
@@ -492,6 +494,16 @@ describe('handleSendFlockInvites, lifted out of App.js and executed', () => {
     expect(s.showToast).toHaveBeenCalledWith('Invited 2 friends.', 'success');
     expect(s.setShowFlockInviteModal).toHaveBeenCalledWith(false);
     expect(s.setFlockInviteSelected).toHaveBeenCalledWith([]);
+    expect(s.setFlockInviteSending).toHaveBeenLastCalledWith(false);
+  });
+
+  test("an answer that lands in another plan's chat leaves that plan's sheet and picks alone", async () => {
+    const s = inviteScope({ openThreadRef: { current: 'flock:2' } });
+    await runInviteHandler(s);
+
+    expect(s.showToast).toHaveBeenCalledWith('Invited 2 friends.', 'success');
+    expect(s.setShowFlockInviteModal).not.toHaveBeenCalled();
+    expect(s.setFlockInviteSelected).not.toHaveBeenCalled();
     expect(s.setFlockInviteSending).toHaveBeenLastCalledWith(false);
   });
 

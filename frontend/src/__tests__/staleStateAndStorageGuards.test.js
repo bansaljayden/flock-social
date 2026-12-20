@@ -155,12 +155,11 @@ describe('the map card reads only its own crowd data', () => {
 });
 
 
-test('every bill updater in ChatDetail hands a cleared bill straight back', () => {
+test("every bill updater in ChatDetail hands a cleared bill, or another plan's, straight back", () => {
   const updaters = CHAT.match(/setBillSplit\(prev =>/g) || [];
-  const guarded = CHAT.match(/setBillSplit\(prev => \{\s*if \(!prev\) return prev;/g) || [];
+  const guarded = CHAT.match(/const setMyShare = \(patch, tally = \{\}\) => setBillSplit\(prev => \{\s*if \(!prev \|\| String\(prev\.flockId\) !== String\(selectedFlockId\)\) return prev;/g) || [];
   expect(guarded).toHaveLength(1);
   expect(updaters).toHaveLength(guarded.length);
-  expect(CHAT).toMatch(/const setMyShare = \(patch, tally = \{\}\) => setBillSplit\(prev => \{\s*if \(!prev\) return prev;/);
   // The answer puts the row's own flip back on with the tally, never the
   // tally alone (billRowAfterReread.test.js has why).
   expect(CHAT).toMatch(/setMyShare\(paid, tallyOf\(settled\)\);/);
@@ -186,7 +185,7 @@ test('loadMoneyState drops a response that belongs to an earlier call', () => {
   const fn = region(APP, 'const loadMoneyState = useCallback((flockId) => {', '}, []);');
   expect(fn).toContain('const seq = ++moneyStateSeqRef.current;');
   expect(fn).toContain('const current = () => seq === moneyStateSeqRef.current;');
-  expect(fn).toContain('.then(data => { if (!current()) return; if (data.budgetEnabled) setBudgetStatus(data); else setBudgetStatus(null); })');
+  expect(fn).toContain('.then(data => { if (current()) setBudgetStatus(data.budgetEnabled ? { ...data, flockId } : null); })');
   expect(fn).toContain('.then(data => { if (current()) setBillSplit(data.bill); })');
   // Both catches now tell a 404 (there is genuinely no bill or budget) apart from a
   // refused read, so they are several lines rather than one.
@@ -195,7 +194,7 @@ test('loadMoneyState drops a response that belongs to an earlier call', () => {
     expect(i).toBeGreaterThan(-1);
     expect(fn.slice(Math.max(0, i - 140), i)).toContain('if (!current()) return;');
   }
-  expect((fn.match(/if \(!current\(\)\) return;/g) || []).length).toBeGreaterThanOrEqual(3);
+  expect((fn.match(/if \(!current\(\)\) return;/g) || []).length).toBeGreaterThanOrEqual(2);
   // Leaving the chat retires whatever is still in flight for it.
   const exit = region(APP, "} else if (currentScreen !== 'chatDetail' && prevFlockIdRef.current) {", 'setBillSplit(null);');
   expect(exit).toContain('moneyStateSeqRef.current += 1;');
