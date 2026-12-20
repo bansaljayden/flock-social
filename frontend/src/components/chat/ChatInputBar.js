@@ -54,7 +54,7 @@ export default function ChatInputBar({
   locationLabel = '',
   onStopSharingLocation = noop,
 
-  /* Two independent facts, per decision 9. */
+  /* Two independent facts. */
   disabled = false,
   disabledReason = '',
 
@@ -162,7 +162,7 @@ export default function ChatInputBar({
     if (typeof onTyping === 'function') onTyping(event.target.value);
   }, [onChange, onTyping]);
 
-  /* Settled decision 7: a light tap on send, and no sound in an open thread. */
+  /* A light tap on send, and no sound in an open thread. */
   const handleSend = useCallback(() => {
     if (!canSend) return;
     hapticTap();
@@ -171,7 +171,7 @@ export default function ChatInputBar({
 
   const handleKeyDown = useCallback((event) => {
     if (event.key !== 'Enter') return;
-    if (event.shiftKey) return;                                    // decision 4
+    if (event.shiftKey) return;
     if (event.nativeEvent && event.nativeEvent.isComposing) return;
     event.preventDefault();
     handleSend();
@@ -201,7 +201,7 @@ export default function ChatInputBar({
       ref={registerBar}
       style={{
         flexShrink: 0,
-        borderTop: '1px solid var(--chat-composer-hairline)',   // decision 6
+        borderTop: '1px solid var(--chat-composer-hairline)',
         backgroundColor: 'var(--bg-nav)',
         paddingBottom: 'var(--safe-bottom)',
       }}
@@ -273,7 +273,7 @@ export default function ChatInputBar({
         </div>
       ) : null}
 
-      {/* Decision 7: drawn only while sharing is actually running. */}
+      {/* Drawn only while sharing is actually running. */}
       {sharingLocation ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 13px 0 18px' }}>
           <span
@@ -365,7 +365,7 @@ export default function ChatInputBar({
             maxLength={maxLength}
             enterKeyHint="send"
             autoFocus={autoFocus}
-            /* Decision 2. On, and spelled out so it stays on. */
+            /* On, and spelled out so it stays on. */
             autoCorrect="on"
             autoCapitalize="sentences"
             spellCheck
@@ -374,7 +374,7 @@ export default function ChatInputBar({
               height: `${MIN_FIELD_H}px`,
               maxHeight: 'var(--chat-composer-pill-max-h)',
               padding: '10px 0 10px 14px',
-              /* Decision 8. The colour, not the property. */
+              /* The colour, not the property. */
               ...(ownColor ? { '--chat-caret': ownColor } : null),
             }}
           />
@@ -402,7 +402,7 @@ export default function ChatInputBar({
           ) : null}
         </div>
 
-        {/* Decision 1. One slot: plus until there is something to send, send
+        {/* One slot: plus until there is something to send, send
             after that. There is never a disabled send button here. */}
         {/* Nothing to send and no sheet to open leaves the slot empty rather
             than drawing a plus that answers a press with silence. */}

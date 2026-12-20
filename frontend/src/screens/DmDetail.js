@@ -398,7 +398,7 @@ export default function DmDetail({
   const keyboard = useKeyboardComposer();
 
   const leaveToList = () => { setCurrentScreen('main'); leaveDmScreen(); };
-  // From anywhere on the screen, not only the edge (the hook's decision 7).
+  // From anywhere on the screen, not only the edge.
   const edgeBack = useEdgeSwipeBack(leaveToList, { anywhere: true });
   // A pull down on the grabber or header of the vote sheet closes it, the
   // same close its X uses (hooks/useSheetDrag.js).

@@ -420,7 +420,7 @@ export default function ChatDetail({
     const keyboard = useKeyboardComposer();
 
     const leaveToList = () => { leaveChatScreen(); setCurrentScreen('main'); };
-    // From anywhere on the screen, not only the edge (the hook's decision 7).
+    // From anywhere on the screen, not only the edge.
     const edgeBack = useEdgeSwipeBack(leaveToList, { anywhere: true });
 
     // A pull down on the grabber or header of a sheet closes it with the same close its X

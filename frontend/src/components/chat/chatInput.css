@@ -18,8 +18,8 @@
   /* The sentence that explains a disabled composer. */
   --chat-composer-notice: var(--text-secondary);
 
-  /* Geometry, measured from the iPhone capture at 3x and written down in
-     CHAT-REBUILD-PLAN.md. Theme invariant, so declared once. */
+  /* Geometry, measured from an iPhone screen at 3x. Theme invariant, so declared
+     once. */
   --chat-composer-bar-h: 52px;
   --chat-composer-pill-h: 40px;
   --chat-composer-pill-max-h: 120px;   /* five lines of 20px plus 20px padding */
