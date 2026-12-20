@@ -72,8 +72,7 @@ export function intentFromData(data) {
     return { screen: 'home', type };
   }
   if (type === 'moderation_report') {
-    // Admin only, and previously the one type that resolved to nothing at all.
-    // App.js refuses this for any account without the role.
+    // Admin only. App.js refuses this for any account without the role.
     return { screen: 'admin', type };
   }
   if (type === 'table_alert') {

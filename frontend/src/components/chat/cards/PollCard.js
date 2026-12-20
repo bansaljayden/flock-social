@@ -7,10 +7,7 @@ import { GoogleMapsMark } from '../../ui/GoogleCredit';
 import './cards.css';
 import { localeDate, localeTime } from '../../../lib/localeFormat';
 
-// The deadline is read once, as a number, and then answered twice: what the
-// footer says, and whether the rows still take a vote. Those used to be two
-// separate reads, one of them buried inside the formatter, which is how the
-// card came to print "Voting closed" over rows that were still live.
+// Read once, so the footer and the rows cannot disagree about whether voting is open.
 const deadlineMs = (iso) => {
   if (!iso) return null;
   const at = typeof iso === 'number' ? iso : Date.parse(iso);

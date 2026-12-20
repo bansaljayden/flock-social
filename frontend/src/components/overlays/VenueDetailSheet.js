@@ -195,17 +195,9 @@ const VenueDetailSheet = ({
         // a failed details read brings none, and then the header is the block
         // the venue is on until Place Details answers with credited photos.
         const seedCredit = venueDetailModal.photo_url ? usableCredit(venueDetailModal.photo_attribution) : null;
-        // The crowd forecast on the first tap. A search row, a chat card and
-        // Birdie's Details all open this sheet first, and the forecast used to
-        // live only on the map card underneath it: from a search it appeared
-        // after closing the sheet with X, from Birdie never. The sheet draws
-        // the card's own panel now, from the read openVenueDetail already
-        // makes beside Place Details (so no request of its own), kept in the
-        // sheet's own state so the map card's fetches can neither blank it nor
-        // replace it. Only while that read is this venue's. With no read of
-        // this place in hand and none on the way, the panel is told the read
-        // failed, so it says there is none instead of pulsing skeletons for
-        // ever.
+        // The forecast, drawn with the map card's panel from the read openVenueDetail already
+        // makes, and only while that read is this venue's. With none in hand and none on the
+        // way, the panel is told the read failed, so it does not pulse for ever.
         const sheetCrowd = venueDetailCrowd && venueDetailModal.place_id && venueDetailCrowd.placeId === venueDetailModal.place_id ? venueDetailCrowd : null;
         const hours = venueDetailModal.opening_hours || null;
         const openNow = hours && typeof hours.openNow === 'boolean' ? hours.openNow : null;

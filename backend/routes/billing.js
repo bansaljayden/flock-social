@@ -26,18 +26,9 @@ router.use(authenticate);
 // class as routesReliability.test.js; friends.js bounds user ids the same way).
 const INT4_MAX = 2147483647;
 
-// Every event in this file used to go to `io.to('flock:'+flockId)`. That room
-// is NOT a membership list: sockets/handlers.js `join_flock` checks membership
-// ONCE, when the client opens the flock screen, and then the socket stays in
-// the room for the life of the connection. Two things follow, and `bill_created`
-// carries the single most sensitive payload on any room surface — every
-// member's name paired with the exact dollar amount they owe:
-//
-// So bill events fan out to each accepted member's PERSONAL room, with the
-// membership re-read from the database at emit time. The helper lives in
-// sockets/handlers.js next to the room bookkeeping it compensates for, so that
-// this rule has ONE definition — routes/guest.js and routes/flocks.js reach for
-// the same module for the same reason.
+// Bill events name every member and what they owe, so they go to each accepted member's own
+// room, with the membership read again at send time. The flock room is checked only once,
+// when a client joins it.
 const { emitToFlockMembers, emitToFlockExcludingBlocked } = require('../sockets/handlers');
 
 // The tally over every row, after a settlement moved. GET /:flockId computes
@@ -248,15 +239,8 @@ router.post('/:flockId/create',
       // they paid so the sheet still adds up. See the credit block.
       const retainedRewrites = [];
 
-      // The gap this used to describe is closed. It said routes/flocks.js does
-      // not take this row lock to leave or remove somebody, so a departure
-      // could still commit between the read and the COMMIT below, and it left
-      // that as "that file's change and not this one". That change was made:
-      // POST /api/flocks/:id/leave now opens a transaction and takes the
-      // identical `SELECT id FROM flocks WHERE id = $1 FOR UPDATE` on both its
-      // creator and non-creator branches, and it is the only route that
-      // removes a membership row (there is no separate kick). So a departure
-      // and this handler serialise against each other.
+      // POST /api/flocks/:id/leave takes the same row lock, so nobody can leave between the
+      // read and the COMMIT below.
       const client = await pool.connect();
       let billId;
       let members;
@@ -310,15 +294,8 @@ router.post('/:flockId/create',
           return refuse(400, { error: 'Payer must be a member of the flock' });
         }
 
-        // On the transaction's own client, and that is a correction. This
-        // read used to go through the pool, on the reasoning that a block is a
-        // fact about two people rather than about the row this transaction
-        // holds. That is true and it is not the point: `client` is already
-        // checked out of a twenty-connection pool, and awaiting pool.query
-        // here asks for a SECOND connection while holding the first. Twenty
-        // concurrent bill splits would each hold one and each wait for a
-        // twenty-first, which is a deadlock that resolves only by timeout and
-        // looks like the database being slow.
+        // On the transaction's own client: asking the pool for a second connection while
+        // holding one can deadlock when many bills are split at once.
         invisibleToCreator = new Set(await getInvisibleUserIds(userId, client));
 
         // Get flock name + creator. creator_id is an authorization input for

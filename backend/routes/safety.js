@@ -270,19 +270,9 @@ router.post('/contacts', authenticate, async (req, res) => {
         return res.status(400).json({ error: `You can have up to ${MAX_TRUSTED_CONTACTS} trusted contacts` });
       }
 
-      // The conflict branch is the ordinary re-save of a contact you already
-      // have (UNIQUE(user_id, contact_phone)), and it used to change the address
-      // without touching email_set_at. That left this door open to the exact
-      // thing migration 052 was written to close: add a contact, raise a real
-      // SOS so that address gets the alarm, then re-save the same phone with a
-      // different email. The stand-down audience is `COALESCE(email_set_at,
-      // created_at) <= alert time`, so the new address passed as if it had
-      // received the alarm, and the all-clear went out to it under
-      // EMERGENCY_CATEGORY, which is the one category that bypasses the
-      // do-not-mail list on the strength of an argument that is only true of
-      // the address that actually got the alarm. PUT /contacts/:id had the
-      // fix; this statement did not. Same CASE, same IS DISTINCT FROM, so a
-      // name or relationship edit still does not reset the clock.
+      // Saving a contact you already have again. A changed address resets email_set_at, so the
+      // all-clear for an earlier SOS never goes to an address that did not get the alarm. A
+      // name or relationship edit does not reset it. Same CASE as PUT /contacts/:id.
       const result = await client.query(
         `INSERT INTO trusted_contacts (user_id, contact_name, contact_phone, contact_email, relationship)
          VALUES ($1, $2, $3, $4, $5)

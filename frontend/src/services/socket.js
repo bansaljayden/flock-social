@@ -637,9 +637,7 @@ export function onFlockPinsChanged(callback) {
 }
 
 // DM reactions
-// Each answers whether the emit happened. A guarded emit over a dead socket
-// used to return nothing, so the caller drew nothing, stored nothing and
-// said nothing; the screen now falls back to REST when this answers false.
+// Each answers whether the emit happened, so the screen can fall back to REST.
 export function dmReact(dmId, emoji, receiverId) {
   if (!socket?.connected) return false;
   socket.emit('dm_react', { dmId, emoji, receiverId });

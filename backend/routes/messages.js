@@ -188,25 +188,9 @@ async function readFlockPins(flockId, invisibleArr) {
 }
 
 /**
- * Tell the room its pin list changed.
- *
- * Four statements, whatever the flock size. This used to read the pin list and
- * the block list once PER MEMBER, inside the loop. getInvisibleUserIds is a
- * three-leg UNION and readFlockPins is a three-table join, so a full flock
- * (MAX_FLOCK_MEMBERSHIPS, routes/flocks.js, is 50 seats) paid 1 + 2x50 = 101
- * statements to publish at most three rows, because MAX_PINS is 3. Most of
- * that was the same work over and over: the UNION's third leg is every banned
- * account in the product, which does not vary by member at all, and the pin
- * join differs per member only by a filter on a column the projection already
- * returns. So the rows are read ONCE unfiltered, every block edge touching the
- * roster comes back in one statement, the banned set in one more, and each
- * member's copy is derived in memory. Four, counted honestly: the roster, the
- * pins, the block edges and the banned set. The pin and unpin routes each pay
- * two more before calling this, for the caller's own copy of the same two
- * reads, which is a duplicate worth removing separately and is not removed
- * here. Same read-once-and-replay shape
- * routes/venues.js invisibleSetsForFlock already uses to fan a vote out to this
- * very set of members.
+ * Tell the room its pin list changed. Four statements whatever the size of the flock: the
+ * roster, the pins, the block edges and the banned set are each read once, and every
+ * member's copy is worked out in memory.
  */
 async function broadcastPins(req, flockId) {
   try {

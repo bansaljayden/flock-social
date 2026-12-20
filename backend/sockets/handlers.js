@@ -475,14 +475,9 @@ async function revalidateSession(socket) {
       return 'session_revoked';
     }
 
-    // Reconcile the presence cache with the ROOM state before
-    // anything that can throw. routes/flocks.js revokes room access directly
-    // when a membership ends (socketsLeave on leave and on delete), which
-    // roomUsers cannot observe — so the departed member's presence entry
-    // outlived the revocation for the life of their connection: later joiners
-    // were handed a roster naming them as online, and their eventual
-    // disconnect announced `member_offline` by name into a flock they had
-    // left. An entry whose socket is no longer in the room it claims is stale.
+    // First, before anything that can throw: drop entries whose socket has left the room.
+    // routes/flocks.js removes people from rooms directly, which roomUsers cannot see, and a
+    // stale entry would show somebody who left as online.
     for (const [key, users] of roomUsers) {
       if (users.has(socket.id) && !socket.rooms.has(`flock:${key}`)) {
         forgetPresence(key, socket.id);
@@ -540,12 +535,8 @@ function staleFlockRooms(rooms, allowedFlockIds) {
     .filter((r) => !allowed.has(r.slice('flock:'.length)));
 }
 
-// Same rule routes/checkin.js applies to an NFC tap, applied to a live
-// subscription: the id must be shaped like a Google place id, and it must name
-// a venue we already know. The rule used to be copied here and in
-// routes/checkin.js, and the comment that stood in this spot asked for a shared
-// module. utils/places.js is that module, and both call sites now import it, so
-// the security rule has one definition instead of two that can drift.
+// Same rule as an NFC tap, from utils/places.js: the id is shaped like a Google place id
+// and names a venue we already know.
 const MAX_VENUE_ROOMS_PER_SOCKET = 10;
 
 // Bounded to the SERIAL (int4) range these columns actually use.
@@ -1145,14 +1136,8 @@ function registerHandlers(io, socket) {
         flockId,
       });
 
-      // routes/flocks.js revokes room access directly when a membership ends
-      // (`io.in('user:X').socketsLeave('flock:Y')` on leave, `io.socketsLeave`
-      // on delete) — which this cache cannot observe, so a departed member's
-      // presence entry survived their revocation for as long as their socket
-      // stayed connected, and every later joiner was handed an "online" roster
-      // naming someone who had left the flock. The adapter's room set is the
-      // authoritative record of who is actually still joined; an entry whose
-      // socket the room no longer holds is stale and is purged, not listed.
+      // The adapter's room set is the record of who is still here. routes/flocks.js removes
+      // people from it directly, so an entry the room no longer holds is dropped, not listed.
       const present = roomUsers.get(key) || new Map();
       const liveRoom = io?.sockets?.adapter?.rooms?.get?.(room);
       const seen = new Set();
@@ -1331,15 +1316,8 @@ function registerHandlers(io, socket) {
         return;
       }
 
-      // This query used to sit after image moderation, so a
-      // non-member (including a member kicked mid-session whose socket was
-      // still open) could make this handler spend a PAID Cloud Vision call per
-      // attempt on a flock they could never deliver into — 10/min per socket,
-      // 20/min per account, of someone else's money. The REST twin has always
-      // run membership ahead of moderateImage (routes/messages.js: "a stranger
-      // who cannot deliver the message must not be able to spend money finding
-      // that out" is send_dm's phrasing of the same rule), so the socket was
-      // the one transport where the order was inverted.
+      // Before image moderation, as in routes/messages.js: somebody who cannot deliver the
+      // message must not be able to spend a paid Vision call on it.
       const membership = await pool.query(
         "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
         [flockId, user.id]
@@ -1357,19 +1335,8 @@ function registerHandlers(io, socket) {
       const storedClientId = earlier ? null : clientId;
 
       if (imageCheck) {
-        // What the rest twin actually has. This comment used to say the REST
-        // side was "capped by the body limit in server.js and 300 requests per
-        // 15 minutes", and both halves were wrong. apiLimiter is 3000 per 15
-        // minutes, not 300 — 200 requests a minute, per ADDRESS — so the number
-        // that made REST look already handled overstated the protection by a
-        // factor of ten, and that misreading is a direct cause of the hole
-        // server.js's billed-image limiter was later written to close. There is
-        // now a real per-image meter on that side: imageSpendLimiter in
-        // server.js charges IMAGE_SCREENS_PER_WINDOW screens per window, keyed
-        // on the verified ACCOUNT rather than the address, deliberately mirrored
-        // off this very call site. __tests__/imageSpendLimits.test.js reads both
-        // files and fails if one number moves without the other, so do not
-        // change the literals below without reading it.
+        // The REST side is metered by imageSpendLimiter in server.js, and
+        // __tests__/imageSpendLimits.test.js fails if one number moves without the other.
         if (!allowEvent(socket, 'send_image', 10, 60_000)) {
           socket.emit('error', { message: 'Slow down a moment.' });
           return;
@@ -1945,25 +1912,9 @@ function registerHandlers(io, socket) {
       const st = flockResult.rows[0].status;
       if (st === 'completed' || st === 'cancelled') return;
 
-      // One block question for both audiences, asked once. The loop below used to ask
-      // isBlockedBetween(user.id, uid) per confirmed invitee - up to 25 serial user_blocks round trips,
-      // each one sitting in front of the toast it gates, so the first
-      // invitee's card waited on every other invitee's lookup - and then the
-      // room echo twenty lines down asked the SET-shaped version of the same
-      // question anyway. utils/blocks.js documents exactly this case above
-      // getInvisibleUserIds: a block decision for N people is one query and a
-      // Set membership test, never isBlockedBetween in a loop. The REST twin
-      // (routes/flocks.js POST /:id/invite) has been one set-based read since
-      // its own N+1 was batched.
-      //
-      //   * getInvisibleUserIds is wider than the pair check by exactly one
-      //     thing: a banned account is in the set, because every fan-out that
-      //     asks this question treats a ban the way it treats a block (see
-      //     the note on that function). So a banned invitee no longer gets
-      //     the toast, which changes no delivery: middleware/auth.js refuses
-      //     a banned account at the socket handshake and revalidateSession
-      //     cuts one that is already connected, so `user:{bannedId}` names no
-      //     socket to emit to.
+      // One block lookup for everybody, as in routes/flocks.js POST /:id/invite, not one per
+      // person invited. The set includes banned accounts, which have no connected socket to
+      // reach anyway.
       let inviteInvisible;
       try {
         inviteInvisible = await getInvisibleUserIds(user.id);
@@ -2174,14 +2125,9 @@ function registerHandlers(io, socket) {
         }
       }
 
-      // The pair is asked again after the screen. The block and relationship
-      // checks above ran before moderateImage, which can take seconds, and a
-      // recipient who blocked the sender in that time, or a ban on either
-      // account, used to change nothing: the row was stored and new_dm went to
-      // the person who had just blocked them. A ban disconnects the banned
-      // account's sockets, but a handler already running carries on. Only an
-      // image send waits long enough for this to matter, so only it asks;
-      // POST /api/dm/:userId asks the same question at the same point.
+      // Asked again after the image check, which can take seconds: the recipient may have
+      // blocked the sender, or either may have been banned, in that time. POST /api/dm/:userId
+      // does the same.
       if (dmImageCheck && await isBlockedOrBannedBetween(user.id, receiverId)) {
         socket.emit('error', { message: 'You can no longer message this user.' });
         return;
@@ -2904,16 +2850,8 @@ module.exports = {
   // in routes/flocks.js, which read it under their row lock and announce from
   // it after their COMMIT.
   readFlockAudience,
-  // Exported so routes/ stops reaching for `io.to('flock:'+id)`.
-  //
-  // The migration this note asked for is DONE. It used to read
-  // "routes/flocks.js still emits flock_updated, flock_deleted,
-  // flock_member_left and attendance_marked into the flock room; each of those
-  // should become an emitToFlockMembers call" — all four now go through
-  // emitToFlockExcludingBlocked, because each names an actor, and
-  // __tests__/takedownLeaks.test.js greps flocks/messages/billing for any
-  // surviving `io.to(\`flock:` and fails on one. routes/admin.js and
-  // routes/billing.js are the current callers of this function.
+  // For routes/admin.js and routes/billing.js. An event that names an actor goes through
+  // emitToFlockExcludingBlocked instead.
   emitToFlockMembers,
   // routes/admin.js needs to reach the people holding a venue card,
   // and the room name is defined here rather than spelled in the route.

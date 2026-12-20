@@ -115,19 +115,9 @@ async function getPremiumState(userId) {
   }
 }
 
-// Premium entitlement check. Fail-closed boolean: an id we cannot use and a
-// lookup that throws both answer false, because this is read as "may this
-// account have the paid thing".
-//
-// The two route consumers that used to derive a free-tier decision from this
-// boolean — routes/ai.js (Birdie's daily meter) and routes/crowd.js
-// (forecastAccess) — both branch on `known` now and answer a retryable 503 on
-// an unknown state instead of metering, so a failed query no longer drops a
-// paying subscriber to the free tier or pitches them the plan they already
-// bought (__tests__/premiumKnownState.test.js pins both, and pins that the
-// dormant paywall never runs the lookup at all). This function stays exported
-// for boundaries where a fail-closed boolean is the whole question; anything
-// user-facing wants the tri-state.
+// Fail-closed: an id we cannot use and a lookup that throws both answer false. Anything a
+// person sees should read the tri-state instead (`known`), so a failed query never shows a
+// subscriber the plan they already bought.
 async function isPremium(userId) {
   return (await getPremiumState(userId)).premium;
 }

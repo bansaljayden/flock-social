@@ -955,11 +955,8 @@ router.post('/add-by-code',
         return res.status(400).json({ error: errors.array()[0].msg });
       }
 
-      // Read in whatever shape it came: the
-      // eight characters without FLOCK-, a space after the prefix, a full stop
-      // after the code, a pasted invite, the QR's link or its old JSON all
-      // used to be 'Invalid friend code format'. The format check stays as the
-      // last word on what reaches the lookup.
+      // Any shape people paste: without FLOCK-, with a space or a full stop, a whole invite,
+      // the QR's link or its old JSON. The format check has the last word.
       const code = readFriendCode(req.body.code);
       if (!/^FLOCK-[A-Z0-9]+$/.test(code)) {
         return res.status(400).json({ error: "That isn't a Flock code." });

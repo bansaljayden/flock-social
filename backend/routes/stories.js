@@ -186,14 +186,8 @@ router.get('/',
       const limit = parseInt(req.query.limit, 10) || DEFAULT_FEED_LIMIT;
       const offset = parseInt(req.query.offset, 10) || 0;
 
-      // "Can this account see that story?" — ONE definition, in
-      // utils/relationships.js, shared with the report gate in
-      // routes/moderation.js. This route used to carry its own copy, and the
-      // copies had already drifted: the report gate had lost the see-your-own-
-      // post clause, so reporting your OWN story answered "content could not be
-      // found". With two blocks of literal SQL there was no way to tell which
-      // differences were deliberate, which is why the differences are named
-      // arguments now.
+      // "Can this account see that story?" is answered in utils/relationships.js, shared with
+      // the report gate in routes/moderation.js.
       const result = await pool.query(
         `SELECT s.id, s.user_id, s.image_url, s.caption,
                 s.created_at::timestamptz AS created_at,

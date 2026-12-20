@@ -8,18 +8,9 @@ const { createUserBudget } = require('../utils/probeBudget');
 
 const router = express.Router();
 
-// Both rules moved to utils/places.js, which sockets/handlers.js also
-// imports — the shape check and the known-venue query used to be copied in both
-// files. Two deliberate deltas come with the shared version:
-//   - it fails CLOSED, so a database error during the lookup answers 404
-//     ("Unknown venue") instead of bubbling out as a 500. For a route whose
-//     whole job is deciding whether to trust a tap, refusing is the right
-//     answer to "cannot tell";
-//   - it caches for five minutes in both directions, so a venue onboarded
-//     seconds ago can take up to five minutes to accept taps. That is
-//     acceptable here because NFC tags are programmed as part of onboarding,
-//     not before it; utils/places.js exports clearKnownVenueCache() if the
-//     onboarding path ever wants it immediate.
+// utils/places.js holds the shape check and the known-venue lookup. It answers 404 when
+// the database fails, and caches for five minutes, so a venue added seconds ago can take
+// that long to accept taps.
 
 // Real tags are ones we programmed: their URL carries an HMAC of the place id under
 // NFC_TAG_SECRET.

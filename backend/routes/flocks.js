@@ -246,16 +246,10 @@ async function hasMembershipRow(flockId, userId) {
 
 // GET /api/flocks - Get all flocks the user belongs to
 
-// Nor does a quarantined bill (migration 089, routes/billing.js). It can no
-// longer be settled, so counting it would make the plan undeletable for good,
-// and the refusal would be the one place its settled flags still showed.
-//
-// A share a banned account holds DOES count here, unlike in memberBoundToBill
-// below. The ban cannot settle it, but it is still a record of money owed to
-// somebody, and deleting the plan is the one thing that would erase it; the
-// account deletion's hand-on keeps it for the same reason (routes/users.js
-// HAND_ON_OWED_PLANS_SQL). /create no longer puts a banned account on a new
-// split at all, so only a bill posted before the ban carries one.
+// Nor does a quarantined bill (migration 089, routes/billing.js): it can no longer be settled,
+// so counting it would make the plan undeletable. A share a banned account holds does count
+// here, unlike in memberBoundToBill below, because deleting the plan would erase a record of
+// money owed.
 async function outstandingBillFor(flockId, db = pool) {
   const { rows } = await db.query(
     `SELECT EXISTS (
@@ -277,23 +271,13 @@ const OUTSTANDING_BILL_MESSAGE =
 
 /* The creator's delete is refused above while anyone owes, because the cascade would take
    the bill and every share with it. */
-// Answers null when the member is free to go, or the refusal to send. Runs
-// on the leave transaction's client, UNDER the flock row lock, because
-// POST /api/billing/:flockId/create takes that same lock before it reads the
-// roster and writes shares: a bill cannot be committed against this member
-// between this read and the DELETE below, which a read on the pool could not
-// promise.
+// Answers null when the member is free to go, or the refusal to send. Runs on the leave
+// transaction's client, under the flock row lock POST /api/billing/:flockId/create also takes,
+// so no bill can be written against this member before the DELETE below.
 //
-// A quarantined bill binds nobody (migration 089, routes/billing.js): it can
-// no longer be settled, so it would hold its members in the plan for good, and
-// either refusal would be a settled flag the bill withholds from everybody.
-//
-// Nor does a banned account's unsettled share bind the payer it is owed to. A
-// ban leaves the membership and the share where they were, the account can
-// never sign in to settle it, and /settle only ever marks the caller's own
-// row, so counting it held the payer in the plan for good. The payer leaving
-// deletes nothing: the bill, and the record of what the banned account owes,
-// stay on the plan.
+// A quarantined bill binds nobody, because it can no longer be settled. Nor does a banned
+// account's unsettled share hold the payer it is owed to: that account can never sign in to
+// settle it, and the record stays on the plan when the payer leaves.
 const SHARE_HOLDER_CAN_SETTLE =
   'NOT EXISTS (SELECT 1 FROM users bu WHERE bu.id = bss.user_id AND bu.is_banned IS TRUE)';
 
@@ -1725,12 +1709,8 @@ router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_
     if (rejectInvalid(req, res)) return;
     const flockId = req.params.id;
 
-    // The membership lookup is also the existence check now. It used to run
-    // AFTER a `SELECT id FROM flocks`, so an uninvited caller got 404 for a
-    // made-up id and 403 for a real one — a two-response oracle that let
-    // anyone map every flock id in the database. A membership row cannot
-    // outlive its flock (FK, ON DELETE CASCADE), so no row means "not found"
-    // for this caller either way.
+    // One lookup answers membership and existence, so an uninvited caller gets the same 404
+    // for a real id and a made-up one.
     const membership = await pool.query(
       'SELECT status FROM flock_members WHERE flock_id = $1 AND user_id = $2',
       [flockId, req.user.id]
@@ -2567,16 +2547,9 @@ router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessa
       return undefined;
     }
 
-    // And under the flock row lock, on one connection. POST /api/billing/
-    // :flockId/create takes `SELECT id FROM flocks WHERE id = $1 FOR UPDATE`
-    // and then reads the accepted roster and the payer's eligibility inside
-    // that transaction. This statement is atomic on its own, but it ran on
-    // the pool, so it could commit between billing's read and billing's
-    // COMMIT: Bob names himself payer, leaves in that window, and a bill is
-    // committed that is payable to someone who can no longer open billing and
-    // whom the creator cannot replace. Taking the same lock means a departure
-    // either commits before billing reads, and is seen, or waits until
-    // billing commits, and the bill was created against the roster it read.
+    // Under the flock row lock, which POST /api/billing/:flockId/create also takes before it
+    // reads the roster. Otherwise somebody could leave in between and end up as the payer of a
+    // bill they can no longer open.
     const leaveClient = await pool.connect();
     let left;
     // Who hears about the departure: read below, before the row goes, and

@@ -770,14 +770,8 @@ async function sendToUserDevices(userId, perToken, opts = {}) {
       }
     }
 
-    // BEST-EFFORT, never part of the delivery verdict. This DELETE used to sit
-    // bare inside the function's try, so a transient DB failure during CLEANUP
-    // fell through to the catch below and reported { sent: 0, failed: 0 } for
-    // a batch that had already been delivered. services/crowdAlerts.js releases
-    // its once-per-flock claim on that answer, which re-sent the same alert to
-    // every member who already had it on their lock screen. A prune that fails
-    // costs one wasted send attempt next time; a delivery report that lies
-    // costs a duplicate push.
+    // Never part of the delivery verdict: services/crowdAlerts.js sends again when it reads
+    // { sent: 0, failed: 0 }, so a failed cleanup must not look like a failed delivery.
     await pruneStale(userId, staleIds);
 
     const tally = attended > 0 ? { sent, failed, attended } : { sent, failed };

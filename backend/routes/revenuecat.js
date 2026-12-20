@@ -202,16 +202,9 @@ const PREMIUM_BY_EVENT = new Map([
 // matters. Without the key the event's own type is written as it arrives, which a late event can
 // get wrong.
 
-// Which path an event takes is decided on every request by whether
-// REVENUECAT_SECRET_API_KEY is configured. Without it the route stops asking
-// RevenueCat and writes users.is_premium from what the event itself says: its
-// type, its app_user_id, its environment, its transfer lists. The webhook
-// secret is then the only thing between a caller and the column that decides
-// who has paid, and late or retried events apply in arrival order. That switch
-// used to happen with no log line at all. services/entitlements.js warns about
-// it only while the paywall is on, and the webhook is live with the paywall
-// off, so a key lost in a rotation would have gone unnoticed for as long as
-// nothing visibly broke.
+// Without REVENUECAT_SECRET_API_KEY the route cannot ask RevenueCat and believes the event
+// itself, so the webhook secret is all that protects users.is_premium. Say so in the log,
+// because a key lost in a rotation breaks nothing visible.
 function announceBodyTrust(type, ids) {
   announceOnce(
     'body-trust',
@@ -299,15 +292,9 @@ router.post('/webhook', async (req, res) => {
       // From here the transfer is taken at its word.
       announceBodyTrust(type, [...new Set([...from, ...to])]);
 
-      // A sandbox transfer moves nothing anybody paid for. TestFlight and App
-      // Review restore purchases in Apple's sandbox, and RevenueCat reports that
-      // as a TRANSFER like any other. This branch used to grant is_premium to
-      // every transferred_to id before any sandbox rule was applied, so a free
-      // sandbox purchase restored on a second login became production Pro on
-      // that account. The rule INITIAL_PURCHASE gets below applies here too:
-      // in the sandbox only the allowlisted accounts move, on either side. A
-      // non-listed account cannot hold Pro from a sandbox purchase on this path,
-      // so its Pro came from a real one and a sandbox transfer must not take it.
+      // A sandbox transfer moves nothing anybody paid for, so only the allowlisted accounts
+      // move, on either side. Otherwise a free TestFlight purchase restored on a second login
+      // would become real Pro, or take it away from somebody who paid.
       const sandbox = event.environment === 'SANDBOX';
       const moves = (id) => !sandbox || proBilling.sandboxAllowed(id);
       const giving = from.filter(moves);
@@ -327,18 +314,9 @@ router.post('/webhook', async (req, res) => {
       const receiving = new Set(getting);
       const revoking = giving.filter((id) => !receiving.has(id));
 
-      // Revoke and grant in ONE statement when both sides exist. They used to
-      // be two autocommits, and the comment above only closed the
-      // interleaving window (an id on both sides was never revoked). The
-      // failure window stayed open: a revoke that committed followed by a
-      // grant that threw left every transferred_from id non-premium and no
-      // transferred_to id premium until RevenueCat's retry converged, and
-      // services/entitlements.js reads the column fresh on every check, so a
-      // paying subscriber saw the upgrade sheet in between. The two sets are
-      // disjoint by construction (revoking = giving minus getting), which is what
-      // lets one statement touch both without updating any row twice. A
-      // one-sided transfer still issues only the statement it needs, so a
-      // from-only or to-only event reads exactly as it did.
+      // Revoke and grant in one statement when both sides exist, so a failure cannot leave a
+      // paying subscriber without Pro on either account. The two sets never overlap, so no row
+      // is updated twice.
       if (revoking.length && getting.length) {
         await pool.query(
           `WITH revoked AS (
@@ -458,21 +436,9 @@ async function syncPremiumFromRevenueCat(userId) {
 }
 module.exports.syncPremiumFromRevenueCat = syncPremiumFromRevenueCat;
 
-// One re-read per account at a time from the webhook, and none waiting on a
-// connection. The webhook used to call syncPremiumFromRevenueCat directly, so
-// every delivery for one account held one of the pool's twenty connections
-// while it waited on the account lock behind the read already running. A burst
-// of events for a single account, from a retry storm after an outage or from
-// anyone holding the header, could take the whole pool, and every other
-// route's queries then waited seconds or failed. routes/pro.js met the same
-// hazard on POST /api/pro/sync and answered it with a per-account queue; this
-// is that queue, for the webhook. At most one read runs and one waits, per
-// account, and every delivery that arrives before the waiting one starts shares
-// it. Each delivery is only a prompt to read the subscriber's current state, and the shared read
-// begins after all of them arrived, so a burst collapses into two reads and loses nothing. A failed
-// read fails every delivery that shared it, each answers 500, and RevenueCat
-// retries them. The advisory lock still orders these reads against the Stripe
-// webhook's and routes/pro.js's.
+// Per account, one read runs and one waits, and deliveries that arrive before the waiting
+// one starts share it. Without this, a burst of webhooks for one account could hold every
+// database connection. A failed read answers 500 to each, and RevenueCat retries.
 const syncQueues = new Map();
 const settle = () => {};
 function syncFresh(userId) {

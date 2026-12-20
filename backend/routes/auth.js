@@ -858,16 +858,8 @@ function loginLockedFor(key, now = Date.now()) {
 // number as routes/publicCrowd.js and utils/probeBudget.js.
 const LOGIN_FAIL_LOW_WATER = Math.floor(LOGIN_FAIL_MAX_KEYS * 0.9);
 
-// This used to end in
-// `loginFailures.clear()`, which reset EVERY account's counter at once — and
-// `key` is a canonical address off an UNAUTHENTICATED route, so the caller
-// chose when that happened. Credential-stuff `victim@example.com` to the
-// 10-failure lockout, then fire 20,001 failures at distinct random addresses;
-// the 20,001st wiped the victim's counter and the run resumed from zero. The
-// control got weaker the harder it was pushed, which is the exact anti-pattern
-// routes/publicCrowd.js, routes/venueSearch.js, routes/safety.js,
-// routes/checkin.js, routes/friends.js and utils/blocks.js each already carry a
-// comment about. The two maps in this file were the ones that sweep missed.
+// Lowest count first, never clear(): clearing the map would let anyone reset a locked
+// account by failing on enough other addresses.
 function evictLoginFailures(now) {
   for (const [k, v] of loginFailures) if (now >= v.expiresAt) loginFailures.delete(k);
   if (loginFailures.size <= LOGIN_FAIL_MAX_KEYS) return;
@@ -1167,17 +1159,9 @@ function evictUnderageAttempts(now = Date.now()) {
   evictUnderageClass('ip:', UNDERAGE_IP_MAX_KEYS, UNDERAGE_IP_LOW_WATER);
 }
 
-// The lockout half, which is what this round found. The EMAIL half of that
-// memory used to be written from `POST /api/auth/signup` on an address that is
-// nothing more than a string in an UNAUTHENTICATED request body. Nobody proved
-// they could read that mailbox. So one request — victim's address, a birthday
-// in 2020 — wrote a 24-hour block against a stranger's address, and
-// underageBlocked is consulted by password signup AND the Google create branch
-// AND the Apple create branch, so all three of the victim's doors answered the
-// same neutral refusal. authLimiter allows on the order of 14,400 addresses a
-// day from one IP and the block clears only on its TTL or a redeploy, so it was
-// a renewable, self-service denial of any chosen person's account, with no way
-// for the victim to tell it from a genuine age refusal and no way out.
+// The address is blocked on its own only when its owner proved it. Otherwise one request
+// with a stranger's address and a child's birthday would shut that person out of every
+// way to sign up.
 function recordUnderageAttempt(email, ip, now = Date.now(), { addressProved = false } = {}) {
   // Bounded: a spray of refused signups must not grow this without limit — and
   // must never be able to EMPTY it. Never clear().
@@ -2132,17 +2116,8 @@ router.post('/google', [
     let credentialExp = null;
     let credentialIdentity = null;
 
-    // Not the picture. Both branches below used to read Google's
-    // `picture` claim and store it as the avatar: a link to Google's image host
-    // for a new account, and the same link COALESCEd onto a claimed one. That
-    // was the only avatar in the app that skipped the upload route
-    // (routes/users.js): no moderateImage screen, no metadata strip, and not a
-    // data URL, so what it showed was whatever Google served at that moment,
-    // after any check. A picture the upload screen refuses could be set as the
-    // Google photo and carried onto every roster, chat row and friends list by
-    // signing in. The claim is no longer read. A Google account starts with the
-    // initial, as an email signup does, and a photo goes through the upload
-    // like any other. Migration 120 cleared the links already stored.
+    // Google's `picture` claim is not read: storing it would skip the upload route's screen
+    // and metadata strip. A Google account starts with the initial.
     let googleId, email, name, emailVerified;
     if (req.body.credential) {
       // The access_token branch below already fails closed via its aud comparison.
@@ -2215,18 +2190,8 @@ router.post('/google', [
       }
     } else {
       const at = req.body.access_token;
-      // The flag makes nonce binding mandatory. It used to be read in the
-      // `credential` branch only, so turning it on refused half of POST
-      // /api/auth/google and left the other half signing people in with no
-      // nonce at all — an operator who set it believed the endpoint was bound
-      // and it was not, which is worse than not having the flag.
-      //
-      // An access token cannot satisfy the requirement. There is no nonce claim
-      // anywhere in the flow: tokeninfo does not return one, the token is not a
-      // JWT, and nothing about it is bound to a value this server issued. So the
-      // only honest reading of "nonce required" here is that this branch is
-      // closed while the flag is on. Refused BEFORE the outbound fetch, so a
-      // request that cannot succeed does not cost a call to Google.
+      // The flag makes nonce binding mandatory, and an access token carries no nonce, so this
+      // branch is closed while it is on. Refused before the fetch to Google.
       if (process.env.GOOGLE_REQUIRE_NONCE === 'true') {
         console.warn(`[auth] refused Google access-token sign-in: GOOGLE_REQUIRE_NONCE is on and an access token carries no nonce (${req.ip})`);
         return res.status(400).json({ error: 'Google sign-in failed' });
@@ -2348,16 +2313,9 @@ router.post('/google', [
       }
 
       if (claimTarget) {
-        // The age gate runs before the handover. The claim below
-        // clears the password, the payment handles and every session, and it
-        // used to be written before enforceDobOnLogin further down could still
-        // refuse the sign-in. An account made in the iPhone app has no date of
-        // birth on file, so its owner's first Google sign-in on the website
-        // converted it and was then asked for a date: whoever stopped there was
-        // left signed out of an account whose password no longer worked, which
-        // happened in production. Asked first, a refusal changes nothing. A
-        // passing date it accepts is written by the check below, on the claimed
-        // row, not on this one (see `persist` on enforceDobOnLogin).
+        // The age gate runs before the handover below, which clears the password and every
+        // session: somebody who stopped at the date question would lose the account. A date that
+        // passes is written by the check below (see `persist` on enforceDobOnLogin).
         if (!(await enforceDobOnLogin(claimTarget, req, res, { persist: false }))) return;
         // The payment handles are cleared with the claim. Somebody else may have registered this address
         // first, and their handles would receive the owner's money.
@@ -2452,13 +2410,8 @@ router.post('/google', [
 
         if (!(await enforceDobOnLogin(user, req, res))) return;
 
-    // Both branches commit. This used to be
-    // `if (req.body.credential)`, back when the access-token branch took no
-    // claim to commit; it now takes one, for the fresh-`iat` reason spelled out
-    // at the claim itself. Keyed off `claimedIdentity` rather than off which
-    // field the body carried, so a third credential shape added later cannot
-    // take a claim and silently fail to keep it — which would release the
-    // winner's entry and make the credential replayable again.
+    // Both branches commit. Keyed off `claimedIdentity`, so a new credential shape cannot
+    // take a claim and fail to keep it, which would make the credential replayable.
     if (claimedIdentity) identityClaimCommitted = true;
     // The nonce belongs to the ID-token path alone; an access token never
     // carries one, and spending an empty string is a no-op either way.

@@ -98,19 +98,8 @@ const prefsRule = body('notificationPrefs').optional({ nullable: true }).custom(
   return true;
 });
 
-//   * "New bookings / Get notified when a flock books" — no notification of any
-//     kind is ever addressed to a venue owner. Every pushAlways / pushIfOffline
-//     / pushIfOfflineDebounced call in routes/, services/ and sockets/ targets a
-//     flock member, a DM recipient, a flock creator or an admin. A flock naming
-//     this venue shows up only when the owner pulls
-//     GET /api/venue-dashboard/incoming-flocks.
-//
-// sanitizePrefs returns only the keys the request actually SENT, and the write
-// used to be `notification_prefs = COALESCE($8, notification_prefs)`. COALESCE
-// picks one side or the other, so `{"bookings": false}` replaced the whole
-// column with `{"bookings": false}` and the owner's reviews and weekly settings
-// were gone. Worse in kind: `{"junk": 1}` sanitizes to `{}`, which is not null,
-// so it replaced the column with an empty object and silently cleared all three.
+// The write merges these into the stored preferences, so a request with one key leaves the
+// others alone.
 const PREF_KEYS = ['bookings', 'reviews', 'weekly', 'tables'];
 function sanitizePrefs(prefs) {
   const out = {};
@@ -120,14 +109,8 @@ function sanitizePrefs(prefs) {
   return out;
 }
 
-// photo_url is rendered as an <img src> in the dashboard. The rule that stood
-// here accepted "an https link or an uploaded file" on the claim that "the
-// only writer is our own upload endpoint, which returns a relative
-// /uploads/... path" — and that stopped being true when the /uploads disk
-// store and static mount were removed. With that writer gone, the https branch was the only live
-// one, i.e. this route accepted ANY https host on the open internet for a
-// value the dashboard renders as an image — a stored URL the app cannot vouch
-// for, on the one venue field that claims to be "an uploaded file".
+// photo_url is shown as an image in the dashboard, so only our own photo proxy path is
+// accepted, not any https address.
 const PHOTO_URL_MESSAGE = 'Photo URL must be a venue photo served by this app (/api/venues/photo?...)';
 const photoRule = scalarOnly(body('photoUrl').optional({ nullable: true }), 'photo URL').trim()
   .isLength({ max: MAX_PHOTO_URL }).withMessage('Photo URL is too long')

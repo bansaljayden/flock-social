@@ -136,17 +136,9 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'Stale signature' });
   }
 
-  // Resend only ever posts application/json, and that is the only type the
-  // raw-body parser in server.js reads. A request of any other type, or with no
-  // body at all, never reached that parser, so its missing raw bytes are the
-  // caller's doing and not a mount bug. It is refused as a client error, which
-  // utils/serverFault.js does not count. It used to fall through to the 500
-  // below, so ten unsigned text/plain requests carrying made-up svix headers
-  // were ten counted server faults: enough to send the day's one server_errors
-  // alert, blaming a mount bug that did not exist. req.is() reads the
-  // Content-Type with the same check body-parser uses to decide whether to
-  // parse, and answers null when there is no body, so this holds even with no
-  // parser in front of the route at all.
+  // Resend only posts application/json, and the raw-body parser reads nothing else. Anything
+  // else is the caller's mistake: a 500 would count as a server fault and could set off the
+  // server_errors alert. req.is() also answers null for a request with no body.
   if (!req.is('application/json')) {
     return res.status(415).json({ error: 'Expected an application/json body' });
   }

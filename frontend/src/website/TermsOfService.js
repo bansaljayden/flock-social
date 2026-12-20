@@ -2,18 +2,9 @@ import React, { useEffect } from 'react';
 import './PrivacyPolicy.css';
 import SiteFooter from './SiteFooter';
 
-// Moved to September 27 when 9.6 renamed "the Monday digest" to "the Monday
-// email", the name the venue dashboard's switch uses. The words moved, so the
-// date does (house rules §Q4). October 6 covers 6, 7 and 9.4 as rewritten that
-// day, and 7 and 9.5 corrected later the same day: a venue's own reading
-// replaces the estimate rather than adjusting it, and the dashboard is built
-// from Flock's crowd numbers, not "our model". November 26 covers 7 saying the
-// crowd model makes the number and busyness collection ended on November 25,
-// and 14 dropping "Flock is free today" now that Flock Pro is sold. November 28
-// covers 7 no longer saying a collected reading can adjust an estimate for four
-// weeks: the readings the provider sent from October 23 on were generated from
-// its own forecast, and since the label quarantine of that day
-// (backend/services/labelQuarantine.json) none of them reaches an estimate.
+// The date moves whenever the words do. September 27: 9.6 says "the Monday email". October 6:
+// 6, 7, 9.4 and 9.5. November 26: 7 says the crowd model makes the number, and 14 drops "free
+// today". November 28: 7 no longer says a collected reading can adjust an estimate.
 const EFFECTIVE_DATE = 'November 28, 2026';
 const SUPPORT_EMAIL = 'social@flockcorp.com';
 
@@ -165,14 +156,8 @@ export default function TermsOfService() {
         </p>
       </section>
 
-      {/* This section used to say "reach our team", which named people who do
-          not exist: Flock is one person, and /about says so. The first-person
-          plural everywhere else in this document is NOT the same problem and
-          was deliberately left alone. The preamble defines "we" and "us" as
-          the operator, so "we act on reports of objectionable content
-          promptly" in section 4 asserts a commitment rather than a headcount,
-          and it is the commitment App Review reads for Guideline 1.2.
-      */}
+      {/* "We" is the operator, as the preamble defines it. App Review reads this section
+          for Guideline 1.2. */}
       <section>
         <h2>5. Reporting, blocking &amp; moderation</h2>
         <p>

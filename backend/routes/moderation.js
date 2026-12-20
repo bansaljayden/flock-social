@@ -77,14 +77,8 @@ router.post('/reports',
 
       const { content_type, content_id, reported_user_id, reason, details } = req.body;
 
-      // Both ids are optional for good reasons (a profile report has no
-      // content_id, a guest RSVP report has no account behind it), but with
-      // NEITHER present every check below is skipped, because each one is
-      // conditional on one of the two. `{"content_type":"profile",
-      // "reason":"spam"}` used to be filed as a row that is unactionable in
-      // every direction: 'hide' refuses (no content), 'ban' refuses (nobody
-      // named), and dismiss is the only move. Ten an hour per account in a
-      // LIMIT 200 queue was a cheap way to push real reports off the bottom.
+      // Both ids are optional, but a report with neither cannot be acted on: nothing to hide
+      // and nobody to ban.
       if (!content_id && !reported_user_id) {
         return res.status(400).json({ error: 'A report has to name the message or the person it is about.' });
       }

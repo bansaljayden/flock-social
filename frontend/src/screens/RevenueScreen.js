@@ -188,15 +188,8 @@ function hubTag(tone) {
 // 1%, never as a 0% that looks free.
 const hubShare = (pct) => (Number.isFinite(pct) ? (pct < 1 ? 'Under 1%' : `${pct}%`) : 'An unknown share');
 
-// The hub used to be cards of sentences. Every figure carried where it came
-// from in a paragraph under it, which kept each number honest and made the
-// page slow to read: the month alone was taller than a phone screen. Now the
-// figures come first, as tiles, bars and status chips, and each explanation
-// sits one tap away under the figure it explains: the row itself opens, or a
-// "How this is counted" line does. Nothing was deleted. Every sentence is
-// still on the page, inside a native <details>, so the keyboard opens it, a
-// screen reader says whether it is open, and nothing has to remember which
-// ones are.
+// Figures first, as tiles, bars and chips. Each explanation is one tap away in a native
+// <details>, which the keyboard and screen readers already understand.
 const HUB_CSS = `
 .hub-root { --hub-c1: #2d5a87; --hub-c2: #a3bfdc; --hub-c3: #586376; --hub-c4: #d8d2c6; }
 [data-theme="dark"] .hub-root { --hub-c1: #6d9ac3; --hub-c2: #c8c3b2; --hub-c3: #7c8aa0; --hub-c4: #3f5068; }

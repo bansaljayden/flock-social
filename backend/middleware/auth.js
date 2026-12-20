@@ -90,24 +90,9 @@ function signedInAt(decoded) {
   return null;
 }
 
-// Express requests re-authenticate on every call, so they die immediately —
-// but a Socket.io connection authenticates ONCE, at the handshake, and then
-// lives for as long as the TCP connection does. So the OAuth
-// account-claim (and any password change) revoked the REST session and left
-// the intruder's live socket subscribed to `user:{id}`, which is the room
-// every DM, flock message, venue vote, flock invite and location_update is
-// delivered to. routes/admin.js already knew this for bans
-// (`io.in(...).disconnectSockets(true)` after a ban commits); nothing did it
-// for a token_version bump.
-//
-// This is the IMMEDIATE half. sockets/handlers.js separately revalidates every
-// live connection on a timer (SESSION_RECHECK_MS), which catches bumps made by
-// code that never calls this — but only after up to a minute, during which the
-// intruder is still reading. Anything that bumps token_version must call this
-// as well. all four callers do: the Google claim, the Apple
-// claim and the squat eviction in routes/auth.js, the completed password reset
-// in the same file, /logout-all, and the password change in routes/users.js
-// (which this comment used to record as the outstanding gap — it is closed).
+// Disconnects every live socket of an account. A socket authenticates only at the
+// handshake, so after a token_version bump it would keep receiving DMs and locations
+// until the recheck in sockets/handlers.js. Anything that bumps token_version calls this.
 function revokeUserSessions(io, userId) {
   if (userId === undefined || userId === null) return false;
   // The device rows go with the sessions.

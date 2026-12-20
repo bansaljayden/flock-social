@@ -338,16 +338,8 @@ function buildDemoPin(venue, onClick) {
     photo.textContent = venueName(venue)[0];
   };
   if (venue.photo_url) {
-    // ESCAPED ONCE, USED TWICE. `venue.photo_url` is a server string, and it
-    // used to be interpolated raw into a CSS `url("...")` value. A `"` in it
-    // closes the CSS string, and everything after it is parsed as more of the
-    // declaration. `background-image` is a single property assignment so a `;`
-    // cannot open a second declaration and this was never script execution,
-    // but it is server data reaching a CSS parser unescaped, which is not a
-    // property to keep. photoHrefFor (top of file) encodes the quote, the
-    // backslash and the control characters, so the value cannot leave the
-    // quotes, and leaves the server's own percent-encoding alone, which the
-    // encodeURI that stood here did not.
+    // A server string goes into a CSS url("...") here, so photoHrefFor (top of file) encodes
+    // quotes, backslashes and control characters.
     const photoHref = photoHrefFor(venue.photo_url);
     const img = new Image();
     img.onload = () => {
@@ -746,8 +738,7 @@ export default function LiveDemo() {
       },
       (err) => {
         setLocating(false);
-        // This used to set the error state's message without setting the error
-        // state, so a denied prompt printed nothing anywhere on the page.
+        // Say why, and what to do instead.
         setNotice(err && err.code === 1
           ? 'You kept your location private. Search a city or a kind of place instead.'
           : 'Could not get your location. Search a city or a kind of place instead.');

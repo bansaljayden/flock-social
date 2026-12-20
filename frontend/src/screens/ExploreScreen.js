@@ -262,8 +262,7 @@ export default function ExploreScreen({
         </div>
       )}
 
-      {/* Zero venues nearby used to be an empty map with nothing on it, which
-          reads as broken. Say what it is and what to do. */}
+      {/* An empty map reads as broken, so say there is nothing nearby and what to do. */}
       {!locationLoading && locationEnabled && !locationError && !venueLoadError && mapVenuesLoaded && allVenues.length === 0 && (
         <div style={{ position: 'relative', zIndex: 25, backgroundColor: 'var(--bg-card-solid)', borderBottom: '1px solid var(--border-default)', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
           <BirdieStill size={48} style={{ flexShrink: 0 }} />

@@ -212,16 +212,8 @@ function requireVenueTier(minTier) {
   if (minRank === null) throw new Error(`requireVenueTier: unknown tier "${minTier}"`);
 
   return async (req, res, next) => {
-    // Not inside the try, and neither is the allow path below. `return next()`
-    // used to sit inside it, which put every downstream failure inside the scope
-    // of a catch whose only sensible answer is "upgrade your plan". Measured
-    // rather than assumed: express 4 wraps each layer in its own try and turns a
-    // downstream synchronous throw into next(err), so this was latent and not a
-    // live leak — a route handler that throws still reaches the error handler as
-    // a 500, before and after this change. It is moved anyway because the catch
-    // must own exactly one statement (the tier lookup) for its answer to be
-    // truthful, and because the version where it owned more was one express
-    // internals change away from rewriting a server bug as a sales pitch.
+    // Outside the try, like the allow path below: its catch refuses the request, so it must
+    // cover only the tier lookup.
     if (!venueBillingEnabled()) return next();
     // Mounted after authenticate everywhere today; if that ever stops being
     // true the gate must not read `undefined.id` and 500 into an open door.

@@ -527,8 +527,7 @@ const Icons = {
     </>
   ),
 
-  // Recentred on 12,12. It used to live entirely in the top-right quadrant,
-  // which made it read small and off-axis beside a label.
+  // Centred on 12,12, so it sits level beside a label.
   externalLink: make(
     <>
       <path d="M7 17 17 7" />

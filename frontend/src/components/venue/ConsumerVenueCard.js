@@ -810,16 +810,8 @@ export function CrowdForecastPanel({
                       if (!cd) return null; // no trend claims without a read
                       // No trend out of a closed hour or into one.
                       if (isClosed || hourlyData[1]?.open === false) return null;
-                      // The dead zone is HOUR_ORDERING_MIN_GAP, the measured
-                      // hour-ordering floor. It used to be 5, justified in this
-                      // comment by the model's level MAE being about 5 points,
-                      // and that was a level argument licensing an ordering
-                      // claim: "Rising" says the next hour OUTRANKS this one,
-                      // and inside ten points that call is a coin flip
-                      // (HOUR-RANKING-EVAL.md). Every server-side hour
-                      // comparison refuses below the same number, so this arrow
-                      // stopped being the one surface willing to name a
-                      // direction the best-time sentence beside it refuses to.
+                      // Inside HOUR_ORDERING_MIN_GAP points, which hour is busier is a coin flip
+                      // (HOUR-RANKING-EVAL.md). The server uses the same number for the best time.
                       const cur = dialScore != null ? dialScore : (Number.isFinite(hourlyData[0]?.score) ? hourlyData[0].score : null);
                       const next = Number.isFinite(hourlyData[1]?.score) ? hourlyData[1].score : null;
                       if (cur == null || next == null || next <= 0) return null;
@@ -886,12 +878,7 @@ export function CrowdForecastPanel({
                 </m.div>
                 )}
 
-                {/* Busiest hours. Drawn with a read only. It used to be drawn
-                    without one at opacity 0, so it held an empty gap open
-                    under "No crowd read". It is one line, not a bordered tile
-                    inside the card: the wait it sat beside is said once, by
-                    the line under the dial ("Est. wait: 20-35 min"), and the
-                    tile beside this one said it a second time. */}
+                {/* Busiest hours, only with a read. */}
                 {!!cd && (
                 <m.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.8, duration: 0.4, ease: 'easeOut' }} style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '6px' }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>

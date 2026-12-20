@@ -611,15 +611,8 @@ export default function VenueDashboard({
       setShowPromoModal(true);
     };
 
-    // The server refuses this for real reasons the owner can act on: a
-    // moderation-hidden promotion answers 409 CONTENT_HIDDEN with a sentence
-    // telling them to delete and re-create, and once venue billing is switched
-    // on a free-tier account gets 403 UPGRADE_REQUIRED. Both used to land in
-    // console.error, so the trash icon was a dead button — tap it and nothing
-    // whatsoever happens (house rule 5). The server's own wording is what
-    // shows: api.js already puts the response's `error` on err.message, and a
-    // generic "couldn't delete" would throw away the only sentence that says
-    // what to do next. The fallback covers an error carrying no message at all.
+    // The server's own sentence is shown, because it says what to do next (409 CONTENT_HIDDEN,
+    // 403 UPGRADE_REQUIRED). The fallback covers an error with no message.
     const confirmDelete = (what, title) => typeof window === 'undefined'
       || window.confirm(title ? `Delete "${title}"? Groups looking at your venue will stop seeing it.` : `Delete this ${what}? Groups looking at your venue will stop seeing it.`);
     const deletePromo = async (id) => {
@@ -767,25 +760,8 @@ export default function VenueDashboard({
       pro: ROOST_BADGE,
     };
 
-    // Tiers are set by us, on the server. The two buttons that used to sit at
-    // the bottom of the plan cards called updateVenueProfile({ tier }) and then
-    // flipped venueTier locally: the server stopped accepting a client-supplied
-    // tier when the self-serve hole was closed, so the request did nothing, the
-    // dashboard showed a plan nobody was on, and nothing had been paid. A
-    // control inside the iOS binary that offers a paid plan and does not
-    // deliver it is an App Review 3.1.1 question and a dead button besides.
-    // There is no venue purchase flow yet, so the honest action is to reach us.
-    //
-    // The social mailbox, not the support one. house rules section B flagged
-    // the support address as one nobody has confirmed receives mail, and
-    // CommunityGuidelines.js deliberately routes every contact route to the
-    // social one for that exact reason. A venue owner trying to cancel a paid
-    // plan is the last person who should be answered by a mailbox that may not
-    // exist, so this screen now uses the address that was verified with a real
-    // send. (Neither address is spelled out in this comment on purpose. The
-    // flowtype eslint rule treats an at-sign followed by an f, anywhere in a
-    // comment, as a malformed Flow pragma, and our domain contains exactly
-    // that pair. Writing the address here turns the build yellow.)
+    // Plans are set on the server and there is no purchase flow here yet, so the button emails
+    // us. A paid control that does nothing would also fail App Review 3.1.1.
     const VENUE_SALES_EMAIL = 'social@flockcorp.com';
     const requestTierUpgrade = (target) => {
       const subject = encodeURIComponent(`Flock venue upgrade request: ${target}`);
@@ -1208,14 +1184,8 @@ export default function VenueDashboard({
             <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
               <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 10px' }}>{weekByDay ? 'Week Ahead (projected peak)' : 'Week Ahead (projected evening peak)'}</h3>
               {(() => {
-                // Layout: the bar sits in a fixed-height well and the two
-                // labels sit BELOW that well, in flow. It used to be one
-                // bottom-aligned column inside a 60px row, so a column of
-                // bar + weekday + score (81px at 390px wide) hung 21px out of
-                // the top of its own row, and a bar is painted after the
-                // heading: six red blocks landed across the lower half of
-                // "Week Ahead (projected evening peak)" and cut the words in
-                // two. Nothing here has a fixed height it can overflow now.
+                // The bar sits in a fixed-height well with its labels below it, so nothing can overflow
+                // onto the heading.
                 const scores = venueIntel.week
                   .map((d) => d.peakScore)
                   .filter((s) => Number.isFinite(s));
@@ -2141,8 +2111,7 @@ export default function VenueDashboard({
                   recipient, a flock creator or an admin, never a venue owner.
               */}
 
-              {/* SUBSCRIPTION, and the dead end that used to live here.
-              */}
+              {/* Subscription. */}
               {/* Not in a build that does not sell on the web at all
                   (REACT_APP_PURCHASES off, or iap, the App Store one). */}
               {(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap') && (

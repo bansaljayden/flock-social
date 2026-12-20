@@ -111,14 +111,8 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
     return years !== null && years >= 0;
   };
 
-  // The Apple step, the one the consumer sign-in and sign-up screens use
-  // (AppleYearStep.js has the whole of why). A brand-new Apple ID from "Run a
-  // venue? Sign in here" is answered 403 asking for a year, and the
-  // credentials from that sheet can be sent again with it. This screen used
-  // to drop them, show a red "tap Continue with Apple again" and send the
-  // owner through Apple's sheet a second time. Now the year field and a
-  // Continue take the Apple button's place and Continue finishes the account
-  // with the same sign-in.
+  // The same Apple step as the consumer screens (see AppleYearStep.js): a brand new Apple ID
+  // is asked for a year, and Continue finishes the account with the same sign-in.
   const apple = useAppleYearStep({ fieldId: 'venue-apple-year', onSuccess: onLoginSuccess });
   const appleStep = apple.step;
   // And the same step for a new Google account, whose creation 403 comes with the proof

@@ -323,7 +323,7 @@ const PRICE_ENV = {
   },
 };
 
-// Used to read an App Store purchase's plan and to check the current offering points each
+// Reads an App Store purchase's plan, and checks that the current offering points each
 // package at the right product.
 const APP_STORE_PRODUCTS = {
   flock_pro_monthly: { plan: 'monthly', packageKey: '$rc_monthly', duration: 'P1M' },
