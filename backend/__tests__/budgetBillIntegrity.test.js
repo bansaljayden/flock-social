@@ -1753,7 +1753,7 @@ test('the payer reminds everyone who still owes, with no amount, and nobody else
   });
 });
 
-test('one reminder per plan an hour, and a refused one does not use the hour', async () => {
+test('one reminder per plan an hour, and one refused or failed does not use the hour', async () => {
   await withPushCapture(async (sends) => {
     const ava = await mkUser('Ava');
     const ben = await mkUser('Ben');
@@ -1763,7 +1763,20 @@ test('one reminder per plan an hour, and a refused one does not use the hour', a
     // Refused by the payer check: the window is untouched.
     assert.equal((await remind(flockId, ben)).status, 403);
     const key = `bill_remind:${flockId}`;
-    assert.equal((await pool.query('SELECT 1 FROM push_debounce WHERE debounce_key = $1', [key])).rowCount, 0);
+    const claimed = async () => (await pool.query('SELECT 1 FROM push_debounce WHERE debounce_key = $1', [key])).rowCount;
+    assert.equal(await claimed(), 0);
+
+    const realQuery = pool.query;
+    let failed = 0;
+    pool.query = function query(q, ...rest) {
+      if (!/blocker_id AS id FROM user_blocks/.test(q?.text || q)) return realQuery.call(this, q, ...rest);
+      failed += 1;
+      return Promise.reject(new Error('the database did not answer'));
+    };
+    const broken = await remind(flockId, ava).finally(() => { pool.query = realQuery; });
+    assert.ok(failed > 0, 'the read that fails is one this route makes');
+    assert.equal(broken.status, 500, broken.text);
+    assert.equal(await claimed(), 0);
 
     assert.equal((await remind(flockId, ava)).status, 200);
     const again = await remind(flockId, ava);

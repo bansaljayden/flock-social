@@ -18,6 +18,7 @@ const DAD = { id: 2, contact_name: 'Dad', contact_email: 'dad@example.com' };
 
 let suppressionRows; // normalised address -> reason
 let contacts;
+let contactsFail;
 let userName;
 let queries;
 
@@ -42,7 +43,10 @@ function answer(text, params) {
   }
   if (sql.includes('INSERT INTO emergency_alerts')) return { rows: [{ id: 901 }], rowCount: 1 };
   if (sql.includes('FROM emergency_alerts')) return { rows: [], rowCount: 0 };
-  if (sql.includes('FROM trusted_contacts')) return { rows: contacts, rowCount: contacts.length };
+  if (sql.includes('FROM trusted_contacts')) {
+    if (contactsFail) throw new Error('the database did not answer');
+    return { rows: contacts, rowCount: contacts.length };
+  }
   if (sql.includes('SELECT name FROM users')) return { rows: [{ name: userName }], rowCount: 1 };
   return { rows: [], rowCount: 0 };
 }
@@ -68,6 +72,7 @@ let nextUserId = 500;
 function resetWorld() {
   suppressionRows = new Map();
   contacts = [MUM, DAD];
+  contactsFail = false;
   userName = 'Ava Lee';
   queries = [];
   suppression.resetCache();
@@ -330,6 +335,39 @@ test('when every contact has stopped location emails, the share says so, offers 
       assert.match(second.body.error, /None of your trusted contacts get location emails/);
       assert.ok(!/mum|dad|example\.com/i.test(second.body.error), 'the refusal named who turned emails off');
       assert.deepStrictEqual(r.sends, []);
+    });
+  } finally { cap.restore(); r.restore(); }
+});
+
+test('a share that sent nothing does not start the ten-minute wait, and one that did does', async () => {
+  resetWorld();
+  const r = stubResend();
+  const cap = silence();
+  try {
+    await withEnv({ RESEND_API_KEY: 'k' }, async () => {
+      nextUserId += 1;
+      const press = () => callSafety('POST', '/api/share-location', SHARE, nextUserId);
+
+      contactsFail = true;
+      const broken = await press();
+      assert.strictEqual(broken.status, 500);
+      assert.match(broken.body.error, /was not sent/);
+      contactsFail = false;
+
+      contacts = [];
+      assert.strictEqual((await press()).status, 400, 'a failed share must not answer "a moment ago"');
+      contacts = [{ ...MUM, contact_email: 'not an address' }];
+      assert.strictEqual((await press()).status, 400);
+      assert.deepStrictEqual(r.sends, []);
+
+      contacts = [MUM, DAD];
+      const sent = await press();
+      assert.strictEqual(sent.status, 200, JSON.stringify(sent.body));
+      assert.strictEqual(r.sends.length, 2);
+      const again = await press();
+      assert.strictEqual(again.status, 429);
+      assert.match(again.body.error, /a moment ago/);
+      assert.strictEqual(r.sends.length, 2);
     });
   } finally { cap.restore(); r.restore(); }
 });
