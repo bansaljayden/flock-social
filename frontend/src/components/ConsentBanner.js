@@ -25,7 +25,8 @@ export default function ConsentBanner({ onAnswer }) {
   const [clearance, setClearance] = React.useState(() => visibleNavHeight());
   const [asked, setAsked] = React.useState(0);
   const wrapRef = React.useRef(null);
-  // The button that opened the bar again, which gets the focus back.
+  // The button that opened the bar again. Safari never focuses a clicked button, so it is
+  // handed over, not read from the page.
   const openerRef = React.useRef(null);
   // Read once per mount: the shell is decided at boot and does not change.
   // Inside the native app the bar never renders. See the note above WEB_COPY.
@@ -38,17 +39,12 @@ export default function ConsentBanner({ onAnswer }) {
     setOpen(unanswered);
   }), []);
 
-  React.useEffect(() => onAskAgain(() => {
-    openerRef.current = document.activeElement;
+  React.useEffect(() => onAskAgain((button) => {
+    openerRef.current = button || null;
     setClearance(0);
     setOpen(true);
     setAsked((n) => n + 1);
   }), []);
-
-  // The bar is the last thing in the page, far from the button that asked for it.
-  React.useEffect(() => {
-    if (asked && wrapRef.current) wrapRef.current.querySelector('button').focus();
-  }, [asked]);
 
   React.useEffect(() => {
     if (!open || inApp) return undefined;
@@ -88,6 +84,16 @@ export default function ConsentBanner({ onAnswer }) {
       document.documentElement.style.removeProperty(HEIGHT_VAR);
     };
   }, [open, inApp]);
+
+  // The bar is the last thing in the page, far from the button that asked for it. A frame
+  // later, because Safari can drop a focus given while the page is still making room for it.
+  React.useEffect(() => {
+    if (!asked) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      if (wrapRef.current) wrapRef.current.querySelector('button').focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [asked]);
 
   if (!open || inApp) return null;
   const answer = (value) => {

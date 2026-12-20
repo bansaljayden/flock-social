@@ -1,6 +1,6 @@
 /** "Change your answer" on the privacy policy opens the website's analytics bar again. */
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import PrivacyPolicy from '../website/PrivacyPolicy';
 import ConsentBanner from '../components/ConsentBanner';
 import { askAgain, readConsent, setConsent } from '../services/analyticsConsent';
@@ -19,17 +19,17 @@ beforeEach(() => {
 });
 afterEach(() => { delete window.Capacitor; });
 
-test('a yes can be taken back: the bar opens with the focus in it, and gives the focus back', () => {
+test('a yes can be taken back: the bar opens with the focus in it, and gives the focus back', async () => {
   setConsent('yes');
   open();
   expect(bar()).toBeNull();
 
-  ask().focus();
+  // A click alone, as in Safari, which does not focus the button.
   fireEvent.click(ask());
   expect(bar()).not.toBeNull();
   // The old answer stands until they tap.
   expect(readConsent()).toBe('yes');
-  expect(screen.getByRole('button', { name: 'No thanks' })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'No thanks' })).toHaveFocus());
 
   fireEvent.click(screen.getByRole('button', { name: 'No thanks' }));
   expect(bar()).toBeNull();
