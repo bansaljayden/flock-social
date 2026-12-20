@@ -185,6 +185,32 @@ test('an SOS email is tried twice, and "not sent" is only said when it is known'
   } finally { cap.restore(); r.restore(); }
 });
 
+test('an email is not tried, or tried again, once it is no longer wanted', async () => {
+  resetWorld();
+  const provider = stubResend({ answers: { 'lost@gmail.com': ['lost', null], 'busy@gmail.com': [{ statusCode: 429, message: 'slow down' }, null] } });
+  const out = silence();
+  const broken = async () => { throw new Error('database down'); };
+  const wantedOnce = () => { let asked = 0; return async () => { asked += 1; return asked === 1; }; };
+  const said = {};
+  try {
+    await withEnv({ RESEND_API_KEY: 're_test' }, async () => {
+      emailService.resetClient();
+      const send = (to, stillWanted) => emailService.sendEmail({
+        to, subject: 'Ava is OK', html: '<p>OK</p>', category: EMERGENCY, stillWanted,
+      });
+      said.never = await send('never@gmail.com', async () => false);
+      said.broken = await send('broken@gmail.com', broken);
+      [said.lost, said.busy] = await Promise.all([send('lost@gmail.com', wantedOnce()), send('busy@gmail.com', wantedOnce())]);
+      said.still = await send('still@gmail.com', async () => true);
+    });
+  } finally { out.restore(); provider.restore(); }
+  assert.deepStrictEqual(provider.sends.map((m) => m.to).sort(), ['busy@gmail.com', 'lost@gmail.com', 'still@gmail.com']);
+  assert.strictEqual(said.still.sent, true);
+  for (const who of ['never', 'broken', 'busy']) assert.strictEqual(said[who].refused, true, `${who}: it is known not to have gone`);
+  assert.strictEqual(said.lost.sent, false);
+  assert.notStrictEqual(said.lost.refused, true, 'its first try may have arrived');
+});
+
 test('ordinary mail gets one try, as before', async () => {
   resetWorld();
   const r = stubResend({ error: { statusCode: 429, message: 'rate_limit_exceeded' } });
@@ -635,7 +661,7 @@ test('the emergency category is never caller data, so an ordinary message cannot
   // variable down to sendEmail.
   const safety = fs.readFileSync(path.join(root, 'routes', 'safety.js'), 'utf8');
   assert.match(safety,
-    /async function sendAlertEmail\([^)]*\{\s*category\s*=\s*'transactional'\s*\}\s*=\s*\{\}\s*\)/,
+    /async function sendAlertEmail\([^)]*\{\s*category\s*=\s*'transactional'\s*(?:,[^}]*)?\}\s*=\s*\{\}\s*\)/,
     'sendAlertEmail no longer defaults its category to a literal, so a caller that omits it decides '
     + 'nothing and a caller that passes a request value decides everything');
   const emergencyCallers = safety.match(/category:\s*EMERGENCY_CATEGORY/g) || [];
