@@ -70,3 +70,14 @@ test('a tap and not a focus, so the sheet handing focus back on a laptop does no
   expect(run).toMatch(/clearTimeout\(searchTimerRef\.current\)/);
   expect(run).toMatch(/doVenueSearch\(q\)/);
 });
+
+// On a 320px phone the three map buttons leave the box 72px of words.
+test('using the box puts the map buttons away, and its hint fits beside them meanwhile', () => {
+  const setDiscoverNavOpen = jest.fn();
+  const { rerender } = render(<ExploreScreen {...exploreProps({ discoverNavOpen: true, setDiscoverNavOpen })} />);
+  expect(box()).toHaveAttribute('placeholder', 'Search');
+  fireEvent.click(box());
+  expect(setDiscoverNavOpen).toHaveBeenCalledWith(false);
+  rerender(<ExploreScreen {...exploreProps({ discoverNavOpen: false })} />);
+  expect(box()).toHaveAttribute('placeholder', 'Search places');
+});
