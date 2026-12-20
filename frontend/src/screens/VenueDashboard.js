@@ -1374,7 +1374,7 @@ export default function VenueDashboard({
               maxLength={QUICK_DEAL_MAX}
               initialValue={dealDescription}
               onCommit={setDealDescription}
-              placeholder="e.g., Half-price appetizers until 8pm"
+              placeholder="e.g., Half-price wings until 8pm"
               style={{ width: '100%', padding: '10px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-meta)', marginBottom: '8px', boxSizing: 'border-box', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
             />
             {/* The limit, shown once it is close, so a box that stops taking

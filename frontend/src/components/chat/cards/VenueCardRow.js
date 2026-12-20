@@ -116,8 +116,8 @@ export default function VenueCardRow({
   const meta = [];
   if (ratingValue !== null) meta.push('rating');
   if (priceValue !== null) meta.push('price');
-  if (category !== null) meta.push('category');
   if (tally !== null) meta.push('tally');
+  if (category !== null) meta.push('category');
 
   const actionWord = isDm
     ? (actionActive ? 'Pinned' : 'Pin')
@@ -180,35 +180,27 @@ export default function VenueCardRow({
 
         {meta.length > 0 && (
           <div
-            className="chat-truncate"
-            style={{
-              fontSize: 'var(--t-meta)',
-              fontWeight: 500,
-              color: 'var(--text-secondary)',
-              lineHeight: '16px',
-              marginTop: '2px',
-              display: 'flex',
-              alignItems: 'center',
-            }}
+            className="chat-venue-facts"
+            style={{ fontSize: 'var(--t-meta)', fontWeight: 500, color: 'var(--text-secondary)', lineHeight: '16px', marginTop: '2px' }}
           >
             {meta.map((kind, i) => (
-              <React.Fragment key={kind}>
+              <span key={kind} className={kind === 'category' ? 'chat-venue-fact chat-venue-fact--rest' : 'chat-venue-fact'}>
                 {i > 0 && dot}
                 {kind === 'rating' && (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                     {Icons.starFilled('var(--accent-amber-text)', 11)}
                     <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{ratingValue}</span>
                     {reviews !== null && <span>({reviews.toLocaleString()})</span>}
                   </span>
                 )}
-                {kind === 'price' && <span style={{ whiteSpace: 'nowrap' }}>{priceValue}</span>}
+                {kind === 'price' && <span>{priceValue}</span>}
                 {kind === 'category' && <span className="chat-truncate">{category}</span>}
                 {kind === 'tally' && (
-                  <span style={{ whiteSpace: 'nowrap' }}>
+                  <span>
                     {tally} {tally === 1 ? 'vote' : 'votes'}
                   </span>
                 )}
-              </React.Fragment>
+              </span>
             ))}
           </div>
         )}

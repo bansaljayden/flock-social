@@ -215,7 +215,7 @@ const PAGE_CSS = ''
   + '--ip-accent:#8fb4d6;--ip-on-accent:#0f172a;color-scheme:dark}}'
   + '*{box-sizing:border-box}'
   + 'body{margin:0;background:var(--ip-paper);color:var(--ip-ink-3);'
-  + "font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.6}"
+  + "font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.6;overflow-wrap:break-word}"
   + '.ip{max-width:34rem;margin:0 auto;padding:clamp(20px,5vw,48px) clamp(16px,5vw,40px) 72px}'
   + '.ip-brand{margin:0 0 clamp(24px,6vw,40px);font-size:15px;font-weight:800;letter-spacing:-.02em}'
   + '.ip-brand a{color:var(--ip-ink);text-decoration:none}'
