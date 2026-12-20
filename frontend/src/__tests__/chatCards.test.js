@@ -1426,11 +1426,9 @@ describe('the folder as a whole', () => {
     // formatMoney in SystemRow.js is the only place allowed to write an AMOUNT.
     CARD_JS.forEach((file) => {
       const code = readCard(file)
+        .replace(/\/\*[\s\S]*?\*\//g, '')
         .split('\n')
-        .filter((l) => {
-          const t = l.trim();
-          return !t.startsWith('*') && !t.startsWith('//') && !t.startsWith('/*');
-        })
+        .filter((l) => !l.trim().startsWith('//'))
         .join('\n');
       const bare = (code.match(/\$(?!\{)/g) || []).length;
       const allowed = { 'SystemRow.js': 1, 'VenueCardRow.js': 1 };

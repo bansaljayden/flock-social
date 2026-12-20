@@ -77,26 +77,13 @@ const readClientId = (value) => require('../sockets/handlers').readClientId(valu
 // so it is rejected as one.
 const MAX_USER_ID = 2147483647;
 
-// Shape before content. `{"user_id": [5]}` satisfies
-// isInt({ min, max }) — express-validator stringifies a one-element array
-// before testing it — and the value STAYS an array in req.body. On this route
-// parseInt() below flattened it back to a number, so it was merely untidy; on
-// /accept and /decline, which read `user_id` straight off the body, the array
-// reached pg as a parameter for the INTEGER columns friendships.requester_id /
-// addressee_id and came back a 500 rather than a 400. Same guard on all three
-// so the three siblings cannot drift apart again. See validators/shape.js.
+// Scalars only: isInt passes `{"user_id": [5]}` and the value stays an array, which would reach the
+// INTEGER columns as a 500. The same guard on all three routes.
 const scalarUserId = () =>
   scalarOnly(body('user_id'), 'user_id').isInt({ min: 1, max: MAX_USER_ID }).withMessage('user_id is required');
 
-// Both request paths do the same thing: SELECT the existing friendship, branch
-// on its `status`, then UPDATE by row id. Between those two statements the
-// other person is looking at the same row on their own phone. The window is
-// small and it is exactly the window that matters, because the two people
-// involved are both acting on the same relationship at the same time — that is
-// what a friend request IS.
-//
-//     UPDATE friendships SET status = 'pending', requester_id = $1,
-//            addressee_id = $2 WHERE id = $3
+// Asks again after a declined or withdrawn request. The UPDATE repeats the status it was read with,
+// because the other person can be acting on the same row between our read and this write.
 async function reRequestDeclined(rowId, requesterId, addresseeId, viaCode = false, first = null) {
   try {
     // Naive column, so the window is read the way every other naive window in the
@@ -216,23 +203,9 @@ async function severedByFreshBlock(a, b) {
   return true;
 }
 
-// It came back from Quick Add as a suggestion with a face and a mutual-friend
-// count. A friend request aimed at it was accepted and answered "Friend request
-// sent", so the sender watched a request sit on Pending forever against an
-// account that can never sign in to accept it. A pending request it had sent
-// BEFORE the ban stayed at the top of the victim's requests screen, actionable,
-// and accepting it minted a live friendship. And GET /api/users/:id/card has
-// refused banned rows since it was written, so the friends list was already
-// offering a row whose profile card could not open.
-//
-//   PROBES fold the banned row into the miss they already have. POST /request
-//   and POST /add-by-code answer their existing single `miss()`, and POST
-//   /accept answers its existing "No pending request from this user", byte
-//   for byte the answer a missing row and a blocked pair already get. A
-//   distinguishable "that account is banned" would be a NEW oracle: it
-//   confirms an id exists AND reports a moderation decision about a named
-//   person to a stranger. Same rule routes/users.js's card probe and
-//   routes/moderation.js's block probe were built on.
+// A banned account is left out of every list. A request, a code or an accept aimed at one gets the
+// answer a missing account and a blocked pair get, because "that account is banned" would tell a
+// stranger that the id exists and what a moderator decided.
 const NOT_BANNED_SQL = 'COALESCE(u.is_banned, FALSE) = FALSE';
 
 // A crossed pair is an orphan that no screen can clear.
@@ -310,14 +283,8 @@ router.post('/request',
       // The single response for "nothing here".
       const miss = () => res.status(404).json({ error: 'User not found' });
 
-      // ORDERED, because there can be two rows. The unique constraint is on the
-      // ORDERED pair, so a crossed request (A asks B while B asks A) leaves
-      // (A,B) and (B,A) both present and legal. With no ORDER BY, `rows[0]` was
-      // whatever Postgres handed back first, so the same pair of people got a
-      // different answer to the same tap depending on physical row order —
-      // including "friend request sent" to somebody they are already friends
-      // with. Strongest state first: an accepted relationship is the truth
-      // about these two people whatever else is lying around.
+      // There can be two rows: the unique constraint is on the ordered pair, so a crossed request
+      // leaves (A,B) and (B,A). Strongest state first, so one accepted row answers for the pair.
       const existing = await pool.query(PAIR_LOOKUP_SQL, [req.user.id, user_id]);
 
       // Charged on every probe at a stranger, hit or miss.
@@ -504,15 +471,9 @@ router.post('/accept',
         return res.status(404).json({ error: 'No pending request from this user' });
       }
 
-      // The requester may have been banned since they asked. A request sent
-      // before the ban is still a live pending row, and accepting it minted a
-      // friendship with an account moderation has removed. That is the one
-      // shape a ban most needs to stop, because the requests screen is where a
-      // stranger
-      // reaches a 13-year-old. Refused in the UPDATE itself rather than in a
-      // second round trip: nothing matches, so the existing `rows.length === 0`
-      // branch answers the same "No pending request from this user" a missing
-      // row and a blocked pair already answer (see NOT_BANNED_SQL).
+      // The requester may have been banned since they asked, and accepting would make a friendship
+      // with a removed account. Refused in the UPDATE itself, so it gets the same answer as a
+      // missing row or a blocked pair (NOT_BANNED_SQL).
       const result = await pool.query(
         `UPDATE friendships SET status = 'accepted'
          WHERE requester_id = $1 AND addressee_id = $2 AND status IN ('pending', 'declined')
@@ -878,15 +839,10 @@ router.get('/my-code', async (req, res) => {
   }
 });
 
-// GET /api/friends/by-code/:code - who a friend code belongs to, before
-// anything is sent
-//
-// Opening /add/<code> shows a sheet with the person's name and face and the
-// one thing a tap would do: send a request, accept the one they sent, or
-// nothing, because the two are friends already or the code is the caller's
-// own. Only that tap reaches POST /add-by-code, which accepts a pending
-// request from the code's owner, so a link that added on open could make two
-// people friends without either of them having looked.
+// GET /api/friends/by-code/:code: who a friend code belongs to, before anything is sent.
+// /add/<code> shows the person and the one thing a tap would do. Only that tap reaches POST
+// /add-by-code, which accepts a pending request, so opening a link never makes two people friends
+// by itself.
 router.get('/by-code/:code', async (req, res) => {
   try {
     // The same 512-character bound add-by-code puts on its body.

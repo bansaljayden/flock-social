@@ -78,7 +78,7 @@ describe('the banned tile pair is gone', () => {
 });
 
 describe('the details list is gone, and Lock it in is a step of its own', () => {
-  const lock = R.slice(R.indexOf('Lock it in, which is what is left of the Details list'), R.indexOf('── When editor ──'));
+  const lock = R.slice(R.indexOf('{isCreator && !isConfirmed && !isCompleted && ('), R.indexOf('── When editor ──'));
 
   it('no label/value row repeats the header', () => {
     expect(R_CODE).not.toContain('Details</h4>');
@@ -191,7 +191,7 @@ describe('theme parity and copy hygiene', () => {
   it('vote selection survives dark mode and announces itself', () => {
     // navyBg === --bg-tertiary in dark, so a navyBg pill would render the
     // voted and unvoted states identically there.
-    const votes = R.slice(R.indexOf('Venue votes</h4>'), R.indexOf('Lock it in, which is what is left of the Details list'));
+    const votes = R.slice(R.indexOf('Venue votes</h4>'), R.indexOf('{isCreator && !isConfirmed && !isCompleted && ('));
     expect(votes).toContain('backgroundColor: isMyVote ? colors.navyMidBg');
     // The row is a button only while the plan is open.
     expect(votes).toContain("'aria-pressed': isMyVote");

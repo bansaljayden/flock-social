@@ -94,19 +94,9 @@
   border: 0;
 }
 
-/* The Privacy Policy puts a twelve-entry contents rail in front of the
-   document, so a keyboard or switch user pays twelve tabs before reaching a
-   word of the policy on every visit. This jumps them past it. It is the first
-   focusable thing in the document and it is off-screen until focused, which is
-   an accepted skip-link pattern and not a scroll-triggered reveal: nothing
-   about it is gated on a scroll handler or an animation.
-
-   Selector specificity is load-bearing here, not stylistic. `.pp a` further
-   down this file is (0,1,1) and a bare `.pp-skip` is (0,1,0), so a bare class
-   loses `color` and `border-bottom` to it: the label paints in --pp-accent on
-   the --pp-ink block, which measures 2.08:1 light and 2.59:1 dark. Verified in
-   Chromium, not reasoned about. `.pp a.pp-skip` is (0,2,1) and wins.
-   Do not simplify these selectors back to a bare class. */
+/* Jumps a keyboard or switch user past the twelve-entry contents rail. The first focusable thing in
+   the document, and off-screen until focused. The selector has to be `.pp a.pp-skip`: `.pp a`
+   further down is (0,1,1), and a bare class would lose its colour to it. */
 .pp a.pp-skip {
   position: fixed;
   top: 8px;
@@ -339,16 +329,9 @@
 
 /* ---------- the flat documents ---------- */
 
-/* Terms, Community Guidelines and Delete account reuse this stylesheet but
-   have no .pp-shell and no .pp-doc: their <section>s are direct children of
-   .pp. Everything with a class here carries `max-width: var(--pp-measure)`
-   (.pp-header, .pp-summary, .pp-doc, .pp-footer) and those bare sections
-   carried nothing, so on a wide display the heading and the footer sat at 72ch
-   while the actual legal text between them ran the full width of the viewport.
-   At 2560px that is a ~2400px measure, roughly 240 characters a line, which is
-   where losing your place between lines stops being a nitpick. The child
-   combinator is deliberate: the Privacy Policy's own sections are nested
-   inside .pp-doc and are already held to the measure by it. */
+/* Terms, Community Guidelines and Delete account reuse this stylesheet, and their <section>s are
+   direct children of .pp, so they are held to the reading measure here. The Privacy Policy's own
+   sections are inside .pp-doc, which already is. */
 .pp > section { max-width: var(--pp-measure); }
 
 /* And centre that column. Padding rather than auto margins, so the back link, the header, the

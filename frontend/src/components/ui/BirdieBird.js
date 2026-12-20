@@ -108,18 +108,9 @@ const layer = {
   willChange: 'auto',
 };
 
-// BirdieStill — the same photographed bird, standing still.
-//
-// For the dashboards and other work surfaces: they get the mark, not the
-// machinery. No rAF loop, no window listeners, no IntersectionObserver, no
-// compositor promotion — two <img> layers at rest, which is pixel-identical
-// to what BirdieBird renders between moves.
-//
-// It still composites body + head, and that is not optional. The body file's
-// own head is deliberately soft (the sharp turning head normally sits over
-// it, and what shows through mid-turn should be more bird rather than a
-// hole), so the bare body image reads as a blurry face at ANY size. If you
-// want the bird without the head layer, you want a different asset.
+// BirdieStill: the same photographed bird, standing still, for the dashboards. No animation loop
+// and no listeners, two <img> layers at rest. It still draws body and head, because the body file's
+// own head is deliberately soft and looks blurry at any size without the other layer.
 export function BirdieStill({ size = 96, bird = BIRDIE, style, eager = false }) {
   const loading = eager ? 'eager' : 'lazy';
   return (

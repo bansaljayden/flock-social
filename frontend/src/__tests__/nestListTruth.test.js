@@ -38,7 +38,7 @@ test('the Nest counts, gates and lists one live, sorted array', () => {
   expect(home).toMatch(/<NestComingUp groups=\{nestComing\} labelled=\{nestComingLabelled\} \/>/);
   // Nothing after the split sorts again: the hero, its night and the rest
   // all keep the one order liveFlocks was given.
-  const afterSplit = home.slice(home.indexOf('const restFlocks'), home.indexOf('// The past flocks screen was declared here'));
+  const afterSplit = home.slice(home.indexOf('const restFlocks'), home.indexOf('const renderConsumerVenueCard = '));
   expect(afterSplit).not.toMatch(/\.sort\(/);
   expect(home).toMatch(/\{flocks\.length > 0 \? 'Nothing coming up' : 'No flocks yet'\}/);
   // The chip says the reader's state (lib/nestHero.js planChip): Time passed

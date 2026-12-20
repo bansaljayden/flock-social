@@ -52,14 +52,8 @@ function sortForAudit(cards) {
     .map((x) => x[2]);
 }
 
-// It reads "Aug 19", not "2026-08-19". advisorFacts.js already exports
-// shortDate for exactly this, and its own comment says why: "a date helper that
-// lives in one of three files that all print dates is a raw ISO string waiting
-// to reappear in the other two". It reappeared here. Every fact the engine
-// builds sets `asOf: now.toISOString()`, so every line in every digest carried
-// a database-shaped date in a sentence a bar owner reads on a Monday morning,
-// while the SAME dates inside the fact labels were formatted properly, so one
-// line could read "Your highest reading on Aug 17 ... (your reading)".
+// advisorFacts.js's own shortDate, so a line of the email and the fact labels inside it print a
+// date the same way ("Aug 19", not "2026-08-19").
 let shortDateFn;
 function shortDate(value) {
   if (shortDateFn === undefined) {

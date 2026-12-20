@@ -8,14 +8,10 @@ export const BAND_HEAD = {
 };
 
 /**
- * A label inside a band, over a group of its cards (Coming up's This week,
- * Later). It sat in the band heading's own type, 13px in the secondary ink
- * 8px under it, so Coming up over This week read as two headings stacked,
- * and Later over Still open as two bands. It is quieter and of another kind:
- * the type scale's supporting-text role (--t-meta, 12/500) in the tertiary
- * ink, a hairline running on from it to the edge in --nest-edge (the line
- * the page already draws where it scrolls under its edges), and room above
- * it, 12px under the band's heading and 20px under the group before.
+ * A label inside a band, over a group of its cards (Coming up's This week, Later). Quieter than the
+ * band's own heading, so the two do not read as headings stacked: --t-meta in the tertiary ink,
+ * with a hairline in --nest-edge running on to the edge, 12px under the heading and 20px under the
+ * group before.
  */
 export const BAND_LABEL = {
   display: 'flex',

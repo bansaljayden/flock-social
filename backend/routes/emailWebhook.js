@@ -182,14 +182,9 @@ router.post('/', async (req, res) => {
     // and dropped.
     if (!reason) return res.status(200).json({ ok: true });
 
-    // 200 is the answer that stops Resend retrying, so it may only be given
-    // once the row is actually written. `ok === false` took no branch: a hard
-    // bounce arriving during a database blip was acknowledged as handled, never
-    // redelivered, and the dead address stayed mailable for good. That is the
-    // one failure this endpoint exists to prevent. A 500 asks for the event
-    // again, which is exactly what we want, and a duplicate suppression is a
-    // no-op. routes/unsubscribe.js already refuses to answer success on a
-    // failed write for the same reason.
+    // A 200 stops Resend retrying, so it is given only once the row is written: a hard bounce
+    // acknowledged during a database blip would leave a dead address mailable for good. A 500 asks
+    // for the event again, and a duplicate suppression is a no-op.
     let allWritten = true;
     for (const address of recipientsOf(data)) {
       const ok = await suppress(address, reason, detail);

@@ -97,23 +97,12 @@ const scrubEventStrings = (val, depth = 0) => {
   return val;
 };
 
-// PRIVACY POSTURE. The youngest permitted user is 13
-// (backend/utils/age.js), so this config is minimize-by-default: pageviews
-// plus the hand-written events in services/api.js, and nothing that could
-// carry message text, coordinates, a recording, or a URL-borne token. Every
-// capture surface whose default is "let the PostHog project settings decide"
-// is pinned OFF here, so a dashboard toggle can never widen collection on
-// minors without a code change (posthog.com/docs/libraries/js/config:
-// capture_heatmaps / capture_dead_clicks / capture_exceptions all default to
-// undefined = remote-controlled; disable_session_recording defaults to false
-// = remote-controlled).
-//
-// The privacy policy (website/PrivacyPolicy.js) says PostHog keeps its
-// identifier in local storage rather than in a cookie, which is what
-// persistence 'localStorage' below makes true. Do not switch persistence back
-// to a cookie mode without changing that page in the same commit. That is the
-// config for an explicit yes to the website's bar. The app's signed-in default
-// stores nothing at all: POSTHOG_SIGNED_IN_CONFIG, directly under this one.
+// Users can be 13, so this collects as little as it can: pageviews and the hand-written events in
+// services/api.js. Every capture PostHog would let its dashboard switch on is pinned off here, so
+// widening it takes a code change.
+// persistence 'localStorage' is what the privacy policy says (website/PrivacyPolicy.js); change
+// both together. This is the config for a yes on the website's bar. The signed-in app's default,
+// directly under it, stores nothing.
 export const POSTHOG_PRIVACY_CONFIG = {
   api_host: process.env.REACT_APP_POSTHOG_HOST || 'https://us.i.posthog.com',
   // '2025-05-24' = SPA pageviews on history changes. Later dated defaults only
@@ -208,15 +197,10 @@ export function startAnalytics() {
   }).catch(() => { /* analytics is never load-bearing */ });
 }
 
-/* A yes that comes back with its own account, on the website's own pages. A
-   session ending takes the analytics answer with it and turns the SDK off;
-   when the same account signs in again on this page,
-   services/analyticsConsent.js gives the answer back without asking. Nothing tapped the bar, so nothing called
-   startAnalytics, and a yes restored that way would otherwise sit in storage
-   with the SDK still off. Once init has run, the account signed in now is
-   named; api.js does nothing when nobody is. The sweep itself announces too,
-   and leaves no yes, so this starts nothing then. Registered below, for every
-   route but the app's. */
+/* A yes that comes back with its own account, on the website's own pages. Ending a session takes
+   the analytics answer and turns the SDK off; when the same account signs in again here,
+   services/analyticsConsent.js gives the answer back without asking, and this starts the SDK, since
+   nobody tapped the bar. Registered below for every route but the app's. */
 function startAnalyticsForReturningYes() {
   if (!hasAnalyticsConsent()) return;
   const started = startAnalytics();

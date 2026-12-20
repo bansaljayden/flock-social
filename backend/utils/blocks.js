@@ -24,13 +24,8 @@ function participantId(value, which) {
 }
 
 /**
- * True if A blocked B or B blocked A (mutual invisibility).
- *
- * `db` is an optional pg client. A caller that is ALREADY inside a transaction
- * must pass the client it is holding: without it this checks a second
- * connection out of a 20-slot pool while the first is still held, which is the
- * shape that turns a slow query into a pool exhaustion under load. Defaults to
- * the pool, so every existing caller is unchanged.
+ * True if A blocked B or B blocked A. A caller already inside a transaction must pass its client as
+ * `db`, or this takes a second connection from the pool while the first is held.
  */
 async function isBlockedBetween(a, b, db = pool) {
   const x = participantId(a, 'a');

@@ -96,16 +96,11 @@ const ROUTE_CHUNKS = [
 // Preloaded with the HTML below and in each prerendered page.
 const DISPLAY_FONT = /\/static\/media\/Fraunces-var\.[0-9a-f]+\.woff2$/;
 
-// Preload hints for those routes, appended to _headers. On a first visit the
-// browser otherwise discovers the page chunk only after main.js has downloaded
-// and run, and the display face only after that chunk has rendered; sent with
-// the HTML, all three download alongside main.js. (Cloudflare can also send
-// them early as 103 Early Hints, a zone setting that is off for flockcorp.com
-// as of 2026-10-21; the Link header works without it.) The hints are folded
-// into the route's own block by joinHeaderBlocks below, beside the canonical
-// Link the source _headers sets there. Anything not found
-// (a chunk renamed, a fixture without a manifest) is skipped, never fatal:
-// a missing hint costs speed, a failed build costs the deploy.
+// Preload hints for those routes, appended to _headers. Without them a first visit finds the page
+// chunk only after main.js has run, and the display face only after that chunk has drawn.
+// joinHeaderBlocks below folds them into the route's own block. A file not found (a renamed chunk,
+// a fixture without a manifest) is skipped: a missing hint costs speed, a failed build costs the
+// deploy.
 function routePreloads(out, prerendered = []) {
   const manifestPath = path.join(out, 'asset-manifest.json');
   if (!fs.existsSync(manifestPath)) return '';
@@ -154,20 +149,12 @@ function joinHeaderBlocks(base, extra) {
   return lines.join('\n') + '\n' + (added.length ? '\n' + added.join('\n\n') + '\n' : '');
 }
 
-// The marketing routes as real HTML. A Create React App page is an empty
-// <div id="root"> until about 85 KB of JavaScript has run, so the hero waited
-// on main.js, then the page's chunk, then a render (the audit's lab runs put
-// LCP at 2.0 to 3.0 s, almost all of it that wait), and view-source showed
-// nothing. Here the build is served locally, each marketing route is loaded in
-// headless Chromium with every request off the build refused (no API, no map
-// tiles, no analytics) and the consent already answered, and the rendered
-// document is written next to index.html: build/landing.html for "/" (the
-// middleware answers "/" with it; index.html must stay the shell, because
-// every app route is answered with it: the APP_ROUTES copies, the 200 rules
-// in _redirects, /i/<token> in the middleware, and 404.html), and
-// <route>.html for the rest, which Pages serves at the slashless path. Only
-// this Pages build does it: the iOS build runs scripts/build.js alone and
-// never sees this step.
+// The marketing routes as real HTML, so the first paint does not wait on main.js and the page's
+// chunk. The build is served locally and each route is loaded in headless Chromium, with every
+// request off the build refused and the consent already answered. The document goes to
+// build/landing.html for "/" (index.html must stay the shell, because every app route is answered
+// with it) and <route>.html for the rest. Only this Pages build does it; the iOS build runs
+// scripts/build.js alone.
 const PRERENDER = [
   { route: '/', file: 'landing.html' },
   { route: '/how-it-works', file: 'how-it-works.html' },

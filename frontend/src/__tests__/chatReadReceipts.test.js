@@ -735,7 +735,7 @@ describe('delivery is claimed by a history read and opening never is', () => {
   const dmLoader = () => between(
     APP_SOURCE,
     'const loadDmMessages = useCallback',
-    '// ── Scrollback ──',
+    'const [olderLoading, setOlderLoading] = useState(false);',
   );
 
   test('the flock history read sends the ack and nothing stronger', () => {

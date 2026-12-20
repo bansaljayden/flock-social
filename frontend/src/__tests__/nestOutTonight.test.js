@@ -9,7 +9,7 @@ const path = require('path');
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const PULSE = read('components', 'nest', 'NestPulse.js');
 const APP = read('App.js');
-const HOME = APP.slice(APP.indexOf('const HomeScreen = () => {'), APP.indexOf('// The past flocks screen was declared here'));
+const HOME = APP.slice(APP.indexOf('const HomeScreen = () => {'), APP.indexOf('const renderConsumerVenueCard = '));
 const CSS = read('index.css');
 
 const friends = {

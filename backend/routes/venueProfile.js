@@ -37,15 +37,9 @@ const {
 const router = express.Router();
 router.use(authenticate);
 
-// Markup, but not a wordlist. The four prose fields go through
-// freeText now, so nothing stored here can BE markup. They are deliberately NOT
-// run through rejectIfProfane, unlike every personal free-text field in
-// routes/users.js and routes/messages.js: this is a business's own name and
-// address, chosen by its owner and printed on its door, and content-checker's
-// wordlist refuses plenty of real ones. What screens a venue is the human step
-// the venue path already has, which is that nothing a venue says reaches a user
-// until an admin sets verified (routes/admin.js). A wordlist here would refuse
-// honest businesses and catch nothing a person would not.
+// freeText on the four prose fields, so nothing stored here can be markup. No profanity check,
+// unlike personal text: this is a business's own name and address, and the word list refuses plenty
+// of real ones. Nothing a venue says reaches a user until an admin verifies it.
 const MAX_BUSINESS_NAME = 255;
 const MAX_CATEGORY = 100;
 const MAX_LOCATION = 255;
@@ -442,16 +436,9 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /api/venue-profile/request-verification — the owner's half of the
-// verification path.
-//
-// the admin half has existed since migration 020 (routes/admin.js lists
-// unverified claims and flips `verified` with an audit row), but the queue was
-// just "every unverified profile, newest first", so an owner could not ask and
-// an admin could not tell who was waiting. This sets
-// venue_profiles.verification_requested_at (migration 047); the admin queue
-// orders requested claims first, oldest request first, and the admin decision
-// clears it in either direction.
+// POST /api/venue-profile/request-verification: the owner asks to be verified. Sets
+// venue_profiles.verification_requested_at (migration 047); the admin queue puts requested claims
+// first, oldest request first, and the admin's decision clears it either way.
 router.post('/request-verification', requireVerified, async (req, res) => {
   try {
     const { rows } = await pool.query(

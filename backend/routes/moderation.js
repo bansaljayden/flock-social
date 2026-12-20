@@ -20,16 +20,8 @@ router.use(authenticate);
 
 const INT4_MAX = 2147483647;
 
-// 'guest_rsvp' was accepted here and mapped in admin.js, but the
-// content_reports.content_type CHECK constraint still listed only six types
-// (last set in migration 003), so every guest RSVP report passed validation,
-// passed the visibility gate, and then died on the INSERT as a 23514 — served
-// to the reporter as `500 Failed to submit report`. Migration 016 widens the
-// constraint (this line said 015 for a while; 015 is the password reset, and
-// pointing a maintainer at the wrong file is how the next drift gets missed);
-// __tests__/safetyFlow.test.js now diffs this array against the
-// migration text so the two can never drift apart again. If you add a type
-// here, add a migration in the same commit.
+// content_reports.content_type has a CHECK holding the same list, so a type added here needs a
+// migration in the same commit. __tests__/safetyFlow.test.js compares the two.
 const VALID_CONTENT_TYPES = ['flock_message', 'dm', 'profile', 'story', 'venue_review', 'venue_promotion', 'guest_rsvp', 'venue_event', 'venue_reply'];
 const VALID_REASONS = ['spam', 'harassment', 'hate', 'sexual', 'violence', 'self_harm', 'other'];
 
@@ -320,17 +312,9 @@ function badId(req, res) {
   return false;
 }
 
-// This route answers the same question GET /api/users/:id/card and
-// POST /api/friends/request answer, "is there an account behind this id", and
-// it was the last one in the backend answering it for free. It ran
-// `SELECT id FROM users WHERE id = $1` and branched: 201 "User blocked" for a
-// real id, 404 "User not found" for a made-up one. users.id is a SERIAL, so
-// that is a walkable integer space, and the only ceiling in front of it was the
-// generic apiLimiter at 3000 requests per 15 minutes, i.e. 12,000 an hour. The
-// side effect landed in the CALLER'S OWN block list, which DELETE
-// /api/blocks/:userId removes again, so a walk was repeatable and left no trace
-// on the accounts it found. It also confirmed BANNED accounts, which
-// GET /:id/card deliberately hides.
+// Blocking answers "is there an account behind this id", as GET /api/users/:id/card does, and
+// users.id counts up, so it has a probe budget like the others. A banned account gets the same 404
+// as a missing one.
 const BLOCK_PROBE_HOURLY = 60;
 const BLOCK_PROBE_DAILY = 150;
 const blockProbeBudget = createUserBudget({ name: 'block-probe', hourly: BLOCK_PROBE_HOURLY, daily: BLOCK_PROBE_DAILY });

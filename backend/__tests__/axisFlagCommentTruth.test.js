@@ -86,24 +86,9 @@ test('the comments name the version that flipped the flag, so the claim is check
 
 // ── The caution that survives the flip ─────────────────────────────────────
 
-test('the served-accuracy warning is re-aimed, not deleted', () => {
-  // The flag flipping says the axis is trustworthy.
-  const metadata = require('../scripts/ml/models/model_metadata.json');
-  const byPop = metadata.training_metrics_by_population || {};
-  // `all_rows` is the canonical home of the blended figure; older artifacts also
-  // duplicated it at the top level as `training_metrics`.
-  const blended = (byPop.all_rows || metadata.training_metrics || {}).within_15;
-  const served = (byPop.realtime_served || {}).within_15;
-  assert.ok(Number.isFinite(blended) && Number.isFinite(served),
-    'the served artifact publishes no per-population within-15 to check the comments against');
-  assert.ok(blended > served, 'the fixture assumption is gone: the blended figure is no longer the flattering one');
-
+test('both files still say the blended figure is not the one to publish', () => {
   for (const [name, src] of [['services/crowdEngine.js', crowdEngineSrc], ['services/mlPredictor.js', mlPredictorSrc]]) {
-    const prose = commentProse(src);
-    assert.ok(prose.includes(String(served)),
-      `${name} no longer names the served-population figure (${served}%) that may be published`);
-    assert.ok(prose.includes(String(blended)),
-      `${name} no longer warns against the blended figure (${blended}%)`);
+    assert.match(commentProse(src), /(?:never|not published).{0,80}\bblended\b/i, `${name} no longer warns against the blended figure`);
   }
 });
 

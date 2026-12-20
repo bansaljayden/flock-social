@@ -9,15 +9,9 @@ const CACHE_MAX_ENTRIES = 5000;
 const HARD_REASONS = new Set(['bounce', 'complaint']);
 const VALID_REASONS = new Set(['bounce', 'complaint', 'unsubscribe']);
 
-// The second caller, and the argument for it. POST /api/safety/alert/cancel,
-// the stand-down, mails an all-clear to exactly the contacts who were sent the
-// alert. It belongs here for a reason narrower than the first one rather than
-// broader: an address that bypassed this list to receive "your child needs
-// help" must not then obey it and be left holding that message with no way to
-// learn it is over. Sending the alarm and swallowing the all-clear is the worst
-// of the three possible behaviours, worse than swallowing both, because it
-// leaves a parent acting on an emergency that has already ended. The bypass is
-// what created that obligation, so the bypass has to cover both halves of it.
+// Emergency mail ignores this list: the SOS alert, and the all-clear that ends it (POST
+// /api/safety/alert/cancel). Somebody told "your child needs help" past a suppression must also be
+// told it is over.
 const EMERGENCY_CATEGORY = 'emergency';
 
 // Everything else is optional, and "every message carries an unsubscribe link that works

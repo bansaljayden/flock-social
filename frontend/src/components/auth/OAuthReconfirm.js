@@ -5,13 +5,9 @@ import useGoogleAuth, { isGoogleSignInAvailable } from './useGoogleAuth';
 import { GoogleG } from './AuthShell';
 
 /**
- * "Confirm it's you" for an Apple or Google account, inside the dialog that asked,
- * instead of "log out, sign back in, then come straight here".
- *
- * The button titles are the providers' own ("Continue with Apple", "Continue
- * with Google"). Apple's guidelines name the titles a Sign in with Apple button
- * may carry, and a custom verb is not one of them; the sentence above the
- * button says why it is there.
+ * "Confirm it's you" for an Apple or Google account, inside the dialog that asked. The button
+ * titles are the providers' own: Apple names the titles its button may carry, and a custom verb is
+ * not one.
  */
 
 const GOOGLE_CLIENT_ID = process.env.REACT_APP_GOOGLE_CLIENT_ID || '';

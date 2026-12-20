@@ -369,7 +369,7 @@ test('cross-account replay is RECORDED — the documented limit of static tags �
   assert.strictEqual(rows[1].params[1], 2, 'attributed to the replayer, never to the original tapper');
   assert.strictEqual(rows[1].params[2], 'nfc', 'and it verifies — this is the documented hole');
 
-  assert.match(routeSource, /Known limit, REPLAY/, 'the in-file replay warning must not be deleted');
+  assert.match(routeSource, /Known limit:/, 'the in-file replay warning must not be deleted');
   assert.match(routeSource, /NTAG 424/, 'including the named real fixes');
 });
 

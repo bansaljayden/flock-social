@@ -97,19 +97,10 @@ export const AuthLabelRow = ({ children }) => (
 );
 
 /* One stylesheet for both screens. */
-/*
-   Each is headed by the rule it sits in or in front of.
-
-   .auth-col: The analytics bar publishes its footprint as --cb-height while it
-   is open and removes it when answered. Padding by it keeps "Create an account"
-   / "Sign in" above the bar rather than under it. --kb-pad is the keyboard's
-   own footprint, quantized so the QuickType bar cannot move it (see
-   useKeyboardPad). Both are zero most of the time.
-
-   .auth-field[type="date"]: An empty date field prints mm/dd/yyyy in the value
-   colour, which reads as already answered. Required + empty is :invalid, so it
-   can be dimmed to the placeholder colour like every other empty field.
-*/
+/* .auth-col is padded by the analytics bar's height (--cb-height) and the keyboard's (--kb-pad,
+   useKeyboardPad), both zero most of the time, so "Create an account" stays above them.
+   .auth-field[type="date"]: an empty required date is :invalid, so its mm/dd/yyyy can be dimmed to
+   the placeholder colour instead of reading as already answered. */
 const AUTH_CSS = `
 .auth-root {
   position: relative;

@@ -7,14 +7,8 @@ const { scalarOnly } = require('../validators/shape');
 
 const router = express.Router();
 
-// Every column this router writes is narrow and typed — title VARCHAR(120) NOT
-// NULL, venue VARCHAR(200), time_label VARCHAR(20), color VARCHAR(30),
-// event_date DATE — and every validator below coerces its value before testing
-// it. So `{"title": ["<b>x</b>"]}` satisfied isLength({ max: 120 }), stayed an
-// array in req.body, and reached node-postgres as a text[] parameter for a
-// VARCHAR column: a 500 for a body shape the caller picks. `{"date": ["..."]}`
-// was worse in kind, because `date.slice(0, 10)` is Array.prototype.slice on an
-// array, which returns the array unchanged and hands it to a DATE column.
+// Every validator below coerces its value before testing it, so an array passes isLength and
+// reaches a VARCHAR or DATE column as a 500. Scalars only.
 const MAX_EVENT_ID = 2147483647;
 const eventId = () => param('id').isInt({ min: 1, max: MAX_EVENT_ID }).withMessage('Invalid event id');
 router.use(authenticate);

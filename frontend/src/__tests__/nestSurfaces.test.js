@@ -5,7 +5,7 @@ const path = require('path');
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 const APP = read('App.js');
-const HOME = strip(APP.slice(APP.indexOf('const HomeScreen = () => {'), APP.indexOf('// The past flocks screen was declared here')));
+const HOME = strip(APP.slice(APP.indexOf('const HomeScreen = () => {'), APP.indexOf('const renderConsumerVenueCard = ')));
 const NEST_DIR = path.join(__dirname, '..', 'components', 'nest');
 const PIECES = fs.readdirSync(NEST_DIR).filter((f) => f.endsWith('.js')).map((f) => ({ f, src: strip(read('components', 'nest', f)) }));
 const ALL = [{ f: 'HomeScreen', src: HOME }, ...PIECES];

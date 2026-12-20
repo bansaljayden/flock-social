@@ -214,26 +214,11 @@ router.post('/confirm', [
   }
 });
 
-// After an App Store purchase or restore in the app. The account only becomes
-// Pro when RevenueCat's webhook reaches us, and a restore of a purchase this
-// account already holds sends no new event: a webhook missed while the server
-// was down stayed missed once RevenueCat stopped retrying, and the paying
-// account stayed free with nothing in the app able to correct it. This asks
-// RevenueCat for the signed-in account's whole state and writes that, the same
-// write the webhook makes (routes/revenuecat.js). The account is the
-// authenticated one; the client sends nothing, so it can claim nothing.
-//
-// One sync per account at a time from here, and every caller gets a read
-// that started after it asked. syncPremiumFromRevenueCat checks out a pooled
-// connection before it waits on the account's lock, so a burst of requests
-// from one account (the limiter lets 30 a minute through) could hold every
-// connection in the pool while a single RevenueCat read ran, and stall
-// everybody else's requests. Sharing the read already in flight fixed that
-// but answered a request made just after a purchase with a read taken just
-// before it. So a request that finds a read running waits for one more read,
-// queued behind it and shared by everybody who arrives before it starts: at
-// most one read runs and one waits, per account. The database lock still
-// orders these against the webhook's writes.
+// After an App Store purchase or restore in the app. A restore sends no new event, and a webhook
+// missed while the server was down stays missed, so this asks RevenueCat for the signed-in
+// account's whole state and writes it, as the webhook does. The client sends nothing.
+// Per account, one read runs and one waits, shared by everybody who asks before it starts.
+// Otherwise a burst from one account could hold every pooled connection behind that account's lock.
 const syncQueues = new Map();
 const settle = () => {};
 function syncFresh(userId) {

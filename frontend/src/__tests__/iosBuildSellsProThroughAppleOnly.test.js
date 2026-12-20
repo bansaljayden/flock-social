@@ -323,11 +323,12 @@ describe('the You tab', () => {
     expect(row.split('<Toggle ').length - 1).toBe(1);
   });
 
-  // The deletion sheet's subscription note, from its comment to the inputs.
+  // The deletion sheet's subscription note, up to the inputs under it.
   const deletionNote = () => {
     const src = read('screens', 'ProfileSettings.js');
-    const at = src.indexOf('{/* Only once there is a subscription to speak of;');
-    return src.slice(at, src.indexOf('{/* Both inputs below close the keyboard on Return', at));
+    const at = src.indexOf(`{${ON} ? ((${STORE_HALF}) ? ((isPro || entitlementsUnknown) && (`);
+    expect(at).toBeGreaterThan(-1);
+    return src.slice(at, src.indexOf('{!deleteNeedsReauth && !(authUser', at));
   };
   const NEUTRAL_NOTE = 'Deleting your account does not cancel a subscription paid through the App Store. Cancel it first in the Settings app: tap your name, then Subscriptions.';
 

@@ -15,14 +15,10 @@ function rankOf(tier) {
     : null;
 }
 
-// Two plans, three stored values (VENUE-PRICING.md section 4). A venue has a
-// free account or Roost. `premium` was a $35 plan that was retired before
-// anything could sell it. It stays a value the tier columns may hold, so no
-// migration rewrites venue_profiles.tier and a comp written with the old word
-// keeps working, and it means Roost: every tier this file resolves is 'free'
-// or ROOST_TIER, never 'premium'. So the gates, the dashboard, the advisor
-// and the Monday digest each see two plans, and none of them has a third case
-// to get wrong. An unknown value is free, exactly as rankOf treats it.
+// Two plans, three stored values (VENUE-PRICING.md section 4): a venue is free or has Roost.
+// `premium` was a $35 plan that was never sold; it stays a value the tier columns may hold, and
+// means Roost. Every tier this file resolves is 'free' or ROOST_TIER, and an unknown value is free,
+// as rankOf treats it.
 const ROOST_TIER = 'pro';
 
 function planOf(tier) {
@@ -44,16 +40,11 @@ function venueBillingEnabled() {
 // The statuses that KEEP a tier.
 const GRANT_LIVE_STATUSES = new Set(['active', 'trialing', 'past_due']);
 
-// Roost has a price from this moment (Terms 9.6): the start of September 25,
-// 2026, New York time, where both live markets are. A venue account created
-// before it signed up under Terms that said nothing in the dashboard costs
-// money and promised at least 30 days' notice at the account's email before
-// any charge. So once enforcement is on, such a venue keeps everything it has
-// today (every feature, as while enforcement is off) until ROOST_NOTICE_DAYS
-// after that notice is emailed, and keeps it for as long as the notice has not
-// gone out at all. services/roostNotice.js sends the notice and writes
-// venue_roost_notices (migration 077); services/venueBilling.js never lets the
-// first charge land before the date the notice named.
+// Roost has a price from this moment (Terms 9.6). A venue account made before it was promised at
+// least 30 days' notice by email before any charge, so once enforcement is on it keeps everything
+// until ROOST_NOTICE_DAYS after that notice goes out, and for as long as it has not.
+// services/roostNotice.js sends it (migration 077), and services/venueBilling.js never charges
+// before the date it named.
 const ROOST_PRICED_FROM = '2026-09-25T04:00:00.000Z';
 const ROOST_NOTICE_DAYS = 30;
 
@@ -66,16 +57,10 @@ function noticeWindowOpen(row, now) {
   return !(until <= (typeof now === 'number' ? now : Date.now()));
 }
 
-// A grant belongs to one venue (migration 119). venue_subscriptions is keyed on
-// the owner's account, and a claim can be re-pointed at another Google listing
-// (PUT /api/venue-profile resets verified, and the new listing can be verified
-// in turn). A plan bought, or a comp given, for venue A was then served to
-// venue B, because nothing on the grant said which venue it was for. Now
-// venue_subscriptions.google_place_id says, and a grant is dead for any claim
-// that names another listing. Only rows from a query that selects both
-// columns (grant_place_id and place_id) are judged: a read that does not
-// select them is the old answer, never a wider one, and a grant bound to no
-// listing (written before the column, or for a claim with none) binds nothing.
+// A grant belongs to one venue (migration 119). venue_subscriptions is keyed on the owner's
+// account, and a claim can be pointed at another Google listing, so google_place_id says which one
+// it was bought or given for, and a grant for another listing is dead. Only rows that select both
+// columns are judged, and a grant bound to no listing binds nothing.
 function grantForAnotherListing(row) {
   if (!row || !Object.prototype.hasOwnProperty.call(row, 'grant_place_id')
     || !Object.prototype.hasOwnProperty.call(row, 'place_id')) return false;
@@ -84,17 +69,10 @@ function grantForAnotherListing(row) {
   return bound !== (row.place_id ?? null);
 }
 
-// A Stripe grant is judged on the claim as it is now. The writer keeps the
-// cache at free while the claim is unverified (services/venueBilling.js
-// SYNC_SQL), and nothing raised it when the claim was verified afterwards: a
-// plan made by hand for a claim still waiting on verification, or for a claim
-// that had not linked its listing yet, was billed and served nothing until the
-// subscription's next event, which on the yearly plan is a year away. The
-// other way round, a claim un-verified while its cancellation could not reach
-// Stripe kept a cache of pro. So a Stripe grant is served exactly while the
-// claim is verified, read with the grant. Only a row from a query that selects
-// the claim's verified flag and both listings is judged this way (TIER_SQL,
-// the Monday digest); any other read keeps the cache rule, never a wider one.
+// A Stripe grant is served exactly while the claim is verified, read with the grant: the writer
+// keeps the cache at free while it is not (services/venueBilling.js SYNC_SQL), and nothing else
+// would raise it before the subscription's next event, which can be a year away. Only a row that
+// selects the verified flag and both listings is judged this way (TIER_SQL, the Monday digest).
 const hasOwn = (row, key) => Object.prototype.hasOwnProperty.call(row, key);
 function stripeGrantJudgedNow(row) {
   return row.grant_source === 'stripe' && hasOwn(row, 'verified')
@@ -238,15 +216,10 @@ function requireVenueTier(minTier) {
   };
 }
 
-// The same decision, for a caller that cannot be the middleware. Two today,
-// both in table monitoring: routes/sensors.js gates its table routes AFTER its
-// own verified-owner check and puts `has_tables` on the upgrade refusal (so
-// the dashboard can show the lock to a free venue that has tables without
-// being sent any table data), and services/sensorTables.js asks it before a
-// table alert. Neither may be a second copy of the rules, so this asks the
-// same questions in the same order as requireVenueTier: billing off lets every
-// venue through without a lookup, the lookup is getVenueTier, and a lookup
-// that FAILS is the retryable refusal, never "not on the plan".
+// The same decision, for a caller that cannot be the middleware: routes/sensors.js gates its table
+// routes after its own owner check, and services/sensorTables.js asks before an alert. The same
+// questions in the same order as requireVenueTier: billing off lets everyone through, and a lookup
+// that fails is the retryable refusal, never "not on the plan".
 async function checkVenueTier(userId, minTier) {
   const minRank = rankOf(minTier);
   if (minRank === null) throw new Error(`checkVenueTier: unknown tier "${minTier}"`);

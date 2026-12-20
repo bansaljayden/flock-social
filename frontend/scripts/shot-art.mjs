@@ -1,36 +1,11 @@
 /**
- * shot-art.mjs: the venue pictures in screenshots, drawn here.
- *
- * Why the rig does not show venue photos. The capture rig drives the real app,
- * and the real app shows each venue's Google Places photo. Those photos are
- * other people's copyrighted work (backend/services/photoStore.js records that
- * the Maps terms do not even allow caching their bytes), and they show real
- * people, bars and drinks. App Store screenshots must suit a 4+ audience
- * (Guideline 2.3.8) whatever the app's own rating, and every capture here is
- * redistributed in the listing and on the marketing site. So the rig answers
- * every venue-photo request with one of Flock's own pictures instead: food and
- * rooms, no people, no drinks, no lettering.
- *
- * Since 2026-11-29 those pictures are photographs Flock generated for this
- * (scripts/shot-photos/<id>.jpg, 1200 x 900, made with GPT Image 2.6 from
- * prompts that ask for no people, hands, text, logos or drinks), because the
- * flat drawings below read as cheap clip art in every chat and card on the
- * site. They are Flock's own, show no real business and no real person, and
- * suit a 4+ audience as the drawings did. A drawing below still answers for
- * any id that has no photograph.
- *
- * HOW. installVenueArt() routes /api/venues/photo (the backend's photo proxy,
- * which is where every venue image in the app comes from) to these pictures,
- * before the request leaves the browser. The rest of each screen is untouched:
- * real UI, real data, real rendering. A side effect worth having: a capture
- * run no longer spends Places photo quota at all.
- *
- * The seeded demo venue (The Copper Finch) points its photo at the same proxy
- * with the ref "shots-copper-finch", so it gets the dining room; its three
- * further photos (counter, stage, wings) and its logo (the burger) are pinned
- * the same way. A ref of the form "shots-art-<id>" names its own drawing,
- * which is how the site story's invented places (capture-screenshots.mjs,
- * SITE_VENUES) each keep one picture.
+ * The venue pictures in screenshots. The app shows each venue's Google Places photo, which is
+ * somebody else's work and may not be redistributed, so the capture rig answers every venue-photo
+ * request with one of Flock's own generated pictures: food and rooms, no people, no drinks, no
+ * lettering.
+ * They are scripts/shot-photos/<id>.jpg, and a drawing below answers for any id that has none.
+ * installVenueArt() routes /api/venues/photo to them before the request leaves the browser, so a
+ * capture run spends no Places quota. A ref of the form "shots-art-<id>" names its picture.
  */
 
 const W = 400;

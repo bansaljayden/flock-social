@@ -173,7 +173,7 @@ describe('the names line', () => {
 
   test('the Nest hands the reader to every face row it draws', () => {
     const APP = require('fs').readFileSync(require('path').join(__dirname, '..', 'App.js'), 'utf8');
-    const home = APP.slice(APP.indexOf('const HomeScreen = () => {'), APP.indexOf('// The past flocks screen was declared here'));
+    const home = APP.slice(APP.indexOf('const HomeScreen = () => {'), APP.indexOf('const renderConsumerVenueCard = '));
     const calls = home.match(/heroFaces\([^\n]*\)/g) || [];
     expect(calls.length).toBeGreaterThanOrEqual(2);
     for (const c of calls) expect(c).toMatch(/, authUser\?\.id\)$/);

@@ -84,24 +84,9 @@ function checkInboundImage(image_url) {
   return { ok: true };
 }
 
-// checkInboundImage's allowlist reads the DECLARED type off the front of the
-// data: URL, and until now that declaration was stored verbatim in
-// messages.image_url / direct_messages.image_url (and in stories.image_url via
-// the REST route), even when the bytes behind it are a different format
-// entirely. Nothing about SAFETY hangs on the declaration — browsers pick a
-// decoder by sniffing the payload, which is exactly why the byte-level frame
-// gate in utils/moderation.js is the real control and says so ("The declared
-// type gates nothing; only the bytes do") — but a stored type the stored bytes
-// contradict is a lie in the database: any future consumer that trusts it (an
-// export, a Content-Type header on some future download path, a human reading
-// a row) inherits the sender's claim instead of the file's. The avatar path
-// already refuses to store the client's word for it (routes/users.js types the
-// file from full magic numbers and builds the data URL from that answer);
-// these are the SAME full signatures, deliberately, so the two byte-typers in
-// this repo cannot reach different conclusions about the same bytes — the
-// truncated-signature seam routes/users.js an earlier change closed must not reopen
-// here. Signatures are spelled as bytes, not strings, for the same reason
-// routes/users.js spells them that way.
+// The type stored with a photo is the one its bytes say, not the one the sender declared, from the
+// full signatures routes/users.js uses for avatars. Safety does not rest on it: utils/moderation.js
+// checks the bytes themselves.
 const IMAGE_BYTE_SIGNATURES = {
   jpeg: [Buffer.from([0xff, 0xd8, 0xff])],
   png:  [Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
@@ -137,14 +122,8 @@ function restampImageMime(imageUrl) {
   if (typeof imageUrl !== 'string') return imageUrl;
   const comma = imageUrl.indexOf(',');
   if (comma < 0) return imageUrl;
-  // The WHATWG data: URL decoder ignores whitespace anywhere in the payload
-  // (imageToBlob in utils/moderation.js strips it before its canonical check
-  // for exactly that reason), so a payload front-padded with 64+ spaces still
-  // decodes and renders as an image — but a fixed 64-character window read
-  // nothing except the padding, sniffed zero bytes, and waved the sender's
-  // claimed MIME through. The bytes this types are the bytes a browser will
-  // actually decode. One O(n) pass over a <=1MiB string, once per image send;
-  // moderateImage runs the identical strip on the same payload anyway.
+  // A browser's data: decoder ignores whitespace in the payload, so it is stripped before the first
+  // bytes are read; otherwise 64 leading spaces would hide what the image really is.
   const head = Buffer.from(
     imageUrl.slice(comma + 1).replace(/\s+/g, '').slice(0, 64),
     'base64'
@@ -453,14 +432,8 @@ async function revalidateSession(socket) {
       return 'session_expired';
     }
 
-    // The token is re-verified above, and then the ROW is looked up
-    // by socket.user.id — two identities that authenticateSocket set from the
-    // same claim and that nothing here checked still agree. If they ever drift
-    // (a future handshake path that sets socket.user from something other than
-    // decoded.userId), this function would be checking one account's token
-    // version against another account's row and calling the session healthy.
-    // Same reasoning as the TOKEN_ALGORITHMS pin at the top of the file: cost
-    // nothing, and it cannot become wrong later without being noticed.
+    // The token was verified above and the row is looked up by socket.user.id. Both come from the
+    // same claim, and this refuses if they ever differ.
     if (Number(decoded?.userId) !== Number(socket.user?.id)) {
       revokeSession(socket, 'session_revoked');
       return 'session_revoked';
@@ -609,23 +582,10 @@ function earlierCopy(row, senderName, clientId) {
   return ownEcho({ ...row, sender_name: senderName, reactions: [] }, clientId, { status: 'sent' });
 }
 
-// A photo goes out live as its thumbnail, by the rule the history reads have
-// kept since migration 053: `CASE WHEN thumb_url IS NOT NULL THEN NULL ELSE
-// image_url END` (routes/messages.js, flock and DM history alike). The four
-// send paths, send_message and send_dm here and their REST twins, fanned out
-// the INSERT ... RETURNING * row as it stood, so every member's socket carried
-// the whole photo (up to about 700 KB of base64) on each send and the sender
-// got it back again in the echo, while a history read of the same thread
-// carried only thumbnails. Every live event queued behind that frame on the
-// same socket (typing, votes, the next message) waited for it.
-//
-// Nothing on the client needs the full photo on the live row. The sender's
-// bubble keeps the image it drew; everyone else draws the thumbnail, which is
-// what they would draw after any reload; and the viewer fetches the original
-// on tap from GET /flocks/:id/messages/:messageId/image or the DM twin, which
-// is where it has come from for history rows all along. A row with no
-// thumbnail keeps its image, as history does, because the client's thumbnail
-// step can come back empty and the photo would otherwise arrive as nothing.
+// A photo goes out live as its thumbnail, as the history reads send it: the whole one is up to
+// about 700 KB of base64, and every live event behind it on the same socket would wait. The viewer
+// fetches the original on tap. A row with no thumbnail keeps its image, or the photo would arrive
+// as nothing.
 function toLiveImageShape(row) {
   if (row && row.thumb_url) row.image_url = null;
   if (row) delete row.client_id;
@@ -811,18 +771,9 @@ async function emitToFlockMembers(io, flockId, event, payload, recipients) {
 // rule the image constants at the top of this file already follow.
 
 /**
- * "Did this emit reach a device?", asked the only way the server can ask it.
- *
- * isUserOnline reads io.sockets.adapter.rooms, and a broadcaster that has no
- * adapter behind it (a partial stub, or a shape a future Socket.io version
- * changes) throws rather than answering. That must not become a claim: this
- * answers FALSE for anything it cannot inspect, so an unreadable broadcaster
- * proves no delivery instead of asserting one. Same direction attentiveTokens
- * takes one function below it in services/pushHelper.js — "a room with no
- * socket registry behind it names no device" — and the safe direction here,
- * because the cost of a false negative is a receipt that arrives a moment
- * later from the recipient's own client and the cost of a false positive is a
- * receipt that was never true.
+ * Whether an emit reached a device, the only way the server can ask. Answers false for anything it
+ * cannot inspect: a false no costs a receipt that arrives a moment later from the recipient's own
+ * client, and a false yes is a receipt that was never true.
  */
 function deliveredToLiveSocket(io, userId) {
   try {
@@ -905,13 +856,9 @@ const DM_RECEIPT_SCOPE = `
   AND ($3::int IS NULL OR id <= $3)`;
 
 /**
- * Mark DMs from `senderId` to `receiverId` delivered, and tell the sender.
- *
- * The block check is INSIDE by default and fails closed, because this is
- * called from four places and one of them forgetting is how a blocked pair
- * starts exchanging live receipts. `opts.blockChecked` is for the callers that
- * have just run isBlockedBetween on this exact pair (the thread read does it
- * twice already) and exists so the hottest read does not ask a third time.
+ * Mark DMs from `senderId` to `receiverId` delivered, and tell the sender. The block check is
+ * inside and fails closed, because four places call this. `opts.blockChecked` is for a caller that
+ * has just run isBlockedBetween on this pair.
  */
 async function markDmDelivered(io, receiverId, senderId, upToId, opts = {}) {
   if (!receiverId || !senderId || Number(receiverId) === Number(senderId)) return [];
@@ -961,15 +908,9 @@ async function markDmOpened(io, receiverId, senderId, upToId, opts = {}) {
   return ids;
 }
 
-// `venue_content:{placeId}` holds the sockets that have a venue's PUBLIC UGC on
-// screen: the reviews and promotions the venue detail card renders from
-// /public-reviews and /public-promotions. Its ONE consumer today is the
-// moderation takedown in routes/admin.js, which needs to retract a hidden
-// review or promotion from every open card rather than only from its author's.
-//
-// Why this is not `venue:{placeId}`. That room already exists a few hundred
-// lines up and it is tempting to reuse. It holds the wrong people in both
-// directions:
+// The sockets with a venue's public reviews and promotions on screen, so a moderator's takedown
+// (routes/admin.js) can remove one from every open card. Not `venue:{placeId}`, the crowd room,
+// which holds different people.
 const VENUE_CONTENT_ROOM = (placeId) => `venue_content:${placeId}`;
 
 // Returns whether it emitted, so a caller (and a test) can tell "delivered to an empty
@@ -986,21 +927,11 @@ async function broadcastGuestRsvp(io, flockId, payload) {
   return emitToFlockMembers(io, flockId, 'guest_rsvp', payload);
 }
 
-// The deal on each option. A flock's vote carries, on each option
-// with a place id, the deal that member's venue page leads with
-// (routes/venues.js voteDealsFor, the venue page's own rules in
-// utils/venueDeals.js). Two people choosing a place in a DM were told nothing
-// of it, so their options now carry the same thing through the same read, as
-// { title, time_slot, days }. Per person, because the rules are: a drink deal
-// reaches only a person we know is 21, so in a thread between a 25-year-old
-// and a 19-year-old the 19-year-old is told about the food deal or nothing,
-// whichever of the two cast the vote.
-//
-// dm_vote_venue below and its REST twins in routes/messages.js (GET and POST
-// /api/dm/:userId/venue-votes, the POST being the un-vote too) all take this
-// function, so the two transports cannot tell one person two different things
-// about an option. Answers a function from a person's id to the tally as that
-// person is sent it.
+// Each option in a DM vote carries the deal that person would see on the venue's page
+// (routes/venues.js voteDealsFor): a drink deal reaches only somebody known to be 21, whoever cast
+// the vote.
+// dm_vote_venue and the REST twins in routes/messages.js all use this, so the two transports agree.
+// Answers a function from a person's id to the tally as that person is sent it.
 async function dmVotesFor(rows, viewerIds) {
   const dealsOf = await voteDealsFor(rows, viewerIds);
   return (viewerId) => {
@@ -1012,15 +943,10 @@ async function dmVotesFor(rows, viewerIds) {
   };
 }
 
-// The DM vote tally, one statement for the three doors that send it: GET and
-// POST /api/dm/:userId/venue-votes in routes/messages.js, and dm_vote_venue
-// below. One row a venue name: its place id, the count, and who voted, twice
-// and in the same order. `voters` is the names, for display, and what a
-// client from before 2026-11-17 reads. `voter_ids` is the accounts, which the
-// DM screen finds "your vote" by: it looked for your display name, and a name
-// is not an account, so a counterpart who shares yours had their vote drawn
-// as your own. Both aggregates are ORDER BY vv.id, the order the votes were
-// cast in, so the i-th name and the i-th id are always the same vote.
+// The DM vote tally, for the three doors that send it: GET and POST /api/dm/:userId/venue-votes and
+// dm_vote_venue below. One row a venue name, with who voted twice, in the same order: `voters`, the
+// names (all that a client from before 2026-11-17 reads), and `voter_ids`, which the DM screen
+// finds your own vote by, since two people can share a name.
 const DM_VOTE_TALLY_SQL = `
   SELECT venue_name, MIN(venue_id) FILTER (WHERE venue_id IS NOT NULL) AS venue_id, COUNT(*)::int AS vote_count,
          ARRAY_AGG(u.name ORDER BY vv.id) AS voters, ARRAY_AGG(u.id ORDER BY vv.id) AS voter_ids
@@ -1233,18 +1159,9 @@ function registerHandlers(io, socket) {
     socket.join(VENUE_CONTENT_ROOM(placeId));
   });
 
-  // No shape check on the way OUT, matching leave_venue: leaving a room you
-  // could never have joined is a no-op, and refusing a malformed id here would
-  // only strand a socket in a room it wanted to drop. The bare-string form is
-  // accepted for the same reason join does, and that half IS tested.
-  //
-  // `if (!placeId) return` is PARITY WITH leave_venue, not a tested guard, and
-  // saying so is cheaper than letting the next reader assume it protects
-  // something. Deleting it changes no observable behaviour: Set.delete and
-  // socket.leave are both no-ops for a member that is not there, and
-  // `venue_content:undefined` is a room name Socket.io never creates because
-  // nothing ever joins it. MEASURED, by removing the line and watching every
-  // test in __tests__/takedownAudience.test.js still pass.
+  // No shape check on the way out, as in leave_venue: leaving a room you never joined does nothing,
+  // and refusing would strand a socket in a room it wanted to drop. The bare-string form is
+  // accepted because join accepts it.
   socket.on('leave_venue_content', (data) => {
     const placeId = typeof data === 'string' ? data : data?.placeId;
     if (!placeId) return;
@@ -1271,15 +1188,8 @@ function registerHandlers(io, socket) {
         socket.emit('error', { message: 'That flock could not be found.' });
         return;
       }
-      // The old rule was `!message_text && message_type !== 'image'`, which is
-      // a test of the TYPE LABEL rather than of the payload, and it was wrong in
-      // both directions. A bare `{ message_type: 'image' }` with no image and no
-      // text passed it and stored an empty row (a blank bubble in the thread),
-      // while a photo whose caller had not set message_type was refused even
-      // though it carried an image. routes/messages.js already spells the rule
-      // as "text or an image" and its comment asks this handler to adopt that
-      // one rather than the other way round; this is that. Nothing a real client
-      // sends changes: every image send carries image_url.
+      // Text or an image, the rule routes/messages.js has. The message_type label decides nothing:
+      // a photo without it is still a photo, and the label with no image is an empty message.
       const imageCheck = checkInboundImage(image_url);
       if (!message_text && !imageCheck) {
         socket.emit('error', { message: EMPTY_MESSAGE });
@@ -1657,22 +1567,9 @@ function registerHandlers(io, socket) {
         voteClient.release();
       }
 
-      // Fetch updated vote tallies
-      // This grouped by (venue_name, venue_id). The unique key on
-      // venue_votes is (flock_id, user_id, venue_name) — venue_id is NOT part
-      // of it, and it is nullable — so two members voting for the same place
-      // from different entry points (one row carries the Google place id, one
-      // carries NULL) produced TWO groups with the same name. The flock then
-      // saw "Joe's Bar 1" twice instead of "Joe's Bar 2", and the winner of a
-      // vote could be a venue with fewer real supporters. Group by the name
-      // alone (the thing the unique key is actually on) and keep one non-null
-      // id as the group's representative.
-      //
-      // routes/venues.js collectVoteRows/tailorVotes builds the same event, and
-      // opens with "every tally in this file comes from here so the REST
-      // responses, the socket broadcasts and the GET all agree". They did not
-      // agree, because this is a second tally that the file's comment does not
-      // know about. Four differences, all visible on a phone:
+      // Read through collectVoteRows (routes/venues.js), like every other tally, so the socket and
+      // the REST answers agree. It groups by the name alone, which is what venue_votes is unique
+      // on.
       const rows = await collectVoteRows(flockId);
 
       const members = await pool.query(
@@ -1747,22 +1644,9 @@ function registerHandlers(io, socket) {
         return;
       }
 
-      // Why there is no cache here, which is the obvious next step and is
-      // refused on purpose. dm_share_location answers the same question out
-      // of a 30-second pair cache, and it may: creating a block INVALIDATES
-      // that cache (invalidateBlockCache, called from the block route),
-      // which is the rule - a fresh block must invalidate a cache on
-      // live coordinates, never be waited out. A Map private to this file
-      // has nothing the block route can reach, so a cached block/ban set
-      // here would keep exact coordinates flowing to somebody who had just
-      // blocked the sharer. The roster half is worse: the note above
-      // emitToFlockMembers says what makes this per-member fan-out safe is
-      // that membership is re-read at emit time, and routes/flocks.js
-      // revokes a departed member's rooms the moment their membership ends,
-      // so a cached roster would feed pins to somebody who had just left the
-      // plan. A cached SET of both, with an invalidation hook the block
-      // route can call, belongs in utils/blocks.js beside
-      // isBlockedBetweenCached if it is ever wanted - not here.
+      // No cache here on purpose. dm_share_location may keep its pair for 30 seconds because
+      // creating a block clears that cache; a map private to this file would keep sending exact
+      // coordinates to somebody just blocked, or to somebody who just left the plan.
       const [members, invisibleIds] = await Promise.all([
         pool.query(
           "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'accepted' AND user_id != $2",
@@ -1955,14 +1839,9 @@ function registerHandlers(io, socket) {
       const flockResult = await pool.query('SELECT id, name FROM flocks WHERE id = $1', [flockId]);
       if (flockResult.rows.length === 0) return;
 
-      // This was the last identity-bearing flock-room broadcast that
-      // did not obey blocks. `member_joined`/`member_offline` exclude blocked
-      // users, and this event's REST twin (routes/flocks.js flock_invite_responded)
-      // already fans out block-filtered — but a member who blocked the responder
-      // still saw "<name> accepted" live, by name, over the socket path. Filter
-      // the room broadcast the same way the disconnect handler does, keeping the
-      // delivery scope (room only) unchanged. Fails closed: no toast beats a
-      // leaked one, and REST + chat history still deliver it.
+      // Filtered by blocks, as member_joined and the REST twin are, so a member who blocked the
+      // responder does not see "<name> accepted". With no block list to read, nothing is sent, and
+      // chat history still has it.
       let invisible;
       try {
         invisible = await getInvisibleUserIds(user.id);
@@ -2046,14 +1925,9 @@ function registerHandlers(io, socket) {
           socket.emit('error', { message: dmImageCheck.message });
           return;
         }
-        // What the rest twin actually has — same correction as the flock-chat
-        // send above, restated because this call site is read on its own. The
-        // old text here claimed "the body limit in server.js and 300 requests
-        // per 15 minutes"; apiLimiter is 3000 per 15 minutes (200 a minute, per
-        // ADDRESS), and POST /api/dm/:userId is now metered per image by
-        // imageSpendLimiter in server.js, keyed on the verified ACCOUNT and
-        // sized off the literals below. Keep the two call sites identical:
-        // __tests__/imageSpendLimits.test.js asserts they meter the same way.
+        // POST /api/dm/:userId meters images too (imageSpendLimiter in server.js, keyed on the
+        // account and sized off the literals below). Keep this and the flock-chat send above the
+        // same: __tests__/imageSpendLimits.test.js checks.
         if (!allowEvent(socket, 'send_image', 10, 60_000)) {
           socket.emit('error', { message: 'Slow down a moment.' });
           return;
@@ -2202,15 +2076,9 @@ function registerHandlers(io, socket) {
       if (dm.rows[0].sender_id !== user.id && dm.rows[0].receiver_id !== user.id) return;
       const counterpart = dm.rows[0].sender_id === user.id ? dm.rows[0].receiver_id : dm.rows[0].sender_id;
       if (await isBlockedBetween(user.id, counterpart)) return;
-      // A banned counterpart ends the thread here too. POST
-      // /api/dm/messages/:id/react refuses one, and this twin asked only about
-      // blocks, so the same reaction still landed in a banned account's
-      // thread over the socket. hasDmRelationship answers no for a banned
-      // counterpart (utils/relationships.js) and is what every other
-      // persisting DM handler in this file asks; for a participant of the
-      // message it can answer no for nothing else, since the message row is
-      // itself the DM that makes the pair related. Uncached, like send_dm's:
-      // this writes a row.
+      // A banned counterpart ends the thread here too, as on POST /api/dm/messages/:id/react:
+      // hasDmRelationship answers no for one (utils/relationships.js), and for nothing else here,
+      // since the message itself makes the pair related. Uncached, because this writes a row.
       if (!(await hasDmRelationship(user.id, counterpart))) return;
 
       await pool.query(
@@ -2335,15 +2203,9 @@ function registerHandlers(io, socket) {
       const votesOf = await dmVotesFor(votes.rows, [receiverId, user.id]);
       const tally = { voter: { userId: user.id, name: user.name }, venue_name };
       socket.to(`user:${receiverId}`).emit('dm_new_vote', { ...tally, votes: votesOf(receiverId), withUserId: user.id });
-      // The account room rather than this socket, for the reason written out
-      // over dm_react above. Only the delivery changes: the two payloads stay
-      // different, because each side has to be told who the OTHER side is, and
-      // the voter's copy still names the receiver. There is no emit at all on
-      // POST /api/dm/:userId/venue-votes; that route answers with the fresh
-      // tally in its body, so over REST the acting device is served by the
-      // response and there is nothing to echo. Over the socket there is no
-      // response, which makes this the only thing the voter's other devices
-      // ever hear.
+      // The account's room and not this socket, as over dm_react above: the voter's other devices
+      // hear it no other way. The two payloads differ, because each side is told who the other side
+      // is.
       io.to(`user:${user.id}`).emit('dm_new_vote', { ...tally, votes: votesOf(user.id), withUserId: receiverId });
     } catch (err) {
       console.error('dm_vote_venue error:', err);
@@ -2557,21 +2419,12 @@ function registerHandlers(io, socket) {
         return;
       }
 
-      // confirmed_at (migration 102) on the move into confirmed only, keeping
-      // the first stamp, the rule PUT /api/flocks/:id keeps: re-picking the
-      // venue of a plan that is already confirmed is not a new confirmation.
-      // A new venue is one block, the rule PUT /api/flocks/:id follows. This
-      // event carries a name, an address and a place id and nothing else, and
-      // it wrote those three over a row that kept the old venue's
-      // coordinates, rating and photo: a plan called Joe's Bar with Kome's
-      // map pin, weather and distances. So a DIFFERENT venue (by place id when
-      // both sides have one, by name otherwise, decided on the row) clears
-      // what this cannot send, and the same venue confirmed again keeps what
-      // the plan already has and only fills in what this adds. Every SET reads
-      // the row as it was before this statement, so the comparison is against
-      // the old venue whichever column it sits beside. Each parameter is cast
-      // the same way wherever it appears (42P08; sqlParameterTypes prepares
-      // this).
+      // confirmed_at is stamped on the move into confirmed only and keeps its first value, as in
+      // PUT /api/flocks/:id.
+      // This event carries a name, an address and a place id and nothing else. A different venue
+      // (by place id when both sides have one, by name otherwise) clears the old one's coordinates,
+      // rating and photo, and the same venue keeps them. Each parameter is cast the same way
+      // wherever it appears (42P08).
       const updated = await pool.query(
         `UPDATE flocks
          SET venue_name = $1::text,

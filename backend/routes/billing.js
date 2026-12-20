@@ -8,19 +8,10 @@ const { pushIfOffline, pushAlways, isPushConfigured } = require('../services/pus
 const router = express.Router();
 router.use(authenticate);
 
-// "Billing" here means who owes whom for dinner. Flock Pro lives in
-// services/entitlements.js, and the only thing that decides who has paid is the
-// column users.is_premium, written by exactly one writer in this repo:
-// routes/revenuecat.js.
-//
-// Nothing below is premium-gated and nothing below reads a premium claim off the
-// request. That is a fact worth writing down rather than leaving to be
-// rediscovered, because the day a Pro-only bill feature is added the cheapest
-// way to write it is `if (req.body.isPremium)` — and frontend gating is
-// cosmetic, so a client claim is not evidence of anything. Any gate added here
-// must ask services/entitlements.js, which reads the column on every call with
-// no cache. __tests__/billingWebhookTrust.test.js fails if a premium claim is
-// ever read off req.body, req.query, req.params or a header in this file.
+// "Billing" here means who owes whom for dinner. Nothing below is premium-gated, and who has paid
+// is users.is_premium, written only by routes/revenuecat.js. A gate added here must ask
+// services/entitlements.js; __tests__/billingWebhookTrust.test.js fails on a premium claim read off
+// the request.
 
 // SERIAL ids are INT4; an id/payer past this 500s on the query rather than 400ing (same
 // class as routesReliability.test.js; friends.js bounds user ids the same way).
@@ -403,16 +394,9 @@ router.post('/:flockId/create',
             // anyone has paid (PAYMENTS_RECORDED above), so the payer's own row never
             // carries a payment.
             if (row.user_id === payerId && !plannedShareIds.has(row.user_id)) continue;
-            // A settled flag on a bill nobody paid is not a payment. `settled` means "this person paid
-            // the payer back", and a bill with paid_by NULL has no payer to have paid
-            // back. It is either a ghost-commit shell, where the only money in
-            // play is an estimate off the budget ceiling, or a bill whose payer
-            // deleted their account. Carrying the flag across from one was a
-            // free dinner with no exploit needed and no trace left behind:
-            // ghost-commit, then POST /settle against the shell, and when the
-            // real bill lands your share is inserted settled = true. The payer
-            // is never told you owe (the push loop skips settled shares), the
-            // sheet shows you paid, and you were never billed.
+            // A settled flag on a bill with no payer is not a payment: `settled` means "this person
+            // paid the payer back". Carried over from a ghost-commit shell, or from a bill whose
+            // payer deleted their account, it would insert a real share as already paid.
             if (prevPayer === null) continue;
             // What this person has paid, read the way migration 061 defines the two
             // columns.
@@ -589,14 +573,8 @@ router.post('/:flockId/create',
       const bill = {
         id: billId,
         flockId,
-        // These two were echoed straight back off the request body. An earlier change
-        // fixed the type (isFloat() accepts the string "90", so this endpoint
-        // could answer with a string where GET /api/billing/:flockId always
-        // answers with a number, and the client reaches for `?.toFixed(2)` on
-        // them); the 2026-08-14 pass fixed the PRECISION, which was the same
-        // mismatch a decimal place deeper. Both now come from the quantized
-        // values above — the ones the columns will hold and the shares were
-        // divided against.
+        // The stored values and not the request's: isFloat accepts the string "90", and these are
+        // what the columns hold and the shares were divided against.
         totalAmount: billTotal,
         tipPercent: tipPct,
         totalWithTip,
@@ -858,22 +836,9 @@ router.post('/:flockId/settle',
       }
       const billId = billResult.rows[0].id;
 
-      // Mark as settled. Two conditions were added to this WHERE clause by the
-      // bill split audit of 2026-08-26, and both of them are about real money.
-      //
-      // Two things came off the rewrite. settled_at, the one record of WHEN a
-      // debt was cleared, drifted forward to whenever the button was last
-      // pressed. And the push at the bottom of this handler fired again on
-      // every one of those taps, so any member could tell the payer they had
-      // been paid back as many times as they liked, from a control that is one
-      // tap deep on the bill sheet with nothing in front of it. IS NOT TRUE
-      // rather than = false for the same reason the fully-settled count below
-      // uses it: the column has no NOT NULL constraint.
-      //
-      // And it takes the flock lock, because one statement is not enough
-      // against /create. That route BEGINs, holds
-      // `SELECT id FROM flocks WHERE id = $1 FOR UPDATE`, READS the existing
-      // shares, and only then DELETEs and re-INSERTs them from that snapshot.
+      // IS NOT TRUE, because the column has no NOT NULL: a second tap must not move settled_at
+      // forward or tell the payer again. The flock row is locked first, because /create reads the
+      // shares under that lock and rewrites them from what it read.
       const client = await pool.connect();
       let updateResult;
       try {
@@ -970,14 +935,8 @@ router.post('/:flockId/settle',
           if (payerId && Number(payerId) !== Number(userId)) {
             const flockName = payerRow.rows[0]?.flock_name || 'your plan';
             const money = Number.isFinite(amount) ? ` $${amount.toFixed(2)}` : '';
-            // Flock did not see this money. "You got
-            // paid back" is a statement of fact about a transfer this app never
-            // touched. Nothing here processes, holds, guarantees or verifies a
-            // payment: /payment-links hands the debtor off to Venmo, Cash App
-            // or Zelle and the debtor comes back and taps a button. All the
-            // server knows is that somebody SAID they paid. A payer who reads
-            // "You got paid back" and stops checking their own payment app is
-            // out of pocket on Flock's word, for a fact Flock does not have.
+            // Flock did not see this money: somebody said they paid. So the message must not say
+            // "You got paid back", or the payer stops checking their own payment app.
             await pushIfOffline(io, payerId,
               'Marked as paid back',
               `${req.user.name} says they paid you${money} for ${flockName}. Check your payment app.`,
@@ -995,16 +954,8 @@ router.post('/:flockId/settle',
   }
 );
 
-// POST /api/billing/:flockId/unsettle: take back a settlement you reported
-//
-// Settlement is self-reported and was one-way.
-// Nothing in Flock observes a payment. The only thing that moves a share to
-// settled is the debtor tapping "Mark as Paid (cash or other)", which sits one
-// tap deep on the bill sheet, under the Settle Up button, with no confirmation
-// in front of it and nothing that undoes it, not on this router and not anywhere
-// in the app. A thumb landing an inch low erased a real debt permanently, told
-// the payer they had been paid, and removed the person from the notification
-// loop that would have chased them.
+// POST /api/billing/:flockId/unsettle: take back a settlement you reported. Settling is one tap
+// with no confirmation, and a slip would otherwise erase a real debt for good.
 router.post('/:flockId/unsettle',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
   async (req, res) => {
@@ -1254,15 +1205,9 @@ router.post('/:flockId/ghost-commit',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      // The same row /create HOLDS. The paid_by IS NULL check further down is
-      // the guard that keeps a ghost commit off a real bill, and without this
-      // lock it is a check-then-write across a transaction boundary: read
-      // paid_by NULL, let /create run to completion with a custom split, then
-      // INSERT anyway. The result is a share row on a bill that now has a
-      // payer - which is the write primitive on someone else's split that
-      // check exists to prevent, and which also passes the
-      // `shareResult.rows.length === 0` gate in /payment-links and hands the
-      // committer the payer's Venmo, Cash App and Zelle identifiers.
+      // The same row /create holds. Without it the paid_by IS NULL check below is a
+      // check-then-write: /create could finish in between, and this would insert a share on a bill
+      // that now has a payer, which also opens that payer's payment handles to the committer.
       const client = await pool.connect();
       let estimatedShare;
       try {
@@ -1313,15 +1258,9 @@ router.post('/:flockId/ghost-commit',
           });
         }
 
-        // The crowd every reader of the settled number asks (routes/budget.js,
-        // settledCrowdHolds). This count once read budget_submissions with no
-        // join while the budget route counted present members, so the two
-        // disagreed the moment somebody left. It was then aligned on present
-        // members, which made the estimate refuse the moment a sharer left
-        // after the settle, a refusal that named them as having shared. Both
-        // routes now ask the crowd the budget settled over, and only once it
-        // has settled (the check above), so an open budget's departed rows are
-        // never counted into an answer a member can read.
+        // The crowd every reader of the settled number asks (routes/budget.js settledCrowdHolds),
+        // and only once the budget has settled, so an open budget's departed rows are never counted
+        // into an answer a member can read.
         if (!(await settledCrowdHolds((q, p) => client.query(q, p), flockId))) {
           await client.query('ROLLBACK');
           return res.status(400).json({ error: 'Ghost commit opens after at least 3 people have submitted budgets' });

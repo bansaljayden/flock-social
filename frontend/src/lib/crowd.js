@@ -33,16 +33,10 @@ export const compactHourLabel = (hour) => {
 };
 
 /**
- * What made a crowd number, in words, when the server says a serving switch changed the
- * arithmetic.
- *
- * The server keeps predictionMethod 'ml' for every number the model path
- * answered, including one made from the venue's own weekly pattern plus its
- * recent live readings with no model run at all. Those responses carry
- * `numberSource` (`number_source` on the public demo), named by
- * backend/services/crowdEngine.js describePublishedArithmetic; every other
- * response has no such key, and this returns null so each surface keeps the
- * words it already had.
+ * What made a crowd number, in words, when the server says a serving switch changed the arithmetic.
+ * predictionMethod stays 'ml' for every number the model path answered, so those carry
+ * `numberSource` (`number_source` on the public demo; backend/services/crowdEngine.js
+ * describePublishedArithmetic). Every other response has no such key, and this returns null.
  */
 const NUMBER_SOURCE_PHRASES = {
   venue_pattern_live: "this venue's usual pattern and its readings from the last four weeks",

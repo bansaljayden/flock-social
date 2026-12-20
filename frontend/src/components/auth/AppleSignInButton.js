@@ -114,15 +114,11 @@ const loadAppleJs = () => {
   return appleJsLoading;
 };
 
-// THE NONCE. Every popup carries one the server issued (POST /apple/nonce),
-// and the server refuses a website token without it, so an identity token
-// lifted from somewhere else cannot be played back here. It is fetched when
-// the person reaches for the button (the pointer over it, a press, keyboard
-// focus) and not when the page loads: the nonce route is a sign-in door,
-// metered per address at ten a minute (backend server.js authLimiter), and a
-// school on one Wi-Fi must not spend that on page views. It is held until a
-// popup uses it, and a dismissed popup leaves it for the next tap. The server
-// keeps one for ten minutes; this keeps it for nine.
+// Every popup carries a nonce the server issued (POST /apple/nonce), and a website token without
+// one is refused, so a token lifted from elsewhere cannot be used here. Fetched when the person
+// reaches for the button and not on page load: the route allows ten a minute per address, and a
+// school on one Wi-Fi must not spend that on page views. The server keeps one for ten minutes; this
+// keeps it for nine.
 const NONCE_FRESH_MS = 9 * 60 * 1000;
 let heldNonce = null; // { value, at }
 let nonceFetching = null;

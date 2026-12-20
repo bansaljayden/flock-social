@@ -10,7 +10,7 @@ const APP = read('App.js');
 const HOME = (() => {
   const at = APP.indexOf('const HomeScreen = () => {');
   expect(at).toBeGreaterThan(-1);
-  const end = APP.indexOf('// The past flocks screen was declared here', at);
+  const end = APP.indexOf('const renderConsumerVenueCard = ', at);
   expect(end).toBeGreaterThan(at);
   return APP.slice(at, end);
 })();

@@ -31,16 +31,10 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
   // Google's round trip, kept apart from the form's, so each button shows only its own progress.
   const [googleBusy, setGoogleBusy] = useState(false);
 
-  // In the iOS app the fastest way in is Continue with Apple: one sheet, a
-  // year, and an account whose address Apple has already proved, so it skips
-  // the confirmation email that keeps a password account from starting a
-  // flock, joining one or adding a friend. It sat at the very bottom, under
-  // four fields, the Create button, the legal line and Google. So on iOS the
-  // two provider buttons come first, Apple on top, with the email form under
-  // them. flockcorp.com has the Apple button too (Apple's popup), so the
-  // website takes the same order, as do the sign-in screen and the venue
-  // portal: Apple, Google, email everywhere Apple is offered. A host without
-  // it (a preview deploy, a laptop) keeps the form-first layout it had.
+  // Continue with Apple is the fastest way in, and its address is already confirmed, so wherever it
+  // is offered the provider buttons come first, Apple on top, with the email form under them. The
+  // sign-in screen and the venue portal use the same order. A host without it (a preview deploy)
+  // keeps the form first.
   const providersFirst = isAppleSignInAvailable();
   // A provider's message is drawn beside the providers when they come first.
   const [providerError, setProviderError] = useState('');

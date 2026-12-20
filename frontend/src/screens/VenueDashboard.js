@@ -8,15 +8,10 @@ import { hourlySourcePhrase, hourlyTypicalOnly, stripRowMethod } from '../lib/cr
 import VenueBillingControl, { VenueBillingStatus, roostPlanPriceLabel } from '../components/venue/VenueBillingControl';
 // The Flux sensor's table zones, on a tab of their own.
 import VenueTablesTab from '../components/venue/tables/VenueTablesTab';
-// A build that does not sell on the web (REACT_APP_PURCHASES off, and iap, the
-// App Store build, which sells Flock Pro through Apple and Roost nowhere): no
-// plan badge, no plans sheet, no prices, no upgrade buttons and no
-// Subscription card, compiled out rather than hidden. A tab the server
-// withholds says so without offering anything. lib/purchasesBuild.js.
-//
-// A web build in a native shell still shows no Roost price, no upgrade button
-// and no plans sheet: Roost is sold on the website only. Native is
-// lib/nativeShell.js's answer, the one VenueBillingControl's buttons ask.
+// A build that does not sell on the web (REACT_APP_PURCHASES off, or iap, the App Store build) has
+// no plan badge, plans sheet, price, upgrade button or Subscription card, compiled out rather than
+// hidden (lib/purchasesBuild.js). A web build in a native shell shows none of them either, because
+// Roost is sold on the website only (lib/nativeShell.js).
 import { isNativeShell } from '../lib/nativeShell';
 import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
 import { sensorUnitOf, sinceWords } from '../lib/sensorUnit';
@@ -816,16 +811,11 @@ export default function VenueDashboard({
     // already gates the live-number and map reads on it for the same reason.
     const tierKnown = venueProfile != null && venueTierKnown;
 
-    // Roost is not sold inside the app. This dashboard ships in the iOS binary
-    // (VENUE-BILLING.md finding 4). A Roost price, an upgrade button or the
-    // plans sheet in the native shell would be a paid plan offered outside
-    // in-app purchase, which App Review reads under guideline 3.1.1. Roost is
-    // bought on the website, so inside the app all of them stay off and a
-    // locked tab says what the build that sells nothing says. The App Store
-    // build sells Flock Pro (REACT_APP_PURCHASES=iap) and still compiles every
-    // one of them out, by the web gate written at each; `native` keeps them off
-    // a web build that finds itself in a native shell. The name Roost stays
-    // wherever it names a feature.
+    // Roost is sold on the website only. In the iOS app a Roost price, an upgrade button or the
+    // plans sheet would be a paid plan offered outside in-app purchase (App Review guideline
+    // 3.1.1), so there all of them stay off and a locked tab says what a build that sells nothing
+    // says. The App Store build compiles them out; `native` keeps them off a web build in a native
+    // shell. The name Roost stays where it names a feature.
     const native = isNativeShell();
 
     // Locked tab placeholder, shown where the venue's plan does not include the tab.
@@ -2000,15 +1990,9 @@ export default function VenueDashboard({
                 hasListing: !!venueProfile?.google_place_id,
               }) && (
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-                {/* ONE NAME: "the Monday email". This switch said "Weekly
-                    reports", the unsubscribe page asked "Turn off the Monday
-                    digest?" and pointed at "the Weekly reports switch", and the
-                    plan list sold "The weekly summary", which is the This Week
-                    card on the Analytics tab and not this email at all. An
-                    owner turning off weekly reports could not tell which of
-                    the two they had turned off. The switch, its toast, the
-                    email footer, the unsubscribe pages, the Terms and the
-                    Privacy Policy now all call this send the Monday email. */}
+                {/* One name, "the Monday email", here, in the toast, the email's footer, the
+                    unsubscribe pages, the Terms and the Privacy Policy, so an owner can tell it
+                    from the This Week card. */}
                 <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: '0 0 8px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.mail ? Icons.mail(colors.navy, 14) : null} Monday email</h3>
                 <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
                   <SavingCheckbox
@@ -2130,21 +2114,10 @@ export default function VenueDashboard({
                       </p>
                     )}
                   </div>
-                  {/* The plan held is said inside the app too; the way to
-                      another one is not (`native`, at the plans above).
-
-                      Inside the notice window too. The window serves the
-                      venue everything, so its plan reads Roost and this
-                      button, shown only off Roost, was gone; the row with See
-                      plans and pricing below is hidden in the window, where
-                      nothing billed is there to change. That left no way to
-                      the plans, while the venue is the one that must buy
-                      Roost before the window closes to keep it, and checkout
-                      sells it there (the window is not a grant). In the
-                      window it opens the same sheet, whose Roost card offers
-                      the plans with the date nothing is charged before, or
-                      Manage billing to a venue that has already subscribed
-                      (components/venue/VenueBillingControl.js). */}
+                  {/* The plan held is said inside the app too; the way to another one is not
+                      (`native`). In the notice window the plan already reads Roost, so the button
+                      stays: it is the only way to the plans for a venue that must buy Roost before
+                      the window closes. */}
                   {(!onRoost || inNoticeWindow) && !native && (
                     <button className="hit44" onClick={() => setShowUpgradeModal(true)} style={{ padding: '6px 12px', borderRadius: 'var(--r-xs)', border: 'none', background: '#2d5a87', color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', flexShrink: 0 }}>
                       {onRoost ? 'See plans' : 'Upgrade'}

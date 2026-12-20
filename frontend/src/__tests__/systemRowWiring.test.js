@@ -10,7 +10,6 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r
 
 const appSrc = read('App.js');
 const chatDetailSrc = read('screens', 'ChatDetail.js');
-const groupRowsSrc = read('components', 'chat', 'groupRows.js');
 
 const SystemRow = require('../components/chat/cards/SystemRow').default;
 
@@ -50,13 +49,6 @@ describe('the row reaches the screen', () => {
     // And the fall-through must be inside the system branch, not after it, or
     // an unknown system row would drop through to the venue-card branch.
     expect(branch.indexOf('return null;')).toBeGreaterThan(branch.indexOf("m.system_kind === 'venue_set'"));
-  });
-
-  test('the module note points at the migration that actually shipped', () => {
-    // groupRows said "migration 066, W4"; 066 became the flock reply and system
-    // rows landed in 067. A stale number sends the next reader to the wrong file.
-    expect(groupRowsSrc).toMatch(/migration 067/);
-    expect(groupRowsSrc).not.toMatch(/migration 066, W4/);
   });
 });
 

@@ -2,16 +2,9 @@ import React, { useState } from 'react';
 import './chat.css';
 
 /**
- * StatusLine: the one small word under your own last message.
- *
- * What this replaces. Two things. The per-message "Sending" that both screens
- * print beside every own bubble's timestamp, and the failed-send pair of
- * buttons ChatDetail draws inline ("Didn't send. Tap to retry" plus "Remove").
- *
- * GROUPS. "Opened by 3" expands to the names on tap. The count and the names
- * are the same array, so the expanded form can never disagree with the
- * collapsed one. If a group hands us an empty `openedBy`, the word is plain
- * "Opened": a "0" is not a receipt.
+ * The one small word under your own last message. In a group "Opened by 3" expands to the names on
+ * tap; the count and the names are the same array, so they cannot disagree. With an empty
+ * `openedBy` the word is plain "Opened".
  */
 
 const WORDS = {

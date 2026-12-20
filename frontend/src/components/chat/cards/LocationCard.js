@@ -20,14 +20,9 @@ export const remainingLabel = (endsAt, nowMs) => {
   return rest === 0 ? `${hours} hr left` : `${hours} hr ${rest} min left`;
 };
 
-// Number(null) is 0 and so is Number(''), both finite and neither negative,
-// so coercing first turned "we have no position for this person" into "less
-// than 0.1 mi away" on every peer card rendered without one. That is a false
-// claim about where somebody is standing, which is worse than a cosmetic
-// invented figure, so the type is settled before anything touches the value.
-//
-// "0.4 mi away" on a US phone, "650 m away" on a French one, with the same
-// floor either way for someone a few steps off.
+// Number(null) and Number('') are 0, so the type is settled first: a card with no position must
+// never say "less than 0.1 mi away". Miles on a US phone and metres on a French one, with the same
+// floor either way.
 export const distanceLabel = (miles, { locale } = {}) => {
   if (typeof miles !== 'number' || !Number.isFinite(miles) || miles < 0) return null;
   const km = miles * KM_PER_MILE;

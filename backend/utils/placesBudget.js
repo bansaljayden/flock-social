@@ -21,15 +21,9 @@ let dayKey = utcDay();
 let dayCount = 0;
 // The unauthenticated slice of dayCount.
 let unauthDayCount = 0;
-// The photo proxy's slice of dayCount, for the admin cost panel and nothing
-// else. Never a gate. It exists because the panel splits this ledger into
-// photos and "Text Search and Place Details" by subtraction, and the only
-// photo count it had was the durable one (places_photo_spend), which covers
-// the whole UTC day while dayCount covers only the life of this process. After
-// a deploy those are different windows: 250 photos bought before it, 120 other
-// calls and 30 photos after it, and the panel subtracted 280 from 150 and
-// priced the 120 real calls at zero. This counter lives, rolls and resets
-// exactly as dayCount does, so the two can be subtracted.
+// The photo proxy's share of dayCount, for the admin cost panel only, never a gate. It lives and
+// resets exactly as dayCount does, so the panel can subtract one from the other; the durable
+// places_photo_spend covers the whole UTC day and dayCount only the life of this process.
 let photoDayCount = 0;
 
 function utcDay() {
@@ -107,12 +101,9 @@ function allowPlacesSearch(userId, cost = 1) {
 }
 
 /**
- * Charge the global daily ceiling AND the unauthenticated share of it, for paid
- * Places surfaces that have no authenticated user to charge (the public
- * marketing demo, the venue badge, the photo proxy). Those endpoints keep their
- * own per-IP gate and their own per-door daily sub-ceiling; this is where the
- * daily ceiling becomes a ceiling on the Google invoice rather than a ceiling on
- * the authenticated slice of it, and where its reserve is enforced.
+ * Charges the daily ceiling and the unauthenticated share of it, for paid Places doors with nobody
+ * signed in (the public demo, the venue badge, the photo proxy). Each keeps its own per-IP gate and
+ * daily ceiling; this one covers the Google bill.
  */
 function allowGlobalPlacesCall(cost = 1, { photo = false } = {}) {
   assertCost(cost);
@@ -128,13 +119,8 @@ function allowGlobalPlacesCall(cost = 1, { photo = false } = {}) {
 }
 
 /**
- * WHEN a refused caller may come back, and WHICH ceiling refused them.
- *
- * It exists because a boolean cannot carry a window. Every route that gated on
- * this ledger had to invent an adjective, and the ones they invented described
- * a per-second rate that does not exist here: PER_USER_HOURLY is a ROLLING 60
- * minutes and GLOBAL_DAILY is a FIXED UTC day, so "give it a few seconds" was
- * advice that returned the same refusal five seconds later.
+ * When a refused caller may come back, and which ceiling refused them: PER_USER_HOURLY is a rolling
+ * 60 minutes and GLOBAL_DAILY a fixed UTC day, so a route can say how long the wait really is.
  */
 function placesRetryAfter(userId, cost = 1) {
   const units = Number.isInteger(cost) && cost >= 1 && cost <= PER_USER_HOURLY ? cost : 1;

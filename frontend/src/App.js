@@ -186,21 +186,10 @@ const rearmExploreScreen = () => {
   ExploreScreen = React.lazy(loadExploreScreen);
 };
 
-/* The screen, as the layer mounts it. A wrapper rather than the lazy binding
-   itself, for the reason the map inside it goes through MapLibreMapView
-   below: the re-arm above rebinds a NAME, and a name is not what is in the
-   tree. The Discover boundary's "Try again" is a setState on the boundary and
-   nothing else, so it re-renders the children it was handed at the shell's
-   last render, and that element's type is whatever ExploreScreen was at the
-   time, which after a failed download is the lazy that remembers the
-   rejection. Rebound or not, the boundary rethrows the stored error, and the
-   button does nothing until something unrelated happens to re-render the
-   shell. This wrapper reads the binding when IT renders, which is after the
-   button has run the re-arm, so the fresh lazy is the one that mounts. And
-   its own type is a const, so a shell re-render that re-armed nothing
-   reconciles the same lazy in place and the permanent mount keeps its map
-   and its camera exactly as it did before the wrapper existed.
-*/
+/* A wrapper rather than the lazy binding itself. "Try again" on the boundary only re-renders the
+   children it was handed, and that element's type would be the lazy that remembers the failed
+   download. This reads the binding when it renders, after the re-arm, and its own type never
+   changes, so the permanent mount keeps its map and camera. */
 const EXPLORE_HIDDEN_IGNORES = new Set(['BottomNav', 'SafetyButton', 'renderConsumerVenueCard', 'startNewDmWithUser']);
 const exploreLayerUnchanged = (prev, next) => {
   if (prev.isExploreVisible || next.isExploreVisible) return false;
@@ -277,14 +266,8 @@ const rearmPaymentSheets = () => {
   PaymentSheets = React.lazy(loadPaymentSheets);
 };
 
-/* The full-screen search results list, the fourth lazy thing in this file that
-   is not a screen. It is the 232-line panel behind "See All Results" under the
-   search dropdown and the "All N results" pill on the map: the search field,
-   the Map button, the three sort chips and a card per venue. showSearchResults
-   starts false and only those two taps set it true, so inline those lines were
-   boot weight in every session that never asks for the whole list. They live in
-   components/SearchResultsOverlay.js and arrive the first time somebody does.
-*/
+/* The full search results list, fetched the first time somebody asks for it: only "See All Results"
+   and the map's "All N results" pill open it. */
 const loadSearchResultsOverlay = () => import('./components/SearchResultsOverlay')
   .catch((err) => {
     console.warn('Search results chunk did not load', err);
@@ -298,22 +281,9 @@ const rearmSearchResultsOverlay = () => {
   SearchResultsOverlay = React.lazy(loadSearchResultsOverlay);
 };
 
-/* The venue detail sheet, the fifth lazy thing in this file that is not a
-   screen and the largest of them by a wide margin. It is the 427-line overlay
-   behind a tap on a venue: the photo carousel, the stats row, the crowd
-   reality check, the deals, the Flock Reviews list, the review form, and the
-   footer carrying Get Directions and Add to Flock. Inline it was 38,471 raw
-   bytes of the blocking boot chunk, the biggest single overlay on the way to
-   first paint, and nothing can reach it until somebody taps a venue, a map
-   pin, a venue card in a chat or a venue deep link. It lives in
-   components/overlays/VenueDetailSheet.js and arrives the first time
-   venueDetailModal turns truthy.
-
-   Its own chunk, not the "overlays" chunk the event detail overlay named. At
-   38 KB it pays for its own round trip several times over, and sharing a chunk
-   name with a 1.5 KB overlay would make a tap on Details drag this sheet down
-   with it, which is the opposite of what either split is for.
-*/
+/* The venue detail sheet, loaded the first time venueDetailModal turns truthy. Its own chunk: at 38
+   KB it pays for its round trip, and sharing one with a 1.5 KB overlay would make a tap on Details
+   download it. */
 const loadVenueDetailSheet = () => import('./components/overlays/VenueDetailSheet')
   .catch((err) => {
     console.warn('Venue detail chunk did not load', err);
@@ -327,23 +297,9 @@ const rearmVenueDetailSheet = () => {
   VenueDetailSheet = React.lazy(loadVenueDetailSheet);
 };
 
-/* BIRDIE'S PANEL, the sixth lazy thing in this file that is not a screen, and
-   the only one of the six that is not an overlay over a screen. It is the
-   assistant surface behind the Nest's Ask Birdie section (its consent
-   question and its thread drawn in the page, 'inline') and the Ask Birdie
-   tile in the chat composer: the panel and the fullscreen sheet, the
-   transcript, the cards a turn can stage, the suggestion chips and the
-   composer. aiChatMode starts at 'bubble' and nothing reads a stored value or
-   a URL into it, so there is no first-paint path into any of it, which is what
-   makes this a real React.lazy candidate rather than a file split. It lives in
-   components/birdie/BirdiePanel.js and arrives the first time somebody asks
-   for Birdie.
-
-   Its own chunk, not the "overlays" chunk the event detail overlay named. At
-   40 KB raw it pays for its own round trip several times over, and sharing a
-   chunk name with a 1.5 KB overlay would make a tap on Details drag the whole
-   assistant down with it.
-*/
+/* Birdie's panel: the thread, the cards a turn can stage, the chips and the composer, loaded the
+   first time somebody asks for Birdie. aiChatMode starts at 'bubble' and nothing stored or in the
+   URL changes that, so the first paint never needs it. */
 const loadBirdiePanel = () => import('./components/birdie/BirdiePanel')
   .catch((err) => {
     console.warn('Birdie panel chunk did not load', err);
@@ -491,24 +447,10 @@ const warmScreenChunks = () => {
     import(/* webpackChunkName: "overlays" */ './components/EventDetailOverlay').catch(() => {});
     import('./components/PaymentSheets').catch(() => {});
     import('./components/SearchResultsOverlay').catch(() => {});
-    /* And the venue sheet, after every screen and both sheets above it and
-       deliberately that late. It is the most tapped overlay in the product,
-       which argues for warming it early, and it is the biggest download in
-       this list but the map's, which decides it: the numbers above were
-       measured with chat and the DM thread winning the connection, and a
-       request this size issued alongside them takes bandwidth share from the
-       two that were measured. Since 2026-11-06 the sheet draws the map card's
-       crowd forecast (CrowdForecastPanel, exported from the card's module),
-       so this import fetches the card's chunk, framer-motion's and
-       lib/crowd's with the sheet's own: about 100 KB minified where the sheet
-       alone was 31 KB (measured on that day's build: sheet 32.7, card 50.3,
-       framer-motion 11.6, lib/crowd 6.0). A sheet opened before this warm-up
-       has run (the return from checkout at boot, a deep link, a notification
-       tap) waits for all four on the web; the iPhone app reads them from its
-       own bundle. Warmed at all because openVenueDetail puts a loading card in
-       state in the tap's own commit, so an unwarmed chunk replaces that card
-       with a bare scrim for the length of a round trip on the busiest control
-       in Discover. */
+    /* The venue sheet after every screen and sheet above it: it brings the map card's chunk,
+       framer-motion and lib/crowd with it (about 100 KB minified) and must not take bandwidth from
+       chat and the DM thread. Warmed at all because a tap on a venue would otherwise show a bare
+       scrim until it lands. */
     import('./components/overlays/VenueDetailSheet').catch(() => {});
     /* And the venue card, the chunk a pin tap needs, the most common interaction on
        Discover. */
@@ -530,15 +472,9 @@ const warmScreenChunks = () => {
 // clears its own failed entry, so the retry asks for the file again.
 let VenueDashboard = React.lazy(() => import('./screens/VenueDashboard'));
 
-// The admin costs and revenue console is the far end of the same scale the
-// flock chat screen sits at the near end of. It is 1,387 lines behind role
-// admin, opened by one account, and almost nobody loads it, so it is its own
-// chunk fetched the first time an admin opens it and costs everyone else
-// nothing. Same `let` and same re-arm reason as the dashboard above: React.lazy
-// remembers a failed chunk fetch forever, so the crash fallback's "Try again"
-// only works if the lazy is rebuilt first. The full reasoning, and the reason
-// its state stayed behind in FlockAppInner, is at the top of the file it moved
-// to.
+// The admin costs and revenue console. One account opens it, so it is its own chunk. `let`, because
+// React.lazy remembers a failed chunk fetch and "Try again" needs the lazy rebuilt. Why its state
+// stayed in FlockAppInner is at the top of its file.
 let RevenueScreen = React.lazy(() => import('./screens/RevenueScreen'));
 
 // Called by both ways out of the screen crash fallback. "Try again" calls it
@@ -1758,27 +1694,12 @@ const guestRsvpId = (g) => {
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
-// A name is not who you are. A names array was read as "the one that matches
-// my display name is me", and names are not unique: with two members called
-// Alex, the other Alex's vote came back as 'You', "needs your vote" cleared
-// for somebody who had not voted, and the quick vote refused that venue
-// because the row already said You. The server now says which row holds the
-// reader's own vote (`mine`, backend routes/venues.js tailorVotes), so on a
-// names row exactly one matching name becomes 'You', and only on that row;
-// a second Alex on the same row stays Alex. The name match is kept only for a
-// payload without `mine`, which is a server from before it.
-//
-// The count on a row is the server's. vote_count is the member votes plus the
-// guest-link votes as the server WEIGHS them: a venue's guest votes count for
-// at most the number of member votes cast on the whole plan, and a tie breaks
-// toward the venue the members picked (routes/venues.js collectVoteRows and
-// tailorVotes). This dropped vote_count and voteTotal added the names to the
-// RAW guest_count instead, so three members on one venue and four link RSVPs
-// on another read 3 to 4 here while the server had them level with the
-// members' pick on top. One person holding the share link outvoted the whole
-// roster on every screen that shows a leader, which is the thing the cap
-// exists to stop. guest_count stays raw on the row because it is a headcount
-// ("and 4 guests"), not a weight.
+// Names are not unique, so a row holding my display name is not proof it is me. The server marks
+// the row holding the reader's own vote (`mine`, routes/venues.js tailorVotes), and exactly one
+// matching name on that row becomes 'You'. The name alone decides only for a payload without
+// `mine`.
+// vote_count is the server's: member votes plus guest-link votes, capped so one person with the
+// share link cannot outvote the members. guest_count stays raw, because it is a headcount.
 const normalizeVotes = (raw, me, previous = []) => {
   if (!Array.isArray(raw)) return Array.isArray(previous) ? previous : [];
   const myId = me?.id != null ? String(me.id) : null;
@@ -1884,15 +1805,6 @@ const formatEventTime = (iso) => {
   }
   return localeDateTime(d, [], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 };
-
-/* The momentum meter's stages and their picker (MOMENTUM_STAGES and
-   momentumStageKey) lived here, and were the only reader of a score the
-   server still sends as flock.momentum. The meter left the chat header on
-   2026-09-05 and the plan screen on 2026-11-06, where its stage word read
-   "Ready" beside a "Planning" badge and each of its signals repeated a fact
-   the screen already showed (screens/FlockDetail.js, "EACH FACT ONCE"). With
-   no meter anywhere the two went too. flock.momentum stays on the flock:
-   App.js still reads momentum.accepted for the going count. */
 
 /* List skeleton Three cards in the shape of the rows they stand in for. */
 const ListSkeleton = ({ count = 3, thumb = 46, thumbRadius = 'var(--r-md)', label = 'Loading' }) => (
@@ -2064,15 +1976,9 @@ const crowdInkFor = (score, c) => {
   return 'var(--accent-green-text)';
 };
 
-// The heavy weight, for a surface that fills a large area with the colour
-// rather than tinting a dot or a word with it. The crowd scale above has
-// exactly one shade per band, and a card-width block of #EF4444 reads as an
-// alarm rather than a measurement, so the deep end comes from the accent
-// tokens the app already uses to write the same three readings in text
-// (`--accent-red-text` on "Projected busier than you tonight" is the same
-// number in the same colour, two cards down). No new hex, and both themes are
-// already resolved: the dark palette lightens these on purpose, because on a
-// dark card the deep end of a hue is the unreadable one.
+// The crowd colours for a surface that fills a large area: a card-width block of the scale's red
+// reads as an alarm, so these are the accent tokens the app already writes the same readings in.
+// Both themes are resolved there.
 const crowdColorDeepFor = (score) => {
   const band = crowdBandFor(score);
   if (!band) return null;
@@ -2323,16 +2229,9 @@ function attemptPaymentHandoff(method, options = {}) {
 // venues around it, and those two must never be able to drift to different cities.
 const NO_LOCATION_VIEW = { lat: 39.9526, lng: -75.1652, zoom: 11.5, label: 'Philadelphia' };
 
-/* The ground a map is painted on before it has one. While
-   `import('maplibre-gl')` and the first tiles land, the component's own
-   loading panel fills its box with the land colour of the theme's basemap and
-   nothing else, no spinner (MAP_GROUND in components/map/MapLibreMapView.js:
-   the app's paper in light, #0b1220 in dark). The chunk fetch in front of that
-   paints the same ground from the same theme answer, so Discover and the venue
-   dashboard's Map tab open on one colour that the map then draws over. It was
-   a fixed #1a2a3a, a dark box before every map in light mode. aria-hidden and
-   no role, because the loading panel behind it is the one that announces
-   itself and two live regions for one wait is two announcements. */
+/* The ground a map is painted on before it has one: the land colour of the theme's basemap, as
+   MapLibreMapView's own loading panel paints it (MAP_GROUND), so the chunk fetch and the map open
+   on one colour. aria-hidden, because that panel announces itself. */
 const MapChunkFallback = () => {
   const { isDark } = useTheme();
   return <div aria-hidden="true" style={{ position: 'absolute', inset: 0, backgroundColor: isDark ? '#0b1220' : 'var(--bg-primary)' }} />;
@@ -3479,15 +3378,9 @@ const ToastRegion = React.memo(function ToastRegion({ colors, apiRef, earlyRef }
   );
 });
 
-/* The confirm line, as a component a screen can be handed. The Nest and the
-   create screen are handed the element App.js builds (emailConfirmLine), and
-   that suits a screen that draws it once in a fixed place. Add Friends is
-   handed the component, as it is handed DialogBehavior and SearchInputLocal,
-   so it can put the line where its layout wants it; but the line is only true
-   with this session's resend, re-check and cooldown behind it, and the screen
-   has none of those. So the component reads them from the provider FlockAppInner
-   puts around the screen, and whatever props the screen passes win over them.
-*/
+/* The confirm line as a component, for a screen that places it itself (Add Friends). It needs this
+   session's resend, re-check and cooldown, so it reads them from the provider FlockAppInner puts
+   around the screen; props the screen passes win. */
 const EmailConfirmContext = React.createContext(null);
 const EmailConfirmLine = (props) => {
   const bound = React.useContext(EmailConfirmContext);
@@ -4045,16 +3938,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => clearTimeout(t);
   }, [verifyCooldown]);
 
-  // Read through a stable function here so the two callbacks below keep one
-  // identity: needsEmailVerification sits in the dependency lists of a dozen
-  // handlers, and a patch re-renders FlockApp, so depending on the raw prop
-  // would rebuild all of them on the very patch they made. Only ever called
-  // from handlers and effects, never during render, which is the one place
-  // useStableFn's ref can lag (its header says so). A patch that changes
-  // nothing is not sent: every patch is a new authUser object, and several
-  // effects here re-run on that identity (the friends read, the two socket
-  // subscriptions), so a second 403 on an account already marked unconfirmed
-  // must not cost any of them.
+  // Read through a stable function, so the two callbacks below keep one identity:
+  // needsEmailVerification is in a dozen dependency lists. Called only from handlers and effects,
+  // never during render. A patch that changes nothing is not sent, because every patch is a new
+  // authUser object and several effects re-run on it.
   const patchSessionUser = useStableFn((patch) => {
     if (!onUserPatch || !authUser) return;
     if (Object.keys(patch).some((k) => authUser[k] !== patch[k])) onUserPatch(patch);
@@ -4591,17 +4478,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (q && q.trim().length >= 2) doVenueSearch(q);
   }, [doVenueSearch]);
 
-  // Return commits the query typed. Rows that already answer it become the
-  // pins at once, with no search sent and the one the typing pause still had
-  // waiting called off. Otherwise its search goes now, with no wait, and its
-  // answer becomes the pins when it lands (doVenueSearch reads
-  // pendingPinsCommitRef). A search for the same words already out is not
-  // paid twice: the server joins the second request to the first's Google
-  // call, or answers it from its five-minute cache. A search for these words
-  // that FAILED is no answer: Return sends it again, as it always did. It is
-  // the one retry left under "Search is not responding. Try again in a
-  // moment.", since a tap on the box skips a search whose words already
-  // have rows.
+  // Return commits the query typed. Rows that already answer it become the pins at once; otherwise
+  // the search goes now, with no typing pause, and its answer becomes the pins (doVenueSearch reads
+  // pendingPinsCommitRef). The server joins a second request for the same words to the first. A
+  // search for these words that failed is sent again: it is the one retry, since a tap on the box
+  // skips words that already have rows.
   const commitVenueSearch = useCallback(() => {
     const q = (venueQueryRef.current || '').trim();
     if (q.length < 2) return;
@@ -5730,17 +5611,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Whether that first stats read has answered, either way.
   const [userStatsLoaded, setUserStatsLoaded] = useState(false);
 
-  // Add friends opens on Search, and on a new app a name search finds almost
-  // nobody a new account knows. Where an address book can be read, Contacts
-  // is the tab that can: one tap checks every number on the phone, and the
-  // invite card sits under it for the people it does not find. So the first
-  // time the Nest opens the screen this session for an account whose friend
-  // count came back zero, it opens on Contacts. Once only: after that the
-  // tab is wherever the person left it, as it has always been. Opening the
-  // tab asks for nothing (the system prompt fires only from Check my
-  // contacts), a refusal already given this session keeps Search, and null
-  // is not zero: while the stats read is out the screen opens where it
-  // always did.
+  // Add friends opens on Search, and a new account's name search finds almost nobody. So the first
+  // time the Nest opens it this session for an account with no friends, it opens on Contacts, where
+  // the invite card is too. Opening the tab asks for nothing. A refusal already given this session
+  // keeps Search, and a friend count not read yet is not zero.
   const addFriendsOpenedFromNest = useRef(false);
   const openAddFriendsFromNest = () => {
     if (!addFriendsOpenedFromNest.current && friendCount === 0 && contactsSupported && !contactsDenied) {
@@ -6036,14 +5910,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   aiChatModeRef.current = aiChatMode;
   const [aiShareVenue, setAiShareVenue] = useState(null); // venue to share to flock/DM
   // Whether this account has let Birdie send its data to Google's Gemini
-  // (users.birdie_ai_consent_at, migration 100). Read off authUser, which the
-  // sign-in responses and GET /api/auth/me both carry, so there is one copy of
-  // the answer and it is the server's. Until it is set the panel shows the
-  // question instead of the chips and the box, and sendAiMessage sends
-  // nothing. That is the cosmetic half: every turn this bundle sends says it
-  // asks (consentFlow in sendAiChat), so POST /api/ai/chat refuses on its own
-  // (403 BIRDIE_CONSENT_REQUIRED) when the server has no yes on record, even
-  // if the copy here is stale.
+  // (users.birdie_ai_consent_at), read off authUser, so the server's answer is the only copy. Until
+  // then the panel shows the question and sendAiMessage sends nothing. The server refuses on its
+  // own too (403 BIRDIE_CONSENT_REQUIRED).
   const birdieConsented = !!authUser?.birdie_ai_consent_at;
   const birdieConsentedRef = useRef(birdieConsented);
   birdieConsentedRef.current = birdieConsented;
@@ -6963,16 +6832,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => clearInterval(interval);
   }, [venueDetailPlaceId]);
 
-  // Load Flock reviews, promotions and events when venue detail modal opens,
-  // and join the room a moderator takedown of one of them is addressed to.
-  //
-  // `venue_content:{placeId}` is joined and left with EXACTLY this effect on
-  // purpose: its whole job is to retract the three lists below, so the room's
-  // lifetime is the lifetime of the state it can retract. It is not the crowd
-  // room (`venue:{placeId}`, joined off the map bottom sheet a few effects up)
-  // — see the note in services/socket.js for why those two sets of people are
-  // different in both directions. Both rooms on one venue at once is normal and
-  // the server keeps them in separate Sets so they cannot evict each other.
+  // A venue's reviews, promotions and events when its sheet opens, and the room a moderator's
+  // takedown of one of them is sent to. `venue_content:{placeId}` is joined and left with this
+  // effect, because it retracts these three lists. Not the crowd room, `venue:{placeId}`
+  // (services/socket.js says why); both can be open on one venue.
   const venueDetailReviewsForRef = useRef(null);
   const loadVenueDetailReviews = useCallback((placeId) => {
     if (!placeId) return;
@@ -7241,15 +7104,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // the tap says that instead.
       showToast(`${String(intent.name || 'They').slice(0, 80)} says they are OK`);
     } else if (intent.screen === 'safety') {
-      // A tapped SOS. The alert modal is a top-level overlay that does not
-      // depend on the current screen or on any loaded list, and the intent
-      // already carries everyone it names and places, so it opens straight from
-      // the tap with no server round trip. Without this branch a safety_alert
-      // fell through to the home screen and drew nothing, which is the one
-      // notification this router may not drop: the member who was offline when
-      // the socket fired is exactly who taps it, and a socket emit is never
-      // replayed to a socket that was not there. Same shape onSafetyAlert
-      // builds from the live event, so the modal reads a tap identically.
+      // A tapped SOS opens straight from the tap: the intent already carries everyone it names and
+      // places, and the member who was offline when the socket fired is the one who taps. The same
+      // shape onSafetyAlert builds from the live event.
       closeMapsChooser();
       setSafetyAlert({
         userId: intent.userId != null ? String(intent.userId) : null,
@@ -7734,19 +7591,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [fabDockBottom]);
 
 
-  /* The map's Google mark never rests under SOS. On Discover the
-     docked row sits right on the map: the dock bottom counts the Filters row,
-     and the map ends at that row's top, so a docked disc covers 12..64px above
-     the map's bottom edge. The map's "Google Maps" mark rests in its bottom
-     left corner 40px up, so SOS dragged to the left covered "Google", and
-     Google's attribution has to stay readable while the pins show. With SOS on
-     the left the map is told how far the docked row reaches up over that
-     corner, and the mark stands above it (googleMarkBottom in
-     MapLibreMapView.js). On the right, or with Safety off, it is 0 and the
-     mark stays where it was. Keyed on Safety being on, as Birdie's inset is:
-     the button also hides while its own sheet or Birdie's panel is drawn over
-     that corner, and the mark should not drop into its spot and lift out
-     again around it. */
+  /* The map's Google mark never rests under SOS: Google's attribution has to stay readable while
+     the pins show. With SOS docked on the left the map is told how far the docked row reaches up,
+     and the mark stands above it (googleMarkBottom in MapLibreMapView.js). Keyed on Safety being on
+     and not on the button being drawn, so the mark does not move when a sheet covers that corner. */
   const discoverMapLeftClear = safetyOn && sosCorner === 'bottom-left' ? dockedRowHeight : 0;
 
   // Drag FABs — smooth 60fps transform, snap to nearest corner on release
@@ -7840,14 +7688,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Anyone can still type their own.
   const suggestedInterests = ['Sports', 'Food', 'Dancing', 'Karaoke', 'Comedy', 'Art', 'Trivia', 'Pool', 'Darts', 'Gaming'];
 
-  // Featured events were fetched from four places (first location fix, the
-  // Events button, the search box, the clear-search button) and every one of
-  // them ended in a console line or an empty catch. The screen has one empty
-  // state, "No events found nearby", so a Ticketmaster outage, a dead key and
-  // a quiet week all looked identical, and the screen told the user to go
-  // searching for something the app had not managed to ask about. Loading,
-  // loaded and failed are now three separate answers, and the caller picks
-  // between the featured list and a search by passing a query or not.
+  // Loading, loaded and failed are three answers, so an outage does not read as "No events found
+  // nearby". The caller picks the featured list or a search by passing a query or not.
   const featuredSeqRef = useRef(0);
   const fetchFeaturedEvents = useCallback((locStr, query) => {
     if (!locStr) return;
@@ -9294,14 +9136,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     [loadDmMessages, selectedDmId],
   );
 
-  // ── Scrollback ──────────────────────────────────────────────────────────
-  // Both message routes take a `before` message-id cursor and have taken one
-  // for rounds. Nothing sent it, so every conversation in this app was the
-  // newest 50 messages and a hard floor: a thread with three hundred messages
-  // in it had two hundred and fifty that no screen could reach, and the only
-  // thing that moved the floor was sending more messages, which pushed the
-  // oldest reachable one further out of view. These are the two readers that
-  // walk backwards.
+  // Scrollback: both message routes take a `before` message id, and these two readers walk
+  // backwards with it.
   const [olderLoading, setOlderLoading] = useState(false);
   const [dmAtTop, setDmAtTop] = useState({});
   const [flockAtTop, setFlockAtTop] = useState({});
@@ -9384,19 +9220,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     [loadMoneyState, selectedFlockId],
   );
 
-  // A notification tap on a cold start opens a plan before GET /api/flocks
-  // has answered: the flock branch of the push router sets the screen at once
-  // (only an invite waits for the lists). The plan's own reads then race the
-  // list, and every one of them writes into the plan's row with a map over the
-  // rows held. A map over an empty list does nothing, so whichever answered
-  // first was thrown away. The row then arrived from the list with no
-  // messages, no roster and no votes, and nothing read again: the chat said
-  // "Nothing here yet" over a live conversation, the vote nudge said nobody
-  // had picked a place, and the plan screen said "Loading members..." for
-  // good. The DM twin builds a missing row itself (loadDmMessages). A plan's
-  // row carries too much that only the list knows for that, so a read that
-  // found no row to land in is noted here, by plan and by read, and run again
-  // the moment the row is there.
+  // A notification tap on a cold start opens a plan before GET /api/flocks has answered, and the
+  // plan's own reads write into rows that are not there yet. A read that found no row to land in is
+  // noted here, by plan and by read, and run again once the list brings the row. (A DM's missing
+  // row is built by loadDmMessages; a plan's carries too much that only the list knows.)
   const rowlessReadsRef = useRef(new Map());
   const noteRowlessRead = useCallback((flockId, read) => {
     if (flocksRef.current.some(f => f.id === flockId)) return;
@@ -10499,16 +10326,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           showToast(`You're the host of ${name} now.`);
         }
       }
-      // The venue block is taken as sent. The PUT sends the row's whole
-      // venue block on every update, and a move to a venue the body gave no
-      // coordinates, photo, rating or place id for sends those as null, on
-      // purpose (routes/flocks.js). Read with `||`,
-      // each null fell back to what this app already held, so every other
-      // member kept Kome's pin, photo, rating and place id under the name
-      // Joe's Bar, and Directions, ETAs and "near" all went to Kome until a
-      // full reload. A key that is present is the row's value, null included;
-      // only a key the event does not carry at all (the sweep sends a bare
-      // { flockId, status }) leaves what this app holds.
+      // The venue block is taken as sent: the PUT sends it whole, and a null for a new venue with
+      // no coordinates, photo, rating or place id is on purpose (routes/flocks.js). Only a key the
+      // event does not carry at all keeps what this app holds.
       const sent = (key) => Object.prototype.hasOwnProperty.call(data, key);
       // Only that hand-on carries creator_id.
       const hostChanged = data.creator_id != null;
@@ -10589,17 +10409,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // device confirmed, or the same event twice. Nothing new to count.
     const seen = retractionsRef.current.log.some(e => e.kind === 'flock' && sameContentId(e.messageId, messageId));
     noteRetraction(retractionsRef, { kind: 'flock', messageId });
-    // The count is the other members' messages after your read cursor, their
-    // newest `unread` ones, so a message of theirs comes off it here only when
-    // it is among those, and only when the plan held here can show which
-    // those are: it ends at the server's newest row (historyIsCurrent) and
-    // holds at least `unread` of theirs. Subtracting for any removed message
-    // of theirs took a newer unread message's badge when an already-read one
-    // was unsent, and a plan read before a drop, kept by the list read beside
-    // the server's fresh count, can be missing the very messages counted. So
-    // when the plan cannot show it, nothing is subtracted here and the count
-    // is read again (loadFlocks, 'reread'). Likewise for a message never held
-    // here, which may be one of the counted.
+    // The count is the other members' messages after your read cursor, so a removed message comes
+    // off it only when it is one of those. This can show that only when the plan held here ends at
+    // the server's newest row (historyIsCurrent) and holds at least `unread` of theirs. Otherwise
+    // nothing is subtracted and the count is read again (loadFlocks, 'reread').
     const badge = (f) => {
       const unread = f.unread || 0;
       if (unread <= 0) return null;
@@ -13960,14 +13773,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   // HOME SCREEN
   const HomeScreen = () => {
-    // askHowItWas: a locked-in plan whose night was last night and that the
-    // reader has not rated (lib/planNight.js nestAsksHowItWas). Its chip read
-    // "Locked in" until the sweep completed it the next day; then, from an
-    // hour in, the hero asked "How was {venue}?" of a night the reader was
-    // most likely still at. Now the Nest asks the morning after, from the
-    // 4 AM roll until the answer stops counting (noon for an evening plan),
-    // and the tap opens the plan screen, where the "How was {venue}?" card
-    // is. No venue, nothing to rate, so no ask.
+    // askHowItWas: a locked-in plan whose night was last night and that the reader has not rated
+    // (lib/planNight.js nestAsksHowItWas). The Nest asks from the 4 AM roll until the answer stops
+    // counting, noon for an evening plan, and the tap opens the plan screen, where the card is. A
+    // plan with no venue is never asked about.
     const liveFlocks = flocks
       .filter(f => f.status !== 'completed' && f.status !== 'cancelled')
       .map(f => ({
@@ -14228,14 +14037,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         {nestBirdieFirst && nestBirdieSection}
 
         <div>
-          {/* COMING UP. Completed and cancelled plans leave Home: they are
-              served by Past and stay reachable from Messages, and without that
-              filter the morning after put yesterday's night next to tonight's
-              until Home was an archive of every night ever. Filtered at the
-              render, not at the load, because Messages and the completed
-              detail screen read the same array. What is left after the hero
-              and its night is grouped by when (lib/nestTime.js comingGroups),
-              a partition of the one sorted list. */}
+          {/* Coming up. Completed and cancelled plans leave Home and stay in Past and Messages;
+              filtered here and not at the load, because Messages and the completed plan's screen
+              read the same array. The rest is grouped by when (lib/nestTime.js comingGroups). */}
           <NestComingUp groups={nestComing} labelled={nestComingLabelled} />
         </div>
 
@@ -14292,24 +14096,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   );
   };
 
-  // The past flocks screen was declared here, as an arrow function inside
-  // this component, and it was CALLED rather than mounted. It lives in
-  // ./screens/PastFlocksScreen.js now, and unlike the create screen it is
-  // fetched on demand: currentScreen never starts at 'pastFlocks' and nothing
-  // routes here from a URL, so the block was boot-chunk weight for everyone
-  // who never taps Past flocks. The state and the loader behind it did not
-  // move, because FlockAppInner does not unmount when the user leaves the
-  // screen, so a loaded history and a rerun already in flight survive the
-  // trip. Everything the screen reads is handed to it as a prop; see the
-  // pastFlocksProps object in renderScreen below.
+  // The past flocks screen is screens/PastFlocksScreen.js, fetched on demand. Its state and loader
+  // stay here, so they survive leaving the screen. See pastFlocksProps in renderScreen below.
 
-  // Everything the screen reads is handed to it as a prop; see the createScreenProps
-  // object in renderScreen below.
-
-  // Joining is real elsewhere (invite links, invite cards); restore this screen only WITH
-  // a real join route.
-
-  // Explore screen.
   // The venue card a map pin opens (components/venue/ConsumerVenueCard.js), loaded on its own
   // because no first paint can reach it. Warmed on idle in warmScreenChunks, and rebuilt in
   // rearmLazyScreens because React.lazy remembers a failed fetch.
@@ -14336,18 +14125,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     );
   };
 
-  /* The Discover tab lives in screens/ExploreScreen.js as of 2026-09-13, and
-     it is fetched on demand rather than bundled. It was 588 lines declared
-     here, the largest screen left in the file and the last one to move: the
-     venue search box and its dropdown, the Features rail, the location and
-     empty-map banners, the map layer, the live-location strip, the Find Your
-     People panel, the Live Events drawer and the category filter bar all rode
-     the boot chunk for every account, including the ones that never leave the
-     Nest. Everything it reads stays declared here and arrives as props from
-     exploreScreenProps below, so the search text, the open rail, the category
-     filter, the people results and the events drawer still survive leaving
-     the tab.
-  */
+  /* The Discover tab is screens/ExploreScreen.js, fetched on demand. Everything it reads stays
+     declared here and arrives as exploreScreenProps below, so the search text, the filter and the
+     results survive leaving the tab. */
 
 
   // Two answers: still loading, or the conversation is gone.
@@ -14518,34 +14298,18 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // (dealTimeSlot === PROMO_CUSTOM).
   const [dealCustomTime, setDealCustomTime] = useState('');
   const [realIncomingFlocks, setRealIncomingFlocks] = useState([]);
-  // A failed list read is NOT an empty list. Every one of these lists renders a
-  // confident empty state from an empty array — "No promotions yet. Create your
-  // first one!", "No flock has you in its vote yet", "No reviews yet" — so a network blip
-  // on the dashboard load told a venue owner their content was gone and, on the
-  // promotions tab, invited them to type it in again. `.catch(() => ({ … }))`
-  // is what made that indistinguishable from the truth.
-  //
-  // `incomingFlocksLocked` is a SEPARATE flag from `incomingFlocks`, not a
-  // fancier spelling of it. GET /incoming-flocks carries no plan gate: the
-  // feed is free on every plan (VENUE-PRICING.md section 4). A 403
-  // UPGRADE_REQUIRED from it would be a plan refusal, not a failed read, and
-  // "Try again" on one is a button that can only ever refuse again, which is
-  // the control-that-cannot-succeed this dashboard has already removed twice.
+  // A failed list read is not an empty list: these lists say "No promotions yet. Create your first
+  // one!" from an empty array. `incomingFlocksLocked` is separate, because a plan refusal (403
+  // UPGRADE_REQUIRED) is not a failed read and "Try again" could only be refused again.
   const [venueListErrors, setVenueListErrors] = useState({
     promotions: false, events: false, reviews: false, incomingFlocks: false, incomingFlocksLocked: false,
   });
   /* And whether each read has landed at all, which is a different question from whether
      it failed. */
   const [venueListLoaded, setVenueListLoaded] = useState({ promotions: false, events: false, incomingFlocks: false });
-  /* `loaded` is separate from `stats`, and it has to be. The empty state under
-     this list says "No reviews yet. Reviews from Flock users will appear here",
-     which a venue owner reads as "nobody has reviewed us" -- a claim about
-     their own standing, made before the read has landed. The failed read
-     already suppresses it (venueListErrors.reviews); the SECONDS BEFORE the
-     read lands did not, so the sentence was shown on the way in every time the
-     tab was opened. `stats` cannot stand in for this: the server may answer a
-     venue with no reviews without one, so null means both "nothing yet" and
-     "nothing back yet". */
+  /* `loaded` is separate from `stats`, because a venue with no reviews may be answered without one:
+     null would mean both "nothing yet" and "nothing back yet", and the tab would say "No reviews
+     yet" before the read landed. */
   const [venueReviewsData, setVenueReviewsData] = useState({ reviews: [], stats: null, loaded: false, hasMore: false, nextBefore: null, loadingOlder: false });
   const [replyingToReview, setReplyingToReview] = useState(null);
   const [replyText, setReplyText] = useState('');
@@ -14772,14 +14536,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // /api/venues/photo?... path as photo_url, so an uploaded file could never be saved here.
   const venueLogoPlaceId = venueProfile?.google_place_id || ownerVenuePlaceId || null;
 
-  // The dashboard header's backdrop: one of the linked listing's own photos,
-  // the one that is not already the logo when there is a choice. Details is a
-  // paid Places call, so it is read only once the dashboard is open and once
-  // per place id after that. With no listing, or a read that fails, the
-  // header uses a generated interior for the venue's kind (lib/venueCover.js).
-  // The listing photo keeps Google's credit for it (photo_attributions is
-  // index-aligned with photos), which the header draws in its corner: a
-  // Places photo is drawn with its photographer's name.
+  // The dashboard header's backdrop: one of the linked listing's own photos, not the one used as
+  // the logo when there is a choice, with Google's credit for it (photo_attributions lines up with
+  // photos). Details is a paid call, so it is read once per place id and only with the dashboard
+  // open. With no listing, or a failed read, a generated interior (lib/venueCover.js).
   const [venueCover, setVenueCover] = useState({ placeId: null, url: null, credit: null });
   const venueCoverUrl = venueCover.placeId === venueLogoPlaceId ? venueCover.url : null;
   const venueCoverCredit = venueCover.placeId === venueLogoPlaceId ? venueCover.credit : null;
@@ -15256,16 +15016,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     ownerSensorRereadRef.current?.(true);
   }, [reconnectTick, docVisible]);
 
-  // The same sensor's tables, for the same place: read when the dashboard
-  // opens and again 15 seconds after each answer while it stays open, never
-  // two at once (startTablesReading, lib/venueTablesReading.js). The hours
-  // are read once per open and, while that read has failed, again after every
-  // 20th good tables answer, about five minutes, until one succeeds
-  // (startTableHoursReading). Any failure arrives as null; a refusal (403 for
-  // anyone but the verified owner or for a plan below Roost, 401 signed out)
-  // ends the reading for this open, since asking again cannot change it. The
-  // 403 for a plan check the server could not run is not a refusal: it is
-  // asked again on the next turn, like a 500 (planCheckFailed).
+  // The same sensor's tables: read when the dashboard opens and again 15 seconds after each answer,
+  // never two at once (lib/venueTablesReading.js). The hours are read once per open, and after
+  // every 20th good tables answer while that has failed. A refusal (401, or 403 for anyone but the
+  // verified owner or for a plan below Roost) ends the reading for this open; a plan check the
+  // server could not run is asked again (planCheckFailed).
   React.useLayoutEffect(() => {
     setOwnerTables(undefined);
     setOwnerTableHours(undefined);
@@ -15306,15 +15061,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     };
   }, [ownerVenuePlaceId, currentScreen, venueTier]);
 
-  // The tables tab's own reads, while that tab is on screen with tables on
-  // the board (ownerTablesLive): none of the three says anything without
-  // them, and the tab is the only reader. The walk-in waits go on the
-  // tables' own cadence (startTableWaitsReading), never two out at once,
-  // ended by the same refusals; the incoming flocks once a minute; the
-  // turn-time stats once per visit, the first time the tab opens live, and
-  // again after every 20th good waits answer while that read has failed,
-  // the hours' own retry. Every route is under the same plan gate as the
-  // tables, so the plan is in the deps for the same reason it is above.
+  // The tables tab's own reads, while it is on screen with tables on the board (ownerTablesLive).
+  // The walk-in waits go on the tables' own cadence (startTableWaitsReading), the incoming flocks
+  // once a minute, and the turn-time stats once per visit, retried after every 20th good waits
+  // answer. All under the plan gate, so the plan is in the deps.
   React.useEffect(() => {
     const pid = ownerVenuePlaceId;
     if (!pid || currentScreen !== 'venueDashboard' || venueTab !== 'tables' || !ownerTablesLive) return undefined;
@@ -15344,14 +15094,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     };
   }, [ownerVenuePlaceId, currentScreen, venueTab, ownerTablesLive, venueTier]);
 
-  // The tables settings, read once each time the Settings tab opens for a
-  // venue with tables (ownerTablesSeen: the same flag that puts the Tables
-  // card on Settings, the server's lock included, since the settings route
-  // has no plan gate and a venue below Roost can still turn its tables off
-  // in the app). A failure keeps the answer before it when there is one, so
-  // a switch does not vanish on a blip, and is null otherwise, which the
-  // card says; the next open of the tab is the retry. Leaving the tab drops
-  // a late answer.
+  // The tables settings, read each time the Settings tab opens for a venue with tables
+  // (ownerTablesSeen). The route has no plan gate, so a venue below Roost can still turn its tables
+  // off in the app. A failure keeps the answer before it, so a switch does not vanish on a blip.
   React.useEffect(() => {
     const pid = ownerVenuePlaceId;
     if (!pid || currentScreen !== 'venueDashboard' || venueTab !== 'settings' || !ownerTablesSeen) return undefined;
@@ -15361,17 +15106,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => reading.stop();
   }, [ownerVenuePlaceId, currentScreen, venueTab, ownerTablesSeen, venueTier]);
 
-  // The tab a dashboard opens on is the one it was left on. A dashboard
-  // reopened on Tables stays on it when the tab is in the bar from the first
-  // paint (the memory above) or has been earned this visit; otherwise it would
-  // open on a blank page under a bar with no Tables in it, so it opens on
-  // Analytics instead, and so does one whose first read has just said the
-  // venue has no tables. The memory is read here as well as in the reset
-  // above because both are layout effects of the same commit, and this one
-  // would otherwise judge the reopen by the flag as it was before the reset
-  // ran. A layout effect, so the blank page is never painted; on the
-  // dashboard only, so leaving it does not start the Analytics reads for a
-  // screen nobody is looking at.
+  // The dashboard opens on the tab it was left on. One left on Tables whose bar has no Tables opens
+  // on Analytics instead, because the page would be blank. Read here as well as in the reset above:
+  // both are layout effects of one commit, and this one would judge by the flag as it was before
+  // the reset. A layout effect, so the blank page is never painted.
   React.useLayoutEffect(() => {
     if (currentScreen === 'venueDashboard' && venueTab === 'tables' && !ownerTablesSeen && !tablesRemembered(ownerVenuePlaceId)) setVenueTab('analytics');
   }, [currentScreen, venueTab, ownerTablesSeen, ownerVenuePlaceId]);
@@ -15415,18 +15153,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [venueOnboardingData.businessName]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The venue owner dashboard was declared here, as an arrow function inside
-  // this component, and it was CALLED rather than mounted. It lives in
-  // ./screens/VenueDashboard.js now and arrives in its own chunk. The state
-  // and the effects above did not move with it: FlockAppInner does not
-  // unmount when the owner leaves the dashboard, so the profile, the
-  // promotions and the intelligence fetch survive a trip to another screen
-  // exactly as they did before, and moving them down would have reset all of
-  // it on every exit. Everything the screen reads is handed to it as a prop;
-  // see the props object in renderScreen below.
-
-  // Everything the screen reads is handed to it as a prop; see the revenueScreenProps
-  // object in renderScreen below.
+  // The venue owner dashboard is screens/VenueDashboard.js, in its own chunk. Its state and effects
+  // stay here, because FlockAppInner does not unmount when the owner leaves the screen. See the
+  // props object in renderScreen below.
 
   // VENUE ONBOARDING SCREEN
   const venueCategories = ['Bar / Nightclub', 'Restaurant', 'Cafe / Coffee', 'Lounge', 'Rooftop', 'Brewery / Winery', 'Event Space', 'Other'];
@@ -17221,18 +16950,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             </React.Suspense>
           )}
 
-          {/* The full-screen results list is components/SearchResultsOverlay.js
-              AS OF 2026-09-13. Its 232 lines are the panel behind "See All
-              Results" under the search dropdown and the "All N results" pill on
-              the map: the search field, the Map button, the three sort chips and
-              a card per venue. Those two taps are the only ways in, so inline it
-              was boot weight in every session that never asked for the whole
-              list, and it is fetched on the first ask now and warmed at idle
-              before that. The twenty-three values it closed over travel as
-              searchResultsOverlayProps above; the state, the setters and the
-              chosen sort stay in this component, so a list closed and reopened is
-              the same list.
-          */}
+          {/* The full search results list (components/SearchResultsOverlay.js), fetched on the
+              first ask and warmed at idle. Its state stays here, so a list closed and reopened is
+              the same list. */}
           {showSearchResults && (
             <React.Suspense fallback={<SearchResultsSkeleton />}>
               <SearchResultsOverlay {...searchResultsOverlayProps} />
@@ -17765,15 +17485,10 @@ const FlockApp = () => {
       ? SIGNED_OUT_LINK_NOTES.invite
       : (pendingFriendCode() ? SIGNED_OUT_LINK_NOTES.addFriend : '')
   ));
-  // THE iOS shell never has those paths. Both notes above read the address
-  // bar, which is right on the web and never true in the app: the WebView
-  // stays on capacitor://localhost/, and a universal link arrives through
-  // appUrlOpen or the launch URL instead (services/pushNavigation.js), where it
-  // waits in the queue until somebody signs in. So the notes also follow that
-  // queue, which is watched here and never taken from: FlockAppInner still acts
-  // on the link after sign-in. The notes say exactly what is waiting: once the
-  // queue is handed over, dropped, or replaced by a later tap (it keeps only
-  // the newest), the promise a note made is kept or gone, and the note goes.
+  // The iOS app never has those paths: its WebView stays on capacitor://localhost/, and a universal
+  // link waits in services/pushNavigation.js until somebody signs in. So the notes follow that
+  // queue too, watched here and never taken from, and go once what they promised has been handed
+  // over, dropped or replaced.
   useEffect(() => watchPendingNavigation((waiting) => {
     const screen = waiting ? waiting.screen : null;
     setCheckinNote(screen === 'checkin' ? SIGNED_OUT_LINK_NOTES.checkin : '');
@@ -17784,15 +17499,10 @@ const FlockApp = () => {
   // What the confirmation link in the signup email came back with, if this boot
   // is the one that followed it. See EMAIL_VERIFIED_COPY.
   const [linkNote, setLinkNote] = useState(() => EMAIL_VERIFIED_COPY[EMAIL_VERIFIED_OUTCOME] || '');
-  // A dead link sends a live one. Links last 24 hours, and the
-  // note above told a person holding an old one to "ask Flock for a new one"
-  // without saying how; the only way was a small "Send the link" button in a
-  // banner. An account made on 11-22 came back on 11-28 still unconfirmed,
-  // and no second link was ever asked for. So once the session is known and
-  // the account is still unconfirmed, an expired or broken link asks for the
-  // new one itself, once per page load, and the note says where it went. The
-  // server's resend budget (one a minute, five an hour) still applies; a
-  // refusal leaves the original note in place.
+  // A dead link sends a live one. Once the session is known and the account is still unconfirmed,
+  // an expired or broken link asks for a new one itself, once per page load, and the note says
+  // where it went. The server's resend budget still applies, and a refusal leaves the original
+  // note.
   const deadLinkResentRef = useRef(false);
   useEffect(() => {
     if (deadLinkResentRef.current) return;
@@ -18082,21 +17792,12 @@ const FlockApp = () => {
     );
   }
 
-  // Deleting an account is that case by construction: the server COMMITs the
-  // delete, cuts every socket for the account and only then answers, so any
-  // request already in flight on this device comes back 401, api.js dispatches
-  // 'flock-session-expired', and the generic "Your session expired" line
-  // latches BEFORE the delete call returns. Without { specific: true } the
-  // account_deleted line arrives second, hits the early return, and the person
-  // who just deleted their account reads the expired-session copy: the exact
-  // screen this commit exists to stop them seeing. A note is only ever passed
-  // by a caller that knows why the session ended, so a note is the flag.
-  //
-  // Only a string is a note. VenueDashboard's Sign out button was
-  // `onClick={onLogout}`, which handed over the click event: truthy, so it was
-  // kept as the sentence and rendered, and React's "objects are not valid as a
-  // React child" took the whole app down to the root crash card for every
-  // owner who signed out from the dashboard. Anything else is a plain sign-out.
+  // A note says why the session ended, so it wins over the generic line. Deleting an account cuts
+  // its sessions before it answers, so a request still in flight raises "Your session expired"
+  // first, and without { specific: true } that is what the person who just deleted their account
+  // would read.
+  // Only a string is a note: `onClick={onLogout}` hands over the click event, which React cannot
+  // render.
   return (
     <>
       {/* Only ever a linkNote here: sessionNote does not survive having a

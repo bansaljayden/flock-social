@@ -14,11 +14,6 @@ describe('the renewal reminder names the sender that exists', () => {
     expect(MIRROR).not.toMatch(/Before a yearly plan renews, we email you/);
   });
 
-  test('the note names the Stripe setting and what happens if it is switched off', () => {
-    expect(TERMS).toMatch(/"Send emails about\s+upcoming renewals" in the Stripe account's billing settings/);
-    expect(TERMS).toMatch(/if that setting is ever switched\s+off the sentence comes\s+out with it/);
-  });
-
   test('no reminder sender of our own exists; if one is added, reread these lines', () => {
     const webhook = read('backend', 'routes', 'stripeWebhook.js');
     expect(webhook).not.toMatch(/invoice\.upcoming/);

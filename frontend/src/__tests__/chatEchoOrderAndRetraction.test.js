@@ -751,7 +751,7 @@ describe('a history read older than an unsend, a takedown or a block', () => {
     expect(flockLoader).toMatch(/mergeHistory\(localWithFailed, msgs, \{ keepOlder, drop, held, reach \}\)/);
     // The pins that ride with the read are filtered by the same drop.
     expect(flockLoader).toMatch(/const gone = retractedIdsIn\(msgs, drop\);/);
-    const dmLoader = between(appSource, 'const loadDmMessages = useCallback', '// ── Scrollback ──');
+    const dmLoader = between(appSource, 'const loadDmMessages = useCallback', 'const [olderLoading, setOlderLoading] = useState(false);');
     expect(dmLoader).toMatch(/if \(drop && drop\.senders\.has\(String\(userId\)\)\) return;/);
     expect(dmLoader).toMatch(/mergeHistory\(d\.messages, msgs, \{ keepOlder, drop, held, reach \}\)/);
   });
@@ -883,7 +883,7 @@ describe('a read from before a block does not bring back the blocked person\'s p
   });
 
   test('the DM twin keeps the same place in line', () => {
-    const dmLoader = between(appSource, 'const loadDmMessages = useCallback', '// ── Scrollback ──');
+    const dmLoader = between(appSource, 'const loadDmMessages = useCallback', 'const [olderLoading, setOlderLoading] = useState(false);');
     expect(dmLoader).toMatch(/historyReadSeqRef\.current\[`dm:\$\{userId\}`\] = turn;/);
     expect((dmLoader.match(/if \(overtaken\(\)\) return;/g) || []).length).toBe(2);
   });

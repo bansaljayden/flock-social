@@ -240,7 +240,7 @@ describe('the page only sells things that exist', () => {
       path.join(REPO, 'backend', 'routes', 'safety.js'), 'utf8'
     );
     const start = JS.indexOf('<div className="lp-sos-mail">');
-    const end = JS.indexOf('{/* ---------------- venues', start);
+    const end = JS.indexOf('<section className="lp-sec lp-sec-navy lp-on-navy lp-venues"', start);
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     // Bold inside a line is the template's own (<strong>${safeName}</strong>),

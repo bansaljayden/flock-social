@@ -358,21 +358,12 @@ function blocksCheckout(s, userId, checkoutCustomer) {
   return owner === userId || (owner === null && checkoutCustomer);
 }
 
-// A plan left with the listing its claim moved away from. ROOST_LISTING_MSG
-// (routes/venueProfile.js) tells an owner to end the plan before moving the
-// claim; once it is set to end the claim can move, and the rest of its period
-// stays with the old listing. Stripe still calls that plan active until its
-// period ends, and it blocked checkout (ALREADY_SUBSCRIBED) and was the plan
-// the status route offered to manage, so the new listing could not buy Roost
-// until the old plan ran out, up to a year on the yearly plan, and the one
-// button on the card led to Stripe's Renew, which bills for a listing the
-// claim has left. A plan bound to another listing than the one the claim
-// names now, and ending inside its current period or past collecting
-// (endsThisPeriod), bills nothing more for this claim, so neither checkout
-// nor the status route counts it. The binding is the listing in its
-// metadata, else the one on record (venue_stripe_subscriptions); a plan bound
-// to nothing binds to whatever the claim names, as in the resolver, and
-// always counts.
+// A plan left with the listing its claim moved away from. Stripe calls it active until its period
+// ends, up to a year on the yearly plan, but it bills nothing more for this claim. So a plan bound
+// to another listing than the one claimed now, and ending inside its period or past collecting
+// (endsThisPeriod), counts for neither checkout nor the status route.
+// The binding is the listing in its metadata, else the one on record (venue_stripe_subscriptions).
+// A plan bound to nothing always counts.
 const BINDINGS_SQL = 'SELECT stripe_subscription_id, google_place_id FROM venue_stripe_subscriptions WHERE user_id = $1::int';
 
 async function planBindings(userId) {
@@ -781,16 +772,9 @@ const FILL_CUSTOMER_SQL = `UPDATE venue_profiles SET stripe_customer_id = $2::te
      AND NOT EXISTS (SELECT 1 FROM venue_profiles other
                       WHERE other.stripe_customer_id = $2::text AND other.user_id <> $1::int)`;
 
-// Re-reading alone did not order them. Sync A could read the subscription while
-// it was active, Stripe could cancel it, sync B could read the cancellation and
-// revoke Roost, and then A committed its older active read, which SYNC_SQL
-// accepts because it is the same subscription. Roost was back until the old
-// period end plus the grace, and no later event was coming to correct it. The
-// Pro path closed the same hole the same way (routes/revenuecat.js
-// syncPremiumFromRevenueCat): the Stripe read happens inside a transaction that
-// holds a per-venue advisory lock, and the write is on that transaction, so a
-// second sync for the venue waits for the first to commit and then reads Stripe
-// itself.
+// Two syncs for one venue could read Stripe on either side of a cancellation, and the older read
+// could commit last. So the read happens inside a transaction that holds a per-venue advisory lock,
+// and the write is on it, as in routes/revenuecat.js syncPremiumFromRevenueCat.
 const SYNC_LOCK_NAMESPACE = 81437;
 const LOCKED_READ = { timeout: 5000, maxNetworkRetries: 0 };
 

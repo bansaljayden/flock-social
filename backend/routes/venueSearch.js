@@ -77,16 +77,9 @@ function photoFetchRetryMs(req) {
   return Math.max(1, hits[hits.length - PHOTO_MISS_PER_IP_HOURLY] + 3600_000 - now);
 }
 
-// This was `if (size > 5000) photoIpHits.clear()` — the exact
-// "one caller can reset shared state for everyone" shape utils/probeBudget.js
-// and utils/placesBudget.js both refuse, reachable here by anyone who can show
-// up from enough addresses: flood the table past its ceiling and every
-// throttled address, your own included, gets a fresh 300/hour. Prune expired
-// hits first, then evict LEAST CONSUMED first (a flood entry has one hit; an
-// address that has spent its whole allowance is the last to go, so the flood
-// cleans up after itself instead of laundering the flooder's counter). Evict
-// to a low-water mark, not the ceiling, so a full table does not pay a scan
-// and sort on every request.
+// Expired hits first, then the least used, down to a low-water mark so a full table does not sort
+// on every request. Never a clear: that would give every throttled address, the caller's own
+// included, a fresh hour.
 function prunePhotoIpHits(now, keepIp) {
   for (const [k, v] of photoIpHits) {
     const live = v.filter((t) => now - t < 3600_000);
@@ -211,26 +204,12 @@ function isDeadPhotoRef(photoRef) {
 
 const PHOTO_GONE = { status: 404, gone: true, error: 'That photo is no longer available.' };
 
-// WHERE DEAD NAMES COME FROM. Every URL this proxy serves carries a Google
-// photo NAME (photoUrl below; routes/ai.js and routes/publicCrowd.js build the
-// same URL), and rows keep that URL long after the search that minted it:
-// flocks.venue_photo_url (the plan's venue, copied as-is into a new plan by
-// POST /flocks/:id/rerun), the venue cards in messages.venue_data and
-// direct_messages.venue_data (and their copies in content_report_evidence),
-// dm_pinned_venues.venue_photo_url and venue_profiles.photo_url. Google
-// expires names ("the name can expire", Place Photos reference), so the
-// chat list's flock tiles asked for names Google answers 400 INVALID_ARGUMENT
-// and drew the placeholder bird on every load.
-//
-//   * its current names come from services/placeDetailsCache.js
-//     fetchPlacePhotos: free from a fresh venue-card payload or one already in
-//     flight, else ONE photos-only Place Details request, which Google bills as
-//     "Place Details Essentials IDs Only": $0, unlimited free usage. It is
-//     still charged to the per-address gate and the shared Places ledger
-//     before it is sent, as the photo proxy's own unit;
-//   * the bytes then come through fetchPhotoOnce like any other photo, so L1,
-//     L2, the gates and the photo budget apply to them unchanged, and a
-//     current photo some card has already bought costs nothing more.
+// Every photo URL this proxy serves holds a Google photo name, and plans, venue cards and pins keep
+// that URL after Google has expired the name and answers 400 for it.
+// A dead name is replaced from the place's current ones (services/placeDetailsCache.js
+// fetchPlacePhotos): a cached venue card, or one photos-only Place Details request, which Google
+// bills at $0 and this app still charges to the per-address gate and the Places ledger. The bytes
+// then come through fetchPhotoOnce like any other photo.
 const HEALED_PLACE_TTL_MS = DEAD_PHOTO_REF_TTL_MS;
 const HEAL_RETRY_TTL_MS = 60 * 60 * 1000;
 const MAX_HEALED_PLACES = 5000;
@@ -365,23 +344,9 @@ function isPhotoRefShaped(ref) {
   return !segments.includes('..') && !segments.includes('.');
 }
 
-// All three routes in this file answered this branch with our own internal
-// string: "Google Places API key not configured" on /search and /details,
-// "API key not configured" on /photo. frontend/src/App.js doVenueSearch renders
-// the server's message verbatim in the search dropdown, on purpose (see the
-// note above the /search validators), so a user who typed the name of a bar was
-// shown a sentence about an environment variable. It is unactionable, and it
-// narrates our deployment state to anybody with the app installed.
-//
-// 503 is the better code for "not configured" and is what routes/emailWebhook.js
-// and routes/revenuecat.js use. It cannot be used here yet, because
-// frontend/src/services/api.js buildHttpError REPLACES the server's message with
-// "Flock's servers are having a moment. Try again in a minute." for every
-// RETRYABLE_STATUSES member (502, 503, 504). On this branch that substitution
-// would swap an accurate sentence for one that tells the user to wait out a
-// minute that changes nothing. 500 is the only 5xx on which this file's copy
-// actually reaches the person reading it. Move this to 503 in the SAME change
-// that teaches buildHttpError to keep a JSON `error` string it was given.
+// Said when the Places key is missing. The app shows the server's message as it stands, so it must
+// not name an environment variable. 500 and not 503, because services/api.js buildHttpError
+// replaces a 503's message with "try again in a minute", which would be false here.
 const SEARCH_OFF = "Venue search is turned off right now. We're on it.";
 const DETAILS_OFF = "Venue pages are turned off right now. We're on it.";
 // Google no longer has a listing under this venue's id (shapeDetails). Said
@@ -966,18 +931,9 @@ router.get('/search',
 
       let flight = inflight.get(cacheKey);
       if (!flight) {
-        // allowPlacesSearch is PER_USER_HOURLY (30) over a ROLLING 60 minutes,
-        // not a per-second rate. "Give it a few seconds" was advice that could
-        // not work: a user who spent their allowance in a burst waits most of
-        // an hour, retries after five seconds on the strength of this line,
-        // gets the same refusal, and concludes search is broken rather than
-        // rationed. The copy has to describe the limit that actually exists.
-        //
-        // It is reachable without abuse. Every uncached search is one unit and
-        // a pause mid-word fires its own request, so an evening of planning
-        // spends them. If real sessions start landing here the answer is the
-        // NUMBER, in utils/placesBudget.js, which is a money decision; this is
-        // only the sentence being true about whatever the number is.
+        // allowPlacesSearch is PER_USER_HOURLY over a rolling 60 minutes, so the sentence says that
+        // and not "give it a few seconds". Every uncached search is one unit, and a pause in the
+        // middle of a word sends its own.
         if (!allowPlacesSearch(req.user.id)) {
           return placesRefusal(res, req.user.id, {
             hour: (w) => `Flock searches up to ${PER_USER_HOURLY} venues an hour, and this hour is used up. You can search again ${w}.`,
@@ -1278,23 +1234,13 @@ module.exports.__test = {
   fetchPhotoOnce,
 };
 
-// Non-consuming read of the photo proxy's own spend, for the admin cost panel
-// (routes/admin.js, priced by services/costModel.js). This is the ONE meter in
-// the repo that can tell a Place Photos request apart from a Text Search or a
-// Place Details request: the shared ledger in utils/placesBudget.js counts calls
-// without recording which SKU each one was, and Google prices Photos at $7 per
-// 1,000 against $20 and $35 for the other two. Without this split the panel
-// could only ever quote a band four times as wide as the real number.
-//
-// One direction of error remains and it is the safe one: allowGlobalPlacesCall
-// is charged just before chargePhotoFetch, so a photo refused by the durable
-// budget has still spent a unit of the shared Places day. That makes the SHARED
-// ledger able to overcount photos, never this one.
-/* One photo, through the route's own path, for callers inside this process that want a
-   photo cached before somebody asks for it. */
+// A photo through the route's own path, for callers in this process that want one cached before
+// somebody asks for it.
 module.exports.warmPhoto = (photoRef, maxWidth, req) =>
   photoFlight(photoRef, maxWidth, photoCacheKey(photoRef, maxWidth), req);
 
+// What the photo proxy has spent, for the admin cost panel. The shared Places ledger is charged
+// before this one, so it can overcount photos; this one cannot.
 module.exports.photoProxyStatus = () => photoSpendStatus();
 module.exports.photoBudgetLimits = {
   budgetUsdPerYear: PHOTO_BUDGET_USD_PER_YEAR,

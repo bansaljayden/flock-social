@@ -6,14 +6,9 @@ const { prepared } = require('../db/prepared');
 // this file before it verifies anything; see the top of middleware/adminKeys.js.
 const adminKeys = require('./adminKeys');
 
-// The ACCESS token's life. It stays short on purpose: it is the bearer
-// credential every request and socket carries, so it is the one a theft
-// yields, and a ban or a sign-out that does not bump token_version only bites
-// once it runs out. What keeps a person signed in past it is the separate
-// refresh credential (services/refreshTokens.js, POST /api/auth/refresh),
-// which is stored server-side, rotated on every use, bound to token_version
-// and revocable on its own. Before that existed this number was also how long
-// anybody stayed signed in: everyone was signed out a day after signing in.
+// The access token's life. Short on purpose: every request and socket carries it, so it is the one
+// a theft yields. What keeps a person signed in past it is the refresh credential
+// (services/refreshTokens.js), kept on the server, rotated on every use and revocable.
 const TOKEN_EXPIRY = '24h';
 
 const TOKEN_ALGORITHMS = ['HS256'];
@@ -30,31 +25,15 @@ function jwtVerifyKey() {
   return jwtKeyObject;
 }
 
-// One lookup per request, however many routers it crosses. server.js mounts
-// /api/flocks twice and two bare /api catch-alls, each router running
-// router.use(authenticate), so a request pays for every router it passes on
-// the way to the one that serves it: GET /api/flocks/:id/messages verified its
-// token and read its user row three times, GET /api/dm twice. A later pass
-// reuses the first pass's token and row when the header is the same, but only
-// from a pass that checked the token's clock, and every pass still applies its
-// own token-version, ban and unverified-account checks to that row, so an
-// allowBanned or allowExpired mount answers as it did and a stricter one after
-// it still refuses.
+// One lookup per request, however many routers it crosses. A later pass reuses an earlier pass's
+// token and row when the header is the same and that pass checked the token's clock. Every pass
+// still applies its own token-version, ban and unverified checks to the row.
 const VERIFIED_BEARER = Symbol('verifiedBearer');
 
-// Every Flock JWT carries the issuing user's token_version as `tv` (migration
-// 009). Bumping users.token_version invalidates every token outstanding for
-// that id — the OAuth account-claim in routes/auth.js and any password change
-// do exactly that, which is what makes the claim actually evict a squatter
-// instead of leaving them a live 24h session on the victim's account.
-//
-// The one normalisation rule, exported (B3): "anything that is not an integer
-// reads as version 0". Two other files compare token versions on paths this
-// middleware never runs — sockets/handlers.js revalidates live connections and
-// routes/checkin.js tryAuth reads a token on a route that must also serve
-// anonymous taps — and each carried its own copy of this predicate. A copy is
-// how the missing-claim rule drifts: change it here and the socket keeps (or
-// drops) sessions under the old rule. Both now import this function.
+// Every Flock JWT carries the user's token_version as `tv` (migration 009), so bumping
+// users.token_version ends every token outstanding for that account. Anything that is not an
+// integer reads as version 0. sockets/handlers.js and routes/checkin.js import this, so the rule is
+// one.
 function tokenVersionOf(value) {
   return Number.isInteger(value) ? value : 0;
 }
@@ -185,14 +164,10 @@ function requireVerified(req, res, next) {
   next();
 }
 
-// allowBanned is for what a banned person still needs: deleting their account, the SOS contacts,
-// raising an SOS and standing one down. A route opts in by mounting this variant; nothing is
-// matched by URL.
-//
-// allowExpired is for POST /api/auth/logout, so signing out after a day away still retires the
-// refresh credential and the phone's push row. Everything else about the token is checked.
-//
-// An admin access key (flk_admin_) is never taken for a session, whichever variant this is.
+// allowBanned is for what a banned person still needs: deleting the account, the SOS contacts,
+// raising an SOS and standing one down. allowExpired is for POST /api/auth/logout, so signing out
+// after a day away still retires the refresh credential and the phone's push row. An admin access
+// key (flk_admin_) is never taken for a session.
 function makeAuthenticate({ allowBanned = false, allowExpired = false } = {}) {
   return async function authenticateRequest(req, res, next) {
     const adminKey = adminKeys.adminKeyBearer(req);
@@ -248,14 +223,10 @@ function makeAuthenticate({ allowBanned = false, allowExpired = false } = {}) {
 
       req.user = result.rows[0];
       req.authVia = 'session';
-      // routes/notifications.js, which lets a device token move to another
-      // account only for a session that signed in no earlier than the one
-      // holding it, so a request still in flight from a session that has
-      // since signed out cannot take the phone back from whoever signed in
-      // after it. The sign-in, not the mint: a renewed token is minted today
-      // for a sign-in from last week, and reading its iat would let that old
-      // session take the phone back from a newer one. Null when a token
-      // carries neither.
+      // When this session signed in, for routes/notifications.js: a device token moves to another
+      // account only for a session that signed in no earlier than the one holding it. The sign-in
+      // and not the mint, because a renewed token is minted today for a sign-in from last week.
+      // Null when a token carries neither.
       req.tokenIssuedAt = signedInAt(decoded);
       next();
     } catch (err) {

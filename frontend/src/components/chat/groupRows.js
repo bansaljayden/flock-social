@@ -1,13 +1,8 @@
 import { localeDate } from '../../lib/localeFormat';
 /**
- * groupRows: the flat message array, turned into runs.
- *
- * SYSTEM ROWS. `message_type === 'system'` (migration 067) belongs to
- * nobody, so consecutive system rows collapse into one run flagged `isSystem`,
- * with no sender and no bar, and MessageGroup draws those centred. This is
- * written now rather than later because a system row falling into a person's
- * run would put a plan event under their name in their colour, which is a
- * claim about who said it that the server never made.
+ * The flat message array, turned into runs. System rows (`message_type === 'system'`, migration
+ * 067) belong to nobody, so consecutive ones make one run flagged `isSystem`, with no sender and no
+ * bar, which MessageGroup draws centred.
  */
 
 /** Calendar day of an ISO instant, in the reader's own zone. Null when absent or unparseable. */

@@ -7,7 +7,7 @@ const path = require('path');
 
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
 const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-const HOME = strip(APP.slice(APP.indexOf('const HomeScreen = () => {'), APP.indexOf('// The past flocks screen was declared here')));
+const HOME = strip(APP.slice(APP.indexOf('const HomeScreen = () => {'), APP.indexOf('const renderConsumerVenueCard = ')));
 const EMPTY = HOME.slice(HOME.indexOf('{!flocksLoading && !flocksError && liveFlocks.length === 0 && ('), HOME.indexOf('{heroFlock && ('));
 
 test('"open" means a thread in the page', () => {

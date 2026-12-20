@@ -1,10 +1,6 @@
 /**
- * Every other open loop on the Nest, one row each.
- *
- * A vote's glyph is the place pin, never a ticked square: a check in a box
- * is a to-do list's sign for done, on a row that is still open, where a
- * list's checkbox would sit, so a tap on it read as ticking the row off. The
- * check is kept for what is settled (Locked in).
+ * Every other open loop on the Nest, one row each. A vote's glyph is the place pin, never a ticked
+ * box, which on an open row reads as done; the check is kept for what is settled (Locked in).
  */
 import React, { useEffect, useRef, useState } from 'react';
 import Icons from '../ui/Icons';

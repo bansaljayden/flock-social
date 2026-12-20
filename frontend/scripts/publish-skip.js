@@ -1,15 +1,12 @@
-// When it skips. Only when all of this holds, and anything it cannot tell is a
-// reason to publish, because a wrong skip leaves the live site on old code:
-// - this checkout has a record of its last upload (published.json, kept in
-//   .asset-history/ beside the earlier builds' files);
-// - git finds no difference between that commit and HEAD in what the site is
-//   built from, the tree has no uncommitted change, and no untracked file sits
-//   in the site's folders;
-// - what the build reads from this machine is the same: the environment
-//   variables, the .env files, what is installed in node_modules, and Node;
-// - the live site is serving that upload: the page it answers with names the
-//   same build and loads the same main script and stylesheet. An upload from
-//   another checkout, or a rollback in the dashboard, is not skipped over.
+// Says when an upload can be skipped: only when all of this holds. Anything it cannot tell is a
+// reason to publish, because a wrong skip leaves the live site on old code.
+// - This checkout has a record of its last upload (published.json in .asset-history/).
+// - Nothing the site is built from differs between that commit and HEAD, with no uncommitted or
+//   untracked file in its folders.
+// - What the build reads from this machine is the same: the environment variables, the .env files,
+//   node_modules and Node.
+// - The live site is serving that upload, so one from another checkout, or a rollback, is not
+//   skipped over.
 'use strict';
 const crypto = require('crypto');
 const fs = require('fs');

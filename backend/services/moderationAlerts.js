@@ -14,17 +14,11 @@ try {
 // BANNED_IDENTITY_MESSAGE, and emailService sends from it).
 const MODERATION_INBOX = 'social@flockcorp.com';
 
-// Flock is a "provider" under § 2258E (an electronic communication service
-// offered to the public), and the statute has NO size floor: the duty attaches
-// at one user. On actual knowledge of apparent child sexual abuse material
-// (or enticement / trafficking of a minor — §§ 2251, 2252, 2252A, 2422(b),
-// 1591), federal law requires a report to the NCMEC CyberTipline "as soon as
-// reasonably possible" and one year of evidence preservation (§ 2258A(h), as
-// amended by the REPORT Act, Pub. L. 118-59). Knowing and willful failure to
-// report is a federal offense with six-figure fines (§ 2258A(e)).
-//
-// The full operator runbook — what to actually do when one of these is real —
-// is MODERATION-LEGAL.md in the repo root. The alert points at it by name.
+// Flock is a provider under 18 U.S.C. § 2258E, which has no size floor. On actual knowledge of
+// apparent child sexual abuse material, or of enticement or trafficking of a minor, the law
+// requires a report to the NCMEC CyberTipline as soon as reasonably possible and one year of
+// evidence preservation (§ 2258A(h)). What to do when one is real is in MODERATION-LEGAL.md, which
+// the alert names.
 const CHILD_SAFETY_REASONS = new Set(['sexual']);
 const CHILD_SAFETY_DOC = 'MODERATION-LEGAL.md';
 

@@ -3,15 +3,8 @@ import React from 'react';
 import './cards.css';
 import Icons from '../../ui/Icons';
 
-/*
- * The ONLY place a dollar figure becomes a string in this folder.
- *
- * Why the trailing .00 IS TRIMMED. "$84.50" keeps its cents and "$40" does
- * not grow a pair it never had. Every figure in the rebuild plan is written
- * that way ("Bill $84.50", "Estimated share $40", "Settle up $16.90",
- * "Commit $40") and a card that prints "$40.00" beside a plan that says "$40"
- * is a card somebody will retype by hand later.
- */
+/* The only place a dollar figure becomes a string in this folder. A trailing .00 is trimmed:
+   "$84.50" keeps its cents and "$40" stays "$40". */
 export const formatMoney = (value) => {
   const n = typeof value === 'number' ? value : Number.NaN;
   if (!Number.isFinite(n)) return null;

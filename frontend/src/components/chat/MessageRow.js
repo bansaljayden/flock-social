@@ -26,12 +26,8 @@ export function imageOf(message) {
 }
 
 /**
- * `time` is what both mappers already write ("9:41 PM", in the reader's own
- * locale), so the reveal below prints the same string the old screens printed
- * under every bubble. `sentAt` is the fallback for a row that carries the raw
- * instant and no formatted copy. A row with neither has no time to reveal and
- * the reveal is not offered on it, which is the rule for every other figure in
- * this module: draw what the data can back, or draw nothing.
+ * `time` is what both mappers already write ("9:41 PM", in the reader's locale); `sentAt` is the
+ * fallback for a row with only the raw instant. A row with neither offers no reveal.
  */
 export function timeOf(message) {
   if (!message) return null;
@@ -237,14 +233,10 @@ function MessageRow({
     setTimeShown((shown) => !shown);
   };
 
-  /* Shared by the tappable and the plain form of each, so the two cannot drift
-     apart. Whether the photo and the quote are controls at all is decided by
-     the handlers: a button announced as "Open the photo from Ava" that opens
-     nothing is a promise the row cannot keep, and this module already gates
-     the actions door the same way. The WebView's own Save Image sheet is
-     already handled and not here: chat.css turns `-webkit-touch-callout` off
-     on `.chat-swipe`, the row root, and the property inherits, so the photo
-     inside it needs no declaration of its own. */
+  /* Shared by the tappable and the plain form of each, so the two cannot drift apart. Whether the
+     photo and the quote are buttons is decided by the handlers: a button that opens nothing is a
+     promise the row cannot keep. chat.css turns the WebView's own Save Image sheet off on
+     `.chat-swipe`. */
   const mediaBox = {
     display: 'block',
     width: '100%',

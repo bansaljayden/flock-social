@@ -42,14 +42,9 @@ except ImportError:  # pragma: no cover - a dependency message, not logic
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = os.path.join(REPO, "frontend", "src", "fonts")
 
-# Each cut names the job it does, not the numbers behind it, because the file
-# name is what shows up in a font menu six months from now.
-#
-# The optical-size axis is the one that matters and the one people miss.
-# Fraunces at opsz 144 is drawn for display: dramatic thick-to-thin strokes
-# that look expensive large and lose their hairlines small. At opsz 24 it is
-# drawn for text, with far less contrast, which is what survives at wordmark
-# and favicon sizes. Same typeface either way.
+# Each cut names the job it does, because the file name is what a font menu shows. The optical size
+# is the axis that matters: Fraunces at opsz 144 is drawn for display and loses its hairlines small;
+# at 24 it is drawn for text, which is what survives at wordmark and favicon sizes.
 CUTS = [
     ("Fraunces-var.woff2", {"opsz": 144, "wght": 600},
      "Flock Fraunces Display", "SemiBold", "slide titles, section headings"),

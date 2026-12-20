@@ -116,29 +116,13 @@ async function collectVoteRows(flockId) {
     throw err;
   });
 
-  // So the second round trip was spent waiting rather than deciding anything,
-  // in the one function every tally in the product comes from: four routes in
-  // this file plus sockets/handlers.js, paid on every vote, every un-vote,
-  // every guest vote and every open of the vote list.
-  //
-  //     An unmigrated database still answers with the member votes it has; any
-  //     other guest failure still reaches the caller's 500 rather than being
-  //     served as a complete tally with the guest votes quietly removed.
+  // Both at once: this runs on every vote, un-vote, guest vote and open of the list.
   const [raw, guests] = await Promise.all([memberTally, guestTally]);
   const guestByVenue = Object.fromEntries(guests.rows.map(g => [g.venue_name, g.guest_count]));
 
-  // A guest_votes row counted one for one with a member vote in vote_count, and
-  // routes/guest.js caps guest RSVPs at 50 PER FLOCK, not per person: whoever
-  // holds the share link can mint RSVPs up to that cap and vote every one of
-  // them. So one anonymous link-holder outvoted a three-member roster 50 to 3,
-  // with no account, no email and no name attached to any of it. The members
-  // could not even argue with it, because the voters list is empty for guests
-  // by design (they have no identity to show).
-  //
-  // Members' turnout rather than the roster size, for two reasons: it compares
-  // like with like (votes against votes, not votes against headcount), and it
-  // is already in hand, so the tally does not grow a round trip on a read that
-  // runs on every vote, every un-vote, every guest vote and every screen open.
+  // Guest votes for a venue count for at most the number of votes members cast on the whole flock.
+  // Guest RSVPs are capped per flock and not per person, so one holder of the link could otherwise
+  // outvote everyone with no name attached.
   const memberVotesCast = raw.rows.reduce((n, v) => n + v.member_count, 0);
   const guestCap = Math.max(memberVotesCast, 1);
   const weigh = (n) => Math.min(n, guestCap);

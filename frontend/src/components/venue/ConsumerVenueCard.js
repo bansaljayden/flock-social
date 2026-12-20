@@ -335,19 +335,12 @@ function getGroupAdmission(crowdScore, partySize, venue, clock) {
   return { text: 'Reservation needed', color: '#EF4444', icon: 'alert' };
 }
 
-// This was an inline block inside the card below, so only a map pin's card
-// could draw it. The venue sheet (components/overlays/VenueDetailSheet.js) is
-// what a search row, a chat card and Birdie's Details open first, and it had
-// no forecast at all: from a search the dial appeared only after closing the
-// sheet with X, and from Birdie never. Both draw this now, so the dial and its
-// words, whose number it is, the reality check, the group verdict, the
-// hourly bars and the two tiles follow one set of rules wherever they appear:
-// the paywall cover and REACT_APP_PURCHASES, whose clock the hours are on, the
-// owner's number said as theirs, a closed room, and a read that did not come
-// back. There is no LIVE or ESTIMATED chip, and no source
-// line under the dial: the label
-// beside the dial says "Flock estimate" for every number that is not the
-// owner's, and the owner line says when it is theirs.
+// The forecast panel, drawn by the card below and by the venue sheet
+// (components/overlays/VenueDetailSheet.js), so the dial and its words, the reality check, the
+// group verdict, the bars and the two tiles follow one set of rules: the paywall cover and
+// REACT_APP_PURCHASES, whose clock the hours are on, the owner's number said as theirs, a closed
+// room, and a read that did not come back. There is no LIVE or ESTIMATED chip: the label beside the
+// dial says "Flock estimate" for every number that is not the owner's.
 export function CrowdForecastPanel({
   venue: activeVenue,
   HOUR_ORDERING_MIN_GAP,
@@ -737,17 +730,9 @@ export function CrowdForecastPanel({
                   <CrowdRealityCheck key={activeVenue.place_id} placeId={activeVenue.place_id} venueName={activeVenue.name} predicted={score} ownerAsserted={!!cd?.ownerReport?.applied} />
                 )}
 
-                {/* Group Admission. Only over a read of an open room. The
-                    verdict is the read's score plus the party's weight, and
-                    with no read `score` falls back to the pin's number, or to
-                    a placeholder 0 on the sheet, whose venue carries none. So
-                    the sheet said "No crowd read for this spot right now.
-                    Walk right in (4)" under no read, the same under the
-                    loading chip, and "Closed Today ... Expect a wait (6)" for
-                    a closed room. partySize lasts the session, so one tap on a
-                    chip put that on every venue after it. The chips go with
-                    the verdict: a party asked for with nothing to answer it
-                    is a question the card cannot answer. */}
+                {/* Group admission, only over a read of an open room. The verdict is the read's
+                    score plus the party's weight, so without a read, or for a closed room, there is
+                    nothing true to say, and the chips go with it. */}
                 {!!cd && !isClosed && (
                 <m.div initial={{ opacity: 0, y: 16, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: 0.4, type: 'spring', damping: 20, stiffness: 280 }} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
                   {partySize === null ? (

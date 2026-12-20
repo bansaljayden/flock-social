@@ -200,15 +200,9 @@ router.post('/',
         zone: windowZone,
       });
 
-      // "How was it?" asks about the night, and now counts when answered the
-      // morning after. Bucketed on the moment of filing, a 9 AM answer that the
-      // bar was packed would be read by routes/crowd.js as Saturday 8-10 AM
-      // evidence ("packed" at breakfast) and paired with the morning's
-      // predicted score in the error feature mlPredictor averages. So a report
-      // the window counts takes the plan's start on the venue's clock for its
-      // bucket and stores that instant as observed_at (migration 136), which is
-      // what the training export dates it by. An answer sent during the night
-      // itself is inside the window too, so it takes the start hour as well.
+      // An answer given the next morning is about the night, so a report the window counts is filed
+      // under the plan's start on the venue's clock, and that instant is stored as observed_at
+      // (migration 136). Filed at its own hour, "packed" would count for breakfast.
       const planHour = planStanding && planStanding.counts
         ? planClock(planStanding.eventMs, windowZone)
         : null;
@@ -222,37 +216,17 @@ router.post('/',
         localClock = { day: now.getDay(), hour: now.getHours(), source: 'server' };
       }
 
-      // routes/crowd.js records every score it publishes in served_predictions
-      // (one row per user+venue, newest wins); if this user was served a score
-      // for this venue in the last 12 hours, THAT is the prediction their
-      // report is measured against, whatever the request body says. 12 hours
-      // rather than the NFC check-in's 3: feedback is post-hangout by design,
-      // and the score acted on was read before the hangout — the same forward
-      // window the flock-presence clause uses, for the same reason.
-      //
-      //   source = 'detail' — an ALLOWLIST of the one write path whose inputs
-      //     are the server's. POST /api/crowd/batch scores venues out of a
-      //     CLIENT-ASSEMBLED body — rating, review count and utcOffsetMinutes
-      //     included — so a caller could post a real bar with rating 1.0 at a
-      //     4am offset, have the server publish ~5 and record it, then report
-      //     "packed" here and watch their own inputs come back wearing
-      //     'server' provenance. Batch rows, and the detail card's own
-      //     fallback when Google gave no offset and the CALLER's clock was
-      //     used ('detail_client_clock'), are refused as provenance and fall
-      //     back to 'client'. NULL (every row written before 038) is refused
-      //     by construction: NULL = 'detail' is NULL, never true.
+      // The score this person was served for this venue (served_predictions, within 12 hours) is
+      // what their report is measured against, whatever the body says.
+      // Only source 'detail' counts, because there the inputs were the server's. Batch rows and
+      // 'detail_client_clock' are scored from what the caller sent, so a caller could report
+      // against their own inputs. NULL (rows before migration 038) never matches.
       let servedScore = null;
       let servedPredictionId = null;
       try {
-        // Newest QUALIFYING serve wins: the reality-check widget sits ON the
-        // venue card, so the score on screen at submit time is the most recent
-        // one served. The log is append-only (see routes/crowd.js), so this
-        // ORDER BY is what picks "what was on screen" out of the night's serve
-        // history — and the two clauses above it decide what is allowed into
-        // that history in the first place. Newest-qualifying rather than
-        // newest-then-check: a batch row minted a second ago must not shadow
-        // the trustworthy card serve underneath it, or an attacker disables
-        // server provenance for any venue at will by scrolling a vote list.
+        // Newest qualifying serve: the log is append-only, and the card's score at submit time is
+        // the most recent one. Qualify first, then take the newest, or a batch row minted a second
+        // ago would hide the card serve under it.
         const servedWindow = planHour
           ? `served_at > to_timestamp($5::double precision / 1000.0) - INTERVAL '12 hours'
               AND served_at < to_timestamp($5::double precision / 1000.0) + INTERVAL '12 hours'`
@@ -300,18 +274,8 @@ router.post('/',
         await client.query('BEGIN');
         await client.query('SELECT pg_advisory_xact_lock($1, $2)', [FEEDBACK_LOCK_NAMESPACE, req.user.id]);
 
-        // The cost of tightening is zero, and that is checkable rather than a
-        // judgement call. There is no 'maybe', no 'attended', no intermediate
-        // value in that CHECK constraint — accepting is the only way to become
-        // part of a flock (routes/flocks.js writes 'accepted' on join and
-        // nowhere else). Anyone who was actually at the hangout has an
-        // 'accepted' row. No honest submitter loses anything.
-        //
-        // Why it matters even though the row is inert today. Nothing reads
-        // venue_feedback.flock_id — not routes/crowd.js, not
-        // services/mlPredictor.js, not routes/venueDashboard.js, not
-        // scripts/ml/train/export_training_data.js — and every one of those
-        // filters `verified = true`, which an unaccepted invitee cannot get.
+        // Only an accepted member may name the flock. Accepting is the only way into one
+        // (routes/flocks.js writes the row on join), so anyone who was there has it.
         if (flockId !== null) {
           const membership = await client.query(
             `SELECT (SELECT status FROM flocks WHERE id = $1) AS flock_status FROM flock_members

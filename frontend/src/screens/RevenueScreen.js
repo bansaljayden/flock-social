@@ -2869,16 +2869,9 @@ function MoneyHub({ colors, onExpensesChanged }) {
     );
   }
 
-  // The cards after them sit in bands of two stacks on the wide console
-  // (App.js consoleContainer) and in one column on a phone, where the order
-  // is the one written here. Stacks rather than one grid: a grid row is as
-  // tall as its taller card, and "Only you can do these" beside People left
-  // most of a screen blank; CSS columns balanced the tall Revenue card into
-  // the first column and left the second half empty. Each stack runs on its
-  // own, paired so the two come out close in height: Health, short, rides
-  // under the steps, since both say what is working, and the access keys,
-  // also short, under Health. The expense list, crowd data and the model read
-  // across a row, so they take the full width.
+  // The cards after them sit in two stacks on the wide console and one column on a phone, in the
+  // order written here. Stacks and not a grid, whose rows are as tall as their taller card. The
+  // expense list, crowd data and the model read across a row, so they take the full width.
   const full = { margin: '0 0 12px', minWidth: 0 };
   return (
     <div>
@@ -4247,17 +4240,11 @@ export default function RevenueScreen({
             const has = (v) => typeof v === 'number' && Number.isFinite(v);
             const stat = (v, render) => (has(v) ? render(v) : 'No data');
             const plans = (n) => `${n.toLocaleString()} ${n === 1 ? 'plan' : 'plans'}`;
-            // What each of these counts, in its label. "Completion Rate" and
-            // "Where Flocks Stall" sat side by side and counted different plans:
-            // the rate is every plan that ended, closed by a host or by the
-            // sweep once its time passed (services/flockSweep.js), and the stall
-            // split is research_analytics, which only a host closing a plan by
-            // hand writes, so its heading says closed by hand. "Time to Confirm"
-            // printed the minutes from creation to that closing, after the
-            // night, in the thousands. The time now comes from
-            // flocks.confirmed_at (migration 102), which only plans confirmed
-            // since it existed carry, so it waits for enough of them; the
-            // server withholds the median under its floor and so does this.
+            // What each of these counts is in its label: the rate is every plan that ended, the
+            // stall split only plans a host closed by hand (research_analytics). The time to
+            // confirm comes from flocks.confirmed_at (migration 102), which only plans confirmed
+            // since then carry, so the server withholds the median until there are enough, and so
+            // does this.
             const ttc = data.timeToConfirm;
             const ttcShown = !!ttc && has(ttc.medianHours) && has(ttc.plans) && has(ttc.minPlans) && ttc.plans >= ttc.minPlans;
             const hoursWords = (h) => (h < 1 ? `${Math.max(1, Math.round(h * 60))}m` : h < 48 ? `${h.toFixed(1)}h` : `${(h / 24).toFixed(1)}d`);

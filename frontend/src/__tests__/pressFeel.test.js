@@ -32,9 +32,10 @@ const path = require('path');
 const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
 const CSS = read('index.css');
-const PRESS_CSS = CSS.slice(CSS.indexOf('PRESS. How a control answers a finger'));
+const PRESS_START = CSS.indexOf(':root {\n  --press-in: 0ms;');
+const PRESS_CSS = CSS.slice(PRESS_START);
 // The rules alone, for the checks a comment's own words would trip.
-const PRESS_RULES = PRESS_CSS.slice(PRESS_CSS.indexOf('*/') + 2).replace(/\/\*[\s\S]*?\*\//g, '');
+const PRESS_RULES = PRESS_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
 const press = require('../lib/press');
 
 const flush = async () => {
@@ -53,8 +54,8 @@ beforeEach(() => {
 
 describe('index.css PRESS', () => {
   test('the block exists once, at the end, after everything it has to outweigh', () => {
-    expect(CSS.split('PRESS. How a control answers a finger').length).toBe(2);
-    expect(CSS.indexOf('PRESS. How a control answers a finger')).toBeGreaterThan(CSS.indexOf('[data-theme="dark"] .glass-secondary {'));
+    expect(CSS.split('--press-in: 0ms').length).toBe(2);
+    expect(PRESS_START).toBeGreaterThan(CSS.indexOf('[data-theme="dark"] .glass-secondary {'));
   });
 
   test('timings and sizes are custom properties, with the iOS values', () => {

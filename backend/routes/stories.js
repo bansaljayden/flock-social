@@ -53,17 +53,9 @@ const IMAGE_TOO_LARGE_MESSAGE =
 const STORIES_PER_HOUR = 5;
 const MAX_ACTIVE_STORIES = 10;
 
-// stories.created_at and stories.expires_at are `TIMESTAMP`, timestamp WITHOUT
-// time zone (migrations/000_bootstrap.sql). node-postgres parses that type by
-// building a Date out of the LOCAL calendar fields, because a naive timestamp
-// carries no offset for it to honour. So `new Date(row.hour_frees_at)` in
-// storyLimitRefusal below was not reading the instant the database meant: it
-// was reading those digits as the app process's wall clock. Measured with the
-// driver's own parser, `2026-08-26 14:00:00` comes back as 18:00Z under
-// TZ=America/New_York.
-//
-// Do not "simplify" either cast away. __tests__/storiesEndToEnd.test.js fails
-// if a bare timestamp reaches the driver on either leg.
+// created_at and expires_at are TIMESTAMP without a zone, and node-postgres reads those digits as
+// this process's own clock. Keep both casts to timestamptz (__tests__/storiesEndToEnd.test.js
+// checks).
 const STORY_LIMIT_STATE_SQL = `
   SELECT
     COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '1 hour')::int AS last_hour,

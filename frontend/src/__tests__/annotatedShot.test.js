@@ -173,7 +173,7 @@ test('the page draws all five, one marker per note, and on a phone the numbers m
 });
 
 test('the leaders are still: nothing on them animates', () => {
-  const block = CSS.slice(CSS.indexOf('/* ============ annotated captures'), CSS.indexOf('/* A beat on a navy band'));
+  const block = CSS.slice(CSS.indexOf('.lp-anno { --anno-scale: 1; }'), CSS.indexOf('.lp-on-navy .lp-beat :where(p)'));
   expect(block.length).toBeGreaterThan(500);
   expect(block).not.toMatch(/animation|transition|@keyframes/);
 });
