@@ -229,7 +229,7 @@ describe('pin size and anchor', () => {
 
   it('a photo pin waits behind a disc, not a teardrop, so nothing jumps when the photo lands', () => {
     const build = codeOnly(region('const buildMarkerEl = useCallback(', '\n  useEffect(() => {', MAP));
-    const photoBranch = build.slice(build.indexOf('} else if (venue.photo_url) {'), build.indexOf('} else {', build.indexOf('} else if (venue.photo_url) {')));
+    const photoBranch = build.slice(build.indexOf('if (roundPin) {'), build.indexOf('} else {', build.indexOf('if (roundPin) {')));
     expect(photoBranch).toContain('buildDiscSvg(isActive, glyphCategoryFor(venue.types))');
     expect(photoBranch).not.toContain('buildPinSvg(');
   });
@@ -237,7 +237,7 @@ describe('pin size and anchor', () => {
 
 describe('a pin carries no colour that could be read as a crowd', () => {
   it('a photo pin has a neutral edge, whatever kind of place it is', () => {
-    const build = codeOnly(region('const buildMarkerEl = useCallback(', '\n  }, [buildPinSvg', MAP));
+    const build = codeOnly(region('const paintPhoto = useCallback(', '\n  }, [buildPinSvg', MAP));
     expect(build).toContain("rgba(30,41,59,0.28)");
     expect(build).not.toMatch(/venue\.category/);
     expect(codeOnly(MAP)).not.toMatch(/categoryRingColor|mapPalette/);
