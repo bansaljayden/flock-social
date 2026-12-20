@@ -13,6 +13,7 @@ import { isNativeShell } from '../lib/nativeShell';
 import { initialVersionLine, readVersionLine } from '../lib/appVersion';
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
+import useRestoredPage from '../hooks/useRestoredPage';
 // REACT_APP_PURCHASES=off (sells nothing): no Pro row, no Pro badge, and the
 // subscription note on deletion is a plain App Store warning for an account
 // that has Pro. lib/purchasesBuild.js has the rules. With purchases on, the
@@ -1363,6 +1364,11 @@ function ProRowInner({ isPro, entitlements, colors, setPaywallTrigger, showToast
     if (native && !isPro) return;
     loadStatus();
   }, [native, isPro, loadStatus]);
+  useRestoredPage(() => {
+    if (native) return;
+    setPending(null);
+    loadStatus();
+  });
 
   const premium = isPro || !!status?.isPremium;
   const rowStyle = { width: '100%', marginTop: '16px', padding: '12px', textAlign: 'left', borderRadius: 'var(--r-md)', boxShadow: 'var(--card-shadow-sm)', display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: 'var(--bg-card-solid)', border: 'none', textDecoration: 'none', boxSizing: 'border-box' };

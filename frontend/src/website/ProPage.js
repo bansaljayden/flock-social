@@ -6,6 +6,7 @@ import { cancelProSubscription, getProStatus, getToken, openProPortal, resumePro
 import { perMonthLabel, planSavingsPercent } from '../lib/proPricing';
 import { rememberReturnAfterSignIn } from '../lib/returnAfterSignIn';
 import { isNativeShell } from '../lib/nativeShell';
+import useRestoredPage from '../hooks/useRestoredPage';
 
 /* /pro: Flock Pro on the web. */
 
@@ -126,13 +127,10 @@ export default function ProPage() {
     return () => { live = false; };
   }, [signedIn]);
 
-  // Back from the checkout or billing page can restore this page as it was
-  // left, with its button still saying it is opening.
-  useEffect(() => {
-    const back = (e) => { if (e && e.persisted) setPending(null); };
-    window.addEventListener('pageshow', back);
-    return () => window.removeEventListener('pageshow', back);
-  }, []);
+  useRestoredPage(() => {
+    setPending(null);
+    load();
+  });
 
   useEffect(() => {
     if (native) return undefined;
