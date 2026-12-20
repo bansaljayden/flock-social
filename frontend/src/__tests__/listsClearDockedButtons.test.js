@@ -35,6 +35,14 @@ test('the Nest\'s scroll ends at the strip above the tabs, and the strip is the 
   expect(home.indexOf('<NestDock')).toBeLessThan(home.indexOf('{BottomNav()}'));
 });
 
+test('so is the Plans list', () => {
+  const PLANS = fs.readFileSync(path.join(__dirname, '..', 'screens', 'CalendarScreen.js'), 'utf8').replace(/\r\n/g, '\n');
+  const props = APP.slice(APP.indexOf('const calendarScreenProps = {'), APP.indexOf('};', APP.indexOf('const calendarScreenProps = {')));
+  expect(props).toMatch(/\n\s+dockedRowHeight,\n/);
+  expect(PLANS).toMatch(/\n\s+dockedRowHeight = 0,\n/);
+  expect(PLANS).toContain('padding: `12px 12px ${12 + dockedRowHeight}px`');
+});
+
 test('the Messages list is handed the row and keeps it clear on top of its own 12px', () => {
   const LIST = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ChatListScreen.js'), 'utf8').replace(/\r\n/g, '\n');
   const props = APP.slice(APP.indexOf('const chatListScreenProps = {'), APP.indexOf('};', APP.indexOf('const chatListScreenProps = {')));
