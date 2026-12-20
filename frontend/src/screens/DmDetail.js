@@ -1,6 +1,6 @@
 // A direct message thread.
 import React from 'react';
-import { sendFriendRequest, trackDmVenueVote, trackNotificationPermission, getDmMessageImage, isOffline as isDeviceOffline, addDmReaction, removeDmReaction, userMessage } from '../services/api';
+import { sendFriendRequest, FRIEND_REQUEST_REFUSED, trackDmVenueVote, trackNotificationPermission, getDmMessageImage, isOffline as isDeviceOffline, addDmReaction, removeDmReaction, userMessage } from '../services/api';
 import { getNotificationStatus, pushSetupStatus, requestNotificationPermission } from '../services/firebase';
 import { dmStopSharingLocation, dmVoteVenue, getSocket } from '../services/socket';
 import { groupReactions } from '../components/chat/MessageRow';
@@ -1080,7 +1080,7 @@ export default function DmDetail({
                 await sendFriendRequest(selectedDmId);
                 showToast(`Friend request sent to ${selectedDm.name}.`);
               } catch (err) {
-                showToast(userMessage(err, "That request didn't send. Try again."), 'error');
+                showToast(userMessage(err, FRIEND_REQUEST_REFUSED), 'error');
               } finally {
                 setDmRequestSending(false);
               }
