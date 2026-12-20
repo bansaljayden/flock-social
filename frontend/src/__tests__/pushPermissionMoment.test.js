@@ -26,7 +26,7 @@ describe('startup registers, and never asks', () => {
   it('the registration path checks permission rather than requesting it', () => {
     const sync = FIREBASE.slice(
       FIREBASE.indexOf('async function syncNativeRegistration'),
-      FIREBASE.indexOf('let tokenRotationSubscribed')
+      FIREBASE.indexOf('async function completeWebRegistration')
     );
     // On a device that has never been asked the first answers 'prompt' and the second is
     // the thing being avoided.

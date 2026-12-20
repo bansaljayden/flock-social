@@ -174,18 +174,15 @@ export const TOKEN_WINDOW_MS = 30000;
 // Web Notification/service-worker APIs don't exist in the WKWebView — this branch
 // replaces them entirely on device.
 async function completeNativeRegistration(FirebaseMessaging) {
+  followPhoneToken(FirebaseMessaging);
   const session = readSessionKey();
   const changesBefore = tokenChanges;
   const { token } = await withinWindow(FirebaseMessaging.getToken(), TOKEN_WINDOW_MS);
   if (!token) return null;
+  phoneToken = token;
   const platform = window.Capacitor.getPlatform() === 'android' ? 'android' : 'ios';
-  try {
-    await registerDeviceToken(token, platform, deviceTimezone());
-  } finally {
-    // That sign-in ended while this was out, and the server may hold the token for it.
-    if (readSessionKey() !== session) markTokenDeleteOwed(true);
-  }
-  // Another sign-in took over: its own registration settles it.
+  await registerDeviceToken(token, platform, deviceTimezone());
+  // Another sign-in took over while this was out: its own registration settles it.
   if (readSessionKey() !== session) return null;
   // The phone's token changed while this was out. Ask again.
   if (tokenChanges !== changesBefore) return completeNativeRegistration(FirebaseMessaging);
@@ -194,20 +191,23 @@ async function completeNativeRegistration(FirebaseMessaging) {
   markTokenDeleteOwed(false);
   rememberPushToken(token);
   markSessionRegistered();
-  // Firebase rotates tokens while the app stays installed; without this
-  // subscription the backend keeps the stale token and push silently dies
-  // until the next login.
-  if (!tokenRotationSubscribed) {
-    tokenRotationSubscribed = true;
-    FirebaseMessaging.addListener('tokenReceived', (event) => {
-      // Also sent on every launch, naming the token already registered.
-      if (!event?.token || event.token === currentPushToken) return;
-      tokenChanges += 1;
-      registerAgain();
-    }).catch(() => { tokenRotationSubscribed = false; });
-  }
   localStorage.removeItem('flock_notif_denied');
   return token;
+}
+
+// Firebase names this phone's token at launch, when the first one is ready and whenever
+// it changes. Without this the backend keeps a dead one until the next launch.
+let tokenRotationSubscribed = false;
+function followPhoneToken(FirebaseMessaging) {
+  if (tokenRotationSubscribed) return;
+  tokenRotationSubscribed = true;
+  FirebaseMessaging.addListener('tokenReceived', (event) => {
+    if (!event?.token || event.token === phoneToken) return;
+    if (phoneToken) tokenChanges += 1;
+    phoneToken = event.token;
+    if (phoneToken !== knownPushToken()) rememberPushToken(null);
+    startOver();
+  }).catch(() => { tokenRotationSubscribed = false; });
 }
 
 // The asking half. Only ever reached from something the user just tapped.
@@ -239,7 +239,6 @@ async function syncNativeRegistration() {
     return null;
   }
 }
-let tokenRotationSubscribed = false;
 
 // The registering half on web, for a browser that has already granted.
 async function completeWebRegistration(m) {
@@ -262,6 +261,7 @@ async function completeWebRegistration(m) {
   const changesBefore = tokenChanges;
   const token = await getToken(m, tokenOptions);
   if (token) {
+    phoneToken = token;
     await registerDeviceToken(token, 'web', deviceTimezone());
     // As on the phone (completeNativeRegistration).
     if (readSessionKey() !== session) return null;
@@ -350,6 +350,8 @@ const MAX_ATTEMPTS = 5;
 // Counts a deletion that landed and a new token from Firebase, so a registration
 // that was out meanwhile knows the token it sent may be dead.
 let tokenChanges = 0;
+// The token this device has, whether or not the server has answered for it yet.
+let phoneToken = null;
 // Starts the watcher's poll again once it has stopped (startPushSessionWatcher).
 let resumePoll = () => {};
 
@@ -428,13 +430,11 @@ async function rearmIfUnresolvedInner() {
     try { status = await readNotificationPermission(); } catch (_) { /* keep the marker's answer */ }
   }
   if (status === 'denied' || status === 'unsupported') return;
-  handledSession = null;
-  attempts = 0;
+  startOver();
 }
 
-// The token this session registered is dead. Forget it and register the one there is now.
-function registerAgain() {
-  rememberPushToken(null);
+// Registers the session signed in now, with a full set of tries.
+function startOver() {
   handledSession = null;
   attempts = 0;
   syncPushForSession();
@@ -445,9 +445,12 @@ function registerAgain() {
 // register again.
 function tokenDeletionLanded(sessionBefore) {
   tokenChanges += 1;
+  phoneToken = null;
   markTokenDeleteOwed(false);
   const session = readSessionKey();
-  if (session && session !== sessionBefore) registerAgain();
+  if (!session || session === sessionBefore) return;
+  rememberPushToken(null);
+  startOver();
 }
 
 // If somebody signs in while the deletion is out, their session registers again once it
@@ -506,7 +509,7 @@ export function unregisterPushToken() {
   attempts = 0;
   // Nothing else tells this module about a sign-in made without leaving the app.
   resumePoll();
-  const token = knownPushToken();
+  const token = knownPushToken() || phoneToken;
   try { handOverPushTokenForSignOut(token); } catch (err) { /* a sign-out never fails on this */ }
   rememberPushToken(null);
 
