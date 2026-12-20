@@ -4,7 +4,7 @@
 # Run from: backend/scripts/ml/train/
 # =================================================================
 #
-# Not the pre-registered november 2026 RUN. This script runs the pipeline with
+# Not the pre-registered November 2026 run. This script runs the pipeline with
 # every switch at its default. That run uses the command block in ../RETRAIN.md
 # ("The commands, in order"), which sets its policies, exports the game
 # schedule and gates against production as served (--incumbent-serve). Run

@@ -5,7 +5,7 @@
 # We archive frontend/ios/App/App.xcodeproj using the shared "App" scheme.
 #
 # ─────────────────────────────────────────────────────────────────────────────
-# one-time setup in the Codemagic UI before the first build:
+# One-time setup in the Codemagic UI before the first build:
 #
 # 1. App Store Connect API key integration
 #    Codemagic UI → Teams → Integrations → App Store Connect → add a key
@@ -231,7 +231,7 @@ workflows:
         script: REACT_APP_PURCHASES=off npm run build
       - name: Check the RevenueCat key if this build sells Flock Pro
         script: |
-          # A build that sells pro without its store key ships green. With
+          # A build that sells Pro without its store key ships green. With
           # REACT_APP_REVENUECAT_IOS_KEY unset, or set to anything but
           # RevenueCat's public key for the Apple app (appl_...),
           # services/purchases.js finds no store on any device: the Pro sheet
@@ -239,7 +239,7 @@ workflows:
           # and TestFlight all pass. So the key is checked here, against the
           # web build that just inlined it.
           #
-          # The app store build sells, so it needs the key. The build line above
+          # The App Store build sells, so it needs the key. The build line above
           # runs with REACT_APP_PURCHASES=iap, which bundles the RevenueCat SDK,
           # so this step stops the build unless the key is RevenueCat's Apple
           # one. It reads that from what the build produced, not from the
@@ -251,7 +251,7 @@ workflows:
           # 0. Grepping this file for the flag would also find the review
           # recording's build line.
           #
-          # And a pro sheet with no store behind it stops the build. The Pro
+          # And a Pro sheet with no store behind it stops the build. The Pro
           # sheet (components/PaywallSheet.js) is bundled behind the same flag
           # as the SDK, so a build that carries the sheet and not the SDK sells
           # Pro with no way to pay. Without this, such a build would read here
@@ -397,7 +397,7 @@ workflows:
             echo "FIX: regenerate the value with  base64 -i GoogleService-Info.plist  and paste all of it."
             exit 1
           fi
-          # `|| VAR=""` AND NOT `|| echo ""`, which is not the same thing.
+          # `|| VAR=""` and not `|| echo ""`, which is not the same thing.
           # PlistBuddy reports a missing key by exit status, and it also PRINTS
           # its complaint: "Print: Entry, ":API_KEY", Does Not Exist". Which
           # stream that lands on is a detail this script must not depend on,
@@ -453,7 +453,7 @@ workflows:
           # build log: the line at the bottom names the project either way, and
           # nothing in it used to say whether anything had agreed with it.
           PLIST_PROJECT=$("$PLIST_BUDDY" -c "Print :PROJECT_ID" "$PLIST" 2>/dev/null) || PLIST_PROJECT=""
-          # AN EMPTY PROJECT_ID is not a project to name. Without this the skip
+          # An empty PROJECT_ID is not a project to name. Without this the skip
           # branch below prints "Firebase project '', which nothing here
           # checked" and exits 0: a green verdict about a plist that does not
           # say which project it belongs to, which is the one fact the verdict
