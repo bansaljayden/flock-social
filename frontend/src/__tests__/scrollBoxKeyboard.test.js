@@ -4,6 +4,7 @@ import { render, act, fireEvent } from '@testing-library/react';
 import useScrollBoxKeyboard, { revealInBox, isTextField, KEYS_GAP, TOP_GAP, DRAG_BLUR_PX } from '../hooks/useScrollBoxKeyboard';
 import { KEYBOARD_EASE, KEYBOARD_HIDE_MS, KEYBOARD_SHOW_MS, keyboardEaseAt } from '../lib/keyboardMotion';
 import * as composer from '../hooks/useKeyboardComposer';
+import { LATE_HIDE_MS } from '../hooks/useKeyboardInset';
 
 const SCREEN_H = 852;
 const BOX_TOP = 149;
@@ -268,11 +269,20 @@ describe('the keys go down', () => {
   });
 
   test('keyboardDidHide is a backstop for a will-hide that never came', () => {
-    const { room, field } = laidOut();
-    act(() => { field.focus(); });
-    keysUp();
-    act(() => { window.dispatchEvent(nativeEvent('keyboardDidHide')); });
-    expect(room.style.height).toBe('0px');
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+    try {
+      const { room, field } = laidOut();
+      act(() => { field.focus(); });
+      keysUp();
+      const lifted = room.style.height;
+      act(() => { window.dispatchEvent(nativeEvent('keyboardDidHide')); });
+      expect(room.style.height).toBe(lifted);
+      clock.mockReturnValue(1000 + LATE_HIDE_MS + 1);
+      act(() => { window.dispatchEvent(nativeEvent('keyboardDidHide')); });
+      expect(room.style.height).toBe('0px');
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   test('under reduced motion it collapses at once', () => {

@@ -3485,8 +3485,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Theme — shadows the outer static colors/styles with reactive versions
   const { toggleTheme, isDark, themeMode, isNightModeActive, setAutoMode } = useTheme();
   const colors = useMemo(() => isDark ? colorsDark : colorsLight, [isDark]);
-  // The keyboard's height as --kb-height on <html>, for every sheet with a field.
-  useKeyboardInset();
   // Full-bleed re-check: the Capacitor bridge can land after module evaluation,
   // so a one-shot check drew the desktop bezel inside real phones. Sticky true.
   const [fullBleed, setFullBleed] = useState(isFullBleedNow);
@@ -17651,6 +17649,8 @@ function bootSessionCopy(err) {
 }
 
 const FlockApp = () => {
+  // The keyboard's height as --kb-height on <html>, for every sheet and screen with a field.
+  useKeyboardInset();
   const [authUser, setAuthUser] = useState(null);
   // /signup deep-links straight to account creation (the marketing site's "Create
   // account" CTA); every other path, native shell included, opens on sign-in.

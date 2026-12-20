@@ -344,6 +344,70 @@ describe('the bar rides the keyboard', () => {
     expect(root.style.getPropertyValue('--kb-slack')).toBe('80px');
   });
 
+  describe('in the app, where nothing shrinks for the keys', () => {
+    const keysUp = (height) => act(() => { window.dispatchEvent(Object.assign(new Event('keyboardWillShow'), { keyboardHeight: height })); });
+    const keysDown = () => act(() => { window.dispatchEvent(new Event('keyboardWillHide')); });
+    let shown;
+    beforeEach(() => {
+      asNativeIos();
+      shown = [];
+      Element.prototype.scrollIntoView = function scrollIntoView(how) { shown.push([this.id, how && how.block]); };
+    });
+    afterEach(() => { delete Element.prototype.scrollIntoView; });
+
+    it('the keyboard\'s own events lift the bar, and the suggestions row coming and going moves nothing', () => {
+      const { container } = openLogin();
+      const pad = () => container.querySelector('.auth-root').style.getPropertyValue('--kb-pad');
+      keysUp(291);
+      expect(pad()).toBe('max(0px, calc(291px - var(--safe-bottom)))');
+      keysUp(336);
+      expect(pad()).toBe('max(0px, calc(336px - var(--safe-bottom)))');
+      keysUp(291);
+      expect(pad()).toBe('max(0px, calc(336px - var(--safe-bottom)))');
+      expect(container.querySelector('.auth-root').style.getPropertyValue('--kb-slack')).toBe('0px');
+      keysDown();
+      expect(pad()).toBe('0px');
+    });
+
+    it('the field being typed in is brought above the keys, and so is the next one', () => {
+      const { getByLabelText } = openLogin();
+      act(() => { getByLabelText('Email').focus(); });
+      expect(shown).toEqual([]);
+      keysUp(336);
+      expect(shown).toEqual([['login-email', 'nearest']]);
+      act(() => { getByLabelText('Password').focus(); });
+      expect(shown).toEqual([['login-email', 'nearest'], ['login-password', 'nearest']]);
+      keysDown();
+      act(() => { getByLabelText('Email').focus(); });
+      expect(shown).toHaveLength(2);
+    });
+
+    it('a screen that opens with the keys already up, as Forgot password does, knows it', () => {
+      document.documentElement.style.setProperty('--kb-height', '336px');
+      try {
+        const { container, getByLabelText } = render(React.createElement(ForgotPasswordScreen, { onBack: jest.fn() }));
+        expect(document.activeElement).toBe(getByLabelText('Email'));
+        expect(container.querySelector('.auth-root').style.getPropertyValue('--kb-pad')).toBe('max(0px, calc(336px - var(--safe-bottom)))');
+        expect(shown).toEqual([['forgot-email', 'nearest']]);
+      } finally {
+        document.documentElement.style.removeProperty('--kb-height');
+      }
+    });
+
+    it('the same holds on sign-up and on the venue portal', () => {
+      const signup = openSignup();
+      act(() => { signup.getByLabelText('Password').focus(); });
+      keysUp(336);
+      expect(shown.map(([id]) => id)).toEqual([signup.getByLabelText('Password').id]);
+      keysDown();
+      signup.unmount();
+      const venue = openVenue();
+      act(() => { venue.getByLabelText('Password').focus(); });
+      keysUp(336);
+      expect(shown[1][0]).toBe(venue.getByLabelText('Password').id);
+    });
+  });
+
   it('with no keyboard both are zero', () => {
     const { container } = openLogin();
     const root = container.querySelector('.auth-root');

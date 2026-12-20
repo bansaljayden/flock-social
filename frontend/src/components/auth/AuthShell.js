@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Icons from '../ui/Icons';
+import { listenForKeyboard } from '../../hooks/useKeyboardInset';
+import { isTextField, keyboardHeightNow, prefersReducedMotion } from '../../hooks/useScrollBoxKeyboard';
+import { KEYBOARD_EASE, KEYBOARD_SHOW_MS } from '../../lib/keyboardMotion';
 
 /* Auth shell — the shared surface behind Login and Signup. */
 
@@ -98,7 +101,7 @@ export const AuthLabelRow = ({ children }) => (
 
 /* One stylesheet for both screens. */
 /* .auth-col is padded by the analytics bar's height (--cb-height) and the keyboard's (--kb-pad,
-   useKeyboardPad), both zero most of the time, so "Create an account" stays above them.
+   useKeyboardPad and useAppKeys), both zero most of the time, so "Create an account" stays above them.
    .auth-field[type="date"]: an empty required date is :invalid, so its mm/dd/yyyy can be dimmed to
    the placeholder colour instead of reading as already answered. */
 const AUTH_CSS = `
@@ -109,7 +112,7 @@ const AUTH_CSS = `
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding-bottom: calc(var(--kb-pad, 0px) + 160px);
-  scroll-padding-top: var(--notice-h, 0px);
+  scroll-padding-top: calc(var(--safe-top) + 32px);
   background: #080d18;
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
@@ -163,6 +166,7 @@ const AUTH_CSS = `
   z-index: 2;
   padding: 12px 22px max(calc(var(--safe-bottom) + 16px), calc(var(--kb-slack, 0px) + 12px));
   background: ${AUTH.sheet};
+  transition: bottom ${KEYBOARD_SHOW_MS}ms ${KEYBOARD_EASE};
 }
 .auth-actions::before {
   content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 16px;
@@ -371,8 +375,8 @@ const AUTH_CSS = `
 }
 `;
 
-/* The measurement comes from the visual viewport, which is the one number that reflects
-   what is actually covering the page. */
+/* In a browser the measurement comes from the visual viewport, which is the one number that
+   reflects what is actually covering the page. */
 const KB_STEP = 80;
 
 const useKeyboardPad = () => {
@@ -403,14 +407,47 @@ const useKeyboardPad = () => {
   return pad;
 };
 
+/* The app's web view never shrinks for the keys (capacitor.config.ts), so there the keyboard's own
+   events are the measure. The tallest height is kept until they go: the suggestions row on top of
+   the keys comes and goes with every letter, and moving the form with it made the row flicker. */
+const useAppKeys = () => {
+  const [keys, setKeys] = useState(0);
+  useEffect(() => {
+    const stop = listenForKeyboard((height) => setKeys((was) => Math.max(was, height)), () => setKeys(0));
+    setKeys(keyboardHeightNow()); // already up, when one sign-in screen opens from another
+    return stop;
+  }, []);
+  return keys;
+};
+
 /* `actions` is the screen's one filled button, drawn in the bar at the bottom
    (.auth-actions in the notes above AUTH_CSS). */
 const AuthShell = ({ hero, children, actions }) => {
+  const rootRef = useRef(null);
   const keyboardPad = useKeyboardPad();
+  const appKeys = useAppKeys();
+
+  // A browser scrolls the field being typed in above the keys. The app's web view does not know they are up.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!appKeys || !root) return undefined;
+    const reveal = () => {
+      const field = document.activeElement;
+      if (!isTextField(field) || !root.contains(field) || typeof field.scrollIntoView !== 'function') return;
+      field.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    };
+    reveal();
+    root.addEventListener('focusin', reveal);
+    return () => root.removeEventListener('focusin', reveal);
+  }, [appKeys]);
+
   return (
   <div
+    ref={rootRef}
     className="auth-root"
-    style={{ '--kb-pad': `${keyboardPad}px`, '--kb-slack': keyboardPad ? `${KB_STEP}px` : '0px' }}
+    style={appKeys
+      ? { '--kb-pad': `max(0px, calc(${appKeys}px - var(--safe-bottom)))`, '--kb-slack': '0px' }
+      : { '--kb-pad': `${keyboardPad}px`, '--kb-slack': keyboardPad ? `${KB_STEP}px` : '0px' }}
   >
     <div className="auth-col">
       {/* The picture is sized to the hero, not to the window. */}

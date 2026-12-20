@@ -197,12 +197,12 @@ describe('the footer clears the keyboard', () => {
     expect(rows[2].contains(getByRole('button', { name: 'Continue' }))).toBe(true);
   });
 
-  it('the inset it reads is written in the signed-in shell, which this screen renders inside', () => {
+  it('the inset it reads is written by the app, which this screen renders inside', () => {
     const css = fs.readFileSync(path.join(__dirname, '..', 'index.css'), 'utf8');
     expect(css).toMatch(/--kb-inset:\s*max\(0px,\s*calc\(var\(--kb-height,\s*0px\)\s*-\s*var\(--safe-bottom\)\)\);/);
     const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
-    const inner = app.slice(app.indexOf('const FlockAppInner = ('));
-    expect(inner.slice(0, 2000)).toContain('useKeyboardInset();');
+    const root = app.slice(app.indexOf('const FlockApp = () => {'));
+    expect(root.slice(0, 400)).toContain('useKeyboardInset();');
   });
 });
 

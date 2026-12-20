@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { KEYBOARD_EASE, KEYBOARD_SHOW_MS, KEYBOARD_HIDE_MS } from '../lib/keyboardMotion';
-import { keyboardHeightFromEvent } from './useKeyboardInset';
-import { isTextField, keyboardHeightNow } from './useScrollBoxKeyboard';
+import { listenForKeyboard } from './useKeyboardInset';
+import { isTextField, keyboardHeightNow, prefersReducedMotion } from './useScrollBoxKeyboard';
 
 /* The curve and the two durations are Snapchat's, measured off a screen recording. */
 export { KEYBOARD_EASE, KEYBOARD_SHOW_MS, KEYBOARD_HIDE_MS };
@@ -16,24 +16,11 @@ export const BOTTOM_EPSILON = 2;
    keyboard away". 24px is roughly a thumb's idle wobble plus a margin. */
 export const DRAG_DISMISS_PX = 24;
 
-/* How long after a will-show a did-hide can still be the tail of the fall that
-   show interrupted. iOS takes about 250ms to lower the keys. */
-export const LATE_HIDE_MS = 600;
-
 /* Set by this hook on the focused field for the length of a slide. Defined in
    chatInput.css. */
 export const CARET_HIDDEN_CLASS = 'chat-composer-caret-hidden';
 
 const isBrowser = () => typeof window !== 'undefined' && typeof document !== 'undefined';
-
-const prefersReducedMotion = () => {
-  if (!isBrowser() || typeof window.matchMedia !== 'function') return false;
-  try {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  } catch (err) {
-    return false;
-  }
-};
 
 /** The home indicator strip, in CSS pixels, resolved rather than guessed. */
 const measureSafeBottom = () => {
@@ -255,17 +242,10 @@ export default function useKeyboardComposer(options = {}) {
     if (!enabled || !isBrowser()) return undefined;
     heardNativeRef.current = isNative();
 
-    let shownAt = 0;
-    const onShow = (event) => {
+    const stop = listenForKeyboard((height) => {
       heardNativeRef.current = true;
-      shownAt = Date.now();
-      moveTo(keyboardHeightFromEvent(event), { hiding: false });
-    };
-    const onHide = () => { moveTo(0, { hiding: true }); };
-    window.addEventListener('keyboardWillShow', onShow);
-    window.addEventListener('keyboardWillHide', onHide);
-    const onDidHide = () => { if (Date.now() - shownAt > LATE_HIDE_MS) onHide(); };
-    window.addEventListener('keyboardDidHide', onDidHide);
+      moveTo(height, { hiding: false });
+    }, () => moveTo(0, { hiding: true }));
 
     /* A keyboard that was up before this screen was. Its event is over, and
        useKeyboardInset wrote the height down when it fired. */
@@ -275,11 +255,7 @@ export default function useKeyboardComposer(options = {}) {
       moveTo(already, { instant: true });
     }
 
-    return () => {
-      window.removeEventListener('keyboardWillShow', onShow);
-      window.removeEventListener('keyboardWillHide', onHide);
-      window.removeEventListener('keyboardDidHide', onDidHide);
-    };
+    return stop;
   }, [enabled, moveTo]);
 
   /* Web path: visualViewport, for anyone reading the app in a browser. */
