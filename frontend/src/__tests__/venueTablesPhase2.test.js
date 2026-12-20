@@ -1081,7 +1081,9 @@ describe('App.js reads the rest of the tab for the dashboard and hands it down',
   test('the settings are read once each time Settings opens for a venue with tables, the lock included, and a late answer is dropped', () => {
     expect(settingsEffect).toMatch(/if \(!pid \|\| currentScreen !== 'venueDashboard' \|\| venueTab !== 'settings' \|\| !ownerTablesSeen\) return undefined;/);
     expect(settingsEffect).not.toContain('ownerTablesLocked');
-    expect(settingsEffect).toMatch(/const reading = startTableSettingsReading\(\(\) => getSensorTableSettings\(pid\), \(settings\) => \{\s*setOwnerTableSettings\(\(prev\) => \(settings \|\| !prev \? settings : prev\)\);\s*\}\);\s*return \(\) => reading\.stop\(\);\s*\}, \[ownerVenuePlaceId, currentScreen, venueTab, ownerTablesSeen, venueTier\]\);/);
+    expect(settingsEffect).toMatch(/const reading = startTableSettingsReading\(\(\) => getSensorTableSettings\(pid\), \(settings\) => \{\s*setOwnerTableSettings\(\(prev\) => \(settings \|\| !prev \? settings : prev\)\);\s*\}\);\s*return \(\) => reading\.stop\(\);\s*\}, \[ownerVenuePlaceId, currentScreen, venueTab, ownerTablesSeen, venueTier, ownerTableSettingsAsks\]\);/);
+    // Asking again shows the wait and runs the same read.
+    expect(APP).toContain('const retryOwnerTableSettings = useCallback(() => { setOwnerTableSettings(undefined); setOwnerTableSettingsAsks((n) => n + 1); }, []);');
   });
 
   test('a new visit, place or plan starts every read from nothing', () => {
@@ -1205,7 +1207,9 @@ describe('the Tables card on Settings', () => {
     expect(screen.getByTestId('tables-settings-loading').className).toBe('skeleton');
     expect(showSwitch()).toBeNull();
     rerender(<VenueDashboard {...props} ownerTableSettings={null} />);
-    expect(screen.getByText("Couldn't load whether your tables show in the Flock app. Open Settings again to retry.")).toBeTruthy();
+    expect(screen.getByText("Couldn't load whether your tables show in the Flock app.")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(props.retryOwnerTableSettings).toHaveBeenCalledTimes(1);
     expect(showSwitch()).toBeNull();
     rerender(<VenueDashboard {...props} ownerTableSettings={{ show_in_app: false, alerts: true }} />);
     expect(showSwitch().checked).toBe(false);

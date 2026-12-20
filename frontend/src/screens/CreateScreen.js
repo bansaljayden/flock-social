@@ -8,6 +8,7 @@ import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 import { GoogleMapsMark, isPlacesPhotoUrl } from '../components/ui/GoogleCredit';
 import { initialOf } from '../lib/initialOf';
+import { searchRetryHelps } from '../lib/searchRetry';
 
 // The group signpost, outside the container.
 const GroupLabel = ({ children, aside }) => (
@@ -624,7 +625,12 @@ export default function CreateScreen({
               )}
               {/* A search that hit a network or server error, not an empty result. */}
               {!inviteSearching && inviteSearchError && (
-                <p role="status" style={{ fontSize: 'var(--t-label)', color: 'var(--accent-red-text, #b91c1c)', textAlign: 'center', padding: '16px 8px', margin: '10px 0 0', lineHeight: 1.5 }}>{inviteSearchError}</p>
+                <div style={{ textAlign: 'center', padding: '16px 8px', marginTop: '10px' }}>
+                  <p role="status" style={{ fontSize: 'var(--t-label)', color: 'var(--accent-red-text, #b91c1c)', margin: 0, lineHeight: 1.5 }}>{inviteSearchError}</p>
+                  {searchRetryHelps(inviteSearchError) && (
+                    <button type="button" className="hit44" onClick={() => handleInviteSearch(inviteSearch)} style={{ marginTop: '10px', minHeight: '44px', padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', background: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
+                  )}
+                </div>
               )}
               {/* A search that found nobody. Warm bird, because this is about
                   the user's own people rather than a Flock-wide list. */}

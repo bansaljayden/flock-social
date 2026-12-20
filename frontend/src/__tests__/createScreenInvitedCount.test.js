@@ -148,3 +148,10 @@ test('an answer without the list claims nobody was left out, and the plan is sti
     cleanup();
   }
 });
+
+test('an invite search that failed is asked again for the same name', () => {
+  const p = props({ inviteSearch: 'sam', inviteSearchError: 'Search is not responding. Try again in a moment.' });
+  render(React.createElement(CreateScreen, p));
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(p.handleInviteSearch).toHaveBeenCalledWith('sam');
+});

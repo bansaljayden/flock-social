@@ -14438,6 +14438,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [ownerTableStats, setOwnerTableStats] = useState(undefined);
   const [ownerTableCameraLooks, setOwnerTableCameraLooks] = useState(undefined);
   const [ownerTableSettings, setOwnerTableSettings] = useState(undefined);
+  const [ownerTableSettingsAsks, setOwnerTableSettingsAsks] = useState(0);
+  const retryOwnerTableSettings = useCallback(() => { setOwnerTableSettings(undefined); setOwnerTableSettingsAsks((n) => n + 1); }, []);
   const ownerTablesLive = !!(ownerTables && Array.isArray(ownerTables.tables) && ownerTables.tables.length > 0);
   // The place whose stats this visit has read, so a return to the tab does
   // not read them again; cleared with the stats.
@@ -15299,7 +15301,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setOwnerTableSettings((prev) => (settings || !prev ? settings : prev));
     });
     return () => reading.stop();
-  }, [ownerVenuePlaceId, currentScreen, venueTab, ownerTablesSeen, venueTier]);
+  }, [ownerVenuePlaceId, currentScreen, venueTab, ownerTablesSeen, venueTier, ownerTableSettingsAsks]);
 
   // The dashboard opens on the tab it was left on. One left on Tables whose bar has no Tables opens
   // on Analytics instead, because the page would be blank. Read here as well as in the reset above:
@@ -16185,6 +16187,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         renderVenueTime,
         replyText,
         replyingToReview,
+        retryOwnerTableSettings,
         retryVenueIntel,
         retryVenueProfile,
         savingVenueIntake,

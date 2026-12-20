@@ -3,6 +3,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ExploreScreen from '../screens/ExploreScreen';
 import SearchResultsOverlay from '../components/SearchResultsOverlay';
+import NewDmModal from '../components/NewDmModal';
 import { searchRetryHelps } from '../lib/searchRetry';
 
 const fs = require('fs');
@@ -68,6 +69,23 @@ describe('Discover', () => {
     expect(screen.getAllByText(venueLoadError)).toHaveLength(1);
     expect(tryAgain()).toHaveLength(0);
   });
+
+  test('looking for friends: the same name is searched again', () => {
+    const p = explore({ showConnectPanel: true, connectSearch: 'sam', connectSearchError: DOWN, showSearchDropdown: false, venueLoadError: '', venueQuery: '', venueResultsFor: '' });
+    render(<ExploreScreen {...p} />);
+    fireEvent.click(tryAgain()[0]);
+    expect(p.handleConnectSearch).toHaveBeenCalledWith('sam');
+  });
+});
+
+test('New Message: the same name is searched again', () => {
+  const p = mocked(paramsOf(read('components', 'NewDmModal.js'), 'const NewDmModal = ({'), {
+    DialogBehavior: none, SearchInputLocal: none, colors: {}, dmModalResults: [], dmModalSearching: false, dmSearchError: DOWN, dmSearchText: 'sam',
+    showNewDmModal: true, suggestedUsers: [],
+  });
+  render(<NewDmModal {...p} />);
+  fireEvent.click(tryAgain()[0]);
+  expect(p.handleDmSearch).toHaveBeenCalledWith('sam');
 });
 
 test('the full results list offers it too, and an empty answer does not', () => {

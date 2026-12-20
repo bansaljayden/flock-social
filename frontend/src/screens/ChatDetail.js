@@ -62,6 +62,7 @@ import { readFlockDraft, keepFlockDraft, flockDraftGeneration } from '../lib/flo
 import { localeTime } from '../lib/localeFormat';
 import { withMyVoteOn } from '../lib/venuePick';
 import { initialOf } from '../lib/initialOf';
+import { photoFailure } from '../lib/fullPhoto';
 
 /* Components/chat/useStableFn.js, with the whole explanation of what it is for and what
    it does NOT cover. */
@@ -488,7 +489,7 @@ export default function ChatDetail({
       setImageViewer({ loading: true, id: m.id, thumb: m.thumb || m.thumb_url || null });
       getFlockMessageImage(flock.id, m.id)
         .then((d) => setImageViewer((prev) => (prev && prev.loading && prev.id === m.id ? { src: d.image } : prev)))
-        .catch(() => setImageViewer((prev) => (prev && prev.loading && prev.id === m.id ? { error: "Couldn't load the full photo. Try again." } : prev)));
+        .catch((err) => setImageViewer((prev) => (prev && prev.loading && prev.id === m.id ? photoFailure(err, m) : prev)));
     };
 
     const [composerHasRealText, setComposerHasRealText] = React.useState(false);
@@ -1789,7 +1790,12 @@ export default function ChatDetail({
             {imageViewer.src ? (
               <img src={imageViewer.src} alt="Full size" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 'var(--r-sm)' }} />
             ) : imageViewer.error ? (
-              <p role="status" style={{ color: 'white', fontSize: 'var(--t-body)', textAlign: 'center' }}>{imageViewer.error}</p>
+              <div style={{ textAlign: 'center' }}>
+                <p role="status" style={{ color: 'white', fontSize: 'var(--t-body)', margin: 0 }}>{imageViewer.error}</p>
+                {imageViewer.retry && (
+                  <button type="button" className="hit44" onClick={() => openImageViewer(imageViewer.retry)} style={{ marginTop: '14px', minHeight: '44px', padding: '8px 16px', borderRadius: 'var(--r-sm)', border: '1px solid rgba(255,255,255,0.5)', background: 'transparent', color: 'white', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
+                )}
+              </div>
             ) : (
               /* A row with no thumbnail gets a photo-sized block in the dark tone. */
               <>
