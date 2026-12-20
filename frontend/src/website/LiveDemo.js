@@ -403,6 +403,9 @@ export default function LiveDemo() {
   const bootTimerRef = useRef(null);
   const fittedRef = useRef(''); // which set of pins the map was last framed for
   const [queryText, setQueryText] = useState('');
+  // For the location answer, which can land after the words in the box changed.
+  const queryTextRef = useRef('');
+  queryTextRef.current = queryText;
   const [venues, setVenues] = useState([]);
   const [resultQuery, setResultQuery] = useState(''); // what the venues on screen answer
   // The venue this search opened on. Set only by a search, never by tapping a
@@ -743,7 +746,7 @@ export default function LiveDemo() {
         const c = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         centerRef.current = c;
         try { mapRef.current?.jumpTo({ center: [c.lng, c.lat], zoom: 13.2 }); } catch { /* list still updates */ }
-        loadVenues(c, queryText.trim());
+        loadVenues(c, queryTextRef.current.trim());
       },
       (err) => {
         setLocating(false);
