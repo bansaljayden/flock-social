@@ -482,7 +482,7 @@ const VenueDetailSheet = ({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                 <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>{Icons.star(colors.amber, 14)} Flock reviews{venueDetailReviews ? ` (${venueDetailReviewTotal ?? venueDetailReviews.length})` : ''}</h4>
                 {!showReviewForm && (
-                  <button className="hit44 glass-btn glass-secondary" onClick={() => { setShowReviewForm(true); setReviewRating(0); setReviewText(''); }} style={{ padding: '4px 10px', borderRadius: 'var(--r-xs)', border: `1px solid ${colors.navy}`, backgroundColor: 'transparent', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>
+                  <button className="hit44 glass-btn glass-secondary" onClick={() => { setShowReviewForm(venueDetailModal.place_id); setReviewRating(0); setReviewText(''); }} style={{ padding: '4px 10px', borderRadius: 'var(--r-xs)', border: `1px solid ${colors.navy}`, backgroundColor: 'transparent', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>
                     Write review
                   </button>
                 )}
@@ -519,7 +519,7 @@ const VenueDetailSheet = ({
                         // the read after it failed. The reader is also the one
                         // tied to the open venue, so a sheet opened on another
                         // place meanwhile is not handed this one's reviews.
-                        setShowReviewForm(false);
+                        setShowReviewForm((open) => (open === placeId ? false : open));
                         loadVenueDetailReviews(placeId);
                       } catch (e) {
                         showToast(userMessage(e, "That review didn't post. Try again."), 'error');

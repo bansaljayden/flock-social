@@ -289,15 +289,8 @@ describe('App.js loads, retracts and hands over the list', () => {
     expect(API).toContain('`/api/venue-dashboard/public-events/${encodeURIComponent(placeId)}`');
   });
 
-  test('the card\'s effect loads it, empties it first, and drops an answer for a card that moved on', () => {
-    const effect = APP.slice(APP.indexOf('let eventsFor = true;'), APP.indexOf('}, [venueDetailPlaceId, loadVenueDetailReviews]);'));
-    expect(effect).toContain('setVenueDetailEvents([]);');
-    expect(effect).toContain('getPublicEvents(venueDetailPlaceId)');
-    expect(effect).toContain('if (eventsFor) setVenueDetailEvents(');
-    expect(effect).toContain('eventsFor = false;');
-    // And a closed card clears it.
-    expect(APP).toMatch(/if \(!venueDetailPlaceId\) \{[^\n]*setVenueDetailEvents\(\[\]\);/);
-  });
+  // That the card's effect empties it first and drops a late answer is run in
+  // venueSheetOnePlaceAtATime.test.js.
 
   test('a moderator\'s takedown and the reader\'s own report both drop it live', () => {
     const branch = APP.slice(APP.indexOf("        case 'venue_event':"), APP.indexOf("        case 'venue_review':"));

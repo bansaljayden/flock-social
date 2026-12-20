@@ -119,7 +119,7 @@ describe('a review that posted', () => {
   const submit = SHEET.slice(SHEET.indexOf('setReviewSubmitting(true);'), SHEET.indexOf('setReviewSubmitting(false);'));
 
   test('closes the form on the save alone, and reads the list with the reader tied to the open venue', () => {
-    expect(submit).toMatch(/await submitVenueReview\(placeId, reviewRating, reviewText\);\s*(\/\/[^\n]*\s*)*setShowReviewForm\(false\);\s*loadVenueDetailReviews\(placeId\);\s*\} catch/);
+    expect(submit).toMatch(/await submitVenueReview\(placeId, reviewRating, reviewText\);\s*(\/\/[^\n]*\s*)*setShowReviewForm\(\(open\) => \(open === placeId \? false : open\)\);\s*loadVenueDetailReviews\(placeId\);\s*\} catch/);
     expect(submit).not.toContain('getPublicReviews');
   });
 

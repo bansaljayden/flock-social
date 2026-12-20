@@ -113,6 +113,10 @@ export default function CreateScreen({
     const [made, setMade] = useState(null);
     const [sending, setSending] = useState(false);
     const inviteLinkRef = useRef(null);
+    // False once the person has left this screen: a plan that finishes being made after that
+    // must not take the place of the one they have open.
+    const openRef = useRef(true);
+    useEffect(() => { openRef.current = true; return () => { openRef.current = false; }; }, []);
     const madeHeadingRef = useRef(null);
     // The form's fields stay above the keyboard.
     const formRef = useRef(null);
@@ -221,7 +225,8 @@ export default function CreateScreen({
         }
         const invitedNames = capturedFriends.map(fr => fr.name);
         const acceptedInvites = Array.isArray(data.invited_user_ids) ? data.invited_user_ids.length : invitedIds.length;
-        if (invitedIds.length > 0 && acceptedInvites < invitedIds.length) {
+        const invitesShort = invitedIds.length > 0 && acceptedInvites < invitedIds.length;
+        if (invitesShort) {
           showToast(`Invited ${acceptedInvites} of ${invitedIds.length}. The rest can join from the invite link.`);
         }
         const newFlock = { id: f.id, name: f.name, host: authUser?.name || 'You', creatorId: f.creator_id, members: [], invited: invitedNames, memberCount: 1, time: formatEventTime(f.event_time || capturedEventTime), eventTime: f.event_time || capturedEventTime, status: 'voting', venue: f.venue_name || 'TBD', venueAddress: venueAddr, venueId: venueId, venuePhoto: venuePhoto, venueRating: venueRating, venuePriceLevel: venuePriceLevel, venueLat: venueLat, venueLng: venueLng, cashPool: null, budgetEnabled: f.budget_enabled || capturedBudget, budgetContext: f.budget_context || capturedBudgetCtx, budgetLocked: false, budgetCeiling: null, ghostModeEnabled: f.ghost_mode_enabled || capturedGhostMode, votes: [], messages: initialMessages };
@@ -229,7 +234,8 @@ export default function CreateScreen({
         hapticSuccess();
         newlyCreatedFlockRef.current = f.id;
         setFlocks(prev => [...prev, newFlock]);
-        setSelectedFlockId(f.id);
+        if (openRef.current) setSelectedFlockId(f.id);
+        else if (!invitesShort) showToast(`${f.name} is in your plans.`);
         const held = { flockId: f.id, settled: false, result: null, promise: null };
         held.promise = createFlockInviteLink(f.id)
           .then((r) => ({ url: r?.url || null }), (err) => ({ error: err }))

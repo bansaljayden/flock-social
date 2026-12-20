@@ -211,7 +211,8 @@ describe('a plan called off while its card is open', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
     await waitFor(() => expect(props.setFeedbackSubmitting).toHaveBeenLastCalledWith(false));
     expect(props.rememberFeedbackDone).toHaveBeenCalledWith(41);
-    expect(props.setFeedbackState).toHaveBeenCalledWith({ crowdLevel: null, priceWorth: null, rating: null });
+    const [clear] = props.setFeedbackState.mock.calls.pop();
+    expect(clear(answered)).toEqual({ crowdLevel: null, priceWorth: null, rating: null });
     expect(props.showToast).toHaveBeenCalledTimes(1);
     expect(props.showToast.mock.calls[0]).toEqual(['That plan was called off, so there is no night to report on.']);
   });

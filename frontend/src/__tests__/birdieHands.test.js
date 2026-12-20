@@ -22,16 +22,21 @@ describe('the draft card creates only on tap, through the normal create call', (
     expect(fn).toContain('invited_user_ids: [],');
   });
 
-  test('the plan it starts keeps where the place is, its rating and its photo', async () => {
+  const lift = (over = {}) => {
     const noop = () => {};
     const apiCreateFlock = jest.fn(async () => ({ flock: { id: 5, name: 'Tacos' } }));
     const scope = {
       useCallback: (f) => f, apiCreateFlock, birdieBusyRef: { current: false }, newlyCreatedFlockRef: {}, authUser: { name: 'Ava' },
       formatEventTime: String, resolveVenuePhoto: (u) => u || null, hapticSuccess: noop, needsEmailVerification: () => false,
       userMessage: String, showToast: noop, setBirdieActionBusy: noop, setFlocks: noop, setAiMessages: noop,
-      setSelectedFlockId: noop, setCurrentScreen: noop, setAiChatMode: noop,
+      setSelectedFlockId: noop, setCurrentScreen: noop, setAiChatMode: noop, hereRef: { current: 'nest' }, ...over,
     };
     const confirm = new Function(...Object.keys(scope), `${fn}\nreturn confirmBirdieDraft;`)(...Object.values(scope));
+    return { confirm, apiCreateFlock };
+  };
+
+  test('the plan it starts keeps where the place is, its rating and its photo', async () => {
+    const { confirm, apiCreateFlock } = lift();
     const photo = '/api/venues/photo?ref=places%2Fp1&maxwidth=400';
     await confirm({ name: 'Tacos', venue: { name: 'Oakwood', place_id: 'p1', address: '1 Main St', lat: 39.74, lng: -104.98, rating: 4.4, photo_url: photo } });
     expect(apiCreateFlock.mock.calls[0][0]).toMatchObject({
@@ -42,9 +47,18 @@ describe('the draft card creates only on tap, through the normal create call', (
     expect(Object.entries(apiCreateFlock.mock.calls[1][0]).filter(([k, v]) => k.startsWith('venue_') && v !== undefined)).toEqual([]);
   });
 
-  test('success lands in the new chat and closes Birdie', () => {
-    expect(fn).toContain("setCurrentScreen('chatDetail');");
-    expect(fn).toContain("setAiChatMode('bubble');");
+  test.each([['nest', true], ['dm:7', false]])('success lands in the new chat and closes Birdie, unless they have moved on (now: %s)', async (now, opens) => {
+    const hereRef = { current: 'nest' };
+    const calls = [];
+    const note = (name) => (v) => calls.push([name, v]);
+    const { confirm } = lift({
+      hereRef,
+      apiCreateFlock: async () => { hereRef.current = now; return { flock: { id: 5, name: 'Tacos' } }; },
+      setSelectedFlockId: note('plan'), setCurrentScreen: note('screen'), setAiChatMode: note('birdie'), showToast: note('toast'),
+    });
+    await confirm({ name: 'Tacos', venue: null });
+    const toast = ['toast', 'Tacos is on. Drop the invite link in your group chat.'];
+    expect(calls).toEqual(opens ? [['plan', 5], ['screen', 'chatDetail'], ['birdie', 'bubble'], toast] : [toast]);
   });
 
   test('the double-tap guard wraps the create, and reads a ref the second tap can see', () => {
@@ -69,6 +83,20 @@ describe('the vote card votes only on tap, through the normal vote call', () => 
 
   test('the confirm calls voteForVenue with the staged venue', () => {
     expect(fn).toContain('await voteForVenue(stage.flock_id, stage.venue.name, stage.venue.place_id || null);');
+  });
+
+  test.each([['nest', true], ['dm:7', false]])('it opens the plan it voted on, unless they have moved on (now: %s)', async (now, opens) => {
+    const hereRef = { current: 'nest' };
+    const opened = [];
+    const scope = {
+      useCallback: (f) => f, birdieBusyRef: { current: false }, setBirdieActionBusy: () => {}, hereRef,
+      voteForVenue: async () => { hereRef.current = now; }, loadFlockVotes: () => {}, userMessage: String, showToast: jest.fn(),
+      setSelectedFlockId: (id) => opened.push(id), setCurrentScreen: () => {}, setAiChatMode: () => {},
+    };
+    const confirm = new Function(...Object.keys(scope), `${fn}}, []);\nreturn confirmBirdieVoteStage;`)(...Object.values(scope));
+    await confirm({ flock_id: 12, venue: { name: 'Oakwood' } });
+    expect(opened).toEqual(opens ? [12] : []);
+    expect(scope.showToast).toHaveBeenCalledWith('Your vote for Oakwood is in.');
   });
 
   test('the vote list refreshes so the panel tells the truth immediately', () => {

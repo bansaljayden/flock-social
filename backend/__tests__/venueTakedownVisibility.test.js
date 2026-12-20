@@ -177,24 +177,63 @@ test('the takedown copy promises nothing that does not exist', () => {
   }
 });
 
-test('a 409 from the server is reconciled into the list, and the dead form is closed', () => {
-  // The server's 409 is the fact; the row has to carry it afterwards, and the composer
-  // has to close, because Save in it can now only ever 409 again.
-  const hits = appCode.match(/code === 'CONTENT_HIDDEN' && editing(Promo|Event)\) mark(Promo|Event)TakenDown\(/g) || [];
-  assert.strictEqual(
-    hits.length, 2,
-    `expected the promotion and event save handlers to both reconcile a 409; found ${hits.length}`
-  );
-  for (const [what, fn, setter, modal] of [
-    ['promotion', 'markPromoTakenDown', 'setPromotions', 'setShowPromoModal'],
-    ['event', 'markEventTakenDown', 'setVenueEventsList', 'setShowEventModal'],
+// A modal's own onSave, run with stand-ins for everything it calls.
+function saveHandler(modal, world) {
+  const open = appCode.indexOf('onSave={', appCode.indexOf(`<${modal}\n`)) + 'onSave='.length;
+  let depth = 0;
+  let end = open;
+  do {
+    if (appCode[end] === '{') depth += 1;
+    if (appCode[end] === '}') depth -= 1;
+    end += 1;
+  } while (depth > 0);
+  const scope = new Proxy(world, { has: (t, k) => typeof k === 'string' && !(k in globalThis) });
+  return new Function('scope', `with (scope) { return (${appCode.slice(open + 1, end - 1)}); }`)(scope);
+}
+
+// `const name = ...;` on one line of the dashboard, with the same stand-ins.
+function lineOf(name, world) {
+  const m = new RegExp(`const ${name} = (.*);\\n`).exec(appCode);
+  assert.ok(m, `${name} not found in the dashboard`);
+  return new Function(...Object.keys(world), `return (${m[1]});`)(...Object.values(world));
+}
+
+test('a 409 from the server is reconciled into the list, and the dead form is closed', async () => {
+  for (const [modal, editing, update, setList, setShow, setEditing, mark, close] of [
+    ['PromoModal', 'editingPromo', 'updateVenuePromotion', 'setPromotions', 'setShowPromoModal', 'setEditingPromo', 'markPromoTakenDown', 'closePromoModal'],
+    ['EventModal', 'editingEvent', 'updateVenueEvent', 'setVenueEventsList', 'setShowEventModal', 'setEditingEvent', 'markEventTakenDown', 'closeEventModal'],
   ]) {
-    const at = appCode.indexOf(`const ${fn} = (id) => {`);
-    assert.notStrictEqual(at, -1, `${fn} not found in App.js`);
-    const body = appCode.slice(at, appCode.indexOf('\n    };', at));
-    assert.match(body, new RegExp(`${setter}\\(prev =>`), `${what}: the 409 does not touch the list`);
-    assert.match(body, /hidden_by_moderation: true/, `${what}: a 409 did not mark the row hidden`);
-    assert.match(body, new RegExp(`${modal}\\(false\\)`), `${what}: a 409 left the composer open on a form that can never save`);
+    const save = async (code, stillOpen) => {
+      const screen = { rows: [{ id: 4, title: 'Wings' }, { id: 5, title: 'Trivia' }], open: true, said: [] };
+      const world = {
+        [setList]: (fn) => { screen.rows = fn(screen.rows); },
+        [setShow]: (v) => { screen.open = v; },
+        [setEditing]: () => {},
+      };
+      Object.assign(world, {
+        [mark]: lineOf(mark, world),
+        [close]: lineOf(close, world),
+        [editing]: { id: 4 },
+        [update]: async () => { throw Object.assign(new Error('no'), { code }); },
+        showToast: (line) => { screen.said.push(line); },
+        userMessage: (e, line) => line,
+      });
+      await saveHandler(modal, world)({ title: 'Wings', desc: '', time: '', date: '', days: [] }, () => stillOpen);
+      return screen;
+    };
+
+    const refused = await save('CONTENT_HIDDEN', true);
+    assert.deepStrictEqual(refused.rows.map((r) => r.hidden_by_moderation === true), [true, false], `${modal}: a 409 did not mark its own row hidden`);
+    assert.strictEqual(refused.open, false, `${modal}: a 409 left the composer open on a form that can never save`);
+    assert.strictEqual(refused.said.length, 1, `${modal}: a 409 said nothing`);
+
+    const movedOn = await save('CONTENT_HIDDEN', false);
+    assert.strictEqual(movedOn.rows[0].hidden_by_moderation, true);
+    assert.strictEqual(movedOn.open, true, `${modal}: a late 409 closed a form opened since`);
+
+    const failed = await save('SOMETHING_ELSE', true);
+    assert.deepStrictEqual(failed.rows, [{ id: 4, title: 'Wings' }, { id: 5, title: 'Trivia' }]);
+    assert.strictEqual(failed.open, true, `${modal}: a failed save threw away what was typed`);
   }
 });
 

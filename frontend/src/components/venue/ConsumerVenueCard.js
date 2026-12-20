@@ -955,7 +955,6 @@ export default function ConsumerVenueCard({
   // read stale through the props object the call site builds.
   activeVenue,
   allVenues,
-  checkinJustSaved,
   checkinSaving,
   colors,
   confirmClick,
@@ -1244,7 +1243,7 @@ export default function ConsumerVenueCard({
                 {activeVenue.place_id && (() => {
                   const lastCheckin = lastCheckinAt(activeVenue.place_id);
                   const checkedIn = !!lastCheckin && (Date.now() - lastCheckin < 2 * 60 * 60 * 1000);
-                  const label = checkinJustSaved || checkedIn ? <>{Icons.check('currentColor', 14)} Checked in</> : 'Check in';
+                  const label = checkedIn ? <>{Icons.check('currentColor', 14)} Checked in</> : 'Check in';
                   const disabled = checkedIn || checkinSaving;
                   const isTopAction = !pickingVenueForCreate && !!venueDetailReturnTo && !disabled;
                   return (

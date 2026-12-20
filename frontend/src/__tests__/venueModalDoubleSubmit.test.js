@@ -51,6 +51,19 @@ describe.each(MODALS)('$name', ({ Modal, fill }) => {
     await act(async () => { pending.resolve(); await pending.promise; });
   });
 
+  test('the save is told when its form has been cancelled', async () => {
+    const pending = deferred();
+    const onSave = jest.fn(() => pending.promise);
+    const { unmount } = render(<Modal editing={null} onSave={onSave} onCancel={() => {}} colors={colors} />);
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    const stillOpen = onSave.mock.calls[0][1];
+    expect(stillOpen()).toBe(true);
+    unmount();
+    expect(stillOpen()).toBe(false);
+    await act(async () => { pending.resolve(); await pending.promise; });
+  });
+
   test('a save that leaves the modal open gives the button back, with the form intact', async () => {
     // The dashboard answers a refusal (profanity screen, a taken-down row) with a toast
     // and keeps the modal open.

@@ -254,11 +254,13 @@ describe('past flocks screen', () => {
   const OPEN = 'const handleRerunFlock = useCallback(async (pf) => {';
   const CLOSE = '\n  }, [rerunningFlockId, authUser, needsEmailVerification, showToast]);';
   const RERUN_BODY = APP.slice(APP.indexOf(OPEN) + OPEN.length, APP.indexOf(CLOSE, APP.indexOf(OPEN)));
-  const runRerun = async (answer) => {
+  const runRerun = async (answer, movedTo = 'past') => {
+    const hereRef = { current: 'past' };
     const scope = {
       rerunningFlockId: null,
       setRerunningFlockId: jest.fn(),
-      rerunFlock: jest.fn().mockResolvedValue(answer),
+      hereRef,
+      rerunFlock: jest.fn(async () => { hereRef.current = movedTo; return answer; }),
       showToast: jest.fn(),
       authUser: { id: 2, name: 'Bob' },
       formatEventTime: () => 'Fri 7:00 PM',
@@ -292,6 +294,14 @@ describe('past flocks screen', () => {
     const s = await runRerun({ flock: MADE, invited_user_ids: [1, 6] });
     expect(s.setCurrentScreen).toHaveBeenCalledWith('chatDetail');
     expect(s.showToast).not.toHaveBeenCalled();
+  });
+
+  it('a rerun that lands after they have moved on says where the plan is and opens nothing', async () => {
+    const s = await runRerun({ flock: MADE, invited_user_ids: [1, 6] }, 'dm:7');
+    expect(s.setFlocks).toHaveBeenCalledTimes(1);
+    expect(s.setSelectedFlockId).not.toHaveBeenCalled();
+    expect(s.setCurrentScreen).not.toHaveBeenCalled();
+    expect(s.showToast).toHaveBeenCalledWith('Friday is in your plans.');
   });
 
   it('no em dashes in any of the new user-visible copy', () => {
