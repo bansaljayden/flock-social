@@ -147,6 +147,7 @@ import { categorizeVenueTypes } from './lib/categoryGlyph';
 import { COMMITTED_FIT_RADIUS_KM } from './lib/fitResults';
 import { onlySuggests, withMyVoteOn } from './lib/venuePick';
 import { initialOf } from './lib/initialOf';
+import { fetchWithin } from './lib/fetchWithin';
 
 /* Module scope, not state: restoring is a layout write on attach and re-rendering the app
    to remember a number would be worse than the problem. */
@@ -1078,7 +1079,7 @@ const OfflineGate = () => {
       // A plain fetch, not the app's request(): that one refuses to send while navigator.onLine is
       // false, treats a 401 as a failure, and sends the stored token, so an expired session would
       // sign the person out for tapping "Try again".
-      await fetch(`${BASE_URL}/api/auth/me`, { cache: 'no-store' });
+      await fetchWithin(`${BASE_URL}/api/auth/me`, 8000, { cache: 'no-store' });
       markReachable();
       setOffline(false);
     } catch (_) {
