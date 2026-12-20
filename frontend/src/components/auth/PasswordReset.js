@@ -248,8 +248,8 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
         <AuthNotice>Your password is set.</AuthNotice>
         {handlesCleared && (
           <p className="auth-sub" style={{ margin: '0 0 20px', maxWidth: 'none' }}>
-            The Venmo, Cash App and Zelle details on the account were removed too. Add
-            your own in Settings after you sign in.
+            The Venmo, Cash App and Zelle details on the account were removed too. Sign in
+            and add your own under You, in Pay-back handles.
           </p>
         )}
       </AuthShell>

@@ -651,6 +651,14 @@ describe('privacy claims that depend on how the code behaves', () => {
     expect(privacy).not.toMatch(/Profile &rarr; Delete account/);
     expect(deletePage).toMatch(/<strong>You<\/strong> \(the last tab\) &rarr; scroll to the bottom &rarr; <strong>Delete account<\/strong>/);
 
+    // The same for the app's own words: on an iPhone, "Settings" is the phone's.
+    expect(app).toMatch(/\{ l: 'Find me by phone', s: 'phonediscovery'/);
+    expect(app).toMatch(/\{ l: 'Pay-back handles', s: 'payment'/);
+    expect(privacy).toMatch(/under You &rarr; Find me by phone/);
+    expect(privacy).not.toMatch(/in Settings/);
+    expect(app).not.toMatch(/Settings, under Blocked accounts/);
+    expect(read('frontend', 'src', 'components', 'auth', 'PasswordReset.js')).toMatch(/under You, in Pay-back handles/);
+
     // Every reporting surface the guidelines promise has a report entry point.
     for (const type of ['flock_message', 'dm', 'profile', 'venue_review', 'guest_rsvp']) {
       expect(app).toContain(`contentType: '${type}'`);
