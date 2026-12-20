@@ -442,6 +442,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     setFreeText(false);
     setAiConsent(false);
     setConsentDeclined(false);
+    setConsentBusy(false);
     setConsentError('');
     setLockedReason(null);
     setShowMore(false);
@@ -491,12 +492,17 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     threadStore = { key: ownerKey, turns: thread, draft };
   }, [thread, draft, ownerKey]);
 
+  // Only the newest read for the account signed in now may draw.
+  const loadSeqRef = useRef(0);
   const load = useCallback(async () => {
     if (typeof fetchQuestions !== 'function') return;
+    const mine = ++loadSeqRef.current;
+    const issuedUnder = ownerKeyRef.current;
+    const current = () => alive.current && mine === loadSeqRef.current && ownerKeyRef.current === issuedUnder;
     setState('loading');
     try {
       const data = await fetchQuestions();
-      if (!alive.current) return;
+      if (!current()) return;
       setName(data?.name || ADVISOR_NAME);
       // `lead` is the four the server chose.
       const grouped = Array.isArray(data?.groups) ? data.groups : [];
@@ -508,7 +514,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
       setOffReason(typeof data?.reason === 'string' ? data.reason : '');
       setState('ready');
     } catch (err) {
-      if (!alive.current) return;
+      if (!current()) return;
       // A 403 that says the plan could not be CHECKED is a retryable error,
       // not a lock; the locked state has no retry.
       if (err?.status === 403 && err?.data?.reason !== 'ENTITLEMENT_UNAVAILABLE') {
@@ -709,17 +715,21 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     if (consentBusy || typeof grantConsent !== 'function') return;
     setConsentBusy(true);
     setConsentError('');
+    // An answer for the account that was signed in when the button was pressed.
+    const issuedUnder = ownerKeyRef.current;
+    const current = () => alive.current && ownerKeyRef.current === issuedUnder;
     try {
       const res = await grantConsent();
-      if (!alive.current) return;
+      if (!current()) return;
       if (res && res.consented === false) throw new Error('not recorded');
       setAiConsent(true);
       setConsentDeclined(false);
     } catch (err) {
-      if (!alive.current) return;
+      if (!current()) return;
       setConsentError('That did not save. Try again.');
     } finally {
-      if (alive.current) setConsentBusy(false);
+      // A switch of account has already cleared it, and the next owner may be saving now.
+      if (current()) setConsentBusy(false);
     }
   }, [consentBusy, grantConsent]);
 
@@ -727,16 +737,18 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     if (consentBusy || typeof withdrawConsent !== 'function') return;
     setConsentBusy(true);
     setConsentError('');
+    const issuedUnder = ownerKeyRef.current;
+    const current = () => alive.current && ownerKeyRef.current === issuedUnder;
     try {
       await withdrawConsent();
-      if (!alive.current) return;
+      if (!current()) return;
       setAiConsent(false);
       setConsentDeclined(false);
     } catch (err) {
-      if (!alive.current) return;
+      if (!current()) return;
       setConsentError('That did not save. Try again.');
     } finally {
-      if (alive.current) setConsentBusy(false);
+      if (current()) setConsentBusy(false);
     }
   }, [consentBusy, withdrawConsent]);
 
