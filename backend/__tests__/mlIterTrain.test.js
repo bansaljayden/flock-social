@@ -7,7 +7,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const TRAIN_DIR = path.join(__dirname, '..', 'scripts', 'ml', 'train');
-const read = (name) => fs.readFileSync(path.join(TRAIN_DIR, name), 'utf8');
+const read = (name) => fs.readFileSync(path.join(TRAIN_DIR, name), 'utf8').replace(/\r\n/g, '\n');
 
 const PY_TRAIN = (() => {
   for (const bin of ['python', 'python3']) {
