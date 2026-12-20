@@ -1,6 +1,6 @@
-"""features_io: X inline loads as before; X beside the pickle loads the same values.
+"""A feature pickle loads the same values whether X is inside it or beside it.
 
-Run: python test_features_io.py     (no pytest needed)
+Run:  python test_features_io.py
 """
 import gc
 import pickle
@@ -93,9 +93,9 @@ def test_a_changed_file_or_a_wrong_shape_is_refused():
 
 
 def test_a_wrong_dtype_or_a_c_order_file_is_refused_even_with_its_own_hash():
-    """The hash says the file is the one the pickle names; only the dtype and layout
-    check refuses a file that is not float32 in Fortran order. Each case records the
-    file's real SHA-256 and shape, so nothing else can be what refuses it."""
+    """The checksum and the shape are right in each case, so only the check on type and layout
+    can refuse the file.
+    """
     X, rest = sample()
     cases = (('float64', np.asfortranarray(X.astype(np.float64))),
              ('C order', np.ascontiguousarray(X)))

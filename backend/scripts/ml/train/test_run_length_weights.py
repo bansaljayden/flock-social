@@ -1,21 +1,11 @@
-"""Run-length weights for sticky live readings, checked on small frames.
+"""Run-length weights for live readings, on small frames.
 
-WHY THIS FILE EXISTS. 81% of consecutive-hour live readings of a venue are
-identical, because BestTime's live value refreshes more slowly than the hourly
-sweep reads it. prepare_features.py (2026-09-25) divides a live row's tier
-weight by the length of its run of identical consecutive-hour readings, so one
-vendor update counts once however many hours it was stored. Getting the run
-wrong is silent: every row still has a weight, just not the one argued for.
+BestTime's live value often stays the same for hours, so a run of equal readings counts as
+one: each gets 1 / run length as its weight. Checked here: what a run is, which rows are
+divided, how the weekly weight is solved, what the metadata records, and that train_model.py
+accepts the weights.
 
-What is pinned here:
-  * what a run is: one venue, one local date, consecutive hours, one value;
-    broken by midnight, a gap, a forecast-labelled hour or another venue;
-  * who is divided: live readings only, and only under FLOCK_RUN_LENGTH_WEIGHTS=on;
-  * the composition: tier weight / run length, the weekly anchor solved against
-    the divided realtime total under FLOCK_WEEKLY_ANCHOR_WEIGHT=auto, and
-    train_model.assert_weighting_matches_provenance accepting exactly that.
-
-Run: python test_run_length_weights.py     (no pytest needed)
+Run:  python test_run_length_weights.py
 """
 import os
 import sys
@@ -39,13 +29,8 @@ def row(venue, date, hour, value, prov='live', realtime=1):
             'is_realtime': realtime, 'label_provenance': prov}
 
 
-# (row, expected run length). Venue 1 on 09-02 reads 40 at 17, 18 and 19 (one
-# run of three), 55 at 20 and 21 (two), 70 at 22 (one) and 70 again at 23,
-# which extends it. On 09-03 it reads 70 at 00: a new date, a new run. 09-04:
-# 30 at 10 and 30 at 12, a gap between, so two runs of one. 09-05: 25 at 14,
-# a FORECAST-labelled 25 at 15 and 25 at 16: the forecast hour breaks the run
-# and is not divided itself. Venue 2 reads 40 at the same 17-19 as venue 1: its
-# own run. Weekly rows are never divided.
+# (row, expected run length). A run is one venue, one date, hours in a row and one value. A new
+# day, a gap, a forecast hour or another venue ends it. Weekly rows are never divided.
 CASES = [
     (row(1, '2026-09-02', 17, 40), 3), (row(1, '2026-09-02', 18, 40), 3), (row(1, '2026-09-02', 19, 40), 3),
     (row(1, '2026-09-02', 20, 55), 2), (row(1, '2026-09-02', 21, 55), 2),
@@ -102,7 +87,7 @@ def test_the_divisor_is_the_run_length_on_live_rows_under_on_only():
 def weight_frame():
     df = frame()
     df['live_run_length'] = live_run_lengths(df)
-    # 200 more weekly anchors, enough that the auto weight lands under its 0.05 cap
+    # Enough weekly rows that the auto weight ends below its 0.05 cap.
     extra = pd.DataFrame([row(3, None, h % 24, 20, prov='weekly', realtime=0) for h in range(200)])
     extra['live_run_length'] = 1
     return pd.concat([df, extra], ignore_index=True)
@@ -117,7 +102,7 @@ def test_live_rows_weigh_one_over_their_run_and_the_anchor_is_solved_against_tha
     weekly = (df['is_realtime'] != 1).to_numpy()
     assert np.allclose(w[live], 1.0 / df['live_run_length'].to_numpy()[live]), w[live]
     assert np.allclose(w[forecast], 0.3)
-    # 15 live readings in 9 runs weigh 9.0, one forecast 0.3: the realtime total
+    # 15 live readings in 9 runs weigh 9, and one forecast 0.3.
     assert abs(w[live].sum() - 9.0) < 1e-12, w[live].sum()
     realtime_total = 9.0 + 0.3
     assert np.allclose(w[weekly], policy['weight'])
@@ -161,14 +146,14 @@ def test_the_trainer_accepts_the_composition_and_refuses_anything_else():
     tiers = tm.assert_weighting_matches_provenance(w, rt, prov, divisor)
     assert tiers['realtime_observed']['weight'] == 1.0, tiers
     assert tiers['realtime_observed']['rows_divided_by_run_length'] == 10, tiers
-    # Without the divisor the live tier holds three weights and is refused.
+    # Without the divisor there are three live weights, which is refused.
     try:
         tm.assert_weighting_matches_provenance(w, rt, prov)
     except tm.LabelContractError:
         pass
     else:
         raise AssertionError('divided live weights passed as one tier without their divisor')
-    # A forecast row may not carry a divisor, however its weight was written.
+    # A forecast row may not carry a divisor.
     bad = divisor.copy()
     bad[(prov == 'forecast')] = 2
     try:
@@ -177,7 +162,7 @@ def test_the_trainer_accepts_the_composition_and_refuses_anything_else():
         pass
     else:
         raise AssertionError('a divisor on a forecast row was accepted')
-    # A live row weighed at something other than 1 / run length.
+    # A live row with any other weight than 1 / run length.
     skew = w.copy()
     skew[np.flatnonzero(prov == 'live')[0]] = 0.5
     try:

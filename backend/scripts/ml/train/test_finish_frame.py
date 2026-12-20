@@ -1,23 +1,11 @@
-"""finish_frame and feature_matrix change memory, never a value, checked on small frames.
+"""finish_frame and feature_matrix save memory and may not change a value.
 
-WHY THIS FILE EXISTS. Once a frame's last feature is built, prepare_features
-drops the columns no later step reads and narrows whole-number feature columns
-(finish_frame), and fills X a column at a time (feature_matrix) instead of
-through one float64 matrix (2026-11-19). On the 2026-10-08 export that took the
-script's peak from 8.1 GB to 5.1 GB with both pickles identical byte for byte.
-What would go wrong silently is a later step reading a column that is gone (it
-would stop with a KeyError, which is loud) or reading a narrowed one
-differently (which is not), so both are pinned here: the steps after the
-features give the same answers on the finished frame as on the full one, and
-every column main() reads by name after finishing a frame is one it keeps.
+After the last feature is built, prepare_features drops the columns nobody reads any more,
+narrows whole-number columns, and fills X one column at a time. Checked here: the later steps
+find every column they read, the 0/1 columns hold the same values, and X equals the plain
+one-line version.
 
-The 0/1 columns made from comparisons are built a byte a row from the start
-(FLAG_DTYPE, 2026-11-21), which took the same export's peak from 5.1 GB to
-3.75 GB with both pickles and model_metadata.json identical. The steps that
-build them run here twice, as before (int64) and as now, and must agree value
-for value, down to the finished frame's X.
-
-Run: python test_finish_frame.py     (no pytest needed)
+Run:  python test_finish_frame.py
 """
 import inspect
 import pickle
@@ -37,7 +25,7 @@ from prepare_features import (CARRIED_AFTER_FEATURES, feature_matrix, finish_fra
 
 
 def built_frame() -> pd.DataFrame:
-    """A small frame as main() holds it after the last feature: carried, feature and spent columns."""
+    """A small frame as main() holds it after the last feature."""
     n = 24
     rng = np.random.default_rng(7)
     live = np.arange(n) % 3 != 0
@@ -58,15 +46,14 @@ def built_frame() -> pd.DataFrame:
         'events_observed': 0,
         'observed_date': '2026-11-01',
         'weather_observed': (np.arange(n) % 2).astype(int),
-        # features: a 0/1 one-hot, a wider whole number, one past float32's
-        # exact range, and floats
+        # Features: a 0/1 column, wider whole numbers, one too large for a float32, and floats.
         'gtype_bar': (np.arange(n) % 2 == 0).astype(int),
         'venue_category_encoded': np.arange(n) * 13,
         'big_whole_number_feature': np.full(n, 16_777_217),
         'hour_sin': np.sin(np.arange(n) * 0.1),
         'temp_anomaly': rng.normal(size=n),
         'cold_outdoor': 0,
-        # spent: raw strings, coordinates, intermediates
+        # No later step reads these.
         'google_type_1': 'bar',
         'weather_group': 'clear',
         'live_local_time': '2026-11-01 18:00',
@@ -97,7 +84,7 @@ def test_whole_number_features_narrow_and_nothing_else_changes_type_or_value():
     assert out['cold_outdoor'].dtype == np.int8
     assert out['venue_category_encoded'].dtype == np.int16
     assert out['big_whole_number_feature'].dtype == np.int32
-    # carried whole numbers keep their type: the cell keys and the weight steps read them
+    # These keep their type: the cell keys and the weights read them.
     for c in ('hour', 'day_of_week', 'is_realtime', 'weather_observed', 'venue_id'):
         assert out[c].dtype == df[c].dtype, c
     for c in out.columns:
@@ -125,8 +112,7 @@ def test_feature_matrix_is_the_one_line_form_byte_for_byte():
 
 
 def test_an_integer_only_selection_rounds_once_as_the_one_line_form_does():
-    # With no float column the one-line form interleaves to int64 and rounds
-    # each value to float32 once; through float64 this value would round twice.
+    # This number would be rounded twice if it went through float64.
     big = 2 ** 54 + 2 ** 30 + 1
     df = pd.DataFrame({'gtype_bar': [0, 1, 1], 'big_whole_number_feature': [big, 3, big + 7]})
     cols = ['big_whole_number_feature', 'gtype_bar']
@@ -189,8 +175,9 @@ def test_the_steps_after_the_features_answer_the_same_on_the_finished_frame():
 
 
 def raw_frame() -> pd.DataFrame:
-    """Export columns for the steps that build 0/1 columns, each flag taking both values
-    (but the no-schedule sports columns, which are zero by construction)."""
+    """Export columns for the steps that build 0/1 columns, so that each flag is 0 somewhere and
+    1 somewhere.
+    """
     n = 60
     i = np.arange(n)
     pick = lambda values: np.array(values, dtype=object)[i % len(values)]  # noqa: E731
@@ -209,12 +196,12 @@ def raw_frame() -> pd.DataFrame:
         'google_type_1': pick(['bar', 'cafe', 'restaurant']),
         'google_type_2': pick(['food', None, 'point_of_interest']),
         'google_type_3': pick([None, 'establishment']),
-        # missing on every fourth row; under 41 F on clear rows early on
+        # Missing on every fourth row, and cold on some clear ones.
         'temperature': np.where(i % 4 == 0, np.nan, 30.0 + i),
         'humidity': np.where(i % 4 == 0, np.nan, 60.0),
         'wind_speed': np.where(i % 4 == 0, np.nan, 5.0),
         'is_raining': np.where(i % 4 == 0, np.nan, (i % 3 == 0).astype(float)),
-        # nine codes against the missing fourth row, so every group lands on a reading
+        # Every weather group gets a reading.
         'weather_condition_code': np.where(i % 4 == 0, np.nan,
                                            np.array([801, 800, 803, 500, 502, 600, 211, 741, 800])[i % 9]),
         'has_nearby_event': np.where(i % 9 == 0, np.nan, (i % 2).astype(float)),
@@ -226,13 +213,13 @@ def raw_frame() -> pd.DataFrame:
         'avg_user_crowd': np.nan,
         'user_feedback_count': np.where(i % 5 == 0, 2.0, np.nan),
         'avg_prediction_error': np.nan,
-        # New Year's Eve and July 3 are special nights, July 3 a holiday's eve too
+        # December 31 and July 3 are special nights, and July 3 is the eve of a holiday.
         'observed_date': pick(['2025-12-31', '2025-07-03', '2025-07-04', '2025-03-10', None]),
     })
 
 
 def _flags_built_as(flag_dtype) -> pd.DataFrame:
-    """The steps that build 0/1 columns, in main()'s order, with FLAG_DTYPE set to flag_dtype."""
+    """The steps that build 0/1 columns, in main()'s order, with the given dtype."""
     saved = pf.FLAG_DTYPE
     pf.FLAG_DTYPE = flag_dtype
     try:
@@ -270,12 +257,10 @@ def test_flags_built_a_byte_a_row_hold_the_values_the_int64_build_held():
                 | {c for c in old.columns if c.startswith(('season_', 'gtype_', 'etype_'))}
                 | {f'weather_{g}' for g in pf.WEATHER_GROUP_NAMES})
     assert set(narrowed) == expected, set(narrowed) ^ expected
-    # A column whose values come from the export keeps its type until finish_frame
-    # has checked their range, and so do the products built from one.
+    # Columns from the export keep their type until their range is checked.
     for c in ('is_raining', 'has_nearby_event', 'rain_x_weekend', 'event_x_weekend', 'event_x_bar'):
         assert new[c].dtype == np.int64, c
-    # Every flag but the no-schedule sports columns (zero by construction) takes
-    # both values somewhere, so the comparison above means something.
+    # Every flag takes both values, so the comparison proves something.
     for c in narrowed:
         if not c.startswith('sports_'):
             assert set(old[c].unique()) == {0, 1}, c
@@ -286,10 +271,7 @@ def test_flags_built_a_byte_a_row_hold_the_values_the_int64_build_held():
 
 
 def test_every_column_main_reads_by_name_after_finishing_a_frame_is_kept():
-    # Since 2026-11-25 the steps after finish_frame are shared by main() and
-    # main_streamed(): the training frame's in main() and the helpers it hands
-    # the frame to, each streamed slice's in main_streamed(), and the holdout's
-    # in featurise_holdout, main(), align_holdout (keep_extra) and the pickle.
+    # main() and main_streamed() share the later steps, so all of their sources are read.
     made_later = {'delta_label', 'live_run_length', 'sample_weight'}
 
     def kept(name: str) -> bool:

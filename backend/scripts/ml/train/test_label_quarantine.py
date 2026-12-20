@@ -1,13 +1,10 @@
-"""The label quarantine and the weekly repetition check (prepare_features.check_label_trust), on small files.
+"""check_label_trust in prepare_features.py, on small files.
 
-WHY THIS FILE EXISTS. From 23 October 2026 the provider's live endpoint answered with values made from its own
-forecast, flagged live; the November retrain passed its gate on them. check_label_trust refuses an export that
-still holds a quarantined window's rows (backend/services/labelQuarantine.json) and any week of live-weight
-readings that repeat the same venue and hour seven days earlier in half or more of the pairs. On the real
-November export (2026-11-27) it refused 2,593,093 quarantined rows, and with the quarantine overridden it
-flagged weeks 44 to 48 at 98.9 / 97.1 / 93.1 / 89.2 / 92.3%; the real readings' highest week was 17.6%.
+From 23 October 2026 the provider answered with values from its own forecast, marked as live.
+The check refuses an export that still holds those weeks (services/labelQuarantine.json), and
+any week whose live readings mostly repeat the week before.
 
-Run: python test_label_quarantine.py     (no pytest needed)
+Run:  python test_label_quarantine.py
 """
 import json
 import sys
@@ -73,7 +70,7 @@ def test_the_file_refuses_what_the_js_refuses():
 
 
 def test_the_file_refuses_a_broken_shape_as_the_js_does():
-    # The same fixtures as __tests__/labelQuarantine.test.js's shape test.
+    # The same cases as in labelQuarantine.test.js.
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp) / 'q.json'
         ok = {'id': 'w', 'label_source': 'live', 'from_date': '2026-10-23', 'through_date': '2026-11-25', 'evidence': ['x']}
@@ -89,7 +86,7 @@ def test_the_file_refuses_a_broken_shape_as_the_js_does():
 
 
 def test_the_limit_is_decided_on_whole_counts_not_a_rounded_percentage():
-    # 5,000 of 10,001 is 49.995%, which rounds to 50.00 but is under half.
+    # 49.995% rounds to 50.00 but is under half.
     assert not pf.repeating_week({'pairs': 10001, 'equal': 5000, 'equal_pct': 50.0})
     assert pf.repeating_week({'pairs': 10001, 'equal': 5001, 'equal_pct': 50.0})
     assert pf.repeating_week({'pairs': 10000, 'equal': 5000, 'equal_pct': 50.0})
@@ -120,7 +117,7 @@ def test_the_loader_refuses_a_pickle_that_never_met_the_current_quarantine():
         fio.require_label_trust({'y': [1]}, 'unstamped, analysis', env={fio.QUARANTINE_ENV: 'true'})
         fio.require_label_trust({'y': [1], fio.LABEL_TRUST_KEY: dict(good, repetition_policy='admitted_for_analysis')},
                                 'repetition, analysis', env={fio.REPETITION_ENV: 'true'})
-        # Through load_features itself, which every training and evaluation script calls.
+        # Through load_features, which every script calls.
         p = Path(tmp) / 'features_train.pkl'
         with open(p, 'wb') as f:
             pickle.dump({'X': np.zeros((2, 1), np.float32), 'y': np.zeros(2, np.float32)}, f)
@@ -136,8 +133,7 @@ def test_the_loader_refuses_a_pickle_that_never_met_the_current_quarantine():
 
 
 def test_a_replay_needs_a_current_stamp_beside_it():
-    # bandEval.js --rows-out writes <rows>.label-trust.json (services/labelQuarantine.js
-    # writeReplayStamp); hour_ranking_served.py reads through require_replay_stamp.
+    # bandEval.js writes this stamp and hour_ranking_served.py reads it.
     import features_io as fio
     with tempfile.TemporaryDirectory() as tmp:
         rows = Path(tmp) / 'rows.csv'
@@ -158,7 +154,7 @@ def test_a_replay_needs_a_current_stamp_beside_it():
         stamp.write_text(json.dumps({'quarantine_sha256': fio.quarantine_sha256(),
                                      'replay_sha256': fio.quarantine_sha256(rows)}), encoding='utf-8')
         fio.require_replay_stamp(rows, env={})
-        # The same stamp beside another replay copied over this one certifies nothing.
+        # A stamp does not cover another file copied over this one.
         rows.write_text('section,ml\nlive_time_holdout,0\n', encoding='utf-8')
         try:
             fio.require_replay_stamp(rows, env={})
@@ -177,7 +173,7 @@ def test_a_replay_needs_a_current_stamp_beside_it():
 
 
 def test_a_pickle_stamped_by_an_admitting_check_needs_the_same_override_to_load():
-    # The stamps here come from check_label_trust's own records, not written by hand.
+    # Stamps made from check_label_trust's own records.
     import features_io as fio
     with tempfile.TemporaryDirectory() as tmp:
         t = write(tmp, 'training_data.csv', weekly() + rows(['2026-10-09', '2026-11-06'], [40, 30]))
@@ -253,7 +249,7 @@ def test_forecast_rows_and_weekly_rows_in_the_window_are_not_quarantined():
 
 
 def test_a_feed_repeating_its_own_week_is_refused_whatever_the_date():
-    # 600 venues read at the same hour on two Fridays in December, every value repeated: a forecast feed.
+    # 600 venues with the same values on two Fridays: a forecast.
     recs = []
     for v in range(600):
         recs += rows(fridays('2027-01-01', 2), [40 + v % 5, 40 + v % 5], venue=v)
@@ -271,11 +267,11 @@ def test_a_feed_repeating_its_own_week_is_refused_whatever_the_date():
 
 
 def test_real_looking_readings_pass_and_too_few_pairs_never_flag():
-    # 600 venues, two Fridays, one in six repeated (about real readings' 13% to 18%).
+    # One in six repeated, as in real readings.
     recs = []
     for v in range(600):
         recs += rows(fridays('2027-01-01', 2), [40, 40 if v % 6 == 0 else 55], venue=v)
-    # 20 venues repeating every value: a week this small never decides.
+    # 20 venues are too few to decide.
     for v in range(1000, 1020):
         recs += rows(fridays('2027-03-05', 2), [30, 30], venue=v)
     with tempfile.TemporaryDirectory() as tmp:
@@ -288,8 +284,8 @@ def test_real_looking_readings_pass_and_too_few_pairs_never_flag():
 
 
 def test_closed_hours_that_honestly_read_zero_every_week_do_not_refuse_a_retrain():
-    # 600 venues closed at this hour (stored curve 0) read 0 on two Fridays: equal pairs,
-    # but rows the serving population never trains on. The same values at an open hour do refuse.
+    # Closed venues read 0 every week, and those rows never train. The same values at an open
+    # hour are refused.
     closed, open_ = [], []
     for v in range(600):
         closed += rows(fridays('2027-01-01', 2), [0, 0], venue=v, curve=0)

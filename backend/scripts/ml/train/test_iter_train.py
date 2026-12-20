@@ -1,17 +1,10 @@
-"""Fitting from row chunks gives the model that fitting the whole matrix gives.
+"""Training from row chunks has to give the same model as training on the whole matrix.
 
-WHY THIS FILE EXISTS. The November third candidate (about 54 to 90 million
-training rows) does not fit the training PC as one in-memory X plus the copies a
-fit makes of it, so prepare_features.py may write X beside the pickle
-(features_io.py) and train_model.py then reads it memory-mapped, a row chunk at a
-time (train_model.RowChunks, predict_rows). That is only acceptable if it changes
-nothing. These checks fit train_model.train_xgboost on one fixture with X in
-memory and with X memory-mapped from beside a pickle, at chunk sizes that split
-cities (the rows are shuffled, so every chunk holds several), and require the
-same booster bytes, parameters, metrics, out-of-fold predictions and per-fold
-category shifts, with and without early stopping.
+A very large X is kept beside the pickle and read a chunk at a time (train_model.RowChunks).
+The same data is fitted both ways here, with chunks that cut through cities, and the
+boosters, metrics and predictions have to be identical.
 
-Run: python test_iter_train.py     (no pytest needed)
+Run:  python test_iter_train.py
 """
 import gc
 import math
@@ -39,8 +32,7 @@ CITIES = ['ashford', 'bo', 'carrow', 'dunmore', 'eastleigh']
 CATEGORIES = ['bar', 'cafe', 'club']
 FEATURES = ['category_baseline', 'refined_category_baseline', 'hour', 'day_of_week',
             'price_level', 'rating', 'noise']
-# 7 and 61 cut every city into many chunks; 500 holds several cities a chunk; the
-# last is larger than the fixture, one chunk.
+# Many small chunks per city, a few cities per chunk, and everything in one chunk.
 CHUNK_SIZES = (7, 61, 500, 100_000)
 SWITCHES = ('FLOCK_MAX_DEPTH', 'FLOCK_N_ESTIMATORS', 'FLOCK_HYPERPARAM_SEARCH',
             'FLOCK_EARLY_STOPPING_ROUNDS')
@@ -48,7 +40,7 @@ THREADS = 2
 
 
 class switches:
-    """Set the given switches for one block, and put every one back after."""
+    """Set these switches for one block, then put them back."""
 
     def __init__(self, **values):
         self.values = values
@@ -80,9 +72,8 @@ def make_frame(seed=11):
                         if not served:
                             level -= 25
                         rt = int((hour + dow + venue) % 3 == 0)
-                        # A delta the clock features can learn in every city, so the
-                        # early-stopping probe keeps improving on held-out cities for
-                        # many rounds instead of stopping at its first tree.
+                        # Something the clock features can learn in every city, so early
+                        # stopping runs for many rounds.
                         signal = 9 * np.sin(hour / 2.5) + 6 * (dow >= 5) - 4 * (dow == 0)
                         busy = level + signal + rng.normal(0, 8 if rt else 2)
                         rows.append({
@@ -102,7 +93,7 @@ def make_frame(seed=11):
 
 
 def fixture():
-    """The real category pipeline on a small frame, rows shuffled across cities."""
+    """The real category steps on a small frame, with the rows shuffled."""
     df, _maps = add_baseline_features(make_frame())
     agg = build_category_cell_aggregates(df, 'city')
     rows = df[serving_population_mask(df['baseline_busyness'])].reset_index(drop=True)
@@ -119,7 +110,7 @@ def fixture():
 
 
 class external_x:
-    """X written beside a pickle with features_io and read back memory-mapped."""
+    """X written beside a pickle and read back as a map."""
 
     def __init__(self, X):
         self.X = X
@@ -145,10 +136,9 @@ class external_x:
 
 
 class recording_fits:
-    """Every XGBRegressor fit made inside the block, in order: its booster bytes and
-    its evaluation history. train_xgboost makes the early-stopping probe's fit (when
-    on), the shipped fit and one fit per fold, so a fold or probe booster that
-    differs is caught even where its predictions happen to agree."""
+    """Every fit made inside the block: its booster and its history. A fold that differs is
+    caught even when its predictions agree.
+    """
 
     def __enter__(self):
         self.owner = next(k for k in tm.XGBRegressor.__mro__ if 'fit' in vars(k))
@@ -190,7 +180,7 @@ def train(f, X, chunk_rows=None, **switch_values):
 
 
 def raw_oof(f, X, model, fold_cats, folds, chunk_rows=None):
-    """evaluate_city_cv's out-of-fold predictions before the reconstruction."""
+    """The fold predictions before the reconstruction."""
     saved = tm.reconstruct
     tm.reconstruct = lambda raw_delta, baseline, clamp: np.asarray(raw_delta, dtype=np.float64)
     try:
@@ -246,7 +236,7 @@ def test_early_stopping_from_chunks_stops_at_the_same_round():
     es = {'FLOCK_MAX_DEPTH': '6', 'FLOCK_N_ESTIMATORS': '400', 'FLOCK_EARLY_STOPPING_ROUNDS': '5'}
     want = train(f, f['X'], **es)
     info = want['es_info']
-    # The stop must be a real one: many trees kept, and fewer than the cap.
+    # A real stop: several trees, and fewer than the cap.
     assert info['enabled'] and 1 < info['best_iteration'] < info['n_estimators_requested'], info
     history = want['fits'][0]['evals']['validation_0']['gate_mae']
     assert len(history) == info['best_iteration'] + 5, (len(history), info)
@@ -271,10 +261,10 @@ def test_the_default_chunk_size_is_the_same_fit():
 
 
 def test_the_approximate_quantile_sketch_is_the_same_from_chunks():
-    """The fixture above is small enough for XGBoost's quantile sketch to be exact,
-    so it cannot see a chunking effect on the cut points. Here the sketch is in its
-    approximate regime, shown by the cuts moving when the same rows come in reverse
-    order, and chunks in row order still give the same cuts and the same booster."""
+    """On a small fixture XGBoost's quantiles are exact and chunks could not change them. This
+    one is large enough for approximate quantiles, shown by the cuts moving when the rows are
+    reversed.
+    """
     import xgboost as xgb
     rng = np.random.default_rng(1)
     n = 400_000

@@ -1,13 +1,8 @@
-"""The final refit: only a PASSED run may be refitted on everything, and its verdict is carried
-across only when the refit used the gated recipe.
+"""The final refit: only a run that passed may be refitted on everything, and its verdict is
+carried over only when both used the same recipe. Checked on hand-made metadata and on the
+records prepare_features.py really writes.
 
-Pins resolve_final_refit (prepare_features.py) and problems_with / carry (final_refit_gate.py)
-on hand-built metadata, the anchor-weight check on the sample_weight_policy records
-prepare_features.assign_sample_weights writes for small hand-built frames, and the
-unknown-provenance check on the records prepare_features.exclude_unknown_provenance writes.
-No data, no training.
-
-Run: python test_final_refit.py     (no pytest needed)
+Run:  python test_final_refit.py
 """
 import hashlib
 import json
@@ -25,9 +20,9 @@ PARAMS = {'max_depth': 8, 'n_estimators': 800, 'learning_rate': 0.01}
 
 
 def provenance(policy='exclude', rows=1):
-    """corpus_contract.unknown_provenance in the shape prepare_features.py records it: what
-    exclude_unknown_provenance did to each frame, and the variable that admits the rows. The
-    default is the registered run's: ML_ALLOW_UNKNOWN_PROVENANCE unset, the rows excluded."""
+    """corpus_contract.unknown_provenance as prepare_features.py records it. By default those
+    rows are left out.
+    """
     rec = {'realtime_rows': 2 * rows, 'unknown_provenance_rows': rows, 'policy': policy,
            'rows_excluded': rows if policy == 'exclude' else 0}
     return {'train': rec, 'holdout': dict(rec), 'env': 'ML_ALLOW_UNKNOWN_PROVENANCE'}
@@ -37,8 +32,9 @@ POLICY = dict({k: f'{k}-v' for k in frg.POLICY_KEYS}, unknown_provenance=provena
 
 
 def weights(policy='auto', **over):
-    """sample_weight_policy in the shape prepare_features.assign_sample_weights records. The
-    default is the registered run's: FLOCK_WEEKLY_ANCHOR_WEIGHT=auto, run-length weights on."""
+    """sample_weight_policy as assign_sample_weights records it. By default: auto, with
+    run-length weights.
+    """
     w = {'policy': policy, 'weight': 0.0076 if policy == 'auto' else 0.05,
          'live_run_length': {'policy': 'on', 'env': 'FLOCK_RUN_LENGTH_WEIGHTS'},
          'realtime_loss_share': 0.8}
@@ -48,13 +44,11 @@ def weights(policy='auto', **over):
     return w
 
 
-# The refit solves auto on a larger frame: the weight reaches its 0.05 cap and live rows carry
-# more of the loss. Same recipe.
+# The same recipe on a larger frame: the weight reaches its 0.05 cap.
 REFIT_WEIGHTS = {'weight': 0.05, 'realtime_loss_share': 0.9086}
 
 
-# What check_label_trust records for a run prepared under the current label
-# quarantine: a gated run without it cannot be refitted on.
+# Without this record a run cannot be refitted.
 TRUST = {'quarantine': {'quarantine_sha256': pf.features_io.quarantine_sha256(), 'policy': 'refuse'},
          'repetition': {'policy': 'refuse'}}
 
@@ -173,7 +167,7 @@ def test_gate_refuses_a_verdict_scored_through_a_quantile_map():
 
 
 def weight_problems(gated_weights, refit_weights):
-    """problems_with on a gated run and its refit that differ only in sample_weight_policy."""
+    """problems_with, when only sample_weight_policy differs."""
     with tempfile.TemporaryDirectory() as tmp:
         g = gated_meta(sample_weight_policy=gated_weights)
         p = write(tmp, g)
@@ -186,7 +180,7 @@ def assert_refused(found, needle):
 
 def test_gate_refuses_another_anchor_weight_policy():
     assert_refused(weight_problems(weights(), weights('default')), 'sample_weight_policy.policy differs')
-    # default and explicit at the same weight are still two recipes
+    # The same weight set two ways is still two recipes.
     assert_refused(weight_problems(weights('default'), weights('explicit')),
                    'sample_weight_policy.policy differs')
     assert_refused(weight_problems(weights(), weights(**REFIT_WEIGHTS, live_run_length={'policy': 'off'})),
@@ -198,7 +192,7 @@ def test_gate_refuses_another_fixed_anchor_weight():
                    'sample_weight_policy.weight differs')
     assert_refused(weight_problems(weights('explicit', weight=0.01), weights('explicit', weight=0.02)),
                    'sample_weight_policy.weight differs')
-    # the loss share each frame came out at is not part of the recipe
+    # The share of the loss is an outcome, not part of the recipe.
     assert weight_problems(weights('explicit', weight=0.01),
                            weights('explicit', weight=0.01, realtime_loss_share=0.93)) == []
 
@@ -239,8 +233,9 @@ def test_gate_refuses_a_missing_weight_record():
 
 
 def written_weight_record(live, weekly, env, run_policy='on'):
-    """The sample_weight_policy prepare_features.assign_sample_weights records for a frame of
-    `live` live readings (each a run of one) and `weekly` weekly anchors, as JSON stores it."""
+    """What assign_sample_weights records for `live` live readings and `weekly` weekly rows, as
+    JSON stores it.
+    """
     import pandas as pd
     df = pd.DataFrame({'is_realtime': [1] * live + [0] * weekly,
                        'label_provenance': ['live'] * live + ['weekly'] * weekly,
@@ -250,8 +245,7 @@ def written_weight_record(live, weekly, env, run_policy='on'):
 
 
 def test_gate_compares_the_records_prepare_features_writes():
-    # The check used to compare sample_weight_policy['mode'], a key the writer never sets, so
-    # every pair below passed it as None == None.
+    # Real records, so a key the writer never sets cannot compare as equal.
     auto = {pf.WEEKLY_ANCHOR_WEIGHT_ENV: 'auto'}
     gated = written_weight_record(60, 1700, auto)             # solved under the cap
     refit = written_weight_record(400, 1900, auto)            # capped at 0.05
@@ -266,8 +260,9 @@ def test_gate_compares_the_records_prepare_features_writes():
 
 
 def provenance_problems(gated_record, refit_record):
-    """problems_with on a gated run and its refit that differ only in
-    corpus_contract.unknown_provenance. None leaves the record out."""
+    """problems_with, when only corpus_contract.unknown_provenance differs. None leaves the
+    record out.
+    """
     def contract(rec):
         c = {k: v for k, v in POLICY.items() if k != 'unknown_provenance'}
         c['label_trust'] = TRUST
@@ -282,13 +277,12 @@ def provenance_problems(gated_record, refit_record):
 
 
 def test_gate_refuses_another_unknown_provenance_policy():
-    # ML_ALLOW_UNKNOWN_PROVENANCE=true on one run only: the realtime rows that predate
-    # label_source train at the live weight in that run and not in the other.
+    # Admitted in one run only: one of them trained on rows the other left out.
     for gated, refit in ((provenance(), provenance('admit_at_live_weight')),
                          (provenance('admit_at_live_weight'), provenance())):
         assert_refused(provenance_problems(gated, refit),
                        'corpus_contract.unknown_provenance.train.policy differs')
-    # the counts are what each frame held, and a refit holds more rows
+    # The counts may differ.
     assert provenance_problems(provenance(), provenance(rows=7)) == []
     for gated, refit in ((provenance(), None), (None, provenance()), (provenance(), {'env': 'x'})):
         assert_refused(provenance_problems(gated, refit),
@@ -296,9 +290,9 @@ def test_gate_refuses_another_unknown_provenance_policy():
 
 
 def written_provenance_record(admit):
-    """corpus_contract.unknown_provenance as prepare_features.py records it for frames holding a
-    realtime row that predates label_source, with ML_ALLOW_UNKNOWN_PROVENANCE unset or true, as
-    JSON stores it."""
+    """What prepare_features.py records for frames with an older live row, with
+    ML_ALLOW_UNKNOWN_PROVENANCE unset or true, as JSON stores it.
+    """
     import pandas as pd
 
     def frame():
@@ -319,8 +313,7 @@ def written_provenance_record(admit):
 
 
 def test_gate_compares_the_provenance_records_prepare_features_writes():
-    # The gate used to compare no part of corpus_contract.unknown_provenance, so a refit run with
-    # ML_ALLOW_UNKNOWN_PROVENANCE=true carried a verdict the gated run earned without those rows.
+    # Again with real records.
     excluded, admitted = written_provenance_record(False), written_provenance_record(True)
     assert excluded['train']['policy'] == 'exclude', excluded
     assert admitted['train']['policy'] == 'admit_at_live_weight', admitted
@@ -330,9 +323,8 @@ def test_gate_compares_the_provenance_records_prepare_features_writes():
                    'corpus_contract.unknown_provenance.train.policy differs')
 
 
-
 def test_a_verdict_measured_before_the_label_quarantine_is_neither_refitted_on_nor_carried():
-    # The November gate passed on readings the provider generated and carries no label_trust.
+    # A run from before the label check has no label_trust.
     for trust, why in ((None, 'prepared before the label quarantine'),
                        (dict(TRUST, quarantine={'quarantine_sha256': '0' * 64, 'policy': 'refuse'}), 'another version'),
                        (dict(TRUST, quarantine=dict(TRUST['quarantine'], policy='admitted_for_analysis')), 'admitted quarantined'),
@@ -352,8 +344,7 @@ def test_a_verdict_measured_before_the_label_quarantine_is_neither_refitted_on_n
 
 
 def test_a_refit_prepared_with_labels_the_quarantine_refuses_does_not_inherit_a_clean_verdict():
-    # A clean gated run, then a refit prepared with quarantined or repeating labels admitted
-    # for analysis, or before the quarantine, or against another version of it.
+    # A clean run, then a refit whose labels were not checked, or not against the same list.
     for trust, why in ((None, 'prepared before the label quarantine'),
                        (dict(TRUST, quarantine={'quarantine_sha256': '0' * 64, 'policy': 'refuse'}), 'another version'),
                        (dict(TRUST, quarantine=dict(TRUST['quarantine'], policy='admitted_for_analysis')), 'admitted quarantined'),

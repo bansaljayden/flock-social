@@ -1,15 +1,9 @@
-"""The model's size moves only through FLOCK_MAX_DEPTH and FLOCK_N_ESTIMATORS.
+"""FLOCK_MAX_DEPTH and FLOCK_N_ESTIMATORS are the only way to change the model's size.
 
-WHY THIS FILE EXISTS. The November runbook (2026-11-25) lets the capacity
-probe choose a deeper or longer model on training cities, and that choice has
-to reach both candidates and the final refit the same way, recorded where
-final_refit_gate.py compares the recipe (best_params). These checks pin what
-the switches do: unset, the registered FIXED_PARAMS size is fitted; set, only
-depth and tree count change, the fitted booster has that size, and the
-metadata names the switch; a malformed value, or a switch beside the search,
-stops the run instead of training a size nobody chose.
+Unset, the fixed size is fitted. Set, only depth and tree count change, and the metadata
+names the switch. A bad value stops the run.
 
-Run: python test_size_switches.py     (no pytest needed)
+Run:  python test_size_switches.py
 """
 import os
 import sys
@@ -28,7 +22,7 @@ SWITCHES = ('FLOCK_MAX_DEPTH', 'FLOCK_N_ESTIMATORS', 'FLOCK_HYPERPARAM_SEARCH',
 
 
 class switches:
-    """Set the given switches for one block, and put every one back after."""
+    """Set these switches for one block, then put them back."""
 
     def __init__(self, **values):
         self.values = values
@@ -89,8 +83,7 @@ def test_unset_is_the_registered_size():
 
 
 def test_the_registered_size_is_depth_8_and_800_trees():
-    # The runbook's "registered setting" is this pair; a silent edit here would
-    # move the comparator of the capacity probe's 2% rule.
+    # The size the other candidates are compared with.
     assert tm.FIXED_PARAMS['max_depth'] == 8 and tm.FIXED_PARAMS['n_estimators'] == 800
     assert tm.FIXED_PARAMS['learning_rate'] == 0.01
 
@@ -99,7 +92,7 @@ def test_switches_change_only_depth_and_tree_count():
     model, params, hp_info = fit(FLOCK_MAX_DEPTH='3', FLOCK_N_ESTIMATORS='7')
     assert params == {**tm.FIXED_PARAMS, 'max_depth': 3, 'n_estimators': 7}, params
     assert hp_info['size_switches'] == {'FLOCK_MAX_DEPTH': 3, 'FLOCK_N_ESTIMATORS': 7}, hp_info
-    # The note says which values are not the v2.3.0 search's.
+    # The note says which values differ.
     assert hp_info['note'].endswith(
         " The size switches set max_depth and n_estimators (size_switches); every other value is the v2.3.0 search's."), hp_info['note']
     assert model.get_params()['max_depth'] == 3
@@ -141,13 +134,13 @@ def test_early_stopping_through_the_trainer_caps_at_the_switched_size():
         out = tm.train_xgboost(X, y, cv, folds, cities, baseline, y_actual, sw,
                                tm.DEFAULT_DELTA_CLAMP, 'cpu', 1)
     model, params, hp_info, es_info = out[0], out[4], out[5], out[6]
-    # The probe was handed the switched size, and the shipped fit is the round it chose.
+    # The probe got the switched size, and the shipped fit has the round it chose.
     assert es_info['enabled'] and es_info['n_estimators_requested'] == 6, es_info
     assert params['n_estimators'] == es_info['best_iteration'] <= 6, (params, es_info)
     assert params['max_depth'] == 2 and model.get_params()['max_depth'] == 2
     assert model.get_booster().num_boosted_rounds() == params['n_estimators']
     assert hp_info['size_switches'] == {'FLOCK_MAX_DEPTH': 2, 'FLOCK_N_ESTIMATORS': 6}, hp_info
-    # The tree count is early stopping's, under the switched cap, and the note says so.
+    # The note says the tree count came from early stopping.
     assert hp_info['note'].endswith(
         ' The size switches set max_depth and n_estimators (size_switches); early stopping '
         "chose n_estimators (early_stopping); every other value is the v2.3.0 search's."), hp_info['note']
@@ -171,8 +164,7 @@ def test_the_experiments_that_keep_the_registered_size_refuse_a_switch():
     import subprocess
     env = {k: v for k, v in os.environ.items() if k not in SWITCHES}
     env['FLOCK_MAX_DEPTH'] = '10'
-    # Pinned so a script that checks the device at import (within_city_eval) reaches
-    # main() and its size check, whatever this shell's own device setting is.
+    # So the script gets past its device check on any machine.
     env['FLOCK_TRAIN_DEVICE'] = 'cpu'
     env['FLOCK_TRAIN_THREADS'] = '1'
     for script in ('train_two_head.py', 'within_city_eval.py', 'sports_ablation.py'):

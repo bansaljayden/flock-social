@@ -1,18 +1,11 @@
-"""The live features, checked on small frames: what each one reads, and that
-nothing at or after a row's own hour can reach it.
+"""The live features on small frames: what each one reads, and that a row never sees its own
+reading or a later one.
 
-WHY THIS FILE EXISTS. prepare_features.add_live_features hands the model the
-venue's newest earlier live reading, its trailing offset and the curve an hour
-earlier (2026-09-26). The label of a live row IS a live reading, and the next
-row's feature is built from the same readings, so the one mistake that would
-flatter every metric while teaching nothing is a feature that sees its own
-row's reading, or a later one. That is pinned here by perturbation: every
-reading at or after a row's slot is changed, the row's own label among them,
-and not one of the row's five values may move. Serving parity is pinned
-separately (__tests__/mlLiveFeatureParity.test.js runs mlPredictor against
-this code).
+A live row's label is itself a reading, so a feature that could see it would look very good
+and teach nothing. Every reading at or after a row's hour is changed here, and none of the
+row's five values may move.
 
-Run: python test_live_features.py     (no pytest needed)
+Run:  python test_live_features.py
 """
 import sys
 import traceback
@@ -100,8 +93,7 @@ def test_nothing_at_or_after_the_slot_moves_a_feature():
                 f'{col} of row {i} moved when only readings at or after its slot changed: '
                 f'{base.loc[i, col]} -> {after.loc[i, col]}')
         checked += 1
-        # And the features DO read the past: changing the readings before the
-        # slot moves them wherever there was an earlier reading.
+        # Changing the readings before the hour does move them.
         past = []
         for r in rows:
             r2 = dict(r)
@@ -125,16 +117,16 @@ def test_what_each_feature_reads():
     rows += [live(1, d, 10, 70, c), live(1, d, 12, 90, c), live(1, d, 14, 20, c, source='forecast')]
     df = build(rows + [live(1, d, 15, 55, c)])
     last = df.iloc[-1]
-    # Newest LIVE reading strictly earlier: 12:00 (the 14:00 one is a forecast).
+    # The newest earlier live reading is at 12:00; the one at 14:00 is a forecast.
     assert last['last_live_age_h'] == 3 and last['last_live_dev'] == 90 - 40, last[LIVE].to_dict()
     # Median of (70-40, 90-40) = 40.
     assert last['recent_offset'] == 40 and last['recent_offset_n'] == 2, last[LIVE].to_dict()
     assert last['curve_prev_hour'] == 40
-    # The 10:00 reading's own row: nothing earlier.
+    # The 10:00 reading's own row has nothing earlier.
     first = df[(df['observed_date'] == d) & (df['hour'] == 10)].iloc[0]
     assert first['last_live_age_h'] == pf.LIVE_MISSING_AGE_H and first['last_live_dev'] == 0
     assert first['recent_offset'] == 0 and first['recent_offset_n'] == 0
-    # 12:00: one earlier reading, below the offset's floor of two.
+    # 12:00 has one earlier reading, and the offset needs two.
     second = df[(df['observed_date'] == d) & (df['hour'] == 12)].iloc[0]
     assert second['last_live_age_h'] == 2 and second['recent_offset_n'] == 0
 

@@ -1,17 +1,7 @@
-"""crowd_model.onnx.gz: written deterministically, read back to the same graph.
+"""crowd_model.onnx.gz: the same input gives the same bytes, it unpacks to the same graph, a
+damaged file is refused, and the plain file wins when both are there.
 
-WHY THIS FILE EXISTS. A 2,000-tree model is over GitHub's 100 MB per-file
-limit as a plain .onnx, so export_model.py also writes crowd_model.onnx.gz and
-a models directory may ship only that. These checks pin model_files.py, which
-both sides use: gzip_bytes gives the same bytes for the same input (level 9,
-mtime 0, no file name, OS byte 255), the bytes decompress to the input, a
-corrupt or truncated .gz raises, onnx_file prefers the plain file, and an
-onnxruntime session built from the decompressed tracked model answers exactly
-as one built from its path. export_model.py's own use (the .gz beside the
-graph, the four fingerprints in the metadata) is checked by
-__tests__/mlExportContracts.test.js, which runs the real export.
-
-Run: python test_onnx_gz.py     (no pytest needed)
+Run:  python test_onnx_gz.py
 """
 import gzip
 import shutil
@@ -26,8 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import model_files as mf  # noqa: E402
 
 MODELS = Path(__file__).parent.parent / 'models'
-# The tracked graph in whichever form models/ ships it: the plain .onnx today,
-# the .gz alone once a model is over GitHub's file limit.
+# The tracked model, in whichever form it is there.
 TRACKED = mf.onnx_file(MODELS)
 SAMPLE = bytes(range(256)) * 4096 + b'flock' * 1000
 
@@ -52,7 +41,7 @@ def test_gzip_is_level_9_and_round_trips():
     gz = mf.gzip_bytes(SAMPLE)
     assert mf.gunzip_bytes(gz) == SAMPLE
     assert gzip.decompress(gz) == SAMPLE
-    # The deflate stream is zlib's level 9 on the same input.
+    # What zlib itself gives at level 9.
     co = zlib.compressobj(9, zlib.DEFLATED, -zlib.MAX_WBITS)
     assert gz[10:-8] == co.compress(SAMPLE) + co.flush(), 'the deflate stream is not level 9'
 

@@ -1,16 +1,9 @@
-"""within_city_eval.py's rebuild weighs rows exactly as prepare_features.main() does.
+"""within_city_eval.py rebuilds the training frame and only measures when the rebuild equals
+features_train.pkl. Checked here on small frames: the weights, the switches and the time
+holdout come out as in prepare_features.main(), and an X beside the pickle is refused before
+the rebuild starts.
 
-WHY THIS FILE EXISTS. within_city_eval.py rebuilds the training frame and
-refuses to measure anything unless the rebuild equals features_train.pkl,
-sample_weight included. prepare_features divides each live reading's weight by
-the length of its run of identical consecutive-hour readings, counted before
-the serving filter, and solves the weekly anchor against the realtime total.
-The rebuild wrote a fixed ladder of its own (live 1.0, forecast 0.3, weekly
-0.05), so its equality check refused every rebuild. It now calls
-filter_and_weight_like_prepare_features, and this pins that function to
-main()'s arithmetic on a small frame.
-
-Run: python test_within_city_rebuild.py     (no pytest needed)
+Run:  python test_within_city_rebuild.py
 """
 import os
 import sys
@@ -35,12 +28,9 @@ def row(venue, date, hour, value, baseline=30.0, prov='live', realtime=1):
             'baseline_busyness': baseline, 'is_realtime': realtime, 'label_provenance': prov}
 
 
-# Venue 1 reads 40 at 17, 18 and 19: one run of three, whose middle hour has no
-# curve (baseline 0) and is filtered out as a row the model never serves. The
-# run is still three: it is counted before the filter, as main() counts it, so
-# the two surviving hours weigh a third each, not one each. Venue 2 has a run
-# of two (55 at 20 and 21), a forecast-labelled hour and an unknown-provenance
-# realtime row, which main() excludes. Two weekly anchors, one without a curve.
+# Venue 1 reads 40 three hours in a row, and the middle hour has no baseline. The run still
+# counts three, because it is counted before the filter. Venue 2 has a run of two, a forecast
+# hour and a live row of unknown provenance. Then two weekly rows, one without a baseline.
 ROWS = [
     row(1, '2026-09-02', 17, 40), row(1, '2026-09-02', 18, 40, baseline=0.0), row(1, '2026-09-02', 19, 40),
     row(2, '2026-09-02', 20, 55), row(2, '2026-09-02', 21, 55),
@@ -57,7 +47,7 @@ def frame():
 
 
 def main_order(df):
-    """prepare_features.main()'s steps from the run lengths to the weights, restated."""
+    """main()'s steps from the run lengths to the weights, written out again."""
     df['live_run_length'] = pf.live_run_lengths(df)
     df = df[pf.serving_population_mask(df['baseline_busyness'])]
     df['label_provenance'] = df['label_provenance'].fillna('unknown')
@@ -73,7 +63,7 @@ def test_the_rebuild_weighs_every_row_as_prepare_features_does():
     assert list(got.index) == list(want.index), (list(got.index), list(want.index))
     assert np.array_equal(got['sample_weight'].to_numpy(), want['sample_weight'].to_numpy()), (
         got['sample_weight'].tolist(), want['sample_weight'].tolist())
-    # The comparison verify_rebuild makes, in the dtype it makes it.
+    # As verify_rebuild compares them.
     assert np.array_equal(got['sample_weight'].to_numpy().astype(np.float32),
                           want['sample_weight'].to_numpy().astype(np.float32))
 
@@ -89,7 +79,7 @@ def test_runs_are_counted_before_the_serving_filter():
 
 def test_tiers_exclusions_and_the_weekly_anchor():
     got = wce.filter_and_weight_like_prepare_features(frame())
-    # Unknown provenance is excluded; the curve-less weekly anchor is filtered.
+    # The unknown row and the weekly row without a baseline are gone.
     assert not (got['label_provenance'] == 'unknown').any()
     assert len(got) == 7, len(got)
     fc = got[got['label_provenance'] == 'forecast']['sample_weight'].tolist()
@@ -109,10 +99,7 @@ def test_the_old_fixed_ladder_is_gone():
     assert 'filter_and_weight_like_prepare_features(train_df)' in body
 
 
-# --- The rest of main()'s train branch: the sports columns, the live-feature
-# policy and the time holdout. The rebuild once skipped all three, so a
-# sports-on or live-off features_train.pkl, or any run with the default
-# 14-day time holdout, was refused by verify_rebuild.
+# The sports columns, the live-feature switch and the time holdout.
 
 def _body(src, start, end_marker):
     body = src[src.index(start):]
@@ -120,15 +107,14 @@ def _body(src, start, end_marker):
 
 
 def _train_feature_steps(body):
-    """The ordered add_* steps a body applies to train_df, pf. prefix dropped."""
+    """The add_* steps a function applies to train_df, in order."""
     import re
     return re.findall(r'train_df(?:, \w+)? = (?:pf\.)?(add_\w+)\(train_df\b', body)
 
 
 def test_the_rebuild_builds_every_feature_step_main_builds_in_the_same_order():
     here = Path(__file__).parent
-    # main() and main_streamed() both build the training frame's features
-    # through add_training_features, so that is where the order is.
+    # main() and main_streamed() both build the features here.
     main_src = _body((here / 'prepare_features.py').read_text(encoding='utf-8'),
                      'def add_training_features(', 'def add_temp_norm_metadata(')
     rebuild_src = _body((here / 'within_city_eval.py').read_text(encoding='utf-8'),
@@ -178,7 +164,7 @@ def test_live_features_off_drops_the_five_exactly_as_main_does():
     feats_off, reasons = _with_policy('off', off)
     assert not set(pf.LIVE_FEATURE_NAMES) & set(feats_off), feats_off
     assert 'hour' in feats_off
-    # The reason main() records, word for word.
+    # The same reason main() records.
     assert all(reasons[n] == 'FLOCK_LIVE_FEATURES=off (ablation)' for n in pf.LIVE_FEATURE_NAMES)
     feats_on = _with_policy('on', on)
     assert set(pf.LIVE_FEATURE_NAMES) <= set(feats_on), feats_on
@@ -201,8 +187,7 @@ def test_the_time_holdout_is_cut_as_main_cuts_it_over_both_frames():
             [_dated(d, 'philly') for d in days[:25]]
             + [_dated(d, 'philly', source='forecast') for d in days[:25]]
             + [_dated(None, 'philly', source='', realtime=0)] * 3)
-        # The holdout city's newest live reading is later than training's, so
-        # the cut is five days deeper than training's own dates would put it.
+        # The holdout city was read five days longer, so the cut moves with it.
         holdout = pd.DataFrame([_dated(d, 'miami') for d in days])
         got = wce.time_holdout_like_prepare_features(
             train.copy(), holdout[['is_realtime', 'label_source', 'observed_date']])
@@ -211,7 +196,7 @@ def test_the_time_holdout_is_cut_as_main_cuts_it_over_both_frames():
         assert th['from_date'] == '2026-09-17', th
         assert list(got.index) == list(want.index)
         assert got['observed_date'].dropna().max() == '2026-09-16'
-        # Weekly rows stay; every realtime row on or after the cut leaves.
+        # Weekly rows stay, and live rows from the cut on are gone.
         assert int((got['is_realtime'] == 0).sum()) == 3
         assert len(got) == len(train) - 2 * (25 - 16)
     finally:
@@ -220,19 +205,17 @@ def test_the_time_holdout_is_cut_as_main_cuts_it_over_both_frames():
                 os.environ[k] = v
 
 
-# --- An X kept beside the pickle (features_io) is refused BEFORE the rebuild.
-# within_city_eval rebuilds the whole frame and copies X in memory, so at the
-# third candidate's size the rebuild itself is what must not start. main() runs
-# on a scratch features_train.pkl with rebuild_training_frame replaced by a
-# tripwire; reaching it means the check came too late, or not at all.
+# An X beside the pickle is too large for this script. The rebuild is replaced by one that
+# raises, so the test sees whether the refusal came first.
 
 class _RebuildReached(Exception):
     pass
 
 
 def _run_main_on(write_pickle):
-    """within_city_eval.main() over a scratch folder: ('refused', message) or
-    ('rebuilt', the feature_cols the rebuild was handed)."""
+    """within_city_eval.main() in a scratch folder: ('refused', message) or ('rebuilt', the
+    columns it was given).
+    """
     import gc
     import tempfile
 
@@ -276,8 +259,7 @@ def _write_external(folder, x_name, write_file=True):
 
 
 def test_an_x_file_under_another_name_is_refused_before_the_rebuild():
-    # load_features accepts any X_file name beside the pickle; the default
-    # features_train.X.npy does not exist here, and the refusal must not need it.
+    # The X file can have any name, and the refusal may not depend on the default one.
     outcome, said = _run_main_on(lambda d: _write_external(d, 'registered.X.npy'))
     assert outcome == 'refused' and 'keeps X beside it (registered.X.npy)' in said, (outcome, said)
 
