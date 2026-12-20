@@ -85,5 +85,4 @@ test('a flock started from an event keeps the event\'s instant and name', () => 
   // The event's own time, said as the row's value (its "comes from the
   // event listing" note went with the fine print).
   expect(create).toMatch(/>When the event is<\/p>\s*<p [^>]*>\{whenLong\}<\/p>/);
-  expect(create).toMatch(/if \(eventName && !flockName\) setFlockName\(eventName\);/);
 });

@@ -53,6 +53,7 @@ export default function CreateScreen({
   inviteSearchError,
   inviteSearching,
   isLoading,
+  nameFromEventRef,
   needsEmailVerification,
   newlyCreatedFlockRef,
   // The venue sheet, for the picked venue's photo and name.
@@ -256,11 +257,13 @@ export default function CreateScreen({
       || (selectedVenueForCreate?.event_date && selectedVenueForCreate?.event_time ? `${selectedVenueForCreate.event_date}T${selectedVenueForCreate.event_time}` : null);
     const fixedEventAt = fixedEventIso && !Number.isNaN(new Date(fixedEventIso).getTime()) ? new Date(fixedEventIso) : null;
     const eventAt = fixedEventAt || resolveEventTime(flockDate, flockTime);
-    // The event's name is the obvious name for the plan; seeded once into an
-    // empty box, never over something typed.
+    // The event's name is the plan's until the person types one: it changes and
+    // goes with the event, never over something typed.
     const eventName = selectedVenueForCreate?.event_name || '';
     useEffect(() => {
-      if (eventName && !flockName) setFlockName(eventName);
+      const before = nameFromEventRef.current;
+      nameFromEventRef.current = eventName;
+      if (flockName !== eventName && (!flockName || flockName === before)) setFlockName(eventName);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [eventName]);
     const whenShort = eventAt.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -268,6 +271,11 @@ export default function CreateScreen({
     const trimmedName = flockName.trim();
     const suggestedToShow = suggestedUsers.filter(u => !flockFriends.some(f => f.id === u.id));
     const openVenuePicker = () => { setPickingVenueForCreate(true); setCurrentTab('explore'); setCurrentScreen('main'); };
+    const browseRef = useRef(null);
+    const removeVenue = () => {
+      setSelectedVenueForCreate(null);
+      requestAnimationFrame(() => browseRef.current?.focus({ preventScroll: true }));
+    };
     /* The state lives in FlockAppInner, not here, so simply not clearing it is the whole
        fix. */
     const leave = () => { setCurrentScreen('main'); setFlockNameError(''); };
@@ -410,7 +418,7 @@ export default function CreateScreen({
               <FormRow divided>
                 <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
                   <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy }}>Venue</span>
-                  <span style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', fontWeight: '600' }}>Optional</span>
+                  <button type="button" className="hit44" aria-label={`Remove ${selectedVenueForCreate.name}`} onClick={removeVenue} style={{ padding: 0, border: 'none', background: 'none', color: 'var(--text-secondary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>Remove</button>
                 </div>
                 {(() => {
                   /* An event's own image is not Google's and opens nothing. */
@@ -471,7 +479,7 @@ export default function CreateScreen({
               <FormRow divided style={{ padding: 0 }}>
                 {/* Plain hit44, not glass-secondary: that class paints its own background
                     and border with !important, which would put a box inside the card. */}
-                <button className="hit44" onClick={openVenuePicker} style={{ width: '100%', padding: '12px', border: 'none', backgroundColor: 'transparent', cursor: 'pointer', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '12px', borderBottomLeftRadius: '13px', borderBottomRightRadius: '13px' }}>
+                <button ref={browseRef} className="hit44" onClick={openVenuePicker} style={{ width: '100%', padding: '12px', border: 'none', backgroundColor: 'transparent', cursor: 'pointer', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '12px', borderBottomLeftRadius: '13px', borderBottomRightRadius: '13px' }}>
                   <IconBox>{Icons.mapPin(colors.navy, 18)}</IconBox>
                   <span style={{ flex: 1, minWidth: 0, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Browse venues</span>
                   <span style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', fontWeight: '600', flexShrink: 0 }}>Optional</span>

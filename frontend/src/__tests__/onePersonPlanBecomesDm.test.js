@@ -164,6 +164,7 @@ function props(overrides = {}) {
     inviteSearchError: '',
     inviteSearching: false,
     isLoading: false,
+    nameFromEventRef: { current: '' },
     needsEmailVerification: () => false,
     newlyCreatedFlockRef: { current: null },
     selectedVenueForCreate: null,
