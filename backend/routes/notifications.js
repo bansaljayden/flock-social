@@ -37,7 +37,7 @@ router.post('/register',
       const rawZone = typeof req.body.timezone === 'string' ? req.body.timezone.trim() : '';
       const timezone = rawZone ? rawZone.slice(0, 64) : null;
 
-      // A device token belongs to exactly ONE account. the old
+      // A device token belongs to exactly ONE account. The old
       // delete-then-insert pair wasn't atomic — two concurrent registrations
       // could both delete, then both insert, leaving the token on two
       // accounts. UNIQUE(token) (migration 002) makes this single upsert a

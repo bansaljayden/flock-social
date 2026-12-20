@@ -13,7 +13,7 @@
 # 62 and 63 both died that way: "Element not found: Nest", five minutes in, with
 # no failing assertion anywhere near the login.
 #
-# TWO SHAPES, AND WHICH ONE APPEARS IS THE SERVER'S CHOICE.
+# Two shapes, and which one appears is the server's choice.
 #   * An existing account being backfilled gets the FULL DATE: an <input
 #     type="date"> labelled "Date of birth" (LoginScreen.js), which on iOS is a
 #     native picker rather than a keyboard field.

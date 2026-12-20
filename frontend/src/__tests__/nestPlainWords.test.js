@@ -9,7 +9,7 @@ const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replac
 const HOME = APP.slice(APP.indexOf('const HomeScreen = () => {'), APP.indexOf('// The past flocks screen was declared here'));
 
 test('a list that did not load says the plans are still there, once, with Try again', () => {
-  const note = HOME.slice(HOME.indexOf('{!flocksLoading && flocksError && ('), HOME.indexOf('{/* NOTHING ON YET.'));
+  const note = HOME.slice(HOME.indexOf('{!flocksLoading && flocksError && ('), HOME.indexOf('{/* Nothing on yet.'));
   expect(note).toContain('title={flocksError}');
   expect(note).toContain('body="Your plans are still there."');
   expect(note).toContain('>Try again</button>');

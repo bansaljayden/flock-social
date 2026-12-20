@@ -349,7 +349,7 @@ test('a vote can be cast, moved and taken back, and every surface agrees', async
   await expect(sheet(alpha.page).getByText(/^2 votes cast/)).toBeVisible();
   await expect(sheet(alpha.page).getByRole('button', { name: /^The Wren Room/ })).toContainText(/no votes yet/i);
 
-  // THE OTHER PERSON SEES IT.
+  // The other person sees it.
   await openFlock(bravo.page);
   await openVotePanel(bravo.page);
   await expect(sheet(bravo.page).getByRole('button', { name: /^Corvid Coffee/ })).toContainText(`Alpha ${t}`);
@@ -357,7 +357,7 @@ test('a vote can be cast, moved and taken back, and every surface agrees', async
   // Bravo has cast nothing, so nothing on Bravo's screen may claim otherwise.
   await expect(sheet(bravo.page).getByText(/you voted for/i)).toHaveCount(0);
 
-  // THE SECOND SURFACE THAT SHOWS TALLIES, which is the flock detail screen.
+  // The second surface that shows tallies, which is the flock detail screen.
   await sheet(alpha.page).getByRole('button', { name: /^close$/i }).click();
   await alpha.page.getByRole('button', { name: 'Back', exact: true }).click();
   await alpha.page.getByRole('button', { name: 'Nest', exact: true }).click();
@@ -486,7 +486,7 @@ test('the group budget is one band everyone shares, and nobody else ever sees yo
   await submitBudget(bravo.page, AMOUNT_BRAVO);
   await submitBudget(charlie.page, AMOUNT_CHARLIE);
 
-  // ONE NUMBER, THE SAME ONE, FOR EVERYONE.
+  // One number, the same one, for everyone.
   for (const p of [alpha, bravo, charlie]) {
     await reenterFlock(p.page);
     await openCashPool(p.page);

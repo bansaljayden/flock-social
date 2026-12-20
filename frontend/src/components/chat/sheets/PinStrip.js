@@ -145,7 +145,7 @@ export default function PinStrip({
         }}
       >
         <span className="cs-strip-thumb" aria-hidden="true">
-          {/* A thumbnail that 404s FALLS BACK TO THE GLYPH, not to the browser's
+          {/* A thumbnail that 404s falls back to the glyph, not to the browser's
               broken-image mark. */}
           {isVenue && model.thumbUrl && brokenUrl !== model.thumbUrl
             ? (

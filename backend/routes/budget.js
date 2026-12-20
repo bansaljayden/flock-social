@@ -52,7 +52,7 @@ function settledCeiling(budgetLocked, cachedCeiling) {
   return bandCeiling(cachedCeiling);
 }
 
-// routes/venues.js closed exactly this shape for venue_votes in an earlier change, where
+// routes/venues.js closed exactly this shape for venue_votes earlier, where
 // a vote outlived its voter and skewed the tally the flock goes by. Same rule
 // here, and the stakes are higher, because the aggregate is also the privacy
 // control: >= 3 non-skipped submissions is what unlocks the reveal, and rows
@@ -81,7 +81,7 @@ const PRESENT_ANSWERS = `budget_submissions bs
 // visible 'in' guests, which is who the roster shows as going.
 const GUEST_ANSWERERS_SQL = `SELECT COUNT(*) AS total FROM guest_rsvps
    WHERE flock_id = $1 AND status = 'in' AND COALESCE(is_hidden, false) = false`;
-// A BANNED MEMBER WHO NEVER ANSWERED IS NOT WAITED FOR. A ban leaves the
+// A banned member who never answered is not waited for. A ban leaves the
 // membership accepted, and the account can never sign in to answer, so
 // counting it meant "everyone answered" could not come true and the budget
 // never settled on its own, while the roster showed one person fewer than the
@@ -138,7 +138,7 @@ async function settledNumberShown(run, flockId) {
   const r = await run(SETTLED_NUMBER_SHOWN_SQL, [flockId]);
   return !!(r && r.rows && r.rows[0] && r.rows[0].shown === true);
 }
-// THE PUBLISHED NUMBER ITSELF, or null wherever settledNumberShown says no.
+// The published number itself, or null wherever settledNumberShown says no.
 // An estimate bill (routes/billing.js GET) serves this and never the figure a
 // ghost commit stored. A stored figure is only as good as the day it was
 // written: the first versions of the ghost commit copied the cached column
@@ -331,7 +331,7 @@ router.post('/:flockId/submit',
     // privacy threshold that gates the ceiling.
     scalarOnly(body('amount').optional({ checkFalsy: true }), 'amount')
       .isFloat({ min: 0.01, max: 10000 }).withMessage('Amount must be between $0.01 and $10,000'),
-    // isBoolean() ACCEPTS THE STRINGS 'true', 'false', '0' and '1' — and `!!'false'` is
+    // isBoolean() Accepts the strings 'true', 'false', '0' and '1' — and `!!'false'` is
     // true, and `!!'0'` is true.
     scalarOnly(body('skipped').optional({ values: 'null' }), 'skip flag').isBoolean().toBoolean(),
   ],
@@ -661,7 +661,7 @@ router.post('/:flockId/lock',
   }
 );
 
-// A BUDGET CAN COMPLETE WITHOUT AN ANSWER. "Everyone has answered" compares
+// A budget can complete without an answer. "Everyone has answered" compares
 // the answers against the population, and the population moves when an 'in'
 // guest says out (routes/guest.js): three members may have answered a budget
 // that was waiting on exactly that person, and nothing would have settled it.

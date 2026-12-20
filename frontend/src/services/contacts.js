@@ -1,4 +1,4 @@
-// WHAT LEAVES THE PHONE. Phone numbers, and nothing else. Not names, not
+// What leaves the phone. Phone numbers, and nothing else. Not names, not
 // emails, not photos, not anything the address book calls a "note". The server
 // hashes what it receives, answers with the Flock accounts that matched, and
 // keeps nothing. That is why `readContactPhoneNumbers` returns numbers rather

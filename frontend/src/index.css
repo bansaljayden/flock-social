@@ -52,7 +52,7 @@
       `padding` shorthand later in the same style object. That silently
       deletes the inset and is exactly how this bug shipped 50+ times.
 
-   THE NOTICE BAR IS PART OF THE TOP INSET. The app can show one sentence
+   The notice bar is part of the top inset. The app can show one sentence
    in a bar fixed across the top of the screen (components/NoticeBar.js):
    what a confirmation link did, why a session ended. It sat over the top
    of whatever screen was under it, the sign-in mark or the Nest's heading.
@@ -175,7 +175,7 @@
   --t-micro: 11px;
 
   /* ═════════════════════════════════════════════════════════════════
-     RADIUS SCALE — six steps, and one bezel (2026-11-07).
+     RADIUS SCALE — six steps, and one bezel.
 
      Before this, inline styles held 905 literal radii in 25 values:
      12px x245, 10px x162, 8px x119, 14px x87, 16px x63, 20px x44, and a
@@ -226,7 +226,7 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* ═════════════════════════════════════════════════════════════════
-     THE SECOND ACCENT: BLUSH (2026-11-07). A pale pink that is only ever
+     the second accent: blush. A pale pink that is only ever
      a fill under navy words or a ring on the navy, with the same values
      in both themes. It marks a plan coming together and the people in
      it, in these places and nowhere else (accentBlush.test.js keeps the
@@ -404,7 +404,7 @@ button, a, [role="button"], input, select, textarea {
 }
 
 /* ═══════════════════════════════════════════════════════════════════
-   THE APP'S OWN WORDS ARE NOT TEXT TO COPY.
+   the app's own words are not text to copy.
 
    A long press on a label in the app ("No suggestions yet" under Add
    friends, any row on You) raised iOS's Copy / Translate / Share bar, and
@@ -578,7 +578,7 @@ textarea.chat-composer-field:focus {
 }
 
 /* ═══════════════════════════════════════════════════════════════════
-   16px FLOOR ON FOCUSABLE TEXT CONTROLS — the fix for the app-wide
+   16px floor on focusable text controls — the fix for the app-wide
    "focusing a field zooms the whole screen" bug, confirmed on device on
    the Birdie composer and on the venue and admin dashboards.
 
@@ -594,7 +594,7 @@ textarea.chat-composer-field:focus {
    TWO RULES, because the app declares control sizes in two different ways
    and one selector cannot reach both.
 
-   1. THE TOKEN RE-SCOPE below. App.js writes almost every field as an
+   1. The token re-scope below. App.js writes almost every field as an
       INLINE style — `style={{ fontSize: 'var(--t-body)' }}` and friends,
       via styles.input, the venue-dashboard `input` object, the revenue
       simulator's inputStyle, and ~40 one-off SearchInputLocal calls. An
@@ -613,7 +613,7 @@ textarea.chat-composer-field:focus {
       is later in the file than `@tailwind base`, so it wins at equal
       specificity.
 
-   THE :not() CHAIN IS LOAD-BEARING TWICE, not stylistic.
+   THE :not() Chain is load-bearing twice, not stylistic.
    - It excludes the control types that never trigger focus zoom and would
      be visually damaged by a forced 16px: the range sliders (photo crop
      zoom, camera zoom), the hidden file pickers, checkboxes and radios.
@@ -625,7 +625,7 @@ textarea.chat-composer-field:focus {
      to (0,0,1) and loses to ANY sub-16px class rule a control picks up
      (the dormant shadcn vanish input's Tailwind text-sm, 14px, is one).
 
-   WHAT THIS STILL DOES NOT REACH: an inline style with a LITERAL px value
+   What this still does not reach: an inline style with a LITERAL px value
    under 16, because a normal stylesheet declaration loses to the style
    attribute and the token re-scope only helps fields written as var(--t-*).
    As of 2026-08-14 there are none left — ModerationSheet.js's report
@@ -1124,7 +1124,7 @@ code {
   box-shadow: 0 0 0 4px rgba(109, 154, 195, 0.30), 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
-/* THE SKELETON, for every screen (2026-10-30). Content that is still loading
+/* THE SKELETON, for every screen. Content that is still loading
    is drawn as grey shapes of what is coming, not a spinner. The class used to
    live only in the style block FlockAppInner injects, so the boot screen, the
    website and anything painted before the app mounted could not use it. It
@@ -1136,7 +1136,7 @@ code {
    theme's --skeleton-bg and --border-default are near-identical navies, which
    made a token-coloured sweep invisible on device.
 
-   THE SWEEP IS A TRANSFORM, NOT A BACKGROUND POSITION. Animating
+   The sweep is a transform, not a background position. Animating
    background-position repaints every skeleton on the main thread every frame,
    and the busiest place for them is the chat's loading state, during the
    window the keyboard is animating and the history is arriving. A translated
@@ -1170,7 +1170,7 @@ code {
 .venue-sheet {
   --venue-sheet-room: calc(100vh - var(--safe-top) - var(--safe-bottom) - 16px);
   max-height: var(--venue-sheet-room);
-  /* ONE HEIGHT FROM THE FIRST FRAME. The sheet sized itself to its content,
+  /* One height from the first frame. The sheet sized itself to its content,
      so it opened at half height over the loading shapes and jumped to full
      height when Place Details answered. It is the full room now (to 860px on
      a tall desktop window), whatever has loaded; the scroll region inside
@@ -1216,7 +1216,7 @@ code {
    PRESS. How a control answers a finger, everywhere in the app, the way
    iOS answers one. lib/press.js is the JavaScript half.
 
-   DOWN AT ONCE, BACK SOFTLY. iOS highlights a control the instant a
+   Down at once, back softly. iOS highlights a control the instant a
    finger lands and acts when it lifts (WWDC18 "Designing Fluid
    Interfaces"), so the press goes in with no animation (--press-in) and
    eases back out on release (--press-out, an ease-out with no overshoot:
@@ -1225,7 +1225,7 @@ code {
    all when the touch turns into a scroll; WebKit drops :active then too,
    as UIScrollView cancels a control's tracking.
 
-   THREE KINDS OF PRESS, as iOS has:
+   Three kinds of press, as iOS has:
      text  a text or icon button fades to --press-text-opacity and does
            not move, like a plain UIButton or SwiftUI's default button.
      fill  a filled, bordered or shadowed button dims a little
@@ -1238,11 +1238,11 @@ code {
    control's resting face on pointerdown; a control can say what it is
    with data-press="text|fill|row|tab|none" or the .press-row class.
 
-   ONLY SCALE IS MOTION. Under Reduce Motion the scales go to 1 and the
+   Only scale is motion. Under Reduce Motion the scales go to 1 and the
    fades stay (HIG Accessibility: reduce "zooming, scaling"). A transform
    never reflows anything, so the Nest's layout cannot move under a press.
 
-   NEVER A PRESS ON A DISABLED CONTROL, never past full size, and the
+   Never a press on a disabled control, never past full size, and the
    keyboard focus rings are untouched: nothing here draws an outline.
 
    Every rule sits inside :where(), so it weighs nothing: a component's

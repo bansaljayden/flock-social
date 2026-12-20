@@ -17,7 +17,7 @@
   --chat-presence: #34d399;
 }
 
-/* ── THE SHEET SHELL ────────────────────────────────────────────────────── */
+/* ── the sheet shell ────────────────────────────────────────────────────── */
 
 .cs-backdrop {
   position: fixed;
@@ -102,7 +102,7 @@
   padding: 0 0 4px;
 }
 
-/* ── GROUPS AND ROWS (house rules section S) ─────────────────────────────── */
+/* ── groups and rows (house rules section S) ─────────────────────────────── */
 
 /* Rule 3: groups are separated by the page background, never one card per
    row. Rule 4: the label sits outside the container. */
@@ -296,7 +296,7 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 
-/* ── THE PLAN FACTS ─────────────────────────────────────────────────────── */
+/* ── the plan facts ─────────────────────────────────────────────────────── */
 
 .cs-facts {
   padding: 12px 16px 10px;
@@ -440,7 +440,7 @@
   line-height: 1.45;
 }
 
-/* ── THE PIN STRIP ──────────────────────────────────────────────────────── */
+/* ── the pin strip ──────────────────────────────────────────────────────── */
 
 .cs-strip-wrap {
   position: relative;
@@ -586,7 +586,7 @@
   background: var(--bg-hover);
 }
 
-/* ── THE PINNED MESSAGE BAR ─────────────────────────────────────────────── */
+/* ── the pinned message bar ─────────────────────────────────────────────── */
 
 .cs-pinbar {
   display: flex;

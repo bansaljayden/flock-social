@@ -857,8 +857,8 @@ test('friends: contact sync asks for N friendship statuses with ONE query, not N
   assert.strictEqual(res.body.users.length, 3);
   const byId = Object.fromEntries(res.body.users.map((u) => [u.id, u.friendship_status]));
   assert.strictEqual(byId[2], 'accepted');
-  // User 3 sent the caller a request, so the row offers Accept (Add Friends
-  // rebuild, 2026-11-23); it used to read 'pending' as if the caller had asked.
+  // User 3 sent the caller a request, so the row offers Accept; it used to read 'pending' as if the
+  // caller had asked.
   assert.strictEqual(byId[3], 'incoming');
   assert.strictEqual(byId[4], null);
   // Three matches, ONE friendships statement — the ANY($2::int[]) batch. A

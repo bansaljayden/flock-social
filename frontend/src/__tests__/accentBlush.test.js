@@ -514,7 +514,7 @@ describe('8 and 9: the website, on its navy only', () => {
       '}',
     ].join('\n'));
     // The release date that sat under the pill went with the page's fine
-    // print (2026-11-28), and its rule with it.
+    // print, and its rule with it.
     expect(LP_CSS).not.toContain('.lp-hero-store-date');
     const hero = sectionWith('<strong>Now on the App Store</strong>');
     expect(hero.open).toContain('lp-hero lp-on-navy');

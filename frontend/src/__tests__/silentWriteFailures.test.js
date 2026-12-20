@@ -376,7 +376,7 @@ describe('venue reviews', () => {
   });
 
   test('the count is only printed once the reviews are known', () => {
-    // The server total, when known, else the page length (2026-09-04).
+    // The server total, when known, else the page length.
     expect(APP).toMatch(/Flock reviews\{venueDetailReviews \? ` \(\$\{venueDetailReviewTotal \?\? venueDetailReviews\.length\}\)` : ''\}/);
   });
 

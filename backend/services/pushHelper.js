@@ -6,7 +6,7 @@ const { isBlockedBetween } = require('../utils/blocks');
 // exported function, and a destructured copy would keep calling the original.
 const firebaseService = require('./firebaseService');
 // The words of an SOS alarm and its all-clear, for when rule 4 has to build one
-// again (see AN SOS ALARM MUST NOT OUTLIVE ITS ALL-CLEAR below).
+// again.
 const { alarmPush, allClearPush } = require('./sosPushes');
 // The pushes that carry a bill's figure, which a quarantined bill never sends
 // (see checkVisibility).
@@ -618,7 +618,7 @@ async function everyDeviceAttended(io, userId) {
 
 // A push is written at one moment and delivered at another. In between, the
 // recipient can leave the flock, the flock can be deleted, or either side can
-// block the other. nothing re-checked any of that, so a member who
+// block the other. Nothing re-checked any of that, so a member who
 // left a flock at 6pm still got "It's happening!" at 8pm, a queued crowd alert
 // still fired for a deleted flock, and the RSVP/friend-request pushes named a
 // user the recipient had blocked. Every caller is gated here rather than in
@@ -1699,8 +1699,7 @@ module.exports = {
   // once-per-flock claim; deliver() above re-checks it at send time.
   wantsCrowdAlerts,
   isPushConfigured: () => !disabled(),
-  // What the server keeps off a device (see AN SOS ALARM MUST NOT OUTLIVE ITS
-  // ALL-CLEAR), exported so a test can hold the list to what is stripped.
+  // What the server keeps off a device, exported so a test can hold the list to what is stripped.
   SERVER_ONLY_KEYS,
   // Rule 3, for the stand-down's socket event, which routes/safety.js sends
   // itself: nobody a newer alarm from the sender has reached is told "OK".

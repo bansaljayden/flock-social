@@ -131,8 +131,8 @@ describe('LandingPage: images', () => {
     expect(shot('budget-dark').getAttribute('alt')).toMatch(/\$35/);
     expect(shot('bill-split-dark').getAttribute('alt')).toMatch(/\$142\.60/);
     expect(shot('owner-dashboard-dark').getAttribute('alt')).toMatch(/dashboard/);
-    // One theme for every capture on the site, the hero's own (2026-10-21).
-    // A capture cut down to its sheet carries -sheet (2026-11-06).
+    // One theme for every capture on the site, the hero's own.
+    // A capture cut down to its sheet carries -sheet.
     for (const img of container.querySelectorAll('img.lp-shot')) {
       expect(img.getAttribute('src')).toMatch(/-dark(-v\d+)?(-sheet)?(@2x|-480w)\./);
     }

@@ -28,7 +28,7 @@ const PaymentSheets = ({
   openExternal,
 }) => (
   <>
-      {/* THE PAY SURFACE. One sheet, whatever the payee has saved.
+      {/* The pay surface. One sheet, whatever the payee has saved.
       */}
       {showPaymentPicker && paymentOptions && (() => {
         // Nothing is written into them meanwhile: the no-handle sentence below would be a

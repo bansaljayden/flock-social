@@ -72,7 +72,7 @@ const pillBox = (sosCorner, vw, vh) => {
 
 test('the lifted geometry is App.js\'s: SOS goes through cornerStyle on the Nest\'s dock', () => {
   expect(APP).toContain("const chrome = TAB_BAR_H + (currentTab === 'explore' ? DISCOVER_FILTER_BAR_H : 0) + FAB_DOCK_GAP;");
-  // The tab bar measures 82 since its dot went (2026-11-06), plus the 12px gap.
+  // The tab bar measures 82 since its dot went, plus the 12px gap.
   expect(cornerStyle('bottom-right', FAB_EDGE)).toEqual({ bottom: '94px', right: '12px' });
   const sos = APP.slice(APP.indexOf('const SafetyButton = () =>'), APP.indexOf('const SafetyButton = () =>') + 1600);
   expect(sos).toContain('...cornerStyle(sosCorner, FAB_EDGE),');

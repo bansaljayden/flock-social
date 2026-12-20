@@ -390,7 +390,7 @@ export default function TermsOfService() {
         </p>
 
         <h3>9.6 Venue fees</h3>
-        {/* EVERY LINE HERE IS SOMETHING THE CODE DOES (backend/services/
+        {/* Every line here is something the code does (backend/services/
             venueBilling.js, roostNotice.js, venueEntitlements.js):
             verified-only checkout, the Stripe prices, one 14-day trial per
             venue with a card, renewal and cancel through Stripe's portal from
@@ -398,7 +398,7 @@ export default function TermsOfService() {
             the plan until Stripe's retries end and then cancelling, account
             deletion cancelling the customer, comps that expire.
 
-            THE PARAGRAPH FOR OLDER VENUES keeps the promise this section used
+            The paragraph for older venues keeps the promise this section used
             to make: nothing charged before at least 30 days' notice at the
             account's email. Its date is ROOST_PRICED_FROM and its 30 days are
             ROOST_NOTICE_DAYS in venueEntitlements.js, and

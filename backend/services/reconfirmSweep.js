@@ -14,14 +14,14 @@ const { spokenClock } = require('./clockWords');
 const { recordJobRun } = require('../utils/serverFault');
 
 const RECONFIRM_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
-// See "NOT TOUCHED IN THE LAST FIFTEEN MINUTES" above.
+// See "NOT touched in the last fifteen minutes" above.
 const SETTLE_MINUTES = 15;
 // Bounded like flockSweep.js: a single pass never touches more than this many
 // plans, and the next pass is five minutes away.
 const SWEEP_BATCH_SIZE = 200;
 
 // "in about 3 hours" / "in about an hour" / "soon". Rounded. Said only when no
-// zone is known (see WHAT THE PUSH SAYS above).
+// zone is known.
 function hoursOutPhrase(hours) {
   const h = Number(hours);
   if (!Number.isFinite(h) || h < 0.75) return 'soon';

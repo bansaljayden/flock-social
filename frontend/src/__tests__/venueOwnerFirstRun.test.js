@@ -55,7 +55,7 @@ test('the deal toast, the claim repair and the intelligence labels tell the trut
   expect(app).not.toMatch(/search by name for correct one/);
   expect(app).toMatch(/h\.open === 'Open 24 hours' \|\| \(h\.close && h\.open !== 'Closed'\)/);
   // A chart of rule-engine hours is titled typical for the category (the
-  // caption that said it went with the fine print, 2026-11-28).
+  // caption that said it went with the fine print).
   expect(dash).toMatch(/if \(phrase === null\) return modelVersion \? null : 'typical for your category';/);
   expect(cards).toMatch(/if \(phrase === null\) return modelVersion \? null : 'typical for your category';/);
   expect(dash).toMatch(/typical for your category/);
@@ -64,7 +64,7 @@ test('the deal toast, the claim repair and the intelligence labels tell the trut
 test('the door back exists under You, and the website has one too', () => {
   expect(app).toMatch(/const openVenueDashboard = useCallback\(\(\) => \{\s*setUserMode\('venue'\);/);
   // The welcome screen's "Change this later under You" line went with the
-  // fine print (2026-11-28); the door it pointed at stays.
+  // fine print; the door it pointed at stays.
   expect(app).not.toMatch(/Change this later under You/);
   expect(app).not.toMatch(/You can switch modes anytime in your profile/);
   expect(profile).toMatch(/\{ l: 'Venue dashboard', s: 'venue', icon: Icons\.mapPin \}/);
@@ -72,7 +72,7 @@ test('the door back exists under You, and the website has one too', () => {
   expect(landing).toMatch(/Already have a venue account\? <a href="\/app\?venue=true">Sign in<\/a>/);
   expect(app).toMatch(/get\('venue'\) === 'true'\) return 'venue-login';/);
   // The goals step no longer says it can be changed later (its line went with
-  // the fine print, 2026-11-28); the Settings card that changes it stays.
+  // the fine print); the Settings card that changes it stays.
   expect(onboarding).not.toMatch(/You can change this later/);
   expect(dash).toMatch(/renderVenueField\(\{ dark: false, label: 'Goals'/);
 });
@@ -86,7 +86,7 @@ test('an admin gets its own door back to the console under You', () => {
 
 test('the admin and venue links are read once per page load, not on every profile save', () => {
   // authUser is a new object after every profile save, and the effect that
-  // reads ?admin=true / ?venue=true depends on it (review 2026-10-04).
+  // reads ?admin=true / ?venue=true depends on it.
   expect(app).toMatch(/const urlModeHandledRef = useRef\(false\);\s*useEffect\(\(\) => \{\s*if \(urlModeHandledRef\.current \|\| !authUser\) return;\s*urlModeHandledRef\.current = true;/);
   expect(app).toMatch(/urlParams\.delete\('admin'\);/);
   // A saved Venue mode's profile read cannot swap the console out, and a bare
@@ -106,7 +106,7 @@ test('the admin and venue links are read once per page load, not on every profil
 
 test('one door per mode under You, admin choices end a venue read in flight, and onboarding closing reloads the dashboard', () => {
   // The dashed Admin and Venue Dashboard buttons duplicated the Account rows,
-  // and the venue one skipped the profile read (review 2026-10-04).
+  // and the venue one skipped the profile read.
   expect(profile).not.toMatch(/onClick=\{\(\) => setShowAdminPrompt\(true\)\}/);
   expect(profile).not.toMatch(/onClick=\{\(\) => setCurrentScreen\('venueDashboard'\)\}/);
   expect(app).toMatch(/const openAdminDashboard = useCallback\(\(\) => \{[\s\S]{0,400}?venueRouteGenRef\.current \+= 1;/);

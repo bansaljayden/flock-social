@@ -172,7 +172,7 @@ function priceLevelToNum(priceLevel) {
   return map[priceLevel] ?? null;
 }
 
-// the badge used to score venues with `new Date()`, i.e. the Railway
+// The badge used to score venues with `new Date()`, i.e. the Railway
 // process clock (UTC). The predictor reads day/hour off that Date, so a Tokyo
 // venue at 9 PM local was scored as noon, and either side of midnight it was
 // scored on the wrong DAY. Authenticated routes take localHour/localDay from
@@ -220,7 +220,7 @@ router.get('/:placeId.svg',
       if (!errors.isEmpty()) return res.status(400).send('');
       const placeId = req.params.placeId;
 
-      // SHAPE BEFORE ANYTHING THAT COSTS. `isLength({min:4,max:300})`
+      // Shape before anything that costs. `isLength({min:4,max:300})`
       // was the only thing standing between an unauthenticated caller and a
       // Postgres lookup: any 300-character string reached the query below, and a
       // spray of distinct junk strings was a spray of distinct unauthenticated
@@ -284,7 +284,7 @@ router.get('/:placeId.svg',
           // same venue.
           'X-Goog-FieldMask': 'id,displayName,types,location,rating,userRatingCount,priceLevel,currentOpeningHours,timeZone',
         },
-        signal: upstreamSignal('places'), // an earlier change — see utils/upstream.js
+        signal: upstreamSignal('places'), // see utils/upstream.js
       });
       const p = await r.json();
       recordPlacesResult(r.ok && !p.error || isPlaceNotFoundAnswer(r.status, p.error),
@@ -309,9 +309,9 @@ router.get('/:placeId.svg',
       if (venue.isOpen === false) {
         svg = svgBadge('Closed right now', '#98937f');
       } else {
-        // NOBODY IS BEHIND THIS CALL. The badge is a public SVG: allowBadgeMiss
+        // Nobody is behind this call. The badge is a public SVG: allowBadgeMiss
         // caps it per IP and at BADGE_DAILY, and the Places ledger has carried an
-        // unauthenticated share since M5-1, but weather and Ticketmaster were
+        // unauthenticated share, but weather and Ticketmaster were
         // charged against their global ceilings alone. BADGE_DAILY (600) and the
         // demo's own 600 sum to 1200 against a WX_DAILY of 950, so the two doors
         // with no account could take the whole weather day between them. The

@@ -23,7 +23,7 @@ const NO_ACCOUNT_TEXT = {
   google: 'No account uses this Google account. Make a new one, or sign in the way you made your account.',
 };
 
-// The panel that NO FLOCK ACCOUNT YET (below) draws in the error line's place.
+// The panel that no flock account yet (below) draws in the error line's place.
 const NoAccountPanel = ({ provider, busy, error, onCreate, onNotNow }) => {
   const ref = useRef(null);
   useEffect(() => {
@@ -111,7 +111,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
   // screen; this screen decides only when to open it and what to show around it.
   const apple = useAppleYearStep({ fieldId: 'login-apple-year', onSuccess: onLoginSuccess });
   const appleStep = apple.step;
-  // THE GOOGLE STEP, the same step for a new Google account. Its creation 403
+  // The Google step, the same step for a new Google account. Its creation 403
   // comes with the proof from Google's sheet held (makeResume in
   // useGoogleAuth.js), and the sign-up screen already finishes with it. This
   // screen used to drop it and say "tap Continue with Google again", which
@@ -122,7 +122,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
   const stepOpen = Boolean(appleStep || google.step);
   const leaveSteps = () => { apple.leave(); google.leave(); };
 
-  // NO FLOCK ACCOUNT YET. This screen's Apple and Google taps send intent
+  // No flock account yet. This screen's Apple and Google taps send intent
   // 'signin' (services/api.js, opts.intent), and the server answers a
   // credential with no account behind it 409 {noAccount, canCreate} instead
   // of making one. It used to make one. Somebody whose account was made with
@@ -401,7 +401,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
     <>
       {/* noValidate, for the reason written out at length on the signup form. */}
       <form id="login-form" onSubmit={handleSubmit} noValidate>
-        {/* NO FLOCK ACCOUNT YET takes the error line's place while it asks;
+        {/* No flock account yet takes the error line's place while it asks;
             openOffer clears the line, so the two never stand together. */}
         {offer ? (
           <NoAccountPanel
@@ -600,7 +600,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
         dob={needsDob && dobToSend ? dobToSend : undefined}
         dobGranularity={askYearOnly ? 'year' : undefined}
         /* 'signin' unless a Create account has just sent the person back to this button
-           to finish their account (createFor, NO FLOCK ACCOUNT YET above). */
+           to finish their account (createFor, no flock account yet above). */
         intent={createFor === 'apple' ? 'create' : 'signin'}
         /* Returning false stops the native sheet before it opens. */
         beforeAuthorize={() => {

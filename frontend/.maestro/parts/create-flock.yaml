@@ -5,7 +5,7 @@
 # that record why each step is there. Nothing here is new; it is shared so the
 # demo flows stop assuming a flock already exists.
 #
-# WHY THE DEMO NEEDS IT. Build 37 got the person flow through the crossover,
+# Why the demo needs it. Build 37 got the person flow through the crossover,
 # through login and onto Nest for the first time, and then failed in
 # open-chat.yaml. The log says why in one line: `Assert that (Optional)
 # "Start a Flock" is visible COMPLETED` -- that is the EMPTY STATE. The review
@@ -22,12 +22,12 @@
 # into a direct message (CreateScreen.js:156 dmTarget).
 appId: com.flockcorp.flock
 ---
-# THE TAB BAR CAN BE UNDER SOMETHING WHEN THIS PART STARTS, and this tap is
+# The tab bar can be under something when this part starts, and this tap is
 # required, so when it is, the run ends here. Build 64 died exactly here:
 # `Element not found: Text matching regex: Nest` at step 85, six and a half
 # minutes in, immediately after the Discover part.
 #
-# WHAT IS COVERING IT IS NOT KNOWN YET. The two Close taps visible in that
+# What is covering it is not known yet. The two Close taps visible in that
 # run's step list are this repo's own -- the Discover part has two by design,
 # one for the results list and one for the venue sheet -- so they are not
 # evidence of anything. The candidates are the results list, the venue sheet
@@ -38,7 +38,7 @@ appId: com.flockcorp.flock
 # of them and films nothing extra. The order is least invasive first: the
 # sheet's own Close, then the results list's own Map, then a tap on the map
 # itself, which dismisses a card by tapping the backdrop behind it.
-# IT IS A SYSTEM ALERT, AND RUN 66 PRINTED IT. The failure dump lists every
+# It is a system alert, and run 66 printed it. The failure dump lists every
 # string that was on screen when Nest could not be found, and it reads:
 #
 #     Allow Once / Allow While Using App / Don't Allow
@@ -84,7 +84,7 @@ appId: com.flockcorp.flock
           text: "Map"
           optional: true
       - waitForAnimationToEnd
-# RUN 65 SAYS IT IS NOT A COVERED TAB BAR. The two guards above both fired
+# Run 65 says it is not a covered tab bar. The two guards above both fired
 # (step 86 Close, step 89 Map), so Nest was genuinely absent, and it was still
 # absent at step 94. A sheet on top would have left the tab bar in the
 # hierarchy underneath it; nothing was there to find. So the app is on a screen
@@ -118,7 +118,7 @@ appId: com.flockcorp.flock
     visible: "Start a flock"                    # CreateScreen.js:293 <h1>
     timeout: 10000
 - tapOn: "Movie night, dinner, party..."        # CreateScreen.js:328 placeholder
-# THE KEYBOARD'S OWN TUTORIAL. The first time a text field takes focus on a
+# The keyboard's own tutorial. The first time a text field takes focus on a
 # fresh Simulator, iOS draws "Speed up your typing by sliding your finger
 # across the letters to compose a word" over the keyboard with a Continue
 # button, and build 48 filmed that card for the whole of the typing below.
@@ -134,7 +134,7 @@ appId: com.flockcorp.flock
       - tapOn: "Movie night, dinner, party..."
 - inputText: ${FLOCK_NAME}
 # The name commits on a 120 ms debounce (SearchInputLocal, App.js:4071).
-# Close the keyboard for real. Runs 7 to 11 (2026-09-02) all tapped Create
+# Close the keyboard for real. Runs 7 to 11 all tapped Create
 # Flock with the keyboard still up: on iOS a tap on a button does not take
 # focus from a text field, so the day-chip tap of run 10 changed nothing, and
 # the request never left the app (Railway http log). Three things that do
@@ -150,7 +150,7 @@ appId: com.flockcorp.flock
     index: 0
     optional: true
 - waitForAnimationToEnd
-# TURN THE GROUP BUDGET ON, OR BEAT 7 CANNOT BE FILMED.
+# Turn the group budget on, or beat 7 cannot be filmed.
 #
 # CreateScreen.js:275 sends `budget_enabled: capturedBudget || undefined`, so a
 # flock created with a name alone has budgetEnabled FALSE. ChatDetail.js:2792
@@ -214,7 +214,7 @@ appId: com.flockcorp.flock
                 optional: true
             - waitForAnimationToEnd
 
-# CREATING NO LONGER LANDS IN THE CHAT. It ends on the share step the guest
+# Creating no longer lands in the chat. It ends on the share step the guest
 # link work added: "<name> is made.", "Now put it where your friends already
 # are.", Send the link / Not now. Run 67 proved it -- demo-person got all the
 # way here for the first time and then failed waiting for the composer, and the

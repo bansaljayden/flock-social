@@ -116,7 +116,7 @@ describe('owner view of the card', () => {
     expect(card).toContain("cd.ownerReport.noun");
     // The nearby list's attribution reads the same field.
     expect(card).toContain("v.ownerReport?.noun");
-    // lib/crowd cardSourceLine (no longer drawn on the card, 2026-11-28)
+    // lib/crowd cardSourceLine (no longer drawn on the card)
     // reads it too.
     const crowdLib = fs.readFileSync(path.join(__dirname, '..', 'lib', 'crowd.js'), 'utf8');
     expect(crowdLib).toContain("cd.ownerReport?.noun");
@@ -128,7 +128,7 @@ describe('owner view of the card', () => {
     expect(card).not.toContain("e.stopPropagation(); setPaywallTrigger('forecast'");
     // The venue rides along so the trip back from Stripe reopens this card.
     const guarded = card.split("if (!venueOwnerView) setPaywallTrigger('forecast', activeVenue && activeVenue.place_id)").length - 1;
-    // Three blurred teasers, the locked hour-by-hour row and the covered dial (2026-09-24).
+    // Three blurred teasers, the locked hour-by-hour row and the covered dial.
     expect(guarded).toBe(5);
   });
 });
@@ -210,7 +210,7 @@ describe('dashboard map behavior', () => {
 });
 
 
-describe('the settings tab, venue-owner audit 2026-09-05', () => {
+describe('the settings tab', () => {
   it('shows when an incoming group is coming, from event_time, and not the dead date/time keys', () => {
     expect(APP).toContain('incomingWhen(flock.event_time)');
     expect(APP).not.toMatch(/flock\.date \?/);
@@ -236,7 +236,7 @@ describe('the settings tab, venue-owner audit 2026-09-05', () => {
 });
 
 
-describe('the reviews tab, venue-owner audit 2026-09-05', () => {
+describe('the reviews tab', () => {
   it('offers the page below the one on screen, and only while the server says there is one', () => {
     expect(APP).toContain('{venueReviewsData.hasMore && (');
     expect(APP).toContain('Show older reviews');

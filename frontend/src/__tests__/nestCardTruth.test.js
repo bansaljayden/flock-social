@@ -278,7 +278,7 @@ describe('joining from an invite card', () => {
       'refusedInvitesRef',
       'hapticSuccess',
       'acceptingInviteRef', 'setAcceptingInviteId', 'joinNavRef', 'openChatAfterJoin',
-      // api.js's own (2026-10-30): an error's text reaches the toast only
+      // api.js's own: an error's text reaches the toast only
       // when api.js wrote it for people.
       'userMessage',
       `${source}\nreturn handleAcceptFlockInvite;`

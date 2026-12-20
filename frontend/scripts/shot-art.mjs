@@ -1,7 +1,7 @@
 /**
  * shot-art.mjs: the venue pictures in screenshots, drawn here.
  *
- * WHY THE RIG DOES NOT SHOW VENUE PHOTOS. The capture rig drives the real app,
+ * Why the rig does not show venue photos. The capture rig drives the real app,
  * and the real app shows each venue's Google Places photo. Those photos are
  * other people's copyrighted work (backend/services/photoStore.js records that
  * the Maps terms do not even allow caching their bytes), and they show real

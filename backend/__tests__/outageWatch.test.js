@@ -264,7 +264,7 @@ test('a collector that cannot mail says so in its log on every run, even a healt
 
 test('the .env docs tell the operator the collector needs both variables', () => {
   const env = fs.readFileSync(path.join(__dirname, '..', '.env.example'), 'utf8');
-  assert.match(env, /SET THIS AND RESEND_API_KEY ON THE BESTTIME COLLECTOR SERVICE TOO/);
+  assert.match(env, /Set this and RESEND_API_KEY on the BestTime collector service too/);
 });
 
 test('a 503 from a database the API cannot reach is mailed, and says where to look', async () => {

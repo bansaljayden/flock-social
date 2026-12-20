@@ -176,7 +176,7 @@ test('a block mid-share takes the pin off the other map on the sharer\'s NEXT ti
   }
 });
 
-test('a member blocked BEFORE the share began is never told it ended (an earlier change still holds)', async () => {
+test('a member blocked BEFORE the share began is never told it ended', async () => {
   __resetRateLimiters();
   const emitted = [];
   const { state, restore } = pinWorld();

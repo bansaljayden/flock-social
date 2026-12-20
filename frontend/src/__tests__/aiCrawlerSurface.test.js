@@ -360,7 +360,7 @@ describe('llms.txt stays true to the shipped model', () => {
     expect(meta.best_params.n_estimators).toBe(2000);
     expect(meta.best_params.max_depth).toBe(10);
     expect(flat).toContain('It is 2,000 trees, each up to 10 splits deep');
-    // 3.0.0-starling (2026-11-28) trained on real readings only.
+    // 3.0.0-starling trained on real readings only.
     expect(by.weekly_anchor.rows).toBe(2052008);
     expect(by.realtime_served.rows).toBe(72949);
     expect(by.weekly_anchor.rows + by.realtime_served.rows).toBe(meta.training_rows);

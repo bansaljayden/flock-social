@@ -326,8 +326,7 @@ test('the verified flag alone is not a proved address', async () => {
   );
   await refused(unopened);
 
-  // The row proved one address and now holds another (a profile edit from
-  // before an earlier change left the flag on).
+  // The row proved one address and now holds another.
   const moved = await user('Sam Lee');
   await pool.query("UPDATE users SET email = 'somebody.else@flocktest.dev' WHERE id = $1", [moved.id]);
   await refused(moved);

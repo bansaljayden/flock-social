@@ -1,5 +1,5 @@
 'use strict';
-// GET /api/og/invite?n&w&g&s: THE INVITE SHARE CARD, DRAWN HERE The 1200x630 PNG an
+// GET /api/og/invite?n&w&g&s: The invite share card, drawn here The 1200x630 PNG an
 // invite link's preview shows: the plan's name, when it is, and how many are going.
 const express = require('express');
 const crypto = require('crypto');
@@ -565,7 +565,7 @@ module.exports.__testables = {
   forgetRangesForTests: () => familyRanges.clear(),
 };
 
-// SAY IT AT BOOT. cardSecret() names a short secret the first time a card is
+// Say it at boot. cardSecret() names a short secret the first time a card is
 // asked for, which can be hours after a deploy, and the deploy log is where
 // somebody looks when a variable has just changed. So production asks once at
 // require time, the way routes/checkin.js does for NFC_TAG_SECRET, and here an

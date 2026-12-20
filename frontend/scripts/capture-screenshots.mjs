@@ -212,7 +212,7 @@ function backendEnv(dbUrl, dbPort) {
     LOCALAPPDATA: process.env.LOCALAPPDATA,
     HOME: process.env.HOME,
 
-    // THE SAFETY WALL. All seven pinned; dotenv cannot override any of them.
+    // The safety wall. All seven pinned; dotenv cannot override any of them.
     DATABASE_URL: dbUrl,
     PGHOST: '127.0.0.1',
     PGPORT: String(dbPort),
@@ -404,7 +404,7 @@ async function seed(dbUrl) {
     // where a venue photo belongs. The Copper Finch is invented, so it has no
     // Google Places photo to fetch.
     //
-    // THE IMAGE IS DRAWN, AND IT HAS TO BE. The first version of this line
+    // The image is drawn, and it has to be. The first version of this line
     // pointed at a Places photo of a real Allentown bar, captured out of the
     // running app and cropped into the repo. That is wrong three times over and
     // none of them are about whether the business is recognisable: the photo is
@@ -1284,7 +1284,7 @@ const SCREENS = [
   { id: 'venue-dash', title: 'Venue dashboard (reviews tab)', appstore: false, replaces: {} },
   /* The analytics tab, which nothing ever looked at. */
   { id: 'venue-analytics', title: 'Venue dashboard (analytics tab)', appstore: false, replaces: {} },
-  /* THE EVENTS TAB, where the incoming-flocks feed lives ("Flocks With You in
+  /* The events tab, where the incoming-flocks feed lives ("Flocks With You in
      Their Vote"): the one screen that shows a venue the demand Flock sends it. */
   { id: 'venue-events', title: 'Venue dashboard (events tab, incoming flocks)', appstore: false, replaces: {} },
   { id: 'venue-promos', title: 'Venue dashboard (promotions tab)', appstore: false, replaces: {} },
@@ -2397,14 +2397,14 @@ const SITE_DRIVERS = {
     await page.getByText(SITE_BIRDIE_ASK).first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.waitForTimeout(700);
   },
-  /* DISCOVER WITH THE MAP (SHOTS_MAPTILER_KEY): the invented places over Old
+  /* Discover with the map (SHOTS_MAPTILER_KEY): the invented places over Old
      City, the crowd heat warm over the busy ones, the map's credit drawn. */
   async 'map-crowd'(page) {
     await openDiscoverPins(page);
     await blurAll(page);
     await settle(page, { quiet: 3000 });
   },
-  /* DISCOVER WITHOUT THE MAP: a search for dinner, its full list, each place
+  /* Discover without the map: a search for dinner, its full list, each place
      with its drawing and its crowd figure. */
   async 'crowd-list'(page) {
     await tab(page, 'Discover').click();
@@ -2465,7 +2465,7 @@ const SITE_DRIVERS = {
     await blurAll(page);
     await settle(page, { quiet: 600 });
   },
-  /* THE PRIVATE BUDGET: the camera account has not answered, so the band opens the ask.
+  /* The private budget: the camera account has not answered, so the band opens the ask.
      $35 typed and not sent. */
   async budget(page) {
     await openSiteChat(page, DEMO.flockName);
@@ -2502,7 +2502,7 @@ const SITE_DRIVERS = {
     await page.getByText(/Your Events/).first().waitFor({ timeout: 15000 }).catch(() => {});
     await settle(page, { quiet: 1200 });
   },
-  /* START A FLOCK: a name, tomorrow at 8, four friends invited, and the form's
+  /* Start a flock: a name, tomorrow at 8, four friends invited, and the form's
      own box scrolled so When and Who share the frame. */
   async create(page) {
     await tab(page, 'Nest').click();

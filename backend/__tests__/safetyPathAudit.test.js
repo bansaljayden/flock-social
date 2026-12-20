@@ -804,7 +804,7 @@ test('email: the From header cannot be broken either', async () => {
 
 
 test('contacts: a fumbled form does not spend the anti-relay budget', async () => {
-  // A flaw in the ROUND-2 FIX, found by re-reading it rather than by a failure.
+  // A flaw in the FIX, found by re-reading it rather than by a failure.
   const S2 = safetyRoutes.__test;
   S2.resetContactWrites();
   const { restore } = stubPool(async (sql) => {
@@ -977,7 +977,7 @@ test('sos: one undeliverable contact does not stop the others, and is reported',
       assert.strictEqual(res.status, 200, JSON.stringify(res.body));
       assert.deepStrictEqual(r.sends.map((s) => s.payload.to), ['mum@example.com'],
         'only the deliverable contact may be mailed');
-      // ONE ROW PER CONTACT. Found by mutation: reverting the fan-out filter
+      // One row per contact. Found by mutation: reverting the fan-out filter
       // alone does not change what the provider receives, because the shared
       // sender refuses the address a second time downstream. What it does
       // change is this list, which gains a DUPLICATE entry for the bad contact
@@ -1003,8 +1003,7 @@ test('sos: one undeliverable contact does not stop the others, and is reported',
 });
 
 test('share location: an undeliverable contact is skipped there too', async () => {
-  // The sibling route keeps drifting from /alert (an earlier change found the same thing
-  // about its failure response), so the property is pinned on both.
+  // The sibling route keeps drifting from /alert, so the property is pinned on both.
   const r = stubResend();
   const { restore } = stubPool(async (sql) => {
     if (sql.includes('FROM trusted_contacts')) {

@@ -40,7 +40,7 @@
 // as connection-refused against an unset DATABASE_URL in milliseconds.
 //
 // ---------------------------------------------------------------------------
-// NO NEW DEPENDENCY
+// No new dependency
 // ---------------------------------------------------------------------------
 // eslint (and therefore `no-control-regex`) is not installed in backend/. acorn
 // is present under node_modules, but only as a hoisted transitive of

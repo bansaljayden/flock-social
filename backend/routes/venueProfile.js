@@ -37,7 +37,7 @@ const {
 const router = express.Router();
 router.use(authenticate);
 
-// MARKUP, BUT NOT A WORDLIST (2026-08-14). The four prose fields go through
+// Markup, but not a wordlist. The four prose fields go through
 // freeText now, so nothing stored here can BE markup. They are deliberately NOT
 // run through rejectIfProfane, unlike every personal free-text field in
 // routes/users.js and routes/messages.js: this is a business's own name and
@@ -124,9 +124,7 @@ function sanitizePrefs(prefs) {
 // here accepted "an https link or an uploaded file" on the claim that "the
 // only writer is our own upload endpoint, which returns a relative
 // /uploads/... path" — and that stopped being true when the /uploads disk
-// store and static mount were removed (routes/users.js an earlier change: Railway's
-// filesystem is ephemeral; the uploader now stores moderated data: URLs in the
-// database instead). With that writer gone, the https branch was the only live
+// store and static mount were removed. With that writer gone, the https branch was the only live
 // one, i.e. this route accepted ANY https host on the open internet for a
 // value the dashboard renders as an image — a stored URL the app cannot vouch
 // for, on the one venue field that claims to be "an uploaded file".
@@ -154,8 +152,8 @@ const placeIdRule = scalarOnly(body('googlePlaceId').optional({ nullable: true }
 // Claim integrity One venue, one owner.
 const CLAIMED_MSG = 'That business is already claimed by a verified owner. If it is yours, email social@flockcorp.com and we will sort it out.';
 
-// A Roost plan is bought for one Google listing (services/venueBilling.js, ONE VENUE PER
-// PLAN), and the grant is served only while the claim names it.
+// A Roost plan is bought for one Google listing (services/venueBilling.js), and the grant is served
+// only while the claim names it.
 const ROOST_LISTING_MSG = 'Your Roost plan is for the Google listing your venue has now. Cancel it from Manage billing first, or write to social@flockcorp.com and we will move it to the new listing.';
 
 async function claimedByAnother(placeId, userId) {

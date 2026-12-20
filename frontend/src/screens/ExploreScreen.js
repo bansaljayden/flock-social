@@ -138,10 +138,10 @@ export default function ExploreScreen({
   // '' for the places around a point.
   pinsFor = '',
 }) {
-  // WHICH EVENT'S DETAILS WERE ASKED FOR LAST. Open one event's Details, close
+  // Which event's details were asked for last. Open one event's Details, close
   // it, open another's, and the first answer used to merge into the second
   // card, its error to land there, and its finally to take the second card's
-  // spinner down (app audit 2026-10-03). Each read writes only while it is
+  // spinner down. Each read writes only while it is
   // still the newest one.
   const eventDetailAskRef = React.useRef(0);
 
@@ -239,7 +239,7 @@ export default function ExploreScreen({
       {/* Why the map is empty, when it is. */}
       {/* Location services is off, said on the screen the setting governs. */}
       {/*
-          ONE ROW FOR THE WHOLE WAIT. A first run used to stack two: a ring
+          One row for the whole wait. A first run used to stack two: a ring
           over "Finding venues near you..." on top of this sentence, both
           for the device's fix, and then nothing at all for the venue search
           that runs once the fix lands (loadVenuesAtLocation), so the map sat
@@ -406,7 +406,7 @@ export default function ExploreScreen({
         />
 
         {/* Location sharing indicator on the map. Words, and Stop: no
-            pulsing dot and no "Live" label (2026-11-06). */}
+            pulsing dot and no "Live" label. */}
         {sharingLocationForFlock && (
           <div style={{
             position: 'absolute', top: '8px', left: '8px', right: '8px',
@@ -423,7 +423,7 @@ export default function ExploreScreen({
         )}
 
         {/* Floating "See All Results" on map. */}
-        {/* THE CHIP FOLLOWS THE BOX (boxAheadOfPins above): it counts and
+        {/* The chip follows the box (boxAheadOfPins above): it counts and
             opens the box's answer when the pins are not that answer yet. */}
         {chipCount > 0 && !activeVenue && !showConnectPanel && !pickingVenueForCreate && !searchListOpen && (
           <button

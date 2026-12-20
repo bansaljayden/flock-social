@@ -20,8 +20,7 @@ import { tokenClaims, sameSignIn } from '../lib/sessionIdentity';
 import { isNativeShell } from '../lib/nativeShell';
 // The flock chat's half-written messages, held in memory for the session.
 import { clearFlockDrafts } from '../lib/flockDrafts';
-// A Google photo link in a reply is read as no avatar (lib/avatarImage.js,
-// GOOGLE'S PHOTO HOST IS NOT AN AVATAR). See parseBody.
+// A Google photo link in a reply is read as no avatar (lib/avatarImage.js). See parseBody.
 import { withoutGooglePhotoLinks } from '../lib/avatarImage';
 
 // api.flockcorp.com, not the up.railway.app domain, since 2026-08-27: school
@@ -111,7 +110,7 @@ function identifyUser(user) {
   withPostHog((posthog) => posthog.identify(String(user.id)));
 }
 
-/* THE IDENTIFY A SIGN-IN COULD NOT MAKE, on the website.
+/* The identify a sign-in could not make, on the website.
 */
 export function identifySignedInUser() {
   const id = signedInUserId;
@@ -541,7 +540,7 @@ export function clearLocalSession({ keepInviteHandoff = false } = {}) {
     });
   }
   // The answer leaves with the session, and waits in memory for this account to sign in
-  // again on this page (analyticsConsent.js, WHOSE ANSWER IT IS).
+  // again on this page (analyticsConsent.js).
   holdConsentAtSignOut(signedInUserId || storedTokenClaims()?.userId);
   signedInUserId = null;
   // Signed out here, so the next sign-in in this tab decides whose it is.
@@ -1057,11 +1056,11 @@ async function request(endpoint, options = {}) {
   // Captured with nobody signed in, there is nobody to send it for.
   if (account === null) throw sessionEndedError();
   // Nothing goes out from a tab whose account another tab has replaced, not even a
-  // renewal (see WHOSE TAB THIS IS).
+  // renewal.
   const signingIn = SIGN_IN_DOORS.some((p) => endpoint.startsWith(p));
   if (!signingIn) refuseIfAccountMoved();
   const madeFor = signingIn ? null : (account !== undefined ? String(account) : accountOf(getToken()));
-  // Renew first when the token is nearly out (see RENEWING THE SESSION above),
+  // Renew first when the token is nearly out,
   // so the request goes out on a live one instead of earning a 401.
   const mayRenew = mayRenewBefore(endpoint);
   if (mayRenew && renewalIsDue()) await renewIfDue();
@@ -1281,8 +1280,8 @@ const reconfirmField = (opts) => (opts?.reconfirm ? { reconfirm: true } : {});
 // sign-in screen sends 'signin', and the server then refuses to make an
 // account for a credential that has none (409 {noAccount, canCreate}), writes
 // nothing, and lets the same credential come back with 'create' once the
-// person has said that is what they want (LoginScreen.js, NO FLOCK ACCOUNT
-// YET). Before this, a Continue with Apple on the sign-in screen with Hide My
+// person has said that is what they want (LoginScreen.js). Before this, a Continue with Apple on
+// the sign-in screen with Hide My
 // Email made a second, empty account for somebody whose account was made
 // with Google, and opened it as if it were theirs. The sign-up screen sends
 // 'create'. The delete and export dialogs send none: reconfirm already
@@ -1678,7 +1677,7 @@ export async function confirmVenueCheckout(sessionId) {
   });
 }
 
-// THE B2B SURFACE HAD NO INSTRUMENTATION AT ALL, and it is the revenue story.
+// The B2B surface had no instrumentation at all, and it is the revenue story.
 export async function checkVenueClaim(placeId) {
   return request(`/api/venue-profile/claim?placeId=${encodeURIComponent(placeId)}`);
 }
@@ -2192,7 +2191,7 @@ export async function getDMConversations() {
 }
 
 /**
- * THE TWO LISTS THE FIRST SCREEN DRAWS, ASKED FOR BESIDE /api/auth/me.
+ * The two lists the first screen draws, asked for beside /api/auth/me.
  */
 const BOOT_READ_TTL_MS = 10000;
 // Each loader takes its read once, at its first call, which is the one at mount; every
@@ -2406,14 +2405,13 @@ export async function uploadProfileImage(file, { account } = {}) {
   // first holds the upload to the account that asked.
   if (account === null) throw sessionEndedError();
   if (isOffline()) throw connectionError();
-  // The same renewal request() does, ahead of time and once after a 401 "Token expired"
-  // (see RENEWING THE SESSION).
+  // The same renewal request() does, ahead of time and once after a 401 "Token expired".
   refuseIfAccountMoved();
   const madeFor = account !== undefined ? String(account) : accountOf(getToken());
   if (renewalIsDue()) await renewIfDue();
   let token = getToken();
   // The photo would land on whichever account is stored, so a tab whose
-  // account was replaced sends nothing (see WHOSE TAB THIS IS).
+  // account was replaced sends nothing.
   refuseIfAccountMoved(token);
   if (madeFor && accountOf(token) !== madeFor) throw sessionEndedError();
   const formData = new FormData();
@@ -2617,14 +2615,7 @@ export async function setPrivacySettings(changes) {
   });
 }
 
-// Stories
-// Product decision 2026-08-14: stories will never get a UI. The backend route
-// stays (it works and is tested), but no story surface ships, so this wrapper
-// is intentionally uncalled. It is kept rather than deleted because the
-// ROUND 22 takedown comment in backend/routes/admin.js and the purpose-string
-// comment in frontend/ios/App/App/Info.plist both cite "getStories has zero
-// callers" as their checkable evidence, and tests in both suites pin that
-// App.js never references it. Do not wire this into App.js.
+// Stories have no screen in the app. The backend route works and is tested, so the wrapper stays.
 export async function getStories() {
   return request('/api/stories');
 }
@@ -2877,7 +2868,7 @@ export async function sendAiChat(messages, location, currentContext, locationAge
   const body = { messages, location, currentContext, localHour: new Date().getHours(), localDay: new Date().getDay() };
   // How old `location` is, when the app knows (lib/birdieLocation.js). The
   // server says how far a venue is only from a fix this tells it is fresh
-  // (backend routes/ai.js, HOW FAR A VENUE IS); without it, no distance.
+  // (backend routes/ai.js); without it, no distance.
   if (location && Number.isInteger(locationAgeSec) && locationAgeSec >= 0) body.locationAgeSec = locationAgeSec;
   // A REACT_APP_PURCHASES=off build sells nothing, so it tells Birdie to leave
   // every plan, upgrade and price out of what it says. The server only ever
@@ -2890,13 +2881,12 @@ export async function sendAiChat(messages, location, currentContext, locationAge
   // BirdiePanel.js) and says so on every turn, which is what makes the server
   // hold the turn to the recorded answer. A build installed before the
   // question existed sends no flag and is served as it always was (backend
-  // routes/ai.js, WHO IS HELD TO IT). Never behind a condition: a turn
+  // routes/ai.js). Never behind a condition: a turn
   // without it skips the server's check.
   body.consentFlow = 'ask';
   // The device's own zone, so Birdie knows the date and reads "Friday at 8"
-  // as 8 PM here rather than on the server's clock (backend routes/ai.js,
-  // WHOSE CLOCK BIRDIE PLANS ON). Left off when the runtime cannot answer, or
-  // answers with something no zone name is; the server then tells Birdie the
+  // as 8 PM here rather than on the server's clock (backend routes/ai.js). Left off when the
+  // runtime cannot answer, or answers with something no zone name is; the server then tells Birdie the
   // zone is unknown. It never reads another zone in its place, so the zone
   // goes only from a client whose consent copy names it, and the server
   // reads it only on a yes given to that copy (BIRDIE_CONSENT_COPY below).
@@ -3115,7 +3105,7 @@ const APP_SCREENS = [
   'profile',
   'pastFlocks',
   // Reached by setCurrentScreen since a tag tap can arrive as a universal
-  // link while the app is open (2026-09-04).
+  // link while the app is open.
   'nfcCheckin',
   'venueDashboard',
   'adminRevenue',

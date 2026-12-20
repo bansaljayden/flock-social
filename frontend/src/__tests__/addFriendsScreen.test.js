@@ -527,7 +527,7 @@ describe('QR code', () => {
     draw({ addFriendsTab: 'qr', myFriendCode: 'FLOCK-NJQXUGUM', myFriendCodeQr: json });
     await screen.findByTestId('qr');
     expect(mockQrDrawn[mockQrDrawn.length - 1].value).toBe(json);
-    // The caption under the QR went with the fine print (2026-11-28); nothing
+    // The caption under the QR went with the fine print; nothing
     // on the tab may send a friend to their camera for a JSON code.
     expect(screen.queryByText(/phone camera/)).toBeNull();
   });

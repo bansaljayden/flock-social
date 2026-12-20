@@ -177,7 +177,7 @@ function coalesce(key, work) {
  * a fabricated default.
  */
 async function getWeather(lat, lon, opts = {}) {
-// `opts` is defaulted, and a DEFAULT ONLY APPLIES TO `undefined`.
+// `opts` is defaulted, and a default only applies to `undefined`.
   const o = opts || {};
   try {
     const apiKey = process.env.WEATHER_API_KEY;
@@ -250,7 +250,7 @@ async function getWeather(lat, lon, opts = {}) {
         windSpeed: data.wind?.speed ?? 0,
         conditions: (data.weather && data.weather[0] && data.weather[0].description) || '',
         // OWM condition code (e.g. 800 = clear) — the ML feature vector groups
-        // on this; it was never passed through before (audit 2026-08-12)
+        // on this; it was never passed through before
         conditionId: (data.weather && data.weather[0] && data.weather[0].id) || null,
         isRaining: ['rain', 'drizzle', 'thunderstorm'].some(w => weatherMain.toLowerCase().includes(w)),
         fetchedAt: Date.now(),
@@ -371,8 +371,7 @@ async function getForecast(lat, lon, opts = {}) {
  * summaries getForecast collapses it into. Built for services/mlPredictor.js
  * predictHourlyForecast, which used to score all 24 slots with ONE current
  * reading: 3 AM was scored with 3 PM's temperature, and "raining now" rained
- * on tonight's dinner slot (train/serve skew hunt, 2026-08-19 — worth 2-3
- * points on tail hours). Each entry carries `at` (epoch ms of the slot OWM
+ * on tonight's dinner slot. Each entry carries `at` (epoch ms of the slot OWM
  * forecast is FOR) so the caller can pick the nearest entry per hour.
  */
 async function getHourlyForecast(lat, lon, opts = {}) {

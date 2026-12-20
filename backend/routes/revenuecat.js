@@ -15,8 +15,8 @@ const router = express.Router();
 //     replayed request: an attacker who can replay one captured request already
 //     holds the header it carried, and with the header they can forge a fresh
 //     request instead. A nonce cache or a timestamp window would bound nothing
-//     the secret does not already bound. See REPLAY AND ORDERING below for the
-//     part that IS a real limit.
+//     the secret does not already bound. Order is a real limit, only without
+//     the API key; see the foot of this file.
 //
 // Constant time, because /api/revenuecat is deliberately mounted with no rate
 // limiter (webhook retries must never be throttled) and there is therefore
@@ -248,7 +248,7 @@ router.post('/webhook', async (req, res) => {
     // or an object cannot reach a match by coercion.
     const type = typeof event.type === 'string' ? event.type : null;
 
-    // Only the Pro entitlement moves users.is_premium (audit 2026-08-13). The
+    // Only the Pro entitlement moves users.is_premium. The
     // old handler flipped premium on ANY INITIAL_PURCHASE / RENEWAL and
     // revoked it on ANY EXPIRATION, so the first non-Pro product ever added to
     // the RevenueCat project (a consumable, a venue add-on, a cheaper tier)
@@ -296,11 +296,10 @@ router.post('/webhook', async (req, res) => {
         return res.json({ ok: true, source: 'subscriber' });
       }
 
-      // From here the transfer is taken at its word (WRITING FROM THE EVENT
-      // BODY, above).
+      // From here the transfer is taken at its word.
       announceBodyTrust(type, [...new Set([...from, ...to])]);
 
-      // A SANDBOX TRANSFER MOVES NOTHING ANYBODY PAID FOR. TestFlight and App
+      // A sandbox transfer moves nothing anybody paid for. TestFlight and App
       // Review restore purchases in Apple's sandbox, and RevenueCat reports that
       // as a TRANSFER like any other. This branch used to grant is_premium to
       // every transferred_to id before any sandbox rule was applied, so a free
@@ -388,8 +387,7 @@ router.post('/webhook', async (req, res) => {
       return res.json({ ok: true, source: 'subscriber' });
     }
 
-    // From here the event is taken at its word (WRITING FROM THE EVENT BODY,
-    // above).
+    // From here the event is taken at its word.
     announceBodyTrust(type, [appUserId]);
 
     if (event.environment === 'SANDBOX' && !proBilling.sandboxAllowed(appUserId)) {
@@ -418,12 +416,12 @@ router.post('/webhook', async (req, res) => {
 
 module.exports = router;
 
-// THE ONE WRITE THAT ASKS REVENUECAT. Used by the webhook above whenever the
+// The one write that asks RevenueCat. Used by the webhook above whenever the
 // API key is configured (through syncFresh, below), by routes/stripeWebhook.js,
 // and by routes/pro.js right after a web checkout so the buyer lands in the app
 // already Pro.
 //
-// ONE SYNC PER ACCOUNT AT A TIME, AND THE LAST ONE READS LAST. Every caller
+// One sync per account at a time, and the last one reads last. Every caller
 // writes an absolute is_premium, and two of them can overlap: Stripe's
 // checkout.session.completed beside RevenueCat's own webhook for the same
 // purchase, or a refund's event beside a retried renewal. Unserialised, a
@@ -460,8 +458,8 @@ async function syncPremiumFromRevenueCat(userId) {
 }
 module.exports.syncPremiumFromRevenueCat = syncPremiumFromRevenueCat;
 
-// ONE RE-READ PER ACCOUNT AT A TIME FROM THE WEBHOOK, AND NONE WAITING ON A
-// CONNECTION. The webhook used to call syncPremiumFromRevenueCat directly, so
+// One re-read per account at a time from the webhook, and none waiting on a
+// connection. The webhook used to call syncPremiumFromRevenueCat directly, so
 // every delivery for one account held one of the pool's twenty connections
 // while it waited on the account lock behind the read already running. A burst
 // of events for a single account, from a retry storm after an outage or from
@@ -470,10 +468,9 @@ module.exports.syncPremiumFromRevenueCat = syncPremiumFromRevenueCat;
 // hazard on POST /api/pro/sync and answered it with a per-account queue; this
 // is that queue, for the webhook. At most one read runs and one waits, per
 // account, and every delivery that arrives before the waiting one starts shares
-// it. Each delivery is only a prompt to read the subscriber's current state
-// (REPLAY AND ORDERING, above), and the shared read begins after all of them
-// arrived, so a burst collapses into two reads and loses nothing. A failed read
-// fails every delivery that shared it, each answers 500, and RevenueCat
+// it. Each delivery is only a prompt to read the subscriber's current state, and the shared read
+// begins after all of them arrived, so a burst collapses into two reads and loses nothing. A failed
+// read fails every delivery that shared it, each answers 500, and RevenueCat
 // retries them. The advisory lock still orders these reads against the Stripe
 // webhook's and routes/pro.js's.
 const syncQueues = new Map();
@@ -517,7 +514,7 @@ module.exports.__testing = {
   },
 };
 
-// Said at boot, before any event can arrive (WRITING FROM THE EVENT BODY, above).
+// Said at boot, before any event can arrive.
 if (process.env.NODE_ENV === 'production' && configuredSecret() && !proBilling.revenueCatApiConfigured()) {
   console.error(
     '[RevenueCat] REVENUECAT_SECRET_API_KEY is not set or too short to be a key, so POST /api/revenuecat/webhook writes users.is_premium '

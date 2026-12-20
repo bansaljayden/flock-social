@@ -49,7 +49,7 @@ const storedRow = (rows, clientId) => rows.find((m) => m
   && !m.failed) || null;
 const storedAs = (rows, clientId) => storedRow(rows, clientId) !== null;
 
-/* The plan's messages go ONE AT A TIME, each after the one before it is stored. */
+/* The plan's messages go one at a time, each after the one before it is stored. */
 export function planHandOffStep(messages, clientIds, started = 0, confirmed = 0) {
   const rows = Array.isArray(messages) ? messages : [];
   const ids = Array.isArray(clientIds) ? clientIds : [];

@@ -505,8 +505,7 @@ describe('everything connected: the numbers, each with its source', () => {
     // through Apple this month and then deleted their account is not in it.
     await renderHub(CONNECTED);
     const revenueTile = tile('Money in');
-    // Apple's 30% is named as an estimate, with the 15% case beside it
-    // (review 2026-10-03).
+    // Apple's 30% is named as an estimate, with the 15% case beside it.
     expect(revenueTile.textContent).toMatch(/plus App Store charges after Apple's 30%, an estimate: Apple takes 15% under the Small Business Program and from a subscriber's second year\. The App Store part counts current Pro accounts only: a subscriber who deleted their account is not in it\./);
     expect(within(revenueTile).getByText('Stripe and the App Store, after fees')).toBeInTheDocument();
     expect(hubRow('App Store charged this month').textContent).toMatch(/Counted from current Pro accounts only: a subscriber who deleted their account is not in it\./);
@@ -1614,14 +1613,14 @@ describe('needs you: every live problem under the month, each opening to its car
       'RevenueCat', 'Not read', /RevenueCat answered 500\. Pro accounts with nothing live were not checked\./, 'hub-revenue'],
     ['an expense list that could not be read', { ...QUIET, expenses: { ...EXPENSES, status: 'error', rows: [] } },
       'Expenses', 'Not read', /renewals and bills counted twice were not checked\./, 'hub-expenses'],
-    // Licence exposures as data (2026-10-03).
+    // Licence exposures as data.
     ['a plan used outside its terms', { ...QUIET, costs: { ...COSTS, licence: { items: [{ id: 'vercel', vendor: 'Vercel', plan: 'Hobby (free)', why: 'Hobby is for non-commercial use.', fix: 'Vercel Pro', fixCentsPerMonth: 2000, source: 'https://vercel.com', checked: '2026-09-29' }], toComplyPerMonthCents: 2000, licensedPerMonthCents: 22078 } } },
       'Plans outside their terms', '1', /Vercel Hobby \(free\)\. Licensed for commercial use, the burn is \$220\.78 a month \(\$20\.00 more\)\./, 'hub-costs'],
     ['a bill charged after the day it was set to end', { ...QUIET, costs: { ...COSTS, chargedPastEnd: [{ expenseId: 7, label: 'Store tool, Plus', endsOn: '2026-09-20', lastChargedOn: '2026-09-20' }] } },
       'Charged after the end date', '1', /Store tool, Plus, set to end Sep 20(, 2026)? and charged Sep 20(, 2026)?\. For a bill paid ahead, a charge on or after the end date means it renewed, so it counts as running\. Clear the end date, or set the new one\. Go to the expense list$/, 'hub-expenses'],
     ['a usage bill charged after its last bill was expected', { ...QUIET, costs: { ...COSTS, chargedPastEnd: [{ expenseId: 8, label: 'MapTiler, Flex', endsOn: '2026-07-31', lastChargedOn: '2026-09-02', cadence: 'usage', lastBillBy: '2026-08-30' }] } },
       'Charged after the end date', '1', /MapTiler, Flex, set to end Jul 31(, 2026)?, its last bill expected by Aug 30(, 2026)?, and charged Sep 2(, 2026)?\. For a usage bill, a charge later than its last bill was expected counts as running\. Check it against the invoice\. If the invoice covers use after the end date, clear the end date or set the new one\. If it was the last bill, mark its row stopped\. Go to the expense list$/, 'hub-expenses'],
-    // Resend's caps (2026-10-08): the server judges each window and words the
+    // Resend's caps: the server judges each window and words the
     // reset in New York time; the screen makes one row per alert.
     ['a Resend meter that was asked and did not answer', { ...QUIET, costs: { ...COSTS, resendUsage: { status: 'failed', reason: 'Resend answered 502, so there is no reading.', alerts: [] } } },
       'Email usage', 'Not read', /Resend answered 502, so there is no reading\. The daily and monthly email caps were not checked\. Go to Costs$/, 'hub-costs'],
@@ -1688,7 +1687,7 @@ describe('coming up: renewals and bills ending, by date, never as problems', () 
   test('a bill set to end is on Coming up with what the burn does then, and is not a problem', async () => {
     const ending = [
       // Stands in for a $119 code line, so the burn falls by $30 when it ends,
-      // not by its own $149 (review 2026-10-06): the server's burnChangeCents.
+      // not by its own $149: the server's burnChangeCents.
       { expenseId: 7, label: 'Store tool, Plus', endsOn: '2026-10-05', amountCents: 14900, currency: 'USD', cadence: 'monthly', isCredit: false, perMonthCents: 14900, burnChangeCents: -3000, restores: ['BestTime.app Pro, Package 100'] },
       // A payload from before burnChangeCents: the bill's own share.
       { expenseId: 9, label: 'Host, Startup credit', endsOn: '2026-10-20', amountCents: 1500, currency: 'USD', cadence: 'monthly', isCredit: true, perMonthCents: -1500 },
@@ -1886,7 +1885,7 @@ test('saving an expense on Overview reloads the costs the other two tabs read', 
   expect(src).toContain("<MoneyHub colors={colors} onExpensesChanged={() => fetchCosts(true)} />");
 });
 
-// What each plan leaves, and cost per active person (2026-10-03).
+// What each plan leaves, and cost per active person.
 describe('plan nets and unit costs', () => {
   const NETS = [
     { product: 'pro', plan: 'monthly', priceCents: 399, interval: 'month', grossPerMonthCents: 399, web: { netPerMonthCents: 355, feesPerMonthCents: 44 }, appStore: { priceCents: 399, source: 'stated', standardPct: 30, netPerMonthCents: 279, smallBusinessPct: 15, netPerMonthSmallBusinessCents: 339 } },
@@ -1900,7 +1899,7 @@ describe('plan nets and unit costs', () => {
     const pro = screen.getAllByText('Flock Pro, monthly').map((el) => el.closest('[data-hub-fig]')).find((r) => /web/.test(r.textContent));
     expect(pro.textContent).toMatch(/\$3\.55 web/);
     expect(pro.textContent).toMatch(/\$2\.79 after Apple's 30%, or \$3\.39 at the 15%/);
-    // An App Store figure from the stated price says so (review 2026-10-03).
+    // An App Store figure from the stated price says so.
     expect(pro.textContent).toMatch(/the price the code states, because no App Store price was read/);
     expect(hubRow('Cost per active person').textContent).toMatch(/\$17\.83\/mo/);
     expect(hubRow('Cost per active person').textContent).toMatch(/each plan costs \$8\.54/);
@@ -1913,7 +1912,7 @@ describe('plan nets and unit costs', () => {
   });
 });
 
-// A list past the limit (review 2026-10-03): said so on the list, and no
+// A list past the limit: said so on the list, and no
 // partial dollar figure is quoted beside the licence exposures.
 describe('a truncated expense list', () => {
   const LIC = { items: [{ id: 'vercel', vendor: 'Vercel', plan: 'Hobby (free)', why: 'Non-commercial.', fix: 'Vercel Pro', fixCentsPerMonth: 2000, source: 'https://vercel.com', checked: '2026-09-29' }], toComplyPerMonthCents: 2000, licensedPerMonthCents: 22078 };
@@ -1931,7 +1930,7 @@ describe('a truncated expense list', () => {
   });
 });
 
-// The expense list as a CSV file (2026-10-03).
+// The expense list as a CSV file.
 describe('downloading the expense list', () => {
   test('the button saves the CSV the server sends and says what it saved', async () => {
     const created = [];
@@ -2129,7 +2128,7 @@ describe('a bill that ends rather than renews', () => {
   });
 
   test('a bill that stood in for a code line says the line comes back, and the burn moves by the difference', async () => {
-    // $149 in place of the code's $119 BestTime line (review 2026-10-06).
+    // $149 in place of the code's $119 BestTime line.
     const stand = { ...ENDING, expenseId: 12, label: 'BestTime, Package 100', amountCents: 14900, perMonthCents: 14900, burnChangeCents: -3000, restores: ['BestTime.app Pro, Package 100'] };
     await renderHub({
       ...CONNECTED,

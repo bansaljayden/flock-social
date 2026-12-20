@@ -449,7 +449,7 @@ test('unsettling without a share on the bill is a 404', async () => {
 });
 
 test('unsettle needs membership, like every other route that touches this bill', async () => {
-  // The lock is taken before membership is read now (an earlier pass), so a refusal still issues it.
+  // The lock is taken before membership is read now, so a refusal still issues it.
   handlers = [
     [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],
     [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, noMember],

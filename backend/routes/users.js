@@ -80,7 +80,7 @@ router.delete('/me', authenticateAllowBanned, deleteAccount);
 router.use(authenticate);
 
 // user_settings table lives in migrations/003 — route-owned DDL raced the
-// migration runner on fresh deployments (see REVIEW-ROUND5).
+// migration runner on fresh deployments.
 
 // Magic bytes for image validation.
 const IMAGE_SIGNATURES = {
@@ -159,7 +159,7 @@ const MAX_AVATAR_DATA_URL_BYTES = 600 * 1024;
 // What was wrong is that the conversion lived in someone's head: two literals,
 // no arithmetic between them, so neither could be moved safely and neither a
 // reader nor a test could tell whether they still agreed. It is written down
-// now, and it is written down INCLUDING THE PREFIX, which is the part that
+// now, and it is written down including the prefix, which is the part that
 // bites here. Base64 is 4 bytes out for every 3 in, so the naive inverse of
 // 600 KB is exactly 450 KB — and a 450 KB photo encodes to exactly 614,400
 // bytes, which is the ceiling to the byte, so `data:image/jpeg;base64,` on the
@@ -284,7 +284,7 @@ function normalizedAddress(addr) {
   return `${local}@${domain}`;
 }
 
-// WHETHER PUT /profile IS MOVING THE ACCOUNT, asked in the sanitizer's own alphabet.
+// WHETHER PUT /profile is moving the account, asked in the sanitizer's own alphabet.
 const validator = require('validator');
 
 function sanitizedAddress(addr) {
@@ -699,10 +699,9 @@ const interestsRule = body('interests').optional({ nullable: true }).custom((v) 
 // PUT /api/users/profile - Update current user's profile (requires current password)
 router.put('/profile',
   [
-    // `scalarOnly` at the HEAD of this chain, not in the handler loop below
-    //. That loop catches an array, because an array survives the
-    // chain intact — but `trim()` stringifies an OBJECT, so `{"name": {}}` had
-    // already become the string "[object Object]" by the time the loop saw it,
+    // `scalarOnly` at the HEAD of this chain, not in the handler loop below. That loop catches an
+    // array, because an array survives the chain intact — but `trim()` stringifies an OBJECT, so
+    // `{"name": {}}` had already become the string "[object Object]" by the time the loop saw it,
     // passed as a perfectly good string, and was stored in users.name. Shape has
     // to be settled before the first sanitizer, not after the last one.
     freeText(body('name').optional({ nullable: true }), 'name')
@@ -745,7 +744,7 @@ router.put('/profile',
 
       // ARRAY-SHAPED FIELDS WALK PAST express-validator. Given
       // `{"phone": ["+12025550122"]}` the chain runs per ELEMENT, every element
-      // passes isMobilePhone, and req.body.phone is STILL AN ARRAY afterwards —
+      // passes isMobilePhone, and req.body.phone is still an array afterwards —
       // sanitizers write back element by element and never collapse it. It then
       // goes to pg as an array parameter for a text column, which stores the
       // literal `{"+12025550122"}`: a value that is not a phone number, is
@@ -797,7 +796,7 @@ router.put('/profile',
       }
 
       if (user.password) {
-        // bounded. See proofFailures above — this is a password
+        // Bounded. See proofFailures above — this is a password
         // guessing surface for anyone holding a token, and it counted nothing.
         const lockedMs = proofFailures.lockedFor(user.id);
         if (lockedMs > 0) return tooManyProofs(res, lockedMs);
@@ -822,8 +821,7 @@ router.put('/profile',
         // The same block all three account-creation paths in routes/auth.js
         // apply. Without it a throwaway address that signup refused was one
         // profile save away: create the account on an address you keep, then
-        // move it to the disposable one here. Applied only to a CHANGE
-        // (audit, 2026-09-05): the form sends the current
+        // move it to the disposable one here. Applied only to a CHANGE: the form sends the current
         // address on every save, so a rule at the validator refused every
         // name, bio and phone edit on an account whose domain joined the list
         // after it signed up, and there was no address such a person could
@@ -836,7 +834,7 @@ router.put('/profile',
         // password to reach this handler at all. So: sign in with your own
         // Google account, set email = victim@gmail.com, and the victim can
         // never join Flock — Google 409s, Apple 409s, password signup says
-        // "already registered". The round-8 claim logic in routes/auth.js
+        // "already registered". The claim logic in routes/auth.js
         // deliberately refuses to claim a row that already carries an
         // oauth_provider, so that squat is the exact case it cannot break, and
         // no admin route exists to undo it.
@@ -913,7 +911,7 @@ router.put('/profile',
         }
         phoneChangeAttempts.record(req.user.id);
 
-        // MEDIUM 3 (re-audit): banned_identities.phone_hash is WRITTEN on the
+        // banned_identities.phone_hash is WRITTEN on the
         // deletion of a banned account but was never READ anywhere — every
         // rejectIfBannedIdentity call in routes/auth.js passes only email and
         // oauth identifiers, and the phone-set path never consulted the
@@ -1041,7 +1039,7 @@ router.put('/profile',
       res.json({
         user: safeUser,
         ...(replacement || {}),
-        // The address moved, so the row is unverified again and the round-16
+        // The address moved, so the row is unverified again and its
         // gate is back on. Say so, or the next payment/friend/flock call is an
         // unexplained 403. POST /api/auth/resend-verification mails the link for
         // the new address.
@@ -1404,7 +1402,7 @@ router.get('/search',
 router.get('/suggested', async (req, res) => {
   try {
     const result = await pool.query(
-      // AND THE BLOB IS NO LONGER A GROUPING KEY. This was
+      // And the blob is no longer a grouping key. This was
       // `GROUP BY u.id, u.name, u.profile_image_url`, which made Postgres hash
       // or sort the whole 600 KB data URL as part of the group key for every
       // candidate row -- work inside the database that trimming the response
@@ -1497,7 +1495,7 @@ router.post('/upload-image', (req, res) => {
 });
 
 // PUT /api/users/profile-image - Save a drawn avatar's URL (services/avatarArt.js)
-// TAKING A PHOTO DOWN (settings audit, 2026-09-05). The upload above and the
+// Taking a photo down. The upload above and the
 // avatar save below were the only writers of profile_image_url, and both set
 // a value, so a person who had uploaded their face could not remove it
 // without putting a cartoon in its place. NULL is what a new account has and
@@ -1947,7 +1945,7 @@ router.get('/export', async (req, res) => {
       [userId], EXPORT_ROW_CAP
     );
 
-    // A QUARANTINED BILL (migration 089, routes/billing.js) is listed, so the
+    // A quarantined bill (migration 089, routes/billing.js) is listed, so the
     // file still says the caller was on it, and marked `withheld`, with every
     // figure and flag null. The caller's own share on one can hold somebody
     // else's budget answer, which an early ghost commit copied into it, and a
@@ -2223,7 +2221,7 @@ const DEATTRIBUTE_REPORTS_SQL = `UPDATE content_reports
         reported_user_id = NULLIF(reported_user_id, $1)
   WHERE reporter_id = $1 OR reported_user_id = $1`;
 
-// A CHECKOUT AND A DELETION OF THE SAME ACCOUNT RUN ONE AFTER THE OTHER.
+// A checkout and a deletion of the same account run one after the other.
 //
 // A checkout makes the account's Stripe customer the first time it is needed
 // and saves it on the account (proBilling.ensureCustomer, and the same for a
@@ -2286,7 +2284,7 @@ async function deleteAccount(req, res) {
   try {
     const u = await pool.query(
       // email_verified + verified_email are selected so recordBannedIdentity can
-      // tell a PROVEN address from an unverified squat (HIGH 1 re-audit). They
+      // tell a PROVEN address from an unverified squat. They
       // trail the columns the test harness matches this SELECT on, so the
       // `apple_refresh_token, is_banned, banned_at` substring stays intact.
       // apple_refresh_client_id (migration 128) trails them for the same
@@ -2325,7 +2323,7 @@ async function deleteAccount(req, res) {
       });
     }
 
-    // when revocation is CONFIGURED and fails, abort — deleting the
+    // When revocation is CONFIGURED and fails, abort — deleting the
     // row destroys the only stored refresh token, so a swallowed failure would
     // make revocation permanently impossible. Unconfigured env does not block
     // the deletion, and is reported once it commits (alertAppleTokenNotRevoked).
@@ -2347,7 +2345,7 @@ async function deleteAccount(req, res) {
       appleNotRevoked = true;
     }
 
-    // A WEB SUBSCRIPTION MUST NOT OUTLIVE THE ACCOUNT. Flock Pro bought on
+    // A web subscription must not outlive the account. Flock Pro bought on
     // flockcorp.com is billed by Stripe, and nothing at Stripe knows this row is
     // going away, so without this the card is charged every month for an
     // account that no longer exists. Deleting the Stripe customer cancels its
@@ -2400,8 +2398,8 @@ async function deleteAccount(req, res) {
       return res.status(503).json({ error: "We couldn't cancel your Roost subscription just now. Try again in a minute.", code: 'SUBSCRIPTION_NOT_CANCELLED' });
     }
 
-    // Deleting an account deletes its messages, reported or not. Evidence for a child-safety report has
-    // to be exported first: MODERATION-LEGAL.md, step 2.
+    // Deleting an account deletes its messages, reported or not. Evidence behind a CyberTipline report
+    // must be kept for a year (18 U.S.C. § 2258A(h)), so it is exported first: MODERATION-LEGAL.md, step 2.
 
     // flocks.creator_id is ON DELETE CASCADE, so deleting this account deletes
     // every flock it created and, with them, the chat, the RSVPs and the votes
@@ -2472,7 +2470,7 @@ async function deleteAccount(req, res) {
       // is ON DELETE CASCADE), and with them what OTHER people wrote in them.
       await client.query(PRESERVE_REPORTED_HOSTED_CONTENT_SQL, [req.user.id]);
 
-      // decided on a row re-read INSIDE the transaction and
+      // Decided on a row re-read INSIDE the transaction and
       // locked, not on the copy fetched at the top of this handler. Between the
       // two reads sit a bcrypt compare and, for an Apple account, a network call
       // to Apple's revocation endpoint — hundreds of milliseconds to seconds in
@@ -2543,7 +2541,7 @@ async function deleteAccount(req, res) {
       releaseCheckouts = null;
     }
 
-    // the row is gone, so every REST call 401s on the next
+    // The row is gone, so every REST call 401s on the next
     // request — but a Socket.io connection authenticates ONCE at the handshake
     // and then lives on the TCP connection. Without this, a deleted account's
     // live socket stays subscribed to `user:{id}` and keeps emitting on the
@@ -2663,7 +2661,7 @@ module.exports.__testing = {
   // The budget above is process-wide in-memory state, so a suite needs a way to start
   // each case from a clean allowance.
   resetCardProbeBudget: () => cardProbeBudget.reset(),
-  // R4-I1. Same seam, same reason: the search budget is process-wide in-memory
+  // Same seam, same reason: the search budget is process-wide in-memory
   // state, so a suite needs a clean allowance per case.
   searchProbeBudget,
   resetSearchProbeBudget: () => searchProbeBudget.reset(),

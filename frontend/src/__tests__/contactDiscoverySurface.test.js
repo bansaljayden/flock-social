@@ -29,7 +29,7 @@ const contactsTab = (() => {
 
 const personRow = (() => {
   const start = screen.indexOf('const personRow = (');
-  const end = screen.indexOf('// INVITE A FRIEND', start);
+  const end = screen.indexOf('// The invite, where', start);
   expect(start).toBeGreaterThan(-1);
   expect(end).toBeGreaterThan(start);
   return screen.slice(start, end);

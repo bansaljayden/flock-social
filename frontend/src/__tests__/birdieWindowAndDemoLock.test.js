@@ -977,8 +977,7 @@ describe('the venue sheet under the same paywall', () => {
   });
 });
 
-// Past the three a day: the covered card and pin (backend/routes/publicCrowd.js, THE LIVE
-// LEVEL, THREE VENUES A DAY).
+// Past the three a day: the covered card and pin (backend/routes/publicCrowd.js).
 describe('a covered demo venue shows no crowd level', () => {
   const covered = { name: 'Good Dog Bar', score: null, label: null, is_open: true, crowd_locked: true };
 

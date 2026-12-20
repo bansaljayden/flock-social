@@ -83,7 +83,7 @@ const findByEmail = (email) => users.find((u) => String(u.email).toLowerCase() =
   || users.find((u) => canonicalEmail(u.email) === canonicalEmail(email))
   || null;
 
-// Round-19 rule: a guard is enforced only if the statement carries it.
+// A guard is enforced only if the statement carries it.
 const clause = (sql, re) => re.test(sql);
 
 const realQuery = pool.query;

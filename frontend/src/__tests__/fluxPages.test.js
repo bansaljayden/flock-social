@@ -234,7 +234,7 @@ describe('what the two pages say', () => {
     expect(flux).not.toContain('wired up and reading');
     expect(flux).not.toContain('It hasn’t been wired up yet.');
     expect(flux).toContain('Venue trials come next.');
-    // /ai states only what has been done (2026-11-28, the papers are final).
+    // /ai states only what has been done (the papers are final).
     expect(ai).not.toMatch(/come next/);
     // The pictures that are not of a real unit say so.
     expect(flux).toContain('A mockup of the planned Flux build with its back sheet off');

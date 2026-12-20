@@ -573,7 +573,7 @@ test("the listener puts the Birdie and SOS buttons where the account has them", 
   expect(app).toContain("if (fresh('sosCorner')) setSosCorner(String(s.sosCorner).includes('left') ? 'bottom-left' : 'bottom-right');");
 });
 
-// code review 10 (2026-10-07). App.js is too large to mount here, so these
+// App.js is too large to mount here, so these
 // read its source, the way the rest of the App.js settings tests do.
 describe('location answers and storage at quota', () => {
   const fs = require('fs');
@@ -606,7 +606,6 @@ describe('location answers and storage at quota', () => {
   });
 });
 
-// code review 11 (2026-10-07).
 describe('a share started before a sign-out, and storage at quota', () => {
   const fs = require('fs');
   const path = require('path');

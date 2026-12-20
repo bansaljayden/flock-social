@@ -16,7 +16,7 @@
 # Two separate defects were paid for one build at a time before this file read
 # the way it does; both fixes are load-bearing and neither is obvious.
 #
-# 1. THE PAGE DOES NOT SCROLL, AN INNER DIV DOES. Measured on the real DOM at
+# 1. The page does not scroll, an inner div does. Measured on the real DOM at
 #    390x844: document.scrollingElement has scrollHeight 844 against clientHeight
 #    844, while .auth-root is 981 against 844. AuthShell.js:241-244 gives
 #    .auth-root `height: 100dvh; overflow-y: auto`, so the whole auth screen is
@@ -26,7 +26,7 @@
 #    being optional, gave up silently. An explicit swipe is a real touch drag and
 #    WebKit applies those to the overflow container under the finger.
 #
-# 2. SOMETHING IS ON TOP OF THE BUTTON. From build 34's bundle, after the swipe
+# 2. Something is on top of the button. From build 34's bundle, after the swipe
 #    was fixed:
 #
 #      Tapping on element: accessibilityText=Sign in, bounds=[257,772][317,816]
@@ -37,8 +37,8 @@
 #    The selector matched and Maestro aimed at the button's exact centre. The
 #    run failed anyway and the tap changed nothing.
 #
-#    THE FIRST EXPLANATION FOR THAT WAS WRONG AND IS LEFT HERE SO IT IS NOT
-#    REACHED FOR AGAIN. It read the two tap lines as a retry
+#    The first explanation for that was wrong and is left here so it is not
+#    reached for again. It read the two tap lines as a retry
 #    (`retryTapIfNoChange` defaults to true) whose second delivery hit login's
 #    "Create an account" at x 168-306, y 754-798 and bounced back to signup. The
 #    coordinates really do overlap, so it was plausible. Build 35 set
@@ -62,7 +62,7 @@ appId: com.flockcorp.flock
     when:
       visible: "Create your account"             # SignupScreen.js:240 <h1>
     commands:
-      # BEFORE ANYTHING ELSE. The analytics bar covers [12,681][390,828] at
+      # Before anything else. The analytics bar covers [12,681][390,828] at
       # 402x874, and the footer "Sign in" is at [257,772][317,816] -- underneath
       # it. Build 35 aimed correctly at (287, 794), hit the bar's dead space and
       # did nothing, which reads in the log as a tap that succeeded.

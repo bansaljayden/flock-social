@@ -462,7 +462,7 @@ async function revalidateSession(socket) {
       return 'session_expired';
     }
 
-    // the token is re-verified above, and then the ROW is looked up
+    // The token is re-verified above, and then the ROW is looked up
     // by socket.user.id — two identities that authenticateSocket set from the
     // same claim and that nothing here checked still agree. If they ever drift
     // (a future handshake path that sets socket.user from something other than
@@ -475,7 +475,7 @@ async function revalidateSession(socket) {
       return 'session_revoked';
     }
 
-    // reconcile the presence cache with the ROOM state before
+    // Reconcile the presence cache with the ROOM state before
     // anything that can throw. routes/flocks.js revokes room access directly
     // when a membership ends (socketsLeave on leave and on delete), which
     // roomUsers cannot observe — so the departed member's presence entry
@@ -542,7 +542,7 @@ function staleFlockRooms(rooms, allowedFlockIds) {
 
 // Same rule routes/checkin.js applies to an NFC tap, applied to a live
 // subscription: the id must be shaped like a Google place id, and it must name
-// a venue we already know. the rule used to be copied here and in
+// a venue we already know. The rule used to be copied here and in
 // routes/checkin.js, and the comment that stood in this spot asked for a shared
 // module. utils/places.js is that module, and both call sites now import it, so
 // the security rule has one definition instead of two that can drift.
@@ -627,7 +627,7 @@ function earlierCopy(row, senderName, clientId) {
   return ownEcho({ ...row, sender_name: senderName, reactions: [] }, clientId, { status: 'sent' });
 }
 
-// A PHOTO GOES OUT LIVE AS ITS THUMBNAIL, by the rule the history reads have
+// A photo goes out live as its thumbnail, by the rule the history reads have
 // kept since migration 053: `CASE WHEN thumb_url IS NOT NULL THEN NULL ELSE
 // image_url END` (routes/messages.js, flock and DM history alike). The four
 // send paths, send_message and send_dm here and their REST twins, fanned out
@@ -659,7 +659,7 @@ async function verifyMembership(flockId, userId) {
   return result.rows.length > 0;
 }
 
-// the definition moved to utils/relationships.js so the REST twins in
+// The definition moved to utils/relationships.js so the REST twins in
 // routes/messages.js can hold the same rule.
 
 // `emitter` is either `socket.to(room)` (everyone but me) or `io.to(room)` (everyone).
@@ -699,8 +699,7 @@ async function readFlockAudience(flockId, actorId, opts = {}) {
     // A person holding an invite card hears a time or venue change, and a
     // deletion, the same as a member; until now every fan-out went to accepted
     // rows only, so the card kept the old time and Accept on a deleted plan
-    // answered "Flock not found" with the card still there (lifecycle audit,
-    // 2026-09-05).
+    // answered "Flock not found" with the card still there.
     const rows = await db.query(
       "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'invited' AND user_id != $2",
       [flockId, actorId]
@@ -722,7 +721,7 @@ async function emitToFlockExcludingBlocked(io, flockId, actorId, event, payload,
   }
 }
 
-// A REPLY'S QUOTE HAS ITS OWN AUDIENCE, answered once here for both flock send
+// A reply's quote has its own audience, answered once here for both flock send
 // paths: send_message below and its REST twin, POST /api/flocks/:id/messages in
 // routes/messages.js, which imports this rather than spelling the rule twice.
 async function replyCopies(message, quoted) {
@@ -989,7 +988,7 @@ async function markDmOpened(io, receiverId, senderId, upToId, opts = {}) {
 // moderation takedown in routes/admin.js, which needs to retract a hidden
 // review or promotion from every open card rather than only from its author's.
 //
-// WHY THIS IS NOT `venue:{placeId}`. That room already exists a few hundred
+// Why this is not `venue:{placeId}`. That room already exists a few hundred
 // lines up and it is tempting to reuse. It holds the wrong people in both
 // directions:
 const VENUE_CONTENT_ROOM = (placeId) => `venue_content:${placeId}`;
@@ -1008,7 +1007,7 @@ async function broadcastGuestRsvp(io, flockId, payload) {
   return emitToFlockMembers(io, flockId, 'guest_rsvp', payload);
 }
 
-// THE DEAL ON EACH OPTION (2026-11-03). A flock's vote carries, on each option
+// The deal on each option. A flock's vote carries, on each option
 // with a place id, the deal that member's venue page leads with
 // (routes/venues.js voteDealsFor, the venue page's own rules in
 // utils/venueDeals.js). Two people choosing a place in a DM were told nothing
@@ -1034,7 +1033,7 @@ async function dmVotesFor(rows, viewerIds) {
   };
 }
 
-// THE DM VOTE TALLY, one statement for the three doors that send it: GET and
+// The DM vote tally, one statement for the three doors that send it: GET and
 // POST /api/dm/:userId/venue-votes in routes/messages.js, and dm_vote_venue
 // below. One row a venue name: its place id, the count, and who voted, twice
 // and in the same order. `voters` is the names, for display, and what a
@@ -1332,7 +1331,7 @@ function registerHandlers(io, socket) {
         return;
       }
 
-      // this query used to sit after image moderation, so a
+      // This query used to sit after image moderation, so a
       // non-member (including a member kicked mid-session whose socket was
       // still open) could make this handler spend a PAID Cloud Vision call per
       // attempt on a flock they could never deliver into — 10/min per socket,
@@ -1358,7 +1357,7 @@ function registerHandlers(io, socket) {
       const storedClientId = earlier ? null : clientId;
 
       if (imageCheck) {
-        // WHAT THE REST TWIN ACTUALLY HAS. This comment used to say the REST
+        // What the rest twin actually has. This comment used to say the REST
         // side was "capped by the body limit in server.js and 300 requests per
         // 15 minutes", and both halves were wrong. apiLimiter is 3000 per 15
         // minutes, not 300 — 200 requests a minute, per ADDRESS — so the number
@@ -1472,7 +1471,7 @@ function registerHandlers(io, socket) {
       const message = toLiveImageShape(result.rows[0]);
       message.sender_name = user.name;
       // Oversized base64 avatars fan out to every member on every message —
-      // drop them from the payload instead of amplifying them (REVIEW-ROUND5)
+      // drop them from the payload instead of amplifying them
       message.sender_image =
         (user.profile_image_url && user.profile_image_url.length <= 12000)
           ? user.profile_image_url
@@ -1703,9 +1702,8 @@ function registerHandlers(io, socket) {
         voteClient.release();
       }
 
-      // Fetch updated vote tallies (ids kept internally so each recipient's
-      // blocked users can be stripped from the names list — an earlier change)
-      // this grouped by (venue_name, venue_id). The unique key on
+      // Fetch updated vote tallies
+      // This grouped by (venue_name, venue_id). The unique key on
       // venue_votes is (flock_id, user_id, venue_name) — venue_id is NOT part
       // of it, and it is nullable — so two members voting for the same place
       // from different entry points (one row carries the Google place id, one
@@ -1778,9 +1776,9 @@ function registerHandlers(io, socket) {
     try {
       if (!allowEvent(socket, 'update_location', 30, 10_000)) return;
       const { lat, lng } = data || {};
-      const flockId = asId(data?.flockId); // an earlier change — see vote_venue
+      const flockId = asId(data?.flockId); // see vote_venue
 
-      // see isLatLng — `typeof NaN === 'number'`, so NaN/Infinity
+      // See isLatLng — `typeof NaN === 'number'`, so NaN/Infinity
       // used to reach every member's map as a JSON `null`.
       if (flockId === null || !isLatLng(lat, lng)) return;
       // Where this share stood when the tick arrived: a stop announced while the reads
@@ -1794,17 +1792,17 @@ function registerHandlers(io, socket) {
         return;
       }
 
-      // WHY THERE IS NO CACHE HERE, which is the obvious next step and is
+      // Why there is no cache here, which is the obvious next step and is
       // refused on purpose. dm_share_location answers the same question out
       // of a 30-second pair cache, and it may: creating a block INVALIDATES
       // that cache (invalidateBlockCache, called from the block route),
-      // which is an earlier change's rule - a fresh block must invalidate a cache on
+      // which is the rule - a fresh block must invalidate a cache on
       // live coordinates, never be waited out. A Map private to this file
       // has nothing the block route can reach, so a cached block/ban set
       // here would keep exact coordinates flowing to somebody who had just
       // blocked the sharer. The roster half is worse: the note above
       // emitToFlockMembers says what makes this per-member fan-out safe is
-      // that membership is re-read AT EMIT TIME, and routes/flocks.js
+      // that membership is re-read at emit time, and routes/flocks.js
       // revokes a departed member's rooms the moment their membership ends,
       // so a cached roster would feed pins to somebody who had just left the
       // plan. A cached SET of both, with an invalidation hook the block
@@ -1852,7 +1850,7 @@ function registerHandlers(io, socket) {
 
   socket.on('stop_sharing_location', async (data) => {
     if (!allowEvent(socket, 'stop_sharing_location', 30, 10_000)) return;
-    const flockId = asId(data?.flockId); // an earlier change — see vote_venue
+    const flockId = asId(data?.flockId); // see vote_venue
     if (flockId === null) return;
     flocksSharedHere.delete(flockId);
     // Marked before the membership check below is awaited, so a tick already
@@ -1888,9 +1886,8 @@ function registerHandlers(io, socket) {
     );
     if (row.rows.length === 0) return;
     // One event, one shape, whichever transport sent it: the REST doors in
-    // routes/friends.js carry the sender's photo (Add Friends rebuild,
-    // 2026-11-23), so the relay does too. ownAvatar answers null rather than
-    // throwing, so a failed read never drops the event.
+    // routes/friends.js carry the sender's photo, so the relay does too. ownAvatar answers null
+    // rather than throwing, so a failed read never drops the event.
     io.to(`user:${toUserId}`).emit('friend_request_received', {
       fromUserId: user.id,
       fromUserName: user.name,
@@ -1926,7 +1923,7 @@ function registerHandlers(io, socket) {
     try {
       if (!allowEvent(socket, 'flock_invite', 10, 10_000)) return;
       const { invitedUserIds } = data || {};
-      const flockId = asId(data?.flockId); // an earlier change — see vote_venue
+      const flockId = asId(data?.flockId); // see vote_venue
       if (flockId === null || !Array.isArray(invitedUserIds) || invitedUserIds.length === 0 || invitedUserIds.length > 25) return;
 
       if (!(await verifyMembership(flockId, user.id))) {
@@ -1948,9 +1945,8 @@ function registerHandlers(io, socket) {
       const st = flockResult.rows[0].status;
       if (st === 'completed' || st === 'cancelled') return;
 
-      // ONE BLOCK QUESTION FOR BOTH AUDIENCES, ASKED ONCE (latency audit,
-      // 2026-09-12). The loop below used to ask isBlockedBetween(user.id,
-      // uid) per confirmed invitee - up to 25 serial user_blocks round trips,
+      // One block question for both audiences, asked once. The loop below used to ask
+      // isBlockedBetween(user.id, uid) per confirmed invitee - up to 25 serial user_blocks round trips,
       // each one sitting in front of the toast it gates, so the first
       // invitee's card waited on every other invitee's lookup - and then the
       // room echo twenty lines down asked the SET-shaped version of the same
@@ -1988,7 +1984,7 @@ function registerHandlers(io, socket) {
         });
       }
 
-      // and it names the inviter. Its REST twin (routes/flocks.js
+      // And it names the inviter. Its REST twin (routes/flocks.js
       // POST /:id/invite) has fanned this event out per member skipping blocked
       // pairs since the takedown audit — __tests__/takedownLeaks.js pins it —
       // while the socket producer of the SAME event still handed the inviter's
@@ -2009,7 +2005,7 @@ function registerHandlers(io, socket) {
     try {
       if (!allowEvent(socket, 'invite_response', 10, 10_000)) return;
       const { action } = data;
-      const flockId = asId(data?.flockId); // an earlier change — see vote_venue
+      const flockId = asId(data?.flockId); // see vote_venue
       if (flockId === null || !['accepted', 'declined'].includes(action)) return;
       const mem = await pool.query(
         'SELECT status FROM flock_members WHERE flock_id = $1 AND user_id = $2',
@@ -2020,7 +2016,7 @@ function registerHandlers(io, socket) {
       const flockResult = await pool.query('SELECT id, name FROM flocks WHERE id = $1', [flockId]);
       if (flockResult.rows.length === 0) return;
 
-      // this was the last identity-bearing flock-room broadcast that
+      // This was the last identity-bearing flock-room broadcast that
       // did not obey blocks. `member_joined`/`member_offline` exclude blocked
       // users, and this event's REST twin (routes/flocks.js flock_invite_responded)
       // already fans out block-filtered — but a member who blocked the responder
@@ -2111,7 +2107,7 @@ function registerHandlers(io, socket) {
           socket.emit('error', { message: dmImageCheck.message });
           return;
         }
-        // WHAT THE REST TWIN ACTUALLY HAS — same correction as the flock-chat
+        // What the rest twin actually has — same correction as the flock-chat
         // send above, restated because this call site is read on its own. The
         // old text here claimed "the body limit in server.js and 300 requests
         // per 15 minutes"; apiLimiter is 3000 per 15 minutes (200 a minute, per
@@ -2178,7 +2174,7 @@ function registerHandlers(io, socket) {
         }
       }
 
-      // THE PAIR IS ASKED AGAIN AFTER THE SCREEN. The block and relationship
+      // The pair is asked again after the screen. The block and relationship
       // checks above ran before moderateImage, which can take seconds, and a
       // recipient who blocked the sender in that time, or a ban on either
       // account, used to change nothing: the row was stored and new_dm went to
@@ -2219,7 +2215,7 @@ function registerHandlers(io, socket) {
       // The thumbnail, not the photo, on both copies below (toLiveImageShape).
       const msg = toLiveImageShape(result.rows[0]);
       msg.sender_name = user.name;
-      // Same oversized-avatar guard as the flock send path (REVIEW-ROUND5)
+      // Same oversized-avatar guard as the flock send path
       msg.sender_image =
         (user.profile_image_url && user.profile_image_url.length <= 12000)
           ? user.profile_image_url
@@ -2254,7 +2250,7 @@ function registerHandlers(io, socket) {
     }
   });
 
-  // An earlier change — TAKEDOWN PARITY. POST /api/dm/messages/:id/react looks the
+  // TAKEDOWN PARITY. POST /api/dm/messages/:id/react looks the
   // message up with `AND COALESCE(is_hidden, false) = false` and answers 404
   // for a moderator-hidden DM; this lookup had no predicate at all, so the same
   // action simply succeeded over the other transport. A client holding the id
@@ -2280,7 +2276,7 @@ function registerHandlers(io, socket) {
       if (dm.rows[0].sender_id !== user.id && dm.rows[0].receiver_id !== user.id) return;
       const counterpart = dm.rows[0].sender_id === user.id ? dm.rows[0].receiver_id : dm.rows[0].sender_id;
       if (await isBlockedBetween(user.id, counterpart)) return;
-      // A BANNED COUNTERPART ENDS THE THREAD HERE TOO. POST
+      // A banned counterpart ends the thread here too. POST
       // /api/dm/messages/:id/react refuses one, and this twin asked only about
       // blocks, so the same reaction still landed in a banned account's
       // thread over the socket. hasDmRelationship answers no for a banned
@@ -2369,7 +2365,7 @@ function registerHandlers(io, socket) {
         return;
       }
       if (await isBlockedBetween(user.id, receiverId)) return;
-      // this wrote dm_venue_votes rows into any pair the caller named.
+      // This wrote dm_venue_votes rows into any pair the caller named.
       if (!(await hasDmRelationship(user.id, receiverId))) return;
 
       const u1 = Math.min(user.id, receiverId);
@@ -2443,7 +2439,7 @@ function registerHandlers(io, socket) {
       const u2 = Math.max(user.id, receiverId);
       const safeName = stripHtml(typeof venue_name === 'string' ? venue_name.trim() : '').slice(0, 255);
       const safeVenueId = typeof venue_id === 'string' ? venue_id.slice(0, 256) : null;
-      // same screen + photo-proxy-only rule as venue cards. Google's
+      // Same screen + photo-proxy-only rule as venue cards. Google's
       // text is screened as Google's text; see moderateVenueText.
       if (!moderateVenueText(safeName, safeVenueId).allowed) return;
       const safeAddress = typeof venue_address === 'string' ? stripHtml(venue_address.trim()).slice(0, 512) : null;
@@ -2599,9 +2595,9 @@ function registerHandlers(io, socket) {
   socket.on('select_venue', async (data) => {
     try {
       if (!allowEvent(socket, 'select_venue', 10, 10_000)) return;
-      const flockId = asId(data?.flockId); // an earlier change — see vote_venue
+      const flockId = asId(data?.flockId); // see vote_venue
       if (flockId === null) return;
-      // these went straight from the wire into the flock row and the
+      // These went straight from the wire into the flock row and the
       // broadcast. Clamp and screen them like every other venue text field.
       const venue_name = stripHtml(typeof data.venue_name === 'string' ? data.venue_name.trim() : '').slice(0, 255);
       const venue_address = typeof data.venue_address === 'string'
@@ -2638,7 +2634,7 @@ function registerHandlers(io, socket) {
       // confirmed_at (migration 102) on the move into confirmed only, keeping
       // the first stamp, the rule PUT /api/flocks/:id keeps: re-picking the
       // venue of a plan that is already confirmed is not a new confirmation.
-      // A NEW VENUE IS ONE BLOCK, the rule PUT /api/flocks/:id follows. This
+      // A new venue is one block, the rule PUT /api/flocks/:id follows. This
       // event carries a name, an address and a place id and nothing else, and
       // it wrote those three over a row that kept the old venue's
       // coordinates, rating and photo: a plan called Joe's Bar with Kome's
@@ -2682,8 +2678,7 @@ function registerHandlers(io, socket) {
 
       // `selected_by` carries the creator's name, and this was the
       // last identity-bearing broadcast on the file that reached the room
-      // unfiltered. The precedent is settled in both directions — an earlier change did
-      // this to flock_invite_responded here, and routes/flocks.js already
+      // unfiltered. flock_invite_responded is filtered here, and routes/flocks.js
       // block-filters flock_updated, which is the same thing (a plan state
       // change that names who made it). A member who blocked the flock creator
       // was still told, by name, the moment that creator confirmed the venue.
@@ -2755,7 +2750,7 @@ function registerHandlers(io, socket) {
         return;
       }
 
-      // role alone is forgeable (venue onboarding self-assigns it).
+      // Role alone is forgeable (venue onboarding self-assigns it).
       // The broadcaster must hold the VERIFIED claim on this exact venue.
       const claim = await pool.query(
         'SELECT 1 FROM venue_profiles WHERE user_id = $1 AND google_place_id = $2 AND verified = true',
@@ -2770,7 +2765,7 @@ function registerHandlers(io, socket) {
       // feed — any authenticated account may subscribe to any known venue, and
       // that subscription is not filtered by blocks — so `updated_by: user.id`
       // published "this person is at this venue, right now" to anyone who
-      // asked, including people they had blocked (audit 2026-08-14). Nothing
+      // asked, including people they had blocked. Nothing
       // consumed it. Who set the level is available to the venue's own
       // dashboard through an authenticated REST route; it does not belong here.
       io.to(`venue:${venue_id}`).emit('crowd_update', {
@@ -2837,7 +2832,7 @@ function registerHandlers(io, socket) {
 
     if (departures.length === 0 && sharedHere.length === 0) return;
 
-    // A LOOKUP THAT FAILS COSTS THE NAME, NEVER THE STOP. This returned here
+    // A lookup that fails costs the name, never the stop. This returned here
     // when the block list could not be read, which dropped the location stop
     // along with the presence event, and the stop is the one thing on this
     // path that takes a position OFF somebody's screen. Only member_offline,
@@ -2909,9 +2904,9 @@ module.exports = {
   // in routes/flocks.js, which read it under their row lock and announce from
   // it after their COMMIT.
   readFlockAudience,
-  // exported so routes/ stops reaching for `io.to('flock:'+id)`.
+  // Exported so routes/ stops reaching for `io.to('flock:'+id)`.
   //
-  // the migration this note asked for is DONE. It used to read
+  // The migration this note asked for is DONE. It used to read
   // "routes/flocks.js still emits flock_updated, flock_deleted,
   // flock_member_left and attendance_marked into the flock room; each of those
   // should become an emitToFlockMembers call" — all four now go through
@@ -2954,12 +2949,12 @@ module.exports = {
   // Exported for tests: the security-relevant decisions, isolated from timers
   // and from Socket.io.
   allowEvent,
-  // the global packet ceiling that sits in front of the per-event
+  // The global packet ceiling that sits in front of the per-event
   // ones, exported so a test can drive it without a real Socket.io socket.
   allowPacket,
   PACKETS_PER_WINDOW,
   PACKET_FLOOD_DISCONNECT,
-  // the relay ceiling is now bounded per account as well as globally,
+  // The relay ceiling is now bounded per account as well as globally,
   // and the per-account bound is only reachable over ten real minutes of live
   // traffic — so it is asserted against this function directly rather than
   // through a handler that the event rate limiter would gate first.

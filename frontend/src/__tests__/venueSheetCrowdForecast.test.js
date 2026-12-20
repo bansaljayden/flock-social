@@ -167,8 +167,8 @@ describe('the venue sheet shows the forecast on the first tap', () => {
   });
 
   test('no LIVE or ESTIMATED label, whatever made the number: the label beside the dial says it is Flock\'s estimate', () => {
-    // The source line under the dial went with the app's fine print
-    // (2026-11-28); its qualifier rides in the label now.
+    // The source line under the dial went with the app's fine print; its qualifier rides in the label
+    // now.
     const dialLabel = (container) => Array.from(container.querySelectorAll('p')).find((p) => /^Not Busy( · |$)/.test(p.textContent));
     // The model's own fresh number.
     const first = render(<VenueDetailSheet {...sheetProps()} />);
@@ -513,7 +513,7 @@ describe('CrowdForecastPanel', () => {
   });
 });
 
-// A LATER DAY (2026-11-06). Birdie's Details from a card about another day
+// A later day. Birdie's Details from a card about another day
 // hands the sheet that day (planDay): the sheet says how busy the place usually
 // is then, over a forecast whose bars it titles as today's. On Thursday the
 // chart for "the 13th" was Thursday's hours under a heading that did not say so.

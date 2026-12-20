@@ -209,7 +209,7 @@ const rearmExploreScreen = () => {
   ExploreScreen = React.lazy(loadExploreScreen);
 };
 
-/* THE SCREEN, AS THE LAYER MOUNTS IT. A wrapper rather than the lazy binding
+/* The screen, as the layer mounts it. A wrapper rather than the lazy binding
    itself, for the reason the map inside it goes through MapLibreMapView
    below: the re-arm above rebinds a NAME, and a name is not what is in the
    tree. The Discover boundary's "Try again" is a setState on the boundary and
@@ -254,7 +254,7 @@ const rearmAttendanceModal = () => {
   AttendanceModal = React.lazy(loadAttendanceModal);
 };
 
-/* THE EVENT DETAIL SCREEN, the second lazy thing in this file that is not a
+/* The event detail screen, the second lazy thing in this file that is not a
    screen in screens/. It is the full-bleed overlay a tap on "Details" on an
    event card opens, 132 lines of JSX nothing else in the app can reach, so
    inline it was boot weight in every session that never taps Details. It lives
@@ -300,7 +300,7 @@ const rearmPaymentSheets = () => {
   PaymentSheets = React.lazy(loadPaymentSheets);
 };
 
-/* THE FULL-SCREEN SEARCH RESULTS LIST, the fourth lazy thing in this file that
+/* The full-screen search results list, the fourth lazy thing in this file that
    is not a screen. It is the 232-line panel behind "See All Results" under the
    search dropdown and the "All N results" pill on the map: the search field,
    the Map button, the three sort chips and a card per venue. showSearchResults
@@ -321,7 +321,7 @@ const rearmSearchResultsOverlay = () => {
   SearchResultsOverlay = React.lazy(loadSearchResultsOverlay);
 };
 
-/* THE VENUE DETAIL SHEET, the fifth lazy thing in this file that is not a
+/* The venue detail sheet, the fifth lazy thing in this file that is not a
    screen and the largest of them by a wide margin. It is the 427-line overlay
    behind a tap on a venue: the photo carousel, the stats row, the crowd
    reality check, the deals, the Flock Reviews list, the review form, and the
@@ -332,7 +332,7 @@ const rearmSearchResultsOverlay = () => {
    components/overlays/VenueDetailSheet.js and arrives the first time
    venueDetailModal turns truthy.
 
-   ITS OWN CHUNK, not the "overlays" chunk the event detail overlay named. At
+   Its own chunk, not the "overlays" chunk the event detail overlay named. At
    38 KB it pays for its own round trip several times over, and sharing a chunk
    name with a 1.5 KB overlay would make a tap on Details drag this sheet down
    with it, which is the opposite of what either split is for.
@@ -362,7 +362,7 @@ const rearmVenueDetailSheet = () => {
    components/birdie/BirdiePanel.js and arrives the first time somebody asks
    for Birdie.
 
-   ITS OWN CHUNK, not the "overlays" chunk the event detail overlay named. At
+   Its own chunk, not the "overlays" chunk the event detail overlay named. At
    40 KB raw it pays for its own round trip several times over, and sharing a
    chunk name with a 1.5 KB overlay would make a tap on Details drag the whole
    assistant down with it.
@@ -394,7 +394,7 @@ const rearmModerationSheet = () => {
   ModerationSheet = React.lazy(loadModerationSheet);
 };
 
-/* THE FLOCK PRO PAYWALL, the second of the three. It is the upgrade sheet the
+/* The Flock Pro paywall, the second of the three. It is the upgrade sheet the
    Birdie meter and Settings open, and it is DORMANT: the whole consumer
    subscription sits behind PAYWALL_ENABLED, which is unset in production, so
    in every session shipping today this is a sheet no control can reach at all.
@@ -415,7 +415,7 @@ const rearmPaywallSheet = () => {
 /*
    The venue sign-in, the third, and the only one of the three that is a whole screen.
 
-   THE CATCH IS LOAD-BEARING HERE TOO, for a reason the sheets above do not
+   The catch is load-bearing here too, for a reason the sheets above do not
    have. Nothing is mounted behind this screen, so a rejected chunk rethrown
    from render lands in index.js's app-root boundary and replaces the product's
    paid front door with the generic reload card. An owner who came from the
@@ -468,14 +468,14 @@ const VenueLoginUnavailable = ({ onSwitchToUserLogin, chunkError }) => {
    activeVenue is null at boot and nothing sets it until a tap, so none of that is on the
    first paint path.
 
-   A PLAIN LAZY, not the load/catch pair the six above use, because the card
+   A plain lazy, not the load/catch pair the six above use, because the card
    mounts inside a screen rather than beside the root tree: a rejected chunk is
    rethrown into the screen ErrorBoundary, which already has a "Try again" that
    calls rearmLazyScreens, and the re-arm line there is what makes that button
    able to work. Same `let` and the same reason as the screens above. */
 let ConsumerVenueCard = React.lazy(() => import('./components/venue/ConsumerVenueCard'));
 
-/* AND THE DISCOVER MAP, the eighth thing in this file that is fetched rather
+/* And the discover map, the eighth thing in this file that is fetched rather
    than shipped and the largest of all of them. It is the MapLibre view behind
    the Discover tab and behind the venue dashboard Map tab: the basemap, the
    pins and their photos, the crowd heat, the blue dot and the map controls,
@@ -483,7 +483,7 @@ let ConsumerVenueCard = React.lazy(() => import('./components/venue/ConsumerVenu
    of. It lives in components/map/MapLibreMapView.js and arrives the first time
    somebody opens Discover; the full reasoning is at the top of that file.
 
-   AND THE FLAG IS WHAT MAKES THE RE-ARM SAFE. Every other lazy in this file is
+   And the flag is what makes the re-arm safe. Every other lazy in this file is
    rebuilt unconditionally by rearmLazyScreens, because the surface behind it
    is either already crashed or closed. This one is neither: once Discover has
    been visited the map layer is mounted for the rest of the session and only
@@ -536,7 +536,7 @@ const warmScreenChunks = () => {
        compete for the connection with chat, the DM thread or flock detail. */
     import('./screens/PastFlocksScreen').catch(() => {});
     import('./components/overlays/AttendanceModal').catch(() => {});
-    /* AND THE EVENT DETAIL OVERLAY, warmed for a reason the sheet above does
+    /* And the event detail overlay, warmed for a reason the sheet above does
        not have. Its Suspense fallback is null and everything that makes the
        overlay dismissible travelled into the chunk, so until it resolves there
        is no Back button and no Escape binding: an unwarmed chunk is a tap on
@@ -545,7 +545,7 @@ const warmScreenChunks = () => {
     import(/* webpackChunkName: "overlays" */ './components/EventDetailOverlay').catch(() => {});
     import('./components/PaymentSheets').catch(() => {});
     import('./components/SearchResultsOverlay').catch(() => {});
-    /* AND THE VENUE SHEET, after every screen and both sheets above it and
+    /* And the venue sheet, after every screen and both sheets above it and
        deliberately that late. It is the most tapped overlay in the product,
        which argues for warming it early, and it is the biggest download in
        this list but the map's, which decides it: the numbers above were
@@ -786,7 +786,7 @@ const ModerationSheetUnavailable = ({ onClose, chunkError }) => {
   );
 };
 
-/* WHAT THE UPGRADE TAP SHOWS IF THE PAYWALL CHUNK CANNOT BE FETCHED, the other
+/* What the upgrade tap shows if the paywall chunk cannot be fetched, the other
    half of loadPaywallSheet's catch. Same shape and the same reason as the
    report sheet above, and the fact it states is the one that matters about a
    paywall: nothing was charged. */
@@ -1832,7 +1832,7 @@ const guestRsvpId = (g) => {
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
-// A NAME IS NOT WHO YOU ARE. A names array was read as "the one that matches
+// A name is not who you are. A names array was read as "the one that matches
 // my display name is me", and names are not unique: with two members called
 // Alex, the other Alex's vote came back as 'You', "needs your vote" cleared
 // for somebody who had not voted, and the quick vote refused that venue
@@ -1842,7 +1842,7 @@ const guestRsvpId = (g) => {
 // a second Alex on the same row stays Alex. The name match is kept only for a
 // payload without `mine`, which is a server from before it.
 //
-// THE COUNT ON A ROW IS THE SERVER'S. vote_count is the member votes plus the
+// The count on a row is the server's. vote_count is the member votes plus the
 // guest-link votes as the server WEIGHS them: a venue's guest votes count for
 // at most the number of member votes cast on the whole plan, and a tie breaks
 // toward the venue the members picked (routes/venues.js collectVoteRows and
@@ -2112,7 +2112,7 @@ const CROWD_FRESH_MS = 5 * 60 * 1000;
 const CROWD_SCORE_TTL_MS = 30 * 60 * 1000;
 const lockedCrowdPrediction = (placeId, at) => ({ placeId, score: null, label: null, crowdLocked: true, fetchedAt: at });
 // An owner's live reading carries its expiry; a list row must not print
-// the owner's number past it (Explore audit, 2026-09-05).
+// the owner's number past it.
 const ownerReportShown = (prediction) => prediction?.confidenceBasis === 'owner_report'
   && !!prediction?.ownerReport
   && (!prediction.ownerReport.expiresAt || Date.parse(prediction.ownerReport.expiresAt) > Date.now());
@@ -2267,7 +2267,7 @@ const toAiWireContext = (ctx) => {
 };
 
 // The venues birdie already carded, sent back with the next question (backend
-// utils/birdieGrounding.js THE CARDS ALREADY SHOWN).
+// utils/birdieGrounding.js the cards already shown).
 const AI_CARDED_MAX = 4;
 const AI_CARDED_TYPES_MAX = 5;
 const AI_CARDED_TYPE_CHARS = 60;
@@ -2411,7 +2411,7 @@ function attemptPaymentHandoff(method, options = {}) {
   };
 }
 
-// THE DISCOVER MAP moved to components/map/MapLibreMapView.js on 2026-09-13,
+// The discover map moved to components/map/MapLibreMapView.js on 2026-09-13,
 // and the basemap constants, the overlay layer builders and the pin helpers
 // that lived under this banner went with it, because nothing outside the map
 // ever read one of them. Same move and the same reason as the form primitives
@@ -2424,7 +2424,7 @@ function attemptPaymentHandoff(method, options = {}) {
 // venues around it, and those two must never be able to drift to different cities.
 const NO_LOCATION_VIEW = { lat: 39.9526, lng: -75.1652, zoom: 11.5, label: 'Philadelphia' };
 
-/* THE GROUND A MAP IS PAINTED ON BEFORE IT HAS ONE. While
+/* The ground a map is painted on before it has one. While
    `import('maplibre-gl')` and the first tiles land, the component's own
    loading panel fills its box with the land colour of the theme's basemap and
    nothing else, no spinner (MAP_GROUND in components/map/MapLibreMapView.js:
@@ -2762,7 +2762,7 @@ const makeStyles = (c, isDark, fullBleed = isFullBleedNow()) => ({
   bottomNav: {
     display: 'flex',
     justifyContent: 'space-around',
-    // Safe area — DO NOT REPLACE THIS SHORTHAND The trailing var(--safe-bottom) is the
+    // Safe area — Do not replace this shorthand The trailing var(--safe-bottom) is the
     // iPhone home-indicator inset (see the SAFE-AREA CONTRACT block in index.css).
     padding: '10px 8px calc(12px + var(--safe-bottom))',
     backgroundColor: 'var(--bg-nav)',
@@ -2886,7 +2886,7 @@ const applyTakedownToFlocks = (flocks, ev) => {
   let touched = false;
   const next = flocks.map((flock) => {
     if (flockId != null && !sameContentId(flock.id, flockId)) return flock;
-    // THE PIN IS A THIRD COPY (migration 068): the bar over the chat quotes a
+    // The pin is a third copy (migration 068): the bar over the chat quotes a
     // pinned message too. Taken off first, so every return below carries it.
     const pins = contentType === 'flock_message' && Array.isArray(flock.pins) ? flock.pins : null;
     const keptPins = pins && pins.filter((p) => !sameContentId(p.messageId != null ? p.messageId : p.id, contentId));
@@ -3025,7 +3025,7 @@ const dropReplyById = (rows, contentId) => {
   return changed ? next : rows;
 };
 
-// A DOUBLE TAP ON CREATE USED TO POST THE DEAL (OR THE EVENT) TWICE. onSave
+// A DOUBLE TAP ON CREATE USED TO POST THE DEAL TWICE. onSave
 // awaits the network and the parent closes the modal only once it resolves, so
 // for the whole round trip Create stayed enabled over the same form, and both
 // routes are a plain INSERT with nothing unique behind them: a second tap, or a
@@ -3115,8 +3115,7 @@ export const PromoModal = React.memo(function PromoModal({ editing, onSave, onCa
             {/* Every slot the dashboard's quick-deal chips save is offered here.
                 One was not, once: a quick deal opened in Edit showing Happy
                 Hour, the select's first option, and choosing Happy Hour then
-                changed nothing because the select already claimed it (venue
-                audit 2026-10-03). Anything else a deal can carry, a quick
+                changed nothing because the select already claimed it. Anything else a deal can carry, a quick
                 deal's custom time and a "Weekend" saved before that slot was
                 dropped included, opens under Custom with its words in the box
                 below, never as whatever comes first. */}
@@ -3163,7 +3162,7 @@ export const PromoModal = React.memo(function PromoModal({ editing, onSave, onCa
 });
 
 export const EventModal = React.memo(function EventModal({ editing, onSave, onCancel, colors }) {
-  // A DATE ON THE CALENDAR, NOT A SENTENCE. The box used to take any text
+  // A date on the calendar, not a sentence. The box used to take any text
   // ("Jan 24", "this Friday"), which no screen can put in order or retire once
   // it has passed, so no such event is ever shown on the venue card. An older
   // event's typed date cannot sit in a date picker, so its words are shown
@@ -3602,7 +3601,7 @@ const ToastRegion = React.memo(function ToastRegion({ colors, apiRef, earlyRef }
   );
 });
 
-/* THE CONFIRM LINE, AS A COMPONENT A SCREEN CAN BE HANDED. The Nest and the
+/* The confirm line, as a component a screen can be handed. The Nest and the
    create screen are handed the element App.js builds (emailConfirmLine), and
    that suits a screen that draws it once in a fixed place. Add Friends is
    handed the component, as it is handed DialogBehavior and SearchInputLocal,
@@ -3933,8 +3932,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [nfcPlaceId, setNfcPlaceId] = useState(nfcInitialPlaceId);
   const [nfcSig, setNfcSig] = useState(nfcInitialSig);
   const [venueDetailReturnTo, setVenueDetailReturnTo] = useState(null);
-  // THE WAY BACK TO A CHAT LASTS AS LONG AS THE TRIP TO DISCOVER IT WAS MADE
-  // FOR. A chat or DM venue card sets it and goes to Discover, and the sheet
+  // The way back to a chat lasts as long as the trip to discover it was made
+  // for. A chat or DM venue card sets it and goes to Discover, and the sheet
   // and the map card there offer "Back to Chat" until it is used. Nothing
   // else cleared it, so after leaving Discover by the tab bar it outlived the
   // trip: Birdie's Details on the Nest drew "Back to Chat", and the button
@@ -3999,7 +3998,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   crowdDataRef.current = crowdData;
   const [crowdLoading, setCrowdLoading] = useState(false);
   const [crowdAlternatives, setCrowdAlternatives] = useState([]);
-  // THE VENUE SHEET'S OWN CROWD READ: { placeId, read, loading, failed }, the
+  // The venue sheet's own crowd read: { placeId, read, loading, failed }, the
   // read openVenueDetail makes beside Place Details, which the sheet's
   // forecast draws. It used to go into `crowdData` above, shared with the map
   // card, and the two kept overwriting each other. A sheet opened with panMap
@@ -4605,8 +4604,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   // Open the full venue details modal
   // Two taps in a row raced: the first venue's slower reads landed after the
-  // second's and overwrote the open sheet with the wrong place (Explore
-  // audit, 2026-09-05). Only the newest open may write.
+  // second's and overwrote the open sheet with the wrong place. Only the newest open may write.
   const venueDetailSeqRef = useRef(0);
   const openVenueDetail = useCallback(async (placeId, fallbackData, { panMap } = {}) => {
     const seq = ++venueDetailSeqRef.current;
@@ -4627,7 +4625,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       const venue = detailResult.status === 'fulfilled' ? detailResult.value.venue : fallbackData;
       const crowd = crowdResult.status === 'fulfilled' ? crowdResult.value : null;
 
-      // THE PHOTO THE SEED OBJECT WAS CARRYING MUST SURVIVE THIS SWAP. Every
+      // The photo the seed object was carrying must survive this swap. Every
       // caller of openVenueDetail hands in a venue that already has a working
       // photo_url (the map pin, the search row, the flock card, the DM card),
       // and this replaced it wholesale with the Place Details response. That
@@ -4733,7 +4731,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (q && q.trim().length >= 2) doVenueSearch(q);
   }, [doVenueSearch]);
 
-  // RETURN COMMITS THE QUERY TYPED. Rows that already answer it become the
+  // Return commits the query typed. Rows that already answer it become the
   // pins at once, with no search sent and the one the typing pause still had
   // waiting called off. Otherwise its search goes now, with no wait, and its
   // answer becomes the pins when it lands (doVenueSearch reads
@@ -4743,7 +4741,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // that FAILED is no answer: Return sends it again, as it always did. It is
   // the one retry left under "Search is not responding. Try again in a
   // moment.", since a tap on the box skips a search whose words already
-  // have rows (review, 2026-11-06).
+  // have rows.
   const commitVenueSearch = useCallback(() => {
     const q = (venueQueryRef.current || '').trim();
     if (q.length < 2) return;
@@ -4756,7 +4754,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     runVenueSearchNow();
   }, [venueResultsFor, venueResults, venueLoadError, commitSearchPins, cancelPendingVenueSearch, runVenueSearchNow]);
 
-  // A ROW TAPPED, OR SEE ALL: the answer on screen becomes the pins. A row
+  // A row tapped, or see all: the answer on screen becomes the pins. A row
   // also hands over its place, and the map goes there once its pin is on the
   // map (MapLibreMapView's fit effect calls __flockPanToVenue with it, which
   // finds the pin, eases to it and opens its card, as a pin tap does). The
@@ -4865,7 +4863,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [addFriendsResults, setAddFriendsResults] = useState([]);
   const [addFriendsSearching, setAddFriendsSearching] = useState(false);
   const [addFriendsError, setAddFriendsError] = useState('');
-  // THE ACCOUNT'S OWN CODE, KEPT ON THE DEVICE. A code never changes once the
+  // The account's own code, kept on the device. A code never changes once the
   // server has issued it, and it used to be blanked and asked for again on
   // every visit and every unrelated Try again, so the QR was a grey square for
   // a round trip each time and nothing at all offline, in exactly the
@@ -5166,7 +5164,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [settleFromServer]);
 
-  // SOMEBODY WHO ASKED YOU READS ACCEPT, WHEREVER THEY APPEAR. The rows on
+  // Somebody who asked you reads accept, wherever they appear. The rows on
   // Search, People you may know and Contacts read friendStatuses, and nothing
   // used to put a received request there, so the person who had asked you was
   // offered Add. Kept in step with the Requests list from here, whichever way
@@ -5470,7 +5468,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // A run that carries a pass on is over the same book by definition: syncContacts
       // carries on only then.
       const sameBook = Boolean(carried) || Boolean(cursor && cursor.book && cursor.book === data.book);
-      // WHAT IS NOT CAUGHT, ON PURPOSE. Somebody who blocked you while this app
+      // What is not caught, on purpose. Somebody who blocked you while this app
       // was closed, or asleep in the background, heard by no event, stays on a
       // big book's list until the pass has been through every number, and a tap
       // on them answers "User not found". The server answers a block, a ban, a
@@ -5577,7 +5575,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [phoneLookupInput, emailUnconfirmed, needsEmailVerification]);
 
-  // IT CARRIES THE LINK NOW, not an App Store link and a code to retype. The
+  // It carries the link now, not an App Store link and a code to retype. The
   // link (myFriendCodeUrl, /add/<code>) opens the website's page for somebody
   // without Flock, with the App Store and the web app on it, and it keeps the
   // code through their sign-up, so the account they make is shown who sent it.
@@ -5926,7 +5924,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     else if (addFriendsTab === 'suggestions' || (addFriendsTab === 'contacts' && !contactsSupported)) setAddFriendsTab('username');
   }, [currentScreen, requestsTabBadge, addFriendsTab, contactsSupported]);
 
-  // THE CONTACTS PERMISSION, READ AND NEVER ASKED. checkPermissions reads iOS's
+  // The contacts permission, read and never asked. checkPermissions reads iOS's
   // answer without raising anything (services/contacts.js), so this is safe on
   // a screen nobody tapped: when Add Friends opens, when its Contacts tab does,
   // and on each return to the app while it is open. Somebody who refused and
@@ -6393,7 +6391,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           venuePhoto: resolveVenuePhoto(f.venue_photo_url),
           venueRating: f.venue_rating || null,
           // There is deliberately no venuePriceLevel here. This line used to
-          // read `f.venue_price_level`, and `flocks` HAS NO SUCH COLUMN — the
+          // read `f.venue_price_level`, and `flocks` has no such column — the
           // route selects `f.*`, so the field is simply absent and the read
           // evaluated to null on every flock, every time. The only
           // price-level column anywhere near this is
@@ -6525,7 +6523,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     } catch (err) {
       if (needsEmailVerification(err, 'join a flock')) return;
       // The plan is gone or finished: the card leaves instead of staying
-      // behind a red toast (lifecycle audit, 2026-09-05).
+      // behind a red toast.
       if (err?.status === 404 || err?.status === 409) {
         setPendingFlockInvites(prev => prev.filter(f => f.id !== flockId));
         showToast(userMessage(err, 'That plan is no longer open.'));
@@ -7697,7 +7695,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setPaywallTrigger(trigger);
   }, []);
   const isPro = !!entitlements?.isPremium;
-  // WHETHER isPro IS AN ANSWER OR A DEFAULT. isPro is false both for an account
+  // WHETHER isPro is an answer or a default. isPro is false both for an account
   // the server said is not Pro and for one whose snapshot never arrived: before
   // the first read lands, or when every read so far failed (refreshEntitlements
   // swallows the error). A screen that must not stay quiet to a paying account,
@@ -7845,7 +7843,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Draggable FAB positions — snap to corners, persisted in localStorage
   // corner format: 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right'
   const [birdieCorner, setBirdieCorner] = useState(() => localStorage.getItem('flock_birdie_corner') || 'bottom-left');
-  // SOS stays DOCKED to the bottom row (see FAB DOCK GEOMETRY below): a top corner parked
+  // SOS stays DOCKED to the bottom row: a top corner parked
   // it over the Discover search bar / screen headers.
   const [sosCorner, setSosCorner] = useState(() => {
     const saved = localStorage.getItem('flock_sos_corner') || 'bottom-right';
@@ -7936,7 +7934,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [fabDockBottom]);
 
 
-  /* THE MAP'S GOOGLE MARK NEVER RESTS UNDER SOS (2026-11-06). On Discover the
+  /* The map's Google mark never rests under SOS. On Discover the
      docked row sits right on the map: the dock bottom counts the Filters row,
      and the map ends at that row's top, so a docked disc covers 12..64px above
      the map's bottom edge. The map's "Google Maps" mark rests in its bottom
@@ -8117,8 +8115,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         lsSet('flock_crowd_alerts', on ? 'true' : 'false');
       }
       if (fresh('userInterests') && Array.isArray(s.userInterests)) setUserInterests(s.userInterests);
-      // The rest of the synced keys reached localStorage and nothing else
-      // (settings audit, 2026-09-05): Location switched off on one device read
+      // The rest of the synced keys reached localStorage and nothing else: Location switched off on one
+      // device read
       // On here until a force quit, and the Explore tab kept asking for a
       // position. The location toggle is the same handler the switch uses,
       // so Off drops the stored position too. userMode and mapType stay
@@ -8300,7 +8298,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         requestCrowdScores(venues);
       })
       .catch((err) => {
-        // THE SAME ANSWER ITS SIBLING GIVES, and for the same reason. This
+        // The same answer its sibling gives, and for the same reason. This
         // catch was a console line and nothing else, so a refused search left
         // mapVenuesLoaded false and venueLoadError empty: zero pins, a banner
         // blaming the location, and a Try again that re-ran the search that
@@ -8621,7 +8619,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const votesLoaded = votesLoadedRef.current.has(selectedFlockId);
 
   // Settles when the read does, so the screen entry can tell whether its
-  // answer had a row to land in (READS THAT BEAT THE LIST).
+  // answer had a row to land in.
   const loadFlockVotes = useCallback((flockId) => {
     if (typeof flockId !== 'number') return Promise.resolve();
     setVotesLoadingFor(flockId);
@@ -9234,7 +9232,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // thread the user is already reading and must not replace it with a skeleton.
   const [dmMessagesLoading, setDmMessagesLoading] = useState(false);
 
-  /* A THREAD NOBODY COULD READ IS NOT AN EMPTY THREAD. Both history loaders
+  /* A thread nobody could read is not an empty thread. Both history loaders
      caught a refused read, released the catch-up throttle and set nothing
      else, so the screen fell through to its empty state: "Nothing here yet.
   */
@@ -9302,7 +9300,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // read on top of one that is still in flight.
   const historyReadAtRef = useRef({});
 
-  // THE NEWEST READ OF EACH CONVERSATION, by number, on the same keys. Two
+  // The newest read of each conversation, by number, on the same keys. Two
   // reads of one thread can answer in either order, and the older answer used
   // to win whenever it landed last: it replaced the pins and the page with how
   // they stood before whatever the newer read already knew about. The re-read
@@ -9982,7 +9980,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const unsubDelivered = onDmDelivered(applyDmReceipt('delivered'));
     const unsubOpened = onDmOpened(applyDmReceipt('opened'));
 
-    // MERGED ON userId, NEVER ON NAME, and the name is treated as optional
+    // MERGED ON userId, never on name, and the name is treated as optional
     // because it IS optional: the send-time delivery sweep in
     // backend/sockets/handlers.js updates every online member in one statement
     // and has their ids and nothing else, so it emits `name: null`. A client
@@ -10281,7 +10279,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const sharingFlockStatusRef = useRef(null);
   useEffect(() => {
     if (!sharingLocationForFlock) { sharingFlockStatusRef.current = null; return; }
-    // THE STATUS IS KEPT WITH THE PLAN IT WAS READ FROM. A share can move
+    // The status is kept with the plan it was read from. A share can move
     // straight from one plan to another (Share location in a second chat while
     // the first share runs), and a bare status carried the first plan's over:
     // a share begun in a plan still being decided read as a plan that had just
@@ -10336,7 +10334,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { unsubLocation(); unsubStopped(); };
   }, []);
 
-  // A PIN THAT HAS STOPPED MOVING COMES OFF. member_stopped_sharing is sent
+  // A pin that has stopped moving comes off. member_stopped_sharing is sent
   // once and never replayed, so a stop this device missed while it was offline
   // or backgrounded left the pin on the map, live dot and all, until a reload.
   const hasMemberPins = Object.keys(flockMemberLocations).length > 0;
@@ -10348,7 +10346,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => clearInterval(tick);
   }, [hasMemberPins]);
 
-  // A PLAN THAT IS OVER TAKES ITS PINS WITH IT. The host calling it off (the
+  // A plan that is over takes its pins with it. The host calling it off (the
   // Cancel plan confirm, or flock_updated for everyone else) and the plan
   // finishing (the host's done slide, or the completion sweep) end every share
   // in it (the auto-stop above), but a pin this device already holds only
@@ -10426,8 +10424,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             members: alreadyMember
               ? f.members.map(m => (m.id === data.userId ? { ...m, status: 'accepted' } : m))
               : [...(f.members || []), { id: data.userId, name: data.userName, image: data.userImage || null, status: 'accepted' }],
-            // The card draws memberPreviews when it has them (lifecycle audit,
-            // 2026-09-05): a joiner's face appears, a leaver's goes.
+            // The card draws memberPreviews when it has them: a joiner's face appears, a leaver's goes.
             memberPreviews: Array.isArray(f.memberPreviews) && !f.memberPreviews.some(m => m.id === data.userId)
               ? [...f.memberPreviews, { id: data.userId, name: data.userName, profile_image_url: data.userImage || null }]
               : f.memberPreviews,
@@ -10752,10 +10749,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           showToast(`You're the host of ${name} now.`);
         }
       }
-      // THE VENUE BLOCK IS TAKEN AS SENT. The PUT sends the row's whole
+      // The venue block is taken as sent. The PUT sends the row's whole
       // venue block on every update, and a move to a venue the body gave no
       // coordinates, photo, rating or place id for sends those as null, on
-      // purpose (routes/flocks.js, A NEW VENUE IS ONE BLOCK). Read with `||`,
+      // purpose (routes/flocks.js). Read with `||`,
       // each null fell back to what this app already held, so every other
       // member kept Kome's pin, photo, rating and place id under the name
       // Joe's Bar, and Directions, ETAs and "near" all went to Kome until a
@@ -10785,7 +10782,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           reconfirm: data.reconfirm_reset ? null : f.reconfirm,
         };
       }));
-      // Pending invitees hear it too (lifecycle audit, 2026-09-05): the card
+      // Pending invitees hear it too: the card
       // follows the time and venue, and leaves when the plan finishes.
       setPendingFlockInvites(prev => prev.map(f => {
         if (f.id !== data.flockId) return f;
@@ -11281,7 +11278,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [dmPinnedVenue, showToast]);
 
-  /* Optimistic like the unpin, and — like the unpin — it PUTS THE OLD VALUE BACK when the
+  /* Optimistic like the unpin, and — like the unpin — it puts the old value back when the
      write fails. */
   const pinDmVenueNow = useCallback(async (userId, venue) => {
     const previous = dmPinnedVenue;
@@ -13774,7 +13771,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   // The reverse. An unblock told nobody, so the other person's open thread
   // kept its "closed on both sides" panel and no composer until they left it
-  // and came back (UGC-loop audit, 2026-09-05). The block flag clears, and an
+  // and came back. The block flag clears, and an
   // open thread with that person re-reads itself, which is the read that
   // clears dmBlocked on the server's word rather than on the event alone.
   useEffect(() => {
@@ -14435,7 +14432,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           </div>
         )}
 
-        {/* NOTHING ON YET. "No flocks yet" is a statement about the account,
+        {/* Nothing on yet. "No flocks yet" is a statement about the account,
             so it waits until the read has answered, and answered without a
             failure. It starts right under the header with both of its
             actions in the top half of the screen, where it used to sit in
@@ -14616,8 +14613,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Joining is real elsewhere (invite links, invite cards); restore this screen only WITH
   // a real join route.
 
-  // EXPLORE SCREEN
-  // THE VENUE CARD A MAP PIN OPENS lives in
+  // Explore screen
+  // the venue card a map pin opens lives in
   // components/venue/ConsumerVenueCard.js as of 2026-09-13, and AnimatedDial,
   // CrowdRealityCheck and getGroupAdmission went with it, because this card was
   // the only reader of all three. Same move and the same reason as the form
@@ -14785,7 +14782,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // A reload ASKED FOR, as a count. A checkout that confirmed while the first
   // profile read was still out set the loaded flag to false when it already
   // was false, so nothing re-read the profile and a venue that had just paid
-  // stayed on Free under a "Roost is on." toast (venue audit 2026-10-03). The
+  // stayed on Free under a "Roost is on." toast. The
   // count always moves, and the read it starts is the one whose answer counts.
   const [venueProfileAsk, setVenueProfileAsk] = useState(0);
   const venueProfileReadRef = useRef(0);
@@ -14858,7 +14855,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   /* And whether each read has landed at all, which is a different question from whether
      it failed. */
   const [venueListLoaded, setVenueListLoaded] = useState({ promotions: false, events: false, incomingFlocks: false });
-  /* `loaded` IS SEPARATE FROM `stats`, and it has to be. The empty state under
+  /* `loaded` is separate from `stats`, and it has to be. The empty state under
      this list says "No reviews yet. Reviews from Flock users will appear here",
      which a venue owner reads as "nobody has reviewed us" -- a claim about
      their own standing, made before the read has landed. The failed read
@@ -14893,7 +14890,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // empty state, { available: true, center } = pins are in allVenues and
   // the map can mount centered on the venue.
   const [venueMapState, setVenueMapState] = useState(null);
-  // Loads the owner's venue + surroundings THROUGH THE CONSUMER PIPELINE: the same
+  // Loads the owner's venue + surroundings through the consumer pipeline: the same
   // /api/venues lookups and the same /api/crowd/batch scoring that users get.
   const loadVenueMap = React.useCallback(async () => {
     const placeId = venueProfile?.google_place_id;
@@ -15646,7 +15643,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     };
   }, [ownerVenuePlaceId, currentScreen, venueTier]);
 
-  // THE TABLES TAB'S OWN READS, while that tab is on screen with tables on
+  // The tables tab's own reads, while that tab is on screen with tables on
   // the board (ownerTablesLive): none of the three says anything without
   // them, and the tab is the only reader. The walk-in waits go on the
   // tables' own cadence (startTableWaitsReading), never two out at once,
@@ -15684,7 +15681,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     };
   }, [ownerVenuePlaceId, currentScreen, venueTab, ownerTablesLive, venueTier]);
 
-  // THE TABLES SETTINGS, read once each time the Settings tab opens for a
+  // The tables settings, read once each time the Settings tab opens for a
   // venue with tables (ownerTablesSeen: the same flag that puts the Tables
   // card on Settings, the server's lock included, since the settings route
   // has no plan gate and a venue below Roost can still turn its tables off
@@ -17430,7 +17427,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
              The suspense is inside the layer, not around it, so the layer itself is what
              stays mounted.
 
-              THE WRAPPER, NOT THE LAZY, is what is mounted here. The
+              The wrapper, not the lazy, is what is mounted here. The
               boundary's "Try again" re-renders this element as it was handed
               in, so a re-armed binding could never reach it; ExploreScreenView
               beside the loader reads the binding when it renders, and its
@@ -17577,7 +17574,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             </React.Suspense>
           )}
 
-          {/* THE FULL-SCREEN RESULTS LIST IS components/SearchResultsOverlay.js
+          {/* The full-screen results list is components/SearchResultsOverlay.js
               AS OF 2026-09-13. Its 232 lines are the panel behind "See All
               Results" under the search dropdown and the "All N results" pill on
               the map: the search field, the Map button, the three sort chips and
@@ -17596,7 +17593,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           )}
         </div>
       </div>
-      {/* THE EVENT DETAIL OVERLAY IS components/EventDetailOverlay.js AS OF
+      {/* The event detail overlay is components/EventDetailOverlay.js AS OF
           2026-09-13. Its 132 lines are the full-bleed screen behind the Details
           button on an event card: the hero, the date and price cards, the venue
           block, the seat map, the retry line and the bar with Start Flock and
@@ -18163,7 +18160,7 @@ const FlockApp = () => {
       ? SIGNED_OUT_LINK_NOTES.invite
       : (pendingFriendCode() ? SIGNED_OUT_LINK_NOTES.addFriend : '')
   ));
-  // THE iOS SHELL NEVER HAS THOSE PATHS. Both notes above read the address
+  // THE iOS shell never has those paths. Both notes above read the address
   // bar, which is right on the web and never true in the app: the WebView
   // stays on capacitor://localhost/, and a universal link arrives through
   // appUrlOpen or the launch URL instead (services/pushNavigation.js), where it
@@ -18182,7 +18179,7 @@ const FlockApp = () => {
   // What the confirmation link in the signup email came back with, if this boot
   // is the one that followed it. See EMAIL_VERIFIED_COPY.
   const [linkNote, setLinkNote] = useState(() => EMAIL_VERIFIED_COPY[EMAIL_VERIFIED_OUTCOME] || '');
-  // A DEAD LINK SENDS A LIVE ONE (2026-12-08). Links last 24 hours, and the
+  // A dead link sends a live one. Links last 24 hours, and the
   // note above told a person holding an old one to "ask Flock for a new one"
   // without saying how; the only way was a small "Send the link" button in a
   // banner. An account made on 11-22 came back on 11-28 still unconfirmed,
@@ -18511,7 +18508,7 @@ const FlockApp = () => {
   // screen this commit exists to stop them seeing. A note is only ever passed
   // by a caller that knows why the session ended, so a note is the flag.
   //
-  // ONLY A STRING IS A NOTE. VenueDashboard's Sign out button was
+  // Only a string is a note. VenueDashboard's Sign out button was
   // `onClick={onLogout}`, which handed over the click event: truthy, so it was
   // kept as the sentence and rendered, and React's "objects are not valid as a
   // React child" took the whole app down to the root crash card for every

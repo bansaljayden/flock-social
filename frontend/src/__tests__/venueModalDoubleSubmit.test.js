@@ -25,7 +25,7 @@ const MODALS = [
     Modal: EventModal,
     fill: () => {
       fireEvent.change(screen.getByLabelText('Event title'), { target: { value: 'Live Jazz Night' } });
-      // A new event needs its calendar date before Create works (2026-10-20).
+      // A new event needs its calendar date before Create works.
       const now = new Date();
       const day = localDayString(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3));
       fireEvent.change(screen.getByLabelText('Event date'), { target: { value: day } });

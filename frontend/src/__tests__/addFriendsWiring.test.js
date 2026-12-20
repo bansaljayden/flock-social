@@ -980,7 +980,7 @@ describe('5. contacts', () => {
   });
 
   test('the permission is read, never asked, when the screen opens and on each return', () => {
-    const at = APP.indexOf('// THE CONTACTS PERMISSION, READ AND NEVER ASKED.');
+    const at = APP.indexOf('// The contacts permission, read and never asked.');
     expect(at).toBeGreaterThan(-1);
     const effect = APP.slice(at, APP.indexOf('}, [currentScreen, addFriendsTab, contactsSupported]);', at));
     expect(effect).toMatch(/contactsPermissionState\(\)/);

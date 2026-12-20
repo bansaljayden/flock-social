@@ -1,4 +1,4 @@
-// THIS IS A FINANCIAL CONTROL, NOT AN ABUSE CONTROL — the same sentence
+// This is a financial control, not an abuse control — the same sentence
 // utils/placesBudget.js opens with, and this file is deliberately its twin.
 
 const { createUserBudget } = require('./probeBudget');
@@ -15,7 +15,7 @@ const VISION_UNIT_PRICE_USD = 0.0015;
 const GLOBAL_WARN_AT = Math.floor(VISION_GLOBAL_DAILY * 0.8);
 
 // One error line per leg per minute; the rest are counted and reported on the
-// next one. See EXHAUSTION IS LOUD ON PURPOSE above.
+// next one. See "Exhaustion is loud on purpose" above.
 const LOG_THROTTLE_MS = 60 * 1000;
 
 const userBudget = createUserBudget({

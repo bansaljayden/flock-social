@@ -1303,7 +1303,7 @@ describe('the node adapter runs an api/ handler unchanged', () => {
   });
 });
 
-// Follow-ups from the second review (2026-10-07).
+// Follow-ups from the second review.
 describe('card lifetime at the edge and a failing cache', () => {
   test('a card keeps the route\'s shorter lifetime, and an ordinary card keeps thirty days', async () => {
     const { cardCacheControl } = inviteOgFunction;

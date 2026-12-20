@@ -190,7 +190,7 @@ router.post('/', async (req, res) => {
     // and dropped.
     if (!reason) return res.status(200).json({ ok: true });
 
-    // 200 IS THE ANSWER THAT STOPS RESEND RETRYING, so it may only be given
+    // 200 is the answer that stops Resend retrying, so it may only be given
     // once the row is actually written. `ok === false` took no branch: a hard
     // bounce arriving during a database blip was acknowledged as handled, never
     // redelivered, and the dead address stayed mailable for good. That is the

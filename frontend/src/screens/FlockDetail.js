@@ -169,7 +169,7 @@ export default function FlockDetail({
     const goingCount = acceptedMembers.length + goingGuests.length;
     const roster = [...acceptedMembers, ...goingGuests];
     // A cancelled plan (reachable by API) rendered as "Planning" with the time
-    // editor and "Lock it in" still offered (lifecycle audit, 2026-09-05).
+    // editor and "Lock it in" still offered.
     const isCompleted = flock.status === 'completed' || flock.status === 'cancelled';
     const isConfirmed = flock.status === 'confirmed' || flock.status === 'locked';
     // A night that actually happened. isCompleted above means "ended", which
@@ -214,7 +214,7 @@ export default function FlockDetail({
     // A Google photo is drawn only where a tap reaches that sheet, which takes the place
     // id; with none the card has its map and no photo.
     const showVenuePhoto = !!(flock.venuePhoto && flock.venueId);
-    // EACH FACT ONCE (2026-11-06). The host was printed twice ("Hosted by" up
+    // Each fact once. The host was printed twice ("Hosted by" up
     // top, "Created by" in Details), the time three times (a pill, "Time set"
     // in the momentum meter, the When row) and the status twice, with the
     // meter's "Ready" beside a "Planning" badge saying the opposite. Each now
@@ -767,7 +767,7 @@ export default function FlockDetail({
             </>
           )}
 
-          {/* LOCK IT IN, which is what is left of the Details list. Its rows
+          {/* Lock it in, which is what is left of the Details list. Its rows
               each repeated a fact this screen already shows: Created by was
               the header's host, When was the header's time and Status was
               the header's badge in other words ("Still Planning" under

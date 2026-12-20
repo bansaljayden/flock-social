@@ -24,7 +24,7 @@ const bandFor = (level) => {
 /* "Bar", "night_club", "coffee shop" all arrive here in whatever shape their
    source used. One word, sentence case, underscores opened up.
 
-   THE CONJUNCTION IS CUT, and that is what makes the "one word" above true
+   The conjunction is cut, and that is what makes the "one word" above true
    rather than aspirational. Most venues reach this from categorizeVenue,
    which answers from a short closed set ("Food", "Nightlife") and always
    fitted. An owner-claimed venue does not: venue_profiles.category is free

@@ -11,7 +11,7 @@ const handlers = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend
 
 test('a DM screen with no conversation is not a blank dead end', () => {
   expect(app).toMatch(/const MissingDmPanel = \(\) => \(/);
-  // Called, not mounted: it is declared inside the app's render (2026-10-03).
+  // Called, not mounted: it is declared inside the app's render.
   expect(app).toMatch(/if \(!selectedDm\) return MissingDmPanel\(\);/);
   expect(app).toMatch(/This conversation is not here/);
   expect(app).toMatch(/Back to Messages/);

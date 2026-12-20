@@ -112,7 +112,7 @@ function allowPlacesSearch(userId, cost = 1) {
  * marketing demo, the venue badge, the photo proxy). Those endpoints keep their
  * own per-IP gate and their own per-door daily sub-ceiling; this is where the
  * daily ceiling becomes a ceiling on the Google invoice rather than a ceiling on
- * the authenticated slice of it, and where M5-1's reserve is enforced.
+ * the authenticated slice of it, and where its reserve is enforced.
  */
 function allowGlobalPlacesCall(cost = 1, { photo = false } = {}) {
   assertCost(cost);

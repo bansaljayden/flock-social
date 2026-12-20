@@ -39,7 +39,7 @@ function CreditedPhoto({ src, credit }) {
   );
 }
 
-// THE HEADER KEEPS ITS PICTURE UNTIL THE NEXT ONE IS READY TO DRAW. The sheet
+// The header keeps its picture until the next one is ready to draw. The sheet
 // opens on the photo its caller had (a search row's, a pin's), and Place
 // Details answers a moment later with its own list, usually starting on a
 // different photo. Swapping the <img> on that answer blanked the header to
@@ -195,7 +195,7 @@ const VenueDetailSheet = ({
         // a failed details read brings none, and then the header is the block
         // the venue is on until Place Details answers with credited photos.
         const seedCredit = venueDetailModal.photo_url ? usableCredit(venueDetailModal.photo_attribution) : null;
-        // THE CROWD FORECAST ON THE FIRST TAP. A search row, a chat card and
+        // The crowd forecast on the first tap. A search row, a chat card and
         // Birdie's Details all open this sheet first, and the forecast used to
         // live only on the map card underneath it: from a search it appeared
         // after closing the sheet with X, from Birdie never. The sheet draws
@@ -317,7 +317,7 @@ const VenueDetailSheet = ({
             </div>
             <div style={{ padding: '10px 16px 16px' }}>
               {venueDetailModal.loading ? (
-                /* THE CARD THAT IS COMING, in the shapes of the blocks below:
+                /* The card that is coming, in the shapes of the blocks below:
                    the three stat tiles, the crowd forecast, Hours, Contact
                    with its two rows, View Menu and the type tags. Empty
                    shapes, never a rating or a price, because nothing has been
@@ -401,7 +401,7 @@ const VenueDetailSheet = ({
                       high on the sheet so the first tap shows it. */}
                   {venueDetailModal.place_id && (
                     <div style={{ marginBottom: '8px' }}>
-                      {/* A LATER DAY. Opened from a Birdie card about another
+                      {/* A later day. Opened from a Birdie card about another
                           day (BirdiePanel's Details hands planDay over), the
                           sheet says how busy the place usually is that day
                           first, and the forecast under it says its bars are

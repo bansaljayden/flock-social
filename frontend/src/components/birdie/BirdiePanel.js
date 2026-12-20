@@ -295,7 +295,7 @@ export default function BirdiePanel({
           </div>
           )}
 
-          {/* ASKED ONCE, BEFORE THE FIRST MESSAGE. App Store Guideline
+          {/* Asked once, before the first message. App Store Guideline
               5.1.2(i): personal data goes to a third-party AI only with the
               person's explicit permission, and the line under the bird in the
               empty state told them the assistant is built on Gemini without
@@ -408,7 +408,7 @@ export default function BirdiePanel({
                   {msg.navigate && (
                     <button className="hit44" onClick={() => {
                       const nav = msg.navigate;
-                      // 'profile' is the SAME CLASS OF DRIFT as the 'chats' clamp below,
+                      // 'profile' is the same class of drift as the 'chats' clamp below,
                       // and the server allowlist still admits it (routes/ai.js
                       // pick(toolInput.screen, [...'profile'])).
                       if (nav.screen === 'profile') {
@@ -641,7 +641,7 @@ export default function BirdiePanel({
           </>)}
 
           {/*
-              IT SIZES ITSELF (S18, 2026-11-06). It was held to 60% of the
+              It sizes itself. It was held to 60% of the
               panel, and at the panel's smallest (380px) that left about 180px
               for an empty state that needs about 230: "Start a flock here",
               its one way forward, was cut in half by the panel's edge. It may

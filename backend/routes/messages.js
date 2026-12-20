@@ -144,7 +144,7 @@ const MAX_PINS = 3;
 /**
  * This flock's pins, in the order the bar pages through them.
  *
- * SAME THREE FILTERS AS THE REPLY QUOTE, and for the same reason: a pin is
+ * Same three filters as the reply quote, and for the same reason: a pin is
  * another path to a message's words. Scoped to the flock, hidden and unsent
  * parents dropped so a pin cannot outlive what it points at, and blocked
  * senders dropped so a pin is not how a blocked member's line reaches the
@@ -190,7 +190,7 @@ async function readFlockPins(flockId, invisibleArr) {
 /**
  * Tell the room its pin list changed.
  *
- * FOUR STATEMENTS, WHATEVER THE FLOCK SIZE. This used to read the pin list and
+ * Four statements, whatever the flock size. This used to read the pin list and
  * the block list once PER MEMBER, inside the loop. getInvisibleUserIds is a
  * three-leg UNION and readFlockPins is a three-table join, so a full flock
  * (MAX_FLOCK_MEMBERSHIPS, routes/flocks.js, is 50 seats) paid 1 + 2x50 = 101
@@ -334,7 +334,7 @@ router.post('/flocks/:id/pins',
       try {
         await client.query('BEGIN');
         await client.query('SELECT id FROM flocks WHERE id = $1 FOR UPDATE', [flockId]);
-        // LIVE PINS ONLY. A pin whose message was unsent or taken down is
+        // Live pins only. A pin whose message was unsent or taken down is
         // dropped by every read (readFlockPinRows), so nobody can see it to
         // unpin it, and counting it here left a flock stuck at "Only 3" with
         // two pins on screen and no way to clear the third. Unsend and the
@@ -342,7 +342,7 @@ router.post('/flocks/:id/pins',
         // row left over from before that, or from a delete that failed, from
         // holding a seat.
         //
-        // A BANNED SENDER'S PIN IS NOT LIVE EITHER. A ban hides nothing in
+        // A banned sender's pin is not live either. A ban hides nothing in
         // storage, but every member's invisible set carries every banned
         // account (utils/blocks.js getInvisibleUserIds), so every read drops
         // that pin and nobody is ever sent its id to unpin it. Counted, it
@@ -1964,7 +1964,7 @@ router.put('/dm/:messageId/read', param('messageId').isInt({ min: 1, max: INT4_M
     if (rejectInvalid(req, res)) return;
     const messageId = parseInt(req.params.messageId);
 
-    // EVERYTHING FROM THAT PERSON UP TO THIS ID, not this one row. The app
+    // Everything from that person up to this ID, not this one row. The app
     // marks once per 1.5 s per open thread (the badge push fans out to every
     // device) and sends the newest id it saw, so in a burst ("omg", then "look
     // at this") only the last one was marked. The first stayed unread, went
@@ -2079,7 +2079,7 @@ router.put('/dm/:userId/pinned-venue',
       );
 
       const venue = { venue_name, venue_address, venue_id, venue_rating, venue_photo_url, pinned_by: req.user.id };
-      /* THE ANNOUNCEMENT IS IN THE SHAPE THE CLIENT ACTUALLY READS, which it
+      /* The announcement is in the shape the client actually reads, which it
          was not. This emitted `{ userId, venue }` while sockets/handlers.js
          emits the fields FLAT alongside `withUserId`, and App.js's listener
          gates on `data.withUserId` and then reads `data.venue_name`. Against
@@ -2103,7 +2103,7 @@ router.put('/dm/:userId/pinned-venue',
 
 /* DELETE /api/dm/:userId/pinned-venue - take the pin down.
  *
- * WHY THIS DID NOT EXIST. dm_pinned_venues UPSERTS on the ordered pair, so a
+ * Why this did not exist. dm_pinned_venues UPSERTS on the ordered pair, so a
  * pin could be REPLACED forever and never cleared: once a DM had a pinned
  * venue, that 36pt strip was in the conversation for good. DmDetail's own note
  * recorded the consequence honestly rather than papering over it: PinStrip

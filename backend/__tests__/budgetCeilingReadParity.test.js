@@ -50,7 +50,7 @@ function reset() {
     event_time: '2026-08-20T23:00:00.000Z',
     status: 'planning',
     budget_enabled: true,
-    // THE LEGACY ROW: written before 1fdea72, never re-banded by anything.
+    // The legacy row: written before 1fdea72, never re-banded by anything.
     budget_ceiling: LEGACY_RAW_MIN,
     budget_locked: true,
     budget_context: 'dinner',

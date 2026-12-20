@@ -246,7 +246,7 @@ export function BusyButton({ onPress, ask, busyLabel, children, disabled, style,
   );
 }
 
-// A SWITCH THAT MOVES ON THE TAP. The Monday email, Table alerts and Show
+// A switch that moves on the tap. The Monday email, Table alerts and Show
 // tables in the Flock app are drawn from what the server last said, so a tap
 // snapped back until the save came home. The tapped value shows at once from
 // here; the save's own handler writes the server's answer into the profile or
@@ -500,7 +500,7 @@ export default function VenueDashboard({
     // Incoming flocks — real data from backend
     const incomingFlocks = realIncomingFlocks;
 
-    // Reviews from backend, BUILT ONLY ON THE TAB THAT READS THEM.
+    // Reviews from backend, built only on the tab that reads them.
     const reviews = venueTab !== 'reviews' ? [] : (venueReviewsData.reviews || []).map(r => ({
       id: r.id,
       user: r.name || 'Anonymous',
@@ -840,7 +840,7 @@ export default function VenueDashboard({
     // already gates the live-number and map reads on it for the same reason.
     const tierKnown = venueProfile != null && venueTierKnown;
 
-    // ROOST IS NOT SOLD INSIDE THE APP. This dashboard ships in the iOS binary
+    // Roost is not sold inside the app. This dashboard ships in the iOS binary
     // (VENUE-BILLING.md finding 4). A Roost price, an upgrade button or the
     // plans sheet in the native shell would be a paid plan offered outside
     // in-app purchase, which App Review reads under guideline 3.1.1. Roost is
@@ -1335,7 +1335,7 @@ export default function VenueDashboard({
             return (
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '14px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-                  {/* No pulsing dot (2026-11-06). Online or Offline and the
+                  {/* No pulsing dot. Online or Offline and the
                       age of the last reading, beside this, are the state. */}
                   <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: 0 }}>Your sensor</h3>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -2162,7 +2162,7 @@ export default function VenueDashboard({
                     {/*
                        WHERE the plan came from, when the server told us.
 
-                        A PAID PLAN SAYS HOW IT IS BILLED, NOT HOW OFTEN. This
+                        A paid plan says how it is billed, not how often. This
                         read "Billed monthly." for every paid plan, and Roost is
                         sold by the year too. Neither the profile nor
                         /api/venue-billing/status says which plan a venue chose,
@@ -2199,7 +2199,7 @@ export default function VenueDashboard({
                   {/* The plan held is said inside the app too; the way to
                       another one is not (`native`, at the plans above).
 
-                      INSIDE THE NOTICE WINDOW TOO. The window serves the
+                      Inside the notice window too. The window serves the
                       venue everything, so its plan reads Roost and this
                       button, shown only off Roost, was gone; the row with See
                       plans and pricing below is hidden in the window, where
@@ -2237,8 +2237,8 @@ export default function VenueDashboard({
                     button would be the deactivate button's old bug again, and
                     a worse one, because this one is about money.
 
-                    ONCE ROOST IS ON SALE ON THE WEB, THE LINE UNDER THE BUTTONS
-                    FOLLOWS /api/venue-billing/status. A plan bought through
+                    Once Roost is on sale on the web, the line under the buttons
+                    follows /api/venue-billing/status. A plan bought through
                     Stripe is cancelled from Manage billing in the plans sheet,
                     as Terms 9.6 says, so the line sends the owner there. A plan
                     we set up by hand still changes by email, and with checkout

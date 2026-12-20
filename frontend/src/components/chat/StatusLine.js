@@ -4,7 +4,7 @@ import './chat.css';
 /**
  * StatusLine: the one small word under your own last message.
  *
- * WHAT THIS REPLACES. Two things. The per-message "Sending" that both screens
+ * What this replaces. Two things. The per-message "Sending" that both screens
  * print beside every own bubble's timestamp, and the failed-send pair of
  * buttons ChatDetail draws inline ("Didn't send. Tap to retry" plus "Remove").
  *

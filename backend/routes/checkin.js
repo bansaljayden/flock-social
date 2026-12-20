@@ -8,7 +8,7 @@ const { createUserBudget } = require('../utils/probeBudget');
 
 const router = express.Router();
 
-// both rules moved to utils/places.js, which sockets/handlers.js also
+// Both rules moved to utils/places.js, which sockets/handlers.js also
 // imports — the shape check and the known-venue query used to be copied in both
 // files. Two deliberate deltas come with the shared version:
 //   - it fails CLOSED, so a database error during the lookup answers 404
@@ -313,7 +313,7 @@ async function recordTap({ userId, placeId, ip, source, io }) {
 
   const checked_in_at = row.created_at;
 
-  // the live event fires only for an IDENTIFIED check-in, because the
+  // The live event fires only for an IDENTIFIED check-in, because the
   // number it increments in every viewer's browser is backed by
   // routes/sensors.js's `COUNT(DISTINCT user_id) ... WHERE user_id IS NOT NULL`.
   if (io && userId) {
@@ -503,7 +503,7 @@ module.exports.__test = {
   TAP_DEDUPE_MS,
 };
 
-// SAY IT AT BOOT. tagSecret() names a short secret the first time anything
+// Say it at boot. tagSecret() names a short secret the first time anything
 // asks for it, which on a quiet night can be hours after a deploy, and the
 // deploy log is where somebody looks when a variable has just changed. So
 // production asks once at require time, the way routes/emailWebhook.js names

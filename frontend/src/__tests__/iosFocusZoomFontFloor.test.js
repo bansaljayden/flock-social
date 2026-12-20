@@ -319,7 +319,7 @@ describe('every var(--t-*) field in the app resolves to at least 16px', () => {
     (r) => r.selector === ':root' && /--t-body\s*:/.test(r.body)
   );
 
-  /* Token values as they compute ON A CONTROL: the control-scoped rule wins,
+  /* Token values as they compute on a control: the control-scoped rule wins,
      otherwise the :root value is inherited. */
   const onControl = (token) => {
     const scoped = px(declaration(tokenRule.body, token));

@@ -1197,8 +1197,7 @@ describe('LocationCard', () => {
     expect(distanceLabel(Number.NaN)).toBeNull();
   });
 
-  // Miles on every phone, where every other distance follows the region
-  // (lib/distance.js, review 2026-11-06).
+  // Miles on every phone, where every other distance follows the region.
   test("the distance is in the reader's unit, with the same floor for someone a few steps off", () => {
     expect(distanceLabel(0.4, { locale: 'en-US' })).toBe('0.4 mi away');
     expect(distanceLabel(9.97, { locale: 'en-US' })).toBe('10 mi away');
@@ -1382,7 +1381,7 @@ describe('the folder as a whole', () => {
       '--chat-notice-size', '--chat-notice-line', '--chat-notice',
       '--accent-green-text', '--accent-amber-text', '--accent-red-text',
       '--t-body', '--t-label', '--t-meta', '--t-micro', '--t-title', '--t-display',
-      // The radius scale (2026-11-07), on :root in index.css.
+      // The radius scale, on :root in index.css.
       '--r-xs', '--r-sm', '--r-md', '--r-lg', '--r-xl', '--r-pill',
       // The poll's Lock it in is the app's one primary fill, the same pair
       // .glass-primary paints, so it reads the index.css tokens for it.

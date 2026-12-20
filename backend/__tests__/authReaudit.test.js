@@ -1053,12 +1053,12 @@ test('an edit with no password change rotates nothing', async () => {
   assert.strictEqual(body.token, undefined);
 });
 
-// RE-AUDIT 2 (HIGH) — the OAuth CREATE paths never read the provider's email_verified
+// The OAuth CREATE paths never read the provider's email_verified
 // claim, and wrote `email_verified TRUE, verified_email = email` regardless.
 
 test('Google will not create an account for an address it did not vouch for', async () => {
   reset();
-  // email_verified absent. The round-13 comment on both token branches says
+  // email_verified absent. The comment on both token branches says
   // absent is not verified; the create path was not reading the answer.
   const res = await withGoogle(
     { sub: 'g-6', email: 'unvouched@gmail.com', name: 'Unvouched' },
@@ -1120,7 +1120,7 @@ test('Apple will not create an account for an address it did not vouch for', asy
   assert.strictEqual(db.users[0].verified_email, db.users[0].email);
 });
 
-// RE-AUDIT 3 (MEDIUM) — the round-15 date-of-birth shape check never reached the OAuth
+// The date-of-birth shape check never reached the OAuth
 // creation paths.
 
 test('suppliedDob accepts only a date-shaped string', () => {
@@ -1215,7 +1215,7 @@ test('an under-13 date of birth is still refused after the shape check', async (
   assert.deepStrictEqual(db.users, []);
 });
 
-// RE-AUDIT 4 (MEDIUM) — the array-shaped-body trap, still open on /signup, /login,
+// The array-shaped-body trap, still open on /signup, /login,
 // /google and /apple.
 
 test('array-shaped bodies are refused on every credential route', async () => {

@@ -5,8 +5,8 @@
 // memory still has the first copy. Both read the words and the data from here,
 // so a push sent again says what the first one said.
 
-// Wider than this and a fix is an area to search rather than a spot. See HOW
-// SURE ARE WE in routes/safety.js, which labels the email the same way.
+// Wider than this and a fix is an area to search rather than a spot. See "How
+// sure are we" in routes/safety.js, which labels the email the same way.
 const COARSE_FIX_METRES = 1000;
 
 // Metres, in the words a person driving somewhere would use.
@@ -47,7 +47,7 @@ function alarmPush({ senderId, name, coords = null, fixMetres = null, radiusLost
       // .latitude/.longitude from them, so the keys were undefined, the FCM
       // builder dropped them, and every flockmate's alarm screen said "They did
       // not share their location" and hid the map while the push body said the
-      // opposite (2026-09-04).
+      // opposite.
       ...(coords ? { latitude: coords.lat, longitude: coords.lng } : {}),
       // The radius in whole metres, when the phone gave one, so the alarm screen can say
       // "approximate" and "the area" exactly where the email does.
@@ -66,7 +66,7 @@ function alarmPush({ senderId, name, coords = null, fixMetres = null, radiusLost
 // whole content of the message is that the earlier one is withdrawn. `at` is
 // the stand-down's own time (withdrawn_at), never the moment this copy was
 // built: the app compares it with an alarm's `at` to tell the alarm it called
-// off from a newer one (see WHICH ALARM A STAND-DOWN CALLS OFF in
+// off from a newer one (see "Which alarm a stand-down calls off" in
 // routes/safety.js).
 function allClearPush({ senderId, name, at }) {
   const shown = shownName(name);

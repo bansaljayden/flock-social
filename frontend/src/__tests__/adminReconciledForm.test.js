@@ -22,7 +22,7 @@ describe('the paid-invoice form on the Reconciled card', () => {
   });
 
   test('each line says where its figure is read, and the labels fit an estimated bill as well as an invoice', () => {
-    const form = screen.slice(screen.indexOf('function ReconciledLineForm('), screen.indexOf('// THE MONEY HUB'));
+    const form = screen.slice(screen.indexOf('function ReconciledLineForm('), screen.indexOf('// The money hub'));
     expect(form).toContain('{line.readFrom && <span');
     expect(form).toContain('Read it from {line.readFrom}.');
     expect(form).toContain('aria-label={`Monthly amount for ${line.label}`}');
@@ -70,7 +70,7 @@ describe('the paid-invoice form on the Reconciled card', () => {
   test('the form has its own note, starting empty, so a new invoice never inherits an old one\'s words', () => {
     // The server side of that is pinned in backend/__tests__/costReconciled.test.js; this
     // is the field.
-    const form = screen.slice(screen.indexOf('function ReconciledLineForm('), screen.indexOf('// THE MONEY HUB'));
+    const form = screen.slice(screen.indexOf('function ReconciledLineForm('), screen.indexOf('// The money hub'));
     expect(form).toContain("const [note, setNote] = React.useState('');");
     expect(form).toMatch(/<input aria-label=\{`Note for \$\{line\.label\}`\} type="text" maxLength=\{500\}[^>]*value=\{note\}/);
     expect(form).not.toContain('React.useState(line.note');

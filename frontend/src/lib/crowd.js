@@ -68,7 +68,7 @@ const ADJUSTED_BASE_PHRASES = {
   model_alone: 'the Flock crowd model',
 };
 const ADJUSTED_SUFFIX = '_adjusted';
-// WHAT THE ADJUSTMENT IS, AND NO MORE. The blend
+// What the adjustment is, and no more. The blend
 // (crowdEngine.buildCalibrationAdjustment) reads verified reports filed for
 // the same hour of the week, give or take an hour, from the last 28 days
 // (routes/crowd.js feedbackWindow and its SELECT). Three "busy" reports from

@@ -108,7 +108,7 @@ function seed() {
 }
 
 
-test('R4-A2: routes/auth.js uses the NATIVE bcrypt, not pure-JS bcryptjs', () => {
+test('routes/auth.js uses the NATIVE bcrypt, not pure-JS bcryptjs', () => {
   const src = authSource();
   assert.ok(/^const bcrypt = require\('bcrypt'\);$/m.test(src),
     'the login compare must not run on the event loop — see the require comment in routes/auth.js');
@@ -116,7 +116,7 @@ test('R4-A2: routes/auth.js uses the NATIVE bcrypt, not pure-JS bcryptjs', () =>
     'bcryptjs is pure JavaScript; one compare is ~48 ms of the only thread there is');
 });
 
-test('R4-A2: the native package ships prebuilt binaries for the platforms we deploy on', () => {
+test('the native package ships prebuilt binaries for the platforms we deploy on', () => {
   // A version bump that loses these turns a deploy into a build failure, which is the
   // only real risk this swap carries — so it is pinned.
   const prebuilds = path.join(__dirname, '..', 'node_modules', 'bcrypt', 'prebuilds');
@@ -131,7 +131,7 @@ test('R4-A2: the native package ships prebuilt binaries for the platforms we dep
 });
 
 
-test('R4-A2: a bcryptjs-generated hash still verifies under the native library', async () => {
+test('a bcryptjs-generated hash still verifies under the native library', async () => {
   assert.match(LEGACY_BCRYPTJS_HASH, /^\$2[aby]\$/, 'fixture must be a real bcrypt hash');
   assert.strictEqual(await nativeBcrypt.compare('Password1', LEGACY_BCRYPTJS_HASH), true,
     'every password account in the database is locked out if this is ever false');
@@ -156,7 +156,7 @@ test('R4-A2: a bcryptjs-generated hash still verifies under the native library',
     'the native library must truncate at 72 bytes exactly as bcryptjs does');
 });
 
-test('R4-A2: a user whose stored hash was written by bcryptjs still logs in through the route', async () => {
+test('a user whose stored hash was written by bcryptjs still logs in through the route', async () => {
   seed();
   const res = await post('/api/auth/login', { email: 'haspassword@example.com', password: 'Password1' });
   assert.strictEqual(res.status, 200, `a legacy hash must still sign in: ${res.body}`);
@@ -167,7 +167,7 @@ test('R4-A2: a user whose stored hash was written by bcryptjs still logs in thro
 });
 
 
-test('R4-A2: login does not distinguish an unknown address from a wrong password', async () => {
+test('login does not distinguish an unknown address from a wrong password', async () => {
   seed();
 
   // Wall-clock assertions pass by accident on a fast machine and flake on a slow one.
@@ -209,7 +209,7 @@ test('R4-A2: login does not distinguish an unknown address from a wrong password
     'and the wrong-password branch compares against the row it found');
 });
 
-test('R4-A2: the equal-cost dummy compare is still the shape of the route', () => {
+test('the equal-cost dummy compare is still the shape of the route', () => {
   const src = authSource();
   assert.ok(src.includes('bcrypt.compare(password, user?.password || DUMMY_PASSWORD_HASH)'),
     'every /login branch must pay the same toll — this line is the toll booth');
@@ -220,7 +220,7 @@ test('R4-A2: the equal-cost dummy compare is still the shape of the route', () =
 });
 
 
-test('R4-A2: concurrent compares do not starve the event loop', async () => {
+test('concurrent compares do not starve the event loop', async () => {
   // Measured through the library routes/auth.js requires, not through HTTP: an HTTP round
   // trip generates its own loop activity and would mask the thing under test.
   const hash = LEGACY_BCRYPTJS_HASH;
@@ -238,7 +238,7 @@ test('R4-A2: concurrent compares do not starve the event loop', async () => {
     `unrelated event-loop work got only ${ticks} turns during 8 concurrent compares (${wall} ms) — the compare is back on the event loop`);
 });
 
-test('R4-A2: eight concurrent logins all complete, and each still costs one compare', async () => {
+test('eight concurrent logins all complete, and each still costs one compare', async () => {
   seed();
   // Fired without awaiting in between, the way an attacker sends them.
   const inFlight = [];

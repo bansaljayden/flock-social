@@ -69,7 +69,7 @@ function authSource() {
 }
 
 // A Google ID token is three base64url segments before the route will look at
-// it at all (the round-20 shape guard), so the fake credentials have that shape.
+// it at all (the shape guard), so the fake credentials have that shape.
 let credentialSeq = 0;
 function googleCredential(claims) {
   credentialSeq += 1;
@@ -170,7 +170,7 @@ function reset() {
 const nonceOf = async () => (await post('/api/auth/google/nonce', {})).json().nonce;
 
 
-test('R2-3: a captured Google credential cannot be replayed', async () => {
+test('a captured Google credential cannot be replayed', async () => {
   reset();
   const credential = googleCredential({ sub: 'g-victim', email: 'victim@gmail.com' });
 
@@ -196,7 +196,7 @@ test('R2-3: a captured Google credential cannot be replayed', async () => {
 
 // So the property this test pins has changed: "refused before verifyIdToken" is replaced
 // by "refused before ANY row is read and before any session is minted".
-test('R2-3: a replay is refused after verification but before any row is read', async () => {
+test('a replay is refused after verification but before any row is read', async () => {
   reset();
   const credential = googleCredential({ sub: 'g-early', email: 'early@gmail.com' });
   assert.strictEqual((await post('/api/auth/google', { credential, date_of_birth: '2000-01-01' })).status, 200);
@@ -218,7 +218,7 @@ test('R2-3: a replay is refused after verification but before any row is read', 
   assert.strictEqual(verifyCalls, before, 'the shape guard must still run before verifyIdToken');
 });
 
-test('R2-3: a credential is only spent on SUCCESS, so a client can retry', async () => {
+test('a credential is only spent on SUCCESS, so a client can retry', async () => {
   reset();
   // A Google sign-in with no account and no DOB is refused with needsDob.
   const credential = googleCredential({ sub: 'g-nodob', email: 'nodob@gmail.com' });
@@ -231,7 +231,7 @@ test('R2-3: a credential is only spent on SUCCESS, so a client can retry', async
   assert.strictEqual(retry.status, 200, 'the refused attempt must not have burned the credential');
 });
 
-test('R2-3: the replay cache is ONE cache shared with the Apple path', () => {
+test('the replay cache is ONE cache shared with the Apple path', () => {
   // Two maps drift, and the drift is exactly what this finding was. Asserted
   // against the source so a future edit that re-splits them fails here.
   const src = authSource();
@@ -239,7 +239,7 @@ test('R2-3: the replay cache is ONE cache shared with the Apple path', () => {
   assert.strictEqual(maps.length, 1, `expected exactly one provider-token replay cache, found ${maps.length}`);
   assert.ok(!/appleTokensUsed/.test(src), 'the Apple-only replay cache is back');
   // ...and it is never emptied wholesale, which would make every token in it replayable
-  // again at a moment the flooder chooses (R2-2's shape).
+  // again at a moment the flooder chooses.
   const code = src.replace(/^\s*\/\/.*$/gm, '');
   const clears = code.split('\n').filter((l) => l.includes('oauthTokensUsed.clear()'));
   assert.strictEqual(clears.length, 1,
@@ -249,7 +249,7 @@ test('R2-3: the replay cache is ONE cache shared with the Apple path', () => {
 });
 
 
-test('R2-3: a Google token bound to one of our nonces, sent without it, is refused', async () => {
+test('a Google token bound to one of our nonces, sent without it, is refused', async () => {
   reset();
   const nonce = await nonceOf();
   const credential = googleCredential({ sub: 'g-hidden', email: 'hidden@gmail.com', nonce });
@@ -289,7 +289,7 @@ test("the iOS SDK's own nonce: a token carrying a nonce we never issued signs in
   }
 });
 
-test('R2-3: a Google nonce must be one we issued, must match the token, and is single use', async () => {
+test('a Google nonce must be one we issued, must match the token, and is single use', async () => {
   reset();
 
   // Matching, raw spelling (what Google Identity Services echoes).
@@ -337,7 +337,7 @@ test('R2-3: a Google nonce must be one we issued, must match the token, and is s
   assert.strictEqual((await post('/api/auth/google', { credential: mk('g-n6'), nonce, date_of_birth: '2000-01-01' })).status, 401);
 });
 
-test('R2-3: GOOGLE_REQUIRE_NONCE makes the nonce mandatory once clients send one', async () => {
+test('GOOGLE_REQUIRE_NONCE makes the nonce mandatory once clients send one', async () => {
   reset();
   process.env.GOOGLE_REQUIRE_NONCE = 'true';
   try {
@@ -360,7 +360,7 @@ function lockOut(key) {
   for (let i = 0; i < LOGIN_FAIL_LIMIT; i += 1) recordLoginFailure(key);
 }
 
-test('R2-2: flooding the throttle with fresh addresses does not unlock the victim', () => {
+test('flooding the throttle with fresh addresses does not unlock the victim', () => {
   lockOut(VICTIM);
   assert.ok(loginLockedFor(VICTIM) > 0, 'ten failures must lock the account');
 
@@ -374,7 +374,7 @@ test('R2-2: flooding the throttle with fresh addresses does not unlock the victi
   );
 });
 
-test('R2-2: eviction is by CONSUMPTION, so the fullest counters are the last to go', () => {
+test('eviction is by CONSUMPTION, so the fullest counters are the last to go', () => {
   const a = 'first@example.com';
   const b = 'second@example.com';
   lockOut(a);
@@ -384,7 +384,7 @@ test('R2-2: eviction is by CONSUMPTION, so the fullest counters are the last to 
   assert.ok(loginLockedFor(b) > 0, 'the second locked entry must survive');
 });
 
-test('R2-2: the throttle is still bounded — the flood does not grow the map without limit', () => {
+test('the throttle is still bounded — the flood does not grow the map without limit', () => {
   // The eviction has to keep working, not just stop being a security hole.
   clearLoginFailures('early@example.com');
   recordLoginFailure('early@example.com');
@@ -392,7 +392,7 @@ test('R2-2: the throttle is still bounded — the flood does not grow the map wi
   assert.strictEqual(loginLockedFor('early@example.com'), 0);
 });
 
-test('R2-2: no wholesale clear() is left on either map in routes/auth.js', () => {
+test('no wholesale clear() is left on either map in routes/auth.js', () => {
   const src = authSource();
   assert.ok(!/loginFailures\.clear\(\)/.test(src), 'loginFailures.clear() is back');
   assert.ok(!/oauthNonces\.clear\(\)/.test(src), 'the nonce store is cleared wholesale again');

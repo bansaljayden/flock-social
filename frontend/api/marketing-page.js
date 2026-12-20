@@ -38,7 +38,7 @@ const PAGE_META = {
   },
 };
 
-// Extracted from the rendered React pages. DO NOT EDIT BY HAND unless the
+// Extracted from the rendered React pages. Do not edit by hand unless the
 // drift test told you to; see the regeneration note in the header.
 const PAGE_BLOCKS = {
   home: [

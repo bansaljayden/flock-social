@@ -77,7 +77,7 @@ const byDayThenTime = (a, b) => {
 };
 
 // calendar_events table lives in migrations/003 — route-owned DDL raced the
-// migration runner on fresh deployments (see REVIEW-ROUND5).
+// migration runner on fresh deployments.
 
 // node-postgres parses a DATE (oid 1082) with pg-types' parser, which builds `new
 // Date(year, month - 1, day)` — LOCAL midnight.

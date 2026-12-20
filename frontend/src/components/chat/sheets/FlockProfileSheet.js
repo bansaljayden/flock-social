@@ -284,7 +284,7 @@ export default function FlockProfileSheet({
   onJumpToPin,
   onUnpinMessage,
 
-  // MEDIA AND SEARCH
+  // Media and search
   onSearchInChat,            // docks the existing search field under the header
   onOpenMedia,
   mediaCount = null,         // a number, or null when nobody has counted
@@ -419,7 +419,7 @@ export default function FlockProfileSheet({
         ))}
       </Group>
 
-      {/* MEDIA AND SEARCH */}
+      {/* Media and search */}
       <Group id="media" label="Media and search">
         <Row glyph={Icons.search} label="Search in chat" onClick={onSearchInChat} />
         <Row

@@ -111,7 +111,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
     return years !== null && years >= 0;
   };
 
-  // THE APPLE STEP, the one the consumer sign-in and sign-up screens use
+  // The Apple step, the one the consumer sign-in and sign-up screens use
   // (AppleYearStep.js has the whole of why). A brand-new Apple ID from "Run a
   // venue? Sign in here" is answered 403 asking for a year, and the
   // credentials from that sheet can be sent again with it. This screen used

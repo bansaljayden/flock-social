@@ -93,7 +93,7 @@ async function collectVoteRows(flockId) {
     [flockId]
   );
 
-  // this counted guest votes WITHOUT the is_hidden join that
+  // This counted guest votes WITHOUT the is_hidden join that
   // routes/guest.js applies, so a guest whose RSVP a moderator took down still
   // moved the member-facing tally. A takedown has to remove them everywhere.
   const guestTally = pool.query(
@@ -221,15 +221,15 @@ function tailorVotes(rows, invisible, { voterObjects = false, viewerId = null, d
     });
 }
 
-// TELL THE HOST WHEN THE VOTE IS DONE.
+// Tell the host when the vote is done.
 //
-// So the first time every accepted member OTHER THAN THE HOST has a vote in,
+// So the first time every accepted member other than the host has a vote in,
 // the host is pushed once. Other than the host because the host's own vote is
 // in the host's hands, and a host who picks rather than votes would otherwise
 // never hear. "The votes are in" rather than "everyone voted" for the same
 // reason: it stays true when the host has not voted.
 //
-// ONCE, AND CLAIMED IN THE SAME STATEMENT THAT CHECKS. The UPDATE sets
+// Once, and claimed in the same statement that checks. The UPDATE sets
 // flocks.votes_in_pushed_at (migration 099) only while it is NULL and only
 // while every such member has a vote, so two votes landing together cannot
 // both send it, and a member switching their pick afterwards cannot send it
@@ -334,7 +334,7 @@ async function tallyAfterCommit(req, flockId, venueName, notify, onRows) {
 router.post('/:id/vote',
   [
     flockIdParam(),
-    // this was the ONE venue-name write with no stripHtml, no
+    // This was the ONE venue-name write with no stripHtml, no
     // profanity screen and no maximum length — the socket `vote_venue` handler
     // does all three (sockets/handlers.js). The name is persisted and
     // broadcast to the whole flock, and 255 matches the VARCHAR(255) column,

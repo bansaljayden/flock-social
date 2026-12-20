@@ -587,7 +587,7 @@ describe('venue dashboard list reads', () => {
 
   test('an incoming-flocks refusal is told apart from an incoming-flocks failure', () => {
     // A plan check that could not run (reason ENTITLEMENT_UNAVAILABLE) is a
-    // retryable error, not a lock (2026-09-04).
+    // retryable error, not a lock.
     expect(appSource).toContain("const locked = err?.code === 'UPGRADE_REQUIRED' && err?.data?.reason !== 'ENTITLEMENT_UNAVAILABLE';");
     expect(appSource).toContain('incomingFlocksLocked');
     // The refusal must NOT offer a retry that can only refuse again.
@@ -630,8 +630,8 @@ describe('venue dashboard list reads', () => {
 
   test('the analytics tile stops printing a confident zero for a read that failed', () => {
     expect(appSource).toContain(
-      // ... and for a feed the server withheld from an unverified venue (2026-09-04).
-      // ... and before the read has answered at all (2026-10-03).
+      // ... and for a feed the server withheld from an unverified venue.
+      // ... and before the read has answered at all.
       "{(venueListErrors.incomingFlocks || venueListErrors.incomingFlocksLocked || venueListErrors.incomingFlocksUnverified || !venueListLoaded.incomingFlocks) ? '–' : realIncomingFlocks.length}"
     );
   });

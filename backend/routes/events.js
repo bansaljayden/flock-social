@@ -19,7 +19,7 @@ const TM_API_KEY = process.env.TICKETMASTER_API_KEY;
 const eventCache = new Map();
 const CACHE_TTL = 60 * 60 * 1000;
 
-// A FAILURE IS NOT REMEMBERED AS LONG AS AN ANSWER (§O round: "connection
+// A failure is not remembered as long as an answer (§O round: "connection
 // lost"). A Ticketmaster 429, or any non-ok response, is answered with an empty
 // list — deliberate graceful degradation — and that empty list used to be
 // cached under the same one-hour TTL as a real result. So one throttled second
@@ -74,8 +74,7 @@ function setCache(key, data, negative = false) {
   }
 }
 
-// In-flight coalescing — routes/venueSearch.js an earlier change, which this router had
-// been left out of. The cache above only helps requests that arrive AFTER the
+// In-flight coalescing, as in routes/venueSearch.js. The cache above only helps requests that arrive AFTER the
 // first one has finished; N concurrent requests for the same uncached key were
 // N budget charges and N paid Ticketmaster calls — the /featured list the app
 // fetches on open is exactly where a burst of opens lands on one key. Worse
@@ -330,7 +329,7 @@ router.get('/search',
       const radiusMiles = parseInt(req.query.radius) || 50;
       const categoryFilter = (req.query.category || '').slice(0, 40);
 
-      // THE CELL, NOT THE CALLER (2026-10-06). The answer is cached for
+      // The cell, not the caller. The answer is cached for
       // everyone whose position rounds to this 0.1-degree cell, so the question
       // has to be about the cell: Ticketmaster is asked at its centre, which is
       // the rounded coordinate the key is built from, the same string. It used
@@ -371,8 +370,7 @@ router.get('/search',
 // The worker behind GET /search.
 async function runSearch({ latlong, searchQuery, radiusMiles, categoryFilter, cacheKey }) {
   try {
-    // Search with location bias, at the cell's centre (THE CELL, NOT THE
-    // CALLER, above).
+    // Search with location bias, at the cell's centre.
     const localParams = new URLSearchParams({
       apikey: TM_API_KEY,
       latlong,
@@ -390,7 +388,7 @@ async function runSearch({ latlong, searchQuery, radiusMiles, categoryFilter, ca
     }
 
     // If user typed a keyword, also search without location (catches team names, artists, etc.)
-    // every Ticketmaster call now carries a deadline (utils/upstream.js).
+    // Every Ticketmaster call now carries a deadline (utils/upstream.js).
     const fetches = [fetch(`https://app.ticketmaster.com/discovery/v2/events.json?${localParams}`, { signal: upstreamSignal('ticketmaster') })];
     if (searchQuery) {
       const wideParams = new URLSearchParams({
@@ -478,7 +476,7 @@ router.get('/featured',
       const { lat, lng } = parseLocation(req.query.location);
       const interests = req.query.interests || '';
 
-      // THE CACHE KEY IS PART OF THE SPENDING CONTROL (§O round: "two at
+      // The cache key is part of the spending control (§O round: "two at
       // once"). /search rounds the coordinate to 0.1 degrees precisely so that
       // two phones a block apart share one paid Ticketmaster call. /featured
       // keyed on the RAW location string and the RAW interests string, so:
@@ -548,8 +546,8 @@ async function runFeatured({ latlong, normalizedInterests, cacheKey, userId }) {
     const endDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     const fmt = (d) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
 
-    // The cell's centre, the same string as the cache key's (THE CELL, NOT
-    // THE CALLER, in /search).
+    // The cell's centre, the same string as the cache key's (the cell, not
+    // the caller, in /search).
     const params = new URLSearchParams({
       apikey: TM_API_KEY,
       latlong,

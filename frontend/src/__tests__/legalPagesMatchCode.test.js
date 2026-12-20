@@ -492,7 +492,7 @@ describe('privacy claims that depend on how the code behaves', () => {
     // arrive without this argument being made about it.
     expect(safety.match(/category: EMERGENCY_CATEGORY/g)).toHaveLength(2);
     const suppressionSource = read('backend', 'services', 'emailSuppression.js');
-    expect(suppressionSource).toMatch(/THE SECOND CALLER, and the argument for it/);
+    expect(suppressionSource).toMatch(/The second caller, and the argument for it/);
     expect(privacy).toMatch(/all-clear/);
     expect(privacy).toMatch(/an SOS alert\s+is sent even to an address that has hard-bounced/);
 

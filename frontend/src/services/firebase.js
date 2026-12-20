@@ -490,8 +490,8 @@ export function unregisterPushToken() {
   try { handOverPushTokenForSignOut(token); } catch (err) { /* a sign-out never fails on this */ }
   rememberPushToken(null);
 
-  // THE ACCOUNT-WIDE PATH IS FOR A DEVICE THAT HAD A TOKEN AND LOST TRACK OF
-  // IT, not for one that never had one. The overwhelmingly common null case is
+  // The account-wide path is for a device that had a token and lost track of
+  // it, not for one that never had one. The overwhelmingly common null case is
   // a device that never registered at all: every browser, and every install
   // where the person never granted permission. Signing out there used to call
   // unregisterAllTokens, which dropped the token on their PHONE, silently, and

@@ -134,14 +134,14 @@ describe('App.js drops the pin on every event that ends it', () => {
   });
 
   test('a plan that is over, by the host\'s Cancel, the done slide or the sweep, takes its pins', () => {
-    const over = region('// A PLAN THAT IS OVER TAKES ITS PINS WITH IT.', '// Clean up location sharing on unmount.');
+    const over = region('// A plan that is over takes its pins with it.', '// Clean up location sharing on unmount.');
     expect(over).toMatch(/\(f\.status === 'completed' \|\| f\.status === 'cancelled'\)/);
     expect(over).toMatch(/setFlockMemberLocations\(prev => withoutFlockPins\(prev, over\)\)/);
     expect(over).toMatch(/\}, \[flocks, flockMemberLocations\]\);/);
   });
 
   test('a stop missed while offline is bounded: stale pins are swept on the send beat', () => {
-    const sweep = region('// A PIN THAT HAS STOPPED MOVING COMES OFF.', '// A PLAN THAT IS OVER TAKES ITS PINS WITH IT.');
+    const sweep = region('// A pin that has stopped moving comes off.', '// A plan that is over takes its pins with it.');
     expect(sweep).toMatch(/setFlockMemberLocations\(prev => withoutStalePins\(prev, Date\.now\(\)\)\);\s*\}, LOCATION_EMIT_MS\);/);
     expect(sweep).toMatch(/if \(!hasMemberPins\) return undefined;/);
     // Every position records when it landed here; the flock still rides along

@@ -126,7 +126,7 @@ describe.each([
 test('no presence cues: no green online dot, no typing dots', () => {
   // The header, from its comment to the consent block under it. (The venue
   // cards' crowd bar further down is green for a quiet room, a different job.)
-  const header = PANEL.slice(PANEL.indexOf('{/* Header.'), PANEL.indexOf('ASKED ONCE, BEFORE THE FIRST MESSAGE'));
+  const header = PANEL.slice(PANEL.indexOf('{/* Header.'), PANEL.indexOf('Asked once, before the first message'));
   expect(header.length).toBeGreaterThan(500);
   expect(header).not.toMatch(/#22C55E/i);
   expect(PANEL).not.toMatch(/<animate /);

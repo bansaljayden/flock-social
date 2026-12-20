@@ -344,8 +344,8 @@ function getGroupAdmission(crowdScore, partySize, venue, clock) {
 // hourly bars and the two tiles follow one set of rules wherever they appear:
 // the paywall cover and REACT_APP_PURCHASES, whose clock the hours are on, the
 // owner's number said as theirs, a closed room, and a read that did not come
-// back. There is no LIVE or ESTIMATED chip (removed 2026-11-06), and no source
-// line under the dial (gone with the app's fine print, 2026-11-28): the label
+// back. There is no LIVE or ESTIMATED chip, and no source
+// line under the dial: the label
 // beside the dial says "Flock estimate" for every number that is not the
 // owner's, and the owner line says when it is theirs.
 export function CrowdForecastPanel({
@@ -687,7 +687,7 @@ export function CrowdForecastPanel({
                   <div style={{ flex: 1, minWidth: 0 }}>
                     {noEstimate && !isClosed ? (
                       /* The dial and the chart already say a failed read; this
-                         column pulsed forever (Explore audit, 2026-09-05). */
+                         column pulsed forever. */
                       <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0 }}>No crowd read for this spot right now.</p>
                     ) : !cd && !isClosed ? (
                       <>

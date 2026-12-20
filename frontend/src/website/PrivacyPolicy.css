@@ -121,7 +121,7 @@
    an accepted skip-link pattern and not a scroll-triggered reveal: nothing
    about it is gated on a scroll handler or an animation.
 
-   SELECTOR SPECIFICITY IS LOAD-BEARING HERE, not stylistic. `.pp a` further
+   Selector specificity is load-bearing here, not stylistic. `.pp a` further
    down this file is (0,1,1) and a bare `.pp-skip` is (0,1,0), so a bare class
    loses `color` and `border-bottom` to it: the label paints in --pp-accent on
    the --pp-ink block, which measures 2.08:1 light and 2.59:1 dark. Verified in

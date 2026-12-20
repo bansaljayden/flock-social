@@ -41,7 +41,7 @@ async function exchangeAppleCode(code, clientId) {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
-    signal: upstreamSignal('oauth'), // an earlier change — see utils/upstream.js
+    signal: upstreamSignal('oauth'), // see utils/upstream.js
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { console.error('Apple code exchange failed:', data.error || res.status); return null; }
@@ -67,7 +67,7 @@ async function revokeAppleToken(refreshToken, clientId) {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body,
-      signal: upstreamSignal('oauth'), // an earlier change — deletion must not hang on Apple
+      signal: upstreamSignal('oauth'), // deletion must not hang on Apple
     });
     if (!res.ok) { console.error('Apple token revoke failed:', res.status); return false; }
     return true;

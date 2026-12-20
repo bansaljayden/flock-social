@@ -19,7 +19,7 @@
 # harmless: they focus the same field twice and erase nothing.
 appId: com.flockcorp.flock
 ---
-# Start from an app that has just launched. Run 4 (2026-09-02) lost the
+# Start from an app that has just launched. Run 4 lost the
 # required login of account A because the form still held the throwaway
 # account's text from a failed attempt: tapping the <label> put the caret at
 # the START of the field, eraseText deleted nothing, and A's address was typed
@@ -43,12 +43,12 @@ appId: com.flockcorp.flock
     text: "Allow"
     optional: true
 - waitForAnimationToEnd
-# Run 19 (2026-09-02): a relaunch after the chat session landed on a screen
+# Run 19: a relaunch after the chat session landed on a screen
 # with neither the tab bar nor the login form, so a guard keyed on "Nest"
 # never ran and the required "Welcome back" below ended the take. The
 # guard is keyed on the login form being absent instead, and logout.yaml
 # now taps Back first for screens without a tab bar.
-# THIS PART'S OWN launchApp LANDS ON SIGNUP, NOT LOGIN, whenever there is no
+# This part's own launchApp lands on signup, not login, whenever there is no
 # stored session (App.js:21052 -- see signup-to-login.yaml). That is every
 # demo take, because those flows launch with clearState. The logout fallback
 # below cannot help there: it needs the tab bar, and the signup screen has
@@ -61,7 +61,7 @@ appId: com.flockcorp.flock
       notVisible: "Welcome back|Plan the night"
     file: logout.yaml
 - assertVisible: "Welcome back|Plan the night"                 # LoginScreen.js:146 <h1>
-# TYPING INTO THE SIMULATOR DROPS CHARACTERS, AND IT DOES IT SILENTLY.
+# Typing into the simulator drops characters, and it does it silently.
 #
 # Build 38 failed both flows here, and the failure hierarchy says exactly what
 # happened: the email field contained "revie" and the form showed its own
@@ -73,7 +73,7 @@ appId: com.flockcorp.flock
 # only honest test available: the login screen's own heading. If "Welcome back"
 # is still on screen the sign-in has not happened, whatever any step reported.
 # Each pass clears both fields first, so a partial value from the pass before
-# cannot be typed on top of -- run 4 (2026-09-02) lost a take exactly that way.
+# cannot be typed on top of -- run 4 lost a take exactly that way.
 #
 # The email is additionally verified after typing, because it is the one field
 # whose contents are readable: a password renders as dots. If the field does not
@@ -108,7 +108,7 @@ appId: com.flockcorp.flock
       - inputText: ${PASSWORD}
       - pressKey: Enter                               # LoginScreen.js:183 <form onSubmit={handleSubmit} noValidate>
       - waitForAnimationToEnd
-      # A CORRECT PASSWORD DOES NOT ALWAYS END THE LOGIN. An account whose row
+      # A correct password does not always end the login. An account whose row
       # has no date of birth gets 403 {needsDob} after the password matches
       # (enforceDobOnLogin), and the screen answers by adding a birth field to
       # this same form. The heading does not change, so the loop above reads

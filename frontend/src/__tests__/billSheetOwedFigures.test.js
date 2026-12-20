@@ -588,7 +588,7 @@ test('leaving a chat closes its cash pool sheet and bill form', () => {
 });
 
 test('the lock-in hint does not say "unlocks"', () => {
-  // The hint itself went with the app's fine print (2026-11-28); nothing on
+  // The hint itself went with the app's fine print; nothing on
   // the plan screen may bring the "unlocks" wording back.
   const detail = read('screens/FlockDetail.js');
   expect(detail).not.toMatch(/unlocks the done step/);

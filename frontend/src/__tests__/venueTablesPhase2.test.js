@@ -680,7 +680,7 @@ describe('turn times', () => {
   });
 
   // The days the figures cover are in the title (the footer that said them
-  // went with the fine print, 2026-11-28).
+  // went with the fine print).
   test('drawn on the tab: the title with its window, the lines, and the grid with its marks and labels', () => {
     renderTab();
     expect(screen.getByRole('heading', { name: 'Turn times (last 28 days)' })).toBeTruthy();
@@ -1051,8 +1051,8 @@ describe('the settings read', () => {
 
 describe('App.js reads the rest of the tab for the dashboard and hands it down', () => {
   const APP = read('App.js');
-  const tabStart = APP.indexOf("// THE TABLES TAB'S OWN READS");
-  const settingsStart = APP.indexOf('// THE TABLES SETTINGS, read once each time the Settings tab opens');
+  const tabStart = APP.indexOf("// The tables tab's own reads");
+  const settingsStart = APP.indexOf('// The tables settings, read once each time the Settings tab opens');
   const tabEffect = APP.slice(tabStart, settingsStart);
   const settingsEffect = APP.slice(settingsStart, APP.indexOf('// The tab a dashboard opens on is the one it was left on', settingsStart));
 

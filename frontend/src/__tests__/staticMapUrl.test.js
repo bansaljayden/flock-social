@@ -210,8 +210,8 @@ describe('StaticVenueMap', () => {
     const still = render(<StaticVenueMap {...AT} name="Lucky's" className="plan-venue-map" />);
     expect(still.container.querySelector('[data-static-map]').className).toBe('plan-venue-map');
     still.unmount();
-    // The style prop went with the second plan map, its last caller
-    // (2026-11-06); a caller's look goes through its class.
+    // The style prop went with the second plan map, its last caller; a caller's look goes through its
+    // class.
     expect(readSrc('components', 'map', 'StaticVenueMap.js')).not.toMatch(/\.\.\.style\b/);
   });
 

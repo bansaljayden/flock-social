@@ -668,8 +668,8 @@ describe('Roost chat: it accumulates into a conversation', () => {
 });
 
 describe('Roost chat: the chips start you off and then get out of the way', () => {
-  // The lead-in paragraph under the greeter went with the fine print
-  // (2026-11-28): the chips are the offer on their own.
+  // The lead-in paragraph under the greeter went with the fine print: the chips are the offer on their
+  // own.
   test('with nothing asked yet the chips are the offer, with no explainer under the greeter', async () => {
     mount();
     await waitFor(field);

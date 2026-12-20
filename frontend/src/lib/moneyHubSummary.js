@@ -149,8 +149,8 @@ export function hubSummaryWords(h) {
   const payingWords = (count, missing) => (Number.isFinite(count)
     ? hubCount(count)
     : `not known, waiting on ${[...new Set(hubGaps(missing).map((g) => HUB_GAP_SOURCE[g] || g))].join(' and ') || 'a read'}`);
-  // Where the burn goes once the bills set to end have ended (moneyHub.js,
-  // THE END OF A BILL), worked out on the server from the same lines.
+  // Where the burn goes once the bills set to end have ended (moneyHub.js), worked out on the server
+  // from the same lines.
   const after = h.costs && h.costs.afterEnding;
   const moves = Number.isFinite(n.burnCents) && after && Number.isFinite(after.burnCents) && after.changeCents;
   const endingWords = moves
@@ -423,7 +423,7 @@ export function hubAttention(h) {
   if (ps && ps.stale > 0) {
     add({ key: 'price-sheet', tone: 'warn', label: 'Prices to re-check', value: hubCount(ps.stale), note: `Due for a check against a receipt or a pricing page: ${ps.rows.filter((r) => r.stale).map((r) => r.label).join('; ')}.`, card: HUB_CARD.priceSheet });
   }
-  // MapTiler (moneyHub.js, THE MAPTILER READING, JUDGED).
+  // MapTiler (moneyHub.js).
   const mtu = costs.maptilerUsage;
   if (mtu && mtu.status === 'failed') {
     add({ key: 'maptiler', tone: 'warn', label: 'MapTiler usage', value: 'Not read', note: `${mtu.reason || 'MapTiler did not answer.'} The Flex allowances and the spending limit were not checked.`, card: HUB_CARD.costs });
@@ -455,7 +455,7 @@ export function hubAttention(h) {
       });
     }
   }
-  // Resend (moneyHub.js, THE RESEND READING, JUDGED).
+  // Resend (moneyHub.js).
   const rsu = costs.resendUsage;
   if (rsu && rsu.status === 'failed') {
     add({ key: 'resend', tone: 'warn', label: 'Email usage', value: 'Not read', note: `${rsu.reason || 'Resend did not answer.'} The daily and monthly email caps were not checked.`, card: HUB_CARD.costs });

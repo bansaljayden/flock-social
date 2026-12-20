@@ -509,9 +509,9 @@ export default function DmDetail({
       .finally(() => { dmReactionBusyRef.current.delete(busyKey); });
   };
 
-  /* The seven props MessageList FORWARDS INTO A MEMOISED MessageRow. */
+  /* The seven props MessageList forwards into a memoised MessageRow. */
   const stableDmColour = useStableFn((run) => (run.isMine ? DM_OWN_COLOUR : DM_FRIEND_COLOUR));
-  /* The two renderers MessageRow CALLS WHILE IT RENDERS, and why they are the one pair
+  /* The two renderers MessageRow calls while it renders, and why they are the one pair
      here that does not go through useStableFn. */
   const renderCardRef = React.useRef(null);
   const renderStatusRef = React.useRef(null);

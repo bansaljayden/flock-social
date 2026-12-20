@@ -297,7 +297,7 @@ describe('the array is held still while nothing it is made of has moved', () => 
   });
 });
 
-/* ONE ENTRY PER CACHE INPUT. The value named is the one the rows or the two
+/* One entry per cache input. The value named is the one the rows or the two
    renderers read; the flip is what App.js does to it in the session. */
 const FLIPS = {
   'the flock: the messages, the votes, the status, the venue, the roster, the readers': (p) => {

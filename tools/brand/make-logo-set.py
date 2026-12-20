@@ -58,7 +58,7 @@ NAVY = (0, 40, 72)
 BIRDS_BOX = (106, 88, 382, 281)     # left, top, right, bottom
 WORDMARK_TOP = 296                  # top of the cap height
 
-# LETTERING CHANGES WITH SIZE, and it has to.
+# Lettering changes with size, and it has to.
 #
 # At logo size the word wants air: 74% of the disc with generous tracking,
 # which is what stops a high-contrast serif reading cramped. Hold that same

@@ -297,7 +297,7 @@ test('boundary, other side: an invited-but-never-accepted second member does not
 });
 
 
-test('the tally guards BOTH counts, symmetrically, without touching the round-5 scoping', async () => {
+test('the tally guards BOTH counts, symmetrically, without touching the scoping', async () => {
   CURRENT_USER = { id: 8, name: 'Trudy', email_verified: true, role: 'user' };
   world.flocks.set(101, { id: 101, creator_id: 8, status: 'completed', name: 'Solo', venue_id: 'ChIJsoloexploit002', event_time: new Date().toISOString() });
   world.members.push({ flock_id: 101, user_id: 8, status: 'accepted', attendance: 'unmarked' });

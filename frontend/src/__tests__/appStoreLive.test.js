@@ -135,7 +135,7 @@ describe('the home page', () => {
 
 // ───────────────────────────────────────────────────────────────────────────
 describe('/about', () => {
-  // The milestones became a timeline of stages dated by month (2026-11-11);
+  // The milestones became a timeline of stages dated by month;
   // the App Store dot is still the one set apart.
   test('the App Store launch is on the timeline, as the dot set apart', () => {
     const { container } = render(React.createElement(AboutPage));

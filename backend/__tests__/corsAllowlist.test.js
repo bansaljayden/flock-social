@@ -60,7 +60,7 @@ test('the retired Vercel copy of the site is REJECTED', () => {
   assert.strictEqual(isAllowedOrigin('https://flock-app-w65m.vercel.app'), false);
 });
 
-test('R2-1: the attacker-registrable preview-shaped host is REJECTED', () => {
+test('the attacker-registrable preview-shaped host is REJECTED', () => {
   assert.strictEqual(isAllowedOrigin('https://flock-app-w65m-evil-x.vercel.app'), false);
   assert.strictEqual(isAllowedOrigin('https://flock-app-w65m-a-b.vercel.app'), false);
   assert.strictEqual(isAllowedOrigin('https://flock-app-w65m-abc-def-ghi.vercel.app'), false);
@@ -124,7 +124,6 @@ test('EXTRA_CORS_ORIGIN accepts a comma-separated list and drops junk entries', 
 });
 
 test('every origin decision in server.js goes through the one predicate', () => {
-  // R2-1 noted the paths share a constant and said to keep it that way.
   const uses = serverSrc.match(/isAllowedOrigin\(/g) || [];
   assert.ok(uses.length >= 3, `expected the REST callback, the socket handshake and the backstop refusal to call it, saw ${uses.length}`);
   // This is the exact failure this file exists to prevent, one path deciding origins by
@@ -323,7 +322,7 @@ test('an error that declares a 4xx is answered as one, with one line and no stac
       assert.match(warns[0][1], /GET/, 'a log line with no verb and no URL is not worth writing');
     }
 
-    // THE TWO CONTROLS. Without them this test would pass equally well against
+    // The two controls. Without them this test would pass equally well against
     // a handler that had stopped writing stacks for anything at all.
     logged.length = 0;
     const fault = await fetch(`${base}/boom`);

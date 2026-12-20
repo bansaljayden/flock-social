@@ -74,7 +74,7 @@ async function adminFetch(path, options = {}) {
   if (renewal) await renewal.catch(() => {});
   const token = getToken();
   // Another tab of this browser signed in as somebody else: a takedown or a ban from this
-  // console would be recorded as theirs (services/api.js, WHOSE TAB THIS IS).
+  // console would be recorded as theirs (services/api.js).
   if (!storedSessionIsThisTabs(token)) {
     throw new Error('This browser is signed in to a different account in another tab. Reload this page before acting.');
   }

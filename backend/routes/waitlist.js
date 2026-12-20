@@ -6,7 +6,7 @@ const { sendWaitlistConfirmation } = require('../services/emailService');
 // Shape before content — see validators/shape.js.
 const { requireScalarBody } = require('../validators/shape');
 
-// An earlier change budget: 3 signups/hour per IP, 500 confirmation sends/day globally.
+// Budget: 3 signups/hour per IP, 500 confirmation sends/day globally.
 // In-memory is fine on the single-instance deployment.
 const ipHourly = new Map(); // ip -> { count, resetAt }
 let dailySends = { count: 0, resetAt: 0 };
@@ -50,7 +50,7 @@ function refundWaitlistSend() {
 }
 
 // waitlist table lives in migrations/003 — route-owned DDL raced the
-// migration runner on fresh deployments (see REVIEW-ROUND5).
+// migration runner on fresh deployments.
 
 // POST /api/waitlist — no auth required
 router.post('/',

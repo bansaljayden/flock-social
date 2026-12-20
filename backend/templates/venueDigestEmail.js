@@ -59,8 +59,7 @@ function sortForAudit(cards) {
 // builds sets `asOf: now.toISOString()`, so every line in every digest carried
 // a database-shaped date in a sentence a bar owner reads on a Monday morning,
 // while the SAME dates inside the fact labels were formatted properly, so one
-// line could read "Your highest reading on Aug 17 ... (your reading,
-// 2026-08-19)".
+// line could read "Your highest reading on Aug 17 ... (your reading)".
 let shortDateFn;
 function shortDate(value) {
   if (shortDateFn === undefined) {

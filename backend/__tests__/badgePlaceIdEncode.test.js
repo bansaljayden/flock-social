@@ -27,7 +27,7 @@ test('no raw ${placeId}/${place_id} interpolation survives in a badge.js Places 
 });
 
 test('every route that builds a Places Details URL from a variable encodes it', () => {
-  // The round-1 fix was applied file by file and missed one. This sweeps the
+  // The fix was applied file by file and missed one. This sweeps the
   // whole routes directory so the next call site cannot be missed the same way.
   const dir = path.join(__dirname, '..', 'routes');
   const offenders = [];

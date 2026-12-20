@@ -97,7 +97,7 @@ const scrubEventStrings = (val, depth = 0) => {
   return val;
 };
 
-// PRIVACY POSTURE (2026-08-14). The youngest permitted user is 13
+// PRIVACY POSTURE. The youngest permitted user is 13
 // (backend/utils/age.js), so this config is minimize-by-default: pageviews
 // plus the hand-written events in services/api.js, and nothing that could
 // carry message text, coordinates, a recording, or a URL-borne token. Every
@@ -224,11 +224,10 @@ export function startAnalytics() {
   }).catch(() => { /* analytics is never load-bearing */ });
 }
 
-/* A YES THAT COMES BACK WITH ITS OWN ACCOUNT, on the website's own pages. A
+/* A yes that comes back with its own account, on the website's own pages. A
    session ending takes the analytics answer with it and turns the SDK off;
    when the same account signs in again on this page,
-   services/analyticsConsent.js gives the answer back without asking (WHOSE
-   ANSWER IT IS there). Nothing tapped the bar, so nothing called
+   services/analyticsConsent.js gives the answer back without asking. Nothing tapped the bar, so nothing called
    startAnalytics, and a yes restored that way would otherwise sit in storage
    with the SDK still off. Once init has run, the account signed in now is
    named; api.js does nothing when nobody is. The sweep itself announces too,
@@ -306,7 +305,7 @@ function startAccountAnalytics() {
 }
 
 function stopAccountAnalytics() {
-  // NOT STARTED ON THIS PAGE IS NOT THE SAME AS NOTHING ON THE DEVICE. A page
+  // Not started on this page is not the same as nothing on the device. A page
   // that ran with an explicit website yes left the account's identity in
   // PostHog's local-storage record; if a later page never starts PostHog (the
   // account now reads off, or the read failed) and signs out, that record would

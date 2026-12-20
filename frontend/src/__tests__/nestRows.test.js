@@ -17,7 +17,7 @@ const plan = (id, extra = {}) => ({ id, name: `Plan ${id}`, status: 'voting', ve
 describe('nestRows', () => {
   test('invites first, then the asks in their order, then nights to rate', () => {
     // An invite waits on a reply to a named friend, and behind three asks it
-    // went fifth, under Show 2 more, at every width (seeded run, 2026-11-06).
+    // went fifth, under Show 2 more, at every width (seeded run).
     const asks = nestAsks([plan(1, { iOwe: true }), plan(2, { iBudgetOpen: true })], [plan(3)]);
     const rows = nestRows({
       asks,

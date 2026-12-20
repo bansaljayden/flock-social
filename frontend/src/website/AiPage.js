@@ -31,10 +31,8 @@ const DESCRIPTION = 'The four AI models in Flock: the crowd forecast, the Owl pe
 // checks each file exists at the width it claims.
 export const FIGURES = {
   four: { base: '/ai-figures/four-models-v3', one: 1100, two: 2200, height: 483 },
-  // Starling's figures, current since 2026-11-28. trees-v2 is the pitch still with
-  // its counter redrawn for today's 2,000 trees; settings and serve are cards
-  // of real lines, in file order with "…" for lines left out, from
-  // model_metadata.json (3.0.0-starling) and mlPredictor.js reconstructScore.
+  // Starling's figures. settings and serve are real lines from model_metadata.json and
+  // mlPredictor.js, with "…" where lines are left out.
   trees: { base: '/ai-figures/starling-trees-v2', one: 1100, two: 2200, height: 197 },
   map: { base: '/ai-figures/starling-map-v2', one: 640, two: 1280, height: 473 },
   settings: { base: '/ai-figures/starling-settings', one: 640, two: 1280, height: 459 },

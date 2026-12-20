@@ -21,7 +21,7 @@ const BILLING = readSource('backend', 'routes', 'billing.js');
 
 // The region under test: the pay sheet, from its own comment header to the start of the
 // fallback sheet that follows it.
-const REGION_START = '{/* THE PAY SURFACE.';
+const REGION_START = '{/* The pay surface.';
 const REGION_END = '{/* The wallet app never came to the foreground';
 
 const slice = (from, to) => {

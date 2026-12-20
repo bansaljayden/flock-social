@@ -670,7 +670,7 @@ test('create: ghost mode cannot be switched on without a budget', async () => {
 });
 
 // isBoolean() accepts the STRING "false", and the insert reads !!flag, so a
-// "false" used to store a budget that was on (backend audit 2026-10-03).
+// "false" used to store a budget that was on.
 test('create: the string "false" switches a flag off, not on', async () => {
   const res = await call('POST', '/api/flocks', 'mallory', {
     name: 'Strings', budget_enabled: 'false', ghost_mode_enabled: 'true',
@@ -731,7 +731,7 @@ const INVITE_CARD_KEYS = [
   'id', 'name', 'venue_name', 'event_time', 'creator_name',
   'member_count', 'guest_count', 'going_count', 'member_status',
   // A derived boolean, not the status itself: an invite to a finished plan
-  // used to sit in Pending Invites until declined (2026-09-04).
+  // used to sit in Pending Invites until declined.
   'finished',
 ];
 

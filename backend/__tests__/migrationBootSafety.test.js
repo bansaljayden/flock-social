@@ -499,7 +499,7 @@ test('a heal that cannot get its lock still boots, keeps the row, and repairs th
 
     for (const boot of [1, 2]) {
       const started = Date.now();
-      await migrate(pool); // MUST NOT THROW. A throw here is server.listen() never reached.
+      await migrate(pool); // Must not throw. A throw here is server.listen() never reached.
       const elapsed = Date.now() - started;
       assert.ok(elapsed < 60_000, `boot ${boot} took ${elapsed}ms, which is not a boot any platform waits for`);
 

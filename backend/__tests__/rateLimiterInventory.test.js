@@ -216,7 +216,7 @@ test('the backstop allows at least as much as everything it backs', () => {
   assert.ok(backstop, 'there is no app-wide backstop limiter. Before one existed, /api/revenuecat, '
     + '/api/email-events, GET /api/health and every unmatched path had no ceiling at all.');
 
-  // Deliberately the SUM OF EVERYTHING, with no cleverness about which limiters sit
+  // Deliberately the sum of everything, with no cleverness about which limiters sit
   // behind which.
   const lanes = LIMITERS.filter((l) => l !== backstop);
   const perWindow = (l) => Math.round(l.max * (backstop.windowMs / l.windowMs));

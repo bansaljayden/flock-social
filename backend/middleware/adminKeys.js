@@ -37,7 +37,7 @@ const DEFAULT_SCOPES = Object.freeze(['admin']);
 
 const ADMIN_MOUNT = '/api/admin';
 
-// EVERY ROUTE A KEY CAN REACH. Method and path, matched exactly; `:id` is a
+// Every route a key can reach. Method and path, matched exactly; `:id` is a
 // whole number. `self` means the id must be the key's own.
 const ADMIN_KEY_ROUTES = Object.freeze([
   { method: 'GET', path: '/api/admin/whoami', scope: 'admin', why: 'Who the key acts as, and when it expires.' },

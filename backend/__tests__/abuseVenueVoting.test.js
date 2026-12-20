@@ -120,8 +120,8 @@ async function dispatch(sql, params) {
     else { v = { user_id: uid, venue_name: name, venue_id: vid }; world.votes.push(v); }
     return { rows: [{ flock_id: FLOCK, ...v }], rowCount: 1 };
   }
-  // collectVoteRows — member tally, executed WITH the membership join the
-  // round-17 fix added, only when the arriving SQL actually carries it.
+  // collectVoteRows — member tally, executed with the membership join,
+  // only when the arriving SQL actually carries it.
   if (/FROM venue_votes vv JOIN users u/.test(flat)) {
     if (failTally) {
       failTally = false;

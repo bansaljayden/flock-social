@@ -797,10 +797,10 @@ test('without the RevenueCat API key, a stale delivery replayed after a newer on
   // It stays a KNOWN limit rather than becoming a forgotten one. If somebody
   // adds the watermark this needs, they delete this pin along with the comment.
   const src = read('routes/revenuecat.js');
-  assert.match(src, /REPLAY AND ORDERING/,
+  assert.match(src, /more than once and out of order/,
     'the accepted limit has to be recorded where the next reader of this route will find it');
   assert.match(src, /arrival order/i);
-  assert.match(src, /order does not matter/,
+  assert.match(src, /a prompt to read the subscriber's current\s+(?:\/\/ )?state/,
     'and so does the reason it is not the production behaviour');
 });
 

@@ -23,8 +23,8 @@ test('a number that is a carried reading says so, with its age, and does not cal
   expect(numberSourcePhrase('live_reading_1h')).toBe("this venue's reading taken an hour ago");
   expect(numberSourcePhrase('live_reading_2h')).toBe("this venue's reading taken 2 hours ago");
   expect(numberSourcePhrase('live_reading_12h')).toBe("this venue's reading taken 12 hours ago");
-  // An hour-old reading beside the word live is the claim a recording caught
-  // (2026-11-06). The age is the honest half, so it is the half that is said.
+  // An hour-old reading beside the word live is the claim a recording caught. The age is the honest
+  // half, so it is the half that is said.
   for (const v of ['live_reading_1h', 'live_reading_3h', 'live_reading_1h_adjusted']) {
     expect(numberSourcePhrase(v)).not.toMatch(/\blive\b/i);
   }
@@ -175,7 +175,7 @@ test('every surface that credits the crowd model reads the number source first',
   const demo = read('website/LiveDemo.js');
   expect(demo).toMatch(/const crowdBars = hourly\.filter\(\(h\) => h && h\.open !== false\);/);
   expect(demo).toMatch(/const note = demoNoteLead\(crowdBars, selected\);/);
-  // No live dot beside it (2026-11-06).
+  // No live dot beside it.
   expect(demo).not.toMatch(/note\?\.live|lpd-live-dot/);
   // A covered card's note is null (below): no lead, no "updated", no line.
   expect(demo).toMatch(/\{note && \(\s*<p className="lpd-note">/);

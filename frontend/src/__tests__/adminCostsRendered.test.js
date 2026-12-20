@@ -155,7 +155,7 @@ describe('a fixed cost is rendered with its provenance, not just its number', ()
     expect(APP).toMatch(/runningMonthly\.length\} \{runningMonthly\.length === 1 \? 'bill that arrives' : 'bills that arrive'\} every month/);
     expect(APP).toContain('{e.endedOn && <span style={endedTag}>Cancelled {e.endedOn}</span>}');
     // Its note says it was cancelled, never that its $0 was seen on an
-    // invoice, and the Projections list marks it too (review 2026-11-25).
+    // invoice, and the Projections list marks it too.
     expect(APP).toMatch(/e\.endedOn\s*\?\s*`Cancelled on \$\{e\.endedOn\}, so it bills nothing now/);
     expect(APP).toContain('row(e.endedOn ? `${e.label} (cancelled ${e.endedOn})` : e.verified');
     // And the inventory's collapsed row says so, not a bare $0/mo.

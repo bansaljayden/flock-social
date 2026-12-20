@@ -672,7 +672,7 @@ describe('tables in use by hour', () => {
     });
 
     // The title says the bars are a 7-day average; the clock note that sat
-    // under the chart went with the fine print (2026-11-28).
+    // under the chart went with the fine print.
     test('the chart is drawn on the venue\'s clock; without a zone on this device\'s', () => {
       // Three nights of the same UTC hour: 7 PM in New York, 4 PM in Los Angeles.
       const rows = [19, 20, 21].map((day) => ({ hour: `2026-10-${day}T23:00:00.000Z`, occupied: 4, total: 8 }));
@@ -1482,7 +1482,7 @@ describe('the Tables tab', () => {
 describe('the Table alerts switch', () => {
   const { updateVenueProfile: updateVenueProfileMock } = jest.requireMock('../services/api');
   // The switch's visible name; the help line under it went with the fine
-  // print (2026-11-28).
+  // print.
   const HELP = 'Table alerts';
   const theSwitch = () => screen.getByRole('checkbox', { name: 'Table alerts' });
 

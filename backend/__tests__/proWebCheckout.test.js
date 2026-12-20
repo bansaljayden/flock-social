@@ -509,7 +509,7 @@ test('the webhook writes RevenueCat state, so an Apple EXPIRATION cannot switch 
 });
 
 test('under the subscriber re-read order does not matter: a stale purchase replayed after expiry writes what RevenueCat says now', async () => {
-  // The reordering routes/revenuecat.js's REPLAY AND ORDERING describes for the fallback
+  // The reordering routes/revenuecat.js's replay and ordering describes for the fallback
   // path.
   setEnv(ON);
   rcEntitlement = null;
@@ -1363,7 +1363,7 @@ test('on the fallback path a sandbox event writes nothing unless the account is 
   } finally { restore(); }
 });
 
-// ---- the research-backed checkout (2026-09-24) ----
+// ---- the research-backed checkout ----
 
 const withCustomer = () => stubPool(async (sql) => {
   if (sql.includes('SELECT id, email, name FROM users')) return { rows: [ME] };

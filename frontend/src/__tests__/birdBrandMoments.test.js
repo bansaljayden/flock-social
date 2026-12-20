@@ -226,8 +226,7 @@ describe('both birds, deliberately mixed, never as glyphs', () => {
     const stills = APP.match(/<BirdieStill\b[^>]*>/g) || [];
     const warm = stills.filter((s) => s.includes('WARM_BIRD'));
     const cobalt = stills.filter((s) => !s.includes('WARM_BIRD'));
-    // "Have some of birdie, some of the cream one." Zero of either is the
-    // accidental all-one-bird state this pass was told to avoid.
+    // Both birds appear.
     expect(warm.length).toBeGreaterThanOrEqual(2);
     expect(cobalt.length).toBeGreaterThanOrEqual(2);
   });
@@ -305,7 +304,7 @@ describe('the 2026-09-01 sweep: every remaining empty or error state has a bird'
       ['venue detail: no reviews', 'body="No reviews yet. Be the first!"'],
       // Add friends
       ['add friends: search failed', 'body={addFriendsError}'],
-      // "No one called ... yet" since the Add Friends rebuild (2026-11-23).
+      // "No one called ... yet" since the Add Friends rebuild.
       ['add friends: search found nobody', 'No one called "${query}" yet'],
       ['add friends: number matched nobody', 'Nobody on Flock has that number'],
       // Flock chat

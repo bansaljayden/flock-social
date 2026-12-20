@@ -154,7 +154,7 @@ function joinHeaderBlocks(base, extra) {
   return lines.join('\n') + '\n' + (added.length ? '\n' + added.join('\n\n') + '\n' : '');
 }
 
-// THE MARKETING ROUTES AS REAL HTML. A Create React App page is an empty
+// The marketing routes as real HTML. A Create React App page is an empty
 // <div id="root"> until about 85 KB of JavaScript has run, so the hero waited
 // on main.js, then the page's chunk, then a render (the audit's lab runs put
 // LCP at 2.0 to 3.0 s, almost all of it that wait), and view-source showed

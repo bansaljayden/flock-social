@@ -402,7 +402,7 @@ describe('the egg and the rest of the set', () => {
   });
 });
 
-describe('the second pass (2026-11-07)', () => {
+describe('the second pass', () => {
   const inner = (key) => draw(key).querySelector('svg').innerHTML;
 
   test('the four drinks are four drawings: a bar no longer draws a coffee shop', () => {

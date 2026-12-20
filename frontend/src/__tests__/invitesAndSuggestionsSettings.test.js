@@ -244,7 +244,7 @@ test('a failed read says so, draws no switch, and can be tried again', async () 
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-// The line under each switch went with the screen's fine print (2026-11-28),
+// The line under each switch went with the screen's fine print,
 // so the labels are the whole of what the page says.
 test('the words say what the server does, plainly', async () => {
   for (const line of [INVITES_SWITCH, SUGGESTIONS_SWITCH]) {

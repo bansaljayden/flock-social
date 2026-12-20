@@ -254,9 +254,9 @@ test('a nudge that names no plan cannot be asked, so it is not sent and nothing 
 test('the votes-in and bill-reminder notes give their reasons, not an internal document', () => {
   // [file, source, block start, block end, why a Map would not do (null: no Map)]
   const blocks = [
-    ['routes/venues.js', read('routes', 'venues.js'), '// TELL THE HOST WHEN THE VOTE IS DONE.', 'const VOTES_IN_CLAIM_SQL', true],
+    ['routes/venues.js', read('routes', 'venues.js'), '// Tell the host when the vote is done.', 'const VOTES_IN_CLAIM_SQL', true],
     ['routes/billing.js', read('routes', 'billing.js'), '// POST /api/billing/:flockId/remind', "router.post('/:flockId/remind'", true],
-    ['services/pushHelper.js', read('services', 'pushHelper.js'), '// A NUDGE WHOSE REASON HAS PASSED IS NOT SENT.', 'function stillTrueClause', false],
+    ['services/pushHelper.js', read('services', 'pushHelper.js'), '// Some pushes ask for something that may be done', 'function stillTrueClause', false],
   ];
   for (const [name, src, from, to, mapReason] of blocks) {
     const at = src.indexOf(from);

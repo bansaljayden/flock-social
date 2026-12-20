@@ -40,15 +40,14 @@ const INT4_MAX = 2147483647;
 // the same module for the same reason.
 const { emitToFlockMembers, emitToFlockExcludingBlocked } = require('../sockets/handlers');
 
-// THE TALLY OVER EVERY ROW, after a settlement moved. GET /:flockId computes
+// The tally over every row, after a settlement moved. GET /:flockId computes
 // fullySettled, settledCount and shareCount over all rows and then sends
 // `shares` with anyone the viewer has blocked removed, so the client's header
 // cannot be rebuilt from the array it holds. share_settled and share_unsettled
 // name the actor and are therefore block-filtered, which left a viewer who had
 // blocked the actor holding a header that could not move again until a
-// refresh: it kept saying All settled up over a debt that had been taken back
-// (audit, 2026-09-05). This tally names nobody, so it goes
-// to every member, and it rides on the settle and unsettle responses too so
+// refresh: it kept saying All settled up over a debt that had been taken back. This tally names
+// nobody, so it goes to every member, and it rides on the settle and unsettle responses too so
 // the actor's own sheet sets it rather than guessing. `IS TRUE` for the reason
 // the old count used IS NOT TRUE: settled has no NOT NULL constraint.
 async function billTallyFor(billId) {
@@ -85,7 +84,7 @@ async function refuseIfBlockedPayer(res, userId, payerId) {
   return false;
 }
 
-// NOBODY IS ON THE OTHER END OF THIS PAYMENT (bill split audit 2026-08-26).
+// Nobody is on the other end of this payment.
 function noPayerRefusal(res, payerId) {
   if (payerId != null) return false;
   res.status(409).json({
@@ -206,7 +205,7 @@ router.post('/:flockId/create',
       const userId = req.user.id;
       // `??`, not a destructuring default: a default only fires for `undefined`,
       // and the validators above now let an explicit `null` through as "absent"
-      // (an earlier change — `.optional()` skipping only undefined is what made the
+      // (`.optional()` skipping only undefined is what made the
       // feedback route refuse every honest submission). A null splitType would
       // otherwise have been written to bill_splits.split_type as SQL NULL and
       // handed back by GET /:flockId as the split type the client renders.
@@ -249,7 +248,7 @@ router.post('/:flockId/create',
       // they paid so the sheet still adds up. See the credit block.
       const retainedRewrites = [];
 
-      // THE GAP THIS USED TO DESCRIBE IS CLOSED. It said routes/flocks.js does
+      // The gap this used to describe is closed. It said routes/flocks.js does
       // not take this row lock to leave or remove somebody, so a departure
       // could still commit between the read and the COMMIT below, and it left
       // that as "that file's change and not this one". That change was made:
@@ -311,7 +310,7 @@ router.post('/:flockId/create',
           return refuse(400, { error: 'Payer must be a member of the flock' });
         }
 
-        // ON THE TRANSACTION'S OWN CLIENT, and that is a correction. This
+        // On the transaction's own client, and that is a correction. This
         // read used to go through the pool, on the reasoning that a block is a
         // fact about two people rather than about the row this transaction
         // holds. That is true and it is not the point: `client` is already
@@ -432,9 +431,8 @@ router.post('/:flockId/create',
             // anyone has paid (PAYMENTS_RECORDED above), so the payer's own row never
             // carries a payment.
             if (row.user_id === payerId && !plannedShareIds.has(row.user_id)) continue;
-            // A SETTLED FLAG ON A BILL NOBODY PAID IS NOT A PAYMENT (bill split
-            // audit 2026-08-26). `settled` means "this person paid the payer
-            // back", and a bill with paid_by NULL has no payer to have paid
+            // A settled flag on a bill nobody paid is not a payment. `settled` means "this person paid
+            // the payer back", and a bill with paid_by NULL has no payer to have paid
             // back. It is either a ghost-commit shell, where the only money in
             // play is an estimate off the budget ceiling, or a bill whose payer
             // deleted their account. Carrying the flag across from one was a
@@ -588,7 +586,7 @@ router.post('/:flockId/create',
 
         await client.query('COMMIT');
       } catch (err) {
-        // a throw from ROLLBACK (dead connection, already-aborted
+        // A throw from ROLLBACK (dead connection, already-aborted
         // transaction) replaced the real error with a useless one.
         await client.query('ROLLBACK').catch(() => {});
         throw err;
@@ -620,7 +618,7 @@ router.post('/:flockId/create',
         id: billId,
         flockId,
         // These two were echoed straight back off the request body. An earlier change
-        // fixed the TYPE (isFloat() accepts the string "90", so this endpoint
+        // fixed the type (isFloat() accepts the string "90", so this endpoint
         // could answer with a string where GET /api/billing/:flockId always
         // answers with a number, and the client reaches for `?.toFixed(2)` on
         // them); the 2026-08-14 pass fixed the PRECISION, which was the same
@@ -734,9 +732,9 @@ router.get('/:flockId',
       // Same block rule as the bill_created fan-out.
       const invisible = new Set(await getInvisibleUserIds(userId));
 
-      // WHOSE BILL IS THIS. paid_by NULL is not a rendering detail, it is two
-      // real states the client had no way to tell apart from a finished bill
-      // (bill split audit 2026-08-26), and it rendered both as "Paid by
+      // Whose bill is this. paid_by NULL is not a rendering detail, it is two
+      // real states the client had no way to tell apart from a finished bill, and it rendered both
+      // as "Paid by
       // Unknown" over a dollar total nobody had entered:
       const hasPayer = bill.paid_by !== null && bill.paid_by !== undefined;
       const estimate = !hasPayer && bill.had_payer !== true;
@@ -906,7 +904,7 @@ router.post('/:flockId/settle',
       // rather than = false for the same reason the fully-settled count below
       // uses it: the column has no NOT NULL constraint.
       //
-      // AND IT TAKES THE FLOCK LOCK, because one statement is not enough
+      // And it takes the flock lock, because one statement is not enough
       // against /create. That route BEGINs, holds
       // `SELECT id FROM flocks WHERE id = $1 FOR UPDATE`, READS the existing
       // shares, and only then DELETEs and re-INSERTs them from that snapshot.
@@ -1006,7 +1004,7 @@ router.post('/:flockId/settle',
           if (payerId && Number(payerId) !== Number(userId)) {
             const flockName = payerRow.rows[0]?.flock_name || 'your plan';
             const money = Number.isFinite(amount) ? ` $${amount.toFixed(2)}` : '';
-            // FLOCK DID NOT SEE THIS MONEY (honesty pass 2026-08-26). "You got
+            // Flock did not see this money. "You got
             // paid back" is a statement of fact about a transfer this app never
             // touched. Nothing here processes, holds, guarantees or verifies a
             // payment: /payment-links hands the debtor off to Venmo, Cash App
@@ -1033,7 +1031,7 @@ router.post('/:flockId/settle',
 
 // POST /api/billing/:flockId/unsettle: take back a settlement you reported
 //
-// SETTLEMENT IS SELF-REPORTED AND WAS ONE-WAY (bill split audit 2026-08-26).
+// Settlement is self-reported and was one-way.
 // Nothing in Flock observes a payment. The only thing that moves a share to
 // settled is the debtor tapping "Mark as Paid (cash or other)", which sits one
 // tap deep on the bill sheet, under the Settle Up button, with no confirmation
@@ -1175,7 +1173,7 @@ router.post('/:flockId/unsettle',
 // the host all along (routes/budget.js POST /:flockId/remind). The only push a
 // debtor ever got was the one sent when the bill was posted.
 //
-//   - ONCE AN HOUR PER PLAN. Claimed in push_debounce (migration 050), not a
+//   - Once an hour per plan. Claimed in push_debounce (migration 050), not a
 //     Map: a Map is per process, so it is empty after every deploy and a
 //     second server instance would keep a copy of its own, each allowing a
 //     reminder of its own. An hour is also how long sweepPushMaintenance
@@ -1300,7 +1298,7 @@ router.post('/:flockId/ghost-commit',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      // THE SAME ROW /create HOLDS. The paid_by IS NULL check further down is
+      // The same row /create HOLDS. The paid_by IS NULL check further down is
       // the guard that keeps a ghost commit off a real bill, and without this
       // lock it is a check-then-write across a transaction boundary: read
       // paid_by NULL, let /create run to completion with a custom split, then
@@ -1359,7 +1357,7 @@ router.post('/:flockId/ghost-commit',
           });
         }
 
-        // THE CROWD EVERY READER OF THE SETTLED NUMBER ASKS (routes/budget.js,
+        // The crowd every reader of the settled number asks (routes/budget.js,
         // settledCrowdHolds). This count once read budget_submissions with no
         // join while the budget route counted present members, so the two
         // disagreed the moment somebody left. It was then aligned on present
@@ -1554,7 +1552,7 @@ router.get('/:flockId/venmo-link',
       }
 
       const note = encodeURIComponent(`Flock - ${bill.flock_name}`);
-      // the handle was interpolated RAW into both links. Payment
+      // The handle was interpolated RAW into both links. Payment
       // handles are free text — routes/users.js validates only `max 50 chars`
       // and strips a leading '@' — so a payer could store
       // `me&amount=500` and every member who tapped "Pay" got a link carrying

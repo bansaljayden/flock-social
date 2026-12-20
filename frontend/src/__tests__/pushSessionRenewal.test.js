@@ -92,7 +92,7 @@ test('a renewal is not a new session, and a different sign-in is', async () => {
   // phone is registered to it. The first person signs out in this page first.
   // A token for another account appearing with no sign-out here is another
   // tab's session, which this page no longer sends anything with
-  // (services/api.js, WHOSE TAB THIS IS; crossTabAccountSwitch.test.js).
+  // (services/api.js, whose tab this is; crossTabAccountSwitch.test.js).
   // eslint-disable-next-line global-require
   require('../services/api').clearLocalSession();
   const other = tokenFor(8, nowS());

@@ -412,7 +412,7 @@ describe('two lists, two verdicts', () => {
     await renderConsole();
 
     // The browser's own words no longer reach the moderator: a TypeError from
-    // fetch is mapped to a sentence (2026-09-04). Still exactly one banner.
+    // fetch is mapped to a sentence. Still exactly one banner.
     expect(screen.getAllByText('The console could not reach the server. Check your connection and press Refresh.')).toHaveLength(1);
     expect(warn.mock.calls.some((c) => /same key|duplicate key/i.test(String(c[0])))).toBe(false);
     warn.mockRestore();

@@ -120,7 +120,7 @@ describe('competitions.js keeps to its rules', () => {
   test('every entry has its organizer\'s logo, a real file of the size it says', () => {
     const PUBLIC = path.join(__dirname, '..', '..', 'public');
     for (const c of COMPETITIONS) {
-      // One logo, or (AwardX, 2026-11-13) a list of them; never both.
+      // One logo, or (AwardX) a list of them; never both.
       expect([c.name, Boolean(c.logo) !== Boolean(c.logos)]).toEqual([c.name, true]);
       const logos = c.logos || [c.logo];
       expect([c.name, logos.length >= 1 && logos.length <= 2]).toEqual([c.name, true]);
@@ -138,7 +138,7 @@ describe('competitions.js keeps to its rules', () => {
     expect(all).not.toMatch(/certif|endors|partner|official|sponsor/i);
   });
 
-  test('the main ones named are listed, and an upcoming one never says Submitted', () => {
+  test('the main ones are listed, and an upcoming one never says Submitted', () => {
     const names = COMPETITIONS.map((c) => c.name);
     for (const n of ['Diamond Challenge', 'Blue Ocean Competition', 'Conrad Challenge', 'Start-Up Business Plan']) {
       expect(names).toContain(n);

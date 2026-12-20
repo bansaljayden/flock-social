@@ -94,7 +94,7 @@ const signup = (name, email, dob, headers) =>
   const t = await pool.query("SELECT to_regclass('public.content_reports') a, to_regclass('public.user_blocks') b, to_regclass('public.moderation_actions') c");
   check('migrations applied (moderation tables exist)', !!(t.rows[0].a && t.rows[0].b && t.rows[0].c), t.rows[0]);
 
-  // the bootstrap + ML + alert-dedupe migrations built the whole
+  // The bootstrap + ML + alert-dedupe migrations built the whole
   // database from nothing. If any of these is null, a fresh deploy crash-loops.
   const core = await pool.query(`SELECT
       to_regclass('public.users') users,
