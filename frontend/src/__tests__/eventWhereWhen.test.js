@@ -186,6 +186,24 @@ describe('the event detail screen', () => {
     expect(merged.info).toBe('Doors at 6');
     expect(merged.location).toEqual(DENVER_SHOW.location);
   });
+
+  it.each([['an answer', true], ['a failure', false]])('a retry whose event was closed leaves the next event alone: %s', async (_what, answers) => {
+    let settle;
+    getEventDetails.mockImplementationOnce(() => new Promise((resolve, reject) => { settle = answers ? resolve : reject; }));
+    const setEventDetailError = jest.fn();
+    const setEventDetailLoading = jest.fn();
+    const { getByText, setEventDetail, unmount } = renderOverlay({ ...DENVER_SHOW }, {
+      eventDetailError: 'The rest of this event did not load.', setEventDetailError, setEventDetailLoading,
+    });
+    fireEvent.click(getByText('Try again'));
+    expect(setEventDetailLoading.mock.calls).toEqual([[true]]);
+    unmount();
+    settle(answers ? { event: { id: DENVER_SHOW.id, name: 'The closed one' } } : new Error('down'));
+    await new Promise((r) => { setTimeout(r, 0); });
+    expect(setEventDetail).not.toHaveBeenCalled();
+    expect(setEventDetailError.mock.calls).toEqual([['']]);
+    expect(setEventDetailLoading.mock.calls).toEqual([[true]]);
+  });
 });
 
 
