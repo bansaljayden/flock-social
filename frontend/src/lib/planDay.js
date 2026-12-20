@@ -1,5 +1,7 @@
 /** A row is { date: 'YYYY-MM-DD', time: '8:00 PM' | 'TBD' | '', minutes? */
 
+import { parseEventDay } from './venueEvents';
+
 /** Minutes after midnight, or null when the row has no time. */
 export const minutesOf = (event) => {
   if (Number.isFinite(event?.minutes)) return event.minutes;
@@ -13,6 +15,19 @@ export const minutesOf = (event) => {
     hour = (hour % 12) + (m[3].toLowerCase() === 'p' ? 12 : 0);
   } else if (hour > 23) return null;
   return hour * 60 + minute;
+};
+
+/** The row's time as a time field holds it, or '' when there is none to show. */
+export const clockOf = (event) => {
+  const at = minutesOf(event);
+  if (at === null) return '';
+  return `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`;
+};
+
+/** The day a date field names. A year typed one digit at a time passes through 0202. */
+export const typedDay = (text) => {
+  const day = parseEventDay(text);
+  return day && day.getFullYear() >= 2000 ? day : null;
 };
 
 /** Clock order, then whatever has no time, each keeping the order it came in. */

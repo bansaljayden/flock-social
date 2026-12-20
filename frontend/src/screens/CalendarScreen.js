@@ -3,9 +3,15 @@ import { BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 import { BAND_HEAD } from '../components/nest/nestBand';
 import { localeDate, localeTime } from '../lib/localeFormat';
-import { dayAndTime, hasStarted } from '../lib/planDay';
+import { categoryOf } from '../lib/eventCategory';
+import { clockOf, dayAndTime, hasStarted, typedDay } from '../lib/planDay';
 import { weatherForCard } from '../lib/weatherCard';
 import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
+
+const whenRow = { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' };
+const whenName = { fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', flexShrink: 0, minWidth: '30px' };
+const whenField = { flex: 1, minWidth: 0, padding: '9px 12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-default)', fontSize: 'var(--t-body)', outline: 'none', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' };
+const roundBtn = { width: '28px', height: '28px', borderRadius: 'var(--r-pill)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' };
 
 export default function CalendarScreen({
   // Declared at App.js module scope and shared with screens other than this
@@ -20,8 +26,10 @@ export default function CalendarScreen({
   calendarError,
   calendarLoading,
   calendarMonth,
+  closeEventForm,
   colors,
   confirmClick,
+  calendarEdit,
   feedScroll,
   flocksError,
   flocksLoading,
@@ -34,15 +42,19 @@ export default function CalendarScreen({
   loadCalendar,
   loadFlocks,
   newEventCategory,
+  newEventDate,
   newEventTime,
   newEventTitle,
   newEventVenue,
   removeCalendarEvent,
+  saveCalendarEvent,
   selectedDate,
   setCalendarMonth,
   setCurrentScreen,
   setCurrentTab,
+  setCalendarEdit,
   setNewEventCategory,
+  setNewEventDate,
   setNewEventTime,
   setNewEventTitle,
   setNewEventVenue,
@@ -96,6 +108,52 @@ export default function CalendarScreen({
       { id: 'music', label: 'Music', color: colors.music, icon: Icons.music },
     ];
 
+    // The form is for the day picked, so the grid and an edit's Day field move together.
+    const pickDay = (day) => {
+      setSelectedDate(day);
+      if (calendarEdit) setNewEventDate(formatDateStr(day));
+    };
+    const showDay = (day) => { setSelectedDate(day); setCalendarMonth(day); };
+
+    const formHeadRef = React.useRef(null);
+    const [saving, setSaving] = React.useState(false);
+    const startEdit = (event) => {
+      setNewEventTitle(event.title);
+      setNewEventVenue(event.venue === 'TBD' ? '' : event.venue);
+      setNewEventDate(event.date);
+      setNewEventTime(clockOf(event));
+      setNewEventCategory(categoryOf(event.color) || 'social');
+      setCalendarEdit(event);
+      setCalendarMonth(selectedDate);
+      setShowAddEvent(true);
+    };
+    const editingId = calendarEdit ? calendarEdit.id : null;
+    React.useEffect(() => {
+      if (editingId !== null && formHeadRef.current) formHeadRef.current.focus({ preventScroll: true });
+    }, [editingId]);
+    const cancelForm = () => {
+      const day = calendarEdit && typedDay(calendarEdit.date);
+      if (day) showDay(day);
+      closeEventForm();
+    };
+    const canSubmit = !!newEventTitle.trim() && (!calendarEdit || (!saving && !!typedDay(newEventDate)));
+    const submitForm = (e) => {
+      if (!canSubmit) return;
+      confirmClick(e);
+      const venue = newEventVenue || 'TBD';
+      const { color } = eventCategories.find(cat => cat.id === newEventCategory) || eventCategories[0];
+      const label = newEventTime ? localeTime(new Date('1970-01-01T' + newEventTime + ':00'), 'en-US', { hour: 'numeric', minute: '2-digit' }) : 'TBD';
+      if (!calendarEdit) {
+        addEventToCalendar(newEventTitle, venue, selectedDate, label, color);
+        closeEventForm();
+        return;
+      }
+      // A time nobody touched keeps its own words, which the field may not be able to show.
+      const time = newEventTime === clockOf(calendarEdit) ? calendarEdit.time : label;
+      setSaving(true);
+      saveCalendarEvent(calendarEdit, { title: newEventTitle, venue, date: newEventDate, time, color }).finally(() => setSaving(false));
+    };
+
     // Upcoming events (next 7 days)
     const getUpcomingEvents = () => {
       const upcoming = [];
@@ -131,7 +189,7 @@ export default function CalendarScreen({
             {(calendarMonth.getMonth() !== today.getMonth()
               || calendarMonth.getFullYear() !== today.getFullYear()
               || selectedDate.toDateString() !== today.toDateString()) && (
-            <button className="hit44 glass-btn glass-secondary" onClick={() => { setCalendarMonth(today); setSelectedDate(today); }} style={{ flex: 1, padding: '8px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: 'rgba(255,255,255,0.15)', color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+            <button className="hit44 glass-btn glass-secondary" onClick={() => { setCalendarMonth(today); pickDay(today); }} style={{ flex: 1, padding: '8px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: 'rgba(255,255,255,0.15)', color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
               {Icons.zap('#F59E0B', 12)}
               Jump to Today
             </button>
@@ -159,7 +217,7 @@ export default function CalendarScreen({
             const isTodayDate = isToday(dateStr);
             const isBusy = events.length >= 2;
             return (
-              <button className="hit44" key={day} aria-pressed={isSelected} aria-label={`${day}${events.length > 0 ? ', has plans' : ''}${isTodayDate ? ', today' : ''}`} onClick={() => setSelectedDate(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day))} style={{ height: '42px', borderRadius: 'var(--r-sm)', border: isTodayDate && !isSelected ? `2px solid ${colors.steel}` : 'none', backgroundColor: isSelected ? colors.navyBg : isBusy ? 'var(--icon-bg)' : 'transparent', color: isSelected ? 'white' : isTodayDate ? colors.steel : 'inherit', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+              <button className="hit44" key={day} aria-pressed={isSelected} aria-label={`${day}${events.length > 0 ? ', has plans' : ''}${isTodayDate ? ', today' : ''}`} onClick={() => pickDay(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day))} style={{ height: '42px', borderRadius: 'var(--r-sm)', border: isTodayDate && !isSelected ? `2px solid ${colors.steel}` : 'none', backgroundColor: isSelected ? colors.navyBg : isBusy ? 'var(--icon-bg)' : 'transparent', color: isSelected ? 'white' : isTodayDate ? colors.steel : 'inherit', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
                 <span style={{ fontSize: 'var(--t-meta)', fontWeight: isTodayDate || isSelected ? '500' : '500' }}>{day}</span>
                 {events.length > 0 && (
                   <div style={{ display: 'flex', gap: '2px', marginTop: '2px' }}>
@@ -234,7 +292,7 @@ export default function CalendarScreen({
             <h2 style={{ ...BAND_HEAD, margin: 0 }}>
               {isToday(selectedDateStr) ? `Today · ${localeDate(selectedDate, 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}` : localeDate(selectedDate, 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
             </h2>
-            <button className="hit44 glass-btn glass-navy" onClick={() => { setCalendarMonth(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1)); setShowAddEvent(true); }} style={{ padding: '6px 12px', borderRadius: 'var(--r-pill)', border: 'none', background: colors.navyMidBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <button className="hit44 glass-btn glass-navy" onClick={() => { if (calendarEdit) closeEventForm(); setCalendarMonth(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1)); setShowAddEvent(true); }} style={{ padding: '6px 12px', borderRadius: 'var(--r-pill)', border: 'none', background: colors.navyMidBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}>
               {Icons.plus('white', 12)} Add
             </button>
           </div>
@@ -242,25 +300,31 @@ export default function CalendarScreen({
           {/* Add event form */}
           {showAddEvent && (
             <div style={{ ...styles.card, border: `2px solid ${colors.navy}` }}>
-              <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.plus(colors.navy, 14)} New event</h4>
+              <h4 ref={formHeadRef} tabIndex={-1} style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px', outline: 'none' }}>{calendarEdit ? Icons.edit(colors.navy, 14) : Icons.plus(colors.navy, 14)} {calendarEdit ? 'Edit event' : 'New event'}</h4>
               <SearchInputLocal aria-label="Event title" key="event-title" id="event-title" type="text" maxLength={120} initialValue={newEventTitle} onCommit={setNewEventTitle} placeholder="Event title" style={{ ...styles.input, marginBottom: '8px' }} autoComplete="off" />
               <SearchInputLocal aria-label="Venue (optional)" key="event-venue" id="event-venue" type="text" maxLength={200} initialValue={newEventVenue} onCommit={setNewEventVenue} placeholder="Venue (optional)" style={{ ...styles.input, marginBottom: '10px' }} autoComplete="off" />
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', flexShrink: 0 }}>Time</span>
-                <input aria-label="Time" type="time" value={newEventTime} onChange={(e) => setNewEventTime(e.target.value)} style={{ flex: 1, padding: '9px 12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-default)', fontSize: 'var(--t-body)', outline: 'none', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' }} />
+              {calendarEdit && (
+                <div style={whenRow}>
+                  <span style={whenName}>Day</span>
+                  <input aria-label="Day" type="date" value={newEventDate} onChange={(e) => { setNewEventDate(e.target.value); const day = typedDay(e.target.value); if (day) showDay(day); }} style={whenField} />
+                </div>
+              )}
+              <div style={whenRow}>
+                <span style={whenName}>Time</span>
+                <input aria-label="Time" type="time" value={newEventTime} onChange={(e) => setNewEventTime(e.target.value)} style={whenField} />
               </div>
               {/* Event categories */}
               <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', marginBottom: '6px' }}>Category</p>
               <div style={{ display: 'flex', gap: '6px', marginBottom: '10px', flexWrap: 'wrap' }}>
                 {eventCategories.map(cat => (
-                  <button className="hit44" key={cat.id} onClick={() => setNewEventCategory(cat.id)} style={{ padding: '6px 10px', borderRadius: 'var(--r-sm)', border: newEventCategory === cat.id ? `2px solid ${cat.color}` : '1px solid var(--border-default)', backgroundColor: newEventCategory === cat.id ? `${cat.color}18` : 'var(--bg-card-solid)', cursor: 'pointer', fontSize: 'var(--t-meta)', color: cat.color, fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <button className="hit44" key={cat.id} aria-pressed={newEventCategory === cat.id} onClick={() => setNewEventCategory(cat.id)} style={{ padding: '6px 10px', borderRadius: 'var(--r-sm)', border: newEventCategory === cat.id ? `2px solid ${cat.color}` : '1px solid var(--border-default)', backgroundColor: newEventCategory === cat.id ? `${cat.color}18` : 'var(--bg-card-solid)', cursor: 'pointer', fontSize: 'var(--t-meta)', color: cat.color, fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}>
                     {cat.icon(cat.color, 12)} {cat.label}
                   </button>
                 ))}
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>
-                <button className="hit44 glass-btn glass-secondary" onClick={() => { setShowAddEvent(false); setNewEventTitle(''); setNewEventVenue(''); setNewEventTime(''); }} style={{ flex: 1, padding: '10px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>Cancel</button>
-                <button className="hit44 glass-btn glass-navy" disabled={!newEventTitle.trim()} aria-disabled={!newEventTitle.trim()} onClick={(e) => { if (newEventTitle.trim()) { confirmClick(e); const timeLabel = newEventTime ? localeTime(new Date('1970-01-01T' + newEventTime + ':00'), 'en-US', { hour: 'numeric', minute: '2-digit' }) : 'TBD'; addEventToCalendar(newEventTitle, newEventVenue || 'TBD', selectedDate, timeLabel, (eventCategories.find(cat => cat.id === newEventCategory) || { color: colors.navy }).color); setNewEventTitle(''); setNewEventVenue(''); setNewEventTime(''); setShowAddEvent(false); }}} style={{ flex: 1, padding: '10px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', position: 'relative', overflow: 'hidden' }}>{Icons.check('white', 14)} Add</button>
+                <button className="hit44 glass-btn glass-secondary" onClick={cancelForm} style={{ flex: 1, padding: '10px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>Cancel</button>
+                <button className="hit44 glass-btn glass-navy" disabled={!canSubmit} aria-disabled={!canSubmit} aria-busy={saving || undefined} onClick={submitForm} style={{ flex: 1, padding: '10px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', position: 'relative', overflow: 'hidden' }}>{Icons.check('white', 14)} {!calendarEdit ? 'Add' : saving ? 'Saving…' : 'Save'}</button>
               </div>
             </div>
           )}
@@ -271,7 +335,7 @@ export default function CalendarScreen({
               <div style={{ width: '44px', height: '44px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 {Icons.plans(colors.navy, 20)}
               </div>
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
                 <p style={{ fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy, margin: 0 }}>{event.title}</p>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px' }}>
                   <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '3px' }}>{Icons.clock(colors.textSecondary, 12)} {event.time}</span>
@@ -282,7 +346,11 @@ export default function CalendarScreen({
               {event.derived ? (
                 <button aria-label={`Open ${event.title}`} className="hit44 glass-btn glass-secondary" onClick={() => { setSelectedFlockId(event.flockId); setCurrentScreen('detail'); }} style={{ padding: '6px 12px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, backgroundColor: 'var(--icon-bg)', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', flexShrink: 0 }}>Open</button>
               ) : (
-                <button aria-label={`Remove ${event.title}`} className="hit44" onClick={() => removeCalendarEvent(event)} style={{ width: '28px', height: '28px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--accent-red-bg)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.x(colors.red, 14)}</button>
+                <div style={{ display: 'flex', gap: '16px', flexShrink: 0 }}>
+                  {/* An event still being added has no id to change yet. Its room is kept either way. */}
+                  <button aria-label={`Edit ${event.title}`} className="hit44" onClick={() => startEdit(event)} style={{ ...roundBtn, backgroundColor: 'var(--icon-bg)', visibility: showAddEvent || typeof event.id !== 'number' ? 'hidden' : 'visible' }}>{Icons.edit(colors.navy, 14)}</button>
+                  <button aria-label={`Remove ${event.title}`} className="hit44" onClick={() => removeCalendarEvent(event)} style={{ ...roundBtn, backgroundColor: 'var(--accent-red-bg)' }}>{Icons.x(colors.red, 14)}</button>
+                </div>
               )}
             </div>
           )) : (flocksLoading || calendarLoading) ? (
