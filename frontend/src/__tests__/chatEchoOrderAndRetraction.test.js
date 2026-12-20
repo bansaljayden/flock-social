@@ -659,6 +659,7 @@ describe('a block takes the blocked person\'s words out of every quote and pin, 
       withoutPersonPin: (pins) => pins,
       setDmMemberLocation: noop,
       refreshFlockRoster: noop,
+      refreshFriendsPulses: noop,
       loadFlockMessages: (id, opts) => state.reads.push([id, opts]),
       loadBlockedUsers: noop,
     });
@@ -1584,6 +1585,7 @@ describe('a DM list read from before a block does not put the blocked person bac
       withoutPersonPin: (pins) => pins,
       setDmMemberLocation: noop,
       refreshFlockRoster: noop,
+      refreshFriendsPulses: noop,
       loadFlockMessages: noop,
       loadBlockedUsers: noop,
     });

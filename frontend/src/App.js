@@ -5751,10 +5751,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [checkinDoneAt]);
 
+  // The newest read is the one shown: an older one can still hold a friend just removed.
+  const friendsPulseSeqRef = useRef(0);
   const refreshFriendsPulses = useCallback(async () => {
+    const seq = ++friendsPulseSeqRef.current;
     try {
       const data = await (takeBootRead('friendsAvailability') || getFriendsAvailability());
-      setFriendsPulses(data.friends || []);
+      if (seq === friendsPulseSeqRef.current) setFriendsPulses(data.friends || []);
     } catch { /* ignore */ }
   }, []);
 
@@ -11845,6 +11848,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // The reply bar too, if it was quoting them.
     setFlockReplyingTo(cur => (cur && String(cur.senderId) === id ? null : cur));
     setFriendsPulses(prev => prev.filter(p => String(p.id) !== id));
+    refreshFriendsPulses();
     // Friend-finding lists hold a name and a face too, and a search result or a
     // pending request is one of the places you are most likely to block from.
     setPendingRequests(prev => prev.filter(r => String(r.id) !== id));
@@ -11879,7 +11883,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
     // Refresh the blocked list from the server too.
     loadBlockedUsers();
-  }, [selectedDmId, selectedFlockId, refreshFlockRoster, loadBlockedUsers, loadFlockMessages, authUser?.id]);
+  }, [selectedDmId, selectedFlockId, refreshFlockRoster, refreshFriendsPulses, loadBlockedUsers, loadFlockMessages, authUser?.id]);
 
   // Open the person card. Callers hand over exactly what their own row already
   // renders; anything missing stays missing rather than being fetched.
@@ -11956,11 +11960,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     applyRelationship({ id: person.id, name: person.name, profile_image_url: person.image }, 'none');
     refreshFriendCount();
     setFriendsPulses(prev => prev.filter(p => String(p.id) !== id));
+    refreshFriendsPulses();
     setFlockInviteAllFriends(prev => (Array.isArray(prev) ? prev.filter(f => String(f.id) !== id) : prev));
     showToast(`${person.name} removed`);
     setUserProfileTarget(null);
     setProfileRemoveStep(null);
-  }, [userProfileTarget, applyRelationship, refreshFriendCount, showToast]);
+  }, [userProfileTarget, applyRelationship, refreshFriendCount, refreshFriendsPulses, showToast]);
 
   // --- Safety handlers ---
   const loadTrustedContacts = useCallback(async () => {

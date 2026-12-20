@@ -14,7 +14,8 @@ const slice = (from, to) => {
 const lift = (src, name, scope) => {
   return new Function(...Object.keys(scope), `${src}\nreturn ${name};`)(...Object.values(scope));
 };
-const REMOVE = slice('  const confirmProfileRemove = useCallback(', '}, [userProfileTarget, applyRelationship, refreshFriendCount, showToast]);');
+const REMOVE = slice('  const confirmProfileRemove = useCallback(', '}, [userProfileTarget, applyRelationship, refreshFriendCount, refreshFriendsPulses, showToast]);');
+const PULSES = slice('  const friendsPulseSeqRef = useRef(0);', '}, []);');
 const OPEN = slice('  const openUserProfile = useCallback(', '}, [settleFromServer]);');
 const WRITER = slice('  const applyRelationship = useCallback(', '}, [refreshFriendCount]);');
 const CARD = slice('{/* Person card', '{/* Flock Pro paywall');
@@ -30,7 +31,7 @@ function card({ answer = () => Promise.resolve({ message: 'Removed' }) } = {}) {
     pulses: [{ id: '2', name: 'Bo' }, { id: 3, name: 'Cy' }],
     invitable: [{ id: 2, name: 'Bo' }, { id: 3, name: 'Cy' }],
   };
-  const calls = { api: [], toasts: [], counted: 0, steps: [] };
+  const calls = { api: [], toasts: [], counted: 0, pulsesRead: 0, steps: [] };
   const set = (key) => (next) => { state[key] = typeof next === 'function' ? next(state[key]) : next; };
   const scope = {
     useCallback: (fn) => fn,
@@ -46,6 +47,7 @@ function card({ answer = () => Promise.resolve({ message: 'Removed' }) } = {}) {
     blockedIdsRef: { current: new Set() },
     relationshipWrittenRef: { current: { now: 0, at: new Map() } },
     refreshFriendCount: () => { calls.counted += 1; },
+    refreshFriendsPulses: () => { calls.pulsesRead += 1; },
     showToast: (message, type) => calls.toasts.push(type ? [message, type] : [message]),
     userMessage,
   };
@@ -60,9 +62,27 @@ test('a removal takes them off every friends list, reads the count again and clo
   expect(state.pulses.map((p) => p.name)).toEqual(['Cy']);
   expect(state.invitable.map((f) => f.name)).toEqual(['Cy']);
   expect(calls.counted).toBe(1);
+  expect(calls.pulsesRead).toBe(1);
   expect(calls.toasts).toEqual([['Bo removed']]);
   expect(calls.steps).toEqual(['working', null]);
   expect(state.target).toBeNull();
+});
+
+test('a Tonight read that began before the removal does not bring them back', async () => {
+  const reads = [];
+  let shown = null;
+  const refresh = lift(PULSES, 'refreshFriendsPulses', {
+    useCallback: (fn) => fn,
+    useRef: (current) => ({ current }),
+    takeBootRead: () => null,
+    getFriendsAvailability: () => new Promise((done) => reads.push(done)),
+    setFriendsPulses: (friends) => { shown = friends; },
+  });
+  const both = [refresh(), refresh()];
+  reads[1]({ friends: [{ id: 3 }] });
+  reads[0]({ friends: [{ id: 2 }, { id: 3 }] });
+  await Promise.all(both);
+  expect(shown).toEqual([{ id: 3 }]);
 });
 
 test('a friendship that is already over closes the same way', async () => {
