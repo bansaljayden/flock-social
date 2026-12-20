@@ -160,6 +160,7 @@ for (const [title, tail] of Object.entries(TAILS)) {
     await back();
     await page.getByRole('button', { name: /Tacos/ }).first().click();
     await fits('a plan chat', page.getByText(/menu/));
+    expect((await page.getByRole('textbox', { name: /^Message Tacos/ }).boundingBox()).height, 'an empty message box is one line').toBeLessThan(50);
     await page.getByRole('button', { name: 'Open the plan' }).click();
     await fits('the plan', page.getByText(/400 Main St/));
     expect(errors).toEqual([]);

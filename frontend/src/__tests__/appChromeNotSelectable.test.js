@@ -263,7 +263,7 @@ describe('the things people copy carry the mark', () => {
     const chat = read('screens', 'ChatDetail.js');
     expect(chat).toContain("showToast(copied ? 'Invite link copied' : 'Link ready. Copy it below');");
     expect(chat).toContain(`<p className="selectable" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, wordBreak: 'break-all', fontFamily: 'monospace' }}>{copiedInviteUrl}</p>`);
-    expect(read('screens', 'FlockDetail.js')).toContain(`<span className="selectable" style={{ lineHeight: '1.3' }}>{flock.venueAddress}</span>`);
+    expect(read('screens', 'FlockDetail.js')).toContain(`<span className="selectable" style={{ lineHeight: '1.3', minWidth: 0 }}>{flock.venueAddress}</span>`);
   });
 
   test('the support address written into a sentence is a mail link with text that copies', () => {

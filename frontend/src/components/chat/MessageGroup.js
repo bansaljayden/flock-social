@@ -75,7 +75,7 @@ function MessageGroup({
       {showName && (
         <div
           style={{
-            paddingLeft: 'var(--chat-name-x)',
+            padding: '0 16px 0 var(--chat-name-x)',
             marginBottom: '4.4px',
             fontSize: 'var(--chat-name-size)',
             lineHeight: 'var(--chat-name-line)',
