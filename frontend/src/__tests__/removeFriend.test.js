@@ -1,6 +1,7 @@
 /** Remove friend, from the person card: what goes, what stays, and what a refusal says. */
 const fs = require('fs');
 const path = require('path');
+const { readUntilQuiet } = require('../lib/readUntilQuiet');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = read('App.js');
@@ -16,6 +17,7 @@ const lift = (src, name, scope) => {
 };
 const REMOVE = slice('  const confirmProfileRemove = useCallback(', '}, [userProfileTarget, applyRelationship, refreshFriendCount, refreshFriendsPulses, showToast]);');
 const PULSES = slice('  const friendsPulseSeqRef = useRef(0);', '}, []);');
+const LISTENER = slice('const unsubscribe = onAvailabilityUpdated(', '\n    });');
 const OPEN = slice('  const openUserProfile = useCallback(', '}, [settleFromServer]);');
 const WRITER = slice('  const applyRelationship = useCallback(', '}, [refreshFriendCount]);');
 const CARD = slice('{/* Person card', '{/* Flock Pro paywall');
@@ -68,21 +70,43 @@ test('a removal takes them off every friends list, reads the count again and clo
   expect(state.target).toBeNull();
 });
 
-test('a Tonight read that began before the removal does not bring them back', async () => {
+/** The app's own Tonight read and its listener, over one list, with each answer given by hand. */
+function tonight() {
   const reads = [];
-  let shown = null;
-  const refresh = lift(PULSES, 'refreshFriendsPulses', {
-    useCallback: (fn) => fn,
-    useRef: (current) => ({ current }),
-    takeBootRead: () => null,
-    getFriendsAvailability: () => new Promise((done) => reads.push(done)),
-    setFriendsPulses: (friends) => { shown = friends; },
-  });
+  const state = { shown: null };
+  const { refresh, hear } = new Function(
+    'useCallback', 'useRef', 'takeBootRead', 'getFriendsAvailability', 'readUntilQuiet', 'setFriendsPulses', 'onAvailabilityUpdated',
+    `${PULSES}\nlet hear;\n${LISTENER.replace('const unsubscribe = onAvailabilityUpdated(', 'hear = (')}\nreturn { refresh: refreshFriendsPulses, hear };`
+  )(
+    (fn) => fn, (current) => ({ current }), () => null,
+    () => new Promise((done) => reads.push((friends) => done({ friends }))),
+    readUntilQuiet,
+    (next) => { state.shown = typeof next === 'function' ? next(state.shown || []) : next; },
+  );
+  return { reads, state, refresh, hear };
+}
+const settle = () => new Promise((done) => setTimeout(done, 0));
+
+test('a Tonight read that began before the removal does not bring them back', async () => {
+  const { reads, state, refresh } = tonight();
   const both = [refresh(), refresh()];
-  reads[1]({ friends: [{ id: 3 }] });
-  reads[0]({ friends: [{ id: 2 }, { id: 3 }] });
+  reads[1]([{ id: 3 }]);
+  reads[0]([{ id: 2 }, { id: 3 }]);
   await Promise.all(both);
-  expect(shown).toEqual([{ id: 3 }]);
+  expect(state.shown).toEqual([{ id: 3 }]);
+});
+
+test('nor does one under way when the other person did the removing', async () => {
+  const { reads, state, refresh, hear } = tonight();
+  const reading = refresh();
+  hear({ userId: 2, status: null });
+  reads[0]([{ id: 2, status: 'down' }, { id: 3, status: 'down' }]);
+  await settle();
+  expect(state.shown).toEqual([]);
+  expect(reads).toHaveLength(2);
+  reads[1]([{ id: 3, status: 'down' }]);
+  await reading;
+  expect(state.shown.map((f) => f.id)).toEqual([3]);
 });
 
 test('a friendship that is already over closes the same way', async () => {

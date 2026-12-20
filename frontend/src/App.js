@@ -5752,12 +5752,17 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [checkinDoneAt]);
 
-  // The newest read is the one shown: an older one can still hold a friend just removed.
+  // The newest read is the one shown, and one under way when a pulse changed is read again: either
+  // could still hold a friend just removed.
   const friendsPulseSeqRef = useRef(0);
+  const friendsPulseNewsRef = useRef(0);
   const refreshFriendsPulses = useCallback(async () => {
     const seq = ++friendsPulseSeqRef.current;
     try {
-      const data = await (takeBootRead('friendsAvailability') || getFriendsAvailability());
+      const data = await readUntilQuiet(
+        () => takeBootRead('friendsAvailability') || getFriendsAvailability(),
+        () => friendsPulseNewsRef.current,
+      );
       if (seq === friendsPulseSeqRef.current) setFriendsPulses(data.friends || []);
     } catch { /* ignore */ }
   }, []);
@@ -6511,6 +6516,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // a cold start. Friends' pulses then never updated live for the session.
     const unsubscribe = onAvailabilityUpdated((payload) => {
       if (!payload || !payload.userId) return;
+      friendsPulseNewsRef.current += 1;
       setFriendsPulses(prev => {
         const next = prev.filter(f => f.id !== payload.userId);
         if (payload.status) {
