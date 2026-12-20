@@ -59,9 +59,12 @@ test('a banned sender still rings the flock for an SOS and its stand-down', () =
 
 
 test('an alarm the flock heard can be withdrawn even when every email failed', () => {
-  // The test moved from the SELECT into reachedAnybody when the stand-down began reading
-  // every alert in its window (migration 084), and it asks the same two questions.
-  assert.match(safety, /function reachedAnybody\(row\) \{\s*return \(Number\(row\.contacts_alerted\) \|\| 0\) > 0\s*\|\| \(Array\.isArray\(row\.flock_recipient_ids\) && row\.flock_recipient_ids\.length > 0\);/);
+  const { reachedAnybody } = require('../routes/safety').__test;
+  const nobody = { contacts_alerted: 0, contact_recipients: [], flock_recipient_ids: [] };
+  assert.strictEqual(reachedAnybody(nobody), false);
+  assert.strictEqual(reachedAnybody({ ...nobody, flock_recipient_ids: [21] }), true);
+  assert.strictEqual(reachedAnybody({ ...nobody, contacts_alerted: 1 }), true);
+  assert.strictEqual(reachedAnybody({ ...nobody, contact_recipients: [{ email: 'mum@example.com', unconfirmed: true }] }), true);
   assert.match(safety, /if \(!found\.rows\.some\(reachedAnybody\)\) \{/);
   // Who the alarm reached is written on the row, both legs.
   assert.match(safety, /UPDATE emergency_alerts SET flock_recipient_ids = \$1::int\[\] WHERE id = \$2/);
