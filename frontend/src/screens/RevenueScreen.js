@@ -1,61 +1,4 @@
-/**
- * ADMIN COSTS AND REVENUE CONSOLE
- *
- * This screen was 1,387 lines of `App.js`, declared as an arrow function
- * inside `FlockAppInner` and mounted as an element rather than called. It is
- * the founder-facing admin console: four tabs, Overview (the money hub, which
- * it opens on), Costs, Projections (with the what-if simulator that used to be
- * the Revenue tab) and Research, behind `authUser.role === 'admin'` and
- * reachable by nobody else. The admin routes enforce that on the server.
- * It is the largest single-screen block that was still bundled into the boot
- * chunk for every teenager who opened Flock to vote on a bar, and none of them
- * can reach it.
- *
- * WHY THIS ONE IS LAZY
- *
- * The far end of the same scale the flock chat screen sits at the near end of.
- * Chat is the screen the product exists to show, every user opens it, so it is
- * a static import and pays for itself in the boot chunk. This console is the
- * opposite: it is admin only, it is opened by one account, and almost nobody
- * loads it. So it is `React.lazy` from `App.js`, its own chunk fetched the
- * first time an admin opens it and costs nothing at all to everyone else, the
- * same call the venue owner dashboard already made and for the same reason.
- *
- * WHY EVERYTHING ARRIVES AS A PROP
- *
- * The old arrow function closed over 27 names in `FlockAppInner`: the six
- * revenue-simulator fields and their setters, the research and costs state and
- * their loaders, `switchMode`, and `colors` and `styles`. A context would have
- * had to enumerate exactly the same 27 names into a provider value, so it buys
- * nothing here and hides the dependency surface behind a hook. They are
- * parameters instead, so this file's entire dependency surface is its
- * parameter list plus its imports, and a name this component reads and does not
- * receive is an undefined identifier that `no-undef` fails the build on, rather
- * than a prop that is silently `undefined` at runtime and renders as nothing.
- * The twelve module-level names it also read are all imports (the finance math,
- * the birds and the icon set), so they are imported here directly rather than
- * threaded through the props object.
- *
- * The 27 names were not read off the page. They came from a Babel scope walk of
- * the block, every `ReferencedIdentifier` whose binding resolves outside it,
- * and the parameter list below and the props object at the call site were both
- * generated from that one array, so they cannot drift apart.
- *
- * The state behind these props deliberately did NOT move. It lives in
- * `FlockAppInner`, which does not unmount when the admin leaves the console, so
- * the six simulator fields, the research pull and the costs pull survive a trip
- * to another screen exactly as they did before. It was hoisted up there in the
- * first place because this screen used to remount on every unrelated render;
- * moving to module scope fixes the remount, and keeping the state in
- * `FlockAppInner` is now the same choice the other extracted screens made.
- *
- * The body below started as the old block verbatim, including its original
- * four-space indentation, so it could be diffed against the deleted lines
- * character for character. Its look was rebuilt in November 2026 (THE LOOK,
- * below): figures first, as tiles, bars and status chips, and every
- * explanation one tap away under the figure it explains. The arithmetic and
- * the words did not change.
- */
+/** The admin routes enforce that on the server. */
 import React from 'react';
 import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
@@ -103,9 +46,7 @@ import {
   hubTime,
 } from '../lib/moneyHubSummary';
 
-// Saves the expense list as a CSV file. The server sends the text inside its
-// usual signed-in JSON answer, and the file is made here, so no file link
-// has to carry a sign-in.
+// Saves the expense list as a CSV file.
 async function downloadExpensesCsv() {
   const r = await exportAdminExpenses();
   const blob = new Blob([r.csv], { type: 'text/csv;charset=utf-8' });
@@ -120,14 +61,7 @@ async function downloadExpensesCsv() {
   return r;
 }
 
-// One reconciled line's save form. Amount, date, and a note that is optional
-// and short. Saving posts through the admin route and then the parent refetches
-// the whole costs payload, so what the card shows afterwards is what the server
-// merged, never what this form thinks it sent. There is one form per line the
-// server lists (Google Cloud off its invoice, Railway off its own estimated
-// bill), each dated on its own, and `readFrom` says where the figure is read.
-// The device's own date, not the UTC date: after 8 PM Eastern the UTC day has
-// already rolled, and the picker offered, and defaulted to, tomorrow.
+// One reconciled line's save form.
 const localToday = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -136,10 +70,7 @@ const localToday = () => {
 function ReconciledLineForm({ line, onSaved, colors }) {
   const [usd, setUsd] = React.useState(Number.isFinite(line.usdPerMonth) ? String(line.usdPerMonth) : '');
   const [asOf, setAsOf] = React.useState(localToday());
-  // Starts empty rather than holding the line's current note: a note describes
-  // one invoice, and saving a new amount under the old one's words is what put
-  // the September explanation beside every later figure. Left empty, the saved
-  // entry carries no note at all (costModel.readReconciled).
+  // Left empty, the saved entry carries no note at all (costModel.readReconciled).
   const [note, setNote] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState('');
@@ -175,28 +106,11 @@ function ReconciledLineForm({ line, onSaved, colors }) {
   );
 }
 
-// ===========================================================================
 // THE MONEY HUB: the Overview tab, and the tab the console opens on.
-// ===========================================================================
-//
-// Every figure comes from GET /api/admin/money (backend/services/moneyHub.js),
-// which reads Stripe, RevenueCat, BestTime's key endpoint, the cost model, the
-// expense list, the served forecasts and the collector's own rows, and checks
-// the steps only the operator can take where the server can see them. Nothing
-// here does arithmetic beyond formatting, for the reason the Costs tab gives:
-// the sums belong next to the sources they read, where they cannot drift from
-// them.
-//
-// A source that did not answer shows the server's words for why, and no
-// number. A zero appears only when a source answered with zero.
 
-// The last good payload, kept across a trip to another tab or screen so the
-// hub paints at once on return while it reads again. The server holds the
-// vendor answers for a few minutes, so reading again costs Stripe nothing.
+// The server holds the vendor answers for a few minutes, so reading again costs Stripe
+// nothing.
 const hubMemo = { data: null, subs: new Set() };
-// Tells whoever is listening that the hub's figures changed, so a tab that
-// was open before they arrived (Projections, seeding its operating cost)
-// hears about them; a module object alone re-renders nothing.
 function hubMemoChanged() {
   for (const fn of hubMemo.subs) {
     try { fn(); } catch (e) { /* a listener's failure is its own */ }
@@ -224,9 +138,7 @@ const hubStyle = {
   // above it rather than flush against the tab bar.
   card: { backgroundColor: 'var(--bg-card-solid)', border: '1px solid var(--border-default)', borderRadius: 'var(--r-md)', padding: '14px', boxShadow: 'var(--card-shadow-sm)', minWidth: 0, scrollMarginTop: '12px' },
   sub: { fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 8px', lineHeight: 1.45 },
-  // A heading inside a card, in sentence case. It used to be the type scale's
-  // uppercase eyebrow, a role the scale keeps to twice a screen, and the hub
-  // drew it more than forty times.
+  // A heading inside a card, in sentence case.
   kicker: { fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-primary)', margin: '16px 0 4px', lineHeight: 1.3 },
   big: { fontSize: 'var(--t-display)', fontWeight: '600', margin: '2px 0 0', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' },
   note: { fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '2px 0 0', lineHeight: 1.45, overflowWrap: 'anywhere' },
@@ -276,10 +188,6 @@ function hubTag(tone) {
 // 1%, never as a 0% that looks free.
 const hubShare = (pct) => (Number.isFinite(pct) ? (pct < 1 ? 'Under 1%' : `${pct}%`) : 'An unknown share');
 
-// ===========================================================================
-// THE LOOK: the parts every card here is built from.
-// ===========================================================================
-//
 // The hub used to be cards of sentences. Every figure carried where it came
 // from in a paragraph under it, which kept each number honest and made the
 // page slow to read: the month alone was taller than a phone screen. Now the
@@ -289,14 +197,6 @@ const hubShare = (pct) => (Number.isFinite(pct) ? (pct < 1 ? 'Under 1%' : `${pct
 // still on the page, inside a native <details>, so the keyboard opens it, a
 // screen reader says whether it is open, and nothing has to remember which
 // ones are.
-//
-// The stylesheet holds only what an inline style cannot say: the disclosure's
-// own marker hidden, the chevron turning, the grids changing shape between a
-// phone and the wide console, and hover. Its class names start with hub- so
-// nothing else in the app can match them, and it ships in this lazily loaded
-// screen, so it costs the rest of the app nothing. Colours are the theme's
-// tokens, which index.css redefines for dark, so both themes are the same
-// stylesheet.
 const HUB_CSS = `
 .hub-root { --hub-c1: #2d5a87; --hub-c2: #a3bfdc; --hub-c3: #586376; --hub-c4: #d8d2c6; }
 [data-theme="dark"] .hub-root { --hub-c1: #6d9ac3; --hub-c2: #c8c3b2; --hub-c3: #7c8aa0; --hub-c4: #3f5068; }
@@ -412,9 +312,8 @@ function HubChip({ tone = 'muted', children, icon = null }) {
 // tells assistive tech whether it is open.
 const hubChevron = () => <span className="hub-chev">{Icons.chevronRight('currentColor', 14)}</span>;
 
-// A card: a heading, and a chip or two on the right that answer the card's
-// question before anything inside it is read. data-hub-card marks the card
-// for the jumps and the tests alike.
+// A card: a heading, and a chip or two on the right that answer the card's question
+// before anything inside it is read.
 function HubCard({ id, title, chips = null, children, style, className = '' }) {
   return (
     <section id={id} data-hub-card="" className={`hub-card ${className}`.trim()} style={style}>
@@ -446,13 +345,7 @@ function HubWhy({ children, label = 'How this is counted' }) {
   );
 }
 
-// One labelled figure in a card. The label and the value are always on the
-// line; the note that says where the figure came from, and anything that goes
-// with it (a command, a link out), is behind a tap on the row itself, so a
-// card of twelve figures reads as twelve lines. `sub` is a short line that
-// stays visible under the label, for what the figure means at a glance.
-// `chip` draws the value on its tone's wash, for a state rather than an amount.
-// data-hub-fig marks the row for the tests, the way data-hub-card marks a card.
+// One labelled figure in a card.
 function HubRow({ label, value, note, tone, tag, navy, children, sub, chip = false }) {
   const shown = value !== undefined && value !== null && value !== '';
   const valueNode = !shown ? null : chip
@@ -484,9 +377,8 @@ function HubRow({ label, value, note, tone, tag, navy, children, sub, chip = fal
   );
 }
 
-// A big figure on a tile of its own: what it is, the number, a short line on
-// what the number means, and how it is counted one tap below. `wash` tints the
-// tile with the accent background its tone's text is designed against.
+// A big figure on a tile of its own: what it is, the number, a short line on what the
+// number means, and how it is counted one tap below.
 function HubTile({ label, value, tone, sub, why, navy, wash }) {
   return (
     <div className="hub-tile" data-hub-fig="" style={wash ? { backgroundColor: wash } : undefined}>
@@ -498,11 +390,8 @@ function HubTile({ label, value, tone, sub, why, navy, wash }) {
   );
 }
 
-// A row of figures as horizontal bars on one scale, the largest full width,
-// or on a scale given as `max` (100 for shares of a whole). The bars are drawn
-// from the server's own figures and never add anything up; each row's words
-// carry the number, so the bars are hidden from assistive tech and a screen
-// reader reads the list as text.
+// A row of figures as horizontal bars on one scale, the largest full width, or on a scale
+// given as `max` (100 for shares of a whole).
 function HubBarList({ rows, color, max: scale }) {
   const max = Number.isFinite(scale) && scale > 0 ? scale : rows.reduce((m, r) => (Number.isFinite(r.value) && r.value > m ? r.value : m), 0);
   return (
@@ -525,9 +414,8 @@ function HubBarList({ rows, color, max: scale }) {
   );
 }
 
-// A count against a target: how far along, with the target as a mark or, for
-// a target that is a range, a shaded band from its low end to its high end.
-// Decorative like the bars: the line beside it says the numbers.
+// A count against a target: how far along, with the target as a mark or, for a target
+// that is a range, a shaded band from its low end to its high end.
 function HubMeter({ value, low, high, color }) {
   const top = Math.max(Number.isFinite(high) ? high : 0, Number.isFinite(low) ? low : 0, Number.isFinite(value) ? value : 0);
   if (!(top > 0)) return null;
@@ -574,10 +462,8 @@ function hubPlanRows(summary, prefix, navy) {
   return rows;
 }
 
-// THE MONTH: the four figures the owner opens the console for, as tiles, on
-// the page itself under the month's name, the way the Nest puts its greeting.
-// Two across on a phone, so all four are on the first screen with the tab bar
-// above them, and four across on the wide console.
+// The four figures the owner opens the console for, as tiles, on the page itself under
+// the month's name, the way the Nest puts its greeting.
 function HubMonth({ h, colors, loading, onRefresh }) {
   const w = hubSummaryWords(h);
   const { costsMissing, netMissing } = w;
@@ -586,8 +472,7 @@ function HubMonth({ h, colors, loading, onRefresh }) {
   const at = hubTime(h.generatedAt);
   const holdMinutes = Math.round(((h.cache && h.cache.ttlSeconds) || 300) / 60);
   // Each tile's figure, the short line under it and its tone come from
-  // lib/moneyHubSummary.js, which the admin tool prints as well. The sentences
-  // behind each tile's tap are the screen's own.
+  // lib/moneyHubSummary.js, which the admin tool prints as well.
   const why = {
     in: [
       w.revenueNote,
@@ -621,10 +506,7 @@ function HubMonth({ h, colors, loading, onRefresh }) {
   );
 }
 
-// DO SUBSCRIBERS COVER THE BILLS? The month's bills beside what subscribers
-// pay each month, on one scale, then how many subscribers or venues would
-// cover the bills on their own, against how many pay now. The chip answers the
-// title in a word before any of it is read.
+// The chip answers the title in a word before any of it is read.
 function HubCover({ h, colors }) {
   const w = hubSummaryWords(h);
   const { n, be, netBurnMissing, burnMissing } = w;
@@ -759,11 +641,8 @@ function hubStepSummary(counts) {
   return `${parts.join(', ')}.`;
 }
 
-// MapTiler's usage this billing period, in one line, from the hub's
-// costs.maptilerUsage (services/maptilerUsage.js, judged in moneyHub.js). The
-// Overview's Costs card and the Costs tab's MapTiler row both print it, so the
-// two cannot word the same reading differently. A meter that was not read says
-// why and prints no number.
+// MapTiler's usage this billing period, in one line, from the hub's costs.maptilerUsage
+// (services/maptilerUsage.js, judged in moneyHub.js).
 function hubMaptilerLine(u) {
   if (!u) return null;
   if (u.status === 'unset') return 'Not read yet: needs MAPTILER_SERVICE_TOKEN.';
@@ -794,9 +673,7 @@ function hubMaptilerLine(u) {
 }
 
 // Resend's email usage today and this month, in one line, from the hub's
-// costs.resendUsage (services/resendUsage.js, judged in moneyHub.js). The
-// Overview's Costs card and the Costs tab's Resend row both print it. A meter
-// that was not read says so and prints no number, never a zero.
+// costs.resendUsage (services/resendUsage.js, judged in moneyHub.js).
 function hubResendLine(u) {
   if (!u) return null;
   if (u.status === 'unset') return 'Not read yet: needs RESEND_API_KEY.';
@@ -1080,9 +957,7 @@ function HubRevenue({ h, colors }) {
   );
 }
 
-// The colour each kind of bill takes on the split bar. Kinds are categories,
-// not states, so none of the status colours: the chart palette in HUB_CSS,
-// told apart by the legend's words as well as by colour.
+// The colour each kind of bill takes on the split bar.
 function hubKindColors() {
   return { infrastructure: 'var(--hub-c1)', tooling: 'var(--hub-c2)', legal: 'var(--hub-c3)', other: 'var(--hub-c4)' };
 }
@@ -1116,9 +991,7 @@ function HubCosts({ h, colors }) {
   const biggest = c.biggest && Array.isArray(c.biggest.lines) ? c.biggest : null;
   const kinds = (Array.isArray(c.byKind) ? c.byKind : []).filter((k) => Number.isFinite(k.perMonthCents));
   const kindColor = hubKindColors();
-  // The split bar draws each kind's share of the month's bills. A credit can
-  // take a kind below zero, and a bar cannot be drawn below zero, so the
-  // widths are of the kinds above it; the legend prints every kind's figure.
+  // The split bar draws each kind's share of the month's bills.
   const drawn = kinds.filter((k) => k.perMonthCents > 0);
   const drawnTotal = drawn.reduce((sum, k) => sum + k.perMonthCents, 0);
   const whole = c.status === 'ok' && !truncated && Number.isFinite(totals.perMonthCents);
@@ -1144,17 +1017,13 @@ function HubCosts({ h, colors }) {
       chips={whole ? <HubChip tone="muted">{`${hubMoney(totals.perMonthCents)} a month`}</HubChip> : null}
     >
       {c.status === 'error' && <HubNotice status="error" reason={c.reason} />}
-      {/* A list cut short at the limit is missing bills, so its totals are a
-          smaller number that looks whole: the tables are withheld, as the
-          headline burn is (review 2026-10-03). An unreadable list still shows
-          the code lines, labelled by the notice above. */}
+      {/* An unreadable list still shows the code lines, labelled by the notice above. */}
       {truncated ? (
         <p style={hubStyle.note}>Totals withheld until the expense list fits: the bills past the first {h.expenses.limit || 500} are not in them.</p>
       ) : (
         <>
-          {/* Every bill in the burn, largest first (moneyHub.js, THE BIGGEST
-              BILLS): the code's lines and the expense list in one ranking,
-              as bars on one scale. */}
+          {/* Every bill in the burn, largest first (moneyHub.js, THE BIGGEST BILLS): the
+              code's lines and the expense list in one ranking, as bars on one scale. */}
           {biggest && biggest.lines.length > 0 && (
             <>
               <p style={{ ...hubStyle.kicker, marginTop: '6px' }}>Biggest bills</p>
@@ -1281,12 +1150,8 @@ function HubCosts({ h, colors }) {
 // How far off a day is, as a person says it.
 const hubWhen = (d) => (d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`);
 
-// COMING UP: what the dated bills on the expense list charge next, on a line a
-// month long, with the bills set to end beside them. A renewal is something to
-// know, not something that went wrong, so none of this is in Needs you. Dated
-// bills only: the code's own monthly lines carry no charge day, so they are
-// named under the line with what they come to, and never drawn on a day they
-// may not fall on (moneyHub.js, MONTHLY BILLS THE RENEWAL TOTALS CANNOT DATE).
+// What the dated bills on the expense list charge next, on a line a month long, with the
+// bills set to end beside them.
 const HUB_TIMELINE_DAYS = 30;
 
 function HubTimeline({ items, todayYmd, colors }) {
@@ -1415,11 +1280,8 @@ function HubComingUp({ h, colors }) {
         </>
       )}
 
-      {/* The monthly bills the renewals cannot date (moneyHub.js, MONTHLY
-          BILLS THE RENEWAL TOTALS CANNOT DATE). The totals above count dated
-          bills only, and read as everything going out while the code's own
-          monthly bills were in none of them, so the heading says they are
-          left out. Withheld with the totals when the list is cut short. */}
+      {/* The monthly bills the renewals cannot date (moneyHub.js, MONTHLY BILLS THE
+          RENEWAL TOTALS CANNOT DATE). */}
       {undated && undated.lines.length > 0 && !truncated && (
         <>
           <p style={hubStyle.kicker}>{`Monthly bills with no date, not in the renewals above: ${hubMoney(undated.perMonthCents)} a month`}</p>
@@ -1441,24 +1303,14 @@ function HubComingUp({ h, colors }) {
   );
 }
 
-// An expense row's amount as the list shows it. A credit (a refund, a vendor
-// credit) is stored as a positive amount with isCredit set, and shown with a
-// minus sign so it reads as money coming back.
+// An expense row's amount as the list shows it.
 function hubExpenseAmount(x) {
   const cents = x.isCredit ? -x.amountCents : x.amountCents;
   if (x.currency === 'USD') return hubMoney(cents);
   return `${x.isCredit ? '−' : ''}${(x.amountCents / 100).toFixed(2)} ${x.currency}`;
 }
 
-// What the burn does on the day a bill set to end stops (moneyHub.js, THE END
-// OF A BILL), as the server works it out: a bill that stood in for a code line
-// gives that line back, so a $149 bill in place of a $119 line takes $30 off,
-// not $149 (review 2026-10-06). A payload from before burnChangeCents has only
-// the bill's own share. null for a bill in another currency, which was never
-// in the dollar burn. null too when the expense list was cut short at the
-// limit: a bill past the first 500 can stand in for the same code line, so a
-// change worked from the partial list is withheld with the totals (review
-// 2026-10-06: $30 quoted where the burn would fall by $149).
+// A payload from before burnChangeCents has only the bill's own share.
 function hubBurnMove(e, listCutShort) {
   if (listCutShort) return null;
   const change = Number.isFinite(e.burnChangeCents) ? e.burnChangeCents
@@ -1467,9 +1319,6 @@ function hubBurnMove(e, listCutShort) {
   return `the burn ${change < 0 ? 'falls' : 'rises'} by ${hubMoney(Math.abs(change))} a month`;
 }
 
-// A usage bill is billed after the use, so its last bill comes after the day
-// it ends (moneyHub.js, THE END OF A BILL), and "no charge on or after this
-// day" would be wrong for it.
 function hubEndingWords(e, listCutShort) {
   const move = hubBurnMove(e, listCutShort);
   const back = Array.isArray(e.restores) && e.restores.length > 0
@@ -1660,18 +1509,8 @@ function HubExpenseRow({ x, codeLines, colors, onEdit, onChanged }) {
   const label = x.product ? `${x.vendor}, ${x.product}` : x.vendor;
   const line = x.replacesLine ? (codeLines.find((l) => l.id === x.replacesLine) || {}).label || x.replacesLine : null;
   const amount = hubExpenseAmount(x);
-  // Where the row stands against its end date, as the server read it today
-  // (moneyHub.js, THE END OF A BILL). A renewal on or after the end date
-  // never comes, so the end is said in its place. A charge that outran the
-  // date keeps a row running only while it is marked as charged: a stopped
-  // row is out of the burn either way (review 2026-10-06). A usage bill's
-  // last bill comes after its end date, so one outran it only by a charge
-  // after the day the server expected that bill by, and its row says that:
-  // "on or after its end date" would make the last bill of an ended usage
-  // row read as a renewal (second review 2026-10-06). The dates cannot say
-  // what that later charge paid for, use after the end date or a last bill
-  // paid late, so a usage row sends the owner to the invoice (review
-  // 2026-10-06).
+  // Where the row stands against its end date, as the server read it today (moneyHub.js,
+  // THE END OF A BILL).
   const end = x.endState || null;
   const stops = (end === 'ending' || end === 'ended') && x.endsOn;
   const running = x.active && end !== 'ended';
@@ -1849,15 +1688,8 @@ function HubExpenses({ h, colors, onChanged }) {
   );
 }
 
-// FROM YOUR EMAIL (2026-11-05): what the receipts the owner's Gmail forwards
-// did to the hub (backend/services/receiptInbox.js). Each one read is a row:
-// the vendor, the amount, the day it was paid and what it updated. A bill
-// from a vendor the list has never seen, a shop order and an App Store
-// purchase wait at the top, counted in no total, with the one choice only the
-// owner can make about them; one under a vendor already on the list starts
-// as that vendor's kind. A receipt the server could not read or record is
-// listed by its sender and subject, so it can be found in Gmail, and it is
-// also in Needs you.
+// A receipt the server could not read or record is listed by its sender and subject, so
+// it can be found in Gmail, and it is also in Needs you.
 const HUB_RECEIPT_NOTHING = 'No receipts yet. Each receipt your Gmail forwards shows here once it is read.';
 
 // The vendor and the product, once each: an App Store item's product already
@@ -2208,15 +2040,8 @@ function HubHealth({ h, colors }) {
   );
 }
 
-// ACCESS KEYS: the keys a tool on the owner's computer uses to call these
-// admin routes (backend/middleware/adminKeys.js, tools/flock-admin/admin.mjs).
-// Read from GET /api/admin/keys on its own, so it does not wait on the hub's
-// vendor reads, and it holds metadata only: the server keeps a fingerprint of
-// each key, so no key can be shown here. Revoke is the one control, because it
-// is a safety control. Minting is not on the page: a key is minted from the
-// browser console or the admin tool. A key minted from a session older than
-// fifteen minutes is Pending until its owner taps Approve in the email it sent,
-// and a pending key whose link ran out reads as Expired, since it can never work.
+// The keys a tool on the owner's computer uses to call these admin routes
+// (backend/middleware/adminKeys.js, tools/flock-admin/admin.mjs).
 const HUB_KEY_STATE = {
   active: { text: 'Active', tone: 'good' },
   pending: { text: 'Pending', tone: 'warn' },
@@ -2366,26 +2191,17 @@ function HubAccessKeys({ colors }) {
         {'A key is minted once, from a browser where you are signed in or with the admin tool, and shown only then. The server keeps a fingerprint of it, so it cannot be shown here or anywhere again.'}
         {'A key minted within fifteen minutes of signing in works at once. One minted from an older session is Pending until you tap Approve in the email it sends, which works from your phone with no sign-in; its link lasts fifteen minutes. Every key made, approved or revoked is emailed to you.'}
         {'It can read this console and keep the books: the money hub, the costs, the expense list, the waitlist launch email, the research numbers, and the moderation and verification queues to read. It cannot mint or list keys, make a moderation decision, open reported content, verify a venue or change its tier, change a password, an email or a session, delete an account, or act as you anywhere else in the app.'}
-        {'Every use is logged with its route, its answer and the address it came from. A key stops at its expiry, when it is revoked, and when you sign out everywhere or change your password. The steps are in tools/flock-admin/README.md.'}
+        {'Every use is logged with its route, its answer and the address it came from. A key stops at its expiry, when it is revoked, and when you sign out everywhere or change your password. The steps are in notes/flock-admin.md.'}
       </HubWhy>
     </HubCard>
   );
 }
 
-// CROWD DATA: what BestTime's key endpoint says, beside the plan the code
-// records. The endpoint reports the key's health and two undocumented counters,
-// and no plan, admission count or cycle date (backend/services/besttimeAccount.js).
 // So the plan rows are the code's and tagged as stated or worked out, the
 // admissions used and left say Not reported instead of showing a number, and
 // the counters appear under BestTime's own names with what they are not. The
 // collector's rows are the Health card's read, shown here as well because they
 // are what the plan paid for.
-//
-// The plan ended on 2026-11-25, when the subscription was cancelled. A plan
-// the server sends with endedOn carries no allowance, cycle or reset date, so
-// the card says when it ended in place of the admission and cycle rows rather
-// than drawing a cap and a cycle for a plan that is not running. A server from
-// before endedOn sends a running plan, which the rows below still draw.
 const HUB_STATED_TAG = { tone: 'muted', text: 'Stated' };
 const HUB_WORKED_OUT_TAG = { tone: 'muted', text: 'Worked out' };
 
@@ -2523,26 +2339,12 @@ function HubCrowdData({ h, colors }) {
   );
 }
 
-// THE MODEL: what makes the crowd numbers now, and how the served ones did
-// against the goal. The share is the server's (backend/services/moneyHub.js,
-// THE MODEL): forecasts made from a venue's own data (prediction_method ml)
-// served in the window, each paired with the collector's live reading of the
-// same venue in the same hour of the same day, one pair per venue and hour,
-// counted when its crowd band is the reading's or the next one over, and
-// beside that when it is the reading's own. Under the minimum the server
-// sends no share at all, and this card says there are not enough
-// observations yet rather than printing a noisy one.
-//
-// prediction_method ml is the venue's own curve and live readings in
-// curve_offset mode, where no model runs, and the trained model's number in
-// model mode. The server counts which from each row's version, so the card
-// names what made the numbers and never calls the curve's the model's.
+// Under the minimum the server sends no share at all, and this card says there are not
+// enough observations yet rather than printing a noisy one.
 const hubPct = (n) => `${n.toFixed(1)}%`;
 
 // What answered a forecast, in words, keyed by the prediction_method
-// services/mlPredictor.js and routes/crowd.js write on each serve. A method
-// not listed here is shown by its own name rather than guessed at. ml is
-// named by what made it where the server counted that (hubMadeBy).
+// services/mlPredictor.js and routes/crowd.js write on each serve.
 const HUB_METHOD_WORDS = {
   ml: "a venue's own data",
   rule_engine: 'no model was loaded on the server',
@@ -2551,11 +2353,8 @@ const HUB_METHOD_WORDS = {
   rule_engine_baseline_error: "the venue's baseline could not be read",
   rule_engine_no_weather_norm: 'there was no weather reading and no usual weather to stand in',
   rule_engine_fallback: 'an error on the request',
-  // The server's no-curve fallback (CROWD_NO_CURVE_FALLBACK): a venue with no
-  // baseline and 200+ reviews, given its category's typical level instead of
-  // the rule engine. Named by what it is, never as the venue's own data. Its
-  // method starts with rule_engine for older app builds' sake, so it has words
-  // of its own here, keyed on the exact name.
+  // The server's no-curve fallback (CROWD_NO_CURVE_FALLBACK): a venue with no baseline
+  // and 200+ reviews, given its category's typical level instead of the rule engine.
   rule_engine_category_table: "the venue has no baseline yet, so its category's typical level for the hour",
   owner_report: "the venue owner's live report",
   unknown: 'not recorded',
@@ -2569,9 +2368,8 @@ const HUB_NO_BASELINE_METHODS = ['rule_engine_no_baseline', 'rule_engine_categor
 const HUB_FROM_CURVE = "the venue's own curve and live readings";
 const HUB_FROM_MODEL = 'the trained model';
 
-// What made `total` forecasts from a venue's own data, given how many of them
-// the venue's curve made; the rest the trained model made. Read after "Of
-// those, ". Null when the split is not known, so nothing is claimed.
+// What made `total` forecasts from a venue's own data, given how many of them the venue's
+// curve made; the rest the trained model made.
 function hubMadeBy(fromCurve, total) {
   if (!Number.isFinite(fromCurve) || !Number.isFinite(total) || total <= 0) return null;
   const curve = Math.min(Math.max(fromCurve, 0), total);
@@ -2580,11 +2378,6 @@ function hubMadeBy(fromCurve, total) {
   return `${hubCount(curve)} came from ${HUB_FROM_CURVE}, ${hubCount(total - curve)} from ${HUB_FROM_MODEL}`;
 }
 
-// The forecasts that were not from a venue's own data, read after "N of M
-// forecasts.": the rule engine's, and, when the server's no-curve fallback
-// answered any (mlPredictor predictionCoverage categoryCurve), the category's
-// typical level for the hour. None of those, or a server from before the
-// count, keeps the sentence this panel has always had.
 function hubRestWords(total, ml, categoryCurve) {
   const typical = Number.isFinite(categoryCurve) && categoryCurve > 0 ? categoryCurve : 0;
   if (typical === 0) return 'The rest came from the rule engine.';
@@ -2593,11 +2386,7 @@ function hubRestWords(total, ml, categoryCurve) {
   return rule > 0 ? `${words}, and the rest from the rule engine.` : `${words}.`;
 }
 
-// The no-curve fallback's switch, set while the category table is not being
-// served. The server calls the fallback on only while its gate can serve the
-// table (mlPredictor noCurveFallbackState: the switch, a loaded model, and
-// the artifact the table was measured on), and otherwise says why not. A
-// reason this screen does not know is not guessed at.
+// The no-curve fallback's switch, set while the category table is not being served.
 function hubFallbackNotServedWords(p) {
   const lead = 'The no-curve fallback switch is set, but the category table is not being served';
   if (p.noCurveFallbackOff === 'model_not_loaded') return `${lead}: no model is loaded.`;
@@ -2612,11 +2401,8 @@ function hubFallbackNotServedWords(p) {
   return `${lead}.`;
 }
 
-// What makes the numbers, in a few words for the row, by the serve mode the
-// server reports (mlPredictor). model_when_fresh is the mix the November
-// retrain brought: the trained model where the venue was read live in the
-// hour before, the venue's own curve everywhere else. A mode this screen does
-// not know reads as not read rather than as a guess.
+// What makes the numbers, in a few words for the row, by the serve mode the server
+// reports (mlPredictor).
 function hubServeModeLabel(mode) {
   if (mode === 'curve_offset') return "Venue's own curve";
   if (mode === 'model') return 'Trained model';
@@ -2649,10 +2435,7 @@ function HubModel({ h, colors }) {
   const goal = m.goal || {};
   const navy = colors.navy;
   const ready = a.status === 'ok';
-  // Within one band alone flatters a forecast that always names the same
-  // level (scripts/ml/MODEL-METRICS.md, "Within one band on live readings"),
-  // so the share is drawn only with the exact-level share beside it. A server
-  // that sends the first without the second gets neither, and no gap.
+  // A server that sends the first without the second gets neither, and no gap.
   const shareArrived = ready && a.enough === true && Number.isFinite(a.percent);
   const measured = shareArrived && Number.isFinite(a.exactPercent);
   const gap = m.gapPoints;
@@ -2721,9 +2504,8 @@ function HubModel({ h, colors }) {
                   <p style={hubStyle.note}>landed within one level, the reading&apos;s or the one next to it</p>
                 </div>
               </div>
-              {/* Both shares on one 0 to 100 scale, the exact one darker inside
-                  the within-one one, with the goal as a mark. The words above and
-                  the goal row below carry every number. */}
+              {/* Both shares on one 0 to 100 scale, the exact one darker inside the
+                  within-one one, with the goal as a mark. */}
               <div className="hub-meter" aria-hidden="true" style={{ marginTop: '12px' }}>
                 <div className="hub-meter-fill" style={{ width: `${Math.min(100, Math.max(0, a.percent))}%`, backgroundColor: 'var(--hub-c2)' }} />
                 <div className="hub-meter-fill" style={{ width: `${Math.min(100, Math.max(0, a.exactPercent))}%`, backgroundColor: colors.steel }} />
@@ -2768,11 +2550,7 @@ function HubModel({ h, colors }) {
             </p>
           </HubWhy>
         </div>
-        {/* WHAT ANSWERED. The shares above score forecasts made from a venue's
-            own data only, so on their own they cannot say whether those were most
-            of what people saw or almost none of it, the rest coming from the
-            rule engine. This is that split, from the same table, beside it, as
-            bars on one scale. */}
+        {/* This is that split, from the same table, beside it, as bars on one scale. */}
         {cov && (
           <div style={{ minWidth: 0 }}>
             <p style={hubStyle.kicker}>What answered, last {Number.isFinite(cov.windowDays) ? cov.windowDays : 7} days</p>
@@ -2827,17 +2605,10 @@ function HubModel({ h, colors }) {
   );
 }
 
-// PEOPLE: who signed up, whether new accounts start anything, how many people
-// used Flock this week, and what became of the plans they made. Every figure
-// is the server's count (backend/services/moneyHub.js, PEOPLE), of people
-// accounts only, and each row says what it counts. A share under the server's
-// floor arrives as null and is drawn as its two counts, never as a percentage.
+// Every figure is the server's count (backend/services/moneyHub.js, PEOPLE), of people
+// accounts only, and each row says what it counts.
 
-// The fortnight of signups as one plain bar per New York day. Bars rise from
-// one baseline with rounded tops, a day with nobody new is a flat stub so the
-// strip always reads as fourteen days, and today, which is still filling,
-// is drawn lighter and labelled. The label on the strip lists every day's
-// count, so a screen reader gets the numbers the bars stand for.
+// The fortnight of signups as one plain bar per New York day.
 function HubSignupBars({ days, navy }) {
   const peak = days.reduce((m, d) => Math.max(m, d.n), 0);
   const H = 48;
@@ -2910,9 +2681,8 @@ function HubPeople({ h, colors }) {
         <HubSignupBars days={s.days} navy={colors.steel} />
         {fortnight === 0 && <p style={hubStyle.note}>Nobody signed up in the last 14 days.</p>}
         <div style={{ marginTop: '8px' }}>
-          {/* The week before is on the line under each weekly count, so the
-              trend reads without opening anything; what each count counts is
-              behind the row. */}
+          {/* The week before is on the line under each weekly count, so the trend reads
+              without opening anything; what each count counts is behind the row. */}
           <HubRow
             navy={navy}
             label="Signups, last 7 days"
@@ -3001,9 +2771,6 @@ function hubJump(id) {
     const still = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
-    // And focus follows, so a keyboard or screen reader user lands on the card
-    // the link named instead of staying on the link with the page moved under
-    // them (money hub audit 2026-10-03).
     if (typeof el.focus === 'function') {
       if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
       el.focus({ preventScroll: true });
@@ -3011,9 +2778,8 @@ function hubJump(id) {
   };
 }
 
-// One problem per line: a picture for what it is about, its name, and a chip
-// with the count or the state in its tone. A tap opens the sentence the card
-// below would say, with the jump to that card at its end.
+// One problem per line: a picture for what it is about, its name, and a chip with the
+// count or the state in its tone.
 function HubAttention({ h }) {
   const { problems } = hubAttention(h);
   const at = hubTime(h.generatedAt);
@@ -3099,29 +2865,19 @@ function MoneyHub({ colors, onExpensesChanged }) {
             </button>
           )}
         </div>
-        {/* Where the tiles are about to land, while the first read is out. A
-            shape and never a number: a figure nobody read is the one thing
-            this screen must not paint. */}
+        {/* Where the tiles are about to land, while the first read is out. */}
         {loading && (
           <div className="hub-tiles" aria-hidden="true" style={{ marginTop: '12px' }}>
             {[0, 1, 2, 3].map((i) => <div key={`tile-skeleton-${i}`} className="skeleton" style={{ height: '96px', borderRadius: 'var(--r-md)' }} />)}
           </div>
         )}
       </div>
-      {/* Revoking a key never waits on the hub: a hub that did not load still
-          lists the keys, each with its Revoke. Outside the status region, so
-          it is not read out as part of the failure. */}
+      {/* Outside the status region, so it is not read out as part of the failure. */}
       {error && !loading && <div style={{ marginTop: '12px' }}><HubAccessKeys colors={colors} /></div>}
       </>
     );
   }
 
-  // The month's four tiles first: on a phone they and the top of Needs you are
-  // the first screen under the console's header and tabs. Then two pairs that
-  // sit side by side on the wide console and stack on a phone, in the order
-  // written here: what needs the owner beside whether subscribers cover the
-  // bills, then what is about to be charged beside where the money goes.
-  //
   // The cards after them sit in bands of two stacks on the wide console
   // (App.js consoleContainer) and in one column on a phone, where the order
   // is the one written here. Stacks rather than one grid: a grid row is as
@@ -3155,14 +2911,9 @@ function MoneyHub({ colors, onExpensesChanged }) {
           <HubRevenue h={data} colors={colors} />
         </div>
       </div>
-      {/* An expense saved here is also in the Costs tab's all-in figure and
-          the Projections burn, which read the separate costs payload. That
-          payload was fetched once per session, so after adding a bill here
-          Costs still showed the old total while its own comment says the two
-          tabs cannot disagree (money hub audit 2026-10-03). Both reload. */}
-      {/* Receipts from email feed the expense list, so they sit right above
-          it. A bill added here reloads the Costs tab's payload too, the same
-          as an edit on the list. */}
+      {/* An expense saved here is also in the Costs tab's all-in figure and the
+          Projections burn, which read the separate costs payload. */}
+      {/* Receipts from email feed the expense list, so they sit right above it. */}
       {data.emailReceipts && (
         <div style={full}><HubFromEmail h={data} colors={colors} onChanged={() => { load(false); if (onExpensesChanged) onExpensesChanged(); }} /></div>
       )}
@@ -3219,24 +2970,8 @@ export default function RevenueScreen({
 
     // adminTab state is now at App level to persist across re-renders
 
-    // Admin tabs definition.
-    //
-    // Two of these three tabs used to carry the IDENTICAL Icons.barChart, so a
-    // three-tab bar offered two tabs you could not tell apart without reading,
-    // and the labels did not help either: "Revenue" and "Money" are the same
-    // word twice. The tab whose id is already `projections` is now labelled
-    // Projections and carries trendingUp, which is what it actually shows.
-    // Three tabs, three glyphs, three distinct meanings.
-    // Costs landed 2026-08-20 as the fourth. It carries creditCard, which is
-    // the only glyph in the set that says "a bill arrived" rather than "a
-    // number went up", and the label is the one word used for it.
-    //
-    // Overview replaced Revenue as the first tab on 2026-09-25. Revenue was a
-    // what-if simulator under a word that now belongs to real money, and the
-    // money hub (real revenue, real costs, prices, health) is what the owner
-    // opens the console for. The simulator moved under Projections, which is
-    // what it always was, so the bar keeps four tabs, four glyphs and four
-    // meanings. Overview takes dollar, the glyph Revenue carried.
+    // The tab whose id is already `projections` is now labelled Projections and carries
+    // trendingUp, which is what it actually shows.
     const adminTabs = [
       { id: 'overview', label: 'Overview', icon: Icons.dollar },
       { id: 'costs', label: 'Costs', icon: Icons.creditCard },
@@ -3250,15 +2985,8 @@ export default function RevenueScreen({
     // Revenue simulator state lives at FlockAppInner level, next to adminTab
     // and for the same reason. See the note there.
 
-    // The simulator's operating cost starts at the hub's real monthly burn
-    // once the Overview has read it, instead of a round $2,000 nobody chose.
-    // Only while it still holds the placeholder, and only once, so a figure
-    // typed in is never overwritten.
-    // Where the operating cost came from lives in FlockAppInner with the value
-    // ('placeholder', 'seeded' or 'typed'), so leaving the console and coming
-    // back cannot forget that a figure was typed (review 2026-10-03). The
-    // seed waits on hubTick, which moves when the hub's figures arrive, so a
-    // burn that lands after Projections opened still seeds it.
+    // The simulator's operating cost starts at the hub's real monthly burn once the
+    // Overview has read it, instead of a round $2,000 nobody chose.
     const [hubTick, setHubTick] = React.useState(0);
     React.useEffect(() => {
       const fn = () => setHubTick((t) => t + 1);
@@ -3285,14 +3013,12 @@ export default function RevenueScreen({
     const breakEvenVenues = calculateBreakEven(operatingCosts, subscriptionPrice, eventsPerVenue, avgSpend, takeRate);
     const profitMargin = calculateProfitMargin(monthlyProfit, totalMonthlyRevenue);
     const isProfitable = monthlyProfit >= 0;
-    // calculateBreakEven returns Infinity when a venue generates no revenue,
-    // which you reach just by zeroing the subscription price. Rendering it raw
-    // put "Infinity venues" and "Need Infinity more venues" on screen.
+    // calculateBreakEven returns Infinity when a venue generates no revenue, which you
+    // reach just by zeroing the subscription price.
     const breakEvenReachable = Number.isFinite(breakEvenVenues);
     const isAboveBreakEven = breakEvenReachable && numVenues >= breakEvenVenues;
-    // Margin is undefined with no revenue, and revenue per venue is undefined
-    // with no venues. Both return 0 from lib/finance.js to keep the type finite,
-    // so the screen has to say "n/a" rather than print the placeholder.
+    // Margin is undefined with no revenue, and revenue per venue is undefined with no
+    // venues.
     const marginDefined = totalMonthlyRevenue > 0;
     const revenuePerVenueDefined = numVenues > 0;
 
@@ -3327,26 +3053,12 @@ export default function RevenueScreen({
             <button aria-label="Switch mode" title="Switch mode" className="hit44" onClick={switchMode} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.2)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               {Icons.arrowLeft('white', 16)}
             </button>
-            {/* Cobalt Birdie, still. This slot held a generic briefcase glyph,
-                which said "office software" on the one screen that is purely
-                ours. 44px is a brand mark, not an icon; the photo carries its
-                own light against the navy. Eager because the header is the
-                first paint of this screen — a lazy image here pops in. */}
+            {/* This slot held a generic briefcase glyph, which said "office software" on
+                the one screen that is purely ours. */}
             <BirdieStill size={44} eager style={{ flexShrink: 0 }} />
             <h1 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'white', margin: 0 }}>Admin Dashboard</h1>
           </div>
-          {/* Where the reports queue actually lives. /admin/moderation is a
-              PAGES route index.js matches BEFORE the native-shell fallback,
-              so navigating the WebView there IN PLACE renders the
-              authenticated console with the app's own localStorage token, and
-              the console's Back to Flock link boots the app again. The
-              previous iOS branch printed the URL in a span that could be
-              neither tapped nor copied, on the strength of a comment claiming
-              the admin would be stranded there; that premise was wrong, and
-              the routing above is why. What WOULD strand the token is an
-              external open into Safari (different origin, no token), which is
-              why the native branch navigates in place instead of using
-              target="_blank". */}
+          {/* Where the reports queue actually lives. */}
           {(() => {
             const isNative = typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.() === true;
             const boxStyle = { marginTop: '12px', padding: '10px 12px', borderRadius: 'var(--r-sm)', backgroundColor: 'rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', gap: '8px' };
@@ -3385,10 +3097,7 @@ export default function RevenueScreen({
             <MoneyHub colors={colors} onExpensesChanged={() => fetchCosts(true)} />
           )}
 
-          {/* THE WHAT-IF SIMULATOR, at the top of the Projections tab. It was
-              the Revenue tab until 2026-09-25, when real revenue got a tab of
-              its own; it is arithmetic on typed inputs, which is what the
-              Projections tab is for. The inputs still live in FlockAppInner. */}
+          {/* The what-if simulator, at the top of the Projections tab. */}
           {activeTab === 'projections' && (<>
           <div className="hub-month-head">
             <div style={{ minWidth: 0 }}>
@@ -3487,18 +3196,14 @@ export default function RevenueScreen({
               </div>
             </HubCard>
 
-            {/* OUTPUTS: what the typed numbers come to, as tiles, then the
-                same money as bars on one scale. The heading over them says
-                they come from the typed numbers, so on a phone, a scroll
-                below the inputs, none of them reads as a measurement. */}
+            {/* What the typed numbers come to, as tiles, then the same money as bars on
+                one scale. */}
             <div style={{ minWidth: 0 }}>
               <p style={{ ...hubStyle.kicker, margin: '0 2px 8px' }}>From the numbers you typed</p>
               <div className="hub-tiles" style={{ marginBottom: '12px' }}>
                 <HubTile navy={colors.navy} label="Revenue a month" value={formatCurrency(totalMonthlyRevenue)} />
-                {/* Profitability: the accent tokens' text on the accent wash
-                    it is designed against, and both flip with the theme. A
-                    hardcoded light mint here once read about 1.7:1 in dark
-                    mode. */}
+                {/* Profitability: the accent tokens' text on the accent wash it is
+                    designed against, and both flip with the theme. */}
                 <HubTile navy={colors.navy} label="Profit a month" value={`${monthlyProfit >= 0 ? '+' : ''}${formatCurrency(monthlyProfit)}`} tone={isProfitable ? 'good' : 'bad'} wash={isProfitable ? 'var(--accent-green-bg)' : 'var(--accent-red-bg)'} sub={isProfitable ? 'Profitable' : 'Not Profitable'} />
                 <HubTile
                   navy={colors.navy}
@@ -3523,9 +3228,9 @@ export default function RevenueScreen({
                   ]}
                 />
                 <HubRow navy={colors.navy} label="Monthly Total" value={formatCurrency(totalMonthlyRevenue)} />
-                {/* Not ARR. ARR may only count the recurring stream; this is
-                    the monthly total times twelve, so it folds in transaction
-                    revenue and assumes no venue ever cancels. */}
+                {/* ARR may only count the recurring stream; this is the monthly total
+                    times twelve, so it folds in transaction revenue and assumes no venue
+                    ever cancels. */}
                 <HubRow
                   navy={colors.navy}
                   label="Annualised run rate"
@@ -3538,52 +3243,20 @@ export default function RevenueScreen({
           </div>
           </>)}
 
-          {/* The Users, Venues, Cities and Txns tabs were deleted 2026-08-13.
-              All four were wall-to-wall invented metrics with no demo label:
-              3,200 total users, named fake people, per-venue revenues,
-              '4 Active Cities', '$44.8K Total Revenue', a transactions feed.
-              Flock has roughly zero users, no venue partners and no revenue,
-              which the burn panel three cards down says out loud. Admin-only
-              softens the damage but a judge or a reviewer looking over your
-              shoulder sees invented traction. The revenue simulator (clearly a
-              simulator, driven by inputs) and the burn panel are honest and
-              stay. Same call as the fake venue analytics tab on 2026-08-12. */}
+          {/* Flock has roughly zero users, no venue partners and no revenue, which the
+              burn panel three cards down says out loud. */}
 
           {/* PROJECTIONS TAB */}
-          {/* COSTS TAB
-              ------------------------------------------------------------
-              What Flock costs, in the three kinds of number
-              backend/services/costModel.js keeps apart, kept apart here too.
-
-              THE RULE THIS SCREEN EXISTS TO HOLD. A ceiling is not a bill.
-              The panels below are ordered by how much they are worth
-              trusting, and the two that are not measurements say so in their
-              own headings rather than in a footnote: "If every ceiling were
-              hit" is a dashed box, and it never sits next to a dollar figure
-              that came off a meter.
-
-              Nothing here is computed in the browser. Every number arrives
-              from GET /api/admin/costs already priced, because the rate card
-              and the arithmetic belong next to the meters that feed them and
-              a second copy in JSX is how the old hand-typed expense array
-              went five vendors out of date. */}
+          {/* Nothing here is computed in the browser. */}
           {activeTab === 'costs' && (() => {
             const d = costsData;
 
-            // Money, or an honest word when there is no number. A null here
-            // means nobody measured, which is not the same as zero, and
-            // printing "$0.00" for an absent meter would claim coverage the
-            // panel does not have.
+            // Money, or an honest word when there is no number.
             const money = (n, dp = 2) =>
               (Number.isFinite(n) ? `$${n.toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp })}` : null);
             const moneyOr = (n, fallback = 'Not measured', dp = 2) => money(n, dp) || fallback;
             const count = (n) => (Number.isFinite(n) ? n.toLocaleString() : null);
 
-            // The Overview's parts, so the two tabs read as one console: a
-            // bordered card, each headline figure in a box of its own, and
-            // every row's note behind a tap on the row (THE LOOK, above).
-            // A heading sits 10px over what follows it, the gap the line that
-            // used to explain each card left under itself.
             const card = hubStyle.card;
             const h3 = { fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '0 0 10px' };
             const sub = { fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 10px', lineHeight: 1.45 };
@@ -3595,30 +3268,11 @@ export default function RevenueScreen({
               <HubRow key={key} navy={colors.navy} label={left} value={right} note={note} />
             );
 
-            // The mark on a figure nobody has seen on an invoice. It sits
-            // beside the LABEL rather than the amount because the amount is
-            // the part that has to stay scannable, and a reader who takes the
-            // number without the tag has still read a marked row.
+            // The mark on a figure nobody has seen on an invoice.
             const unverifiedTag = hubTag('warn');
-            // A line whose subscription ended (endedOn, set in costModel.js:
-            // BestTime, cancelled 2026-11-25) stays on the list at $0 as a
-            // record, tagged, and is not counted among the bills that arrive.
             const endedTag = hubTag('muted');
 
-            // A FIXED BILL, WITH THE TWO FACTS THE OLD ROW THREW AWAY.
-            //
-            // It printed a label and a number, showed the note only when the
-            // line was unverified, and showed the checked date never. So the
-            // panel's own copy said "every line carries the date it was last
-            // checked" above eight rows that carried no date at all, Vercel's
-            // assumed $0 read exactly like a confirmed free tier, and the note
-            // on every verified line was invisible, which is where the reason
-            // for a bill lives. All three are on the row now.
-            //
-            // `verified` means a human has seen this exact number on an
-            // invoice or a dashboard, not on a vendor's public pricing page.
-            // An unverified line is still counted in the totals, and the panel
-            // says so rather than dropping it.
+            // All three are on the row now.
             const fixedRow = (e, period) => (
               <details key={e.id} className="hub-row hub-disclose" data-hub-fig="">
                 <summary className="hit44">
@@ -3675,32 +3329,17 @@ export default function RevenueScreen({
             const runningMonthly = (fixed.monthly || []).filter((e) => !e.endedOn);
             const dep = d.dependencies || {};
 
-            // THE INVENTORY RESOLVES, IT DOES NOT RESTATE. Every figure on an
-            // inventory row is looked up from the block that owns it: usage
-            // from the observed lines, flat bills from the fixed lines, the
-            // long-form exposure note from the watchlist. So a price exists
-            // once in this payload and this list cannot drift from the
-            // arithmetic, which is exactly how the hand-typed expense array
-            // that used to live in this file went five vendors out of date.
             const allDeps = (dep.groups || []).flatMap((g) => g.entries);
             const obsById = Object.fromEntries((obs.lines || []).map((l) => [l.id, l]));
             const watchById = Object.fromEntries((d.watchlist || []).map((w) => [w.id, w]));
 
-            // THE WATCHLIST'S OWN THREE WORDS, which reached no screen at all.
-            // The panel rendered a watchlist entry's note and dropped its
-            // severity and its figure, so seven exposures read as ordinary
-            // prose on an ordinary row. They are not the same kind of thing:
-            // a cap somebody else enforces, a bill that arrives per use with
-            // nothing counting the uses, and a line that grows on its own are
-            // three different problems with three different responses.
+            // The watchlist's own three words, which reached no screen at all.
             const SEVERITY_WORDS = {
               watch: 'a cap or a licence somebody else enforces',
               usage: 'billed per use, and nothing here counts the uses',
               growth: 'grows on its own as the app gets used',
             };
-            // A watchlist figure of null is the whole point of the list: no
-            // number can be defended, so it must read as unknown. Printing $0
-            // for it would say the opposite of what is known.
+            // Printing $0 for it would say the opposite of what is known.
             const watchCost = (w) => (
               Number.isFinite(w.usd)
                 ? (w.usd === 0 ? 'nothing on a bill today' : `${money(w.usd)} today`)
@@ -3710,19 +3349,13 @@ export default function RevenueScreen({
             for (const e of (fixed.monthly || [])) fixedById[e.id] = { ...e, period: '/mo' };
             for (const e of (fixed.annual || [])) fixedById[e.id] = { ...e, period: '/yr' };
             for (const e of (fixed.oneTime || [])) fixedById[e.id] = { ...e, period: ', once' };
-            // Railway's row joins the reconciled block rather than the fixed
-            // one: its bill is the plan fee plus usage past the credit, so the
-            // figure is the one recorded on the Reconciled card above.
             const reconciledById = Object.fromEntries((d.reconciled?.lines || []).map((l) => [l.id, l]));
 
             const depLine = { fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 4px', lineHeight: 1.5 };
 
-            // Four different facts share the right-hand slot on an inventory
-            // row and they must not be allowed to look alike: a measured
-            // figure, a flat bill, a zero that has a reason, and no number at
-            // all. The last one is the reason this is a function and not a
-            // template: printing $0.00 for something nobody counted would
-            // claim coverage this panel does not have.
+            // The last one is the reason this is a function and not a template: printing
+            // $0.00 for something nobody counted would claim coverage this panel does not
+            // have.
             const depCost = (e) => {
               if (e.fixedId && fixedById[e.fixedId]) {
                 const f = fixedById[e.fixedId];
@@ -3781,8 +3414,8 @@ export default function RevenueScreen({
                   </p>
                   <p style={depLine}>Usage: {depUsage(e)} {depConfigured(e)}</p>
                   {/* MapTiler's reading lives on the money hub's payload
-                      (costs.maptilerUsage), which this tab already reads for
-                      the break-evens; hubTick re-renders it when that lands. */}
+                      (costs.maptilerUsage), which this tab already reads for the
+                      break-evens; hubTick re-renders it when that lands. */}
                   {e.id === 'maptiler' && (
                     <p style={depLine}>
                       {hubMemo.data && hubMemo.data.costs && hubMemo.data.costs.maptilerUsage
@@ -3813,17 +3446,8 @@ export default function RevenueScreen({
               );
             };
 
-            // Two totals a person actually wants: what leaves the account every
-            // month regardless of use, and what the usage on top of it is
-            // running at. They are added only where both are real.
-            //
-            // THE EXPENSE LIST IS PART OF THE ALL-IN FIGURE (2026-09-25). No
-            // tooling bill is written into costModel.js any more; those bills,
-            // and the company's other costs, are rows in business_expenses, and
-            // a row can stand in for a code line. d.expenses carries the same
-            // arithmetic the Overview tab uses (moneyHub.js costsLedger), each
-            // bill counted once, so the two tabs cannot disagree. A list that
-            // could not be read falls back to the code figures and says so.
+            // Two totals a person actually wants: what leaves the account every month
+            // regardless of use, and what the usage on top of it is running at.
             const ledger = d.expenses && d.expenses.status === 'ok' ? d.expenses : null;
             // A list cut short at the limit is missing bills: no all-in figure,
             // rather than the code's bills alone under the all-in label.
@@ -3846,9 +3470,9 @@ export default function RevenueScreen({
                   </div>
                   <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                     <div className="hub-stat">
-                      {/* Without the expense list the figure is the code's
-                          bills and the reconciled ones only, and its label
-                          says so rather than calling that all in. */}
+                      {/* Without the expense list the figure is the code's bills and the
+                          reconciled ones only, and its label says so rather than calling
+                          that all in. */}
                       <p style={kicker}>{ledger ? 'All in, monthly' : 'Code and reconciled bills, monthly'}</p>
                       <p style={big}>{moneyOr(allInMonthly, 'Not measured', 0)}</p>
                       {!ledger && d.expenses && d.expenses.readError && (
@@ -3863,15 +3487,9 @@ export default function RevenueScreen({
                       </p></HubWhy>
                     </div>
                   </div>
-                  {/* RECORD A PAID INVOICE HERE, NOT IN CODE. Until 2026-09-01
-                      this figure was a constant in services/costModel.js, and
-                      recording a bill meant editing that file and deploying.
-                      Each line below saves to cost_reconciled through the
-                      admin route; the panel, the cost heartbeat and the DECA
-                      financial model all read the saved entry. A line marked
-                      "from code" has never been recorded here. Railway joined
-                      Google Cloud here on 2026-09-28, recorded from the
-                      estimated bill `railway usage` prints for the period. */}
+                  {/* Each line below saves to cost_reconciled through the admin route;
+                      the panel, the cost heartbeat and the DECA financial model all read
+                      the saved entry. */}
                   {d.reconciled && Array.isArray(d.reconciled.lines) && (
                     <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--border-default)' }}>
                       <p style={kicker}>Record a bill</p>
@@ -3883,14 +3501,8 @@ export default function RevenueScreen({
                       )}
                     </div>
                   )}
-                  {/* WHICH NUMBER IS THE COST OF SERVICE. The all-in figure
-                      above carries the tools the app is built with, which no
-                      user causes. Those bills come from the expense list now
-                      (kind 'tooling'), not from costModel.js. Quoting the
-                      all-in figure as what a venue costs to serve is the wrong
-                      number, so the two halves are named here and the
-                      break-even is computed at render time rather than typed
-                      in, so it cannot drift when a bill changes. */}
+                  {/* The all-in figure above carries the tools the app is built with,
+                      which no user causes. */}
                   {(() => {
                     // Withheld with the all-in figure when the list is cut
                     // short: its infrastructure bills are missing from it too.
@@ -3899,9 +3511,9 @@ export default function RevenueScreen({
                       : (!listCutShort && Number.isFinite(fixed.infrastructureMonthlyUsd) ? fixed.infrastructureMonthlyUsd + reconciledTotal : null);
                     const tooling = ledger ? ledger.toolingMonthlyUsd : null;
                     const listPrice = Number.isFinite(d.venues?.priceUsd) && d.venues.priceUsd > 0 ? d.venues.priceUsd : null;
-                    // What a venue leaves after Stripe's fees, from the hub the
-                    // Overview loaded, so this and the Overview agree; the list
-                    // price until it has.
+                    // What a venue leaves after Stripe's fees, from the hub the Overview
+                    // loaded, so this and the Overview agree; the list price until it
+                    // has.
                     const roostBe = hubMemo.data && hubMemo.data.net && hubMemo.data.net.breakEven && hubMemo.data.net.breakEven.roost;
                     const roostCents = roostBe ? (Number.isFinite(roostBe.netPerUnitExactCents) ? roostBe.netPerUnitExactCents : roostBe.netPerUnitCents) : null;
                     const roostNet = Number.isFinite(roostCents) && roostCents > 0 ? roostCents / 100 : null;
@@ -3953,28 +3565,7 @@ export default function RevenueScreen({
                   {(d.reconciled?.lines || []).map((l) => row(l.id, l.label, `${moneyOr(l.usdPerMonth)}/mo`, l.note))}
                 </div>
 
-                {/* 1b. THE INVENTORY.
-                    ------------------------------------------------------------
-                    The ask was for every API on this screen, including the
-                    ones that cost nothing, and that turned out to be a
-                    different question from the one the panel answered. The
-                    blocks here are ordered by how far a number can be trusted,
-                    so a vendor that charges nothing appeared in whichever of
-                    them happened to mention it, and six appeared in none at
-                    all: PostHog, Sentry, RevenueCat, push, Google Sign-In and
-                    Sign in with Apple were on the rate card and on no screen.
-
-                    A dependency that costs $0 is still a dependency. It is
-                    still an account somebody can lock, still a terms of
-                    service, still a thing that breaks. So each one gets a row
-                    saying so, and the row says WHICH kind of $0 it is: inside
-                    a free tier, unused, or covered by a flat fee already
-                    counted somewhere else. Those are three different facts and
-                    a bare zero hides which one applies.
-
-                    Grouped rather than listed, because thirty-four identical
-                    rows is unnavigable (DESIGN-STANDARD section S). Group labels sit
-                    outside their container for the same reason. */}
+                {/* A dependency that costs $0 is still a dependency. */}
                 {dep.groups && (
                   <div style={card}>
                     <h3 style={h3}>Every API and service</h3>
@@ -4004,20 +3595,7 @@ export default function RevenueScreen({
                   </div>
                 ))}
 
-                {/* 2. FIXED.
-                    ------------------------------------------------------------
-                    THE WHOLE STANDING BILL, in the three periods it actually
-                    arrives in. Monthly and annual used to be one undifferentiated
-                    stack of rows under a single spread figure, so the two
-                    questions a person asks here, what leaves the account this
-                    month and what is committed for the year, could only be
-                    answered by adding rows up by hand.
-
-                    Both totals are shown, and the annual one is shown twice on
-                    purpose: as the yearly figure, which is what the invoice
-                    says, and as its monthly twelfth, which is the only form
-                    that can be added to the monthly figure. The sum of those
-                    two is the effective monthly burn on the row below. */}
+                {/* The whole standing bill, in the three periods it actually arrives in. */}
                 <div style={card}>
                   <h3 style={h3}>Fixed, whether anyone uses it or not</h3>
                   <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
@@ -4042,11 +3620,7 @@ export default function RevenueScreen({
                     <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)' }}>Monthly bills plus the annual ones spread over twelve months</span>
                     <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy }}>{moneyOr(fixed.effectiveMonthlyUsd)}<span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-tertiary)' }}>/mo</span></span>
                   </div>
-                  {/* One-time spend sits below that line and never inside it.
-                      Money already spent and money that arrives again next
-                      month are different facts, and the only way to keep them
-                      apart on one panel is to keep the one-time figure out of
-                      every monthly total on it. */}
+                  {/* One-time spend sits below that line and never inside it. */}
                   {(fixed.oneTime || []).map((e) => fixedRow(e, ', once'))}
                   {Number.isFinite(fixed.oneTimeUsd) && fixed.oneTimeUsd > 0 && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0 0', marginTop: '4px', borderTop: '1px solid var(--border-default)' }}>
@@ -4064,12 +3638,8 @@ export default function RevenueScreen({
                   </HubWhy>
                 </div>
 
-                {/* 2b. PLANS AND TIERS. Nobody could answer, from any
-                    screen, what the tiers are or who is on them. Every figure
-                    here is read from the payload rather than typed in, and a
-                    zero is always printed next to the flag that explains it,
-                    because nobody on a paid tier while enforcement is off is a
-                    different fact from nobody wanting one. */}
+                {/* Nobody could answer, from any screen, what the tiers are or who is on
+                    them. */}
                 {d.plans && (() => {
                   const pl = d.plans;
                   const vt = pl.venueTiers || null;
@@ -4109,9 +3679,8 @@ export default function RevenueScreen({
                   );
                 })()}
 
-                {/* 3. OBSERVED. Real usage priced at the rate card: an estimate
-                    of a bill and not a bill, which the heading says. A line
-                    counted in one container's memory says so on its own row. */}
+                {/* Real usage priced at the rate card: an estimate of a bill and not a
+                    bill, which the heading says. */}
                 <div style={card}>
                   <h3 style={h3}>What the meters counted, an estimate</h3>
                   <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
@@ -4143,17 +3712,7 @@ export default function RevenueScreen({
                   ))}
                 </div>
 
-                {/* 3b. THE PHOTO BUDGET.
-                    Its own panel rather than another row in the observed list,
-                    for one reason: it is the only ceiling on this screen that a
-                    person is expected to RAISE. Every other number here is a
-                    thing to watch. This one is a decision, and if it is ever
-                    reached the right response is usually to buy more photos
-                    rather than to show fewer. It is also the line that has
-                    historically taken almost the whole Google bill, and until
-                    2026-08-20 its meter lived in memory, so it read zero after
-                    every deploy and understated the spend by the most on
-                    exactly the days there was the most of it. */}
+                {/* Every other number here is a thing to watch. */}
                 {d.photoBudget && (() => {
                   const pb = d.photoBudget;
                   const lim = pb.limits || {};
@@ -4164,9 +3723,8 @@ export default function RevenueScreen({
                   return (
                     <div key="photo-budget" style={{ ...card, border: tight ? `1px solid ${colors.amber}` : undefined }}>
                       <h3 style={h3}>Venue photos</h3>
-                      {/* Flock keeps each photo it buys for thirty days, so
-                          this counts photos bought, not cards viewed, and the
-                          label says bought. */}
+                      {/* Flock keeps each photo it buys for thirty days, so this counts
+                          photos bought, not cards viewed, and the label says bought. */}
                       <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                         <div className="hub-stat">
                           <p style={kicker}>Photos bought this month</p>
@@ -4201,16 +3759,8 @@ export default function RevenueScreen({
                   );
                 })()}
 
-                {/* 3c. THE QUOTA CAPS.
-                    ------------------------------------------------------------
-                    Every other ceiling on this screen is one this repo wrote for
-                    itself and can raise with a deploy. These four are Google's.
-                    They were set by hand in the Cloud console on 2026-08-20,
-                    they refuse the call rather than slowing it down, and only a
-                    person with console access can move one. That makes hitting
-                    a quota a real failure mode with a shape a user can see: a
-                    venue card with no picture, a search that finds nothing, an
-                    owner dashboard with no competitors. */}
+                {/* Every other ceiling on this screen is one this repo wrote for itself
+                    and can raise with a deploy. */}
                 {d.googleQuotas && (() => {
                   const q = d.googleQuotas;
                   const pb = d.photoBudget;
@@ -4259,18 +3809,8 @@ export default function RevenueScreen({
                   );
                 })()}
 
-                {/* 3d. CAN IMAGES BE SCREENED AT ALL.
-                    ------------------------------------------------------------
-                    This is the one row on the screen where $0 is ambiguous in a
-                    way that matters. Every upload is screened by Cloud Vision
-                    before it is stored, and moderateImage fails CLOSED: an image
-                    that cannot be screened is refused. So a Vision bill of zero
-                    means either that nobody uploaded anything, or that nothing
-                    works and every upload in the app is being rejected. A cost
-                    panel that cannot tell those apart is reporting the least
-                    useful true thing available, so the server probes the
-                    provider (with zero images, so it buys nothing) and reports
-                    what it found rather than what it assumed. */}
+                {/* This is the one row on the screen where $0 is ambiguous in a way that
+                    matters. */}
                 {d.visionProvider && (() => {
                   const vp = d.visionProvider;
                   const visionDep = allDeps.find((e) => e.statusKey === 'vision');
@@ -4283,11 +3823,6 @@ export default function RevenueScreen({
                         : 'Unknown';
                   const broken = vp.configured === false || vp.reachable === false;
                   const refusing = vp.required && broken;
-                  // Four states, not two. "Screening is required and the
-                  // provider did not answer the probe" is not the same as
-                  // "the provider said no", and neither is the same as
-                  // screening being switched off, which is the one state that
-                  // puts unscreened photos in front of a thirteen year old.
                   const uploads = !vp.required
                     ? 'Unscreened'
                     : broken
@@ -4328,30 +3863,14 @@ export default function RevenueScreen({
                         vp.lastOutcome
                           ? `${new Date(vp.lastOutcome.at).toLocaleString()}.${vp.lastOutcome.detail ? ` ${vp.lastOutcome.detail}` : ''} Counted in this container's memory, so it resets on every deploy.`
                           : 'No image has been screened since this container started. That is normal on a quiet day and says nothing either way.')}
-                      {/* The dated note says where to look when the probe
-                          fails. Beside a provider that answers it only
-                          contradicts the live reading above it. */}
+                      {/* The dated note says where to look when the probe fails. */}
                       {broken && visionDep && visionDep.finding && <p style={foot}>{visionDep.finding}</p>}
                     </div>
                   );
                 })()}
 
-                {/* PUSH DELIVERY. The one subsystem whose failure is completely
-                    silent: an invite that never left the building and one that
-                    landed on a lock screen look identical from every other
-                    screen in this app, and the user-visible symptom of a dead
-                    push system ("nobody answered") is the same as the product
-                    simply being quiet. Migration 050 built push_sends to answer
-                    it and nothing read the table, which is the same amount of
-                    evidence as not having built it. This is the reader.
-
-                    Suppressions are listed rather than summed into one number
-                    because they are not one thing. "Everyone was already
-                    looking" is the system working; "nobody has a device
-                    registered" is the whole feature being off for that person;
-                    "held until morning" is a notification that still exists.
-                    A single Suppressed count would hide all three behind each
-                    other. */}
+                {/* Migration 050 built push_sends to answer it and nothing read the
+                    table, which is the same amount of evidence as not having built it. */}
                 {d.pushDelivery && (() => {
                   const p = d.pushDelivery;
                   const t = p.totals || {};
@@ -4359,11 +3878,9 @@ export default function RevenueScreen({
                   for (const r of (p.byTypeAndOutcome || [])) {
                     byOutcome[r.outcome] = (byOutcome[r.outcome] || 0) + r.pushes;
                   }
-                  // Every outcome services/pushHelper.js can write, in the
-                  // order a person reads them: what landed, then what did not
-                  // and why. A key that arrives without an entry here still
-                  // renders, under its own raw name, because an unexplained
-                  // count is better than a count silently dropped.
+                  // A key that arrives without an entry here still renders, under its own
+                  // raw name, because an unexplained count is better than a count
+                  // silently dropped.
                   const WORDS = {
                     delivered: 'Reached at least one device',
                     failed: 'The provider refused or timed out',
@@ -4383,10 +3900,7 @@ export default function RevenueScreen({
                     ...seen.filter((k) => !ORDER.includes(k)).sort(),
                   ];
                   const attempts = Number.isFinite(t.attempts) ? t.attempts : null;
-                  // A number the sentence below interpolates, so it has to be a
-                  // number. count() answers null for anything unmeasured, and
-                  // "null devices reached" reads as a bug rather than as an
-                  // absence.
+                  // A number the sentence below interpolates, so it has to be a number.
                   const reached = Number.isFinite(t.devicesReached) ? t.devicesReached : 0;
                   return (
                     <div key="push-delivery" style={{ ...card, border: p.configured === false ? `1px solid ${colors.amber}` : undefined }}>
@@ -4420,23 +3934,6 @@ export default function RevenueScreen({
                   );
                 })()}
 
-                {/* WHAT ANSWERED THE FORECASTS.
-                    routes/admin.js has served this block since 2026-08-26 and
-                    nothing rendered it, which is the same half-finished shape
-                    the push ledger above was in: the number that answers "is
-                    a venue's own data actually doing the work" was computed,
-                    carried across the wire, pinned by two server tests, and
-                    shown to nobody.
-                    It answers whether a venue's own data or the rule engine
-                    made each forecast, and of the first, whether the venue's
-                    curve (serve mode curve_offset, no model run) or the ONNX
-                    model did; mlPredictor counts both under ml on purpose.
-                    services/crowdEngine.js is the rule-based fallback and it
-                    is used whenever the model files are missing, the ship gate
-                    fails, features mismatch, a venue has no baseline, or the
-                    request throws. Every one of those is silent. A server that
-                    loaded and then served nothing looks identical, from
-                    outside, to one that is working. */}
                 {d.predictionCoverage && (() => {
                   const p = d.predictionCoverage;
                   const total = Number.isFinite(p.total) ? p.total : null;
@@ -4484,10 +3981,9 @@ export default function RevenueScreen({
                       {p.noCurveFallback !== true && p.noCurveFallbackSwitch === true && (
                         <p style={{ ...sub, margin: '10px 0 0' }}>{hubFallbackNotServedWords(p)}</p>
                       )}
-                      {/* The counter lives in the server's memory and restarts
-                          with each deploy, so a small number here is not
-                          evidence that a venue's own data goes unused. Said on
-                          every reading, with the time where the server sends it. */}
+                      {/* The counter lives in the server's memory and restarts with each
+                          deploy, so a small number here is not evidence that a venue's
+                          own data goes unused. */}
                       <p style={{ ...sub, margin: '10px 0 0' }}>Counting since the last deploy{p.since ? `, ${new Date(p.since).toLocaleString()}` : ''}.</p>
                     </div>
                   );
@@ -4555,59 +4051,19 @@ export default function RevenueScreen({
                   ))}
                 </div>
 
-                {/* 6. The watchlist used to be its own panel here, listing
-                    eight vendors that all appear on the inventory above. Two
-                    lists of the same vendors on one screen is worse than one:
-                    the reader has to work out whether the second list is a
-                    subset, a contradiction or an update. The long-form note on
-                    each watchlist entry is now rendered inside that vendor's
-                    inventory row, so the prose still has exactly one home and
-                    the screen has one list. costModel.WATCHLIST is unchanged
-                    and is still what the row resolves against. */}
+                {/* The long-form note on each watchlist entry is now rendered inside that
+                    vendor's inventory row, so the prose still has exactly one home and
+                    the screen has one list. */}
               </div>
             );
           })()}
 
           {activeTab === 'projections' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {/* Deleted 2026-08-13, all three fabricated:
-                    • "12-Month Projection" — $18K/$28K/$38K/$46K quarters and
-                      Y1 $130K / Y2 $435K / Y3 $1.14M, with a bar chart whose
-                      heights were literally `40 + i * 20` pixels.
-                    • "EOY Targets" — a current column reading 8,500 users,
-                      167 venue partners, 4 cities, $10.8K monthly revenue,
-                      and progress bars derived from those.
-                    • "Key Insights" — Austin saturation, 24% Pro conversion,
-                      acquisition cost down 15% MoM.
-                  Flock has roughly zero users, no venue partners, no cities,
-                  no revenue and a paywall that has never been switched on, so
-                  every one of those was invented. They sat directly above the
-                  real hand-maintained expense figures and borrowed credibility
-                  from them. Inventing metrics is banned outright (DESIGN-STANDARD
-                  H13), and the fake venue analytics tab went the same way on
-                  2026-08-12. What replaces them is burn and break-even, which
-                  are computed from the expense arrays below. */}
 
-              {/* Burn and break-even.
-                  ------------------------------------------------------------
-                  These used to be computed from a MONTHLY / ANNUAL / ONE_TIME
-                  array typed into this file. That array was the real
-                  spend and it was five vendors out of date: it knew about
-                  Railway, the two developer tools, the Apple fee and the
-                  BestTime corpus, and had never heard of Gemini, Google Places, Cloud
-                  Vision, MapTiler or the domain. It also sat two tabs away
-                  from a set of API ceilings nobody had ever priced.
-
-                  The arrays now live in backend/services/costModel.js, which
-                  is where the rate card and the meters are, and this panel
-                  reads the same payload the Costs tab does. One source, so a
-                  changed bill changes both. The full picture, including what
-                  the meters have actually spent and what the ceilings would
-                  permit, is on the Costs tab; this is the two-number version
-                  the projections need.
-
-                  Still true of everything below: nothing here is a
-                  measurement of anything that has happened. */}
+              {/* The arrays now live in backend/services/costModel.js, which is where the
+                  rate card and the meters are, and this panel reads the same payload the
+                  Costs tab does. */}
               {(() => {
                 const fixed = costsData && costsData.fixed;
                 // Flock Pro, monthly plan, as the code states it. The money hub
@@ -4638,33 +4094,23 @@ export default function RevenueScreen({
 
                 const monthlyTotal = fixed.monthlyUsd;
                 const annualTotal = fixed.annualUsd;
-                // The burn is the same figure the Costs tab calls all in: the
-                // code's bills, the reconciled bills and the expense list,
-                // each counted once. The list below stays the code's own lines.
-                // Without the list, the fallback still adds the reconciled
-                // lines, the same way the Costs tab's does: Railway and Google
-                // Cloud live there, and leaving them out would drop both.
+                // The burn is the same figure the Costs tab calls all in: the code's
+                // bills, the reconciled bills and the expense list, each counted once.
                 const ledger = costsData.expenses && costsData.expenses.status === 'ok' ? costsData.expenses : null;
                 const reconciledMonthly = (costsData.reconciled?.lines || []).reduce((s2, l) => s2 + (Number.isFinite(l.usdPerMonth) ? l.usdPerMonth : 0), 0);
                 const listCutShort = !!(costsData.expenses && costsData.expenses.truncated);
                 const effectiveMonthly = ledger ? ledger.burnMonthlyUsd : (listCutShort ? null : fixed.effectiveMonthlyUsd + reconciledMonthly);
-                // What one subscriber actually leaves, from the hub the Overview
-                // loaded (Stripe's fees on the web, Apple's cut in the App
-                // Store), so this tile and the Overview give one answer. Before
-                // the Overview has loaded, the plain price is used and the line
+                // Before the Overview has loaded, the plain price is used and the line
                 // under the figure says so.
                 const hubBe = hubMemo.data && hubMemo.data.net && hubMemo.data.net.breakEven;
-                // Unrounded where the hub sends it: dividing the burn by a
-                // per-subscriber figure already rounded to the cent gave 100
-                // where the Overview, from the same burn, said 101.
+                // Unrounded where the hub sends it: dividing the burn by a per-subscriber
+                // figure already rounded to the cent gave 100 where the Overview, from
+                // the same burn, said 101.
                 const perUnit = (b) => {
                   const c = b && Number.isFinite(b.netPerUnitExactCents) ? b.netPerUnitExactCents : (b ? b.netPerUnitCents : null);
                   return Number.isFinite(c) && c > 0 ? c / 100 : null;
                 };
                 const webNet = perUnit(hubBe && hubBe.proWeb);
-                // In whole cents of burn over unrounded cents per subscriber,
-                // the operands the Overview divides: in dollars, $7,979.31
-                // over $3.546 rounded up one subscriber past the Overview.
                 const burnCents = Number.isFinite(effectiveMonthly) ? Math.round(effectiveMonthly * 100) : null;
                 const centsOf = (b, fallbackUsd) => (b && Number.isFinite(b.netPerUnitExactCents) && b.netPerUnitExactCents > 0
                   ? b.netPerUnitExactCents
@@ -4704,13 +4150,9 @@ export default function RevenueScreen({
                     title="Fixed expenses in the code"
                     chips={<HubChip tone="muted">{`${usd0(fixed.effectiveMonthlyUsd)}/mo effective`}</HubChip>}
                   >
-                    {/* A LINE NOBODY HAS SEEN ON AN INVOICE SAYS SO HERE TOO.
-                        This list printed a label and a number and nothing
-                        else, so Vercel's assumed $0 read as a confirmed free
-                        tier and the domain's $12 placeholder read as a bill.
-                        The Costs tab carries the reason for each one; this tab
-                        carries the mark, because a figure that is marked on one
-                        screen and bare on the next is not marked. */}
+                    {/* The Costs tab carries the reason for each one; this tab carries
+                        the mark, because a figure that is marked on one screen and bare
+                        on the next is not marked. */}
                     {/* A cancelled subscription (endedOn) says so here as on the
                         Costs tab, so its $0 never reads as a free plan. */}
                     {(fixed.monthly || []).map((e) => row(e.endedOn ? `${e.label} (cancelled ${e.endedOn})` : e.verified ? e.label : `${e.label} (unverified)`, `$${e.usd}`, '/mo'))}
@@ -4778,9 +4220,8 @@ export default function RevenueScreen({
               </button>
             );
 
-            // Nothing has been measured: the read is in flight, it failed, or
-            // it has not happened. None of those is a zero, and printing them
-            // as zeros under a "Live data" label is inventing a measurement.
+            // Nothing has been measured: the read is in flight, it failed, or it has not
+            // happened.
             if (!data) {
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
@@ -4843,9 +4284,7 @@ export default function RevenueScreen({
               { label: ttcLabel, value: ttcShown ? hoursWords(ttc.medianHours) : ttc ? 'Not yet' : 'No data', color: colors.navy },
               { label: 'People accounts', value: stat(data.totalUsers, (v) => v.toLocaleString()), color: colors.navy },
             ];
-            // Who keeps their plans, by how often they turn up. The bar's
-            // widths are each group's share of the four; the numbers beside
-            // the swatches are the server's.
+            // Who keeps their plans, by how often they turn up.
             const reliability = [
               { key: 'reliable', label: '80%+', value: data.reliabilityDistribution?.reliable || 0, color: colors.steel },
               { key: 'moderate', label: '50-79%', value: data.reliabilityDistribution?.moderate || 0, color: '#F59E0B' },

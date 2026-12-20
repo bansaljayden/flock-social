@@ -36,8 +36,7 @@ November 2026 (`VENUE_BILLING_ENABLED`), and Flock Pro, the optional consumer
 subscription, on flockcorp.com since 13 November 2026 (`PAYWALL_ENABLED`). The
 iPhone app sells nothing yet. A venue account is free, and the paid
 plan is Roost at $99/month or $990/year per location with a 14-day trial
-(VENUE_PLAN_PRICE in the app and Terms 9.6). `MONEY-MODEL.md` has the prices and
-what each plan changes.
+(VENUE_PLAN_PRICE in the app and Terms 9.6).
 
 **Not built yet**, so nothing in this repo or on the site sells it:
 promoted placement in vote lists, slow-night push offers, and any story UI.
@@ -589,10 +588,8 @@ was never carried forward with the app after that.
 
 | File | What |
 |---|---|
-| `MONEY-MODEL.md` | Monetization reality: venue B2B first, consumer Pro later |
 | `MODERATION-LEGAL.md` | Moderation and legal commitments the code must keep |
 | `SECURITY.md` | How to report a security problem |
-| `frontend/DESIGN.md` / `BRAND-TYPOGRAPHY.md` | What the app and the site look like, and the type they are set in |
 | `flock-sensor/FLUX-GUIDE.md` | Every part of the Flux sensor, what it does and what it plugs into |
 | `flock-sensor/models/NOTICE.md` | The 28 datasets the people counter learned from, with their licences |
 | `backend/scripts/ml/RETRAIN.md` | Crowd-model retrain runbook and ship gate |

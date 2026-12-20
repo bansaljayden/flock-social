@@ -1,25 +1,5 @@
 #!/usr/bin/env node
-// ---------------------------------------------------------------------------
 // flock-admin: Flock's admin routes from a terminal, with an admin access key.
-// ---------------------------------------------------------------------------
-// The admin routes take a signed-in admin, and an admin access key
-// (backend/middleware/adminKeys.js) is a second credential for the admin
-// routes it lists. This tool reads the key from a file on this computer and
-// calls those routes, so admin work does not need a browser where the owner is
-// signed in. README.md beside this file says how a key is minted, where it is
-// kept, how it is revoked and what it cannot do.
-//
-// Plain Node 18 or later, no packages. The key is never printed: every line
-// this tool writes goes through scrub() first, and nothing it sends carries
-// the key anywhere but the Authorization header of an https request to the
-// API (or plain http to this machine, for a local server).
-//
-// Every write needs --yes. Without it the tool says what it would do, sends
-// nothing that changes anything, and exits 3.
-//
-// Exit codes: 0 done, 1 the API refused or failed, 2 the command line was
-// wrong, 3 a write that was not confirmed with --yes.
-// ---------------------------------------------------------------------------
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -56,9 +36,6 @@ export function scrub(text) {
   return String(text).replace(KEY_ANYWHERE, '[admin key]').replace(JWT_ANYWHERE, '[session token]');
 }
 
-// ---------------------------------------------------------------------------
-// The command line
-// ---------------------------------------------------------------------------
 
 const BOOLEAN_FLAGS = new Set(['yes', 'dry-run', 'json', 'all', 'help', 'replace', 'verified', 'credit', 'stopped', 'wait']);
 // How often mint --wait asks whether the key was approved, and how long past
@@ -107,9 +84,7 @@ export function parseArgs(argv) {
   return { positionals, flags };
 }
 
-// The API's address: https, or plain http to this machine for a local
-// server. The key is never sent anywhere else, and never to a path a typo
-// could point at another service.
+// The API's address: https, or plain http to this machine for a local server.
 export function apiBase(flags = {}, env = process.env) {
   const raw = flags.api || env.FLOCK_API_URL || DEFAULT_API;
   let u;
@@ -145,9 +120,6 @@ export function adminPath(input) {
   return rebuilt ? `${pathname}?${rebuilt}` : pathname;
 }
 
-// ---------------------------------------------------------------------------
-// The key file
-// ---------------------------------------------------------------------------
 
 // A key written by Notepad, by PowerShell's `>` (UTF-16) or by Set-Content
 // (ANSI) all read back as the same text.
@@ -179,7 +151,7 @@ export function readKey(env = process.env) {
     buf = fs.readFileSync(file);
   } catch (err) {
     if (err.code === 'ENOENT') {
-      throw new UsageError(`No admin key at ${file}. Mint one (tools/flock-admin/README.md), or set FLOCK_ADMIN_KEY.`);
+      throw new UsageError(`No admin key at ${file}. Mint one, or set FLOCK_ADMIN_KEY.`);
     }
     throw new UsageError(`The key file ${file} could not be read (${err.code || err.message}).`);
   }
@@ -202,9 +174,6 @@ export function writeKeyFile(file, key, { replace = false } = {}) {
   try { fs.chmodSync(file, 0o600); } catch { /* Windows keeps the profile folder's own permissions */ }
 }
 
-// ---------------------------------------------------------------------------
-// Talking to the API
-// ---------------------------------------------------------------------------
 
 async function call(ctx, method, p, { body, bearer } = {}) {
   const headers = {
@@ -238,9 +207,6 @@ async function call(ctx, method, p, { body, bearer } = {}) {
   return json;
 }
 
-// ---------------------------------------------------------------------------
-// Words
-// ---------------------------------------------------------------------------
 
 // A time as a calendar day. A bare YYYY-MM-DD (a bill's renewal) is that day
 // wherever this runs: read as a time it is UTC midnight, the day before here.
@@ -266,17 +232,11 @@ function table(rows) {
   return rows.map((r) => r.map((c, i) => (i === r.length - 1 ? String(c) : String(c).padEnd(widths[i]))).join('  ').trimEnd()).join('\n');
 }
 
-// The dashboard's own words for the money hub (frontend/src/lib/moneyHubSummary.js):
-// plain JavaScript with no imports, loaded as a module straight from its text,
-// so this tool prints exactly what the Overview draws.
 export async function loadHubWords(file = HUB_WORDS_FILE) {
   const src = fs.readFileSync(file, 'utf8');
   return import(`data:text/javascript;base64,${Buffer.from(src, 'utf8').toString('base64')}`);
 }
 
-// ---------------------------------------------------------------------------
-// The commands
-// ---------------------------------------------------------------------------
 
 const HELP = `flock-admin: Flock's admin routes with an admin access key.
 
@@ -469,9 +429,8 @@ async function cmdExpensesAdd(ctx) {
   return EXIT.ok;
 }
 
-// RECEIPTS FROM EMAIL (backend/services/receiptInbox.js): the receipts the
-// owner's Gmail forwards that wait for an answer. They arrive in the money
-// hub's payload, and confirm and dismiss are the dashboard's buttons.
+// Receipts from email (backend/services/receiptInbox.js): the receipts the owner's Gmail
+// forwards that wait for an answer.
 function receiptId(idText, sub) {
   if (!/^\d+$/.test(String(idText || ''))) throw new UsageError(`receipts ${sub} needs the receipt's id, a whole number from receipts list.`);
   return Number(idText);
@@ -712,9 +671,6 @@ async function cmdKeySave(ctx, from) {
   return EXIT.ok;
 }
 
-// ---------------------------------------------------------------------------
-// The entry point
-// ---------------------------------------------------------------------------
 
 // `io` is for tests: { env, stdout, stderr, stdin, fetch, hubWordsFile }.
 export async function main(argv, io = {}) {
@@ -801,9 +757,7 @@ export async function main(argv, io = {}) {
   }
 }
 
-// Run as a program, not when a test imports it. Both sides are real paths,
-// compared without case on Windows, so a junction or a lower-case drive letter
-// on the command line still counts.
+// Run as a program, not when a test imports it.
 function invokedDirectly() {
   if (!process.argv[1]) return false;
   try {

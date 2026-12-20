@@ -1,43 +1,7 @@
 'use strict';
-// ---------------------------------------------------------------------------
-// EVERY PRICE THIS REPOSITORY WRITES DOWN, AND WHERE.
-//
-// The owner's money hub (services/moneyHub.js, GET /api/admin/money) reads the
-// prices Stripe will actually charge and sets each one beside every place the
-// code states a price, so a mismatch is a sentence on the admin screen instead
-// of a customer finding it. This file is the list of those places.
-//
-// WHY A LIST AND NOT A LOOKUP. Most of these prices live in files the running
-// server cannot read: the app bundle (VENUE_PLAN_PRICE in App.js), the Terms
-// page, the crawler files, the public docs, an email template. So each entry
-// carries the amount it expects AND the pattern that finds that amount in its
-// file, and two suites hold the two together: backend/__tests__/moneyHub.test.js
-// and frontend/src/__tests__/moneyHubOverview.test.js each read every file
-// named here and fail the moment an amount moves without this list moving with
-// it. The frontend one is the one that runs on a push that only touches the
-// app.
-//
-// The one price the server CAN read, VENUE_PRICE_USD in routes/admin.js, is
-// passed in by that route at request time (`runtime`), so the hub compares
-// the value actually running rather than this file's copy of it.
-//
-// ARITHMETIC IS NOT LISTED. MONEY-MODEL.md works sums out from these prices
-// (what a subscriber nets after Apple's cut, how many venues clear a target).
-// Those follow the list price they start from, so a Stripe price change flags
-// the doc through its list-price entry, and whoever fixes the doc redoes the
-// sums.
-//
-// No requires, on purpose: the frontend suite loads this file directly, and a
-// require here would drag the database pool into a browser test.
-// ---------------------------------------------------------------------------
+// This file is the list of those places.
 
-// product: 'pro' (Flock Pro) or 'roost' (the venue plan). There is no third
-// product: the $35 venue plan that sat under Roost was retired before anything
-// could sell it (VENUE-PRICING.md section 4), and nothing states it any more.
-// plan: 'monthly' | 'yearly' | 'founding'.
-// pattern / group: how the tests find this amount in `file`. The captured
-// text is compared as dollars, commas ignored. Patterns use \s+ wherever the
-// file may wrap a sentence onto a new line.
+// product: 'pro' (Flock Pro) or 'roost' (the venue plan).
 const STATED_PRICES = [
   {
     id: 'pro-monthly-paywall-doc',
@@ -124,9 +88,7 @@ const STATED_PRICES = [
     group: 2,
   },
   // The same Terms text again, in the static page served to AI crawlers
-  // (frontend/api/marketing-page.js). aiCrawlerSurface.test.js keeps it equal
-  // to the React page; listing it here puts it on the hub beside Stripe as a
-  // place the price is published in its own right.
+  // (frontend/api/marketing-page.js).
   {
     id: 'roost-monthly-terms-served',
     product: 'roost',
@@ -161,10 +123,6 @@ const STATED_PRICES = [
     group: 1,
   },
   // The crawler summary AI answer engines read (frontend/public/llms.txt).
-  // It said "will be" while VENUE_BILLING_ENABLED was unset and checkout
-  // could not run; Roost has been on sale since the variable went on
-  // (2026-11-10), and it says "is" since 2026-11-13. Whitespace is \s+ because
-  // the file is wrapped by hand and a reflow should not read as a missing price.
   {
     id: 'roost-monthly-llms',
     product: 'roost',
@@ -187,10 +145,6 @@ const STATED_PRICES = [
     pattern: 'Roost, the venue plan, is \\$(\\d+)\\s+a\\s+month\\s+or\\s+\\$([\\d,]+)\\s+a\\s+year\\s+per\\s+location',
     group: 2,
   },
-  // The one email a venue account from before Roost had a price is sent
-  // (backend/templates/roostNoticeEmail.js). Its prices are constants the
-  // email prints; roostNotice.test.js holds them to Terms 9.6, and this puts
-  // them beside Stripe as well.
   {
     id: 'roost-monthly-notice-email',
     product: 'roost',
@@ -213,9 +167,7 @@ const STATED_PRICES = [
     pattern: 'const ROOST_YEARLY_USD = (\\d+);',
     group: 1,
   },
-  // The public docs (HOW-IT-WORKS.md and MONEY-MODEL.md ship to the public
-  // mirror). The repo docs table left README.md for HOW-IT-WORKS.md on
-  // 2026-11-29; the ids keep their old names.
+  // The public docs (HOW-IT-WORKS.md and MONEY-MODEL.md ship to the repository).
   {
     id: 'roost-monthly-readme',
     product: 'roost',
@@ -243,7 +195,7 @@ const STATED_PRICES = [
     product: 'pro',
     plan: 'monthly',
     usd: 3.99,
-    file: 'MONEY-MODEL.md',
+    file: 'notes/MONEY-MODEL.md',
     what: 'the Flock Pro price in the public money model',
     kind: 'doc',
     pattern: 'Flock Pro costs \\$([\\d.]+) a month or \\$([\\d.]+) a year',
@@ -254,7 +206,7 @@ const STATED_PRICES = [
     product: 'pro',
     plan: 'yearly',
     usd: 29.99,
-    file: 'MONEY-MODEL.md',
+    file: 'notes/MONEY-MODEL.md',
     what: 'the Flock Pro price in the public money model',
     kind: 'doc',
     pattern: 'Flock Pro costs \\$([\\d.]+) a month or \\$([\\d.]+) a year',
@@ -265,7 +217,7 @@ const STATED_PRICES = [
     product: 'roost',
     plan: 'monthly',
     usd: 99,
-    file: 'MONEY-MODEL.md',
+    file: 'notes/MONEY-MODEL.md',
     what: 'the Roost price in the public money model',
     kind: 'doc',
     pattern: 'Roost costs\\s+\\$(\\d+) a month or \\$([\\d,]+) a year\\s+per location',
@@ -276,16 +228,14 @@ const STATED_PRICES = [
     product: 'roost',
     plan: 'yearly',
     usd: 990,
-    file: 'MONEY-MODEL.md',
+    file: 'notes/MONEY-MODEL.md',
     what: 'the Roost price in the public money model',
     kind: 'doc',
     pattern: 'Roost costs\\s+\\$(\\d+) a month or \\$([\\d,]+) a year\\s+per location',
     group: 2,
   },
-  // The Flock Pro offers in the site's structured data (frontend/public/
-  // index.html), what search results show beside the app since 2026-11-18.
-  // Each offer states its price twice, as the offer and as its unit price;
-  // the pattern matches only when the two agree (\\2 repeats the first).
+  // Each offer states its price twice, as the offer and as its unit price; the pattern
+  // matches only when the two agree (\\2 repeats the first).
   {
     id: 'pro-monthly-structured-data',
     product: 'pro',
@@ -312,14 +262,8 @@ const STATED_PRICES = [
   },
 ];
 
-// EVERY ROOST TRIAL LENGTH WRITTEN DOWN, AND WHERE. A trial is not a Stripe
-// price, so the hub has nothing in Stripe to set these beside: checkout takes
-// its trial from TRIAL_DAYS in backend/services/venueBilling.js. The two suites
-// that read STATED_PRICES read this list too, and the backend one also holds
-// every entry to TRIAL_DAYS, so a trial that changes in one place and not the
-// others fails a test instead of reaching a venue. Flock Pro has no trial
-// (proBilling.js trialDays() is 0 unless PRO_WEB_TRIAL_DAYS is set, and the App
-// Store products carry no introductory offer), so nothing lists one.
+// A trial is not a Stripe price, so the hub has nothing in Stripe to set these beside:
+// checkout takes its trial from TRIAL_DAYS in backend/services/venueBilling.js.
 const STATED_TRIALS = [
   {
     id: 'roost-trial-notice-email',
@@ -361,17 +305,15 @@ const STATED_TRIALS = [
     id: 'roost-trial-money-model',
     product: 'roost',
     days: 14,
-    file: 'MONEY-MODEL.md',
+    file: 'notes/MONEY-MODEL.md',
     what: 'the Roost trial in the public money model',
     pattern: 'per location, with a (\\d+)-day free trial',
     group: 1,
   },
 ];
 
-// Which environment variable names the Stripe price for each product and
-// plan, so the hub can say "STRIPE_PRICE_PRO_YEARLY points at a monthly
-// price" rather than only "the amounts differ". A stated price whose product
-// and plan have no entry here reads as "nothing in Stripe sells it".
+// A stated price whose product and plan have no entry here reads as "nothing in Stripe
+// sells it".
 const PRICE_ENV = {
   pro: { monthly: 'STRIPE_PRICE_PRO_MONTHLY', yearly: 'STRIPE_PRICE_PRO_YEARLY' },
   roost: {
@@ -381,10 +323,8 @@ const PRICE_ENV = {
   },
 };
 
-// The App Store product ids the RevenueCat offering is meant to carry
-// (PAYWALL.md, "flock_pro_monthly" and "flock_pro_yearly"), and the package
-// each belongs in. Used to read an App Store purchase's plan and to check the
-// current offering points each package at the right product.
+// Used to read an App Store purchase's plan and to check the current offering points each
+// package at the right product.
 const APP_STORE_PRODUCTS = {
   flock_pro_monthly: { plan: 'monthly', packageKey: '$rc_monthly', duration: 'P1M' },
   flock_pro_yearly: { plan: 'yearly', packageKey: '$rc_annual', duration: 'P1Y' },
