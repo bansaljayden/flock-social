@@ -33,8 +33,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Called when the application is about to terminate. Save data if appropriate. See also applicationDidEnterBackground:.
     }
 
-    // Push notifications: @capacitor-firebase/messaging never sees the APNs
-    // device token unless these callbacks repost it through NotificationCenter.
+    // The push plugin only gets the device token if these callbacks pass it on.
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: deviceToken)
     }
@@ -47,16 +46,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         NotificationCenter.default.post(name: Notification.Name.init("didReceiveRemoteNotification"), object: completionHandler, userInfo: userInfo)
     }
 
-    // The shell follows the UIScene lifecycle, and this names the delegate each
-    // scene gets (SceneDelegate.swift, which builds the window). The name
-    // matches UISceneConfigurationName in Info.plist's scene manifest.
-    //
-    // Two methods that used to sit below are gone because iOS no longer calls
-    // them once the manifest is there: application(_:open:options:) and
-    // application(_:continue:restorationHandler:). A URL or a universal link
-    // that opens the app now arrives at SceneDelegate. The four foreground and
-    // background methods above are not called either; they were always empty.
-    // The push callbacks above are app-level and still run.
+    // The name matches the scene manifest in Info.plist. SceneDelegate.swift builds the window.
     func application(_ application: UIApplication,
                      configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
