@@ -16,6 +16,7 @@ import UsualNightStrip from '../venue/UsualNightStrip';
 // What the card's open pill says: right now, later today, or that day.
 import { cardOpenPill } from '../../lib/cardOpenPill';
 import { isLaterDay } from '../../lib/usualNight';
+import { venueCardFor } from '../../lib/planAsDm';
 
 // The consent question's two answers, drawn the same: neither is the filled one (the
 // consent block, below, says why).
@@ -632,6 +633,7 @@ export default function BirdiePanel({
           {/* It sizes itself, up to the panel's height less a strip of the dimmed answer above,
               with its own scroll. Held to 60% it cut off "Start a flock here" on a 380px panel. */}
           {aiShareVenue && (() => {
+            const card = venueCardFor({ ...aiShareVenue, photo_url: aiShareVenue.photo_url ? `${BASE_URL}${aiShareVenue.photo_url}` : null });
             // The people this account already messages, newest first as the Messages tab
             // lists them, at most five.
             const refused = (map, id) => Boolean(map && (map[String(id)] || map[id]));
@@ -667,11 +669,9 @@ export default function BirdiePanel({
                   ) : (
                     (() => {
                       const shareable = flocks.filter(f => f.status !== 'completed' && f.status !== 'cancelled');
-                      // Birdie's venue-card sender, the third one in the file.
                       return shareable.length > 0 ? shareable.map(f => (
                       <button className="hit44" key={f.id} onClick={() => {
-                        const venueData = { name: aiShareVenue.name, addr: aiShareVenue.address, stars: aiShareVenue.rating, rating: aiShareVenue.rating, price_level: aiShareVenue.price_level, place_id: aiShareVenue.place_id };
-                        transmitFlockMessage(f.id, `Check out ${aiShareVenue.name}!`, { message_type: 'venue_card', venue_data: venueData });
+                        transmitFlockMessage(f.id, `Check out ${card.name}!`, { message_type: 'venue_card', venue_data: card });
                         setAiShareVenue(null);
                         closeAiChat();
                         setSelectedFlockId(f.id);
@@ -689,7 +689,7 @@ export default function BirdiePanel({
                         <div data-share-empty style={{ padding: '14px 16px 12px', textAlign: 'center' }}>
                           <BirdieStill bird={WARM_BIRD} size={56} style={{ margin: '0 auto 8px' }} />
                           <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-primary)', margin: '0 0 12px' }}>No flocks to send this to yet</p>
-                          <button className="hit44" onClick={() => { setAiShareVenue(null); closeAiChat(); setSelectedVenueForCreate({ name: aiShareVenue.name, addr: aiShareVenue.address, rating: aiShareVenue.rating, price_level: aiShareVenue.price_level, place_id: aiShareVenue.place_id }); setCurrentScreen('create'); }} style={{ padding: '10px 20px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>
+                          <button className="hit44" onClick={() => { setAiShareVenue(null); closeAiChat(); setSelectedVenueForCreate(card); setCurrentScreen('create'); }} style={{ padding: '10px 20px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>
                             Start a flock here
                           </button>
                         </div>
@@ -704,8 +704,7 @@ export default function BirdiePanel({
                         <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-secondary)', margin: '4px 12px 2px' }}>Or send it to a friend</p>
                         {friends.map((d) => (
                           <button className="hit44" key={`dm-${d.userId}`} onClick={() => {
-                            const venueData = { name: aiShareVenue.name, addr: aiShareVenue.address, stars: aiShareVenue.rating, rating: aiShareVenue.rating, price_level: aiShareVenue.price_level, place_id: aiShareVenue.place_id };
-                            transmitDm(d.userId, { text: `Check out ${aiShareVenue.name}!`, message_type: 'venue_card', venue_data: venueData, image_url: null, reply_to_id: null, reply_to: null });
+                            transmitDm(d.userId, { text: `Check out ${card.name}!`, message_type: 'venue_card', venue_data: card, image_url: null, reply_to_id: null, reply_to: null });
                             setAiShareVenue(null);
                             closeAiChat();
                             setSelectedDmId(d.userId);
