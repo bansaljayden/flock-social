@@ -54,7 +54,6 @@ jest.mock('@capacitor-firebase/messaging', () => ({
 
 const flush = async (n = 4) => {
   for (let i = 0; i < n; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 };
@@ -66,7 +65,6 @@ beforeEach(() => {
   jest.resetModules();
   mockCap.reset();
   mockFcm.reset();
-  // eslint-disable-next-line global-require
   nav = require('../services/pushNavigation');
 });
 afterEach(() => { delete window.Capacitor; });
@@ -112,7 +110,6 @@ describe('an alarm names its recipient, and only that account may open it', () =
 
   test('a sign-out clears the tray on the device, and the queue with it', async () => {
     window.Capacitor = NATIVE();
-    // eslint-disable-next-line global-require
     const firebase = require('../services/firebase');
     await flush();
     firebase.routeNotification(ALARM);
@@ -125,7 +122,6 @@ describe('an alarm names its recipient, and only that account may open it', () =
 
   test('on the web the clear never loads the native plugin', async () => {
     delete window.Capacitor;
-    // eslint-disable-next-line global-require
     const firebase = require('../services/firebase');
     await flush();
     expect(() => firebase.forgetDeliveredNotifications()).not.toThrow();

@@ -64,7 +64,6 @@ describe('removing a trusted contact that is already gone', () => {
   function run(deleteImpl) {
     let rows = [{ id: 1, contact_name: 'Mum' }, { id: 2, contact_name: 'Dad' }];
     const toasts = [];
-    // eslint-disable-next-line no-new-func
     const handler = new Function(
       'deleteTrustedContact', 'setTrustedContacts', 'showToast', 'window', 'userMessage',
       `return (${body});`

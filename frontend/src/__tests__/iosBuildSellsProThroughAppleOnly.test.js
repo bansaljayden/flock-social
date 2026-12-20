@@ -253,7 +253,6 @@ describe('the You tab', () => {
       );
       expect(container.querySelector('a[href="/pro"]')).toBeNull();
       screen.getByRole('button', { name: /Flock Pro/ }).click();
-      // eslint-disable-next-line no-await-in-loop
       await waitFor(() => expect(setPaywallTrigger).toHaveBeenCalledWith('settings'));
       unmount();
     }
@@ -529,7 +528,6 @@ describe('what Birdie is asked to leave out', () => {
   test('iap and unset: the request is as before, with no purchases field, since Pro is sold', async () => {
     for (const flag of ['iap', undefined]) {
       setFlag(flag);
-      // eslint-disable-next-line no-await-in-loop
       expect({ flag, sent: 'purchases' in (await sentBody()) }).toEqual({ flag, sent: false });
     }
   });

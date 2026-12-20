@@ -289,7 +289,6 @@ async function freeForecast(placeId, dow, hour, now = new Date()) {
 // Built through advisorFacts.makeFact (required lazily: that module requires this one
 // lazily too, so the cycle never closes at load).
 function factKit() {
-  // eslint-disable-next-line global-require
   const { makeFact, makeRefusal } = require('./advisorFacts');
   return { makeFact, makeRefusal };
 }

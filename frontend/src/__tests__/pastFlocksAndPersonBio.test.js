@@ -271,7 +271,6 @@ describe('past flocks screen', () => {
       needsEmailVerification: () => false,
     };
     const names = Object.keys(scope);
-    // eslint-disable-next-line no-new-func
     const run = new Function(...names, 'pf', `return (async () => {${RERUN_BODY}})();`);
     await run(...names.map((n) => scope[n]), { id: 10, name: 'Friday', event_time: null });
     return scope;

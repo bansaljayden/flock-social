@@ -210,7 +210,6 @@ test('JavaScript and SQL agree on who is under 18, on every boundary', async () 
   const sql = `SELECT ${reach.knownMinorSql('u', { asOf: '$2::date' })} AS minor FROM (SELECT $1::date AS date_of_birth) u`;
   const disagreements = [];
   for (const { today, dob } of cases) {
-    // eslint-disable-next-line no-await-in-loop
     const { rows } = await pool.query(sql, [dob, today]);
     const js = reach.knownMinor(dob, today);
     if (rows[0].minor !== js) disagreements.push(`${dob} on ${today}: SQL ${rows[0].minor}, JS ${js}`);
@@ -252,7 +251,6 @@ test('JavaScript and SQL agree on the settings that apply, with the age defaults
           for (const suggested of choices) rows.push({ dob, friendsOnly, suggested });
         }
       }
-      // eslint-disable-next-line no-await-in-loop
       const out = await pool.query(sql, [
         rows.map((_, i) => i), rows.map((x) => x.dob), rows.map((x) => x.friendsOnly), rows.map((x) => x.suggested), today,
       ]);
@@ -362,7 +360,6 @@ test('the switches read today\'s behaviour for every account that never chose, w
   const grown = await adult('Gus');
   const unknown = await mkUser('Nadia'); // no date of birth, as every iPhone signup
   for (const who of [minor, grown, unknown]) {
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('GET', '/api/users/me/privacy', { token: who.token });
     assert.strictEqual(res.status, 200, res.text);
     assert.deepStrictEqual(res.body, OPEN, who.name);
@@ -405,7 +402,6 @@ test('anything but the exact values is refused, with nothing written', async () 
     { invitesFrom: 'friends', showInSuggestions: 'no' },
   ];
   for (const body of refused) {
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('PUT', '/api/users/me/privacy', { token: grown.token, body });
     assert.strictEqual(res.status, 400, `${JSON.stringify(body)} was accepted`);
     assert.ok(typeof res.body.error === 'string' && res.body.error.length > 0);
@@ -446,12 +442,10 @@ test('POST /:id/invite: friends only, chosen by a teen or an adult, refuses a st
   const nobody = await call('POST', `/api/flocks/${flockId}/invite`, { token: host.token, body: { user_ids: [2147480000] } });
   assert.strictEqual(nobody.status, 200, nobody.text);
   for (const who of [kid, grown]) {
-    // eslint-disable-next-line no-await-in-loop
     const refused = await call('POST', `/api/flocks/${flockId}/invite`, { token: host.token, body: { user_ids: [who.id] } });
     assert.strictEqual(refused.status, 200, refused.text);
     assert.deepStrictEqual(invitedIds(refused), []);
     assert.strictEqual(refused.text, nobody.text, `a refused invite for ${who.name} answers exactly as an id with no account does`);
-    // eslint-disable-next-line no-await-in-loop
     assert.strictEqual(await membershipOf(flockId, who), null, 'and writes nothing');
   }
 
@@ -631,7 +625,6 @@ test('Quick Add keeps a teen who never chose, and leaves out anyone who turned i
   const openTeen = await teen('OpenTeen8', { suggested: true });
   await befriend(viewer, bridge);
   for (const u of [kid, grown, unknown, hidden, hiddenTeen, openTeen]) {
-    // eslint-disable-next-line no-await-in-loop
     await befriend(bridge, u);
   }
   const res = await call('GET', '/api/friends/suggestions', { token: viewer.token });
@@ -649,7 +642,6 @@ test('the Suggested row keeps a hidden flock mate for their friends only, and a 
   await befriend(viewer, hiddenFriend);
   const flockId = await mkFlock(viewer, { status: 'completed' });
   for (const u of [kid, grown, hidden, hiddenTeen, hiddenFriend]) {
-    // eslint-disable-next-line no-await-in-loop
     await addMember(flockId, u, 'accepted');
   }
   const res = await call('GET', '/api/users/suggested', { token: viewer.token });
@@ -765,9 +757,7 @@ test('with the age defaults on, the invite read keeps a teen who never chose fro
   for (const [alias, inviter] of [['users', '$2'], ['iu', '$2']]) {
     const read = `SELECT ${alias}.id FROM users ${alias} WHERE ${alias}.id = ANY($1::int[]) AND ${on.acceptsInvitesFromSql(alias, inviter)}`;
     const reached = async (who) => (await pool.query(read, [asked, who.id])).rows.map((r) => r.id).sort(byId);
-    // eslint-disable-next-line no-await-in-loop
     assert.deepStrictEqual(await reached(stranger), ids(grown, unknown, openTeen), alias);
-    // eslint-disable-next-line no-await-in-loop
     assert.deepStrictEqual(await reached(friend), ids(kid, grown, unknown, openTeen, strict), alias);
   }
 });

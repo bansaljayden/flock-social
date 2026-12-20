@@ -27,7 +27,6 @@ function unsentHandler(env) {
   const end = APP.indexOf('\n    });', at);
   const fn = APP.slice(at + 'const unsub = onDmMessageUnsent('.length, end + '\n    }'.length);
   const names = Object.keys(env);
-  // eslint-disable-next-line no-new-func
   return new Function(...names, `return ${fn};`)(...names.map((n) => env[n]));
 }
 
@@ -147,7 +146,6 @@ test('a thread is current only when it was read with the socket up and nothing d
   const head = 'const historyIsCurrent = useCallback(';
   const at = APP.indexOf(head);
   const body = APP.slice(at + head.length, APP.indexOf(', []);', at));
-  // eslint-disable-next-line no-new-func
   const make = (connected, marks, drops) => new Function('historyCurrentRef', 'socketDropsRef', 'getSocket', `return ${body};`)(
     { current: marks }, { current: drops }, () => ({ connected }),
   );

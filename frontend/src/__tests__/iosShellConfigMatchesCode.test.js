@@ -42,7 +42,6 @@ const g = (name) => (hasGeneratedConfig ? name : `${name} [${NEEDS_SYNC}]`);
 const testGenerated = hasGeneratedConfig ? test : test.skip;
 
 if (!hasGeneratedConfig) {
-  // eslint-disable-next-line no-console
   console.warn(
     `[iosShellConfig] ${NEEDS_SYNC}. The generated-config drift checks did NOT run.`
   );

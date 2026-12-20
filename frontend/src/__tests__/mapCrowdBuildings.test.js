@@ -247,7 +247,6 @@ test('the band changes exactly where App.js crowdBandFor changes', () => {
   const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
   const source = app.match(/const crowdBandFor = \(score\) => \{[\s\S]*?\n\};/);
   expect(source).not.toBeNull();
-  // eslint-disable-next-line no-new-func
   const crowdBandFor = new Function(`${source[0]}\nreturn crowdBandFor;`)();
   for (let score = 0; score <= 100; score += 1) {
     expect([score, crowdBuildingBand({ crowd: score })]).toEqual([score, crowdBandFor(score)]);

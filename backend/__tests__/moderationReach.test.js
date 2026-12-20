@@ -318,7 +318,6 @@ test('a venue event can be hidden and restored, and the owner is told', async ()
     ];
     log = [];
     emitted = [];
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('PUT', '/api/admin/reports/7', { action });
     assert.strictEqual(res.status, 200, `${action}: ${res.text}`);
     assert.strictEqual(ran(/UPDATE venue_events SET is_hidden/)[0].params[0], action === 'hide');
@@ -425,7 +424,6 @@ test('the image table and column come from the fixed map, never from the report 
   for (const bogus of ['users; DROP TABLE users', 'venue_events', '', 'profile_image_url', 'constructor', '__proto__', 'toString']) {
     handlers = [[/FROM content_reports/, () => ({ rows: [reportRow(bogus)], rowCount: 1 })]];
     log = [];
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('GET', '/api/admin/reports/7/image');
     assert.strictEqual(res.status, 404, `content_type ${JSON.stringify(bogus)}`);
     assert.strictEqual(log.filter((q) => /^SELECT .* AS image_url/.test(q.sql)).length, 0);
@@ -437,7 +435,6 @@ test('the takedown map is prototype-safe too, and refuses rather than 500s', asy
   for (const bogus of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
     handlers = [[/SELECT \* FROM content_reports WHERE id/, () => ({ rows: [reportRow(bogus)], rowCount: 1 })]];
     log = [];
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('PUT', '/api/admin/reports/7', { action: 'hide' });
     assert.strictEqual(res.status, 400, `content_type ${bogus} -> ${res.text}`);
     assert.strictEqual(ran(/SET is_hidden/).length, 0, bogus);
@@ -465,12 +462,10 @@ test('an unknown, non-numeric or out-of-range report id is a 404, never a 500', 
   for (const bad of ['abc', '99999999999', '0', '-1', '1.5', '2147483648']) {
     log = [];
     handlers = [];
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('GET', `/api/admin/reports/${bad}/image`);
     assert.strictEqual(res.status, 404, `id ${bad}`);
     assert.strictEqual(log.length, 0, `id ${bad} reached the database`);
     log = [];
-    // eslint-disable-next-line no-await-in-loop
     const put = await call('PUT', `/api/admin/reports/${bad}`, { action: 'dismiss' });
     assert.strictEqual(put.status, 404, `PUT id ${bad}`);
     assert.strictEqual(log.length, 0, `PUT id ${bad} reached the database`);
@@ -612,7 +607,6 @@ test('a report naming nothing is refused before the hourly budget is spent', asy
   // an hour may go on it.
   handlers = [];
   for (let i = 0; i < 11; i++) {
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('POST', '/api/reports', { content_type: 'profile', reason: 'spam' });
     assert.strictEqual(res.status, 400, `attempt ${i + 1}: ${JSON.stringify(res.body)}`);
   }

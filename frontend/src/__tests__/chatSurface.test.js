@@ -79,7 +79,6 @@ const HELPER_NAMES = [
 
 const helpers = (() => {
   const chunk = HELPER_NAMES.map((n) => extractDeclaration(appSource, n)).join('\n');
-  // eslint-disable-next-line no-new-func
   // The lifted declarations format dates through lib/localeFormat, which App.js imports.
   return new Function('localeTime', 'localeDate', 'localeDateTime', `${chunk}\nreturn { ${HELPER_NAMES.join(', ')} };`)(localeTime, localeDate, localeDateTime);
 })();
@@ -474,7 +473,6 @@ function runComposerHandler(name, value, { threadOpen = true } = {}) {
   };
   const noop = () => {};
   const source = liftCallback(appSource, name);
-  // eslint-disable-next-line no-new-func
   const factory = new Function(
     'useCallback', 'chatInputRef', 'setChatInputHasText', 'selectedFlockId',
     'selectedDmId', 'startTyping', 'stopTyping', 'dmStartTyping', 'dmStopTyping',

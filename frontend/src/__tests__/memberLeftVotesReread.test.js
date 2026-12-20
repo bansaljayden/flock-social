@@ -15,7 +15,6 @@ function memberLeftHandler(env) {
   const end = APP.indexOf('\n    });', at);
   const fn = APP.slice(at + 'const unsub = onFlockMemberLeft('.length, end + '\n    }'.length);
   const names = Object.keys(env);
-  // eslint-disable-next-line no-new-func
   return new Function(...names, `return ${fn};`)(...names.map((n) => env[n]));
 }
 

@@ -20,11 +20,8 @@ jest.mock('../services/api', () => ({
   blockUser: () => Promise.resolve({ message: 'ok' }),
 }));
 
-// eslint-disable-next-line import/no-dynamic-require, global-require
 const ModerationDashboard = require('../website/ModerationDashboard').default;
-// eslint-disable-next-line global-require
 const ModerationSheet = require('../components/ModerationSheet').default;
-// eslint-disable-next-line global-require
 const Icons = require('../components/ui/Icons').default;
 
 const SRC = path.join(__dirname, '..');
@@ -88,7 +85,6 @@ function extractDeclaration(source, name) {
 }
 
 const evalDeclaration = (source, name) => {
-  // eslint-disable-next-line no-new-func
   return new Function(`${extractDeclaration(source, name)}\nreturn ${name};`)();
 };
 

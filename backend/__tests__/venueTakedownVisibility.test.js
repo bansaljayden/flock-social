@@ -77,7 +77,6 @@ test('the events mapper carries the takedown flag through', () => {
 const isModerationHidden = (() => {
   const m = /const isModerationHidden = ([\s\S]*?);\n/.exec(appCode);
   assert.ok(m, 'const isModerationHidden not found in App.js — it was renamed, and this guard went with it.');
-  // eslint-disable-next-line no-new-func
   return new Function(`return (${m[1]});`)();
 })();
 

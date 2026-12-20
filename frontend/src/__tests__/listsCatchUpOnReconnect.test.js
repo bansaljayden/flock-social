@@ -64,7 +64,6 @@ function recovery({ socketConnected = true } = {}) {
   let cleanup = null;
   const render = ({ reconnectTick, flocksError = '', dmsError = '' }) => {
     if (cleanup) cleanup();
-    // eslint-disable-next-line no-new-func
     new Function('useEffect', 'recoveredTickRef', 'reconnectTick', 'flocksError', 'dmsError', 'loadFlocks', 'loadDmConversations', 'document', 'window', 'getSocket', 'setInterval', 'clearInterval', src)(
       (fn) => { cleanup = fn(); },
       recoveredTickRef, reconnectTick, flocksError, dmsError,

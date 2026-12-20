@@ -111,7 +111,6 @@ const REDUCER_NAMES = [
 
 const reducers = (() => {
   const chunk = REDUCER_NAMES.map((n) => extractDeclaration(appSource, n)).join('\n');
-  // eslint-disable-next-line no-new-func
   return new Function(`${chunk}\nreturn { ${REDUCER_NAMES.join(', ')} };`)();
 })();
 

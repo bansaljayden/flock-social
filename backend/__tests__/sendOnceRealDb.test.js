@@ -88,7 +88,6 @@ async function plan(creator, ...others) {
     [creator.id]
   );
   for (const u of [creator, ...others]) {
-    // eslint-disable-next-line no-await-in-loop
     await pool.query("INSERT INTO flock_members (flock_id, user_id, status) VALUES ($1, $2, 'accepted')", [f.id, u.id]);
   }
   return f.id;

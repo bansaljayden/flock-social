@@ -47,7 +47,6 @@ const TRIM_SRC = liftRegion('const SECRET_RESPONSE_FIELDS', '// JSON body limits
 function appFromServerSource(regions, { nodeEnv = 'production' } = {}) {
   const app = express();
   const fakeProcess = { env: { NODE_ENV: nodeEnv } };
-  // eslint-disable-next-line no-new-func
   const run = new Function('app', 'process', 'console', regions.join('\n'));
   run(app, fakeProcess, { log() {}, warn() {}, error() {} });
   return app;
@@ -99,7 +98,6 @@ function helmetOptionsFromSource() {
     }
   }
   assert.notStrictEqual(end, -1, 'could not find the end of the helmet() argument in server.js');
-  // eslint-disable-next-line no-new-func
   return new Function(`return (${HELMET_SRC.slice(open, end)});`)();
 }
 

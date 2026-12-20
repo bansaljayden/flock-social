@@ -63,7 +63,7 @@ describe('the hairline over the strip', () => {
     expect(reads).toBe(after);
     const dock = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'nest', 'NestDock.js'), 'utf8').replace(/\r\n/g, '\n');
     expect(dock).toMatch(/const ro = new ResizeObserver\(update\);/);
-    expect(dock).toMatch(/\}, \[watchKey\]\); \/\/ eslint-disable-line react-hooks\/exhaustive-deps\n\n  const ask = /);
+    expect(dock).toMatch(/\}, \[watchKey\]\);[^\n]*\n\n  const ask = /);
   });
 
   test('the strip and the scroll handler read the same rule', () => {

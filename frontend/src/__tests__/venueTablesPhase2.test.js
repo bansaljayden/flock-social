@@ -27,11 +27,8 @@ jest.mock('../components/ui/BirdieBird', () => {
 jest.mock('../components/VenueInsightCards', () => ({ __esModule: true, default: () => null, clearAdvisorCards: () => {} }));
 jest.mock('../components/VenueAdvisorChat', () => ({ __esModule: true, default: () => null }));
 
-// eslint-disable-next-line import/first
 import VenueTablesTab from '../components/venue/tables/VenueTablesTab';
-// eslint-disable-next-line import/first
 import VenueDashboard from '../screens/VenueDashboard';
-// eslint-disable-next-line import/first
 import {
   TABLE_STATS_DAYS,
   TURN_GRID_KEY,
@@ -62,7 +59,6 @@ import {
   waitedShareText,
   waitsStaleLines,
 } from '../lib/venueTables';
-// eslint-disable-next-line import/first
 import {
   TABLES_READ_EVERY_MS,
   TABLE_HOURS_RETRY_EVERY_TURNS,
@@ -207,7 +203,6 @@ const incomingLines = () => incomingItems().map((li) => [...li.querySelectorAll(
 const paragraph = (text) => screen.getByText((_, el) => el.tagName === 'P' && el.textContent === text);
 const flush = async () => {
   for (let i = 0; i < 20; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await Promise.resolve();
   }
 };
@@ -897,7 +892,6 @@ describe('the waits loop', () => {
     expect(onData).toHaveBeenNthCalledWith(1, null, OPEN);
     for (const n of [2, 3]) {
       jest.advanceTimersByTime(15 * SEC);
-      // eslint-disable-next-line no-await-in-loop
       await flush();
       expect(onData).toHaveBeenNthCalledWith(n, null, OPEN);
     }
@@ -1189,7 +1183,6 @@ describe('the Tables card on Settings', () => {
       { venueTierKnown: false },
     ]) {
       const r = dashboard(overrides);
-      // eslint-disable-next-line no-await-in-loop
       await settle();
       expect(alertsSwitch()).toBeNull();
       expect(showSwitch()).toBeTruthy();
@@ -1228,7 +1221,6 @@ describe('the Tables card on Settings', () => {
       { ownerVenuePlaceId: '', ownerTableSettings: SETTINGS },
     ]) {
       const r = dashboard(overrides);
-      // eslint-disable-next-line no-await-in-loop
       await settle();
       expect(screen.queryByRole('heading', { name: /^Tables$/ })).toBeNull();
       expect(showSwitch()).toBeNull();

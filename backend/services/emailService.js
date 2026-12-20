@@ -187,7 +187,6 @@ function raiseEmailAlarm(key, message, extra) {
       // makes this a no-op while SENTRY_DSN is unset, which it is on the
       // production service today, so the console line above is the half that
       // actually lands until that variable is set.
-      // eslint-disable-next-line global-require
       const Sentry = require('@sentry/node');
       if (Sentry && typeof Sentry.captureMessage === 'function') {
         Sentry.captureMessage(`EMAIL: ${message}`, {
@@ -279,7 +278,6 @@ function pageEmailAlarmKind(kind, extra, address) {
       ? EMAIL_ALARM_PUSH[kind](extra)
       : { title: 'Flock email alarm', body: 'An email alarm was raised. The Railway log has the details under EMAIL.' };
     // Lazy: opsAlert requires this module for its own email leg.
-    // eslint-disable-next-line global-require
     const { opsAlert } = require('./opsAlert');
     Promise.resolve(opsAlert({
       key: `email_${kind}`,
@@ -388,7 +386,6 @@ function resetRecipientBudget() {
 // byte or a lone CR in it is a message some MTAs reject outright.
 function safeTextBody(text) {
   if (typeof text !== 'string') return undefined;
-  // eslint-disable-next-line no-control-regex
   const clean = text.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').trim();
   return clean ? clean : undefined;
 }

@@ -53,7 +53,6 @@ function statementAt(source, marker) {
 }
 
 function lift(src, name, scope) {
-  // eslint-disable-next-line no-new-func
   return new Function(...Object.keys(scope), `${src}\nreturn ${name};`)(...Object.values(scope));
 }
 
@@ -224,7 +223,6 @@ describe('1. one writer for where you stand with somebody', () => {
     const body = APP.slice(at, APP.indexOf('}, [pendingRequests]);', at));
     const step = (statuses, pending, busy = []) => {
       const state = { statuses };
-      // eslint-disable-next-line no-new-func
       new Function('pendingRequests', 'friendRequestBusyRef', 'setFriendStatuses', body)(pending, { current: new Set(busy) }, setterOn(state, 'statuses'));
       return state.statuses;
     };
@@ -1081,7 +1079,6 @@ describe('6. the wiring that is only source', () => {
     test('a server that says nothing about it, or something that is not this code, gets the JSON', async () => {
       for (const qr of [undefined, '', 'https://www.flockcorp.com/add/FLOCK-KP5ETGZF', 'https://example.com/add/FLOCK-NJQXUGUM']) {
         const read = codeRead({ code: 'FLOCK-NJQXUGUM', url: LINK, qr });
-        // eslint-disable-next-line no-await-in-loop
         await read.loadMyFriendCode();
         expect([qr, read.state.qr]).toEqual([qr, JSON_QR]);
       }

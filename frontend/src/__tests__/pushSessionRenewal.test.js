@@ -25,7 +25,6 @@ jest.mock('@capacitor-firebase/messaging', () => ({
 
 const flush = async (n = 12) => {
   for (let i = 0; i < n; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 };
@@ -35,7 +34,6 @@ const flush = async (n = 12) => {
 const waitForRegistrations = async (count) => {
   const deadline = Date.now() + 10000;
   while (registrations().length < count && Date.now() < deadline) {
-    // eslint-disable-next-line no-await-in-loop
     await flush(1);
   }
   await flush();
@@ -75,7 +73,6 @@ test('a renewal is not a new session, and a different sign-in is', async () => {
   const signedIn = nowS() - 3 * 86400;
   const first = tokenFor(7, signedIn, nowS() - 20 * 3600);
   localStorage.setItem('flockToken', first);
-  // eslint-disable-next-line global-require
   require('../services/firebase');
   await waitForRegistrations(1);
   expect(registrations()).toEqual([`Bearer ${first}`]);
@@ -93,7 +90,6 @@ test('a renewal is not a new session, and a different sign-in is', async () => {
   // A token for another account appearing with no sign-out here is another
   // tab's session, which this page no longer sends anything with
   // (services/api.js, whose tab this is; crossTabAccountSwitch.test.js).
-  // eslint-disable-next-line global-require
   require('../services/api').clearLocalSession();
   const other = tokenFor(8, nowS());
   localStorage.setItem('flockToken', other);

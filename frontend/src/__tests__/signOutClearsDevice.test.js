@@ -367,7 +367,6 @@ describe('convergence', () => {
     expect(expr).toBeTruthy();
 
     const model = latch();
-    // eslint-disable-next-line no-new-func
     const onLogout = new Function('endSession', `return ${expr[1]};`)(model.endSession);
 
     // The 401 from a request that was in flight when the row went away.
@@ -378,7 +377,6 @@ describe('convergence', () => {
     expect(model.note).toBe(deleted);
 
     const quiet = latch();
-    // eslint-disable-next-line no-new-func
     new Function('endSession', `return ${expr[1]};`)(quiet.endSession)();
     expect(quiet.note).toBe('');
   });
@@ -529,7 +527,6 @@ describe('a stored session that was already dead when the page loaded', () => {
     expect(localStorage.getItem('flock_guest_zzzzzzzz99')).toBeNull();
     // The handoff is not, and the redeem after sign-in can read it.
     expect(localStorage.getItem('flock_guest_abcdefgh12')).toBe('{"name":"Sam"}');
-    // eslint-disable-next-line global-require
     const { pendingInvite } = require('../services/inviteHandoff');
     expect(pendingInvite()).toEqual({ token: 'abcdefgh12', flockName: 'Friday', guestToken: GUEST });
   });
@@ -612,7 +609,6 @@ describe('a stored session that was already dead when the page loaded', () => {
 
       expect(localStorage.getItem('flock_pending_invite')).toBeNull();
       expect(localStorage.getItem('flock_guest_abcdefgh12')).toBeNull();
-      // eslint-disable-next-line global-require
       const { pendingInvite } = require('../services/inviteHandoff');
       expect(pendingInvite()).toBeNull();
     });
@@ -649,7 +645,6 @@ describe('a stored session that was already dead when the page loaded', () => {
       await expect(api.getCurrentUser()).rejects.toMatchObject({ sessionExpired: true });
       await api.logout();
 
-      // eslint-disable-next-line global-require
       const { pendingFriendCode } = require('../lib/friendCode');
       expect(pendingFriendCode()).toBe('FLOCK-NJQXUGUM');
       expect(localStorage.getItem('flockToken')).toBeNull();

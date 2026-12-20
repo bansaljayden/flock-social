@@ -12,7 +12,6 @@ const LOOKS_LIKE_A_LINK = /[\p{L}\p{N}\p{M}][.\u3002][\p{L}\p{M}]{2,}|\p{Nd}{1,3
 
 function shown(value, max) {
   if (typeof value !== 'string') return '';
-  // eslint-disable-next-line no-control-regex
   const flat = value.normalize('NFKC').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

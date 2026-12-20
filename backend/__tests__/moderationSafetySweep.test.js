@@ -279,7 +279,6 @@ test('self-report: refused before the hourly budget is spent', async () => {
   const { restore } = stubPool(async () => null);
   try {
     for (let i = 0; i < 11; i++) {
-      // eslint-disable-next-line no-await-in-loop
       const res = await call(moderationRoutes, 'POST', '/api/reports', {
         content_type: 'profile', reason: 'spam', reported_user_id: 102,
       }, { userId: 102 });
@@ -303,7 +302,6 @@ test('self-report: reporting your own content is refused, on every type that has
       return null;
     });
     try {
-      // eslint-disable-next-line no-await-in-loop
       const res = await call(moderationRoutes, 'POST', '/api/reports', {
         content_type: type, content_id: 55, reason: 'harassment',
       }, { userId: 110 });

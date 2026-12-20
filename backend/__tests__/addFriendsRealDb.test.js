@@ -158,7 +158,6 @@ const preview = (who, code) => call('GET', `/api/friends/by-code/${encodeURIComp
 // directory walk would.
 async function spendProbes(who, n) {
   for (let i = 0; i < n; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('POST', '/api/friends/request', who, { user_id: 2000000000 + i });
     assert.strictEqual(res.status, 404, `probe ${i}: ${res.text}`);
   }
@@ -265,9 +264,7 @@ test('a code reads in every shape it is handed over in, at both code doors', asy
     JSON.stringify({ type: 'flock_friend', code }),
   ];
   for (const shape of shapes) {
-    // eslint-disable-next-line no-await-in-loop
     const bo = await user('Bo');
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('POST', '/api/friends/add-by-code', bo, { code: shape });
     assert.strictEqual(res.status, 200, `${shape}: ${res.text}`);
     assert.strictEqual(res.body.user.id, ada.id, shape);
@@ -276,7 +273,6 @@ test('a code reads in every shape it is handed over in, at both code doors', asy
 
   const cy = await user('Cy');
   for (const shape of [body.toLowerCase(), `https://www.flockcorp.com/add/${code}`]) {
-    // eslint-disable-next-line no-await-in-loop
     const res = await preview(cy, shape);
     assert.strictEqual(res.status, 200, `${shape}: ${res.text}`);
     assert.strictEqual(res.body.user.id, ada.id, shape);
@@ -285,7 +281,6 @@ test('a code reads in every shape it is handed over in, at both code doors', asy
   // Not a code, and somebody else's link with a real code in it: refused at
   // both doors, the same way, before any lookup.
   for (const junk of ['Add me on Flock', `https://evil.example/add/${code}`, body.slice(0, 7)]) {
-    // eslint-disable-next-line no-await-in-loop
     const { out, statements } = await counted(async () => [
       await call('POST', '/api/friends/add-by-code', cy, { code: junk }),
       await preview(cy, junk),
@@ -336,7 +331,6 @@ test('a look at a code answers from the caller\'s side, and sends nothing', asyn
   const before = (await pool.query('SELECT id, requester_id, addressee_id, status FROM friendships ORDER BY id')).rows;
   for (const [key, status] of Object.entries(expected)) {
     const who = people[key];
-    // eslint-disable-next-line no-await-in-loop
     const res = await preview(me, await codeOf(who));
     assert.strictEqual(res.status, 200, `${key}: ${res.text}`);
     assert.strictEqual(res.body.status, status, key);
@@ -428,7 +422,6 @@ test('a look is charged like add-by-code, and free beside a row the pair already
 
   await spendProbes(me, hourly - 1);
   for (let i = 0; i < 5; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     assert.strictEqual((await preview(me, await codeOf(friend))).status, 200, 'a look at a friend cost a probe');
   }
   assert.strictEqual((await preview(me, await codeOf(s1))).status, 200, 'the last probe of the hour was not there');
@@ -563,7 +556,6 @@ test('cancel touches nothing that is not the caller\'s own request', async () =>
   assert.deepStrictEqual((await pairRows(me, bannedFriend)).map((r) => r.status), ['accepted']);
 
   for (const bad of ['abc', '0', '-4', '2147483648']) {
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('DELETE', `/api/friends/request/${bad}`, me);
     assert.deepStrictEqual([res.status, res.body], [400, { error: 'Invalid user ID' }], bad);
   }
@@ -581,28 +573,20 @@ test('DELETE /:userId still ends a friendship; only Sent requests moved to the c
 
 test('asking someone whose request you declined accepts their request, through both doors, free', async () => {
   for (const door of ['request', 'add-by-code']) {
-    // eslint-disable-next-line no-await-in-loop
     const ada = await user('Ada');
-    // eslint-disable-next-line no-await-in-loop
     const bo = await user('Bo');
-    // eslint-disable-next-line no-await-in-loop
     await row(ada, bo, 'pending');
-    // eslint-disable-next-line no-await-in-loop
     assert.strictEqual((await call('POST', '/api/friends/decline', bo, { user_id: ada.id })).status, 200);
-    // eslint-disable-next-line no-await-in-loop
     await spendProbes(bo, friendsRouter.__budgetLimits().friendProbe.hourly);
     emitted.length = 0;
     pushes.length = 0;
 
     const res = door === 'request'
-      // eslint-disable-next-line no-await-in-loop
       ? await call('POST', '/api/friends/request', bo, { user_id: ada.id })
-      // eslint-disable-next-line no-await-in-loop
       : await call('POST', '/api/friends/add-by-code', bo, { code: await codeOf(ada) });
     assert.strictEqual(res.status, 200, `${door}: ${res.text}`);
     assert.strictEqual(res.body.status, 'accepted', door);
     assert.strictEqual(res.body.message, 'You and Ada are now friends.', door);
-    // eslint-disable-next-line no-await-in-loop
     assert.deepStrictEqual((await pairRows(ada, bo)).map((r) => [r.requester_id, r.status]), [[ada.id, 'accepted']], door);
     // Ada hears a yes, the way an accept always told her.
     assert.ok(emitted.some((e) => e.room === `user:${ada.id}` && e.event === 'friend_request_responded' && e.payload.action === 'accepted'), door);
@@ -613,28 +597,20 @@ test('asking someone whose request you declined accepts their request, through b
 
 test('asking back after they withdrew a request you declined sends yours the same day, and rings like a first request, through both doors', async () => {
   for (const door of ['request', 'add-by-code']) {
-    // eslint-disable-next-line no-await-in-loop
     const ada = await user('Ada');
-    // eslint-disable-next-line no-await-in-loop
     const bo = await user('Bo');
-    // eslint-disable-next-line no-await-in-loop
     await row(ada, bo, 'pending');
-    // eslint-disable-next-line no-await-in-loop
     assert.strictEqual((await call('POST', '/api/friends/decline', bo, { user_id: ada.id })).status, 200);
     // Ada, to whom it still reads as sent, takes it back.
-    // eslint-disable-next-line no-await-in-loop
     assert.strictEqual((await call('DELETE', `/api/friends/request/${bo.id}`, ada)).status, 200);
     emitted.length = 0;
     pushes.length = 0;
 
     const res = door === 'request'
-      // eslint-disable-next-line no-await-in-loop
       ? await call('POST', '/api/friends/request', bo, { user_id: ada.id })
-      // eslint-disable-next-line no-await-in-loop
       : await call('POST', '/api/friends/add-by-code', bo, { code: await codeOf(ada) });
     assert.strictEqual(res.status, 200, `${door}: ${res.text}`);
     assert.strictEqual(res.body.status, 'pending', door);
-    // eslint-disable-next-line no-await-in-loop
     assert.deepStrictEqual((await pairRows(ada, bo)).map((r) => [r.requester_id, r.status]), [[bo.id, 'pending']], door);
     assert.ok(emitted.some((e) => e.room === `user:${ada.id}` && e.event === 'friend_request_received'), door);
     assert.ok(pushes.some((p) => p.userId === ada.id && p.data.type === 'friend_request'), door);
@@ -712,12 +688,10 @@ test('a spent contact allowance says when it lifts, in the body and the header',
   const limits = friendsRouter.__budgetLimits();
   const book = ['+12025550191', '+12025550192'];
   for (let i = 0; i < limits.contactSync.hourly; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     assert.strictEqual((await call('POST', '/api/friends/find-by-phone', me, { phones: book })).status, 200);
   }
   const bulk = await call('POST', '/api/friends/find-by-phone', me, { phones: book });
   for (let i = 0; i < limits.phoneLookup.hourly; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     assert.strictEqual((await call('POST', '/api/friends/find-by-phone', me, { phones: ['+12025550193'] })).status, 200);
   }
   const single = await call('POST', '/api/friends/find-by-phone', me, { phones: ['+12025550193'] });

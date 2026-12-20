@@ -45,13 +45,11 @@ const callback = (name) => {
   return toStatementEnd(start);
 };
 function run(src, scope) {
-  // eslint-disable-next-line no-new-func
   return new Function(...Object.keys(scope), src)(...Object.values(scope));
 }
 
 const H = (() => {
   const names = ['retractedSince', 'noteRetraction'];
-  // eslint-disable-next-line no-new-func
   return new Function(`${names.map(declaration).join('\n')}\nreturn { ${names.join(', ')} };`)();
 })();
 

@@ -24,7 +24,6 @@ test('error bubbles never go back to the model as its own words', () => {
 test("a failed turn shows the server's words only for a refusal written for the person", () => {
   const m = app.match(/const birdieRefusalText = \(err\) => \(([\s\S]*?)\n\);/);
   expect(m).not.toBeNull();
-  // eslint-disable-next-line no-new-func
   const birdieRefusalText = new Function('err', `return (${m[1]});`);
   const said = (status, message, userFacing = true) => Object.assign(new Error(message), { status, userFacing });
   // Birdie's own refusals in routes/ai.js, as api.js hands them over.

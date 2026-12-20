@@ -15,7 +15,6 @@ function loadFlocksMerge() {
   const end = APP.indexOf('\n        }));', at);
   expect(end).toBeGreaterThan(at);
   const body = APP.slice(at + 'setFlocks(prev => '.length, end + '\n        })'.length);
-  // eslint-disable-next-line no-new-func
   return new Function('prev', 'fresh', `return ${body};`);
 }
 

@@ -106,7 +106,6 @@ const requirePro = requireVenueTier('pro');
 // }], refusals: [] }, with refusing as a first-class output.
 let advisorFacts = null;
 try {
-  // eslint-disable-next-line global-require
   advisorFacts = require('../services/advisorFacts');
 } catch (err) {
   advisorFacts = null;
@@ -114,7 +113,6 @@ try {
 
 let lastNightVerdict = null;
 try {
-  // eslint-disable-next-line global-require
   lastNightVerdict = require('../services/lastNightVerdict');
 } catch (err) {
   lastNightVerdict = null;

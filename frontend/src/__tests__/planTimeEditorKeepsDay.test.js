@@ -22,7 +22,6 @@ test('the helpers behave', () => {
   const end = src.indexOf('const dayChipFor');
   const endOfChip = src.indexOf('};', end) + 2;
   const block = src.slice(start, endOfChip);
-  // eslint-disable-next-line no-new-func
   // The lifted source formats dates through lib/localeFormat, which the module imports.
   const api = new Function('localeTime', 'localeDate', 'localeDateTime', `${block}; return { isDateKey, dateKeyOf, resolveEditTime, dayChipLabel, dayChipFor, timeOfChoice, timeChoiceOf, hourChoicesWith };`)(localeTime, localeDate, localeDateTime);
   expect(api.isDateKey('2026-09-12')).toBe(true);

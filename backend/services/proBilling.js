@@ -439,7 +439,7 @@ async function createSession(params) {
   } catch (err) {
     if (!params.discounts || !isStripeRequestError(err)) throw err;
     console.warn('[pro] checkout refused the shared code; offering the code field instead:', err?.message || err);
-    const { discounts, ...rest } = params; // eslint-disable-line no-unused-vars
+    const { discounts, ...rest } = params;
     return stripe().checkout.sessions.create({ ...rest, allow_promotion_codes: true });
   }
 }

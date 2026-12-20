@@ -157,7 +157,6 @@ test('a client id that is not a short safe token is dropped, and the message sti
   for (const bad of ['two words', 'x'.repeat(65), '<b>', '', { id: 'x' }, ['a'], 7, null]) {
     const { io, socket } = connect();
     scriptFlockSend();
-    // eslint-disable-next-line no-await-in-loop
     await fire(socket, 'send_message', { flockId: 3, message_text: 'ok', client_id: bad });
     const own = io.emitted.find((e) => e.event === 'new_message' && e.room === 'user:1');
     assert.ok(own, `${JSON.stringify(bad)} cost the message`);

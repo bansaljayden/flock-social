@@ -34,7 +34,6 @@ const PAGES = [
 ];
 
 const load = (name) => {
-  // eslint-disable-next-line global-require, import/no-dynamic-require
   return require(`../website/${name}`).default;
 };
 

@@ -41,7 +41,6 @@ function effectAfter(marker, names) {
   const at = APP.indexOf(marker);
   if (at === -1) throw new Error(`no ${marker} in App.js`);
   const start = APP.indexOf('useEffect(() => {', at);
-  // eslint-disable-next-line no-new-func
   return new Function(...names, blockFrom(APP, start));
 }
 

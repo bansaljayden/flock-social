@@ -180,7 +180,6 @@ const DIGEST_CARDS = [
 // verdict's: a build without it loses one section, not the digest.
 function tableFactsBuilder() {
   try {
-    // eslint-disable-next-line global-require
     return require('./tableInsights').buildDigestTableFacts;
   } catch (err) {
     console.warn('[VenueDigest] table section unavailable:', err.message);
@@ -192,7 +191,6 @@ function tableFactsBuilder() {
 // loses one card, not the whole digest.
 function lastNightVerdictBuilder() {
   try {
-    // eslint-disable-next-line global-require
     return require('./lastNightVerdict').buildLastDayVerdict;
   } catch (err) {
     console.warn('[VenueDigest] last day verdict unavailable:', err.message);
@@ -204,9 +202,7 @@ function lastNightVerdictBuilder() {
 // move loses one section, not the email.
 function buildMoneyMoveCard(advisorFacts, weekFacts, ctx) {
   try {
-    // eslint-disable-next-line global-require
     const advisorMoneyMove = require('./advisorMoneyMove');
-    // eslint-disable-next-line global-require
     const { renderTemplate } = require('./advisorPhrasing');
     return advisorMoneyMove.digestCard({
       weekFacts,

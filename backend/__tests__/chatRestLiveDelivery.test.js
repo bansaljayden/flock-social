@@ -197,12 +197,10 @@ test('a client id that is not a short safe token is dropped, never echoed and ne
     handlers = [];
     emits = [];
     scriptFlockSend({ members: [2] });
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('POST', '/api/flocks/7/messages', { message_text: 'hi', client_id: bad });
     assert.strictEqual(res.status, 201, `${JSON.stringify(bad)}: ${res.text}`);
     assert.strictEqual(Object.prototype.hasOwnProperty.call(res.body.message, 'client_id'), false,
       `${JSON.stringify(bad)} was echoed`);
-    // eslint-disable-next-line no-await-in-loop
     await settle();
     assert.ok(emits.every((e) => !Object.prototype.hasOwnProperty.call(e.payload, 'client_id')));
   }

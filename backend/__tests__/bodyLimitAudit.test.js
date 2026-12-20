@@ -20,7 +20,6 @@ const serverSrc = read('server.js');
 function chatImageMaxBytes() {
   const decl = /const CHAT_IMAGE_MAX_BYTES = ([^;]+);/.exec(read('sockets/handlers.js'));
   assert.ok(decl, 'sockets/handlers.js must declare CHAT_IMAGE_MAX_BYTES');
-  // eslint-disable-next-line no-eval
   const value = eval(decl[1]); // an arithmetic literal from our own source
   assert.equal(typeof value, 'number', 'CHAT_IMAGE_MAX_BYTES must be a byte count');
   return value;
@@ -39,7 +38,6 @@ function loadParserBlock(app) {
   assert.ok(endAt > start, 'server.js must mount the urlencoded parser after the JSON ones');
   const end = serverSrc.indexOf('\n', endAt);
   const src = serverSrc.slice(start, end);
-  // eslint-disable-next-line no-new-func
   const factory = new Function('express', 'CHAT_IMAGE_MAX_BYTES', 'app', `${src}
     return {
       JSON_BODY_ENVELOPE_BYTES, JSON_STRING_BYTES_PER_CHAR,
@@ -73,7 +71,6 @@ function loadErrorHandler() {
   const marker = /const CORS_REFUSED = '([^']+)';/.exec(serverSrc);
   assert.ok(marker, 'server.js no longer declares CORS_REFUSED, which the lifted handler references');
   let captured = null;
-  // eslint-disable-next-line no-new-func
   new Function('app', 'CORS_REFUSED', serverSrc.slice(start, end))(
     { use: (fn) => { captured = fn; } }, marker[1]
   );

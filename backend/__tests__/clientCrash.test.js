@@ -257,6 +257,5 @@ test('the migration is additive and keyed one row per shape per day', () => {
   assert.match(sql, /UNIQUE \(fingerprint, seen_on\)/);
   assert.match(sql, /-- @requires table client_crash_reports/);
   assert.doesNotMatch(sql.replace(/^--.*$/gm, ''), /user_id|ip_address|device/i, 'no column that could name a person');
-  // eslint-disable-next-line no-control-regex
   assert.doesNotMatch(sql, /[^\x00-\x7F]/, 'ASCII only: the boot-safety server is WIN1252');
 });

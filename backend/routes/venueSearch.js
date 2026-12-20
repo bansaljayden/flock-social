@@ -336,7 +336,6 @@ function googleSaysNameIsBad(status, text) {
 // A photo name is exactly places/{place}/photos/{photo}, and it goes into a URL that carries our
 // key. A segment may not hold a slash, a query, a fragment, a backslash, a percent sign or a
 // space, because the URL parser reads some of those as a way out of the path.
-// eslint-disable-next-line no-control-regex
 const PHOTO_REF_RE = /^places\/[^/?#\\%\s\x00-\x1f\x7f]{1,128}\/photos\/[^/?#\\%\s\x00-\x1f\x7f]{1,2048}$/;
 function isPhotoRefShaped(ref) {
   if (typeof ref !== 'string' || !PHOTO_REF_RE.test(ref)) return false;

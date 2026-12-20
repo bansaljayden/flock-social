@@ -41,7 +41,6 @@ function localClock(date, timeZone) {
 // Lazy, tolerant resolution of the event lookup (see header).
 function resolveEvents() {
   try {
-    // eslint-disable-next-line global-require
     const ml = require('./mlPredictor');
     const fn = ml.getNearbyEvents || ml._internals?.getNearbyEvents;
     return typeof fn === 'function' ? fn : null;

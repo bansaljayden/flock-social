@@ -18,7 +18,6 @@ jest.mock('@capacitor/geolocation', () => ({
 
 const flush = async () => {
   for (let i = 0; i < 25; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await Promise.resolve();
   }
 };
@@ -49,7 +48,6 @@ describe('the bridge probe', () => {
     mockProbe = () => Promise.resolve({ location: 'granted', coarseLocation: 'granted' });
     mockPluginBehaviour = jest.fn(() => new Promise(() => {}));
     mockWatch = jest.fn(() => new Promise(() => {}));
-    // eslint-disable-next-line global-require
     geo = require('../services/geolocation');
     ({ PROBE_WINDOW, PROMPT_WINDOW } = geo);
   });
@@ -275,7 +273,6 @@ describe('the bridge probe', () => {
     jest.resetModules();
     mockProbe = () => new Promise(() => {});
     web.getCurrentPosition.mockImplementation(() => {});
-    // eslint-disable-next-line global-require
     const fresh = require('../services/geolocation');
     const onWebError = jest.fn();
     fresh.getCurrentPosition(jest.fn(), onWebError, { timeout: 0 });
@@ -389,7 +386,6 @@ describe('the plugin chunk that did not load', () => {
     web = { getCurrentPosition: jest.fn(), watchPosition: jest.fn(() => 9), clearWatch: jest.fn() };
     Object.defineProperty(window.navigator, 'geolocation', { value: web, configurable: true });
     jest.doMock('@capacitor/geolocation', () => { throw new Error('chunk failed'); });
-    // eslint-disable-next-line global-require
     geo = require('../services/geolocation');
   });
 

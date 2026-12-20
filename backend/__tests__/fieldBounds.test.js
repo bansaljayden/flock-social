@@ -69,7 +69,6 @@ const R = {
 const DEFAULT_JSON_BODY_BYTES = (() => {
   const m = /const DEFAULT_JSON_BODY_BYTES = ([^;]+);/.exec(read('server.js'));
   assert.ok(m, 'server.js must still declare DEFAULT_JSON_BODY_BYTES');
-  // eslint-disable-next-line no-eval
   const v = eval(m[1]); // an arithmetic literal from our own source
   assert.equal(typeof v, 'number');
   return v;

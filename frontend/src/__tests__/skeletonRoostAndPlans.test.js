@@ -23,9 +23,7 @@ jest.mock('../services/purchases', () => ({
   restore: () => new Promise(() => {}),
 }));
 
-// eslint-disable-next-line import/first
 import PaywallSheet from '../components/PaywallSheet';
-// eslint-disable-next-line import/first
 import VenueAdvisorChat, { clearAdvisorThread } from '../components/VenueAdvisorChat';
 
 afterEach(() => { delete window.Capacitor; });

@@ -78,7 +78,6 @@ function blockAfter(source, marker) {
 
 /** Evaluates `src` with `scope` in reach and hands back the binding `name`. */
 function lift(src, name, scope) {
-  // eslint-disable-next-line no-new-func
   return new Function(...Object.keys(scope), `${src}\nreturn ${name};`)(...Object.values(scope));
 }
 
@@ -225,7 +224,6 @@ describe('a DM reaction moves on the tap', () => {
     const state = { directMessages: [{ userId: FRIEND, messages: [{ id: 501, reactions: [heart(ME, 'Jo')] }] }] };
     const subs = {};
     const effect = blockAfter(APP, 'useEffect(() => {\n    const sameReaction');
-    // eslint-disable-next-line no-new-func
     new Function('onDmReactionAdded', 'onDmReactionRemoved', 'setDirectMessages', effect)(
       (cb) => { subs.added = cb; return () => {}; },
       (cb) => { subs.removed = cb; return () => {}; },

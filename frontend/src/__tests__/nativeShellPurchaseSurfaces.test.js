@@ -28,17 +28,11 @@ jest.mock('../services/firebase', () => ({
   requestNotificationPermission: jest.fn(),
 }));
 
-// eslint-disable-next-line import/first
 import { detectNativeShell, isNativeShell } from '../lib/nativeShell';
-// eslint-disable-next-line import/first
 import { getProStatus, getToken, getVenueBillingStatus } from '../services/api';
-// eslint-disable-next-line import/first
 import PaywallSheet from '../components/PaywallSheet';
-// eslint-disable-next-line import/first
 import ProPage from '../website/ProPage';
-// eslint-disable-next-line import/first
 import VenueBillingControl from '../components/venue/VenueBillingControl';
-// eslint-disable-next-line import/first
 import { ProRow } from '../screens/ProfileSettings';
 
 const SRC = path.join(__dirname, '..');

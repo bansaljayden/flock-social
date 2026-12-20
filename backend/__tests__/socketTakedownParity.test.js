@@ -466,7 +466,6 @@ test('crowd_update applies the same id rule join_venue does', async () => {
   routes = [[/FROM venue_profiles/, [{ '?column?': 1 }]]];
 
   for (const bad of ['x', 'x'.repeat(300), "'; DROP TABLE users--", 42, { id: 'a' }]) {
-    // eslint-disable-next-line no-await-in-loop
     await fire(socket, 'crowd_update', { venue_id: bad, level: 'busy' });
   }
 
@@ -544,7 +543,6 @@ test('a real friend request still rings over the socket, budget untouched', asyn
   ];
 
   for (let i = 0; i < 5; i++) {
-    // eslint-disable-next-line no-await-in-loop
     await fire(socket, 'friend_request_sent', { toUserId: 500 + i });
   }
 

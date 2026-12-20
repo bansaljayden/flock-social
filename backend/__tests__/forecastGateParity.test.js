@@ -746,7 +746,6 @@ test('purchases off grants nothing: the free message cap and its code are unchan
   let last;
   for (let i = 0; i < 11; i += 1) {
     sendImpl = null;
-    // eslint-disable-next-line no-await-in-loop
     last = await call('POST', '/api/ai/chat', { messages: [{ role: 'user', text: `hi ${i}` }], purchases: 'off' });
     if (last.status === 429) break;
   }

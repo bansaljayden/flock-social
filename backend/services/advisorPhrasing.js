@@ -700,7 +700,6 @@ function weekVoice(days) {
 }
 
 let advisorFactsModule = null;
-// eslint-disable-next-line global-require
 const weekendMarks = () => (advisorFactsModule = advisorFactsModule || require('./advisorFacts'));
 
 function shapeWeek(which) {
@@ -971,7 +970,6 @@ function shapeRecap(facts, { named = null } = {}) {
 // advisorFacts.shortDate, required lazily: advisorFacts is the heavier module
 // and this one is loaded by paths that never render a recap.
 function advisorFactsShortDate(date) {
-  // eslint-disable-next-line global-require
   return require('./advisorFacts').shortDate(date);
 }
 

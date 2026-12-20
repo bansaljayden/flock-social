@@ -47,7 +47,6 @@ function harness({ answer, reject, verify = false, newsMeanwhile = false, cancel
     transmitDmRef: { current: (id, payload) => state.resent.push([id, payload]) },
     loadDmConversationsRef: { current: () => { state.listReads += 1; } },
   };
-  // eslint-disable-next-line no-new-func
   const send = new Function(...Object.keys(scope), `${source}\nreturn sendWithRequest;`)(...Object.values(scope));
   return { state, send, bubble: () => state.threads[0].messages[0] };
 }

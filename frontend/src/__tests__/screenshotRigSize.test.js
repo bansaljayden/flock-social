@@ -11,7 +11,6 @@ function lift(name) {
   const start = RIG.indexOf(`function ${name}(`);
   if (start < 0) throw new Error(`no ${name} in the rig`);
   const src = RIG.slice(start, RIG.indexOf('\n}\n', start) + 2);
-  // eslint-disable-next-line no-new-func
   return new Function(`${src}\nreturn ${name};`)();
 }
 const customSize = lift('customSize');

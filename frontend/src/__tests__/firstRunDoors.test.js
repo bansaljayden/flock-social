@@ -46,7 +46,6 @@ describe('which auth screen a session ending leaves', () => {
     const screens = [];
     let note = noteBefore;
     const ref = (current) => ({ current });
-    // eslint-disable-next-line no-new-func
     const make = new Function(
       'sessionEndedRef', 'sessionEndedByRevokeRef', 'sessionLiveRef',
       'unregisterPushToken', 'forgetDeliveredNotifications', 'disconnectSocket', 'logout',

@@ -15,7 +15,6 @@ const LIMITS = (() => {
       if (!m) throw new Error(`${name} is not declared at module scope in App.js`);
       return m[0];
     });
-    // eslint-disable-next-line no-new-func
     return new Function(`${decls.join('\n')}\nreturn { PICKED_PHOTO_MAX_MB, PICKED_PHOTO_MAX_BYTES, PICKED_PHOTO_TOO_BIG };`)();
   } catch (error) {
     return { error: error.message };
@@ -65,7 +64,6 @@ function run(name, file) {
     PICKED_PHOTO_TOO_BIG: LIMITS.PICKED_PHOTO_TOO_BIG,
     threadEpochRef: { current: 0 },
   };
-  // eslint-disable-next-line no-new-func
   const handler = new Function(...SCOPE_NAMES, `return (${handlerSource(name)});`)(...SCOPE_NAMES.map((n) => scope[n]));
   handler({ target: { files: [file], value: 'C:\\fakepath\\IMG_0001.JPG' } });
   return { scope, reads };

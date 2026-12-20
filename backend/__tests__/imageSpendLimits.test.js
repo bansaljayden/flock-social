@@ -59,7 +59,6 @@ function imageBodyRouteRegexes() {
   assert.ok(block, 'server.js must declare IMAGE_BODY_ROUTES');
   const found = block[1].match(/\/\^[^\n]*?\/[a-z]*(?=,|\s*$)/gm) || [];
   assert.ok(found.length >= 3, `expected the image routes to be listed, found ${found.length}`);
-  // eslint-disable-next-line no-eval
   return found.map((literal) => eval(literal)); // literals from our own source
 }
 
@@ -71,7 +70,6 @@ function loadSpendLimiterBlock() {
   assert.ok(start > 0, 'server.js must declare AVATAR_UPLOAD_ROUTE');
   assert.ok(end > start, 'server.js must mount the billed-image limiter');
   const body = serverSrc.slice(start, end);
-  // eslint-disable-next-line no-new-func
   const factory = new Function(
     'rateLimit', 'jwt', 'TOKEN_ALGORITHMS', 'checkInboundImage', 'IMAGE_BODY_ROUTES', 'imageRoutePath', 'isDev',
     `${body}\nreturn { AVATAR_UPLOAD_ROUTE, billedImageKey, carriesBilledImage, imageSpendLimiter,
@@ -88,7 +86,6 @@ function loadSpendLimiterBlock() {
 function imageRoutePathFn() {
   const line = /const imageRoutePath = ([^\n]*);/.exec(serverSrc);
   assert.ok(line, 'server.js must normalise the path it matches these routes against');
-  // eslint-disable-next-line no-eval
   return eval(`(${line[1]})`);
 }
 

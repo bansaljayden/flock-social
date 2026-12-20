@@ -9,7 +9,6 @@ function lift(name) {
   const start = RIG.indexOf(`function ${name}(`);
   if (start < 0) throw new Error(`no ${name} in the rig`);
   const src = RIG.slice(start, RIG.indexOf('\n}\n', start) + 2);
-  // eslint-disable-next-line no-new-func
   return new Function(`${src}\nreturn ${name};`)();
 }
 const siteClock = lift('siteClock');
@@ -59,10 +58,8 @@ function siteCrowd(clock) {
       return RIG.slice(start, RIG.indexOf('\n}\n', start) + 2);
     }),
   ].join('\n');
-  // eslint-disable-next-line no-new-func
   return new Function('SITE_CLOCK', 'crowdEngine', 'RUN_T', `${src}\nreturn { siteCrowdCard, SITE_VENUES };`)(
     clock,
-    // eslint-disable-next-line global-require
     require('../../../backend/services/crowdEngine'),
     new Date('2026-11-07T13:13:41Z'),
   );
@@ -89,7 +86,6 @@ test('the crowd card names the hour its own chart shows is quietest, as the serv
 /* A sheet's first whole row, for the cut a plate down to its sheet takes. */
 test('a sheet is cut at its first whole row, not at the half pixel its edge falls on', () => {
   const start = RIG.indexOf('function sheetRowOf(');
-  // eslint-disable-next-line no-new-func
   const sheetRowOf = new Function(`${RIG.slice(start, RIG.indexOf('\n}\n', start) + 2)}\nreturn sheetRowOf;`)();
   const W = 8;
   const H = 1688;

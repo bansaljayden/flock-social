@@ -82,7 +82,6 @@ jest.mock('@capgo/capacitor-social-login', () => ({
 
 const flush = async (n = 6) => {
   for (let i = 0; i < n; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 };
@@ -100,7 +99,6 @@ beforeEach(() => {
   // The refusals below warn by design; the assertions are on what happened.
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   window.Capacitor = REAL_SHELL();
-  // eslint-disable-next-line global-require
   purchases = require('../services/purchases');
 });
 afterEach(() => { delete window.Capacitor; });
@@ -228,7 +226,6 @@ describe('a buy or restore runs as the account that asked for it, or not at all'
 
 describe('signing out tells RevenueCat', () => {
   test('clearLocalSession, which Log out and account deletion both run, logs RevenueCat out', async () => {
-    // eslint-disable-next-line global-require
     const api = require('../services/api');
     await purchases.initPurchases(4);
     api.clearLocalSession();
@@ -241,7 +238,6 @@ describe('signing out tells RevenueCat', () => {
   });
 
   test('a mid-session 401 signs RevenueCat out as well', async () => {
-    // eslint-disable-next-line global-require
     const api = require('../services/api');
     await purchases.initPurchases(4);
     localStorage.setItem('flockToken', 'tok-dead');
@@ -284,7 +280,6 @@ describe('signing out tells RevenueCat', () => {
   });
 
   test('a sign-out never waits on RevenueCat and never throws, even when logOut rejects', async () => {
-    // eslint-disable-next-line global-require
     const api = require('../services/api');
     // Anonymous already: RevenueCat rejects logOut for that.
     await purchases.initPurchases(undefined);
@@ -297,9 +292,7 @@ describe('signing out tells RevenueCat', () => {
     jest.resetModules();
     delete window.Capacitor;
     mockRc.reset();
-    // eslint-disable-next-line global-require
     const api = require('../services/api');
-    // eslint-disable-next-line global-require
     const web = require('../services/purchases');
     api.clearLocalSession();
     await web.initPurchases(5);
@@ -365,9 +358,7 @@ describe('purchases.js asks the detector the purchase screens ask', () => {
       if (bridgeAtBoot === undefined) delete window.Capacitor;
       else window.Capacitor = bridgeAtBoot;
       mods = {
-        // eslint-disable-next-line global-require
         shell: require('../lib/nativeShell'),
-        // eslint-disable-next-line global-require
         store: require('../services/purchases'),
       };
       if (bridgeLater !== undefined) window.Capacitor = bridgeLater;

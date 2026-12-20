@@ -36,7 +36,6 @@ const PAGES = [
 ];
 
 const load = (file) => {
-  // eslint-disable-next-line global-require, import/no-dynamic-require
   return require(`../website/${file.replace(/\.js$/, '')}`).default;
 };
 
@@ -322,7 +321,6 @@ describe('the prerendered pages carry their own link card', () => {
   };
 
   test('every route the build prerenders, besides "/", is listed here', () => {
-    // eslint-disable-next-line global-require
     const { PRERENDER } = require('../../scripts/build-cloudflare.js');
     const routes = PRERENDER.map((p) => p.route).filter((route) => route !== '/');
     expect([...routes].sort()).toEqual(PRERENDERED.map((p) => p.route).sort());
@@ -374,7 +372,6 @@ describe('the prerendered pages carry their own link card', () => {
 
   // Each page's own picture (scripts/make-page-cards.mjs).
   test('every prerendered page has its own picture, and its ?v= is the file it names', () => {
-    // eslint-disable-next-line global-require
     const crypto = require('crypto');
     expect(Object.keys(PAGE_CARDS).sort()).toEqual(PRERENDERED.map((p) => p.route).sort());
     for (const [route, { image, alt }] of Object.entries(PAGE_CARDS)) {

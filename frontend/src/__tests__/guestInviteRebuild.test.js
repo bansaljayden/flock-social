@@ -29,7 +29,6 @@ const okWith = (body) => () => Promise.resolve({
 });
 
 describe('GuestInvite: the rebuilt screen', () => {
-  // eslint-disable-next-line global-require
   const GuestInvite = require('../website/GuestInvite').default;
 
   const mount = (respond, token = NEW_TOKEN) => {
@@ -690,11 +689,8 @@ jest.mock('../services/api', () => ({ joinFlockByInviteToken: jest.fn() }));
 jest.mock('../services/pushNavigation', () => ({ emitPushNavigation: jest.fn() }));
 
 describe('inviteHandoff: carrying the token across the auth round trip', () => {
-  // eslint-disable-next-line global-require
   const { joinFlockByInviteToken } = require('../services/api');
-  // eslint-disable-next-line global-require
   const { emitPushNavigation } = require('../services/pushNavigation');
-  // eslint-disable-next-line global-require
   const handoff = require('../services/inviteHandoff');
 
   const KEY = 'flock_pending_invite';
@@ -858,7 +854,6 @@ describe('inviteHandoff: carrying the token across the auth round trip', () => {
 
 // The share preview: what the link looks like when it lands in a group chat.
 describe('invite-preview: the card the link draws in a group chat', () => {
-  // eslint-disable-next-line global-require
   const preview = require('../../api/invite-preview');
 
   const serverSrc = fs.readFileSync(
@@ -971,7 +966,6 @@ describe('a regenerated link does not strand a guest who already answered', () =
 
 // A first answer whose reply the connection lost.
 describe('GuestInvite: a first answer whose reply was lost is the same answer when tapped again', () => {
-  // eslint-disable-next-line global-require
   const GuestInvite = require('../website/GuestInvite').default;
   const KEY = `flock_guest_${NEW_TOKEN}`;
   const PENDING = `flock_rsvp_pending_${NEW_TOKEN}`;
@@ -1047,7 +1041,6 @@ describe('GuestInvite: a first answer whose reply was lost is the same answer wh
 });
 
 describe('GuestInvite: the budget and the still-in question, from the link', () => {
-  // eslint-disable-next-line global-require
   const GuestInvite = require('../website/GuestInvite').default;
 
   const KEY = `flock_guest_${NEW_TOKEN}`;

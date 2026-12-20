@@ -31,7 +31,6 @@ function scope(over = {}) {
 
 function makeOpen(s) {
   const names = Object.keys(s);
-  // eslint-disable-next-line no-new-func
   return new Function(...names, `return () => {${BODY}\n};`)(...names.map((n) => s[n]));
 }
 

@@ -38,7 +38,6 @@ function callback(name) {
   throw new Error(`unterminated declaration for ${name}`);
 }
 function run(src, scope) {
-  // eslint-disable-next-line no-new-func
   return new Function(...Object.keys(scope), src)(...Object.values(scope));
 }
 

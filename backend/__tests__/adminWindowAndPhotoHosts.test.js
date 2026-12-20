@@ -337,7 +337,6 @@ test('an emptied phone clears it, and a missing one leaves it alone', async () =
   for (const [body, clears] of [[{ phone: '' }, true], [{ businessName: 'Kome' }, false], [{ phone: null }, false], [{ phone: '610-555-0100' }, false]]) {
     handlers = venueUpdateHandlers();
     log = [];
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('PUT', '/api/venue-profile', body);
     assert.strictEqual(res.status, 200, `${JSON.stringify(body)}: ${res.text}`);
     const upd = ran(/UPDATE venue_profiles SET/)[0];

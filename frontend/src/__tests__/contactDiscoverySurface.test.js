@@ -216,7 +216,6 @@ const mockPlugin = {
 };
 jest.mock('@capacitor-community/contacts', () => ({ Contacts: mockPlugin }));
 
-// eslint-disable-next-line global-require
 const service = require('../services/contacts');
 
 const asNative = () => { window.Capacitor = { isNativePlatform: () => true }; };

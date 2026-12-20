@@ -39,11 +39,8 @@ function renderWith(data) {
   let markup;
   jest.isolateModules(() => {
     jest.doMock('../website/competitions', () => data);
-    // eslint-disable-next-line global-require
     const IsoReact = require('react');
-    // eslint-disable-next-line global-require
     const { renderToStaticMarkup } = require('react-dom/server');
-    // eslint-disable-next-line global-require
     const Page = require('../website/AboutPage').default;
     markup = renderToStaticMarkup(IsoReact.createElement(Page));
   });

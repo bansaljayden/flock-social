@@ -50,7 +50,6 @@ describe('the tags Google Scholar reads', () => {
   test('the page is one the build writes as HTML, under the name its address needs', () => {
     // Scholar's crawler runs no JavaScript: without a snapshot the page is
     // index.html's empty shell and carries none of the tags.
-    // eslint-disable-next-line global-require
     const { PRERENDER } = require('../../scripts/build-cloudflare.js');
     expect(PRERENDER).toContainEqual({ route: OWL_PAGE, file: `${OWL_PAGE.slice(1)}.html` });
   });

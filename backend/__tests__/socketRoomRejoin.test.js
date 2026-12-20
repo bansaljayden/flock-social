@@ -31,7 +31,6 @@ function loadSocketModule({ token = 'tok-a' } = {}) {
   };
   let current = token;
   const imports = clientSocketImports({ io, getToken: () => current, BASE_URL: 'http://test.invalid' });
-  // eslint-disable-next-line no-new-func
   const factory = new Function(...imports.names,
     `${body}\nreturn { ${exported.join(', ')} };`);
   const api = factory(...imports.values);

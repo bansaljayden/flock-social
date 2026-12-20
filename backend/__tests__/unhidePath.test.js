@@ -365,7 +365,6 @@ test('hiding what is already hidden, or restoring what is already back, is refus
     handlers = moderationHandlers('venue_review', 'venue_reviews', null, { alreadyThere: true });
     log = [];
     emitted = [];
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('PUT', '/api/admin/reports/7', { action });
     assert.strictEqual(res.status, 409, `${action}: ${res.text}`);
     assert.match(res.body.error, words);
@@ -466,7 +465,6 @@ test('an un-hide never brings back a retired guest answer; a hide still takes on
     ];
     log = [];
     emitted = [];
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('PUT', '/api/admin/reports/7', { action: 'unhide' });
     assert.strictEqual(res.status, 409, `retired ${retired}: ${res.text}`);
     assert.match(res.body.error, words);

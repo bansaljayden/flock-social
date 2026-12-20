@@ -88,7 +88,6 @@ const app = express();
 app.use(express.json());
 app.use('/api/entitlements', entitlementsRouter);
 app.use('/venue', (req, _res, next) => { if (CURRENT_USER) req.user = CURRENT_USER; next(); }, venueRouter);
-// eslint-disable-next-line no-unused-vars
 app.use((err, _req, res, _next) => {
   if (!res.headersSent) res.status(500).json({ error: 'server', code: 'SERVER_ERROR' });
 });

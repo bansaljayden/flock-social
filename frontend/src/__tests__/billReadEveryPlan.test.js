@@ -60,7 +60,6 @@ function harness({ flocks = [], bills = {}, billSplit = null, hold = false } = {
     getBillSplit,
     userMessage: jest.requireActual('../services/api').userMessage,
   };
-  // eslint-disable-next-line no-new-func
   const load = new Function(...Object.keys(scope), `${LOAD_SRC}\nreturn loadMoneyState;`)(...Object.values(scope));
   return { load, state, getBillSplit, release: () => pending.splice(0).forEach((go) => go()) };
 }

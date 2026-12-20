@@ -442,7 +442,6 @@ test('a payload we cannot measure is charged expensively, never free', () => {
 
   const fn = /function payloadChars\(payload\) \{[\s\S]*?\n\}/.exec(aiSrc);
   assert.ok(fn, 'routes/ai.js must measure its payloads in a named function');
-  // eslint-disable-next-line no-new-func
   const payloadChars = new Function(
     'UNMEASURABLE_PAYLOAD_CHARS', `${fn[0]}\nreturn payloadChars;`)(fallback);
 
@@ -560,14 +559,12 @@ test('the charge is not gated on a URL pattern at all', () => {
 function liftBilledImageKey() {
   const fn = /function billedImageKey\(req\) \{[\s\S]*?\n\}/.exec(serverSrc);
   assert.ok(fn, 'server.js must derive the bucket key in a named function');
-  // eslint-disable-next-line no-new-func
   return new Function('jwt', 'TOKEN_ALGORITHMS', `${fn[0]}\nreturn billedImageKey;`)(jwt, TOKEN_ALGORITHMS);
 }
 
 function liftAiLimiter(keyFn) {
   const decl = /const aiLimiter = isDev \? [\s\S]*?\n\}\);/.exec(serverSrc);
   assert.ok(decl, 'server.js must declare aiLimiter');
-  // eslint-disable-next-line no-new-func
   return new Function('rateLimit', 'isDev', 'billedAccountKey', `${decl[0]}\nreturn aiLimiter;`)(
     rateLimit, false, keyFn
   );

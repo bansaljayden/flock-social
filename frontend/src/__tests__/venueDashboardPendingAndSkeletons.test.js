@@ -24,9 +24,7 @@ jest.mock('../components/ui/BirdieBird', () => {
 jest.mock('../components/VenueInsightCards', () => ({ __esModule: true, default: () => null, clearAdvisorCards: () => {} }));
 jest.mock('../components/VenueAdvisorChat', () => ({ __esModule: true, default: () => null }));
 
-// eslint-disable-next-line import/first
 import VenueDashboard from '../screens/VenueDashboard';
-// eslint-disable-next-line import/first
 import * as api from '../services/api';
 
 const DASH = fs.readFileSync(path.join(__dirname, '..', 'screens', 'VenueDashboard.js'), 'utf8').replace(/\r\n/g, '\n');

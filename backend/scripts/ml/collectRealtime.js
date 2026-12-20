@@ -1592,7 +1592,6 @@ async function run() {
     // throws or stops the sweep (services/apiUptimeCheck.js). Required here
     // rather than at the top so the collector's own tests never load the
     // email stack.
-    // eslint-disable-next-line global-require
     await require('../../services/apiUptimeCheck').runApiUptimeCheck({ db: pool });
     // The daily rebuild belongs to the run that STARTS in its hour; both asks use this
     // instant (buildBaselines, the daily hour is the hour the run started).

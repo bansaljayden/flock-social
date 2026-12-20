@@ -825,7 +825,6 @@ describe('Roost chat: Birdie is in the room', () => {
     // 2026-09-02: small talk is a third mode and is held to the same bird rule.
     for (const answer of [REFUSAL, SMALL_TALK]) {
       const second = mount({ askQuestion: async () => answer });
-      // eslint-disable-next-line no-await-in-loop
       await askAndWait(answer);
       const refused = avatars(second.container)[0];
       expect(refused).toBeTruthy();

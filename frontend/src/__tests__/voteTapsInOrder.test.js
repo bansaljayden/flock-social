@@ -46,7 +46,6 @@ function rig() {
     voteWritesRef: { current: new Map() },
   };
   const names = Object.keys(scope);
-  // eslint-disable-next-line no-new-func
   const run = new Function(...names, 'flockId', 'newVotes', BODY);
   const tap = (venue) => run(...names.map((n) => scope[n]), 7, tapped(venue));
   const tiles = () => state.flocks[0].votes.map((v) => `${v.venue}:${v.voters.join('+')}`);

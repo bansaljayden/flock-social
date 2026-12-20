@@ -86,7 +86,6 @@ function parserBlock(src) {
 // Mounts the block on `app`, and hands back the two ceilings the tests size
 // their bodies against.
 function liftParserBlock(src, app) {
-  // eslint-disable-next-line no-new-func
   const run = new Function('express', 'CHAT_IMAGE_MAX_BYTES', 'app',
     `${parserBlock(src).text}\nreturn { DEFAULT_JSON_BODY_BYTES, WEBHOOK_JSON_BODY_BYTES };`);
   return run(express, CHAT_IMAGE_MAX_BYTES, app);
@@ -102,7 +101,6 @@ function liftErrorHandler(src) {
   const marker = /const CORS_REFUSED = '([^']+)';/.exec(src);
   assert.ok(marker, 'server.js no longer declares CORS_REFUSED, which the lifted handler reads');
   let handler = null;
-  // eslint-disable-next-line no-new-func
   new Function('app', 'CORS_REFUSED', src.slice(start, end))({ use: (fn) => { handler = fn; } }, marker[1]);
   assert.equal(typeof handler, 'function', 'the error handler must be an app.use');
   return handler;

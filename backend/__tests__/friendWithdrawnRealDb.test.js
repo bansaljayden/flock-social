@@ -107,12 +107,10 @@ test('cancelling a declined request reads, to its requester, exactly like cancel
   assert.deepStrictEqual(await sent(ada), [], 'a cancelled request stays on Sent requests, which is the decline showing');
 
   for (const other of [bo, cy]) {
-    // eslint-disable-next-line no-await-in-loop
     const st = await call('GET', `/api/friends/status/${other.id}`, ada);
     // The whole body, not just its status: a requester_id beside 'none' was
     // the decline showing through.
     assert.deepStrictEqual(st.body, { status: 'none' }, `status toward ${other.name}`);
-    // eslint-disable-next-line no-await-in-loop
     const again = await call('DELETE', `/api/friends/${other.id}`, ada);
     assert.strictEqual(again.status, 404, `a second cancel toward ${other.name}`);
   }

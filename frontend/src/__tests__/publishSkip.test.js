@@ -410,7 +410,6 @@ const gitTest = HAS_GIT ? test : test.skip;
 const g = (name) => (HAS_GIT ? name : `${name} [${NEEDS_GIT}]`);
 
 if (!HAS_GIT) {
-  // eslint-disable-next-line no-console
   console.warn(`[publishSkip] ${NEEDS_GIT}.`);
 }
 

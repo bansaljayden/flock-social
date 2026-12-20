@@ -397,7 +397,6 @@ function imageBodyRouteRegexes() {
   assert.ok(block, 'server.js must declare IMAGE_BODY_ROUTES');
   const found = block[1].match(/\/\^[^\n]*?\/[a-z]*(?=,|\s*$)/gm) || [];
   assert.ok(found.length >= 3, `expected the image routes to be listed, found ${found.length}`);
-  // eslint-disable-next-line no-eval
   return found.map((literal) => eval(literal)); // literals from our own source
 }
 

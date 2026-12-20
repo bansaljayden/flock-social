@@ -98,7 +98,6 @@ function recordFault(route, err, now = Date.now()) {
 
 function sentry() {
   try {
-    // eslint-disable-next-line global-require
     return require('@sentry/node');
   } catch (err) {
     return null;

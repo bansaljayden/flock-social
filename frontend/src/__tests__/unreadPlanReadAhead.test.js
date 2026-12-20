@@ -43,7 +43,6 @@ const HELPERS = [
   'dropRetracted', 'dropRetractedPins', 'DM_PAGE_SIZE', 'pageAgainstHeld', 'mergeHistory', 'mapFlockRow',
   'onMeteredConnection',
 ];
-// eslint-disable-next-line no-new-func
 // The lifted source formats dates through lib/localeFormat, which the module imports.
 const H = (nav) => new Function('navigator', 'localeTime', 'localeDate', 'localeDateTime', `${HELPERS.map(moduleConst).join('\n')}\nreturn { ${HELPERS.join(', ')} };`)(nav, localeTime, localeDate, localeDateTime);
 
@@ -84,7 +83,6 @@ function readAhead({ flocks, order = flocks.map((f) => f.id), connection = null,
   };
   const at = app.indexOf('const prefetchUnreadThread = useCallback(');
   expect(at).toBeGreaterThan(-1);
-  // eslint-disable-next-line no-new-func
   const fn = new Function(...Object.keys(scope), `${statementFrom(app, at)}\nreturn prefetchUnreadThread;`)(...Object.values(scope));
   fn(order);
   const runIdle = () => state.idles.splice(0).forEach(({ fn: go }) => go());

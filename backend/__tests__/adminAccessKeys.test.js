@@ -1013,7 +1013,6 @@ test('the page\'s button gets past server.js\'s own cors: the self-posting exemp
   const tail = /\)\);\r?\n/.exec(src.slice(mountAt));
   assert.ok(start > 0 && mountAt > start && tail, 'the cors block in server.js has moved; retarget this lift');
   const app = express();
-  // eslint-disable-next-line no-new-func
   new Function('app', 'cors', 'process', 'console', src.slice(start, mountAt + tail.index + 3))(
     app, require('cors'), { env: {} }, { log() {}, warn() {}, error() {} }
   );

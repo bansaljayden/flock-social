@@ -424,7 +424,6 @@ test('N reruns inviting the same person from N different flocks produce ONE push
   resetPush();
   // Ten distinct flock ids: exactly what ten reruns of one completed flock mint.
   for (let flockId = 500; flockId < 510; flockId++) {
-    // eslint-disable-next-line no-await-in-loop
     await pushInvitesToOffline({
       io: offlineIo,
       inviter,

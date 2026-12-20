@@ -72,13 +72,11 @@ const HELPERS = [
 ];
 const H = (() => {
   const chunk = HELPERS.map(declaration).join('\n');
-  // eslint-disable-next-line no-new-func
   // The lifted source formats dates through lib/localeFormat, which the module imports.
   return new Function('localeTime', 'localeDate', 'localeDateTime', `${chunk}\nreturn { ${HELPERS.join(', ')} };`)(localeTime, localeDate, localeDateTime);
 })();
 
 function run(src, scope) {
-  // eslint-disable-next-line no-new-func
   const full = { localeTime, localeDate, localeDateTime, ...scope };
   return new Function(...Object.keys(full), src)(...Object.values(full));
 }

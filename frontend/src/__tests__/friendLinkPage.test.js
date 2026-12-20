@@ -15,11 +15,9 @@ jest.mock('../components/ui/BirdieBird', () => ({
 const fs = require('fs');
 const path = require('path');
 
-/* eslint-disable import/first */
 import FriendLink from '../website/FriendLink';
 import FriendCodeSheet from '../components/FriendCodeSheet';
 import { pendingFriendCode, PENDING_FRIEND_CODE_KEY } from '../lib/friendCode';
-/* eslint-enable import/first */
 
 const realLocation = window.location;
 

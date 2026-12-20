@@ -15,7 +15,6 @@ const PAGES = ['PrivacyPolicy', 'TermsOfService', 'CommunityGuidelines', 'Delete
 
 // NOTE: nothing here resets the module registry.
 const load = (name) => {
-  // eslint-disable-next-line global-require, import/no-dynamic-require
   return require(`../website/${name}`).default;
 };
 

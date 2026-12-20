@@ -319,9 +319,7 @@ const { validTimeZone, DEFAULT_VENUE_TIMEZONE } = require('../utils/venueZone');
 
 // Each lazy, as readCard below: loading this service does not load a router.
 const KNOWN_ZONE_READERS = [
-  // eslint-disable-next-line global-require
   (placeId) => require('../routes/venueDashboard').cachedTimeZone(placeId),
-  // eslint-disable-next-line global-require
   (placeId) => require('./placeDetailsCache').cachedTimeZone(placeId),
 ];
 
@@ -787,7 +785,6 @@ function kindForecastFact({ d, date, score, hour }, asOf) {
 }
 
 // The dashboard's own reader of its hour labels, unless a caller hands one in.
-// eslint-disable-next-line global-require
 const cardHourReader = (hourOf) => (typeof hourOf === 'function' ? hourOf : require('../routes/venueDashboard').hourOfLabel);
 
 /** `hourOf` reads the card's hour labels ("9 PM"). */
@@ -817,7 +814,6 @@ async function readCard(ctx, userId) {
   const p = ctx && ctx.profile;
   if (!p || !p.google_place_id || !p.verified) return null;
   try {
-    // eslint-disable-next-line global-require
     const dashboard = require('../routes/venueDashboard');
     if (typeof dashboard.venueIntelligence !== 'function') return null;
     const intel = await dashboard.venueIntelligence(p, userId);

@@ -749,7 +749,6 @@ test('a doubled slash after the advisor mount reaches /question, and is charged 
     windowMs: 60 * 1000, max: 1, keyGenerator: () => 'one account', standardHeaders: true, legacyHeaders: false,
     message: { error: 'limited' },
   });
-  // eslint-disable-next-line no-new-func
   new Function('app', 'advisorQuestionLimiter', [routePath[0], route ? route[0] : '', mount[0]].join('\n'))(limited, advisorQuestionLimiter);
   let answered = 0;
   const advisor = express.Router();

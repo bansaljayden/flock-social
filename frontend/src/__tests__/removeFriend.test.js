@@ -12,7 +12,6 @@ const slice = (from, to) => {
   return APP.slice(start, end + to.length);
 };
 const lift = (src, name, scope) => {
-  // eslint-disable-next-line no-new-func
   return new Function(...Object.keys(scope), `${src}\nreturn ${name};`)(...Object.values(scope));
 };
 const REMOVE = slice('  const confirmProfileRemove = useCallback(', '}, [userProfileTarget, applyRelationship, refreshFriendCount, showToast]);');

@@ -89,7 +89,6 @@ function liftModuleConst(name) {
 // Both run as written in App.js, and nothing else is in scope for them, so a
 // body that starts reading another name fails here instead of passing.
 const { normalizeVotes, voteTotal } = (() => {
-  // eslint-disable-next-line no-new-func
   return new Function(`${liftModuleConst('normalizeVotes')}\n${liftModuleConst('voteTotal')}\nreturn { normalizeVotes, voteTotal };`)();
 })();
 

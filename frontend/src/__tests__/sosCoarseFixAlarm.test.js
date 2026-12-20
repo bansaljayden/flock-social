@@ -99,7 +99,6 @@ describe('the words match the email', () => {
     const serverBody = functionBody(SOS_PUSHES, 'accuracyPhrase');
     const clientBody = functionBody(APP, 'sosAccuracyPhrase');
     expect(fold(clientBody)).toBe(fold(serverBody));
-    // eslint-disable-next-line no-new-func
     const phrase = new Function('metres', clientBody);
     expect(phrase(2400)).toBe('about 2.4 km');
     expect(phrase(12000)).toBe('about 12 km');

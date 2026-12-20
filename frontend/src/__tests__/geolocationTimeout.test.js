@@ -20,7 +20,6 @@ jest.mock('@capacitor/geolocation', () => ({
    microtask turns behind the call. */
 const flush = async () => {
   for (let i = 0; i < 25; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await Promise.resolve();
   }
 };
@@ -32,7 +31,6 @@ describe('getCurrentPosition on a device', () => {
     jest.resetModules();
     jest.useFakeTimers();
     window.Capacitor = NATIVE;
-    // eslint-disable-next-line global-require
     ({ getCurrentPosition } = require('../services/geolocation'));
   });
 

@@ -67,7 +67,6 @@ async function send(method, url, body) {
 
 test('a new deal on any one day of the week is created with that day, as written', async () => {
   for (const day of SINGLE_DAYS) {
-    // eslint-disable-next-line no-await-in-loop
     const res = await send('POST', '/api/venue-dashboard/promotions', { title: 'Quiz night', description: 'Teams of up to six', timeSlot: 'All Day', days: day });
     assert.strictEqual(res.status, 201, `${day}: ${JSON.stringify(res.body)}`);
     const insert = log.find((q) => /^INSERT INTO venue_promotions/.test(q.sql));
@@ -79,7 +78,6 @@ test('a new deal on any one day of the week is created with that day, as written
 
 test('an edit to any one day of the week saves that day, as written', async () => {
   for (const day of SINGLE_DAYS) {
-    // eslint-disable-next-line no-await-in-loop
     const res = await send('PUT', '/api/venue-dashboard/promotions/2', { title: 'Quiz night', timeSlot: 'Late Night', days: day });
     assert.strictEqual(res.status, 200, `${day}: ${JSON.stringify(res.body)}`);
     const update = log.find((q) => /UPDATE venue_promotions SET/.test(q.sql));

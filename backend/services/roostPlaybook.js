@@ -1082,7 +1082,6 @@ function forPayload(tactics) {
 
 // The shipped playbook. Loaded once; a file that fails validation throws
 // here, which fails every suite that requires this module.
-// eslint-disable-next-line global-require
 const BOOK = createPlaybook(require('./roostPlaybook.json'));
 
 function find(question, opts) {

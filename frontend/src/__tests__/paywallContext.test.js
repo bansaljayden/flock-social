@@ -16,13 +16,9 @@ jest.mock('../services/purchases', () => ({
   restore: jest.fn(),
 }));
 
-// eslint-disable-next-line import/first
 import PaywallSheet from '../components/PaywallSheet';
-// eslint-disable-next-line import/first
 import { getProStatus, startProCheckout, trackPaywallShown } from '../services/api';
-// eslint-disable-next-line import/first
 import { birdieBackText, forecastBackText } from '../lib/meterResets';
-// eslint-disable-next-line import/first
 import { perMonthLabel, storePerMonthLabel } from '../lib/proPricing';
 
 const MONTHLY = { id: 'monthly', unitAmount: 399, currency: 'USD', interval: 'month', label: '$3.99' };

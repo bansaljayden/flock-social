@@ -225,7 +225,6 @@ const SEARCH_SCOPE = [
 const compile = (re, scope, deps) => {
   const m = APP.match(re);
   expect(m).not.toBeNull();
-  // eslint-disable-next-line no-new-func
   return new Function(...scope, `return (${m[1]});`)(...scope.map((k) => deps[k]));
 };
 

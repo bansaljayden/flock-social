@@ -27,7 +27,6 @@ function jsonRes(body, status = 200) {
 function initialToggleValue() {
   const m = APP.match(/const \[crowdAlertsOn, setCrowdAlertsOn\] = useState\(\(\) => (.*?)\);/);
   expect(m).not.toBeNull();
-  // eslint-disable-next-line no-new-func
   return new Function('localStorage', `return (${m[1]});`)(window.localStorage);
 }
 

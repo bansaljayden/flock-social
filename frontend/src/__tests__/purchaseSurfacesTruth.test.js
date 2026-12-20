@@ -28,17 +28,11 @@ jest.mock('../services/firebase', () => ({
   requestNotificationPermission: jest.fn(),
 }));
 
-// eslint-disable-next-line import/first
 import { cancelProSubscription, getProStatus, getToken, getVenueBillingStatus, startProCheckout } from '../services/api';
-// eslint-disable-next-line import/first
 import { isPurchasesAvailable, getProOffering, restore } from '../services/purchases';
-// eslint-disable-next-line import/first
 import PaywallSheet from '../components/PaywallSheet';
-// eslint-disable-next-line import/first
 import ProPage from '../website/ProPage';
-// eslint-disable-next-line import/first
 import VenueBillingControl from '../components/venue/VenueBillingControl';
-// eslint-disable-next-line import/first
 import { ProRow } from '../screens/ProfileSettings';
 
 const MONTHLY = { id: 'monthly', unitAmount: 399, currency: 'USD', interval: 'month', label: '$3.99' };

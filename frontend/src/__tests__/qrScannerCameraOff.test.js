@@ -44,7 +44,6 @@ jest.mock('html5-qrcode', () => {
   return { Html5Qrcode: FakeScanner, Html5QrcodeSupportedFormats: { QR_CODE: 0 } };
 });
 
-// eslint-disable-next-line import/first
 import QrScanner, { QR_READER_ID } from '../components/QrScanner';
 
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });

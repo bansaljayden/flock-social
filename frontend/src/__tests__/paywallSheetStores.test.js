@@ -21,11 +21,8 @@ jest.mock('../services/purchases', () => ({
   restore: jest.fn(),
 }));
 
-// eslint-disable-next-line import/first
 import PaywallSheet from '../components/PaywallSheet';
-// eslint-disable-next-line import/first
 import { getEntitlements, getProStatus, startProCheckout } from '../services/api';
-// eslint-disable-next-line import/first
 import { isPurchasesAvailable, getProOffering, introEligibleProducts, restore } from '../services/purchases';
 
 const MONTHLY = { id: 'monthly', unitAmount: 399, currency: 'USD', interval: 'month', label: '$3.99' };

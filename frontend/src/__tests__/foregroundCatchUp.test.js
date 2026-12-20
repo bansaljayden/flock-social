@@ -72,7 +72,6 @@ function effectAround(needle) {
   return statementFrom(app, app.lastIndexOf('useEffect(', at));
 }
 function run(src, scope) {
-  // eslint-disable-next-line no-new-func
   return new Function(...Object.keys(scope), src)(...Object.values(scope));
 }
 // A module-scope `const <name> = ...;`, from its `=` to the `;` that ends it
@@ -105,7 +104,6 @@ function moduleConst(name) {
 // dropped (chatEchoOrderAndRetraction.test.js pins that measure).
 const heldBeforeDrop = (() => {
   const names = ['SERVER_ID_MAX', 'isServerId', 'heldServerIds', 'heldBeforeDrop'];
-  // eslint-disable-next-line no-new-func
   return new Function(`${names.map(moduleConst).join('\n')}\nreturn heldBeforeDrop;`)();
 })();
 const NO_SNAPSHOT = new Set();

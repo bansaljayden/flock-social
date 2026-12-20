@@ -211,7 +211,6 @@ test('every type restores to exactly the audience it was removed from', async ()
       handlers = script(type, table, returning);
       log = [];
       emitted = [];
-      // eslint-disable-next-line no-await-in-loop
       const res = await call('PUT', `/api/admin/reports/7`, { action });
       assert.strictEqual(res.status, 200, `${action} ${type}: ${res.text}`);
       assert.ok(emitted.length > 0, `${action} ${type} told nobody`);
@@ -281,7 +280,6 @@ test('a malformed stored place id never becomes a room name', async () => {
     handlers = script('venue_review', 'venue_reviews', { flock_id: null, notify_a: 21, notify_b: null, place_id: bogus });
     log = [];
     emitted = [];
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('PUT', '/api/admin/reports/7', { action: 'hide' });
     assert.strictEqual(res.status, 200, `${JSON.stringify(bogus)}: ${res.text}`);
     assert.deepStrictEqual(rooms(), ['user:21'], `place_id ${JSON.stringify(bogus)} produced a room`);
@@ -302,7 +300,6 @@ test('no takedown of any type ever addresses the crowd room', async () => {
   for (const [type, table, returning] of cases) {
     handlers = script(type, table, returning);
     emitted = [];
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('PUT', '/api/admin/reports/7', { action: 'hide' });
     assert.strictEqual(res.status, 200, `${type}: ${res.text}`);
     for (const e of emitted) {
@@ -344,7 +341,6 @@ test('a takedown of content that no longer exists tells the venue room nothing',
     handlers = script('venue_review', 'venue_reviews', null);
     log = [];
     emitted = [];
-    // eslint-disable-next-line no-await-in-loop
     const res = await call('PUT', '/api/admin/reports/7', { action });
     assert.strictEqual(res.status, 404, action);
     assert.strictEqual(emitted.length, 0, `${action}: a rolled-back takedown must tell nobody`);
@@ -518,11 +514,9 @@ test('filling one subscription does not evict the other one', async () => {
   handlers = [[KNOWN_VENUE, () => ({ rows: [{ known: true }] })]];
   const socket = connectSocket();
   for (let i = 0; i < 10; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await fire(socket, 'join_venue', { placeId: `ChIJcrowd_${i}` });
   }
   for (let i = 0; i < 10; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await fire(socket, 'join_venue_content', { placeId: `ChIJcard_${i}` });
   }
   assert.strictEqual(socket.joined.size, 20, 'ten of each, not ten between them');
@@ -542,9 +536,7 @@ test('an unknown or misshapen place id cannot mint a content room', async () => 
 
   log = [];
   for (const bad of ['', 'a', 'has space', 'x'.repeat(200), null, undefined, 42, {}, ['a']]) {
-    // eslint-disable-next-line no-await-in-loop
     await fire(socket, 'join_venue_content', { placeId: bad });
-    // eslint-disable-next-line no-await-in-loop
     await fire(socket, 'join_venue_content', bad);
   }
   assert.deepStrictEqual([...socket.joined], []);
@@ -567,7 +559,6 @@ test('the content room cap evicts the oldest rather than refusing the newest', a
   handlers = [[KNOWN_VENUE, () => ({ rows: [{ known: true }] })]];
   const socket = connectSocket();
   for (let i = 0; i < 12; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await fire(socket, 'join_venue_content', { placeId: `ChIJcap_${String(i).padStart(3, '0')}` });
   }
   assert.strictEqual(socket.joined.size, 10, 'MAX_VENUE_ROOMS_PER_SOCKET');
@@ -594,7 +585,6 @@ test('join_venue_content is rate limited, and on its own budget', async () => {
   // 30 per 10s. Distinct ids so the cheap already-joined path does not absorb
   // them, and the cap eviction keeps the room set bounded meanwhile.
   for (let i = 0; i < 40; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await fire(socket, 'join_venue_content', { placeId: `ChIJrate_${String(i).padStart(3, '0')}` });
   }
   assert.strictEqual(ran(KNOWN_VENUE).length, 30, 'join_venue_content: 30 per 10s per socket');

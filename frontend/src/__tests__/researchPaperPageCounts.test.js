@@ -13,7 +13,6 @@ const declared = `${source}\n${read('owlPaper.js')}`;
 const stated = (name) => {
   const found = declared.match(new RegExp(`^(?:export )?const ${name} = (.+);$`, 'm'));
   if (!found) throw new Error(`neither ResearchPage.js nor owlPaper.js declares ${name}`);
-  // eslint-disable-next-line no-new-func
   return Function(`return (${found[1]});`)();
 };
 

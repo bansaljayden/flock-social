@@ -65,7 +65,6 @@ function liftCallback(name) {
 
 const hasCastMyVote = (() => {
   const source = liftModuleConst('hasCastMyVote');
-  // eslint-disable-next-line no-new-func
   return new Function(`${source}\nreturn hasCastMyVote;`)();
 })();
 
@@ -121,7 +120,6 @@ describe('the question the home card should have been asking', () => {
 
 const normalizeVotes = (() => {
   const source = liftModuleConst('normalizeVotes');
-  // eslint-disable-next-line no-new-func
   return new Function(`${source}\nreturn normalizeVotes;`)();
 })();
 
@@ -182,7 +180,6 @@ describe('the home screen stops asking once the vote is cast', () => {
   };
   const needsAction = (() => {
     const src = liftPredicate();
-    // eslint-disable-next-line no-new-func
     const build = new Function('liveFlocks', 'hasCastMyVote', 'votesLoadedRef', `${src}\nreturn needsAction;`);
     return (flocks) => build(flocks, hasCastMyVote, { current: new Set(flocks.map((f) => f.id)) });
   })();
@@ -190,7 +187,6 @@ describe('the home screen stops asking once the vote is cast', () => {
   test('a flock whose votes were never loaded this session is not accused', () => {
     // An unloaded [] is not evidence.
     const src = liftPredicate();
-    // eslint-disable-next-line no-new-func
     const build = new Function('liveFlocks', 'hasCastMyVote', 'votesLoadedRef', `${src}
 return needsAction;`);
     const unloaded = build([{ id: 9, status: 'voting', votes: [] }], hasCastMyVote, { current: new Set() });
@@ -255,7 +251,6 @@ describe('joining from an invite card', () => {
     // The navigation step is its own callback, lifted and run too, so the
     // "only if they are still here" rule is the real one and not a stand-in.
     const openSource = liftCallback('openChatAfterJoin');
-    // eslint-disable-next-line no-new-func
     const openChatAfterJoin = new Function(
       'useCallback', 'joinNavRef', 'setSelectedFlockId', 'setCurrentScreen',
       `${openSource}\nreturn openChatAfterJoin;`
@@ -271,7 +266,6 @@ describe('joining from an invite card', () => {
     // where a CANNOT_JOIN refusal is remembered for the session. The join
     // also buzzes once the server has said yes (services/haptics.js),
     // counted here.
-    // eslint-disable-next-line no-new-func
     const factory = new Function(
       'useCallback', 'acceptFlockInvite', 'pendingFlockInvites', 'setPendingFlockInvites',
       'setFlocks', 'showToast', 'loadFlocks', 'needsEmailVerification', 'storedGuestTokens', 'meRef',
@@ -436,7 +430,6 @@ describe('joining from an invite card', () => {
     let declined = [{ ...PREVIEW, memberStatus: 'declined' }];
     const refused = new Set();
     const toasts = [];
-    // eslint-disable-next-line no-new-func
     const handler = new Function(
       'useCallback', 'acceptFlockInvite', 'declinedFlockInvites', 'setDeclinedFlockInvites',
       'setFlocks', 'showToast', 'loadFlocks', 'needsEmailVerification', 'storedGuestTokens', 'meRef',
@@ -479,7 +472,6 @@ describe('joining from an invite card', () => {
   it('a Re-join refused because the plan ended takes the row away with the server\'s words', () => {
     let declined = [{ ...PREVIEW, memberStatus: 'declined' }];
     const toasts = [];
-    // eslint-disable-next-line no-new-func
     const handler = new Function(
       'useCallback', 'acceptFlockInvite', 'declinedFlockInvites', 'setDeclinedFlockInvites',
       'setFlocks', 'showToast', 'loadFlocks', 'needsEmailVerification', 'storedGuestTokens', 'meRef',

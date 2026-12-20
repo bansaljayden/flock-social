@@ -17,13 +17,9 @@ jest.mock('../services/api', () => ({
   trackPaywallShown: jest.fn(),
 }));
 
-// eslint-disable-next-line import/first
 import { cancelProSubscription, getProStatus, getToken, resumeProSubscription, startProCheckout } from '../services/api';
-// eslint-disable-next-line import/first
 import ProPage from '../website/ProPage';
-// eslint-disable-next-line import/first
 import { readProReturn, settleProCheckout } from '../lib/proReturn';
-// eslint-disable-next-line import/first
 import { yearlySavingsPercent, planSavingsPercent } from '../lib/proPricing';
 
 const SRC = path.join(__dirname, '..');

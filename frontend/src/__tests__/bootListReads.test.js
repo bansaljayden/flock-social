@@ -194,7 +194,6 @@ function callbackFrom(source, marker) {
 // loadFlocks, lifted and run against stand-ins for what it closes over.
 function liftedLoadFlocks({ invite, primed }) {
   const state = { flocks: [], taken: 0, fresh: 0, opened: null, error: '', readAhead: null, toasts: [] };
-  // eslint-disable-next-line no-new-func
   const loadFlocks = new Function(
     'useCallback', 'setFlocksLoading', 'setFlocksError', 'redeemPendingInvite', 'takeBootRead', 'getFlocks',
     'formatEventTime', 'resolveVenuePhoto', 'setFlocks', 'setPendingFlockInvites', 'setDeclinedFlockInvites',

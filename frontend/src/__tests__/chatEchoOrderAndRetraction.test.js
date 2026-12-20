@@ -118,7 +118,6 @@ const HELPERS = [
 ];
 const H = (() => {
   const chunk = HELPERS.map((n) => extractDeclaration(appSource, n)).join('\n');
-  // eslint-disable-next-line no-new-func
   // The lifted declarations format dates through lib/localeFormat, which App.js imports.
   return new Function('localeTime', 'localeDate', 'localeDateTime', `${chunk}\nreturn { ${HELPERS.join(', ')} };`)(localeTime, localeDate, localeDateTime);
 })();
@@ -167,7 +166,6 @@ function liftListener(source, opener) {
 function runLifted(src, scope) {
   // userMessage is api.js's own (App.js imports it): a catch shows an error's
   // text only when api.js wrote it for people.
-  // eslint-disable-next-line no-new-func
   const full = { localeTime, localeDate, localeDateTime, userMessage: api.userMessage, ...scope };
   return new Function(...Object.keys(full), src)(...Object.values(full));
 }
@@ -958,7 +956,6 @@ describe("the same account reacting on two devices keeps the reaction the server
     };
     const calls = { refresh: [], toasts: [] };
     const source = liftCallback(appSource, 'addReactionToMessage');
-    // eslint-disable-next-line no-new-func
     const factory = new Function(
       'useCallback', 'setShowReactionPicker', 'meRef', 'flocksRef', 'setFlocks', 'isServerId',
       'removeReaction', 'addReaction', 'showToast', 'refreshFlockReactions', 'userMessage',

@@ -267,14 +267,12 @@ function poll({ answers, purchases }) {
     setTimeout: (fn) => { timers.push(fn); return timers.length; },
     clearTimeout: () => {},
   };
-  // eslint-disable-next-line no-new-func
   const lifted = new Function(...Object.keys(scope), `${APPLY_SRC}\n${CONFIRM_SRC}\nreturn { applyEntitlements, confirmUpgrade };`)(...Object.values(scope));
   const runToEnd = async (after) => {
     lifted.confirmUpgrade(after);
     await settle();
     while (timers.length) {
       timers.shift()();
-      // eslint-disable-next-line no-await-in-loop
       await settle();
     }
   };

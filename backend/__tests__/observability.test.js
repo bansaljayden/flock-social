@@ -49,7 +49,6 @@ function loadRejectionHandler(consoleObj, sentryObj) {
   assert.ok(m, 'server.js must install its unhandledRejection handler with the expected shape');
   let handler = null;
   const proc = { on: (_ev, fn) => { handler = fn; } };
-  // eslint-disable-next-line no-new-func
   new Function('process', 'console', 'Sentry', 'util', m[0])(proc, consoleObj, sentryObj, util);
   assert.equal(typeof handler, 'function');
   return handler;
@@ -92,7 +91,6 @@ test('the uncaught monitor logs a tagged line with the stack, and never prevents
   assert.ok(m, 'server.js must install the uncaughtExceptionMonitor with the expected shape');
   let handler = null;
   const con = fakeConsole();
-  // eslint-disable-next-line no-new-func
   new Function('process', 'console', 'util', m[0])({ on: (_e, fn) => { handler = fn; } }, con, util);
 
   const boom = new Error('cannot read properties of undefined');
@@ -132,7 +130,6 @@ function loadHealthBlock(queryImpl) {
   class FakeDate extends Date {
     static now() { return clock.now; }
   }
-  // eslint-disable-next-line no-new-func
   const constants = new Function(
     'pool', 'app', 'console', 'Date',
     `${body}\nreturn { HEALTH_DB_TIMEOUT_MS, HEALTH_CACHE_MS, probeDbHealth };`
@@ -259,7 +256,6 @@ function loadErrorHandler(consoleObj) {
   assert.ok(at > start, 'the global error handler must still fall through to a 500');
   const end = serverSrc.indexOf('\n});', at + tail.length) + '\n});'.length;
   let captured = null;
-  // eslint-disable-next-line no-new-func
   new Function('app', 'console', 'CORS_REFUSED', serverSrc.slice(start, end))(
     { use: (fn) => { captured = fn; } }, consoleObj, corsRefusedMarker()
   );
@@ -345,7 +341,6 @@ function loadShutdown() {
   const usageStore = { flushNow: () => { calls.push('usageStore.flushNow'); return Promise.resolve(); } };
   const timerHandles = [...serverSrc.matchAll(/^let (\w+(?:Interval|Kickoff)) = null;/gm)].map((m) => m[1]);
   assert.ok(timerHandles.includes('crowdAlertsInterval'), 'the crowd-alert handle must still be declared');
-  // eslint-disable-next-line no-new-func
   const out = new Function(
     'io', 'server', 'pool', 'usageStore', 'console', 'process', ...timerHandles,
     `${body}\nreturn { shutdown, SHUTDOWN_DEADLINE_MS };`
