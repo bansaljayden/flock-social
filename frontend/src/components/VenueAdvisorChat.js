@@ -44,6 +44,7 @@ const QUIET_LINK_STYLE = {
   textDecoration: 'underline',
   cursor: 'pointer',
 };
+const QUIET_TOGGLE_STYLE = { ...QUIET_LINK_STYLE, padding: '8px 0' };
 
 // Human names for fact sources, mirroring the server's vocabulary.
 const SOURCE_LABELS = {
@@ -817,12 +818,13 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         ))}
       </div>
       {groups.length > 0 && (
-        <div style={{ marginTop: '4px' }}>
+        <div>
           <button
             type="button"
+            className="hit44"
             onClick={() => setShowMore((v) => !v)}
             aria-expanded={showMore}
-            style={QUIET_LINK_STYLE}
+            style={QUIET_TOGGLE_STYLE}
           >
             {showMore ? 'Fewer questions' : 'More questions'}
           </button>
@@ -910,9 +912,10 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
           <>
             <button
               type="button"
+              className="hit44"
               onClick={() => setShowChips((v) => !v)}
               aria-expanded={showChips}
-              style={QUIET_LINK_STYLE}
+              style={QUIET_TOGGLE_STYLE}
             >
               {showChips ? 'Hide suggested questions' : 'Suggested questions'}
             </button>
