@@ -17,18 +17,19 @@ function MessageGroup({
   onReactionTap,
 }) {
   if (!run || !Array.isArray(run.messages) || run.messages.length === 0) return null;
+  const keyAt = (i) => (run.rowKeys ? run.rowKeys[i] : run.messages[i].id);
 
   if (run.isSystem) {
     return (
       /* The rail on the left only, so a card in a system run is the same box as a card in
          a sender run. */
       <div style={{ padding: '4px 0 8px', paddingLeft: 'var(--chat-content-x)' }}>
-        {run.messages.map((m) => {
+        {run.messages.map((m, i) => {
           const node = renderCard ? renderCard(m) : null;
-          if (node) return <div key={m.id}>{node}</div>;
+          if (node) return <div key={keyAt(i)}>{node}</div>;
           return (
           <p
-            key={m.id}
+            key={keyAt(i)}
             style={{
               margin: 0,
               /* The rail is on the wrapper, so pull back off it to stay
@@ -104,7 +105,7 @@ function MessageGroup({
         />
         {run.messages.map((m, i) => (
           <MessageRow
-            key={m.id}
+            key={keyAt(i)}
             message={m}
             isMine={!!run.isMine}
             colour={colour}
