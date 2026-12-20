@@ -950,17 +950,19 @@ test.describe('direct messages, with two people watching them', () => {
         await page.getByRole('button', { name: 'Safety and emergency SOS' }).click();
       },
     };
+    // The SOS sheet is an alertdialog.
+    const onTop = page.getByRole('dialog').or(page.getByRole('alertdialog'));
     for (const [what, open] of Object.entries(left)) {
       await page.goto('/app');
       await expect(page.getByRole('button', { name: 'Nest' })).toBeVisible({ timeout: 30_000 });
       await open();
-      await expect(page.getByRole('dialog'), what).toBeVisible();
+      await expect(onTop.first(), what).toBeVisible();
       // What the service worker sends the page for a tap.
       await page.evaluate((senderId) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {
         data: { type: 'NOTIFICATION_CLICK', data: { type: 'dm_message', senderId: String(senderId), dmId: '1' } },
       })), deeId);
       await expect(page.getByRole('heading', { name: dee.name, exact: true }), what).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByRole('dialog'), what).toHaveCount(0);
+      await expect(onTop, what).toHaveCount(0);
       // A finger reaches the chat.
       await composer(page).click({ timeout: 5_000 });
     }
