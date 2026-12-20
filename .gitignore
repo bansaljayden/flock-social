@@ -1,5 +1,3 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
 # dependencies
 node_modules/
 /.pnp
@@ -27,17 +25,12 @@ yarn-debug.log*
 yarn-error.log*
 development setup
 
-# database backups — these contain LIVE CREDENTIALS, not just user data:
-# users.password (bcrypt), users.apple_refresh_token, device_tokens.token,
-# sensor_devices.api_key, password_reset_tokens.token. scripts/dump-db.js
-# additionally refuses to write anywhere but here. Never commit one.
+# Database backups hold live credentials. Never commit one.
 backend/backups/
 *.sql.gz
 *.dump
 
-# runtime upload staging. Uploads are buffered in memory, so nothing writes
-# here, but if anything ever does, the file must not be
-# committed — user photo UGC is not repo content.
+# Uploads are kept in memory. Anything written here would be somebody's photo.
 backend/uploads/*
 !backend/uploads/.gitkeep
 
@@ -47,92 +40,42 @@ backend/scripts/ml/train/*.pkl
 backend/scripts/ml/train/plots/
 backend/scripts/ml/models/incumbent/*.pkl
 backend/scripts/ml/models/incumbent/*.json
-# The preserved previous model, kept so quick_eval.py can score the incumbent on
-# the SAME holdout as a challenger. It is a local artifact of a retrain, not
-# source: best_model.pkl is 12MB and features_holdout.pkl is 183MB. RETRAIN.md
-# step 0 says how to populate it, and the gate FAILS rather than shrugging when
-# it is absent, so an unpopulated directory can never quietly skip the check.
 
-# The trained crowd model is NOT distributed with this repo. Both artifacts were
-# tracked until 2026-08-18, when the repo was prepared to go public (under
-# PolyForm Noncommercial then, MIT since 2026-09-23); they were removed from the
-# index with `git rm --cached`
-# (which is why these rules are live now and were inert before -- .gitignore never
-# applies to an already-tracked path).
-#
-# READ THIS BEFORE CHANGING IT, because the failure is silent by design. With no
-# artifact on disk, mlPredictor.loadModel() logs one line ("Model files not found
-# -- using rule engine"), returns false, and every prediction for the life of the
-# process is answered by crowdEngine.js and tagged predictionMethod
-# 'rule_engine'. That is the honest-refusal path and it is correct behaviour, but
-# it means the PRODUCTION DEPLOY MUST NOW DELIVER THESE TWO FILES TO THE RAILWAY
-# CONTAINER BY SOME ROUTE OTHER THAN GIT. Nothing in the boot sequence fails if
-# they are absent; the API just serves the rule engine and no alarm fires.
-#
-# A cloner is not expected to have them. backend/scripts/ml/models/README.md
-# explains how to train their own from their own data using ../train/.
-#
-# WHICH IS WHY THEY ARE TRACKED AGAIN. Ignoring them here was the wrong lever.
-# This repo is private and is the one Railway builds from, so ignoring the
-# artifacts did not keep them out of anyone's hands -- it only cut the wire
-# between the trained model and production, silently, at the next deploy. The
-# open-source release is a fresh repository without this history, because the
-# 129 MiB pack retains both the model and the deleted screenshots no matter
-# what the working tree says; excluding the weights is that copy's job, not
-# this file's. Re-tracking costs nothing: the blob is already in the pack.
+# Do not ignore the trained model (backend/scripts/ml/models/): the server is built from this
+# repository, and without the model it falls back to the rule engine and reports no error. The
+# open-source copy leaves it out; backend/scripts/ml/RETRAIN.md shows how to train one.
 
-# ML collection-run scratch output (local only)
+# Output of a collection run
 backend/collection_log*.txt
 backend/transient_failed_venues.txt
 backend/scripts/ml/models/spot_check.py
 
-# local training run logs
+# Training logs
 backend/scripts/ml/train/train_v*.log
 backend/scripts/ml/train/train_v*.err
 
-# Security review working notes (do not commit)
-REVIEW-ROUND*-review.md
+# Firebase's config for the iPhone build, which codemagic.yaml writes
 frontend/ios/App/App/GoogleService-Info.plist
 frontend/ios/App/App/GoogleService-Info.plist.b64
 
-# source renders (large); shipped assets live in frontend/public/birdie
-
-# source renders and unused mascot video (kept out of the deployment)
+# Large source files of the mascot, which the site does not use
 frontend/public/birdie/birdie.png
 frontend/public/birdie/birdie-idle.mp4
 
-# App Store submission screenshots. 56 MB of 1320x2868 / 1284x2778 PNGs that were
-# sitting in frontend/public/screenshots/appstore/, which means every one of them
-# was deployed to the web root and publicly fetchable at flockcorp.com. No code
-# referenced them; they exist to be dragged into App Store Connect. Moved here on
-# 2026-08-18 and untracked. SUBMIT-CHECKLIST.md points at this directory.
-#
-# The @2x captures stay tracked. The ones LandingPage.js and public/manifest.json
-# reference stay in frontend/public/screenshots/ (websiteA11y.test.js pins two);
-# the rest of the set lives in frontend/screenshots/, tracked but not deployed
-# and not in the iPhone bundle (publicScreenshotsShipped.test.js pins which).
+# App Store screenshots. The ones the site shows are in frontend/public/screenshots/.
 store-assets/
 
-
-# python bytecode
 flock-sensor/__pycache__/
-# Python bytecode from the ML training scripts (and anywhere else)
+# Python bytecode
 __pycache__/
 *.pyc
 frontend/public/birdie/flap-src.png
 
-# Local working docs and internal notes. They live on disk, not in the repo.
-# Docs that stay tracked are the ones tests read: README.md, DESIGN-STANDARD.md,
-# BACKUP-AND-VERIFICATION.md, MODERATION-LEGAL.md, notes/MONEY-MODEL.md,
-# SUBMIT-CHECKLIST.md, VENUE-BILLING.md, backend/.env.example.
+# Working notes that stay on disk
 ADVERSARIAL-REVIEW.md
-# 2026-09-05: the chat rebuild plan names another company's product as the
-# target; it stays local like the other strategy docs.
 CHAT-REBUILD-PLAN.md
 APP-STORE-SUBMISSION.md
-# The App Review screen recordings for the 2.1 reply. Never committed, never
-# mirrored: they show a demo password being typed and belong to the reply
-# packet above.
+# Screen recordings for App Review. They show a password being typed.
 apple-review-recording*.mp4
 APPLE-2.1-REPLY.md
 DEFERRED.md
@@ -154,57 +97,31 @@ TESTFLIGHT_TEST_INFO.md
 /README
 /.specify/
 /seo-audit/
-# flock-sensor/flock_sensor.env.example is DELIBERATELY TRACKED, and the rule
-# that used to ignore it is gone. setup.sh copies that file and the README's
-# install flow begins with git clone, so ignoring it meant the documented
-# install failed on every fresh clone with a missing file. It is an example: the
-# only credential in it is the literal placeholder your_api_key_here, which
-# setup.sh detects and refuses to run with. The filled-in copy lives at
-# /etc/flock-sensor/flock_sensor.env on the device, mode 0600, and is never in
-# git. Do not re-add this path here without also fixing setup.sh.
 OSS-READINESS.md
 
-# Abandoned React Native port. The launch path is the Capacitor shell in frontend/ios.
+# The old React Native app. The iPhone app is in frontend/ios.
 /mobile/
 
-# Internal ops snapshot, not for the repository.
 project notes
 
-# Security audit writeups and internal analysis. NEVER commit these: they are
-# step-by-step exploitation notes against production, and the repo goes public.
+# Security notes. Never commit one.
 SECURITY-AUDIT-*.md
-OSS-SECRET-SCAN.md
-OSS-READINESS.md
 PRESHIP-SWEEP.md
 VIDEO-NOTES-*.md
 backend/scripts/ml/models/incumbent/
 
-# ---------------------------------------------------------------------------
-# ML training directory: DEFAULT-DENY, then re-admit source by name.
-#
-# Enumerating what to ignore has now failed three times, because a working file
-# only has to miss the pattern by one character. `*.pkl` does not match
-# `train_val_split.pkl.stale-2026-03-14` (208 MB), and `*.log` does not match
-# `train_v25.log.stale`. Both were sitting untracked and unignored, one
-# `git add -A` from a repository.
-#
-# So the rule is inverted: everything in train/ is ignored, and the source
-# files are re-admitted explicitly. A new artifact with any suffix is ignored
-# by default; a new SOURCE file has to be named here, which is a one-line
-# change made by the person who added it, at the moment they add it.
-# ---------------------------------------------------------------------------
+# Everything in train/ is ignored unless it is allowed here, so a data file can never slip in. A
+# new kind of source file has to be added to this list.
 backend/scripts/ml/train/*
 !backend/scripts/ml/train/*.py
 !backend/scripts/ml/train/*.js
-# Research notes written beside the training code are reader-facing and belong
-# in the repo with it; artifacts and logs never carry this suffix.
 !backend/scripts/ml/train/*.md
 !backend/scripts/ml/train/*.sh
 !backend/scripts/ml/train/requirements.txt
-# test_stream_prep.py's goldens: hashes of the pre-refactor outputs on its synthetic exports.
+# The hashes test_stream_prep.py expects
 !backend/scripts/ml/train/test_stream_prep_goldens.json
 
-# Private strategy notes excluded from version control and any repository copy.
+# Private notes
 PAYMENTS-ROUTING.md
 VENUE-ADVISOR.md
 MODEL-EPOCH-FINDING.md
@@ -221,32 +138,24 @@ CONSUMER-VALUE-CASE.md
 PITCH-CRAFT.md
 flock-walkthrough-*.mp4
 
-# Local preview harness. frontend/src/setupProxy.js proxies same-origin /api and
-# /socket.io at a hardcoded 127.0.0.1 port so a screenshot run passes the CSP's
-# 'self'. It carries a "DO NOT COMMIT" banner in its own first line and was not
-# ignored, so any `git add -A` from any of the parallel checkouts would have taken
-# it. react-scripts loads it automatically on `start`, so a committed copy would
-# silently reroute every developer's dev server at a port that is not running.
+# A proxy for local screenshots. react-scripts loads it by itself, so a committed copy would
+# redirect every dev server.
 frontend/src/setupProxy.js
 AUDIT-ROTATION.md
 
-# Local end to end harness: the throwaway build, its browsers and its results.
-# tools/e2e/*.js and the config ARE tracked; these are not.
+# What the browser tests build and write. Their source in tools/e2e is tracked.
 tools/e2e/build/
 tools/e2e/node_modules/
 tools/e2e/test-results/
 tools/e2e/results.json
 tools/e2e/playwright-report/
 
-# Playwright writes here when run from the repo root; tools/e2e/test-results/ is already covered below.
+# Playwright's output when it is run from the root
 test-results/
 
-# Two-head candidate artifacts: trained locally, evaluated, never shipped from here.
-# The shipped model lives in backend/scripts/ml/models/ and is tracked on purpose;
-# a candidate is 60 MB of ONNX per run and must not follow it into the repo.
+# A candidate model, trained here and never shipped
 backend/scripts/ml/models/candidate/
 
-# Static font cuts generated by tools/brand/make-font-cuts.py. Derived from
-# the variable woff2 in frontend/src/fonts/, which is the tracked source.
+# Cut from the variable fonts by tools/brand/make-font-cuts.py
 brand-fonts/
 tools/e2e/signup-run.txt
