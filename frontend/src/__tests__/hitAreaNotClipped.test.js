@@ -50,6 +50,18 @@ test('every decision on the moderation console carries it too, so Ban is not hit
   decisions.forEach((b) => expect(b).toContain('className="hit44"'));
 });
 
+test("Roost's two question toggles are taller than their words and carry the box", () => {
+  const chat = fs.readFileSync(path.join(SRC, 'components', 'VenueAdvisorChat.js'), 'utf8').replace(/\r\n/g, '\n');
+  expect(chat).toContain("const QUIET_TOGGLE_STYLE = { ...QUIET_LINK_STYLE, padding: '8px 0' };");
+  for (const words of ["'Fewer questions' : 'More questions'", "'Hide suggested questions' : 'Suggested questions'"]) {
+    const at = chat.indexOf(words);
+    expect(at).toBeGreaterThan(0);
+    const button = chat.slice(chat.lastIndexOf('<button', at), at);
+    expect(button).toContain('className="hit44"');
+    expect(button).toContain('style={QUIET_TOGGLE_STYLE}');
+  }
+});
+
 test('the interest x is a hit44 button with no overflow of its own', () => {
   const settings = fs.readFileSync(path.join(SRC, 'screens', 'ProfileSettings.js'), 'utf8');
   const line = settings.split(/\r?\n/).find((l) => l.includes('aria-label="Remove interest"'));
