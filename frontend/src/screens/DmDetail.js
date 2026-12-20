@@ -143,6 +143,7 @@ export default function DmDetail({
   showDmReactionPicker,
   showDmVenueSearch,
   showDmVotePanel,
+  tapSeq,
   showToast,
   // Added after the extraction, not part of the original 93.
   userLocation,
@@ -437,6 +438,12 @@ export default function DmDetail({
     setShowDmReactionPicker(null);
     setDmActionRect(null);
   };
+  // A notification tapped for this same chat: what was open over it closes.
+  React.useEffect(() => {
+    setImageViewer(null);
+    setDmPlusOpen(false);
+    setDmActionRect(null);
+  }, [tapSeq]);
   const dmActionMessage = showDmReactionPicker == null ? null : (dmRowsById.get(showDmReactionPicker) || null);
 
   /* Menu height is the 44 target plus its padding, so 56 is the box it needs to clear. */
@@ -1012,7 +1019,7 @@ export default function DmDetail({
         /* A downward drag at the bottom of the thread puts the keyboard away. */
         onTouch={keyboard.dismissOnDrag}
         rows={dmRows}
-        threadKey={selectedDmId}
+        threadKey={`${selectedDmId}:${tapSeq || 0}`}
         myId={myDmId}
         ownName="You"
         /* A member's colour is a fact about a conversation, so it arrives as a prop

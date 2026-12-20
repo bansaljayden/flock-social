@@ -397,6 +397,7 @@ export default function ChatDetail({
   showImagePreview,
   showLeaveConfirm,
   showReactionPicker,
+  tapSeq,
   showToast,
   showVenueShareModal,
   showVotePanel,
@@ -620,6 +621,14 @@ export default function ChatDetail({
     const [cancelPlanStep, setCancelPlanStep] = React.useState(null);
     const [newLinkStep, setNewLinkStep] = React.useState(null);
     const [replacedLinkUrl, setReplacedLinkUrl] = React.useState('');
+    // A notification tapped for this same chat: what was open over it closes.
+    React.useEffect(() => {
+      setImageViewer(null);
+      setPlusOpen(false);
+      setActionsRect(null);
+      setCancelPlanStep((step) => (step === 'working' ? step : null));
+      setNewLinkStep((step) => (step === 'working' ? step : null));
+    }, [tapSeq]);
 
     /* The share sheet and the clipboard open only inside the tap's own activation, and an
        await on the network spends it (the rule CreateScreen's sendLink is built on). */
@@ -1927,7 +1936,7 @@ export default function ChatDetail({
           rows={streamRows}
           /* Which of those rows are not messages. */
           syntheticIds={SYNTHETIC_ROW_IDS}
-          threadKey={flock.id}
+          threadKey={`${flock.id}:${tapSeq || 0}`}
           myId={authUser?.id}
           ownName="You"
           ownColour={OWN_RUN_COLOUR}

@@ -927,6 +927,46 @@ test.describe('direct messages, with two people watching them', () => {
     expect(errors.slice(before)).toEqual([]);
   });
 
+  test('a tapped message opens its chat with nothing left over it', async () => {
+    const before = errors.length;
+    const { page } = eli;
+    const client = new Client({ connectionString: PG_URL });
+    await client.connect();
+    const deeId = (await client.query('SELECT id FROM users WHERE name = $1', [dee.name])).rows[0].id;
+    await client.end();
+
+    // What the app was left on when the phone was put away.
+    const left = {
+      'New message': async () => {
+        await page.getByRole('button', { name: /^Messages(,|$)/ }).click();
+        await page.getByRole('button', { name: 'New message' }).click();
+      },
+      'Profile photo': async () => {
+        await page.getByRole('button', { name: 'You', exact: true }).click();
+        await page.getByRole('button', { name: 'Change your profile photo' }).first().click();
+      },
+      SOS: async () => {
+        await page.getByRole('button', { name: 'Nest' }).click();
+        await page.getByRole('button', { name: 'Safety and emergency SOS' }).click();
+      },
+    };
+    for (const [what, open] of Object.entries(left)) {
+      await page.goto('/app');
+      await expect(page.getByRole('button', { name: 'Nest' })).toBeVisible({ timeout: 30_000 });
+      await open();
+      await expect(page.getByRole('dialog'), what).toBeVisible();
+      // What the service worker sends the page for a tap.
+      await page.evaluate((senderId) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {
+        data: { type: 'NOTIFICATION_CLICK', data: { type: 'dm_message', senderId: String(senderId), dmId: '1' } },
+      })), deeId);
+      await expect(page.getByRole('heading', { name: dee.name, exact: true }), what).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole('dialog'), what).toHaveCount(0);
+      // A finger reaches the chat.
+      await composer(page).click({ timeout: 5_000 });
+    }
+    expect(errors.slice(before)).toEqual([]);
+  });
+
   // Last in the group on purpose: it reloads Eli with a stand-in Notification object, and
   // nothing after it should inherit that.
   test('a tapped "accepted your friend request" opens the chat with that friend, by name', async () => {

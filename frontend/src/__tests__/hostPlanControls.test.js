@@ -215,6 +215,7 @@ function chatProps(over = {}) {
     showImagePreview: false,
     showLeaveConfirm: false,
     showReactionPicker: null,
+    tapSeq: 0,
     showToast: fn(),
     showVenueShareModal: false,
     showVotePanel: false,

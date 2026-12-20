@@ -323,6 +323,111 @@ describe('every type the app declares has somewhere to go', () => {
     expect(APP).toContain("if (intent.screen !== 'safety' && intent.screen !== 'admin' && intent.screen !== 'venueTables') launchChoseScreenRef.current = true;");
   });
 
+  describe('a tap while something is open over the app', () => {
+    const start = APP.indexOf('useEffect(() => onPushNavigate((intent) => {');
+    const handler = APP.slice(start, APP.indexOf('}), [showToast, loadFlocks, authUser?.id]);', start));
+    const at = APP.indexOf('  clearTopRef.current = (asked) => {');
+    const closer = APP.slice(at, APP.indexOf('\n  };\n', at) + 5);
+
+    // Every name the closer calls, as a spy that writes down what it was given.
+    const run = (state = {}, asked = 'dm') => {
+      const calls = {};
+      const names = [...new Set([...closer.matchAll(/\b((?:set|close)[A-Z][A-Za-z]*)\(/g)].map((m) => m[1]))];
+      const scope = {
+        clearTopRef: {}, friendLinkSheetRef: { current: null }, sosArmed: false, sosAlertSending: false, sosStandingDown: false, ...state,
+      };
+      names.forEach((n) => { scope[n] = (v) => { calls[n] = v === undefined ? 'called' : v; }; });
+      // eslint-disable-next-line no-new-func
+      new Function(...Object.keys(scope), `${closer}\nclearTopRef.current(${JSON.stringify(asked)});`)(...Object.values(scope));
+      return calls;
+    };
+
+    test('what is on top closes before the screen is chosen, for every tap that asks for one', () => {
+      const closes = handler.indexOf("if (intent.screen !== 'safety' && intent.screen !== 'admin') clearTopRef.current(intent.screen);");
+      expect(closes).toBeGreaterThan(-1);
+      expect(closes).toBeLessThan(handler.indexOf('setCurrentScreen('));
+      // A votes or money tap opens its sheet after that.
+      expect(closes).toBeLessThan(handler.indexOf('openSheet(true)'));
+    });
+
+    test('everything the app can draw over a screen is closed', () => {
+      const calls = run();
+      // The pieces of state that draw an overlay, read off the app's own markup after the screens.
+      // Those over the tab bar sit ten spaces in, the rest six.
+      const from = APP.lastIndexOf('          {userProfileTarget && (');
+      const toast = APP.indexOf('<ToastRegion ', from);
+      const gatesOf = (text, indent) => [...text.matchAll(/^( +)\{\(*([a-z][A-Za-z]*)\b[^\n]*&& \($/gm)]
+        .filter((m) => m[1].length === indent).map((m) => m[2]);
+      const gates = [
+        ...gatesOf(APP.slice(from, toast), 10), ...gatesOf(APP.slice(from, toast), 6),
+        ...gatesOf(APP.slice(toast, APP.indexOf('// Why a live session ended, in words.')), 6),
+      ].filter((name) => APP.includes(`const [${name}, `));
+      expect(gates).toEqual(expect.arrayContaining(['userProfileTarget', 'paywallTrigger', 'showSearchResults', 'eventDetail', 'qrScannerOpen', 'showCameraViewfinder', 'showPaymentPicker', 'venueDetailModal', 'showAttendanceModal']));
+      const closerOf = {
+        userProfileTarget: 'closeUserProfile',
+        showCameraViewfinder: 'closeCameraViewfinder',
+        showPaymentPicker: 'setPaymentPickerOpen',
+        venueDetailModal: 'closeVenueDetailSheet',
+      };
+      // The alarm itself is what a safety tap opens.
+      for (const gate of gates.filter((g) => g !== 'safetyAlert')) {
+        expect([gate, Object.keys(calls)]).toEqual([gate, expect.arrayContaining([closerOf[gate] || `set${gate[0].toUpperCase()}${gate.slice(1)}`])]);
+      }
+      // The ones drawn by a function or that keep their own gate.
+      for (const name of ['setShowSOS', 'closeMapsChooser', 'setShowPicModal', 'setCropImageSrc', 'setAiChatMode', 'setShowAdminPrompt', 'setShowNewDmModal', 'setVerifyPrompt', 'setModerationTarget', 'setPaymentFallback']) {
+        expect(Object.keys(calls)).toContain(name);
+      }
+      // Birdie on the Nest's own page is part of that page.
+      expect(calls.setAiChatMode('fullscreen')).toBe('bubble');
+      expect(calls.setAiChatMode('inline')).toBe('inline');
+    });
+
+    test('an SOS being armed, sent or called off stays up, and typed words are left alone', () => {
+      expect(run().setShowSOS).toBe(false);
+      for (const busy of ['sosArmed', 'sosAlertSending', 'sosStandingDown']) {
+        expect(run({ [busy]: true })).not.toHaveProperty('setShowSOS');
+      }
+      expect(closer).not.toMatch(/setChatInput|setPendingImage|setDmPendingImage|setFlockReplyingTo/);
+    });
+
+    test('a friend\'s code is forgotten only when its sheet was up, and a friend link leaves that to its own opener', () => {
+      expect(run()).not.toHaveProperty('closeFriendLink');
+      const up = { friendLinkSheetRef: { current: { code: 'X' } } };
+      expect(run(up)).toHaveProperty('closeFriendLink');
+      // The same link twice a moment apart is the same sheet, not a second read.
+      expect(run(up, 'addFriend')).not.toHaveProperty('closeFriendLink');
+    });
+
+    test('an invite link tapped again may ask for the confirmed email again', () => {
+      const branch = handler.slice(handler.indexOf("intent.screen === 'invite' && intent.token"), handler.indexOf("intent.screen === 'checkin'"));
+      expect(branch).toContain('inviteVerifyAskedRef.current = false;');
+      expect(branch.indexOf('inviteVerifyAskedRef.current = false;')).toBeLessThan(branch.indexOf('loadFlocks();'));
+    });
+
+    test('the sheets of Settings are not left waiting for the next visit', () => {
+      expect(run()).toMatchObject({ setShowDeleteAccount: false, setShowExportData: false, setUnblockTarget: null, setShowTimeEditor: false });
+    });
+
+    test('a tap for the chat that is already open closes its photo and shows its newest message', () => {
+      expect(run().setTapSeq(4)).toBe(5);
+      for (const [file, id, shut] of [['ChatDetail.js', 'flock.id', 'setPlusOpen(false);'], ['DmDetail.js', 'selectedDmId', 'setDmPlusOpen(false);']]) {
+        const screen = readSource('frontend', 'src', 'screens', file);
+        const end = screen.indexOf('}, [tapSeq]);');
+        const effect = screen.slice(screen.lastIndexOf('React.useEffect(() => {', end), end);
+        expect(effect).toContain('setImageViewer(null);');
+        expect(effect).toContain(shut);
+        expect(screen).toContain('threadKey={`${' + id + '}:${tapSeq || 0}`}');
+      }
+      expect(APP).toMatch(/const chatDetailProps = \{\n\s+tapSeq,/);
+      expect(APP).toMatch(/const dmDetailProps = \{\n\s+tapSeq,/);
+    });
+
+    test('a tap about you lands on You itself, not on the settings page left open there', () => {
+      const branch = handler.slice(handler.indexOf("intent.screen === 'friends'"), handler.indexOf("intent.screen === 'addFriends'"));
+      expect(branch).toContain("setProfileScreen('main');");
+    });
+  });
+
   test('App.js has a branch for every screen the intent parser can produce', () => {
     for (const screen of ['flockInvite', 'flocks', 'home', 'admin', 'safety', 'venueTables', 'addFriends', 'addFriend']) {
       expect(APP).toContain(`intent.screen === '${screen}'`);

@@ -136,6 +136,7 @@ function dmProps(over = {}) {
     showDmReactionPicker: null,
     showDmVenueSearch: false,
     showDmVotePanel: true,
+    tapSeq: 0,
     showToast: fn(),
     userLocation: null,
     handleUnsendDm: fn(),
