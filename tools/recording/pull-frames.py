@@ -1,38 +1,16 @@
 #!/usr/bin/env python3
-"""
-Pull the recording out of a Codemagic artifact zip, without downloading the zip.
+"""Get the video out of a Codemagic artifact zip without downloading the whole zip, and cut
+still pictures from it.
 
-WHY THIS EXISTS. Verifying an `ios-review-recording` build means looking at
-FRAMES, never at the Maestro log: "COMPLETED" only means a tap hit something,
-and iOS draws the share sheet and the contacts sheet OUT OF PROCESS, so they
-never appear in the log even when they are plainly on camera. The raw take is
-~345 MB and the artifact zip is larger, so the practical move is to range-fetch
-the mp4 alone.
+  python tools/recording/pull-frames.py <artifact-zip-url> [--out DIR]
+  python tools/recording/pull-frames.py <artifact-zip-url> --at 00:04:12 00:07:30
 
-That was done by hand each time, with a URL pasted into a file next to a
-throwaway script. This is the same thing, reusable, and it also cuts the
-still frames for a deck, which is the other reason anyone wants this video.
+The URL expires, so copy a fresh one. --out defaults to ./recording-frames. It writes
+flock-review.mp4 and sheet-01.png onwards (one small frame every 30 seconds, to find the
+moment you want); with --at it also writes a full-size still for each time.
 
-USAGE
-    python tools/recording/pull-frames.py <artifact-zip-url> [--out DIR]
-    python tools/recording/pull-frames.py <url> --at 00:04:12 00:07:30
-
-    <artifact-zip-url>  the signed Codemagic artifact URL. It expires, so paste
-                        a fresh one rather than reusing yesterday's.
-    --out DIR           where to write (default: ./recording-frames)
-    --at TS [TS ...]    also cut a FULL-RESOLUTION still at each timestamp.
-                        Without this you get contact sheets only.
-
-WHAT YOU GET
-    flock-review.mp4    the take itself
-    sheet-01.png ...    contact sheets, one frame every 30s, 6x5 per sheet
-    still-<ts>.png      full-resolution frames, when --at is given
-
-Contact sheets first, always: they are how you find the moment worth cutting,
-and 30 tiles of a 45-minute take is two images instead of ninety.
-
-NO CREDENTIALS AND NO BUILD. This reads an artifact somebody already paid for.
-It cannot start a build and must not be extended to: a run costs about $4.75.
+Look at the frames and not only at the Maestro log, which never shows the iOS share and
+contact sheets. This only reads a finished build and cannot start one.
 """
 
 import argparse
@@ -62,18 +40,9 @@ def total_size(url):
 
 
 def central_directory_first(url, size, work):
-    """
-    The first entry's real size, read from the central directory at the end.
+    """The first entry's real size, from the directory at the end of the zip.
 
-    Needed because a local file header does not always carry the sizes. When
-    a zip is written as a stream the writer cannot know them yet, so it sets
-    general-purpose bit 3, writes zeros here, and puts the truth in a data
-    descriptor after the payload and in the central directory. Trusting the
-    zeros would range-fetch nothing at all.
-
-    This is the same walk the throwaway script in scratchpad did, kept because
-    it is the part that has to be right on a URL that expires: a tool that
-    fails at the one moment somebody pastes a fresh link is not a tool.
+    A zip written as a stream has zeros in the entry's own header.
     """
     tail_len = min(1 << 20, size)
     tail = curl_range(url, size - tail_len, size - 1, os.path.join(work, 'tail.bin'))
@@ -99,18 +68,11 @@ def central_directory_first(url, size, work):
 
 
 def find_first_entry(url, size, work):
-    """
-    Where the first entry's bytes start and how many there are.
+    """Where the first entry's bytes start and how many there are. In these zips the video comes
+    first.
 
-    The mp4 is the first entry in these artifact zips, so its local header sits
-    at offset 0. The local header is read first because it is one cheap request
-    and it carries the name and the extra-field length, which the central
-    directory's copy does not have to match.
-
-    THE SIZES ARE TAKEN FROM WHICHEVER RECORD ACTUALLY HAS THEM. A streamed zip
-    writes zeros in the local header (general-purpose bit 3) and the truth at
-    the end, so a zero or an all-ones size here sends us to the central
-    directory rather than to a range request for nothing.
+    The entry's own header is read first, because that is one small request. If its size is
+    missing, the directory at the end has it.
     """
     head = curl_range(url, 0, 4095, os.path.join(work, 'head.bin'))
     if head[:4] != b'PK\x03\x04':
@@ -175,8 +137,7 @@ def main():
         os.remove(os.path.join(out, '.part'))
     print(f'\nwrote {mp4} ({os.path.getsize(mp4):,} bytes)')
 
-    # Contact sheets: one frame every 30 seconds, 30 to a sheet. Two sheets
-    # cover about a 45 minute take, which is what these runs are.
+    # One frame every 30 seconds, 30 to a sheet.
     subprocess.run([
         'ffmpeg', '-v', 'error', '-y', '-i', mp4,
         '-vf', 'fps=1/30,scale=300:-1,tile=6x5',

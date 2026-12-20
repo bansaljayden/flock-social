@@ -1,29 +1,15 @@
-"""Rebuild the website's copies of the Flux model and renders.
+"""Rebuild the website's copies of the Flux model and pictures.
 
-    python frontend/scripts/flux_assets.py
+Reads flock-sensor/enclosure/preview/ and writes frontend/public/sensor/. That folder is not
+called flux/, because a static server would then answer /flux with it instead of the page.
 
-Reads flock-sensor/enclosure/preview/ (export.py and viewer/render.cjs write
-it) and writes frontend/public/sensor/, so a re-export of the case reaches the
-/flux page with one run of this file. Nothing in preview/ is changed.
+The model loses its unused parts and attributes, each named part becomes one mesh, and
+positions are stored in fewer bits. Meshopt and Draco would be smaller, but they need
+WebAssembly, which the site's security policy forbids. The file is gzipped here and unpacked
+by the page, because Cloudflare Pages does not compress .glb. The pictures are written as
+WebP and AVIF, at one and two times their width on the page.
 
-The folder is sensor/, not flux/: a folder named like a page makes a static
-server answer /flux with the folder instead of the app (ResearchPage.js has
-the same note for papers/).
-
-The model: the exported glTF carries texture coordinates for textures it does
-not have, splits every face into its own primitive (about 1,700 draw calls)
-and stores floats. The wall arm, its screw and the wall are dropped first:
-the page's slider never shows the box on the wall (the arm render does).
-glTF-Transform then drops the unused attributes, joins each named part into
-one primitive (the part names are kept, the page names a part when it is
-tapped), and quantizes positions and normals with KHR_mesh_quantization,
-which GLTFLoader reads without a decoder. Meshopt or Draco would be smaller,
-but both decode in WebAssembly and the site's Content-Security-Policy does
-not allow it. The result is gzipped and the page unpacks it with the
-browser's own DecompressionStream, because Pages does not compress .glb.
-
-The renders: WebP and AVIF at 1x and 2x of the width the page shows them at.
-Needs Pillow with AVIF (Pillow 11+) and Node for npx.
+Run:  python frontend/scripts/flux_assets.py     (needs Pillow 11+ and Node)
 """
 from pathlib import Path
 import gzip
@@ -41,12 +27,11 @@ SRC = ROOT / "flock-sensor" / "enclosure" / "preview"
 OUT = ROOT / "frontend" / "public" / "sensor"
 GLTF_TRANSFORM = "@gltf-transform/cli@4.1.1"
 
-# Parts that only exist for the wall-mounted pictures.
+# Only for the wall-mounted pictures.
 WALL_ONLY = {"CAMVATE wall arm (24007)", "Arm screw and stem", "Wall (for scale)"}
 
-# name -> width in CSS pixels on the page (1x); 2x is written too, capped at
-# the render's own width. The step renders are the slider's stand-ins where
-# the 3D does not run: the exploded view, steps 2 to 7, then the box.
+# name -> width on the page in CSS pixels; a picture twice as wide is written too. The step
+# pictures stand in where the 3D view does not run.
 RENDERS = {
     "flux-assembled": 700,
     "flux-exploded": 1100,
@@ -64,8 +49,9 @@ def npx(*args):
 
 
 def strip_meshes(src, dst, names):
-    """Copy a GLB with the named nodes (and everything under them) left
-    without meshes; prune then drops the geometry nothing uses."""
+    """A copy of a GLB in which the named nodes hold no meshes; prune then drops what nothing
+    uses.
+    """
     data = src.read_bytes()
     json_len = struct.unpack_from("<I", data, 12)[0]
     gltf = json.loads(data[20:20 + json_len])
@@ -112,17 +98,16 @@ def save_pair(im, name, width):
 
 
 def hero():
-    """The /flux hero: the assembled render cut to the box and its shadow, 4:3,
-    so the box fills its plate. Found from the pixels, so a re-render with the
-    same ground colour crops itself."""
+    """The picture at the top of /flux: the box and its shadow, cut to 4:3. Found from the
+    pixels, so a new render crops itself.
+    """
     im = Image.open(SRC / "flux-assembled.png").convert("RGB")
     ground = im.getpixel((2, 2))
     mask = Image.new("L", im.size)
     px, mp = im.load(), mask.load()
     for y in range(0, im.height, 2):
         for x in range(0, im.width, 2):
-            # The cream stand and the soft shadow sit only a few levels off
-            # the ground, and the crop has to keep both.
+            # The stand and the soft shadow are only a little darker than the ground.
             if max(abs(a - b) for a, b in zip(px[x, y], ground)) > 3:
                 mp[x, y] = 255
     x0, y0, x1, y1 = mask.getbbox()
@@ -143,12 +128,11 @@ def renders():
     print(f"renders: {len(RENDERS)} images, WebP and AVIF at 1x and 2x")
 
 
-# The /flux Tables section: a generated-heat picture of a dining room from
-# the box over the door, and the venue dashboard's Tables tab with demo data.
-# The tab shots are -v2 since the 2026-10-28 retake (photo header): a new name
-# so Cloudflare's edge cannot keep serving the old picture under the old one.
-# The PNGs live outside the repo (the tables work's images/ folder), so
+# The pictures of the Tables section, whose sources are outside the repo:
+#
 #   python frontend/scripts/flux_assets.py --tables-only --tables-src <dir>
+#
+# A retake gets a new name, because Cloudflare keeps serving the old file under the old one.
 TABLES = {
     "flux-tables-illustration": 640,
     "flux-tables-room": 640,
@@ -170,8 +154,7 @@ def tables(src):
 
 
 if __name__ == "__main__":
-    # --src <dir> reads the export from another folder, for a branch that does
-    # not have the latest flock-sensor/ yet. --images-only skips the model.
+    # --src <dir> reads the export from another folder; --images-only skips the model.
     if "--src" in sys.argv:
         SRC = Path(sys.argv[sys.argv.index("--src") + 1])
     OUT.mkdir(parents=True, exist_ok=True)
