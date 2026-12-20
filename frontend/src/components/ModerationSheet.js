@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { reportContent, blockUser } from '../services/api';
+import { reportContent, blockUser, userMessage } from '../services/api';
 import Icons from './ui/Icons';
 import useSheetDrag from '../hooks/useSheetDrag';
 
@@ -103,7 +103,7 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
         onClose?.();
       }
     } catch (err) {
-      showToast?.(err.message || 'Could not submit report', 'error');
+      showToast?.(userMessage(err, "That report didn't send. Try again."), 'error');
     } finally {
       setBusy(false);
     }
@@ -118,7 +118,7 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
       onBlocked?.(userId);
       onClose?.();
     } catch (err) {
-      showToast?.(err.message || 'Could not block user', 'error');
+      showToast?.(userMessage(err, 'Could not block them. Try again.'), 'error');
     } finally {
       setBusy(false);
     }

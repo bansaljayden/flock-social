@@ -7,6 +7,7 @@ jest.mock('../services/api', () => ({
   createFlock: jest.fn(),
   createFlockInviteLink: jest.fn(),
   sendMessage: jest.fn(),
+  userMessage: jest.requireActual('../services/api').userMessage,
 }));
 jest.mock('../services/haptics', () => ({ hapticSuccess: jest.fn() }));
 jest.mock('../components/ui/BirdieBird', () => {

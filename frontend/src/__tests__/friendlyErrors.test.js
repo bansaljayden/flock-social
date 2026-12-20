@@ -71,24 +71,28 @@ test("the client's own network sentences are display copy", async () => {
   expect(err.message).not.toMatch(/Failed to fetch/);
 });
 
-test("App.js puts no error's own text on screen: every catch that shows one goes through userMessage", () => {
+test("no screen prints an error's own text: every catch that shows one goes through userMessage", () => {
   const fs = require('fs');
   const path = require('path');
-  const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
-  const lines = app.split('\n');
-  // The money loader and the venue owner's handlers followed the same day,
-  // so nothing is exempt now.
-  const OWNED_ELSEWHERE = new Set();
-  const shown = /\b(?:showToast|set[A-Z]\w*(?:Error|Note))\((?:serverSaid \|\| )?(?:err|e)\??\.message \|\|/;
-  const offenders = [];
-  let owner = null;
-  lines.forEach((line, i) => {
-    const decl = line.match(/^ {2}const ([A-Za-z0-9_]+) = /);
-    if (decl) owner = decl[1];
-    if (shown.test(line) && !OWNED_ELSEWHERE.has(owner)) offenders.push(`${i + 1} (${owner}): ${line.trim()}`);
-  });
-  expect(offenders).toEqual([]);
-  // And the sweep is not vacuous: userMessage is imported and used widely.
-  expect(app).toMatch(/withdrawBirdieConsent, userMessage \} from '\.\/services\/api';/);
-  expect((app.match(/userMessage\(err?, /g) || []).length).toBeGreaterThan(60);
+  const src = path.join(__dirname, '..');
+  // These show sentences their own helpers throw on purpose, or are admin pages.
+  const OWN_SENTENCES = [
+    'components/auth/AppleYearStep.js', 'components/auth/LoginScreen.js', 'components/auth/SignupScreen.js', 'components/auth/VenueLoginScreen.js',
+    'components/PaywallSheet.js', 'components/venue/VenueBillingControl.js', 'website/ProPage.js',
+    'screens/RevenueScreen.js', 'website/ModerationDashboard.js',
+  ];
+  const shown = /\b(?:showToast|set[A-Z]\w*)(?:\?\.)?\([^;\n]*?(?:\(?(?:err|e) && )?\b(?:err|e)\??\.message\b/;
+  const files = fs.readdirSync(src, { recursive: true }).map((f) => String(f).replace(/\\/g, '/'))
+    .filter((f) => f.endsWith('.js') && !f.startsWith('__tests__/') && !f.endsWith('.test.js'));
+  const prints = new Map();
+  for (const f of files) {
+    const lines = fs.readFileSync(path.join(src, f), 'utf8').split(/\r?\n/);
+    // A cancelled plan's refusal is the server's, read by its code.
+    const hits = lines.map((l, i) => [i + 1, l.trim()])
+      .filter(([i, l]) => shown.test(l) && !/PLAN_CANCELLED/.test(lines.slice(Math.max(0, i - 6), i).join(' ')));
+    if (hits.length) prints.set(f, hits.map(([i, l]) => `${f}:${i} ${l.slice(0, 120)}`));
+  }
+  expect([...prints].filter(([f]) => !OWN_SENTENCES.includes(f)).flatMap(([, hits]) => hits)).toEqual([]);
+  expect(OWN_SENTENCES.filter((f) => !prints.has(f))).toEqual([]);
+  expect(files.length).toBeGreaterThan(150);
 });

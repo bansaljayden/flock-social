@@ -22,7 +22,7 @@ test('accepting a request, sending invites and requesting venue verification use
   const accept = app.slice(app.indexOf('const handleAcceptFriendRequest = useCallback('), app.indexOf(`showToast(userMessage(err, "Couldn't accept that request. Try again."), 'error');`));
   expect(accept.length).toBeGreaterThan(200);
   expect(accept).toMatch(/if \(needsEmailVerification\(err, 'add friends'\)\) return;/);
-  expect(app).toMatch(/if \(needsEmailVerification\(err, 'invite people'\)\) return;\s*showToast\(userMessage\(err, 'Failed to send invites'\), 'error'\);/);
+  expect(app).toMatch(/if \(needsEmailVerification\(err, 'invite people'\)\) return;\s*showToast\(userMessage\(err, "Those invites didn't send\. Try again\."\), 'error'\);/);
   expect(app).toMatch(/if \(needsEmailVerification\(err, 'request verification'\)\) return;\s*setVerificationRequestError\(/);
 });
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { login, signup, resendVerificationEmail } from '../../services/api';
+import { login, signup, resendVerificationEmail, userMessage } from '../../services/api';
 import { rememberVenueIntent } from '../../services/venueIntent';
 import useGoogleAuth, { isGoogleSignInAvailable } from './useGoogleAuth';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
@@ -94,8 +94,8 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
     } catch (err) {
       // Render it rather than a hardcoded guess; fall back to generic copy only when the
       // body carried no sentence.
-      if (err?.status === 429) setResendNote(err?.message || 'That is a lot of emails. Try again later.');
-      else setResendNote(err?.message || 'Could not send it just now. Try again shortly.');
+      if (err?.status === 429) setResendNote(userMessage(err, 'That is a lot of emails. Try again later.'));
+      else setResendNote(userMessage(err, 'Could not send it just now. Try again shortly.'));
     }
   };
 

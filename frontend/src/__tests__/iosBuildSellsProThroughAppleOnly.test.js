@@ -371,7 +371,7 @@ describe('the You tab', () => {
   test('deletion refused over billing: off and iap show neutral wording from the code, unset shows the server sentence', () => {
     // The server's sentences name a Flock Pro web subscription and Roost.
     const settings = read('screens', 'ProfileSettings.js');
-    expect(settings).toContain(`} else if (${NO_WEB} && DELETE_BILLING_NEUTRAL[err?.code]) {\n                          setDeleteError(DELETE_BILLING_NEUTRAL[err.code]);\n                        } else {\n                          setDeleteError(err.message || 'Could not delete account. Try again.');`);
+    expect(settings).toContain(`} else if (${NO_WEB} && DELETE_BILLING_NEUTRAL[err?.code]) {\n                          setDeleteError(DELETE_BILLING_NEUTRAL[err.code]);\n                        } else {\n                          setDeleteError(userMessage(err, 'Could not delete account. Try again.'));`);
     const { DELETE_BILLING_NEUTRAL } = require('../screens/ProfileSettings');
     expect(Object.keys(DELETE_BILLING_NEUTRAL).sort()).toEqual(['SUBSCRIPTION_CANCELLED_ACCOUNT_KEPT', 'SUBSCRIPTION_NOT_CANCELLED', 'SUBSCRIPTION_PARTLY_CANCELLED']);
     for (const text of Object.values(DELETE_BILLING_NEUTRAL)) {

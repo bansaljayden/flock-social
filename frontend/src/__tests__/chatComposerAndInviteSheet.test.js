@@ -529,13 +529,13 @@ describe('handleSendFlockInvites, lifted out of App.js and executed', () => {
   test('a failure with no message still says something', async () => {
     const s = inviteScope({ inviteToFlock: jest.fn().mockRejectedValue({}) });
     await runInviteHandler(s);
-    expect(s.showToast).toHaveBeenCalledWith('Failed to send invites', 'error');
+    expect(s.showToast).toHaveBeenCalledWith("Those invites didn't send. Try again.", 'error');
   });
 
   test("a failure whose text nobody wrote for people gets the handler's words, not that text", async () => {
     const s = inviteScope({ inviteToFlock: jest.fn().mockRejectedValue(new TypeError('flock.members is undefined')) });
     await runInviteHandler(s);
-    expect(s.showToast).toHaveBeenCalledWith('Failed to send invites', 'error');
+    expect(s.showToast).toHaveBeenCalledWith("Those invites didn't send. Try again.", 'error');
   });
 
   test('a partial success reports what actually went out, not what was picked', async () => {

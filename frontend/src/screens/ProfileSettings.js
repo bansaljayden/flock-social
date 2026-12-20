@@ -746,7 +746,7 @@ export default function ProfileSettings({
                       await updatePaymentMethods({ venmo_username: venmoUsername, cashapp_cashtag: cashappCashtag, zelle_identifier: zelleIdentifier });
                       onUserUpdated?.({ venmo_username: venmoUsername, cashapp_cashtag: cashappCashtag, zelle_identifier: zelleIdentifier });
                       showToast('Pay-back handles saved');
-                    } catch (err) { if (!needsEmailVerification(err, 'save a pay-back handle')) showToast(err.message, 'error'); }
+                    } catch (err) { if (!needsEmailVerification(err, 'save a pay-back handle')) showToast(userMessage(err, "Those handles didn't save. Try again."), 'error'); }
                     setPaymentSaving(false);
                   }} style={{ ...styles.gradientButton, marginTop: '4px', opacity: paymentSaving ? 0.5 : 1 }}>
                     {paymentSaving ? 'Saving...' : 'Save'}
@@ -1178,7 +1178,7 @@ export default function ProfileSettings({
                         if (err?.status === 429) {
                           // The server names the real window (utils/retryAfter.js in the
                           // backend) and api.js carries that sentence.
-                          setDeleteError(err?.message || 'Too many tries. Wait a few minutes and try again.');
+                          setDeleteError(userMessage(err, 'Too many tries. Wait a few minutes and try again.'));
                         } else if (reauth === 'reauth') {
                           setDeleteNeedsReauth(true);
                           setDeleteError('');
@@ -1187,7 +1187,7 @@ export default function ProfileSettings({
                         } else if ((process.env.REACT_APP_PURCHASES === 'off' || process.env.REACT_APP_PURCHASES === 'iap') && DELETE_BILLING_NEUTRAL[err?.code]) {
                           setDeleteError(DELETE_BILLING_NEUTRAL[err.code]);
                         } else {
-                          setDeleteError(err.message || 'Could not delete account. Try again.');
+                          setDeleteError(userMessage(err, 'Could not delete account. Try again.'));
                         }
                         setDeletingAccount(false);
                       }
@@ -1434,7 +1434,7 @@ function ProRowInner({ isPro, entitlements, colors, setPaywallTrigger, showToast
         window.location.assign(url);
       } catch (err) {
         setPending(null);
-        showToast?.(err?.message || 'Could not open billing. Try again.', 'error');
+        showToast?.(userMessage(err, 'Could not open billing. Try again.'), 'error');
       }
     };
     const change = async (cancel) => {

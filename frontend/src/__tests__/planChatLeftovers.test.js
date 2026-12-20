@@ -19,5 +19,5 @@ test('a created bill empties its form', () => {
 });
 
 test('the leave dialog closes on a settled refusal', () => {
-  expect(CHAT).toMatch(/showToast\(err\.message \|\| 'Failed to leave flock', 'error'\);\s*(\/\/[^\n]*\s*)*if \(err\?\.status === 409\) setShowLeaveConfirm\(false\);/);
+  expect(CHAT).toMatch(/showToast\(userMessage\(err, "Couldn't leave this flock\. Try again\."\), 'error'\);\s*(\/\/[^\n]*\s*)*if \(err\?\.status === 409\) setShowLeaveConfirm\(false\);/);
 });

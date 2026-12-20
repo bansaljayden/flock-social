@@ -1,6 +1,6 @@
 /** It is what a venue-mode login lands on the first time, before the dashboard exists. */
 import React, { useRef, useState } from 'react';
-import { checkVenueClaim, createVenueProfile, getVenueDetails, searchVenues } from '../services/api';
+import { checkVenueClaim, createVenueProfile, getVenueDetails, searchVenues, userMessage } from '../services/api';
 import { forgetVenueIntent } from '../services/venueIntent';
 import { lsSet } from '../lib/storage';
 import { clearVenueDraft } from '../lib/venueOnboardingDraft';
@@ -116,7 +116,7 @@ export default function VenueOnboarding({
                   // and it is not nothing either. Say which it was.
                   setVenueSearchResults([]);
                   setVenueSearchState('idle');
-                  setVenueSearchError(e?.message || 'Search is not responding. Try again in a moment.');
+                  setVenueSearchError(userMessage(e, 'Search is not responding. Try again in a moment.'));
                 }
               }, 300);
             }}
@@ -417,7 +417,7 @@ export default function VenueOnboarding({
           const unconfirmed = needsEmailVerification(err, 'launch your dashboard');
           setVenueOnboardingError(unconfirmed
             ? 'Confirm your email first, then finish this step. Every answer here is kept.'
-            : (err?.message || "That didn't save. Check your details and try again."));
+            : userMessage(err, "That didn't save. Check your details and try again."));
           // Refused, so the button is the owner's again.
           launchingRef.current = false;
           setLaunching(false);

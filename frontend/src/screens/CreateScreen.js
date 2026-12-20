@@ -1,7 +1,7 @@
 // Start a flock: the name, the place, the time and who to invite.
 import React, { useEffect, useRef, useState } from 'react';
 import { ChoiceChip, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES, FormGroup, FormRow } from '../components/ui/FormBits';
-import { createFlock as apiCreateFlock, createFlockInviteLink, sendMessage as apiSendMessage } from '../services/api';
+import { createFlock as apiCreateFlock, createFlockInviteLink, sendMessage as apiSendMessage, userMessage } from '../services/api';
 import { hapticSuccess } from '../services/haptics';
 import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
@@ -215,7 +215,7 @@ export default function CreateScreen({
               persistFailedFlockMessage(f.id, { id: venueCardTempId, sender: 'You', senderId: authUser?.id, time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), text: `Check out ${venueName}!`, reactions: [], message_type: 'venue_card', venue_data: venueCardData, failed: true });
               if (err?.sessionExpired) return;
               const lead = "The flock is created, but the venue card didn't reach the chat.";
-              showToast(err?.message ? `${lead} ${err.message}` : `${lead} Tap it to retry.`, 'error');
+              showToast(`${lead} ${userMessage(err, 'Tap it to retry.')}`, 'error');
             });
         }
         const invitedNames = capturedFriends.map(fr => fr.name);
@@ -237,7 +237,7 @@ export default function CreateScreen({
         setMade(newFlock);
         setIsLoading(false);
       } catch (err) {
-        if (!needsEmailVerification(err, 'start a flock')) showToast(err.message || "That flock didn't get created. Try again.", 'error');
+        if (!needsEmailVerification(err, 'start a flock')) showToast(userMessage(err, "That flock didn't get created. Try again."), 'error');
         // The form is wiped before the request goes out so the screen feels instant.
         setFlockName(capturedName);
         setFlockFriends(capturedFriends);
@@ -299,7 +299,7 @@ export default function CreateScreen({
           // The step stays up: the plan is made, the link is not, and the
           // button is still the way to try again.
           setSending(false);
-          showToast(err?.message || "Couldn't make an invite link. Try again.", 'error');
+          showToast(userMessage(err, "Couldn't make an invite link. Try again."), 'error');
           return;
         }
         setSending(false);
