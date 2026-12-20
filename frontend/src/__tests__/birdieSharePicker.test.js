@@ -14,7 +14,16 @@ jest.mock('../components/ui/BirdieBird', () => {
 const BirdiePanel = require('../components/birdie/BirdiePanel').default;
 
 // The stand-in venue and people are invented.
-const VENUE = { place_id: 'ChIJhearthBell', name: 'Hearth & Bell', address: '12 Mill Rd, Bethlehem, PA', rating: 4.7, price_level: 3 };
+const VENUE = {
+  place_id: 'ChIJhearthBell', name: 'Hearth & Bell', address: '12 Mill Rd, Bethlehem, PA', rating: 4.7, price_level: 3,
+  types: ['wine_bar', 'bar'], lat: 40.62, lng: -75.37, photo_url: '/api/venues/photo?ref=places%2Fp1&maxwidth=400', crowd: 35,
+};
+// What the same place sends from the map: a host who sets it from this card gets a plan with a map and a photo.
+const CARD = {
+  name: 'Hearth & Bell', addr: '12 Mill Rd, Bethlehem, PA', place_id: 'ChIJhearthBell',
+  photo_url: 'http://test.invalid/api/venues/photo?ref=places%2Fp1&maxwidth=400',
+  rating: 4.7, stars: 4.7, price: '$$$', price_level: 3, type: 'Wine Bar', category: null, crowd: 35, lat: 40.62, lng: -75.37,
+};
 const DMS = [
   { userId: 501, name: 'Rae Okafor', messages: [], unread: 0 },
   { userId: 502, name: 'Theo Lindqvist', messages: [], unread: 1 },
@@ -102,7 +111,7 @@ test('Start a flock here still starts one with the venue', () => {
   const p = props();
   render(<BirdiePanel {...p} />);
   fireEvent.click(screen.getByRole('button', { name: 'Start a flock here' }));
-  expect(p.setSelectedVenueForCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Hearth & Bell', place_id: 'ChIJhearthBell' }));
+  expect(p.setSelectedVenueForCreate).toHaveBeenCalledWith(CARD);
   expect(p.setCurrentScreen).toHaveBeenCalledWith('create');
 });
 
@@ -117,7 +126,7 @@ test('with people to message: offered under the empty state, and a tap sends the
   expect(p.transmitDm).toHaveBeenCalledWith(502, {
     text: 'Check out Hearth & Bell!',
     message_type: 'venue_card',
-    venue_data: { name: 'Hearth & Bell', addr: '12 Mill Rd, Bethlehem, PA', stars: 4.7, rating: 4.7, price_level: 3, place_id: 'ChIJhearthBell' },
+    venue_data: CARD,
     image_url: null,
     reply_to_id: null,
     reply_to: null,
@@ -127,6 +136,14 @@ test('with people to message: offered under the empty state, and a tap sends the
   expect(p.setSelectedDmId).toHaveBeenCalledWith(502);
   expect(p.setCurrentScreen).toHaveBeenCalledWith('dmDetail');
   expect(p.transmitFlockMessage).not.toHaveBeenCalled();
+});
+
+test('a tap on a flock sends the same card into its chat', () => {
+  const p = props({ flocks: [{ id: 9, name: 'Friday dinner', status: 'voting' }] });
+  render(<BirdiePanel {...p} />);
+  fireEvent.click(screen.getByRole('button', { name: /Friday dinner/ }));
+  expect(p.transmitFlockMessage).toHaveBeenCalledWith(9, 'Check out Hearth & Bell!', { message_type: 'venue_card', venue_data: CARD });
+  expect(p.setSelectedFlockId).toHaveBeenCalledWith(9);
 });
 
 test('with flocks and people: the flocks first, then at most five people', () => {

@@ -1,5 +1,6 @@
 /* Field for field what Start a flock posts into a new flock's chat for the same venue, so
-   the card a friend sees in a DM is the card they would have seen in the flock. */
+   the card a friend sees in a DM is the card they would have seen in the flock. Takes a map row,
+   a venue's details or one of Birdie's places. */
 export function venueCardFor(venue) {
   if (!venue || !venue.name) return null;
   const rating = venue.rating || venue.stars || null;
@@ -9,7 +10,7 @@ export function venueCardFor(venue) {
     : 'Place';
   return {
     name: venue.name,
-    addr: venue.addr || venue.formatted_address || null,
+    addr: venue.addr || venue.formatted_address || venue.address || null,
     place_id: venue.place_id || null,
     photo_url: venue.photo_url || null,
     rating,
