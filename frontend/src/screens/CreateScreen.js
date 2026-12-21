@@ -10,7 +10,6 @@ import { GoogleMapsMark, isPlacesPhotoUrl } from '../components/ui/GoogleCredit'
 import { initialOf } from '../lib/initialOf';
 import { searchRetryHelps } from '../lib/searchRetry';
 
-// The group signpost, outside the container.
 // The days after tomorrow, a week's worth, by date: the word chips cannot say "Friday".
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const dateKeyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -21,6 +20,7 @@ const dayKeyLabel = (key) => {
   return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getDate()}`;
 };
 
+// The group signpost, outside the container.
 const GroupLabel = ({ children, aside }) => (
   <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '10px', margin: '0 4px 6px' }}>
     <h2 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-tertiary)', margin: 0, flexShrink: 0 }}>{children}</h2>
@@ -128,11 +128,11 @@ export default function CreateScreen({
     const todayKey = dateKeyOf(new Date());
     const laterDays = laterDayKeys();
     const pickedDayKey = DATE_KEY_RE.test(String(flockDate || '')) ? flockDate : null;
-    // A day picked earlier that has gone by since is not a choice any more.
+    // A day picked earlier that has come round is Tonight, whose rule moves a passed hour on.
     useEffect(() => {
-      if (pickedDayKey && pickedDayKey < todayKey) setFlockDate('Tonight');
+      if (pickedDayKey && pickedDayKey <= todayKey) setFlockDate('Tonight');
     }, [pickedDayKey, todayKey, setFlockDate]);
-    const dayKeys = pickedDayKey && pickedDayKey >= todayKey && !laterDays.includes(pickedDayKey)
+    const dayKeys = pickedDayKey && pickedDayKey > todayKey && !laterDays.includes(pickedDayKey)
       ? [...laterDays, pickedDayKey].sort()
       : laterDays;
 
@@ -739,7 +739,7 @@ export default function CreateScreen({
               {dmTarget ? (dmHeldBack ? `${dmFirstName || dmTarget.name} has not accepted yet` : `Just ${dmTarget.name}`) : flockFriends.length === 0 ? 'Just you so far' : `You and ${flockFriends.length} more`}
               {/* The venue is read back for a direct message too: it goes into that
                   thread as a card now, so leaving it off said less than the tap does. */}
-              {selectedVenueForCreate ? ` at ${selectedVenueForCreate.name}` : ''}
+              {selectedVenueForCreate && !dmHeldBack ? ` at ${selectedVenueForCreate.name}` : ''}
               {!selectedVenueForCreate && !dmTarget ? ', venue by vote' : ''}
             </span>
           </div>

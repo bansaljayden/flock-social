@@ -1108,6 +1108,14 @@ describe('a plan to someone whose friend request is still open', () => {
     expect(advancePlanHandOffs(h.list, [{ userId: 8, messages: both }], CLEARED)).toEqual({ sends: [], clearForm: false });
   });
 
+  test('the same plan held again after its request was cancelled clears the form again', () => {
+    const h = handOffs();
+    h.tap(0);
+    expect(advancePlanHandOffs(h.list, [{ userId: 8, messages: [held('c-test-1')] }], FORM).clearForm).toBe(true);
+    expect(h.tap(30, { messages: [] }).send).toEqual(linePayload('c-test-1'));
+    expect(advancePlanHandOffs(h.list, [{ userId: 8, messages: [held('c-test-1')] }], FORM)).toEqual({ sends: [], clearForm: true });
+  });
+
   test('a form the person went back to, or changed, is left as it is', () => {
     const back = handOffs();
     back.tap(0);
