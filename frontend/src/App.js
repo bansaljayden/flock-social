@@ -6701,6 +6701,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (!next) venueDetailSeqRef.current += 1;
     setVenueDetailModal(next || null);
   }, []);
+  // A place opened from the search list goes back to that list when its sheet is closed.
+  const listUnderSheetRef = useRef(false);
+  const keepListUnderSheet = useCallback(() => { listUnderSheetRef.current = true; }, []);
+  const reopenSearchList = useCallback(() => {
+    if (!listUnderSheetRef.current) return;
+    listUnderSheetRef.current = false;
+    setShowSearchResults(true);
+  }, []);
+  useEffect(() => { if (!venueDetailModal) listUnderSheetRef.current = false; }, [venueDetailModal]);
   // Null until a read lands, so "No reviews yet. Be the first!" is only said about a venue
   // the server answered for.
   const [venueDetailReviews, setVenueDetailReviews] = useState(null);
@@ -16949,6 +16958,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     commitVenueSearch,
     crowdPredictions,
     handleVenueQueryChange,
+    keepListUnderSheet,
     openVenueDetail,
     searchResultsInputRef,
     searchResultsSort,
@@ -17460,6 +17470,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             colors={colors}
             venueDetailModal={venueDetailModal}
             setVenueDetailModal={closeVenueDetailSheet}
+            reopenSearchList={reopenSearchList}
             retryVenueDetail={retryVenueDetail}
             venueDetailPhotoIdx={venueDetailPhotoIdx}
             setVenueDetailPhotoIdx={setVenueDetailPhotoIdx}

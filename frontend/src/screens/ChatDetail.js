@@ -875,6 +875,9 @@ export default function ChatDetail({
     // the two cannot disagree about what is sendable.
     const canSendComposerText = chatInputHasText && composerHasRealText;
 
+    // An open plan with no place on it has nothing to vote on yet.
+    const noPlaceYet = votesLoaded && (flock.votes || []).length === 0 && !(flock.venue && flock.venue !== 'TBD');
+
     const pinModel = (() => {
       if (flock.venue && flock.venue !== 'TBD') {
         // A Google photo only where the strip's tap reaches the venue's sheet, which
@@ -1639,7 +1642,7 @@ export default function ChatDetail({
                   {/* Reads the live socket, not a literal. One line high: what does not fit wraps out of
                       sight whole, so a lost connection is said first and "online" last. */}
                   {!isTyping && connectionState !== 'online' && <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500', whiteSpace: 'nowrap' }}>{connectionState === 'offline' ? 'offline' : 'reconnecting...'}<span aria-hidden="true"> ·</span></span>}
-                  {isTyping ? <span style={{ fontSize: 'var(--t-meta)', color: '#86EFAC', fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{typingUser} is typing...</span> : <><span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flock.time && flock.time !== 'TBD' ? flock.time : 'Time still open'} · {flock.status === 'confirmed' ? 'Locked in' : flock.status === 'completed' ? 'Done' : flock.status === 'cancelled' ? 'Called off' : 'Still voting'}</span>{connectionState === 'online' && <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500', display: 'flex', gap: '5px', whiteSpace: 'nowrap' }}><span aria-hidden="true">·</span><span>online</span></span>}</>}
+                  {isTyping ? <span style={{ fontSize: 'var(--t-meta)', color: '#86EFAC', fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{typingUser} is typing...</span> : <><span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flock.time && flock.time !== 'TBD' ? flock.time : 'Time still open'} · {flock.status === 'confirmed' ? 'Locked in' : flock.status === 'completed' ? 'Done' : flock.status === 'cancelled' ? 'Called off' : noPlaceYet ? 'No place yet' : 'Still voting'}</span>{connectionState === 'online' && <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500', display: 'flex', gap: '5px', whiteSpace: 'nowrap' }}><span aria-hidden="true">·</span><span>online</span></span>}</>}
                 </span>
             </button>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>

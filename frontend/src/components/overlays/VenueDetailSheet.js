@@ -143,14 +143,15 @@ const VenueDetailSheet = ({
   // Whether a pick for that flock is only a suggestion, and the pick itself (lib/venuePick.js).
   pickSuggests,
   pickVenueForFlock,
+  reopenSearchList,
 }) => {
   // The gate lives in App.js; this only stops a future caller crashing on
   // venueDetailModal.name before the sheet has anything to draw.
   if (!venueDetailModal) return null;
   if (venueDetailModal.detailsFailed && !venueDetailModal.name) {
-    return <PlaceNotLoaded DialogBehavior={DialogBehavior} colors={colors} onRetry={retryVenueDetail} onClose={() => setVenueDetailModal(null)} />;
+    return <PlaceNotLoaded DialogBehavior={DialogBehavior} colors={colors} onRetry={retryVenueDetail} onClose={() => { if (reopenSearchList) reopenSearchList(); setVenueDetailModal(null); }} />;
   }
-        const closeVenueDetail = () => { setVenueDetailModal(null); };
+        const closeVenueDetail = () => { if (reopenSearchList) reopenSearchList(); setVenueDetailModal(null); };
         const returnToChat = () => {
           setVenueDetailModal(null);
           setVenueDetailHistory([]);
