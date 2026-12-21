@@ -132,6 +132,12 @@ describe('a day by its date', () => {
     render(React.createElement(CreateScreen, p));
     expect(p.setFlockDate).toHaveBeenCalledWith('Tonight');
   });
+
+  test('a date that has come round to today becomes Tonight, so a passed hour is not kept', () => {
+    const p = props({ flockDate: '2026-12-20' });
+    render(React.createElement(CreateScreen, p));
+    expect(p.setFlockDate).toHaveBeenCalledWith('Tonight');
+  });
 });
 
 describe('a plan for one person whose friend request already carries a message', () => {
@@ -143,6 +149,13 @@ describe('a plan for one person whose friend request already carries a message',
     expect(p.startNewDmWithUser).not.toHaveBeenCalled();
     expect(p.sendPlanToDm).not.toHaveBeenCalled();
     expect(p.showToast).toHaveBeenCalledWith('Ana has not accepted your friend request yet. Plans can go to them once they do.', 'info');
+  });
+
+  test('the read-back does not hang the place off that sentence', () => {
+    const p = props({ flockFriends: [ANA], waitingDmIds: new Set(['2']), selectedVenueForCreate: { name: 'Kome', place_id: 'k1' } });
+    render(React.createElement(CreateScreen, p));
+    expect(screen.getByText('Ana has not accepted yet')).toBeTruthy();
+    expect(screen.queryByText(/has not accepted yet at Kome/)).toBeNull();
   });
 
   test('anyone else still gets the plan as a direct message', () => {

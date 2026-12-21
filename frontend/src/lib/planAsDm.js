@@ -121,6 +121,7 @@ export function tapPlanHandOff(list, { userId, sends, form = null, messages = []
   held.tappedAt = now;
   held.form = form;
   held.returned = false;
+  held.formLeft = false;
 
   const step = planHandOffStep(messages, held.ids, held.started, held.confirmed);
   keepRowIds(held, messages, held.confirmed, step.index);
