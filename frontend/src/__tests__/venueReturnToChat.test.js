@@ -85,6 +85,8 @@ describe('the way back ends with the trip', () => {
   });
 
   test('the sheet\'s X keeps it, for the map card\'s own Back to chat under the sheet', () => {
-    expect(SHEET).toContain('const closeVenueDetail = () => { setVenueDetailModal(null); };');
+    const close = /const closeVenueDetail = \(\) => \{([^\n]*)\};/.exec(SHEET);
+    expect(close[1]).toContain('setVenueDetailModal(null);');
+    expect(close[1]).not.toContain('setVenueDetailReturnTo');
   });
 });

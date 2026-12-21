@@ -27,6 +27,7 @@ export default function SearchResultsOverlay({
   commitVenueSearch,
   crowdPredictions,
   handleVenueQueryChange,
+  keepListUnderSheet,
   openVenueDetail,
   searchResultsInputRef,
   searchResultsSort,
@@ -173,6 +174,7 @@ export default function SearchResultsOverlay({
                       <button className="hit44"
                         key={venue.place_id || venue.id}
                         onClick={() => {
+                          if (keepListUnderSheet) keepListUnderSheet();
                           setShowSearchResults(false);
                           if (window.__flockPanToVenue) window.__flockPanToVenue(venue.place_id || venue);
                           openVenueDetail(venue.place_id, { name: venue.name, formatted_address: venue.addr, place_id: venue.place_id, rating: venue.stars, price_level: venue.price ? venue.price.length : null, photo_url: venue.photo_url, photo_attribution: venue.photo_attribution || null });
