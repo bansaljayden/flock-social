@@ -1,6 +1,6 @@
 /**
  * components/map/mapRecovery.js asks again for what a dropped connection left out of the map.
- * A map that never opened offers "Try again", and is built again when the connection returns.
+ * A map that never opened offers "Reload the map", and is built again when the connection returns.
  */
 const React = require('react');
 const { render, waitFor, act, fireEvent } = require('@testing-library/react');
@@ -243,11 +243,11 @@ describe('the map on the screen', () => {
     unmount();
   });
 
-  test('a map that could not start offers Try again, which builds a new one', async () => {
+  test('a map that could not start offers Reload the map, which builds a new one', async () => {
     mockRefuseToStart.times = 1;
     const { findByText, getByRole, queryByText, unmount } = render(view());
     await findByText(FAILED);
-    fireEvent.click(getByRole('button', { name: 'Try again' }));
+    fireEvent.click(getByRole('button', { name: 'Reload the map' }));
     await waitFor(() => expect(mockMaps).toHaveLength(1));
     act(() => { mockMaps[0].fire('load'); });
     expect(queryByText(FAILED)).toBeNull();
@@ -268,7 +268,7 @@ describe('the map on the screen', () => {
   test('the old map is let go before the new one is built', async () => {
     const { map, getByRole, unmount } = await built();
     act(() => { map.fire('error', { error: { status: 403, message: 'Forbidden' } }); });
-    fireEvent.click(getByRole('button', { name: 'Try again' }));
+    fireEvent.click(getByRole('button', { name: 'Reload the map' }));
     await waitFor(() => expect(mockMaps).toHaveLength(2));
     expect(map.removed).toBe(true);
     unmount();
