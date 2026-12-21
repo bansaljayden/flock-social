@@ -1,5 +1,5 @@
 // A venue shared in the chat.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CardShell } from './SystemRow';
 import Icons from '../../ui/Icons';
 import { crowdLabelFor, crowdArcFor } from '../../../lib/crowd';
@@ -80,24 +80,30 @@ export default function VenueCardRow({
   tables = null,
   tableParty = null,
 }) {
+  /* A Google photo goes uncredited here only because a tap on the card reaches the venue
+     sheet, which credits it in full (components/ui/GoogleCredit.js). */
+  const rawPhoto = venue && venue.place_id ? (venue.photo_url || null) : null;
+  const resolved = rawPhoto && typeof resolvePhoto === 'function' ? resolvePhoto(rawPhoto) : rawPhoto;
   // Declared above the guard so the hook count is the same on every render.
   const [brokenSrc, setBrokenSrc] = useState(null);
-  // A photo that failed is asked for again whenever the connection comes back.
+  const [attempt, setAttempt] = useState(0);
+  const shownSrc = useRef(null);
+  // A photo not on screen yet gets a fresh image whenever the connection comes back.
   useEffect(() => {
-    const again = () => setBrokenSrc(null);
+    const again = () => {
+      if (!resolved || shownSrc.current === resolved) return;
+      setBrokenSrc(null);
+      setAttempt((n) => n + 1);
+    };
     window.addEventListener('online', again);
     return () => window.removeEventListener('online', again);
-  }, []);
+  }, [resolved]);
 
   if (!venue || typeof venue.name !== 'string' || venue.name.length === 0) return null;
 
   const isDm = surface === 'dm';
   const address = venue.addr || venue.formatted_address || null;
 
-  /* A Google photo goes uncredited here only because a tap on the card reaches the venue
-     sheet, which credits it in full (components/ui/GoogleCredit.js). */
-  const rawPhoto = venue.place_id ? (venue.photo_url || null) : null;
-  const resolved = rawPhoto && typeof resolvePhoto === 'function' ? resolvePhoto(rawPhoto) : rawPhoto;
   const photo = resolved && resolved !== brokenSrc ? resolved : placeholder;
 
   const ratingRaw = pick(rating, venue.stars != null ? venue.stars : venue.rating);
@@ -163,10 +169,12 @@ export default function VenueCardRow({
         {photo
           ? (
             <img
+              key={attempt}
               src={photo}
               alt=""
               loading="lazy"
               decoding="async"
+              onLoad={() => { if (photo === resolved) shownSrc.current = resolved; }}
               onError={() => { if (photo === resolved) setBrokenSrc(resolved); }}
               style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
             />
