@@ -314,6 +314,7 @@ test('135 replays over a populated database and moves nothing', async () => {
   const owner = await insertUser({ role: 'admin' });
   const k = await mint(owner);
   await call('GET', '/api/admin/whoami', { bearer: k.key });
+  await settled(k.id);
   const before = (await pool.query('SELECT * FROM admin_access_keys ORDER BY id')).rows;
   const usesBefore = (await pool.query('SELECT * FROM admin_key_uses ORDER BY id')).rows;
   await pool.query(fs.readFileSync(MIGRATION, 'utf8'));
