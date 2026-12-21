@@ -7,6 +7,7 @@ import AuthShell, { AUTH, AuthError, AuthRule, GoogleG, PasswordEye } from './Au
 import BirthYearField, { birthYearToDob } from './BirthYearField';
 import Icons from '../ui/Icons';
 import { asksForAge } from '../../lib/nativeShell';
+import { pendingGuestName } from '../../services/inviteHandoff';
 // The support address in a sentence, as a link and text that copies.
 import { withSupportAddress } from '../ui/SupportAddress';
 
@@ -16,7 +17,7 @@ const PRIVACY_URL = 'https://www.flockcorp.com/privacy';
 const GUIDELINES_URL = 'https://www.flockcorp.com/guidelines';
 
 const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(pendingGuestName);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [birthYear, setBirthYear] = useState('');
