@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { venueMatchesCategory } from '../lib/venueCategory';
 import Icons from './ui/Icons';
 import { GoogleMapsMark } from './ui/GoogleCredit';
@@ -39,6 +39,7 @@ export default function SearchResultsOverlay({
   // The party the table lines are written for (App.js's tableParty): the
   // flock a venue is being picked for, else two.
   tableParty,
+  takeListScroll,
   userLocation,
   venueLoadError,
   venueQuery,
@@ -48,6 +49,12 @@ export default function SearchResultsOverlay({
             // One ask for every listed place; most answer nothing and draw
             // nothing. A hook, so it sits above the first line of the body.
             const tableSummaries = useTableSummaries(budgetFilteredVenues.map((v) => v.place_id), tableParty);
+            // Back from a place's sheet, the list opens where it was left.
+            const listRef = useRef(null);
+            useLayoutEffect(() => {
+              const top = takeListScroll ? takeListScroll() : 0;
+              if (top && listRef.current) listRef.current.scrollTop = top;
+            }, [takeListScroll]);
             const calcDist = (vLoc) => {
               if (!userLocation || !vLoc) return null;
               const dLat = (vLoc.latitude - userLocation.lat) * Math.PI / 180;
@@ -133,7 +140,7 @@ export default function SearchResultsOverlay({
                 </div>
 
                 {/* Results list */}
-                <div style={{ flex: 1, overflowY: 'auto', padding: '4px 12px 80px' }}>
+                <div ref={listRef} style={{ flex: 1, overflowY: 'auto', padding: '4px 12px 80px' }}>
                   {/* Skeleton cards while searching, matching the real card layout */}
                   {venueSearching && <ListSkeleton count={4} thumb={72} thumbRadius="var(--r-sm)" label="Searching venues" />}
                   {/* Every card below is Google Maps data off a Google map, so
@@ -174,7 +181,7 @@ export default function SearchResultsOverlay({
                       <button className="hit44"
                         key={venue.place_id || venue.id}
                         onClick={() => {
-                          if (keepListUnderSheet) keepListUnderSheet();
+                          if (keepListUnderSheet) keepListUnderSheet(listRef.current ? listRef.current.scrollTop : 0);
                           setShowSearchResults(false);
                           if (window.__flockPanToVenue) window.__flockPanToVenue(venue.place_id || venue);
                           openVenueDetail(venue.place_id, { name: venue.name, formatted_address: venue.addr, place_id: venue.place_id, rating: venue.stars, price_level: venue.price ? venue.price.length : null, photo_url: venue.photo_url, photo_attribution: venue.photo_attribution || null });
