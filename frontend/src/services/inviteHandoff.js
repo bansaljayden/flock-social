@@ -111,6 +111,19 @@ export function pendingInvite() {
   };
 }
 
+/** The name this person answered the stashed invite under, so sign-up does not ask twice. */
+export function pendingGuestName() {
+  const saved = pendingInvite();
+  if (!saved) return '';
+  try {
+    const entry = JSON.parse(window.localStorage.getItem(`${GUEST_KEY_PREFIX}${saved.token}`) || 'null');
+    if (!entry || typeof entry !== 'object' || !looksLikeGuestToken(entry.guestToken) || typeof entry.name !== 'string') return '';
+    return entry.name.trim().slice(0, 80);
+  } catch {
+    return '';
+  }
+}
+
 /** Redeem a stashed invite, if there is one. */
 export async function redeemPendingInvite() {
   const saved = pendingInvite();
@@ -158,6 +171,6 @@ export function openJoinedFlock(result) {
 }
 
 const inviteHandoff = {
-  rememberInvite, pendingInvite, forgetInvite, redeemPendingInvite, openJoinedFlock, storedGuestTokens,
+  rememberInvite, pendingInvite, pendingGuestName, forgetInvite, redeemPendingInvite, openJoinedFlock, storedGuestTokens,
 };
 export default inviteHandoff;
