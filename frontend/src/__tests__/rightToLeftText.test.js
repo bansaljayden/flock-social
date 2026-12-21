@@ -5,14 +5,14 @@ const path = require('path');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 
-test('a message body takes its direction from its text, and keeps its end gap on the side it ends', () => {
+test('a message body takes its direction from its text, and keeps clear of the right edge like the time under it', () => {
   const ROW = read('components', 'chat', 'MessageRow.js');
   const at = ROW.indexOf('className="chat-row-body"');
   expect(at).toBeGreaterThan(-1);
   const tag = ROW.slice(at, ROW.indexOf('>\n', at));
   expect(tag).toMatch(/dir="auto"/);
-  expect(tag).toMatch(/paddingInlineEnd: '16px'/);
-  expect(tag).not.toMatch(/paddingRight/);
+  expect(tag).toMatch(/paddingRight: '16px'/);
+  expect(tag).not.toMatch(/paddingInlineEnd/);
 });
 
 test('the chat box and the plan name box follow what is typed into them', () => {

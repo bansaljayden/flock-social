@@ -1095,6 +1095,17 @@ describe('a plan to someone whose friend request is still open', () => {
   const held = (clientId) => bubble(clientId, { pending: false, waiting: true, waitingAt: T0 });
   const CLEARED = { ...FORM, flockName: '', flockFriends: [], selectedVenueForCreate: null };
 
+  test('once that plan is through, the same plan typed into the cleared form is a new plan', () => {
+    const h = handOffs();
+    h.tap(0);
+    expect(advancePlanHandOffs(h.list, [{ userId: 8, messages: [held('c-test-1')] }], FORM).clearForm).toBe(true);
+    expect(advancePlanHandOffs(h.list, [{ userId: 8, messages: [storedRow('c-test-1', 41)] }], CLEARED).sends).toHaveLength(1);
+    const both = [storedRow('c-test-1', 41), storedRow('c-test-2', 42)];
+    expect(advancePlanHandOffs(h.list, [{ userId: 8, messages: both }], CLEARED)).toEqual({ sends: [], clearForm: false });
+    expect(h.list).toHaveLength(0);
+    expect(h.tap(60, { messages: both }).send).toEqual(linePayload('c-test-3'));
+  });
+
   test('the line held with the request clears the form once, and the card waits for their yes', () => {
     const h = handOffs();
     expect(h.tap(0).send).toEqual(linePayload('c-test-1'));

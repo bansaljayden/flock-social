@@ -91,6 +91,9 @@ const mintGuestToken = () => {
 // The invite token, handed to the app so it survives signup, login, the Google popup and
 // the native Sign in with Apple sheet.
 const HANDOFF_KEY = 'flock_pending_invite';
+// The name they answered under, kept by this tab alone for the sign-up form it opens next.
+const JOIN_NAME_KEY = 'flock_join_name';
+const SAY_WHERE = "You're in. Now say where.";
 
 // This page deliberately imports nothing from services/api.js at module scope.
 const trackGuest = (pick) => {
@@ -99,7 +102,7 @@ const trackGuest = (pick) => {
     .catch(() => { /* same */ });
 };
 
-const stashInvite = (token, flockName, guestToken) => {
+const stashInvite = (token, flockName, guestToken, guestName) => {
   try {
     window.localStorage.setItem(HANDOFF_KEY, JSON.stringify({
       token,
@@ -110,6 +113,11 @@ const stashInvite = (token, flockName, guestToken) => {
         && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(guestToken))
         ? guestToken : null,
     }));
+    try {
+      if (typeof guestName === 'string' && guestName.trim()) {
+        window.sessionStorage.setItem(JOIN_NAME_KEY, JSON.stringify({ token, guestToken, name: guestName.trim().slice(0, 80) }));
+      }
+    } catch { /* the sign-up form starts empty */ }
     return true;
   } catch {
     // The account still gets made, they just land on the home screen instead of in this
@@ -432,6 +440,11 @@ export default function GuestInvite() {
   const settled = flock
     ? ['confirmed', 'locked', 'completed'].includes(flock.status)
     : false;
+  // A place locked in after they answered: the vote that message asked for is over.
+  useEffect(() => {
+    if (!settled) return;
+    setFeedback((f) => (f.where === 'rsvp' && f.text === SAY_WHERE ? { ...f, text: `You're in. ${host || 'They'} can see it.` } : f));
+  }, [settled, host]);
 
   // The venue the group locked in may have zero votes, in which case the tally query
   // never returns it.
@@ -602,7 +615,7 @@ export default function GuestInvite() {
   // Stash the token, then hand the browser to the app's signup entry.
   const goJoin = (where) => {
     const fresh = readStore(storageKey);
-    stashInvite(token, flockName, (fresh && fresh.guestToken) || (guest && guest.guestToken));
+    stashInvite(token, flockName, (fresh && fresh.guestToken) || (guest && guest.guestToken), (fresh && fresh.name) || (guest && guest.name));
     // Best effort, and worth being precise about why it usually works rather than
     // assuming it does.
     trackGuest((api) => api.trackInviteHandoffStarted(where));
@@ -721,10 +734,10 @@ export default function GuestInvite() {
     clearStore(pendingKey);
     setPendingRsvp(null);
     setEditingName(false);
-    // A plan whose place is locked in is past the vote.
+    // A place already locked in leaves nothing to say where.
     say('rsvp', status === 'in'
       ? venues.length > 0 && !settled
-        ? "You're in. Now say where."
+        ? SAY_WHERE
         : `You're in. ${host || 'They'} can see it.`
       : `Answered. ${host || 'They'} can see you can't make it.`);
     load({ quiet: true });

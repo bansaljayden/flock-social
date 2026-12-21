@@ -122,6 +122,7 @@ export function tapPlanHandOff(list, { userId, sends, form = null, messages = []
   held.form = form;
   held.returned = false;
   held.formLeft = false;
+  held.cleared = false;
 
   const step = planHandOffStep(messages, held.ids, held.started, held.confirmed);
   keepRowIds(held, messages, held.confirmed, step.index);
@@ -165,11 +166,19 @@ export function advancePlanHandOffs(list, threads, formNow, retractions = null) 
       // Held with a friend request: the rest waits for their yes, but the plan has left the form.
       if (step.state === 'waiting' && step.bubble && step.bubble.waiting && !held.formLeft) {
         held.formLeft = true;
-        if (list[list.length - 1] === held && !held.returned && formUntouched(held.form, formNow)) out.clearForm = true;
+        if (list[list.length - 1] === held && !held.returned && formUntouched(held.form, formNow)) {
+          out.clearForm = true;
+          held.cleared = true;
+        }
       }
       continue;
     }
     held.done = true;
+    // Its form was cleared already, so the same plan typed there again is a new one.
+    if (held.cleared) {
+      list.splice(list.indexOf(held), 1);
+      continue;
+    }
     const formsOwn = list[list.length - 1] === held;
     if (formsOwn && !held.returned && formUntouched(held.form, formNow)) out.clearForm = true;
     else if (formsOwn) continue;

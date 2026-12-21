@@ -1,5 +1,5 @@
 // A venue shared in the chat.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CardShell } from './SystemRow';
 import Icons from '../../ui/Icons';
 import { crowdLabelFor, crowdArcFor } from '../../../lib/crowd';
@@ -81,7 +81,14 @@ export default function VenueCardRow({
   tableParty = null,
 }) {
   // Declared above the guard so the hook count is the same on every render.
-  const [photoBroken, setPhotoBroken] = useState(false);
+  const [brokenSrc, setBrokenSrc] = useState(null);
+  // A photo that failed is asked for again when the connection comes back.
+  useEffect(() => {
+    if (!brokenSrc) return undefined;
+    const again = () => setBrokenSrc(null);
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [brokenSrc]);
 
   if (!venue || typeof venue.name !== 'string' || venue.name.length === 0) return null;
 
@@ -92,7 +99,7 @@ export default function VenueCardRow({
      sheet, which credits it in full (components/ui/GoogleCredit.js). */
   const rawPhoto = venue.place_id ? (venue.photo_url || null) : null;
   const resolved = rawPhoto && typeof resolvePhoto === 'function' ? resolvePhoto(rawPhoto) : rawPhoto;
-  const photo = photoBroken ? placeholder : (resolved || placeholder);
+  const photo = resolved && resolved !== brokenSrc ? resolved : placeholder;
 
   const ratingRaw = pick(rating, venue.stars != null ? venue.stars : venue.rating);
   const priceRaw = pick(price, venue.price);
@@ -161,7 +168,7 @@ export default function VenueCardRow({
               alt=""
               loading="lazy"
               decoding="async"
-              onError={() => setPhotoBroken(true)}
+              onError={() => { if (photo === resolved) setBrokenSrc(resolved); }}
               style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
             />
           )

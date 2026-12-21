@@ -604,3 +604,14 @@ test('a DM thread opened before its list row exists keeps its history', () => {
   expect(appSource).toMatch(/name: fromThem\?\.sender_name \|\| 'Unknown',/);
   expect(appSource).toMatch(/messages: old && old\.messages && old\.messages\.length \? old\.messages : \[\],/);
 });
+
+test('the day before is the calendar day before, on the night the clocks go back too', () => {
+  jest.useFakeTimers();
+  try {
+    // New York's clocks go back on Sunday 1 November 2026, so that Sunday has 25 hours.
+    jest.setSystemTime(new Date(2026, 10, 2, 10, 0, 0));
+    expect(conversationStamp(new Date(2026, 10, 1, 0, 30, 0))).toBe('Yesterday');
+  } finally {
+    jest.useRealTimers();
+  }
+});

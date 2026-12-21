@@ -103,7 +103,7 @@ describe('GuestInvite: the rebuilt screen', () => {
       return m[1];
     })();
     expect(goJoinBody.length).toBeLessThan(1200);
-    const stashAt = goJoinBody.indexOf('stashInvite(token, flockName, (fresh && fresh.guestToken) || (guest && guest.guestToken));');
+    const stashAt = goJoinBody.indexOf('stashInvite(token, flockName, (fresh && fresh.guestToken) || (guest && guest.guestToken), (fresh && fresh.name) || (guest && guest.name));');
     const assignAt = goJoinBody.indexOf('window.location.assign(where);');
     expect(stashAt).toBeGreaterThanOrEqual(0);
     expect(assignAt).toBeGreaterThan(stashAt);

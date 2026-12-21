@@ -1,0 +1,24 @@
+/** A venue card's photo in a chat that failed to load is asked for again when the connection returns. */
+const React = require('react');
+const { render, fireEvent, act } = require('@testing-library/react');
+const VenueCardRow = require('../components/chat/cards/VenueCardRow').default;
+
+const venue = { name: 'Kome', addr: '17 W Broad St', place_id: 'p1', photo_url: 'https://photos.example/kome.jpg' };
+const card = (v) => React.createElement(VenueCardRow, { venue: v, surface: 'flock', onAction: () => {}, onOpen: () => {} });
+
+test('a photo that failed comes back with the connection', () => {
+  const { container } = render(card(venue));
+  const img = () => container.querySelector('.chat-venue-thumb img');
+  expect(img().getAttribute('src')).toBe(venue.photo_url);
+  fireEvent.error(img());
+  expect(img()).toBeNull();
+  act(() => { window.dispatchEvent(new Event('online')); });
+  expect(img().getAttribute('src')).toBe(venue.photo_url);
+});
+
+test('a new photo for the card is tried even after the old one failed', () => {
+  const { container, rerender } = render(card(venue));
+  fireEvent.error(container.querySelector('.chat-venue-thumb img'));
+  rerender(card({ ...venue, photo_url: 'https://photos.example/kome-2.jpg' }));
+  expect(container.querySelector('.chat-venue-thumb img').getAttribute('src')).toBe('https://photos.example/kome-2.jpg');
+});
