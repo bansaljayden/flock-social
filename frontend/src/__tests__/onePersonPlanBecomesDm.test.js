@@ -1137,3 +1137,15 @@ describe('a plan to someone whose friend request is still open', () => {
     expect(advancePlanHandOffs(changed.list, [{ userId: 8, messages: [held('c-test-1')] }], { ...FORM, flockName: 'Bowling night' })).toEqual({ sends: [], clearForm: false });
   });
 });
+
+test('the time a one-person plan sends is worked out at the tap, so a Tonight gone by on an open screen says tomorrow', async () => {
+  const later = new Date('2026-12-19T20:00:00');
+  let now = AT;
+  const p = props({ resolveEventTime: () => now });
+  render(React.createElement(CreateScreen, p));
+  now = later;
+  await tapMessage();
+  expect(p.sendPlanToDm).toHaveBeenCalledWith(2, expect.objectContaining({
+    when: later.toLocaleString('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
+  }));
+});

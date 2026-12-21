@@ -112,8 +112,11 @@ describe('GuestInvite: the rebuilt screen', () => {
     expect(goJoinBody).not.toMatch(/\bif\b|\breturn\b|\bawait\b|\btry\b|\bcatch\b/);
     // index.js routes /signup into App.js on the create-account screen, and
     // /app is the canonical web entry for a session that already exists.
-    expect(src).toContain("goJoin('/signup')");
-    expect(src).toContain("goJoin('/app')");
+    // The buttons reach it at once, or once an answer on its way has landed.
+    expect(src).toContain("joinWhenAnswered('/signup')");
+    expect(src).toContain("joinWhenAnswered('/app')");
+    expect(src).toMatch(/const joinWhenAnswered = \(where\) => \{\r?\n\s+if \(busy && busy\.kind === 'rsvp'\) joinAfterAnswer\.current = where;\r?\n\s+else goJoin\(where\);/);
+    expect(src).toMatch(/\} finally \{\r?\n\s+const where = joinAfterAnswer\.current;\r?\n\s+joinAfterAnswer\.current = null;\r?\n\s+if \(where\) goJoin\(where\);/);
     const routes = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
     expect(routes).toMatch(/\/\^\\\/signup\$\//);
     expect(routes).toMatch(/\/\^\\\/app\(\\\/\|\$\)\//);
