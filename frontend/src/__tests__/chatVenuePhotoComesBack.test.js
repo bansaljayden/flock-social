@@ -32,3 +32,23 @@ test('the card listens for the connection from the start, so a quick reconnect i
     spy.mockRestore();
   }
 });
+
+test('a photo still loading when the connection comes back gets a fresh image, and the old one failing late changes nothing', () => {
+  const { container } = render(card(venue));
+  const first = container.querySelector('.chat-venue-thumb img');
+  act(() => { window.dispatchEvent(new Event('online')); });
+  const second = container.querySelector('.chat-venue-thumb img');
+  expect(second).not.toBe(first);
+  expect(second.getAttribute('src')).toBe(venue.photo_url);
+  fireEvent.error(first);
+  expect(container.querySelector('.chat-venue-thumb img')).toBe(second);
+  expect(second.getAttribute('src')).toBe(venue.photo_url);
+});
+
+test('a photo already on screen is left alone when the connection comes back', () => {
+  const { container } = render(card(venue));
+  const img = container.querySelector('.chat-venue-thumb img');
+  fireEvent.load(img);
+  act(() => { window.dispatchEvent(new Event('online')); });
+  expect(container.querySelector('.chat-venue-thumb img')).toBe(img);
+});

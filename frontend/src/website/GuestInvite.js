@@ -93,7 +93,6 @@ const mintGuestToken = () => {
 const HANDOFF_KEY = 'flock_pending_invite';
 // The name they answered under, kept by this tab alone for the sign-up form it opens next.
 const JOIN_NAME_KEY = 'flock_join_name';
-const SAY_WHERE = "You're in. Now say where.";
 
 // This page deliberately imports nothing from services/api.js at module scope.
 const trackGuest = (pick) => {
@@ -116,6 +115,8 @@ const stashInvite = (token, flockName, guestToken, guestName) => {
     try {
       if (typeof guestName === 'string' && guestName.trim()) {
         window.sessionStorage.setItem(JOIN_NAME_KEY, JSON.stringify({ token, guestToken, name: guestName.trim().slice(0, 80) }));
+      } else {
+        window.sessionStorage.removeItem(JOIN_NAME_KEY);
       }
     } catch { /* the sign-up form starts empty */ }
     return true;
@@ -440,10 +441,6 @@ export default function GuestInvite() {
   const settled = flock
     ? ['confirmed', 'locked', 'completed'].includes(flock.status)
     : false;
-  // A place locked in, before or after their answer landed: the page stops asking them to say where.
-  const rsvpFeedback = settled && feedback.text === SAY_WHERE
-    ? { ...feedback, text: `You're in. ${host || 'They'} can see it.` }
-    : feedback;
 
   // The venue the group locked in may have zero votes, in which case the tally query
   // never returns it.
@@ -457,6 +454,16 @@ export default function GuestInvite() {
     }
     return rows.sort((a, b) => b.votes - a.votes);
   }, [data, flock]);
+
+  // An answer's line is read off the plan as it is now, so a place locked in later ends its ask to say where.
+  const rsvpFeedback = !feedback.answer ? feedback : {
+    ...feedback,
+    text: feedback.answer !== 'in'
+      ? `Answered. ${host || 'They'} can see you can't make it.`
+      : venues.length > 0 && !settled
+        ? "You're in. Now say where."
+        : `You're in. ${host || 'They'} can see it.`,
+  };
 
   // The roster, defended against a payload that is not the shape it should be.
   const hasRoster = !!(data && Array.isArray(data.people));
@@ -614,7 +621,9 @@ export default function GuestInvite() {
   // Stash the token, then hand the browser to the app's signup entry.
   const goJoin = (where) => {
     const fresh = readStore(storageKey);
-    stashInvite(token, flockName, (fresh && fresh.guestToken) || (guest && guest.guestToken), (fresh && fresh.name) || (guest && guest.name));
+    // Only the sign-up form starts with their name; a sign-in leaves none behind for someone else's sign-up.
+    const joinName = where === '/signup' ? (fresh && fresh.name) || (guest && guest.name) : '';
+    stashInvite(token, flockName, (fresh && fresh.guestToken) || (guest && guest.guestToken), joinName);
     // Best effort, and worth being precise about why it usually works rather than
     // assuming it does.
     trackGuest((api) => api.trackInviteHandoffStarted(where));
@@ -733,12 +742,7 @@ export default function GuestInvite() {
     clearStore(pendingKey);
     setPendingRsvp(null);
     setEditingName(false);
-    // A place already locked in leaves nothing to say where.
-    say('rsvp', status === 'in'
-      ? venues.length > 0 && !settled
-        ? SAY_WHERE
-        : `You're in. ${host || 'They'} can see it.`
-      : `Answered. ${host || 'They'} can see you can't make it.`);
+    setFeedback({ where: 'rsvp', kind: 'note', text: '', answer: status === 'in' ? 'in' : 'out' });
     load({ quiet: true });
   };
 

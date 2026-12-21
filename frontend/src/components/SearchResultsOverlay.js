@@ -49,12 +49,13 @@ export default function SearchResultsOverlay({
             // One ask for every listed place; most answer nothing and draw
             // nothing. A hook, so it sits above the first line of the body.
             const tableSummaries = useTableSummaries(budgetFilteredVenues.map((v) => v.place_id), tableParty);
-            // Back from a place's sheet, the list opens where it was left.
+            // Back from a place's sheet, the list opens where it was left, once its results are in.
             const listRef = useRef(null);
             useLayoutEffect(() => {
+              if (venueSearching) return;
               const top = takeListScroll ? takeListScroll() : 0;
               if (top && listRef.current) listRef.current.scrollTop = top;
-            }, [takeListScroll]);
+            }, [takeListScroll, venueSearching]);
             const calcDist = (vLoc) => {
               if (!userLocation || !vLoc) return null;
               const dLat = (vLoc.latitude - userLocation.lat) * Math.PI / 180;

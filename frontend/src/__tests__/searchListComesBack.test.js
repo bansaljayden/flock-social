@@ -119,3 +119,23 @@ test('the list hands over its scroll position on a tap and takes it back when it
     delete HTMLElement.prototype.scrollTop;
   }
 });
+
+test('while results are still loading the list keeps its place to come back to', () => {
+  const SearchResultsOverlay = require('../components/SearchResultsOverlay').default;
+  const none = () => null;
+  const take = jest.fn(() => 340);
+  const props = {
+    DialogBehavior: none, EmptyMark: none, ListSkeleton: none, crowdColorFor: none, crowdInkFor: none, ownerReportShown: none,
+    allVenues: [], budgetFilteredVenues: [],
+    colors: { navy: '#1a3a5c', navyBg: '#1a3a5c', borderDefault: '#ccc', textTertiary: '#999', steel: '#456' },
+    crowdPredictions: {}, handleVenueQueryChange: () => {}, keepListUnderSheet: () => {}, openVenueDetail: () => {},
+    searchResultsInputRef: { current: null }, searchResultsSort: 'recommended', setSearchResultsSort: () => {},
+    setShowSearchDropdown: () => {}, setShowSearchResults: () => {}, setVenueQuery: () => {}, setVenueResults: () => {},
+    tableParty: 2, takeListScroll: take, userLocation: null, venueLoadError: null, venueQuery: 'dinner',
+    SearchInputLocal: ({ initialValue, onCommit, inputRef, ...rest }) => <input defaultValue={initialValue} {...rest} />,
+  };
+  const { rerender } = render(<SearchResultsOverlay {...props} venueSearching />);
+  expect(take).not.toHaveBeenCalled();
+  rerender(<SearchResultsOverlay {...props} venueSearching={false} />);
+  expect(take).toHaveBeenCalledTimes(1);
+});
