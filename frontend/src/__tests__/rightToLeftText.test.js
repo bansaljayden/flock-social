@@ -20,5 +20,5 @@ test('the chat box and the plan name box follow what is typed into them', () => 
   const box = BAR.slice(BAR.indexOf('<textarea'), BAR.indexOf('/>', BAR.indexOf('<textarea')));
   expect(box).toMatch(/dir="auto"/);
   const CREATE = read('screens', 'CreateScreen.js');
-  expect(CREATE).toMatch(/id="flock-name-input" dir="auto"/);
+  expect(CREATE).toMatch(/id="flock-name-input" maxLength=\{255\} dir="auto"/);
 });
