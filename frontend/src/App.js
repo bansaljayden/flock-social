@@ -6705,13 +6705,23 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (!next) venueDetailSeqRef.current += 1;
     setVenueDetailModal(next || null);
   }, []);
-  // A place opened from the search list goes back to that list when its sheet is closed.
+  // A place opened from the search list goes back to that list, scrolled where it was, when its sheet is closed.
   const listUnderSheetRef = useRef(false);
-  const keepListUnderSheet = useCallback(() => { listUnderSheetRef.current = true; }, []);
+  const listScrollRef = useRef({ top: 0, back: false });
+  const keepListUnderSheet = useCallback((top) => {
+    listUnderSheetRef.current = true;
+    listScrollRef.current = { top: top || 0, back: false };
+  }, []);
   const reopenSearchList = useCallback(() => {
     if (!listUnderSheetRef.current) return;
     listUnderSheetRef.current = false;
+    listScrollRef.current.back = true;
     setShowSearchResults(true);
+  }, []);
+  const takeListScroll = useCallback(() => {
+    const { top, back } = listScrollRef.current;
+    listScrollRef.current = { top: 0, back: false };
+    return back ? top : 0;
   }, []);
   useEffect(() => { if (!venueDetailModal) listUnderSheetRef.current = false; }, [venueDetailModal]);
   // Null until a read lands, so "No reviews yet. Be the first!" is only said about a venue
@@ -16972,6 +16982,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setVenueQuery,
     setVenueResults,
     tableParty,
+    takeListScroll,
     userLocation,
     venueLoadError,
     venueQuery,
