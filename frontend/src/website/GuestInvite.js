@@ -440,11 +440,10 @@ export default function GuestInvite() {
   const settled = flock
     ? ['confirmed', 'locked', 'completed'].includes(flock.status)
     : false;
-  // A place locked in after they answered: the vote that message asked for is over.
-  useEffect(() => {
-    if (!settled) return;
-    setFeedback((f) => (f.where === 'rsvp' && f.text === SAY_WHERE ? { ...f, text: `You're in. ${host || 'They'} can see it.` } : f));
-  }, [settled, host]);
+  // A place locked in, before or after their answer landed: the page stops asking them to say where.
+  const rsvpFeedback = settled && feedback.text === SAY_WHERE
+    ? { ...feedback, text: `You're in. ${host || 'They'} can see it.` }
+    : feedback;
 
   // The venue the group locked in may have zero votes, in which case the tally query
   // never returns it.
@@ -1367,7 +1366,7 @@ export default function GuestInvite() {
           </>
           )}
 
-          <Feedback where="rsvp" feedback={feedback} />
+          <Feedback where="rsvp" feedback={rsvpFeedback} />
         </section>
       )}
 

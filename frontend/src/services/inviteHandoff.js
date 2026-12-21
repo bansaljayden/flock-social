@@ -127,6 +127,11 @@ export function pendingGuestName() {
   }
 }
 
+/** The sign-up form took the name: a later sign-up in this tab starts empty. */
+export function forgetGuestName() {
+  try { window.sessionStorage.removeItem(JOIN_NAME_KEY); } catch { /* nothing kept */ }
+}
+
 /** Redeem a stashed invite, if there is one. */
 export async function redeemPendingInvite() {
   const saved = pendingInvite();
@@ -174,6 +179,6 @@ export function openJoinedFlock(result) {
 }
 
 const inviteHandoff = {
-  rememberInvite, pendingInvite, pendingGuestName, forgetInvite, redeemPendingInvite, openJoinedFlock, storedGuestTokens,
+  rememberInvite, pendingInvite, pendingGuestName, forgetGuestName, forgetInvite, redeemPendingInvite, openJoinedFlock, storedGuestTokens,
 };
 export default inviteHandoff;

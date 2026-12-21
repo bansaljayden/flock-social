@@ -22,3 +22,13 @@ test('a new photo for the card is tried even after the old one failed', () => {
   rerender(card({ ...venue, photo_url: 'https://photos.example/kome-2.jpg' }));
   expect(container.querySelector('.chat-venue-thumb img').getAttribute('src')).toBe('https://photos.example/kome-2.jpg');
 });
+
+test('the card listens for the connection from the start, so a quick reconnect is not missed', () => {
+  const spy = jest.spyOn(window, 'addEventListener');
+  try {
+    render(card(venue));
+    expect(spy.mock.calls.some(([type]) => type === 'online')).toBe(true);
+  } finally {
+    spy.mockRestore();
+  }
+});
