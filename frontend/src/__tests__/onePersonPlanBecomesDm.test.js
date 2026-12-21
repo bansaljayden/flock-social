@@ -239,8 +239,8 @@ describe('Start a flock with exactly one person picked', () => {
     }
     // "Where the form starts" is App.js's to decide; the screen reads it off
     // by value, so the two have to say the same thing.
-    expect(APP).toMatch(/const \[flockDate, setFlockDate\] = useState\('Tonight'\);/);
-    expect(APP).toMatch(/const \[flockTime, setFlockTime\] = useState\('9 PM'\);/);
+    expect(APP).toMatch(/const \[flockDate, setFlockDate\] = useState\(planDraft\.date \|\| 'Tonight'\);/);
+    expect(APP).toMatch(/const \[flockTime, setFlockTime\] = useState\(planDraft\.time \|\| '9 PM'\);/);
     expect(CREATE_SRC).toMatch(/const whenChosen = flockDate !== 'Tonight' \|\| flockTime !== '9 PM';/);
   });
 
