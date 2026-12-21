@@ -400,7 +400,7 @@ function MessageRow({
             color: 'var(--chat-ink)',
             whiteSpace: 'pre-wrap',
             overflowWrap: 'anywhere',
-            paddingInlineEnd: '16px',
+            paddingRight: '16px',
           }}
         >
           {message.text}

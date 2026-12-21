@@ -111,13 +111,16 @@ export function pendingInvite() {
   };
 }
 
-/** The name this person answered the stashed invite under, so sign-up does not ask twice. */
+// website/GuestInvite.js leaves the name a guest answered under in the tab that taps Join.
+const JOIN_NAME_KEY = 'flock_join_name';
+
+/** That name, for the sign-up form in the same tab, when it belongs to the stashed invite. */
 export function pendingGuestName() {
   const saved = pendingInvite();
-  if (!saved) return '';
+  if (!saved || !saved.guestToken) return '';
   try {
-    const entry = JSON.parse(window.localStorage.getItem(`${GUEST_KEY_PREFIX}${saved.token}`) || 'null');
-    if (!entry || typeof entry !== 'object' || !looksLikeGuestToken(entry.guestToken) || typeof entry.name !== 'string') return '';
+    const entry = JSON.parse(window.sessionStorage.getItem(JOIN_NAME_KEY) || 'null');
+    if (!entry || entry.token !== saved.token || entry.guestToken !== saved.guestToken || typeof entry.name !== 'string') return '';
     return entry.name.trim().slice(0, 80);
   } catch {
     return '';

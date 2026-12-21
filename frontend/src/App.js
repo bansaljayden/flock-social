@@ -617,8 +617,8 @@ const SearchResultsUnavailable = ({ DialogBehavior, setShowSearchResults, chunkE
 
 /* What a tap on a venue shows if the sheet chunk cannot be fetched, the other half of
    loadVenueDetailSheet's catch. */
-const VenueDetailUnavailable = ({ DialogBehavior, setVenueDetailModal, chunkError }) => {
-  const close = () => { rearmVenueDetailSheet(); setVenueDetailModal(null); };
+const VenueDetailUnavailable = ({ DialogBehavior, setVenueDetailModal, reopenSearchList, chunkError }) => {
+  const close = () => { rearmVenueDetailSheet(); if (reopenSearchList) reopenSearchList(); setVenueDetailModal(null); };
   return (
     <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.85)', zIndex: 9998, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <DialogBehavior onClose={close} label="Venue did not load" />
@@ -1687,7 +1687,7 @@ const conversationStamp = (value) => {
   const now = new Date();
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   if (then >= midnight) return localeTime(then, 'en-US', { hour: 'numeric', minute: '2-digit' });
-  const yesterday = new Date(midnight.getTime() - 24 * 60 * 60 * 1000);
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   if (then >= yesterday) return 'Yesterday';
   return localeDate(then, 'en-US', { month: 'short', day: 'numeric' });
 };
@@ -1775,7 +1775,11 @@ const fmtMoney = (n) => (Number.isInteger(n) ? String(n) : Number(n).toFixed(2))
 const resolveEventTime = (dayLabel, hourLabel, now = new Date()) => {
   // A day picked by its date ('2026-12-25') rather than by a word.
   const dateKey = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dayLabel || ''));
-  if (dateKey) return new Date(Number(dateKey[1]), Number(dateKey[2]) - 1, Number(dateKey[3]), parseHourChoice(hourLabel), 0, 0, 0);
+  if (dateKey) {
+    const day = new Date(Number(dateKey[1]), Number(dateKey[2]) - 1, Number(dateKey[3]), parseHourChoice(hourLabel), 0, 0, 0);
+    // A picked day that has come round is Tonight, as the form makes it.
+    return day >= new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) ? day : resolveEventTime('Tonight', hourLabel, now);
+  }
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseHourChoice(hourLabel), 0, 0, 0);
   switch (dayLabel) {
     case 'Tomorrow':
@@ -4006,7 +4010,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           ? 'Sent. Check your inbox, and your spam folder.'
           : 'That one did not go out either. Nothing is wrong with your account, and the link is still worth asking for.');
     } catch (e) {
-      // A request that never reached the server used none of its one-a-minute allowance.
+      // Most likely never sent; if it was, the server's own one-a-minute limit answers the next tap.
       if (e?.isNetworkError && !e.isTimeout && !e.isBadReply) setVerifyCooldown(0);
       // Fall back to the old copy only when the body carried no sentence.
       if (e?.status === 429) setVerifyNote(userMessage(e, 'That is a lot of emails. Try again later.'));

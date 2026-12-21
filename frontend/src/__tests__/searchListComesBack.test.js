@@ -57,3 +57,7 @@ test('the list marks itself before it hides, and the sheet asks for it back on e
   expect(APP).toMatch(/setVenueDetailModal=\{closeVenueDetailSheet\}\n\s*reopenSearchList=\{reopenSearchList\}/);
   expect(APP).toMatch(/handleVenueQueryChange,\n\s*keepListUnderSheet,\n\s*openVenueDetail,/);
 });
+
+test("the card shown when a place's page cannot download goes back to the list too", () => {
+  expect(APP).toMatch(/const VenueDetailUnavailable = \(\{[^}]*reopenSearchList[^}]*\}\) => \{\n  const close = \(\) => \{ rearmVenueDetailSheet\(\); if \(reopenSearchList\) reopenSearchList\(\); setVenueDetailModal\(null\); \};/);
+});

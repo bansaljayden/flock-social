@@ -1,7 +1,9 @@
 /**
  * Someone who answered an invite as a guest and then taps Join finds the name
- * they gave already in the sign-up form.
+ * they gave already in the sign-up form, in that tab and nowhere else.
  */
+const fs = require('fs');
+const path = require('path');
 const React = require('react');
 const { render, cleanup } = require('@testing-library/react');
 
@@ -38,42 +40,58 @@ const GUEST = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 const stash = (extra = {}) => window.localStorage.setItem('flock_pending_invite', JSON.stringify({
   token: LINK, at: Date.now(), flockName: 'Friday Night Out', guestToken: GUEST, ...extra,
 }));
-const answered = (entry) => window.localStorage.setItem(`flock_guest_${LINK}`, JSON.stringify(entry));
+const joinedFromThisTab = (extra = {}) => window.sessionStorage.setItem('flock_join_name', JSON.stringify({
+  token: LINK, guestToken: GUEST, name: '  Grace Kim ', ...extra,
+}));
 const nameField = () => render(
   React.createElement(SignupScreen, { onSignupSuccess: () => {}, onSwitchToLogin: () => {} })
 ).getByLabelText('Name');
 
-beforeEach(() => window.localStorage.clear());
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+});
 afterEach(cleanup);
 
-test('the name given on the invite page is already in the form', () => {
+test('the name given on the invite page is already in the form, and can be changed', () => {
   stash();
-  answered({ guestToken: GUEST, name: '  Grace Kim ' });
-  expect(nameField().value).toBe('Grace Kim');
+  joinedFromThisTab();
+  const field = nameField();
+  expect(field.value).toBe('Grace Kim');
+  expect(field.getAttribute('readonly')).toBeNull();
 });
 
-test('it can still be changed', () => {
+test('a sign-up opened in another tab on the same browser starts empty', () => {
   stash();
-  answered({ guestToken: GUEST, name: 'Grace Kim' });
-  expect(nameField().getAttribute('readonly')).toBeNull();
+  // The guest's answer itself stays in the browser's shared storage.
+  window.localStorage.setItem(`flock_guest_${LINK}`, JSON.stringify({ guestToken: GUEST, name: 'Grace Kim', status: 'in' }));
+  expect(nameField().value).toBe('');
 });
 
 test('without an invite in hand the form starts empty', () => {
-  answered({ guestToken: GUEST, name: 'Grace Kim' });
+  joinedFromThisTab();
   expect(nameField().value).toBe('');
 });
 
-test('an invite they joined without answering starts empty', () => {
-  stash({ guestToken: null });
-  expect(pendingGuestName()).toBe('');
-  expect(nameField().value).toBe('');
-});
-
-test('an expired invite, or an entry with no guest identity, gives no name', () => {
-  stash({ at: Date.now() - 2 * 24 * 60 * 60 * 1000 });
-  answered({ guestToken: GUEST, name: 'Grace Kim' });
-  expect(pendingGuestName()).toBe('');
+test('a name from another invite, or from another guest, is not used', () => {
   stash();
-  answered({ name: 'Grace Kim' });
+  joinedFromThisTab({ token: 'other-link-5678' });
   expect(pendingGuestName()).toBe('');
+  joinedFromThisTab({ guestToken: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee' });
+  expect(pendingGuestName()).toBe('');
+});
+
+test('an invite joined without answering, or one that has expired, gives no name', () => {
+  stash({ guestToken: null });
+  joinedFromThisTab();
+  expect(pendingGuestName()).toBe('');
+  stash({ at: Date.now() - 2 * 24 * 60 * 60 * 1000 });
+  expect(pendingGuestName()).toBe('');
+});
+
+test('the invite page and the sign-up form use the same tab-only key', () => {
+  const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
+  expect(read('website', 'GuestInvite.js')).toContain("const JOIN_NAME_KEY = 'flock_join_name';");
+  expect(read('services', 'inviteHandoff.js')).toContain("const JOIN_NAME_KEY = 'flock_join_name';");
+  expect(read('website', 'GuestInvite.js')).toMatch(/window\.sessionStorage\.setItem\(JOIN_NAME_KEY/);
 });

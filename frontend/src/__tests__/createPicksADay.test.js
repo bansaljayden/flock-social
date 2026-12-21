@@ -133,6 +133,15 @@ describe('a day by its date', () => {
     expect(p.setFlockDate).toHaveBeenCalledWith('Tonight');
   });
 
+  test('a date that has come round by the time the plan is made follows the Tonight rule', () => {
+    const late = resolveEventTime('2026-12-23', '8 PM', new Date(2026, 11, 23, 21, 0));
+    expect([late.getMonth(), late.getDate(), late.getHours()]).toEqual([11, 24, 20]);
+    const early = resolveEventTime('2026-12-23', '8 PM', new Date(2026, 11, 23, 10, 0));
+    expect([early.getMonth(), early.getDate(), early.getHours()]).toEqual([11, 23, 20]);
+    const tomorrow = resolveEventTime('2026-12-24', '8 PM', new Date(2026, 11, 23, 21, 0));
+    expect([tomorrow.getMonth(), tomorrow.getDate(), tomorrow.getHours()]).toEqual([11, 24, 20]);
+  });
+
   test('a date that has come round to today becomes Tonight, so a passed hour is not kept', () => {
     const p = props({ flockDate: '2026-12-20' });
     render(React.createElement(CreateScreen, p));
@@ -149,6 +158,14 @@ describe('a plan for one person whose friend request already carries a message',
     expect(p.startNewDmWithUser).not.toHaveBeenCalled();
     expect(p.sendPlanToDm).not.toHaveBeenCalled();
     expect(p.showToast).toHaveBeenCalledWith('Ana has not accepted your friend request yet. Plans can go to them once they do.', 'info');
+  });
+
+  test('an empty form still opens their conversation', () => {
+    const p = props({ flockFriends: [ANA], waitingDmIds: new Set(['2']), flockName: '', flockDate: 'Tonight', flockTime: '9 PM' });
+    render(React.createElement(CreateScreen, p));
+    fireEvent.click(screen.getByRole('button', { name: /Message Ana/ }));
+    expect(p.startNewDmWithUser).toHaveBeenCalled();
+    expect(p.showToast).not.toHaveBeenCalled();
   });
 
   test('the read-back does not hang the place off that sentence', () => {

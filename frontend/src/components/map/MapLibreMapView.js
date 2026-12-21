@@ -1826,7 +1826,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
   );
 });
 
-// "Try again" builds a new map in a new box, so nothing of the one that failed is left behind.
+// "Reload the map" builds a new map in a new box, so nothing of the one that failed is left behind.
 const MapLibreMapViewWithRetry = (props) => {
   const [attempt, setAttempt] = useState(0);
   const rebuild = useCallback(() => setAttempt((n) => n + 1), []);

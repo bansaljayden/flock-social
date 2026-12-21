@@ -9,6 +9,7 @@ import Icons from '../components/ui/Icons';
 import { GoogleMapsMark, isPlacesPhotoUrl } from '../components/ui/GoogleCredit';
 import { initialOf } from '../lib/initialOf';
 import { searchRetryHelps } from '../lib/searchRetry';
+import { planDmSends } from '../lib/planAsDm';
 
 // The days after tomorrow, a week's worth, by date: the word chips cannot say "Friday".
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -173,12 +174,14 @@ export default function CreateScreen({
       const invitedFriends = flockFriends.filter(f => f.id);
       if (invitedFriends.length === 1) {
         const friend = invitedFriends[0];
-        if (dmHeldBack) {
+        const dmPlan = { name: flockName.trim(), when: whenLong, venue: selectedVenueForCreate, whenChosen };
+        // A form with nothing in it only opens their conversation.
+        if (dmHeldBack && planDmSends(dmPlan).length > 0) {
           showToast(`${dmFirstName || friend.name} has not accepted your friend request yet. Plans can go to them once they do.`, 'info');
           return;
         }
         startNewDmWithUser({ id: friend.id, name: friend.name, profile_image_url: friend.profile_image_url || null });
-        sendPlanToDm(friend.id, { name: flockName.trim(), when: whenLong, venue: selectedVenueForCreate, whenChosen });
+        sendPlanToDm(friend.id, dmPlan);
         return;
       }
       setIsLoading(true);

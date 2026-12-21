@@ -92,7 +92,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
           ? 'Sent. Check your inbox, and your spam folder.'
           : 'That one did not go out either. Nothing is wrong with your account, and the link is still worth asking for.');
     } catch (err) {
-      // A request that never reached the server used none of its one-a-minute allowance.
+      // Most likely never sent; if it was, the server's own one-a-minute limit answers the next tap.
       if (err?.isNetworkError && !err.isTimeout && !err.isBadReply) setResendCooldown(0);
       // Render it rather than a hardcoded guess; fall back to generic copy only when the
       // body carried no sentence.
