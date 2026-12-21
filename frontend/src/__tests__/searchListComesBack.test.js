@@ -161,3 +161,30 @@ test('while results are still loading the list keeps its place to come back to',
   rerender(<SearchResultsOverlay {...props} venueSearching={false} />);
   expect(take).toHaveBeenCalledTimes(1);
 });
+
+test('the same places come back as the same list when opening one re-ranked them', () => {
+  const SearchResultsOverlay = require('../components/SearchResultsOverlay').default;
+  const { fireEvent, screen } = require('@testing-library/react');
+  const none = () => null;
+  const kome = { place_id: 'p-kome', name: 'Kome', addr: '1 Main St', stars: 4.5, price: '$$', crowd: 40, location: { latitude: 40.6, longitude: -75.4 } };
+  const sola = { place_id: 'p-sola', name: 'Sola', addr: '2 Main St', stars: 4.5, price: '$$', crowd: 80, location: { latitude: 40.6, longitude: -75.4 } };
+  const props = {
+    DialogBehavior: none, EmptyMark: none, ListSkeleton: none, crowdColorFor: none, crowdInkFor: none, ownerReportShown: none,
+    colors: { navy: '#1a3a5c', navyBg: '#1a3a5c', borderDefault: '#ccc', textTertiary: '#999', steel: '#456' },
+    crowdPredictions: {}, handleVenueQueryChange: () => {}, openVenueDetail: () => {},
+    searchResultsInputRef: { current: null }, searchResultsSort: 'recommended', setSearchResultsSort: () => {},
+    setShowSearchDropdown: () => {}, setShowSearchResults: () => {}, setVenueQuery: () => {}, setVenueResults: () => {},
+    tableParty: 2, userLocation: null, venueLoadError: null, venueQuery: 'dinner', venueSearching: false,
+    SearchInputLocal: ({ initialValue, onCommit, inputRef, ...rest }) => <input defaultValue={initialValue} {...rest} />,
+  };
+  const keep = jest.fn();
+  const first = render(<SearchResultsOverlay {...props} allVenues={[kome, sola]} budgetFilteredVenues={[kome, sola]} keepListUnderSheet={keep} takeListScroll={() => 0} />);
+  fireEvent.click(screen.getByRole('button', { name: /Sola/ }));
+  first.unmount();
+  // The sheet read Sola as quiet, so the recommended order turns over.
+  const quiet = { ...sola, crowd: 10 };
+  const take = jest.fn(() => 0);
+  render(<SearchResultsOverlay {...props} allVenues={[kome, quiet]} budgetFilteredVenues={[kome, quiet]} keepListUnderSheet={() => {}} takeListScroll={take} />);
+  expect(screen.getAllByRole('button', { name: /Kome|Sola/ }).map((b) => (/Sola/.test(b.textContent) ? 'Sola' : 'Kome'))).toEqual(['Sola', 'Kome']);
+  expect(take).toHaveBeenCalledWith(keep.mock.calls[0][1]);
+});

@@ -88,8 +88,8 @@ export default function SearchResultsOverlay({
             );
 
             // Back from a place's sheet, the list opens where it was left once its results are in,
-            // if they are still the places it was left with.
-            const listPlaces = sorted.map((v) => v.place_id || v.id).join('|');
+            // if they are still the places it was left with, in any order (opening one can re-rank it).
+            const listPlaces = filtered.map((v) => v.place_id || v.id).sort().join('|');
             useLayoutEffect(() => {
               if (venueSearching) return;
               const top = takeListScroll ? takeListScroll(listPlaces) : 0;

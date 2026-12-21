@@ -39,7 +39,7 @@ export function readPlanDraft(userId, now = Date.now()) {
   if (!(now - saved.at >= 0 && now - saved.at < KEEP_MS)) return {};
   const fields = fieldsOf(saved);
   const out = {};
-  if (fields.name.trim()) out.name = fields.name.slice(0, 100);
+  if (fields.name.trim()) out.name = fields.name.slice(0, 255);
   if (fields.friends.length > 0) out.friends = fields.friends;
   if (fields.venue && typeof fields.venue.name === 'string') out.venue = fields.venue;
   // A day picked yesterday means another day now, so the day and hour come back the same day only.
@@ -63,9 +63,10 @@ export function writePlanDraft(userId, form, now = Date.now()) {
     }
     let saved = null;
     try { saved = JSON.parse(window.localStorage.getItem(KEY) || 'null'); } catch { saved = null; }
-    // The same form written again keeps its first time, so half a day means half a day.
+    // The same form written again, or the form exactly as it was given back, keeps its first time,
+    // so half a day means half a day.
     const same = saved && saved.userId === userId && typeof saved.at === 'number'
-      && JSON.stringify(fieldsOf(saved)) === JSON.stringify(fields);
+      && [fieldsOf(saved), fieldsOf(readPlanDraft(userId, now))].some((kept) => JSON.stringify(kept) === JSON.stringify(fields));
     if (same) return;
     window.localStorage.setItem(KEY, JSON.stringify({ userId, at: now, ...fields }));
   } catch {

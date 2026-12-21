@@ -81,3 +81,23 @@ test('the create form starts from the draft and writes to it as it changes', () 
   expect(draft).toMatch(/fields\.date === 'Tonight' && fields\.time === '9 PM'/);
   expect(app).toMatch(/writePlanDraft\(authUser && authUser\.id, \{ name: flockName, date: flockDate, time: flockTime, venue: selectedVenueForCreate, friends: flockFriends \}\);\n\s+\}, \[authUser, flockName, flockDate, flockTime, selectedVenueForCreate, flockFriends\]\);/);
 });
+
+test('a long name comes back whole, up to what the form and the server take', () => {
+  const long = 'Long dinner '.repeat(16).trim();
+  expect(long.length).toBeGreaterThan(100);
+  writePlanDraft(42, form({ name: long }), AT);
+  expect(readPlanDraft(42, AT + HOUR).name).toBe(long);
+});
+
+test('the form written back just as it was given back keeps the first time, so last night\'s draft still ends', () => {
+  const night = new Date(2026, 11, 21, 23, 0, 0).getTime();
+  writePlanDraft(42, form(), night);
+  const morning = night + 11 * HOUR;
+  const back = readPlanDraft(42, morning);
+  expect(back.date).toBeUndefined();
+  // App.js writes the form on mount, starting from what it was given back.
+  writePlanDraft(42, { name: back.name || '', date: back.date || 'Tonight', time: back.time || '9 PM', venue: back.venue || null, friends: back.friends || [] }, morning);
+  expect(readPlanDraft(42, night + 12 * HOUR)).toEqual({});
+  writePlanDraft(42, { name: 'Brunch instead', date: 'Tonight', time: '9 PM', venue: null, friends: [] }, morning);
+  expect(readPlanDraft(42, night + 12 * HOUR).name).toBe('Brunch instead');
+});
