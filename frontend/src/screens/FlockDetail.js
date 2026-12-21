@@ -71,7 +71,7 @@ const resolveEditTime = (resolveEventTime, day, hour, now = new Date()) => {
 const dayChipLabel = (day) => {
   const m = DATE_KEY_RE.exec(String(day || ''));
   if (!m) return day;
-  return localeDate(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])), [], { weekday: 'short', month: 'short', day: 'numeric' });
+  return localeDate(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])), 'en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 };
 // The chip that lands on the plan's own day at this hour, else the day itself.
 const dayChipFor = (resolveEventTime, dayChoices, when, hourLabel) => {
@@ -216,7 +216,7 @@ export default function FlockDetail({
     // Each fact once: host and status in the header, the time in the header's pill, and how many of
     // the people asked are going on the Going row.
     const whenText = flock.eventTime
-      ? localeDateTime(new Date(flock.eventTime), [], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+      ? localeDateTime(new Date(flock.eventTime), 'en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
       : (flock.time && flock.time !== 'TBD' ? flock.time : null);
     // PUT /api/flocks/:id is creator-only, and an ended plan has no time left
     // to move, so only the host of a live plan gets the editor.
@@ -810,7 +810,7 @@ export default function FlockDetail({
                 ))}
               </div>
               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 16px', fontWeight: '500' }}>
-                {localeDateTime(resolveEditTime(resolveEventTime, timeEditDay, timeEditHour), [], { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                {localeDateTime(resolveEditTime(resolveEventTime, timeEditDay, timeEditHour), 'en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
               </p>
 
               <div style={{ display: 'flex', gap: '8px' }}>

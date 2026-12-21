@@ -49,6 +49,6 @@ describe('lists and pins with a withheld number', () => {
 
   test('a search row with no number shows no crowd badge', () => {
     expect(SEARCH).toMatch(/const crowdScore = prediction \? prediction\.score : venue\.crowd;/);
-    expect(SEARCH).toMatch(/\{crowdScore != null && \(/);
+    expect(SEARCH).toMatch(/\{crowdScore != null && !closedNow && \(/);
   });
 });

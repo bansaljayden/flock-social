@@ -140,7 +140,7 @@ import { withSupportAddress } from './components/ui/SupportAddress';
 import NewerBuildNote from './components/ui/NewerBuildNote';
 import { useStableFn } from './components/chat/useStableFn';
 import { localeDate, localeDateTime, localeTime } from './lib/localeFormat';
-import { asWaiting, canGoWithRequest, dropWaiting, firstMessageOutcome, foldWaiting } from './lib/firstMessage';
+import { asWaiting, canGoWithRequest, dropWaiting, firstMessageOutcome, foldWaiting, hasWaiting } from './lib/firstMessage';
 import { isTextEntryField, isCoarsePointer } from './lib/textEntry';
 import { nextKeyGaps, searchWaitMs } from './lib/searchCadence';
 import { formatDistance } from './lib/distance';
@@ -1416,7 +1416,7 @@ const mapDmRow = (m, myId) => ({
   sender: String(m.sender_id) === String(myId) ? 'You' : (m.sender_name || 'Unknown'),
   senderId: m.sender_id,
   text: m.message_text,
-  time: localeTime(new Date(m.created_at), [], { hour: 'numeric', minute: '2-digit' }),
+  time: localeTime(new Date(m.created_at), 'en-US', { hour: 'numeric', minute: '2-digit' }),
   // Raw instant beside the formatted time: the day separators need a date,
   // and a formatted "9:41 PM" cannot say which night it belongs to.
   sentAt: m.created_at || null,
@@ -1445,7 +1445,7 @@ const waitingBubble = (w, myId) => asWaiting({
   sender: 'You',
   senderId: myId,
   text: w.message,
-  time: localeTime(new Date(w.sentAt), [], { hour: 'numeric', minute: '2-digit' }),
+  time: localeTime(new Date(w.sentAt), 'en-US', { hour: 'numeric', minute: '2-digit' }),
   sentAt: w.sentAt || null,
   message_type: 'text',
   venue_data: null,
@@ -1460,7 +1460,7 @@ const mapFlockRow = (m, myId) => ({
   sender: String(m.sender_id) === String(myId) ? 'You' : (m.sender_name || 'Unknown'),
   senderId: m.sender_id,
   senderImage: m.sender_image || null,
-  time: localeTime(new Date(m.created_at), [], { hour: 'numeric', minute: '2-digit' }),
+  time: localeTime(new Date(m.created_at), 'en-US', { hour: 'numeric', minute: '2-digit' }),
   sentAt: m.created_at || null,
   text: m.message_text,
   message_type: m.message_type || 'text',
@@ -1686,10 +1686,10 @@ const conversationStamp = (value) => {
   if (Number.isNaN(then.getTime())) return '';
   const now = new Date();
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (then >= midnight) return localeTime(then, [], { hour: 'numeric', minute: '2-digit' });
+  if (then >= midnight) return localeTime(then, 'en-US', { hour: 'numeric', minute: '2-digit' });
   const yesterday = new Date(midnight.getTime() - 24 * 60 * 60 * 1000);
   if (then >= yesterday) return 'Yesterday';
-  return localeDate(then, [], { month: 'short', day: 'numeric' });
+  return localeDate(then, 'en-US', { month: 'short', day: 'numeric' });
 };
 
 // Reporting needs the number, because POST /api/reports validates content_id as an
@@ -1773,6 +1773,9 @@ const parseHourChoice = (label) => {
 const fmtMoney = (n) => (Number.isInteger(n) ? String(n) : Number(n).toFixed(2));
 
 const resolveEventTime = (dayLabel, hourLabel, now = new Date()) => {
+  // A day picked by its date ('2026-12-25') rather than by a word.
+  const dateKey = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dayLabel || ''));
+  if (dateKey) return new Date(Number(dateKey[1]), Number(dateKey[2]) - 1, Number(dateKey[3]), parseHourChoice(hourLabel), 0, 0, 0);
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseHourChoice(hourLabel), 0, 0, 0);
   switch (dayLabel) {
     case 'Tomorrow':
@@ -1809,9 +1812,9 @@ const formatEventTime = (iso) => {
   // Weekday alone is ambiguous past one week: a Next Week plan read "Wed 9:00 PM"
   // everywhere, identical to tonight's Wednesday.
   if (d.getTime() - Date.now() > 6 * 24 * 3600 * 1000) {
-    return localeDateTime(d, [], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return localeDateTime(d, 'en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   }
-  return localeDateTime(d, [], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  return localeDateTime(d, 'en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 };
 
 /* List skeleton Three cards in the shape of the rows they stand in for. */
@@ -2452,7 +2455,7 @@ const NfcCheckinView = ({ placeId, sig, onViewVenue, onOpenApp }) => {
             <span style={{ fontSize: 'var(--t-display)', color: '#10b981', lineHeight: 1 }}>{'\u2713'}</span>
           </div>
           <h1 style={{ fontSize: 'var(--t-display)', fontWeight: '600', margin: '0 0 8px', color: '#f1ede0', letterSpacing: '-0.4px' }}>You're checked in{venueName ? ` at ${venueName}` : ''}</h1>
-          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(241,237,224,0.6)', margin: '0 0 28px' }}>{localeDateTime(new Date(checkedInAt), [], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</p>
+          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(241,237,224,0.6)', margin: '0 0 28px' }}>{localeDateTime(new Date(checkedInAt), 'en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</p>
           <button className="hit44" onClick={() => onViewVenue(placeId)} style={btn}>View venue in Flock</button>
         </>
       )}
@@ -6379,7 +6382,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         y += 112;
       }
       const dateLabel = flock.eventTime
-        ? localeDate(new Date(flock.eventTime), [], { weekday: 'long', month: 'short', day: 'numeric' })
+        ? localeDate(new Date(flock.eventTime), 'en-US', { weekday: 'long', month: 'short', day: 'numeric' })
         : '';
       const metaBits = [];
       if (flock.venue && flock.venue !== 'TBD') metaBits.push(flock.venue);
@@ -7020,7 +7023,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (!f?.eventTime) return null;
     const d = new Date(f.eventTime);
     if (Number.isNaN(d.getTime())) return null;
-    return `at ${localeTime(d, [], { hour: 'numeric' })}`;
+    return `at ${localeTime(d, 'en-US', { hour: 'numeric' })}`;
   }, [flocks, selectedFlockId]);
 
   const [pendingImage, setPendingImage] = useState(null);
@@ -8197,7 +8200,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         title: f.name,
         venue: f.venue && f.venue !== 'TBD' ? f.venue : 'Venue TBD',
         date: formatDateStr(when),
-        time: localeTime(when, [], { hour: 'numeric', minute: '2-digit' }),
+        time: localeTime(when, 'en-US', { hour: 'numeric', minute: '2-digit' }),
         minutes: when.getHours() * 60 + when.getMinutes(),
         color: colors.navy,
         members: f.memberCount || (f.members || []).length || 1,
@@ -8756,7 +8759,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         // sheet opens with the birdie-specific headline.
         const resetsAt = err?.data?.resetsAt || null;
         setAiResetsAt(resetsAt);
-        const back = resetsAt ? `after ${localeTime(new Date(resetsAt), [], { hour: 'numeric', minute: '2-digit' })}` : 'tomorrow';
+        const back = resetsAt ? `after ${localeTime(new Date(resetsAt), 'en-US', { hour: 'numeric', minute: '2-digit' })}` : 'tomorrow';
         // A REACT_APP_PURCHASES=off build sells nothing, so it states the limit and when
         // it lifts, and opens no sheet.
         const limitText = (process.env.REACT_APP_PURCHASES !== 'off')
@@ -9637,7 +9640,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             updated.push(withoutBlockedQuote(mapFlockRow(msg, authUser?.id), blockedIdsRef.current));
           } else {
             // `status` off the echo and never a literal.
-            updated[at] = { ...updated[at], id: msg.id, pending: false, failed: false, status: msg.status || null, time: localeTime(new Date(msg.created_at), [], { hour: 'numeric', minute: '2-digit' }), sentAt: msg.created_at || updated[at].sentAt || null };
+            updated[at] = { ...updated[at], id: msg.id, pending: false, failed: false, status: msg.status || null, time: localeTime(new Date(msg.created_at), 'en-US', { hour: 'numeric', minute: '2-digit' }), sentAt: msg.created_at || updated[at].sentAt || null };
           }
           const next = [...prev];
           next[fi] = { ...prev[fi], messages: orderByServerId(updated) };
@@ -13012,7 +13015,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       } else {
         mark(failed);
         if (outcome === 'already') {
-          showToast(`${row?.name || 'They'} already ${row?.name ? 'has' : 'have'} a message from you with your friend request. You can write more once they accept.`);
+          showToast(`${row?.name || 'They'} already ${row?.name ? 'has' : 'have'} a message from you with your friend request. You can write more once they accept.`, 'info');
           // It was written on another device, so it is not in this thread yet.
           if (loadDmConversationsRef.current) loadDmConversationsRef.current();
         } else {
@@ -13045,7 +13048,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       sender: 'You',
       senderId: authUser?.id,
       text: payload.text,
-      time: localeTime(new Date(), [], { hour: 'numeric', minute: '2-digit' }),
+      time: localeTime(new Date(), 'en-US', { hour: 'numeric', minute: '2-digit' }),
       sentAt: new Date().toISOString(),
       message_type: payload.message_type,
       venue_data: payload.venue_data || null,
@@ -13206,6 +13209,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setFlockDate('Tonight');
     setFlockTime('9 PM');
   }, []);
+  // People whose friend request already carries a message from here: a plan for one of
+  // them would be refused until they accept.
+  const waitingDmIds = useMemo(() => new Set(directMessages
+    .filter((d) => d && hasWaiting(d.messages))
+    .map((d) => String(d.userId))), [directMessages]);
+
   const sendPlanToDm = useCallback((userId, plan) => {
     // The thread startNewDmWithUser has just made is not in the mirror yet,
     // which reads as an empty thread: what a new thread is.
@@ -13306,7 +13315,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         sender: isYou ? 'You' : (msg.sender_name || 'Unknown'),
         senderId: msg.sender_id,
         text: msg.message_text,
-        time: localeTime(new Date(msg.created_at), [], { hour: 'numeric', minute: '2-digit' }),
+        time: localeTime(new Date(msg.created_at), 'en-US', { hour: 'numeric', minute: '2-digit' }),
         sentAt: msg.created_at || null,
         message_type: msg.message_type || 'text',
         venue_data: msg.venue_data,
@@ -15846,6 +15855,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         startNewDmWithUser,
         styles,
         suggestedUsers,
+        waitingDmIds,
       };
       return (
         <React.Suspense fallback={<ScreenChunkFallback />}>
@@ -17526,7 +17536,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               {safetyAlert.lat !== null && safetyAlert.approximate === true && !(safetyAlert.accuracy > 0)
                 ? ' Their location is approximate, so treat it as the area to search rather than the spot.'
                 : ''}
-              {(() => { const t = new Date(safetyAlert.at).getTime(); return Number.isFinite(t) ? ` As of ${localeTime(new Date(t), [], { hour: 'numeric', minute: '2-digit' })}.` : ''; })()}
+              {(() => { const t = new Date(safetyAlert.at).getTime(); return Number.isFinite(t) ? ` As of ${localeTime(new Date(t), 'en-US', { hour: 'numeric', minute: '2-digit' })}.` : ''; })()}
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <a className="hit44" href="tel:911" style={{ minHeight: '48px', borderRadius: 'var(--r-sm)', backgroundColor: '#b91c1c', color: '#ffffff', fontWeight: '700', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', textDecoration: 'none' }}>

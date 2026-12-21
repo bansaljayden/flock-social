@@ -72,8 +72,8 @@ export function dayLine(now = new Date()) {
    writes an ordinary space there. */
 const NARROW_NBSP = '\u202f';
 const NBSP = '\u00a0';
-const timeOf = (d) => localeTime(d, [], { hour: 'numeric', minute: '2-digit' }).replace(/\s+/g, NARROW_NBSP);
-const monthDay = (d) => localeDate(d, [], { month: 'short', day: 'numeric' }).replace(/\s+/g, NBSP);
+const timeOf = (d) => localeTime(d, 'en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s+/g, NARROW_NBSP);
+const monthDay = (d) => localeDate(d, 'en-US', { month: 'short', day: 'numeric' }).replace(/\s+/g, NBSP);
 const shortWeekday = (d) => WEEKDAYS[d.getDay()].slice(0, 3);
 const isEveningHour = (h) => h >= 17 || h < NIGHT_ROLL_HOUR;
 

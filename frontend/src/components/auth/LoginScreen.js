@@ -633,6 +633,13 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
     );
   }
 
+  const newHere = (className) => (
+    <p className={className}>
+      New here?
+      <button type="button" className="auth-textbtn" onClick={onSwitchToSignup}>Create an account</button>
+    </p>
+  );
+
   return (
     <AuthShell hero={hero} actions={actions}>
       {/* The order (providersFirst above): Apple, Google, then the email form wherever
@@ -689,15 +696,15 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
         </button>
       ) : providersFirst && (
         <>
+          {/* Up here, under the Apple button: at the foot of the form it sat behind the
+              Sign in bar on a fresh install, so a new person saw no way to sign up. */}
+          {newHere('auth-foot auth-foot-early')}
           <AuthRule label="or sign in with email" />
           {form}
         </>
       )}
 
-      <p className="auth-foot">
-        New here?
-        <button type="button" className="auth-textbtn" onClick={onSwitchToSignup}>Create an account</button>
-      </p>
+      {!(providersFirst && !stepOpen) && newHere('auth-foot')}
 
       <button type="button" className="auth-venue" onClick={onSwitchToVenueLogin}>
         Run a venue? <span>Sign in here</span>

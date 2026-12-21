@@ -190,7 +190,7 @@ export default function VenueCardRow({
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                     {Icons.starFilled('var(--accent-amber-text)', 11)}
                     <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{ratingValue}</span>
-                    {reviews !== null && <span className="chat-venue-reviews">({reviews.toLocaleString()})</span>}
+                    {reviews !== null && <span className="chat-venue-reviews">({reviews.toLocaleString('en-US')})</span>}
                   </span>
                 )}
                 {kind === 'price' && <span>{priceValue}</span>}

@@ -68,7 +68,7 @@ const incomingWhen = (iso) => {
   const opts = d.getTime() - Date.now() > 6 * 24 * 3600 * 1000
     ? { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }
     : { weekday: 'short', hour: 'numeric', minute: '2-digit' };
-  return d.toLocaleString([], opts);
+  return d.toLocaleString('en-US', opts);
 };
 
 // This file is React.lazy'd, so "once" is the first time an owner opens the dashboard and
@@ -140,7 +140,7 @@ export function runningRoostPlan(profile, status) {
 function planDate(iso) {
   const d = iso ? new Date(iso) : null;
   return d && !Number.isNaN(d.getTime())
-    ? d.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })
+    ? d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
     : null;
 }
 

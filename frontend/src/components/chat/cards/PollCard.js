@@ -18,11 +18,11 @@ const formatDeadline = (at, nowMs) => {
   if (at === null) return null;
   if (at <= nowMs) return 'Voting closed';
   const d = new Date(at);
-  const time = localeTime(d, [], { hour: 'numeric', minute: '2-digit' });
+  const time = localeTime(d, 'en-US', { hour: 'numeric', minute: '2-digit' });
   const sameDay = d.toDateString() === new Date(nowMs).toDateString();
   return sameDay
     ? `Closes ${time}`
-    : `Closes ${localeDate(d, [], { weekday: 'short' })} ${time}`;
+    : `Closes ${localeDate(d, 'en-US', { weekday: 'short' })} ${time}`;
 };
 
 const countOf = (o) => (Number.isFinite(Number(o?.voteCount)) ? Number(o.voteCount) : 0);
