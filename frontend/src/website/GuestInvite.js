@@ -329,6 +329,7 @@ export default function GuestInvite() {
   // The identity POST /:token/me was last asked about, so the question is
   // put once per identity and not once per render or once per refresh.
   const meAskedFor = useRef(null);
+  const joinAfterAnswer = useRef(null);
   // Which phase the last committed render used, so a phase CHANGE can be told
   // apart from the phase this page happened to open on.
   const lastPhase = useRef(null);
@@ -630,6 +631,12 @@ export default function GuestInvite() {
     window.location.assign(where);
   };
 
+  // A Join tapped while an answer is on its way waits for it, so it carries the identity that answer makes.
+  const joinWhenAnswered = (where) => {
+    if (busy && busy.kind === 'rsvp') joinAfterAnswer.current = where;
+    else goJoin(where);
+  };
+
   const submitRsvp = async (status, carried = null, tried = []) => {
     if (busy && !carried) return;
     const typed = (editingName || !guest ? name : (guest.name || '')).trim();
@@ -744,6 +751,16 @@ export default function GuestInvite() {
     setEditingName(false);
     setFeedback({ where: 'rsvp', kind: 'note', text: '', answer: status === 'in' ? 'in' : 'out' });
     load({ quiet: true });
+  };
+
+  const answer = async (status) => {
+    try {
+      await submitRsvp(status);
+    } finally {
+      const where = joinAfterAnswer.current;
+      joinAfterAnswer.current = null;
+      if (where) goJoin(where);
+    }
   };
 
   const submitVote = async (venueName) => {
@@ -1212,7 +1229,7 @@ export default function GuestInvite() {
                 </p>
                 <p className="gi-join-alt">
                   Already on this plan?{' '}
-                  <button type="button" className="gi-join-link" onClick={() => goJoin('/app')}>
+                  <button type="button" className="gi-join-link" onClick={() => joinWhenAnswered('/app')}>
                     Sign in and open it
                   </button>
                 </p>
@@ -1223,7 +1240,7 @@ export default function GuestInvite() {
                   Making an account puts you in this group chat once your email
                   is confirmed.
                 </p>
-                <button type="button" className="gi-join-btn" onClick={() => goJoin('/signup')}>
+                <button type="button" className="gi-join-btn" onClick={() => joinWhenAnswered('/signup')}>
                   {/* Naming the plan makes the button specific, which is worth having. */}
                   {flockName && flockName.length <= JOIN_NAME_MAX
                     ? `Join "${flockName}"`
@@ -1231,7 +1248,7 @@ export default function GuestInvite() {
                 </button>
                 <p className="gi-join-alt">
                   Already have Flock?{' '}
-                  <button type="button" className="gi-join-link" onClick={() => goJoin('/app')}>
+                  <button type="button" className="gi-join-link" onClick={() => joinWhenAnswered('/app')}>
                     Sign in and join
                   </button>
                 </p>
@@ -1308,7 +1325,7 @@ export default function GuestInvite() {
             not put you in the chat.
           </p>
 
-          <form onSubmit={(e) => { e.preventDefault(); submitRsvp('in'); }}>
+          <form onSubmit={(e) => { e.preventDefault(); answer('in'); }}>
             {showNameField ? (
               <span className="gi-field">
                 <label className="gi-label" htmlFor="gi-name">Your name</label>
@@ -1360,7 +1377,7 @@ export default function GuestInvite() {
                 type="button"
                 className="gi-btn"
                 aria-pressed={rsvpStatus === 'out'}
-                onClick={() => submitRsvp('out')}
+                onClick={() => answer('out')}
                 aria-disabled={busy !== null}
               >
                 {savingRsvp === 'out' ? 'Saving' : "Can't make it"}

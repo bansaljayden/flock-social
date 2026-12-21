@@ -20,6 +20,7 @@ const dayKeyLabel = (key) => {
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getDate()}`;
 };
+const longWhen = (at) => at.toLocaleString('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 // The group signpost, outside the container.
 const GroupLabel = ({ children, aside }) => (
@@ -174,7 +175,8 @@ export default function CreateScreen({
       const invitedFriends = flockFriends.filter(f => f.id);
       if (invitedFriends.length === 1) {
         const friend = invitedFriends[0];
-        const dmPlan = { name: flockName.trim(), when: whenLong, venue: selectedVenueForCreate, whenChosen };
+        // Worked out at the tap, as a flock's time is: a Tonight that has just gone by means tomorrow.
+        const dmPlan = { name: flockName.trim(), when: longWhen(fixedEventAt || resolveEventTime(flockDate, flockTime)), venue: selectedVenueForCreate, whenChosen };
         // A form with nothing in it only opens their conversation.
         if (dmHeldBack && planDmSends(dmPlan).length > 0) {
           showToast(`${dmFirstName || friend.name} has not accepted your friend request yet. Plans can go to them once they do.`, 'info');
@@ -315,7 +317,7 @@ export default function CreateScreen({
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [eventName]);
     const whenShort = eventAt.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-    const whenLong = eventAt.toLocaleString('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const whenLong = longWhen(eventAt);
     const trimmedName = flockName.trim();
     const suggestedToShow = suggestedUsers.filter(u => !flockFriends.some(f => f.id === u.id));
     const openVenuePicker = () => { setPickingVenueForCreate(true); setCurrentTab('explore'); setCurrentScreen('main'); };
