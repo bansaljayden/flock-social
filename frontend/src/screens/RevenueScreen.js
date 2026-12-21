@@ -3234,9 +3234,9 @@ export default function RevenueScreen({
 
             // Money, or an honest word when there is no number.
             const money = (n, dp = 2) =>
-              (Number.isFinite(n) ? `$${n.toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp })}` : null);
+              (Number.isFinite(n) ? `$${n.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })}` : null);
             const moneyOr = (n, fallback = 'Not measured', dp = 2) => money(n, dp) || fallback;
-            const count = (n) => (Number.isFinite(n) ? n.toLocaleString() : null);
+            const count = (n) => (Number.isFinite(n) ? n.toLocaleString('en-US') : null);
 
             const card = hubStyle.card;
             const h3 = { fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '0 0 10px' };
@@ -3842,7 +3842,7 @@ export default function RevenueScreen({
                       {row('vision-last', 'Last real screen',
                         vp.lastOutcome ? (vp.lastOutcome.ok ? 'Answered' : 'Failed') : 'None yet',
                         vp.lastOutcome
-                          ? `${new Date(vp.lastOutcome.at).toLocaleString()}.${vp.lastOutcome.detail ? ` ${vp.lastOutcome.detail}` : ''} Counted in this container's memory, so it resets on every deploy.`
+                          ? `${new Date(vp.lastOutcome.at).toLocaleString('en-US')}.${vp.lastOutcome.detail ? ` ${vp.lastOutcome.detail}` : ''} Counted in this container's memory, so it resets on every deploy.`
                           : 'No image has been screened since this container started. That is normal on a quiet day and says nothing either way.')}
                       {/* The dated note says where to look when the probe fails. */}
                       {broken && visionDep && visionDep.finding && <p style={foot}>{visionDep.finding}</p>}
@@ -3965,7 +3965,7 @@ export default function RevenueScreen({
                       {/* The counter lives in the server's memory and restarts with each
                           deploy, so a small number here is not evidence that a venue's
                           own data goes unused. */}
-                      <p style={{ ...sub, margin: '10px 0 0' }}>Counting since the last deploy{p.since ? `, ${new Date(p.since).toLocaleString()}` : ''}.</p>
+                      <p style={{ ...sub, margin: '10px 0 0' }}>Counting since the last deploy{p.since ? `, ${new Date(p.since).toLocaleString('en-US')}` : ''}.</p>
                     </div>
                   );
                 })()}
@@ -4100,7 +4100,7 @@ export default function RevenueScreen({
                 const appCents = centsOf(hubBe && hubBe.proAppStore, null);
                 const subsToBreakEven = burnCents === null ? null : (burnCents > 0 ? Math.ceil(burnCents / webCents) : 0);
                 const appSubsToBreakEven = appCents && burnCents > 0 ? Math.ceil(burnCents / appCents) : null;
-                const usd0 = (n) => `$${Math.round(n).toLocaleString()}`;
+                const usd0 = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
                 const row = (name, amount, sub) => (
                   <HubRow key={name} navy={colors.navy} label={name} value={`${amount}${sub}`} />
                 );
@@ -4138,7 +4138,7 @@ export default function RevenueScreen({
                         Costs tab, so its $0 never reads as a free plan. */}
                     {(fixed.monthly || []).map((e) => row(e.endedOn ? `${e.label} (cancelled ${e.endedOn})` : e.verified ? e.label : `${e.label} (unverified)`, `$${e.usd}`, '/mo'))}
                     {(fixed.annual || []).map((e) => row(e.verified ? e.label : `${e.label} (unverified)`, `$${e.usd}`, '/yr'))}
-                    {(fixed.oneTime || []).map((e) => row(e.verified ? e.label : `${e.label} (unverified)`, `$${e.usd.toLocaleString()}`, ' once'))}
+                    {(fixed.oneTime || []).map((e) => row(e.verified ? e.label : `${e.label} (unverified)`, `$${e.usd.toLocaleString('en-US')}`, ' once'))}
                     <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '4px 12px', padding: '8px 0 0', borderTop: '1px solid var(--border-default)' }}>
                       <span style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-secondary)' }}>Recurring {usd0(monthlyTotal)}/mo plus {usd0(annualTotal)}/yr</span>
                       <span style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-secondary)' }}>One-time invested: {usd0(fixed.oneTimeUsd)}</span>
@@ -4236,7 +4236,7 @@ export default function RevenueScreen({
             // says so rather than rendering one.
             const has = (v) => typeof v === 'number' && Number.isFinite(v);
             const stat = (v, render) => (has(v) ? render(v) : 'No data');
-            const plans = (n) => `${n.toLocaleString()} ${n === 1 ? 'plan' : 'plans'}`;
+            const plans = (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'plan' : 'plans'}`;
             // What each of these counts is in its label: the rate is every plan that ended, the
             // stall split only plans a host closed by hand (research_analytics). The time to
             // confirm comes from flocks.confirmed_at (migration 102), which only plans confirmed
@@ -4247,17 +4247,17 @@ export default function RevenueScreen({
             const hoursWords = (h) => (h < 1 ? `${Math.max(1, Math.round(h * 60))}m` : h < 48 ? `${h.toFixed(1)}h` : `${(h / 24).toFixed(1)}d`);
             let ttcLabel = 'Time to Confirm';
             if (ttcShown) ttcLabel = `Median time to confirm, ${plans(ttc.plans)}`;
-            else if (ttc && has(ttc.plans) && has(ttc.minPlans)) ttcLabel = `Median time to confirm, ${ttc.plans.toLocaleString()} of ${ttc.minPlans.toLocaleString()} plans needed`;
+            else if (ttc && has(ttc.plans) && has(ttc.minPlans)) ttcLabel = `Median time to confirm, ${ttc.plans.toLocaleString('en-US')} of ${ttc.minPlans.toLocaleString('en-US')} plans needed`;
             const endedLabel = has(data.endedPlans) && data.endedPlans > 0
               ? `Confirmed before it ended, of ${plans(data.endedPlans)}`
               : 'Confirmed before it ended';
             const statCards = [
-              { label: 'Total Flocks', value: stat(data.totalFlocks, (v) => v.toLocaleString()), color: colors.navy },
+              { label: 'Total Flocks', value: stat(data.totalFlocks, (v) => v.toLocaleString('en-US')), color: colors.navy },
               { label: endedLabel, value: data.endedPlans === 0 ? 'None ended yet' : stat(data.completionRate, (v) => `${v}%`), color: colors.steel },
               { label: 'Avg Group Size', value: stat(data.avgGroupSize, (v) => v), color: colors.navy },
               { label: 'Budget Adoption', value: stat(data.budgetAdoptionRate, (v) => `${v}%`), color: colors.steel },
               { label: ttcLabel, value: ttcShown ? hoursWords(ttc.medianHours) : ttc ? 'Not yet' : 'No data', color: colors.navy },
-              { label: 'People accounts', value: stat(data.totalUsers, (v) => v.toLocaleString()), color: colors.navy },
+              { label: 'People accounts', value: stat(data.totalUsers, (v) => v.toLocaleString('en-US')), color: colors.navy },
             ];
             // Who keeps their plans, by how often they turn up.
             const reliability = [
@@ -4318,7 +4318,7 @@ export default function RevenueScreen({
                     </HubCard>
                     <HubCard title="New people accounts, last 7 days">
                       <p style={{ ...hubStyle.big, color: colors.steel, margin: 0 }}>
-                        {has(data.newUsersThisWeek) ? `+${data.newUsersThisWeek.toLocaleString()}` : 'No data'}
+                        {has(data.newUsersThisWeek) ? `+${data.newUsersThisWeek.toLocaleString('en-US')}` : 'No data'}
                       </p>
                     </HubCard>
                   </div>

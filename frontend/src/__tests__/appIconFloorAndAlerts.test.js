@@ -174,7 +174,7 @@ describe('small affordance fixes in the swept regions', () => {
   it('photo-less search cards say the crowd label once, not twice', () => {
     // The photo-less chip prints "{label} {score}%"; the clock line printed
     // the same label again three words later on the same row.
-    const i = APP.indexOf('{crowdLabel && (venue.photo_url || crowdScore == null) && (');
+    const i = APP.indexOf('crowdLabel && (venue.photo_url || crowdScore == null) && (');
     expect(i).toBeGreaterThan(-1);
   });
 });

@@ -164,7 +164,7 @@ const BUDGET_RESET_ARM_MS = 6000;
 function reconfirmDeadlineLabel(iso) {
   const at = iso ? new Date(iso) : null;
   if (!at || !Number.isFinite(at.getTime())) return null;
-  return localeTime(at, [], { hour: 'numeric', minute: '2-digit' });
+  return localeTime(at, 'en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
 /* One pill per emoji, not one per person. */

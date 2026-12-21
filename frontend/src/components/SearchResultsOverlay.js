@@ -162,6 +162,9 @@ export default function SearchResultsOverlay({
                     const crowdColor = crowdColorFor(crowdScore) || 'var(--border-mid)';
                     const crowdInk = crowdInkFor(crowdScore, colors) || 'var(--text-secondary)';
                     const crowdLabel = prediction ? prediction.label : crowdLabelFor(crowdScore);
+                    // Google's answer for right now, from this search: a closed place gets that
+                    // said, not a crowd guess for a room nobody can walk into.
+                    const closedNow = venue.opening_hours?.openNow === false;
                     // The detail card for the same venue, one tap away, renders the
                     // server's real forecast, so the two disagreed about one venue inches
                     // apart in the flow.
@@ -188,7 +191,7 @@ export default function SearchResultsOverlay({
                                   <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--accent-amber-text)' }}>Top rated</span>
                                 </div>
                               )}
-                              {crowdScore != null && (
+                              {crowdScore != null && !closedNow && (
                               /* The chat module's CrowdDial already settled this exact
                                  question and says so in its own header, so this follows
                                  it rather than inventing a second answer. */
@@ -231,14 +234,19 @@ export default function SearchResultsOverlay({
                                 {Icons.mapPin(colors.steel, 12)} {formatDistance(dist)}
                               </span>
                             )}
-                            {!venue.photo_url && crowdScore != null && (
+                            {closedNow && (
+                              <span style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-secondary)', backgroundColor: 'var(--bg-tertiary)', padding: '2px 8px', borderRadius: 'var(--r-sm)' }}>
+                                Closed now
+                              </span>
+                            )}
+                            {!closedNow && !venue.photo_url && crowdScore != null && (
                               <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: crowdInk, backgroundColor: `${crowdColor}12`, padding: '2px 8px', borderRadius: 'var(--r-sm)', display: 'flex', alignItems: 'center', gap: '3px' }}>
                                 {ownerReportShown(prediction) ? `${((prediction?.ownerReport?.noun || 'venue').charAt(0).toUpperCase())}${(prediction?.ownerReport?.noun || 'venue').slice(1)} says ${crowdScore}` : `${crowdLabel} ${crowdScore}`}
                               </span>
                             )}
                             {/* Photo cards carry the bare percentage in their overlay, so
                                 this names it. */}
-                            {crowdLabel && (venue.photo_url || crowdScore == null) && (
+                            {!closedNow && crowdLabel && (venue.photo_url || crowdScore == null) && (
                             <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, display: 'flex', alignItems: 'center', gap: '3px' }}>
                               {Icons.clock(colors.navy, 12)} {ownerReportShown(prediction) ? crowdLabel : `${crowdLabel} (est.)`}
                             </span>

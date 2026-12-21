@@ -35,7 +35,7 @@ export function timeOf(message) {
   if (!message.sentAt) return null;
   const d = new Date(message.sentAt);
   if (Number.isNaN(d.getTime())) return null;
-  return localeTime(d, [], { hour: 'numeric', minute: '2-digit' });
+  return localeTime(d, 'en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
 /** Known aspect ratio, or null. Never guessed from the bytes after they land. */

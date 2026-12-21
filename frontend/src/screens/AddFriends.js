@@ -42,7 +42,7 @@ const qrScanMark = (color, size) => (
   </span>
 );
 
-const count = (n) => (Number(n) || 0).toLocaleString();
+const count = (n) => (Number(n) || 0).toLocaleString('en-US');
 
 /* Tokens only, so both themes come from index.css. */
 const FIELD = {
@@ -731,7 +731,7 @@ export default function AddFriends({
               : sharedCount === 0 ? "You haven't shared any contacts with Flock."
                 : `You shared ${count(sharedCount)} ${sharedCount === 1 ? 'contact' : 'contacts'} with Flock.`;
             const retryLine = waitingForRetry
-              ? `You can check again after ${localeTime(retryAtMs, undefined, { hour: 'numeric', minute: '2-digit' })}.`
+              ? `You can check again after ${localeTime(retryAtMs, 'en-US', { hour: 'numeric', minute: '2-digit' })}.`
               : result && result.throttled && !result.retryAt ? "Flock can't check more numbers just now. Try again later." : '';
             const checkLabel = notReached > 0 ? `Check the next ${count(Math.min(CHECK_RUN, notReached))}` : 'Check again';
             const canCheck = !contactsLoading && !waitingForRetry && !emailUnconfirmed;

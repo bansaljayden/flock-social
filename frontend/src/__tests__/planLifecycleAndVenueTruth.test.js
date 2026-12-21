@@ -163,7 +163,7 @@ describe('picking exactly one person', () => {
     // and in the next test.
     expect(APP_SRC).not.toMatch(/One person is a message, not a flock\./);
     // The footer read-back used to say "You and 1 more" about a DM.
-    expect(APP).toMatch(/dmTarget \? `Just \$\{dmTarget\.name\}`/);
+    expect(APP).toMatch(/dmTarget \? \(dmHeldBack \? [^\n]* : `Just \$\{dmTarget\.name\}`\)/);
   });
 
   test('the button stops claiming it will create a flock', () => {

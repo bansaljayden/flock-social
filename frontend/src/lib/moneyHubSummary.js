@@ -12,7 +12,7 @@ export function hubMoney(cents, { sign = false } = {}) {
 
 export const hubCount = (n) => (Number.isFinite(n) ? n.toLocaleString('en-US') : null);
 export const hubPlural = (n, one, many) => `${hubCount(n)} ${n === 1 ? one : many}`;
-export const hubTime = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : null);
+export const hubTime = (iso) => (iso ? new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : null);
 // A stretch of minutes in the unit a person would say it in.
 export const hubAgo = (min) => (min < 60 ? hubPlural(min, 'minute', 'minutes') : min < 48 * 60 ? hubPlural(Math.round(min / 60), 'hour', 'hours') : hubPlural(Math.round(min / 1440), 'day', 'days'));
 

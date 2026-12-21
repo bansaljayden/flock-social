@@ -340,6 +340,7 @@ const AUTH_CSS = `
   border-top: 1px solid rgba(244,239,227,0.12);
   font-size: 14.5px; color: ${AUTH.cream2};
 }
+.auth-foot-early { margin-top: 8px; padding-top: 0; border-top: none; }
 .auth-textbtn {
   min-height: 44px; padding: 0 8px;
   display: inline-flex; align-items: center;

@@ -119,7 +119,7 @@ const fmt = (t) => {
   const d = new Date(t);
   // toLocaleString on an unparseable value prints the literal string "Invalid Date" next
   // to a real one, which reads as a timestamp nobody can question.
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('en-US');
 };
 
 const LIST_LIMIT = 200;
@@ -863,7 +863,7 @@ function ReportedContent({ report: r, image, onToggleImage, onImageBroken, text,
                     // The number is read back off the response, so it cannot drift from
                     // the server's own cap.
                     <div style={S.dimSmall}>
-                      {`Showing the first ${text.text.length.toLocaleString()} of ${text.totalLength.toLocaleString()} characters. That is the most the server will serve for one report.`}
+                      {`Showing the first ${text.text.length.toLocaleString('en-US')} of ${text.totalLength.toLocaleString('en-US')} characters. That is the most the server will serve for one report.`}
                     </div>
                   ) : null}
 

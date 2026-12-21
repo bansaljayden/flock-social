@@ -632,7 +632,7 @@ export default function ProfileSettings({
                           </div>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <p style={{ fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.name || 'Deleted account'}</p>
-                            {b.created_at && <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '2px 0 0' }}>Blocked {new Date(b.created_at).toLocaleDateString()}</p>}
+                            {b.created_at && <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '2px 0 0' }}>Blocked {new Date(b.created_at).toLocaleDateString('en-US')}</p>}
                           </div>
                           {/* The row is only ever removed by a confirmed unblock. */}
                           <button
@@ -1470,7 +1470,7 @@ function ProRowInner({ isPro, entitlements, colors, setPaywallTrigger, showToast
       }
     };
     const until = status.periodEnd && Number.isFinite(Date.parse(status.periodEnd))
-      ? new Date(status.periodEnd).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
+      ? new Date(status.periodEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
       : null;
     let line = premium ? 'Active' : null;
     if (status.hasWebSubscription && status.cancelAtPeriodEnd) line = until ? `Ends ${until}` : 'Ends when the paid period does';

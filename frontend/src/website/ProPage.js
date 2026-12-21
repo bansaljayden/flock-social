@@ -63,7 +63,7 @@ function readCode() {
 function longDate(iso) {
   const d = iso ? new Date(iso) : null;
   if (!d || !Number.isFinite(d.getTime())) return null;
-  return d.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
 function cancelledReturn() {

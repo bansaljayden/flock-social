@@ -11,6 +11,16 @@ import { initialOf } from '../lib/initialOf';
 import { searchRetryHelps } from '../lib/searchRetry';
 
 // The group signpost, outside the container.
+// The days after tomorrow, a week's worth, by date: the word chips cannot say "Friday".
+const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const dateKeyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const laterDayKeys = (now = new Date()) => Array.from({ length: 6 }, (_, i) => dateKeyOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2 + i)));
+const dayKeyLabel = (key) => {
+  const m = DATE_KEY_RE.exec(key);
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getDate()}`;
+};
+
 const GroupLabel = ({ children, aside }) => (
   <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '10px', margin: '0 4px 6px' }}>
     <h2 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-tertiary)', margin: 0, flexShrink: 0 }}>{children}</h2>
@@ -85,6 +95,7 @@ export default function CreateScreen({
   startNewDmWithUser,
   styles,
   suggestedUsers,
+  waitingDmIds,
 }) {
     const priceLabel = (level) => {
       if (!level) return '';
@@ -104,6 +115,9 @@ export default function CreateScreen({
     // Exactly one person picked, and that person is a real account.
     const dmTarget = flockFriends.length === 1 && flockFriends[0]?.id ? flockFriends[0] : null;
     const dmFirstName = dmTarget ? String(dmTarget.name || '').split(' ')[0] : '';
+    // Their friend request already carries a message from here, and the server takes no
+    // second one until they accept: the plan would only come back refused.
+    const dmHeldBack = !!dmTarget && !!waitingDmIds && waitingDmIds.has(String(dmTarget.id));
     // A direct message needs no name, so the "give the flock a name" line from an earlier
     // tap goes the moment one person is picked.
     useEffect(() => {
@@ -111,6 +125,16 @@ export default function CreateScreen({
     }, [dmTarget, flockNameError, setFlockNameError]);
     // Did the person pick the day or the hour?
     const whenChosen = flockDate !== 'Tonight' || flockTime !== '9 PM';
+    const todayKey = dateKeyOf(new Date());
+    const laterDays = laterDayKeys();
+    const pickedDayKey = DATE_KEY_RE.test(String(flockDate || '')) ? flockDate : null;
+    // A day picked earlier that has gone by since is not a choice any more.
+    useEffect(() => {
+      if (pickedDayKey && pickedDayKey < todayKey) setFlockDate('Tonight');
+    }, [pickedDayKey, todayKey, setFlockDate]);
+    const dayKeys = pickedDayKey && pickedDayKey >= todayKey && !laterDays.includes(pickedDayKey)
+      ? [...laterDays, pickedDayKey].sort()
+      : laterDays;
 
     // The made step's state, and it is local on purpose.
     const [made, setMade] = useState(null);
@@ -149,6 +173,10 @@ export default function CreateScreen({
       const invitedFriends = flockFriends.filter(f => f.id);
       if (invitedFriends.length === 1) {
         const friend = invitedFriends[0];
+        if (dmHeldBack) {
+          showToast(`${dmFirstName || friend.name} has not accepted your friend request yet. Plans can go to them once they do.`, 'info');
+          return;
+        }
         startNewDmWithUser({ id: friend.id, name: friend.name, profile_image_url: friend.profile_image_url || null });
         sendPlanToDm(friend.id, { name: flockName.trim(), when: whenLong, venue: selectedVenueForCreate, whenChosen });
         return;
@@ -204,7 +232,7 @@ export default function CreateScreen({
             id: venueCardTempId,
             sender: 'You',
             senderId: authUser?.id,
-            time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+            time: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
             text: `Check out ${venueName}!`,
             reactions: [],
             message_type: 'venue_card',
@@ -228,7 +256,7 @@ export default function CreateScreen({
                 ...fl,
                 messages: (fl.messages || []).map(m => (m.id === venueCardTempId ? { ...m, pending: false, failed: true } : m)),
               })));
-              persistFailedFlockMessage(f.id, { id: venueCardTempId, sender: 'You', senderId: authUser?.id, time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), text: `Check out ${venueName}!`, reactions: [], message_type: 'venue_card', venue_data: venueCardData, failed: true });
+              persistFailedFlockMessage(f.id, { id: venueCardTempId, sender: 'You', senderId: authUser?.id, time: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), text: `Check out ${venueName}!`, reactions: [], message_type: 'venue_card', venue_data: venueCardData, failed: true });
               if (err?.sessionExpired) return;
               const lead = "The flock is created, but the venue card didn't reach the chat.";
               showToast(`${lead} ${userMessage(err, 'Tap it to retry.')}`, 'error');
@@ -283,8 +311,8 @@ export default function CreateScreen({
       if (flockName !== eventName && (!flockName || flockName === before)) setFlockName(eventName);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [eventName]);
-    const whenShort = eventAt.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-    const whenLong = eventAt.toLocaleString([], { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const whenShort = eventAt.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+    const whenLong = eventAt.toLocaleString('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     const trimmedName = flockName.trim();
     const suggestedToShow = suggestedUsers.filter(u => !flockFriends.some(f => f.id === u.id));
     const openVenuePicker = () => { setPickingVenueForCreate(true); setCurrentTab('explore'); setCurrentScreen('main'); };
@@ -521,6 +549,11 @@ export default function CreateScreen({
                   <ChoiceChip key={d} selected={flockDate === d} onClick={() => setFlockDate(d)}>{d}</ChoiceChip>
                 ))}
               </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', marginTop: '6px' }}>
+                {dayKeys.map(k => (
+                  <ChoiceChip key={k} selected={flockDate === k} onClick={() => setFlockDate(k)} style={{ padding: '9px 8px', fontSize: 'var(--t-meta)' }}>{dayKeyLabel(k)}</ChoiceChip>
+                ))}
+              </div>
             </FormRow>
             <FormRow divided>
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 8px' }}>What time?</p>
@@ -703,7 +736,7 @@ export default function CreateScreen({
             </span>
             <span aria-hidden="true" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', flexShrink: 0 }}>·</span>
             <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
-              {dmTarget ? `Just ${dmTarget.name}` : flockFriends.length === 0 ? 'Just you so far' : `You and ${flockFriends.length} more`}
+              {dmTarget ? (dmHeldBack ? `${dmFirstName || dmTarget.name} has not accepted yet` : `Just ${dmTarget.name}`) : flockFriends.length === 0 ? 'Just you so far' : `You and ${flockFriends.length} more`}
               {/* The venue is read back for a direct message too: it goes into that
                   thread as a card now, so leaving it off said less than the tap does. */}
               {selectedVenueForCreate ? ` at ${selectedVenueForCreate.name}` : ''}

@@ -130,14 +130,14 @@ const whenLabel = (d) => {
   // A plan five months out reading "Friday, Jan 9" with no year is the kind of
   // small ambiguity that makes someone answer for the wrong night.
   if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
-  const day = d.toLocaleDateString(undefined, opts);
-  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  const day = d.toLocaleDateString('en-US', opts);
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
   return `${day} ${DOT} ${time}`;
 };
 
 // The hour a night-of question closes, in the reader's own clock.
 const timeLabel = (d) => (
-  d ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : null
+  d ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : null
 );
 
 // "$30", "$12.50": a whole number stays whole and anything else gets its
@@ -721,8 +721,9 @@ export default function GuestInvite() {
     clearStore(pendingKey);
     setPendingRsvp(null);
     setEditingName(false);
+    // A plan whose place is locked in is past the vote.
     say('rsvp', status === 'in'
-      ? venues.length > 0
+      ? venues.length > 0 && !settled
         ? "You're in. Now say where."
         : `You're in. ${host || 'They'} can see it.`
       : `Answered. ${host || 'They'} can see you can't make it.`);

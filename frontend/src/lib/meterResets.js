@@ -6,14 +6,14 @@ export function birdieBackText(resetsAt, now = new Date()) {
   const at = resetsAt ? new Date(resetsAt)
     : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
   if (!Number.isFinite(at.getTime())) return 'tomorrow';
-  const time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const time = at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   return at.toDateString() === now.toDateString() ? `at ${time}` : `tomorrow at ${time}`;
 }
 
 // "on Sep 30 at 8:00 PM": the start of the next UTC month, in local time.
 export function forecastBackText(now = new Date()) {
   const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  const date = at.toLocaleDateString([], { month: 'short', day: 'numeric' });
-  const time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const date = at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const time = at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   return `on ${date} at ${time}`;
 }
