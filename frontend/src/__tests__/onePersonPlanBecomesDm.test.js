@@ -1091,3 +1091,30 @@ describe('an empty history page (mergeHistory)', () => {
     expect(H.mergeHistory([settled(41), failedBubble('c-x')], []).map((m) => m.id)).toEqual(['temp-c-x']);
   });
 });
+describe('a plan to someone whose friend request is still open', () => {
+  const held = (clientId) => bubble(clientId, { pending: false, waiting: true, waitingAt: T0 });
+  const CLEARED = { ...FORM, flockName: '', flockFriends: [], selectedVenueForCreate: null };
+
+  test('the line held with the request clears the form once, and the card waits for their yes', () => {
+    const h = handOffs();
+    expect(h.tap(0).send).toEqual(linePayload('c-test-1'));
+    expect(advancePlanHandOffs(h.list, [{ userId: 8, messages: [held('c-test-1')] }], FORM)).toEqual({ sends: [], clearForm: true });
+    expect(advancePlanHandOffs(h.list, [{ userId: 8, messages: [held('c-test-1')] }], CLEARED)).toEqual({ sends: [], clearForm: false });
+    const accepted = advancePlanHandOffs(h.list, [{ userId: 8, messages: [storedRow('c-test-1', 41)] }], CLEARED);
+    expect(accepted.clearForm).toBe(false);
+    expect(accepted.sends).toHaveLength(1);
+    expect(accepted.sends[0].payload).toMatchObject({ client_id: 'c-test-2', message_type: 'venue_card' });
+    const both = [storedRow('c-test-1', 41), storedRow('c-test-2', 42)];
+    expect(advancePlanHandOffs(h.list, [{ userId: 8, messages: both }], CLEARED)).toEqual({ sends: [], clearForm: false });
+  });
+
+  test('a form the person went back to, or changed, is left as it is', () => {
+    const back = handOffs();
+    back.tap(0);
+    planFormReopened(back.list);
+    expect(advancePlanHandOffs(back.list, [{ userId: 8, messages: [held('c-test-1')] }], FORM)).toEqual({ sends: [], clearForm: false });
+    const changed = handOffs();
+    changed.tap(0);
+    expect(advancePlanHandOffs(changed.list, [{ userId: 8, messages: [held('c-test-1')] }], { ...FORM, flockName: 'Bowling night' })).toEqual({ sends: [], clearForm: false });
+  });
+});

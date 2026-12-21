@@ -160,7 +160,14 @@ export function advancePlanHandOffs(list, threads, formNow, retractions = null) 
       out.sends.push({ userId: held.userId, payload: planDmPayload(held, step.index) });
       continue;
     }
-    if (step.state !== 'sent') continue;
+    if (step.state !== 'sent') {
+      // Held with a friend request: the rest waits for their yes, but the plan has left the form.
+      if (step.state === 'waiting' && step.bubble && step.bubble.waiting && !held.formLeft) {
+        held.formLeft = true;
+        if (list[list.length - 1] === held && !held.returned && formUntouched(held.form, formNow)) out.clearForm = true;
+      }
+      continue;
+    }
     held.done = true;
     const formsOwn = list[list.length - 1] === held;
     if (formsOwn && !held.returned && formUntouched(held.form, formNow)) out.clearForm = true;
