@@ -49,13 +49,7 @@ export default function SearchResultsOverlay({
             // One ask for every listed place; most answer nothing and draw
             // nothing. A hook, so it sits above the first line of the body.
             const tableSummaries = useTableSummaries(budgetFilteredVenues.map((v) => v.place_id), tableParty);
-            // Back from a place's sheet, the list opens where it was left, once its results are in.
             const listRef = useRef(null);
-            useLayoutEffect(() => {
-              if (venueSearching) return;
-              const top = takeListScroll ? takeListScroll() : 0;
-              if (top && listRef.current) listRef.current.scrollTop = top;
-            }, [takeListScroll, venueSearching]);
             const calcDist = (vLoc) => {
               if (!userLocation || !vLoc) return null;
               const dLat = (vLoc.latitude - userLocation.lat) * Math.PI / 180;
@@ -92,6 +86,15 @@ export default function SearchResultsOverlay({
                 .slice(0, 2)
                 .map((v) => v.place_id || v.id)
             );
+
+            // Back from a place's sheet, the list opens where it was left once its results are in,
+            // if they are still the places it was left with.
+            const listPlaces = sorted.map((v) => v.place_id || v.id).join('|');
+            useLayoutEffect(() => {
+              if (venueSearching) return;
+              const top = takeListScroll ? takeListScroll(listPlaces) : 0;
+              if (top && listRef.current) listRef.current.scrollTop = top;
+            }, [takeListScroll, venueSearching, listPlaces]);
 
             return (
               <div style={{ position: 'absolute', inset: 0, zIndex: 100, display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-primary)' }}>
@@ -182,7 +185,7 @@ export default function SearchResultsOverlay({
                       <button className="hit44"
                         key={venue.place_id || venue.id}
                         onClick={() => {
-                          if (keepListUnderSheet) keepListUnderSheet(listRef.current ? listRef.current.scrollTop : 0);
+                          if (keepListUnderSheet) keepListUnderSheet(listRef.current ? listRef.current.scrollTop : 0, listPlaces);
                           setShowSearchResults(false);
                           if (window.__flockPanToVenue) window.__flockPanToVenue(venue.place_id || venue);
                           openVenueDetail(venue.place_id, { name: venue.name, formatted_address: venue.addr, place_id: venue.place_id, rating: venue.stars, price_level: venue.price ? venue.price.length : null, photo_url: venue.photo_url, photo_attribution: venue.photo_attribution || null });

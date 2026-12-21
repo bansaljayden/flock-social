@@ -6714,10 +6714,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, []);
   // A place opened from the search list goes back to that list, scrolled where it was, when its sheet is closed.
   const listUnderSheetRef = useRef(false);
-  const listScrollRef = useRef({ top: 0, back: false });
-  const keepListUnderSheet = useCallback((top) => {
+  const listScrollRef = useRef({ top: 0, places: '', back: false });
+  const keepListUnderSheet = useCallback((top, places) => {
     listUnderSheetRef.current = true;
-    listScrollRef.current = { top: top || 0, back: false };
+    listScrollRef.current = { top: top || 0, places: places || '', back: false };
   }, []);
   const reopenSearchList = useCallback(() => {
     if (!listUnderSheetRef.current) return;
@@ -6725,11 +6725,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     listScrollRef.current.back = true;
     setShowSearchResults(true);
   }, []);
-  const takeListScroll = useCallback(() => {
-    const { top, back } = listScrollRef.current;
-    listScrollRef.current = { top: 0, back: false };
-    return back ? top : 0;
+  // The spot is given back once, and only to a list holding the places it was left with.
+  const takeListScroll = useCallback((places) => {
+    const { top, places: was, back } = listScrollRef.current;
+    listScrollRef.current = { top: 0, places: '', back: false };
+    return back && places === was ? top : 0;
   }, []);
+  useEffect(() => { if (!showSearchResults) listScrollRef.current.back = false; }, [showSearchResults]);
   useEffect(() => { if (!venueDetailModal) listUnderSheetRef.current = false; }, [venueDetailModal]);
   // Null until a read lands, so "No reviews yet. Be the first!" is only said about a venue
   // the server answered for.

@@ -14,11 +14,11 @@ const SHEET = read('components', 'overlays', 'VenueDetailSheet.js');
 const start = APP.indexOf('  const listUnderSheetRef = useRef(false);');
 const end = APP.indexOf('\n', APP.indexOf('useEffect(() => { if (!venueDetailModal) listUnderSheetRef.current = false; }, [venueDetailModal]);', start));
 const block = APP.slice(start, end);
-const hooks = new Function('useRef', 'useCallback', 'useEffect', 'venueDetailModal', 'setShowSearchResults',
+const hooks = new Function('useRef', 'useCallback', 'useEffect', 'venueDetailModal', 'setShowSearchResults', 'showSearchResults',
   `${block}\nreturn { keepListUnderSheet, reopenSearchList, takeListScroll };`);
 
-function Harness({ modal, setShowSearchResults, out }) {
-  Object.assign(out, hooks(useRef, useCallback, useEffect, modal, setShowSearchResults));
+function Harness({ modal, setShowSearchResults, out, shown = false }) {
+  Object.assign(out, hooks(useRef, useCallback, useEffect, modal, setShowSearchResults, shown));
   return null;
 }
 
@@ -49,7 +49,7 @@ test('a sheet that closed some other way leaves no list to come back to', () => 
 
 test('the list marks itself before it hides, and the sheet asks for it back on every close the user makes', () => {
   expect(start).toBeGreaterThan(-1);
-  const tap = LIST.slice(LIST.indexOf('if (keepListUnderSheet) keepListUnderSheet(listRef.current ? listRef.current.scrollTop : 0);'));
+  const tap = LIST.slice(LIST.indexOf('if (keepListUnderSheet) keepListUnderSheet(listRef.current ? listRef.current.scrollTop : 0, listPlaces);'));
   expect(tap.indexOf('setShowSearchResults(false);')).toBeGreaterThan(-1);
   expect(tap.indexOf('setShowSearchResults(false);')).toBeLessThan(tap.indexOf('openVenueDetail('));
   expect(SHEET).toMatch(/const closeVenueDetail = \(\) => \{ if \(reopenSearchList\) reopenSearchList\(\); setVenueDetailModal\(null\); \};/);
@@ -66,21 +66,43 @@ test('back from the sheet, the list opens where it was left, once', () => {
   const setShowSearchResults = jest.fn();
   const out = {};
   const { rerender } = render(<Harness modal={null} setShowSearchResults={setShowSearchResults} out={out} />);
-  out.keepListUnderSheet(340);
+  out.keepListUnderSheet(340, 'p-kome|p-sola');
   rerender(<Harness modal={{ name: 'Kome' }} setShowSearchResults={setShowSearchResults} out={out} />);
   out.reopenSearchList();
-  expect(out.takeListScroll()).toBe(340);
-  expect(out.takeListScroll()).toBe(0);
+  expect(out.takeListScroll('p-kome|p-sola')).toBe(340);
+  expect(out.takeListScroll('p-kome|p-sola')).toBe(0);
+});
+
+test('a list that comes back holding other places starts at the top', () => {
+  const setShowSearchResults = jest.fn();
+  const out = {};
+  const { rerender } = render(<Harness modal={null} setShowSearchResults={setShowSearchResults} out={out} />);
+  out.keepListUnderSheet(340, 'p-kome|p-sola');
+  rerender(<Harness modal={{ name: 'Kome' }} setShowSearchResults={setShowSearchResults} out={out} />);
+  out.reopenSearchList();
+  expect(out.takeListScroll('p-pizza|p-slice')).toBe(0);
+});
+
+test('a list closed before it took its spot back leaves nothing for a later open', () => {
+  const setShowSearchResults = jest.fn();
+  const out = {};
+  const { rerender } = render(<Harness modal={null} setShowSearchResults={setShowSearchResults} out={out} />);
+  out.keepListUnderSheet(340, 'p-kome|p-sola');
+  rerender(<Harness modal={{ name: 'Kome' }} setShowSearchResults={setShowSearchResults} out={out} />);
+  out.reopenSearchList();
+  rerender(<Harness modal={null} setShowSearchResults={setShowSearchResults} out={out} shown />);
+  rerender(<Harness modal={null} setShowSearchResults={setShowSearchResults} out={out} shown={false} />);
+  expect(out.takeListScroll('p-kome|p-sola')).toBe(0);
 });
 
 test('a list opened afresh after the sheet closed some other way starts at the top', () => {
   const setShowSearchResults = jest.fn();
   const out = {};
   const { rerender } = render(<Harness modal={null} setShowSearchResults={setShowSearchResults} out={out} />);
-  out.keepListUnderSheet(340);
+  out.keepListUnderSheet(340, 'p-kome|p-sola');
   rerender(<Harness modal={{ name: 'Kome' }} setShowSearchResults={setShowSearchResults} out={out} />);
   rerender(<Harness modal={null} setShowSearchResults={setShowSearchResults} out={out} />);
-  expect(out.takeListScroll()).toBe(0);
+  expect(out.takeListScroll('p-kome|p-sola')).toBe(0);
 });
 
 jest.mock('../lib/tableSummaries', () => ({ ...jest.requireActual('../lib/tableSummaries'), useTableSummaries: () => ({}) }));
@@ -105,7 +127,7 @@ test('the list hands over its scroll position on a tap and takes it back when it
         crowdPredictions={{}} handleVenueQueryChange={() => {}} keepListUnderSheet={keep} openVenueDetail={() => {}}
         searchResultsInputRef={{ current: null }} searchResultsSort="recommended" setSearchResultsSort={() => {}}
         setShowSearchDropdown={() => {}} setShowSearchResults={() => {}} setVenueQuery={() => {}} setVenueResults={() => {}}
-        tableParty={2} takeListScroll={() => 340} userLocation={null} venueLoadError={null} venueQuery="dinner"
+        tableParty={2} takeListScroll={(places) => (places === 'p-kome' ? 340 : 0)} userLocation={null} venueLoadError={null} venueQuery="dinner"
         SearchInputLocal={({ initialValue, onCommit, inputRef, ...rest }) => <input defaultValue={initialValue} {...rest} />}
         venueSearching={false}
       />,
@@ -114,7 +136,7 @@ test('the list hands over its scroll position on a tap and takes it back when it
     expect(list.scrollTop).toBe(340);
     list.scrollTop = 410;
     fireEvent.click(screen.getByRole('button', { name: /Kome/ }));
-    expect(keep).toHaveBeenCalledWith(410);
+    expect(keep).toHaveBeenCalledWith(410, 'p-kome');
   } finally {
     delete HTMLElement.prototype.scrollTop;
   }
