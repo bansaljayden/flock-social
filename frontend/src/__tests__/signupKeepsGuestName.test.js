@@ -61,6 +61,14 @@ test('the name given on the invite page is already in the form, and can be chang
   expect(field.getAttribute('readonly')).toBeNull();
 });
 
+test('the name is used once: the next sign-up in the same tab starts empty', () => {
+  stash();
+  joinedFromThisTab();
+  expect(nameField().value).toBe('Grace Kim');
+  cleanup();
+  expect(nameField().value).toBe('');
+});
+
 test('a sign-up opened in another tab on the same browser starts empty', () => {
   stash();
   // The guest's answer itself stays in the browser's shared storage.

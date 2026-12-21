@@ -82,13 +82,12 @@ export default function VenueCardRow({
 }) {
   // Declared above the guard so the hook count is the same on every render.
   const [brokenSrc, setBrokenSrc] = useState(null);
-  // A photo that failed is asked for again when the connection comes back.
+  // A photo that failed is asked for again whenever the connection comes back.
   useEffect(() => {
-    if (!brokenSrc) return undefined;
     const again = () => setBrokenSrc(null);
     window.addEventListener('online', again);
     return () => window.removeEventListener('online', again);
-  }, [brokenSrc]);
+  }, []);
 
   if (!venue || typeof venue.name !== 'string' || venue.name.length === 0) return null;
 
