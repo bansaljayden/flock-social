@@ -351,6 +351,7 @@ export default function ChatInputBar({
         >
           <textarea
             ref={attachField}
+            dir="auto"
             className="chat-composer-field"
             /* The accessible name is not the placeholder. */
             aria-label={threadName ? `Message ${threadName}` : 'Message'}

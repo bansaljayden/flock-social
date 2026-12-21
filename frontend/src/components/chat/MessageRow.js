@@ -391,6 +391,8 @@ function MessageRow({
       {message && message.text && (
         <div
           className="chat-row-body"
+          // Arabic or Hebrew runs right to left, set by the message's own first letter.
+          dir="auto"
           style={{
             fontSize: 'var(--chat-body-size)',
             lineHeight: 'var(--chat-body-line)',
@@ -398,7 +400,7 @@ function MessageRow({
             color: 'var(--chat-ink)',
             whiteSpace: 'pre-wrap',
             overflowWrap: 'anywhere',
-            paddingRight: '16px',
+            paddingInlineEnd: '16px',
           }}
         >
           {message.text}

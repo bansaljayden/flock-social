@@ -4006,6 +4006,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           ? 'Sent. Check your inbox, and your spam folder.'
           : 'That one did not go out either. Nothing is wrong with your account, and the link is still worth asking for.');
     } catch (e) {
+      // A request that never reached the server used none of its one-a-minute allowance.
+      if (e?.isNetworkError && !e.isTimeout && !e.isBadReply) setVerifyCooldown(0);
       // Fall back to the old copy only when the body carried no sentence.
       if (e?.status === 429) setVerifyNote(userMessage(e, 'That is a lot of emails. Try again later.'));
       else setVerifyNote(userMessage(e, 'Could not send it just now. Try again shortly.'));
@@ -17148,7 +17150,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               <div
                 ref={personSheetDrag.sheetRef}
                 onClick={(e) => e.stopPropagation()}
-                style={{ width: '100%', maxWidth: '440px', backgroundColor: 'var(--bg-card-solid)', borderTopLeftRadius: '20px', borderTopRightRadius: '20px', overflow: 'hidden', boxShadow: '0 -8px 30px rgba(0,0,0,0.25)', animation: 'sheetRise 280ms cubic-bezier(0.2, 0.8, 0.2, 1)' }}
+                style={{ width: '100%', maxWidth: '440px', backgroundColor: 'var(--bg-card-solid)', borderTopLeftRadius: '20px', borderTopRightRadius: '20px', overflow: 'hidden', boxShadow: '0 -8px 30px rgba(0,0,0,0.25)', animation: 'sheetRise 280ms cubic-bezier(0.2, 0.8, 0.2, 1)', paddingBottom: 'var(--safe-bottom)' }}
               >
                 <DialogBehavior onClose={closeUserProfile} label={`About ${userProfileTarget.name}`} />
                 {/* The grabber, in a full-width strip a pull down closes the

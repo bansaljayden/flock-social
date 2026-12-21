@@ -116,6 +116,8 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
           ? 'Sent. Check your inbox, and your spam folder.'
           : 'That one did not go out either. Nothing is wrong with your account, and the link is still worth asking for.');
     } catch (err) {
+      // A request that never reached the server used none of its one-a-minute allowance.
+      if (err?.isNetworkError && !err.isTimeout && !err.isBadReply) setResendCooldown(0);
       // Render it rather than a hardcoded guess; fall back to generic copy only when the
       // body carried no sentence.
       if (err?.status === 429) setResendNote(userMessage(err, 'That is a lot of emails. Try again later.'));
