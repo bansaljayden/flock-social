@@ -71,6 +71,7 @@ import { livePulse, pulseEndsAt, pulseTapAction, friendsDownLine, mergePlanFrien
 import { socketRefusalToShow } from './lib/socketRefusals';
 import { sosFailure } from './lib/sosFailure';
 import { advancePlanHandOffs, planDmSends, planFormReopened, tapPlanHandOff } from './lib/planAsDm';
+import { readPlanDraft, writePlanDraft } from './lib/planDraft';
 import { cameraErrorCopy } from './lib/cameraErrorCopy';
 // PaywallSheet is NOT imported here; it is fetched, at the lazy block below.
 import { trackScreenView, trackLocationError, trackEmailVerified, trackFlockMessageSent, trackDmSent, getEntitlements, getVenueIntelligence, getVenueStrip, getFlockVotes, voteForVenue, clearVenueVote, getBlockedUsers, unblockUser, blockUser, saveFlockVenue, setFlockStatus, setFlockEventTime, getUserCard, getFlockHistory, rerunFlock, getProStatus, confirmProCheckout, confirmVenueCheckout, syncProFromStore } from './services/api';
@@ -3719,7 +3720,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [selectedFlockId, setSelectedFlockId] = useState(null);
   const [pickingVenueForCreate, setPickingVenueForCreate] = useState(false);
   const [pickingVenueForFlockId, setPickingVenueForFlockId] = useState(null); // existing flock ID when assigning venue
-  const [selectedVenueForCreate, setSelectedVenueForCreate] = useState(null);
+  // A plan typed before the app was closed, read once when the app opens.
+  const [planDraft] = useState(() => readPlanDraft(authUser && authUser.id));
+  const [selectedVenueForCreate, setSelectedVenueForCreate] = useState(planDraft.venue || null);
 
   const categorizeVenue = useCallback((types) => categorizeVenueTypes(types), []);
 
@@ -6611,7 +6614,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [flockOrder]);
 
   // Create Flock form
-  const [flockName, setFlockName] = useState('');
+  const [flockName, setFlockName] = useState(planDraft.name || '');
   // The name the create form took from an event, so it can go when the event does.
   const nameFromEventRef = useRef('');
   const [flockNameError, setFlockNameError] = useState('');
@@ -6624,9 +6627,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // In flight while the host locks a plan in, so the button cannot be tapped
   // twice into two PUTs.
   const [confirmingPlan, setConfirmingPlan] = useState(false);
-  const [flockDate, setFlockDate] = useState('Tonight');
-  const [flockTime, setFlockTime] = useState('9 PM');
-  const [flockFriends, setFlockFriends] = useState([]); // Array of { id, name, email, profile_image_url }
+  const [flockDate, setFlockDate] = useState(planDraft.date || 'Tonight');
+  const [flockTime, setFlockTime] = useState(planDraft.time || '9 PM');
+  const [flockFriends, setFlockFriends] = useState(planDraft.friends || []); // Array of { id, name, email, profile_image_url }
   const [inviteSearch, setInviteSearch] = useState('');
   const [inviteResults, setInviteResults] = useState([]);
   const [inviteSearching, setInviteSearching] = useState(false);
@@ -6635,6 +6638,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [flockCashPool, setFlockCashPool] = useState(false);
   const [flockBudgetContext, setFlockBudgetContext] = useState('dinner');
   const [flockGhostMode, setFlockGhostMode] = useState(true); // default on when budget is on
+  // Kept on the device as it is typed, so the iPhone closing the app in the background loses nothing.
+  useEffect(() => {
+    writePlanDraft(authUser && authUser.id, { name: flockName, date: flockDate, time: flockTime, venue: selectedVenueForCreate, friends: flockFriends });
+  }, [authUser, flockName, flockDate, flockTime, selectedVenueForCreate, flockFriends]);
 
   // Money layer state
   const [budgetStatus, setBudgetStatus] = useState(null);
