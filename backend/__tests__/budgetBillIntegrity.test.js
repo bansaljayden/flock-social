@@ -1852,6 +1852,29 @@ test('a reminder to one person says who, and stays a count when the bill hides t
     assert.deepEqual(t.body, { reminded: 1 });
     await sleep(100);
     assert.deepEqual(reminders(two), []);
+
+    // Banned after the bill was posted: the bill stops counting that share, and so does the reminder.
+    const fay = await mkUser('Fay');
+    const gus = await mkUser('Gus');
+    const ban = await mkFlock(ava, [fay, gus]);
+    assert.equal((await call('POST', `/api/billing/${ban}/create`, { token: ava.token, body: { totalAmount: 90 } })).status, 201);
+    await pool.query('UPDATE users SET is_banned = TRUE WHERE id = $1', [fay.id]);
+    const shown = await call('GET', `/api/billing/${ban}`, { token: ava.token });
+    assert.equal(shown.status, 200, shown.text);
+    assert.equal(shown.body.bill.shareCount - shown.body.bill.settledCount, 1, 'the bill shows one share still open');
+    const n = await remind(ban, ava);
+    assert.equal(n.status, 200, n.text);
+    assert.deepEqual(n.body, { reminded: 1, remindedId: gus.id });
+    await until(() => reminders(ban).some((s) => s.userId === gus.id));
+    assert.deepEqual(reminders(ban).filter((s) => s.userId === fay.id), []);
+
+    const hal = await mkUser('Hal');
+    const gone = await mkFlock(ava, [hal]);
+    assert.equal((await call('POST', `/api/billing/${gone}/create`, { token: ava.token, body: { totalAmount: 40 } })).status, 201);
+    await pool.query('UPDATE users SET is_banned = TRUE WHERE id = $1', [hal.id]);
+    const none = await remind(gone, ava);
+    assert.equal(none.status, 409, none.text);
+    assert.equal(none.body.reason, 'settled');
   });
 });
 
