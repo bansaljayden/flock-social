@@ -214,13 +214,16 @@ async function notifyVerificationRequested(profile) {
     ['Owner account', profile.owner_email],
     ['Profile id', String(profile.id)],
   ];
-  const next = `Check that this account runs the listing, then decide it with PUT /api/admin/venues/${profile.id}/verify and the body {"verified": true, "googlePlaceId": ${JSON.stringify(profile.google_place_id ?? null)}}. If the claim has moved to another listing since this email, that decision is refused. The queue is GET /api/admin/venues/unverified, requested claims first.`;
+  // The page with the Verify button, so the decision is one tap from a phone.
+  const board = `${emailService.baseWebUrl()}/admin/moderation`;
+  const next = `Check that this account runs the listing, then verify it on ${board}, signed in to the app as the admin account. By hand it is PUT /api/admin/venues/${profile.id}/verify with the body {"verified": true, "googlePlaceId": ${JSON.stringify(profile.google_place_id ?? null)}}. If the claim has moved to another listing since this email, that decision is refused. The queue is GET /api/admin/venues/unverified, requested claims first.`;
 
   const result = await emailService.sendEmail({
     to: verificationAlertRecipient(),
     subject: `Venue verification requested: ${name}`,
     html: `<p>${esc(name)} asked to be verified on Flock.</p>`
       + `<ul>${facts.map(([k, v]) => `<li><strong>${esc(k)}:</strong> ${esc(String(v))}</li>`).join('')}</ul>`
+      + `<p><a href="${esc(board)}">Open the venue claims</a></p>`
       + `<p>${esc(next)}</p>`,
     text: `${name} asked to be verified on Flock.\n\n`
       + `${facts.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n${next}`,
