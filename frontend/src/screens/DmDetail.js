@@ -9,6 +9,7 @@ import { MessageList, StatusLine, TypingRow, VenueCardRow, ChatInputBar, Compose
 import { VENUE_PHOTO_PLACEHOLDER } from '../lib/venuePhoto';
 import { crowdChipFor } from '../lib/crowd';
 import { createDraftStore } from '../lib/draftStore';
+import useMenuKeys from '../hooks/useMenuKeys';
 import { hasWaiting } from '../lib/firstMessage';
 import { MESSAGE_MAX_CHARS } from '../lib/messageLimits';
 // "Your vote" in the DM tally, by account id, by name only for an old server.
@@ -404,6 +405,9 @@ export default function DmDetail({
   // A pull down on the grabber or header of the vote sheet closes it, the
   // same close its X uses (hooks/useSheetDrag.js).
   const dmVoteSheetDrag = useSheetDrag(() => setShowDmVotePanel(false));
+  const dmMenuRef = React.useRef(null);
+  const dmMenuButtonRef = React.useRef(null);
+  useMenuKeys(showDmMenu, () => setShowDmMenu(false), dmMenuRef, dmMenuButtonRef);
 
   /* It is cleared on the FALLING EDGE of chatInputHasText, never on the value itself. */
   /* The text sits in a store that only ChatInputBar listens to (lib/draftStore.js), so a
@@ -548,9 +552,9 @@ export default function DmDetail({
                 is behind the plus, which is the control the thumb is already on. */}
           </div>
           <div style={{ position: 'relative', flexShrink: 0 }}>
-            <button aria-label="More options" className="hit44" onClick={() => setShowDmMenu(!showDmMenu)} style={{ width: '34px', height: '34px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.15)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.moreVertical('white', 16)}</button>
+            <button aria-label="More options" className="hit44" onClick={() => setShowDmMenu(!showDmMenu)} ref={dmMenuButtonRef} aria-expanded={showDmMenu} style={{ width: '34px', height: '34px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.15)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.moreVertical('white', 16)}</button>
             {showDmMenu && (
-              <div style={{ position: 'absolute', top: '38px', right: 0, backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', minWidth: '200px', zIndex: 60, overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
+              <div ref={dmMenuRef} style={{ position: 'absolute', top: '38px', right: 0, backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', minWidth: '200px', zIndex: 60, overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
                 <button className="hit44 glass-btn" onClick={() => { setShowDmMenu(false); setModerationTarget({ userId: selectedDmId, userName: selectedDm.name, contentType: 'profile' }); }} style={{ width: '100%', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '10px', border: 'none', borderBottom: '1px solid var(--border-subtle)', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer', fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)' }}>
                   <span aria-hidden style={{ display: 'inline-flex' }}>{Icons.flag('currentColor', 15)}</span> Report or block {selectedDm.name}
                 </button>
