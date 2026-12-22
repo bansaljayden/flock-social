@@ -237,6 +237,20 @@ describe('everyone else', () => {
     expect(screen.queryByRole('button', { name: /^Vote on venues/ })).toBeNull();
   });
 
+  test('a place locked in lists the votes as a tally, with nothing to tap', () => {
+    const votes = [{ venue: 'Copper Finch', type: 'Bar', voters: ['You'] }, { venue: 'Corvid', type: 'Bar', voters: ['Sam Lee'] }];
+    const tappable = () => [...screen.queryAllByRole('button', { pressed: true }), ...screen.queryAllByRole('button', { pressed: false })];
+    const view = render(React.createElement(FlockDetail, props(plan({ votes }), member)));
+    expect(tappable()).toHaveLength(2);
+    view.unmount();
+    for (const status of ['confirmed', 'locked']) {
+      const { unmount } = render(React.createElement(FlockDetail, props(plan({ status, votes }), member)));
+      expect(screen.getByText('Corvid')).toBeInTheDocument();
+      expect(tappable()).toHaveLength(0);
+      unmount();
+    }
+  });
+
   test('a plan with no time says so, in the words the chat header uses', () => {
     render(React.createElement(FlockDetail, props(plan({ eventTime: null, time: 'TBD' }), member)));
     expect(screen.getByText('Time still open')).toBeInTheDocument();
