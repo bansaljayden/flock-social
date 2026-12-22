@@ -553,6 +553,17 @@ test('nothing outside routes/admin.js inserts a moderation_actions row', () => {
       'the Stripe writer may only record tier_changed, with no moderator');
     offenders.splice(idx, 1);
   }
+  // And the verify statement the admin route runs, which the automatic path runs too.
+  const claimRel = path.join('services', 'venueClaimDecision.js');
+  const claimIdx = offenders.indexOf(claimRel);
+  if (claimIdx !== -1) {
+    const src = fs.readFileSync(path.join(dir, claimRel), 'utf8');
+    const inserts = src.match(/INSERT\s+INTO\s+moderation_actions/gi) || [];
+    assert.strictEqual(inserts.length, 1, 'services/venueClaimDecision.js may write one audit row shape, no more');
+    assert.match(src, /INSERT INTO moderation_actions \(moderator_id, target_user_id, action, content_type, content_id, reason\)\s+SELECT \$3, t\.user_id,\s+CASE WHEN \$1::boolean THEN 'venue_verified' ELSE 'venue_unverified' END,\s+'venue_profile', t\.id, \$4\s+FROM upd u JOIN target t ON t\.id = u\.id/,
+      'the claim decision may only record venue_verified or venue_unverified, for the row its own statement changed');
+    offenders.splice(claimIdx, 1);
+  }
   assert.deepStrictEqual(offenders, [], `these files write the moderation audit log from outside the admin router: ${offenders.join(', ')}`);
 });
 

@@ -1225,6 +1225,8 @@ let crashReportPruneInterval = null;
 let crashReportPruneKickoff = null;
 let neighborProbeInterval = null;
 let neighborProbeKickoff = null;
+let venueClaimSweepInterval = null;
+let venueClaimSweepKickoff = null;
 
 async function boot() {
   try {
@@ -1382,6 +1384,12 @@ async function boot() {
     neighborProbeKickoff = setTimeout(runNeighborBoxProbe, NEIGHBOR_PROBE_KICKOFF_MS);
   }
 
+  // Venue claims still waiting are checked again (services/venueClaimDecision.js). The switch
+  // is read inside the sweep, and it never rejects.
+  const { sweepPendingClaims, CLAIM_SWEEP_INTERVAL_MS, CLAIM_SWEEP_KICKOFF_MS } = require('./services/venueClaimDecision');
+  venueClaimSweepInterval = setInterval(sweepPendingClaims, CLAIM_SWEEP_INTERVAL_MS);
+  venueClaimSweepKickoff = setTimeout(sweepPendingClaims, CLAIM_SWEEP_KICKOFF_MS);
+
   // The money watch. Registered LAST because it reads what the others spend,
   // and every read is non-consuming. See its block above for why it exists.
   const moneyWatch = () => runMoneyWatch().catch((e) => console.error('[moneyWatch] sweep failed:', e && e.message));
@@ -1443,6 +1451,8 @@ function shutdown(signal) {
   if (roostNoticeKickoff) clearTimeout(roostNoticeKickoff);
   if (neighborProbeInterval) clearInterval(neighborProbeInterval);
   if (neighborProbeKickoff) clearTimeout(neighborProbeKickoff);
+  if (venueClaimSweepInterval) clearInterval(venueClaimSweepInterval);
+  if (venueClaimSweepKickoff) clearTimeout(venueClaimSweepKickoff);
   if (moneyWatchInterval) clearInterval(moneyWatchInterval);
   if (moneyWatchKickoff) clearTimeout(moneyWatchKickoff);
 

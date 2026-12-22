@@ -211,7 +211,7 @@ test('DRIFT GUARD: every action routes/admin.js writes is legal under 017', () =
   }
 });
 
-test('DRIFT GUARD: routes/admin.js and the Roost Stripe writer are the only writers of moderation_actions.action', () => {
+test('DRIFT GUARD: routes/admin.js, the claim decision it runs and the Roost Stripe writer are the only writers of moderation_actions.action', () => {
   // The guard above scrapes ONE file.
   const roots = ['routes', 'services', 'sockets', 'utils', 'middleware'];
   const offenders = [];
@@ -225,7 +225,7 @@ test('DRIFT GUARD: routes/admin.js and the Roost Stripe writer are the only writ
     }
   };
   for (const r of roots) walk(path.join(__dirname, '..', r));
-  assert.deepStrictEqual(offenders.sort(), ['admin.js', 'venueBilling.js'],
+  assert.deepStrictEqual(offenders.sort(), ['admin.js', 'venueBilling.js', 'venueClaimDecision.js'],
     'a new writer of moderation_actions.action must be added to the scrape above, ' +
     'or its value checked against the CHECK constraint in migration 017');
   // services/venueBilling.js (Roost bought through Stripe) is the second writer.
@@ -237,6 +237,15 @@ test('DRIFT GUARD: routes/admin.js and the Roost Stripe writer are the only writ
   for (const a of billingActions) {
     assert.ok(m020.includes(`'${a}'`),
       `services/venueBilling.js writes moderation_actions.action = '${a}', which migration 020 does not allow`);
+  }
+  // services/venueClaimDecision.js holds the verify statement routes/admin.js runs.
+  const claimSrc = fs.readFileSync(path.join(__dirname, '..', 'services', 'venueClaimDecision.js'), 'utf8');
+  const claimActions = [...claimSrc.matchAll(/CASE WHEN \$1::boolean THEN '([a-z_]+)' ELSE '([a-z_]+)' END,\s+'venue_profile'/g)]
+    .flatMap((m) => [m[1], m[2]]);
+  assert.deepStrictEqual(claimActions, ['venue_verified', 'venue_unverified'], 'the claim decision records exactly these two actions');
+  for (const a of claimActions) {
+    assert.ok(m020.includes(`'${a}'`),
+      `services/venueClaimDecision.js writes moderation_actions.action = '${a}', which migration 020 does not allow`);
   }
 });
 

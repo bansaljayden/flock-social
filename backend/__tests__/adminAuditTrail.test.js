@@ -96,6 +96,8 @@ const ran = (re) => log.filter((q) => re.test(q.sql));
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'migrations');
 const MIGRATION_020 = path.join(MIGRATIONS_DIR, '020_admin_audit_and_evidence.sql');
 const ADMIN_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'admin.js'), 'utf8');
+// The verify statement routes/admin.js runs, which holds the two venue actions.
+const CLAIM_SRC = fs.readFileSync(path.join(__dirname, '..', 'services', 'venueClaimDecision.js'), 'utf8');
 const DASHBOARD_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'venueDashboard.js'), 'utf8');
 const STORIES_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'stories.js'), 'utf8');
 
@@ -146,8 +148,10 @@ test('020 gives both venue tables the owner_deleted_at retirement column', () =>
 
 test('DRIFT GUARD: every new action value is written by admin.js and allowed by 020, both directions', () => {
   const twenty = constraintValuesIn(MIGRATION_020);
+  assert.ok(ADMIN_SRC.includes('decideVenueClaim('), 'routes/admin.js no longer runs the claim decision');
   for (const action of NEW_ACTIONS) {
-    assert.ok(ADMIN_SRC.includes(`'${action}'`),
+    const writer = action.startsWith('venue_') ? CLAIM_SRC : ADMIN_SRC;
+    assert.ok(writer.includes(`'${action}'`),
       `020 allows '${action}' but routes/admin.js never writes it — a constraint entry nobody uses is how coverage gets believed, not had`);
     assert.ok(twenty.has(action),
       `routes/admin.js writes '${action}' and 020 forbids it — the 003/016/017 drift again`);

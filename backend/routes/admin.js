@@ -1343,75 +1343,10 @@ router.get('/venues/unverified', async (req, res) => {
 });
 
 
-// What the decline email does not say: the admin's `reason`. That field lands
-// in moderation_actions and is written for the next moderator, not for the
-// person it is about. It can hold an internal note, and a reason for refusing a
-// claim is also a description of what a second attempt would need to defeat.
-const VERIFY_DECIDED_SUBJECT = (verified, name) => (verified
-  ? `${name} is verified on Flock`
-  : `About your verification request for ${name}`);
-
-const { venueBillingEnabled, getVenueTier } = require('../services/venueEntitlements');
 // The verify route stops a revoked claim's Roost billing through it.
 const venueBilling = require('../services/venueBilling');
-async function roostIsOnFor(ownerUserId) {
-  if (!venueBillingEnabled()) return true;
-  if (ownerUserId == null) return null;
-  try {
-    return (await getVenueTier(ownerUserId)) === 'pro';
-  } catch (err) {
-    console.error('[venue-verification] plan lookup failed, the email leaves Roost out:', err.message);
-    return null;
-  }
-}
-
-async function notifyVerificationDecided(row) {
-  const to = row.owner_email;
-  if (!to || !emailService.isMailableAddress(to)) {
-    console.log(
-      `[venue-verification] profile #${row.id} decided (verified=${row.verified}) `
-      + 'but the owner has no mailable address on file, so nobody was told.'
-    );
-    return;
-  }
-
-  const esc = emailService.escapeHtml;
-  const name = String(row.business_name || 'Your venue').slice(0, 200);
-  const owner = String(row.owner_name || '').slice(0, 120);
-  const hello = owner ? `Hi ${owner},` : 'Hi,';
-  const roost = await roostIsOnFor(row.owner_user_id);
-
-  const body = row.verified
-    ? [
-      `${name} is now verified.`,
-      'The verified badge shows on your listing. Your promotions show on your venue card now, and you can reply to reviews and set your live number.',
-      roost === true ? 'Roost, the forecast and advisor for your venue, is on too.' : null,
-      roost === false ? 'Roost, the forecast and advisor for your venue, is a paid plan. Your dashboard lists what it includes.' : null,
-      'If anything about the listing is wrong, reply to this email and tell us what to change.',
-    ].filter(Boolean)
-    : [
-      `We looked at your verification request for ${name} and we have not verified it.`,
-      roost === true
-        ? 'Your venue page and your account are unchanged and still yours. What verification adds is the badge, your promotions on your venue card, review replies, your live number and Roost, so those stay off for now.'
-        : 'Your venue page and your account are unchanged and still yours. What verification adds is the badge, your promotions on your venue card, review replies and your live number, so those stay off for now.',
-      'If you run this venue and think we got this wrong, reply to this email and tell us who you are and how you are connected to it. A person reads these.',
-    ];
-
-  const result = await emailService.sendEmail({
-    to,
-    subject: VERIFY_DECIDED_SUBJECT(row.verified, name),
-    html: `<p>${esc(hello)}</p>` + body.map((line) => `<p>${esc(line)}</p>`).join(''),
-    text: `${hello}\n\n${body.join('\n\n')}`,
-  });
-
-  if (!result.sent) {
-    console.error(
-      `[venue-verification] profile #${row.id}: the owner was not told (verified=${row.verified}, `
-      + `${result.error || result.reason || 'skipped'}). They will find out by noticing, which for a `
-      + 'decline means they will probably just request it again.'
-    );
-  }
-}
+// The decision and the owner's email are shared with the claims that verify themselves.
+const { decideVenueClaim, notifyVerificationDecided } = require('../services/venueClaimDecision');
 
 router.put('/venues/:profileId/verify', async (req, res) => {
   try {
@@ -1449,92 +1384,11 @@ router.put('/venues/:profileId/verify', async (req, res) => {
         return res.status(400).json({ error: 'reason is too long (max 1000 characters)' });
       }
     }
-    // The `audit` CTE records the decision inside the UPDATE's own statement, so the flip and its
-    // record land together or not at all (the venueTierGate tests hold this route to one
-    // statement). It reads FROM upd, so a refused conflict writes no row.
-    const result = await pool.query(
-      `WITH target AS (
-         SELECT id, user_id, google_place_id FROM venue_profiles WHERE id = $2
-       ),
-       blocked AS (
-         SELECT other.user_id
-         FROM venue_profiles other
-         JOIN target t ON other.google_place_id = t.google_place_id
-         WHERE $1::boolean = true
-           AND t.google_place_id IS NOT NULL
-           AND other.verified = true
-           AND other.id <> t.id
-         LIMIT 1
-       ),
-       upd AS (
-         -- The pending request clears in both directions: declining is a decision too, and a
-         -- decided claim must not stay at the front of the queue.
-         UPDATE venue_profiles SET verified = $1, verification_requested_at = NULL, updated_at = NOW()
-         WHERE id = $2 AND NOT EXISTS (SELECT 1 FROM blocked)
-           -- The place the admin checked (reviewedPlaceId above), read against the row being
-           -- written, so a switch that commits while this waits still stops the grant.
-           AND ($1::boolean = false OR google_place_id IS NOT DISTINCT FROM $5::varchar)
-         RETURNING id, business_name, verified
-       ),
-       audit AS (
-         INSERT INTO moderation_actions (moderator_id, target_user_id, action, content_type, content_id, reason)
-         SELECT $3, t.user_id,
-                CASE WHEN $1::boolean THEN 'venue_verified' ELSE 'venue_unverified' END,
-                'venue_profile', t.id, $4
-         FROM upd u JOIN target t ON t.id = u.id
-       ),
-       -- A Stripe plan this decision starts serving is recorded as delivered here, with the grant.
-       -- Otherwise it reads as never delivered, and a late or resent checkout refunds it
-       -- (services/venueBilling.js fulfillVenueCheckout). Never over a refusal: whichever lands
-       -- first stands.
-       served AS (
-         UPDATE venue_stripe_subscriptions vss SET served_at = NOW()
-           FROM upd u
-           JOIN target t ON t.id = u.id
-           JOIN venue_subscriptions vs ON vs.user_id = t.user_id
-          WHERE $1::boolean = true
-            AND vss.stripe_subscription_id = vs.stripe_subscription_id
-            AND vss.user_id = t.user_id
-            AND vss.served_at IS NULL
-            AND vss.refused_at IS NULL
-            AND vs.source = 'stripe'
-            AND vs.tier IN ('premium', 'pro')
-            AND vs.status IN ('active', 'trialing', 'past_due')
-            AND (vs.expires_at IS NULL OR vs.expires_at > NOW())
-            AND (vs.google_place_id IS NULL OR vs.google_place_id = $5::varchar)
-         RETURNING vss.stripe_subscription_id
-       )
-       SELECT u.id, u.business_name, u.verified,
-              t.google_place_id,
-              -- The owner, so the decision can be told to the person it is about. In this
-              -- statement, because the route is one query on purpose (venueTierGate tests).
-              ou.email AS owner_email,
-              ou.name AS owner_name,
-              -- And whose plan the notice describes (roostIsOnFor above).
-              t.user_id AS owner_user_id,
-              (SELECT user_id FROM blocked) AS conflict_user_id,
-              -- Why a refusal was a refusal. place_changed: the claim names another listing than
-              -- the one checked. place_taken: another account holds the place. Neither: the row
-              -- moved while this waited, which is a changed claim too.
-              ($1::boolean AND t.google_place_id IS DISTINCT FROM $5::varchar) AS place_changed,
-              EXISTS (SELECT 1 FROM blocked) AS place_taken,
-              -- Every Stripe customer a Roost plan of the owner is on record with, so taking the
-              -- claim away can stop its billing (services/venueBilling.js
-              -- stopRoostForRevokedClaim).
-              ARRAY(SELECT c.customer_id FROM (
-                      SELECT vp2.stripe_customer_id AS customer_id FROM venue_profiles vp2 WHERE vp2.id = t.id
-                      UNION ALL
-                      SELECT vs.stripe_customer_id FROM venue_subscriptions vs WHERE vs.user_id = t.user_id
-                      UNION ALL
-                      SELECT vss.stripe_customer_id FROM venue_stripe_subscriptions vss WHERE vss.user_id = t.user_id
-                    ) c WHERE c.customer_id IS NOT NULL) AS roost_customers
-       FROM target t
-       LEFT JOIN upd u ON true
-       LEFT JOIN users ou ON ou.id = t.user_id`,
-      [verified, profileId, req.user.id, reason || null, reviewedPlaceId]
-    );
-    if (result.rows.length === 0) return res.status(404).json({ error: 'Venue profile not found' });
-    const row = result.rows[0];
+    // One statement, so the flip and its audit row land together or not at all.
+    const row = await decideVenueClaim({
+      verified, profileId, moderatorId: req.user.id, reason, reviewedPlaceId,
+    });
+    if (!row) return res.status(404).json({ error: 'Venue profile not found' });
     if (row.id == null && (row.place_changed === true || row.place_taken === false)) {
       return res.status(409).json({
         error: row.place_changed === true

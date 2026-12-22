@@ -1,0 +1,445 @@
+// One venue claim, decided: the statement that flips it, the emails that tell the owner and the
+// operator, the rule for a claim that verifies itself, and the sweep that looks again.
+
+const pool = require('../config/database');
+const emailService = require('./emailService');
+const { venueBillingEnabled, getVenueTier } = require('./venueEntitlements');
+const { willCostUpstreamCall, fetchPlaceDetails } = require('./placeDetailsCache');
+const { allowPlacesSearch } = require('../utils/placesBudget');
+
+// What the decline email does not say: the admin's `reason`. That field lands
+// in moderation_actions and is written for the next moderator, not for the
+// person it is about. It can hold an internal note, and a reason for refusing a
+// claim is also a description of what a second attempt would need to defeat.
+const VERIFY_DECIDED_SUBJECT = (verified, name) => (verified
+  ? `${name} is verified on Flock`
+  : `About your verification request for ${name}`);
+
+async function roostIsOnFor(ownerUserId) {
+  if (!venueBillingEnabled()) return true;
+  if (ownerUserId == null) return null;
+  try {
+    return (await getVenueTier(ownerUserId)) === 'pro';
+  } catch (err) {
+    console.error('[venue-verification] plan lookup failed, the email leaves Roost out:', err.message);
+    return null;
+  }
+}
+
+async function notifyVerificationDecided(row) {
+  const to = row.owner_email;
+  if (!to || !emailService.isMailableAddress(to)) {
+    console.log(
+      `[venue-verification] profile #${row.id} decided (verified=${row.verified}) `
+      + 'but the owner has no mailable address on file, so nobody was told.'
+    );
+    return;
+  }
+
+  const esc = emailService.escapeHtml;
+  const name = String(row.business_name || 'Your venue').slice(0, 200);
+  const owner = String(row.owner_name || '').slice(0, 120);
+  const hello = owner ? `Hi ${owner},` : 'Hi,';
+  const roost = await roostIsOnFor(row.owner_user_id);
+
+  const body = row.verified
+    ? [
+      `${name} is now verified.`,
+      'The verified badge shows on your listing. Your promotions show on your venue card now, and you can reply to reviews and set your live number.',
+      roost === true ? 'Roost, the forecast and advisor for your venue, is on too.' : null,
+      roost === false ? 'Roost, the forecast and advisor for your venue, is a paid plan. Your dashboard lists what it includes.' : null,
+      'If anything about the listing is wrong, reply to this email and tell us what to change.',
+    ].filter(Boolean)
+    : [
+      `We looked at your verification request for ${name} and we have not verified it.`,
+      roost === true
+        ? 'Your venue page and your account are unchanged and still yours. What verification adds is the badge, your promotions on your venue card, review replies, your live number and Roost, so those stay off for now.'
+        : 'Your venue page and your account are unchanged and still yours. What verification adds is the badge, your promotions on your venue card, review replies and your live number, so those stay off for now.',
+      'If you run this venue and think we got this wrong, reply to this email and tell us who you are and how you are connected to it. A person reads these.',
+    ];
+
+  const result = await emailService.sendEmail({
+    to,
+    subject: VERIFY_DECIDED_SUBJECT(row.verified, name),
+    html: `<p>${esc(hello)}</p>` + body.map((line) => `<p>${esc(line)}</p>`).join(''),
+    text: `${hello}\n\n${body.join('\n\n')}`,
+  });
+
+  if (!result.sent) {
+    console.error(
+      `[venue-verification] profile #${row.id}: the owner was not told (verified=${row.verified}, `
+      + `${result.error || result.reason || 'skipped'}). They will find out by noticing, which for a `
+      + 'decline means they will probably just request it again.'
+    );
+  }
+}
+
+const VERIFICATION_ALERT_FALLBACK = 'social@flockcorp.com';
+
+function verificationAlertRecipient() {
+  const configured = String(process.env.MODERATION_ALERT_EMAIL || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .find((addr) => emailService.isMailableAddress(addr));
+  return configured || VERIFICATION_ALERT_FALLBACK;
+}
+
+// The operator's email about one claim: a sentence, the claim's facts, the board, the next step.
+function sendClaimNotice(profile, name, { subject, lead, board, link, next }) {
+  const esc = emailService.escapeHtml;
+  const facts = [
+    ['Business', name],
+    ['Address on file', profile.location || 'not given'],
+    ['Google place id', profile.google_place_id],
+    ['Owner account', profile.owner_email],
+    ['Profile id', String(profile.id)],
+  ];
+  return emailService.sendEmail({
+    to: verificationAlertRecipient(),
+    subject,
+    html: `<p>${esc(lead)}</p>`
+      + `<ul>${facts.map(([k, v]) => `<li><strong>${esc(k)}:</strong> ${esc(String(v))}</li>`).join('')}</ul>`
+      + `<p><a href="${esc(board)}">${esc(link)}</a></p>`
+      + `<p>${esc(next)}</p>`,
+    text: `${lead}\n\n`
+      + `${facts.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n${next}`,
+  });
+}
+
+// Resolves to the statement's row (its id is null when the statement refused), or to null when
+// there is no such claim. moderatorId is null when no person decided.
+async function decideVenueClaim({ verified, profileId, moderatorId, reason, reviewedPlaceId }) {
+  // The `audit` CTE records the decision inside the UPDATE's own statement, so the flip and its
+  // record land together or not at all (the venueTierGate tests hold the admin route to one
+  // statement). It reads FROM upd, so a refused conflict writes no row.
+  const result = await pool.query(
+      `WITH target AS (
+         SELECT id, user_id, google_place_id FROM venue_profiles WHERE id = $2
+       ),
+       blocked AS (
+         SELECT other.user_id
+         FROM venue_profiles other
+         JOIN target t ON other.google_place_id = t.google_place_id
+         WHERE $1::boolean = true
+           AND t.google_place_id IS NOT NULL
+           AND other.verified = true
+           AND other.id <> t.id
+         LIMIT 1
+       ),
+       upd AS (
+         -- The pending request clears in both directions: declining is a decision too, and a
+         -- decided claim must not stay at the front of the queue.
+         UPDATE venue_profiles SET verified = $1, verification_requested_at = NULL, updated_at = NOW()
+         WHERE id = $2 AND NOT EXISTS (SELECT 1 FROM blocked)
+           -- The place the admin checked (reviewedPlaceId above), read against the row being
+           -- written, so a switch that commits while this waits still stops the grant.
+           AND ($1::boolean = false OR google_place_id IS NOT DISTINCT FROM $5::varchar)
+         RETURNING id, business_name, verified
+       ),
+       audit AS (
+         INSERT INTO moderation_actions (moderator_id, target_user_id, action, content_type, content_id, reason)
+         SELECT $3, t.user_id,
+                CASE WHEN $1::boolean THEN 'venue_verified' ELSE 'venue_unverified' END,
+                'venue_profile', t.id, $4
+         FROM upd u JOIN target t ON t.id = u.id
+       ),
+       -- A Stripe plan this decision starts serving is recorded as delivered here, with the grant.
+       -- Otherwise it reads as never delivered, and a late or resent checkout refunds it
+       -- (services/venueBilling.js fulfillVenueCheckout). Never over a refusal: whichever lands
+       -- first stands.
+       served AS (
+         UPDATE venue_stripe_subscriptions vss SET served_at = NOW()
+           FROM upd u
+           JOIN target t ON t.id = u.id
+           JOIN venue_subscriptions vs ON vs.user_id = t.user_id
+          WHERE $1::boolean = true
+            AND vss.stripe_subscription_id = vs.stripe_subscription_id
+            AND vss.user_id = t.user_id
+            AND vss.served_at IS NULL
+            AND vss.refused_at IS NULL
+            AND vs.source = 'stripe'
+            AND vs.tier IN ('premium', 'pro')
+            AND vs.status IN ('active', 'trialing', 'past_due')
+            AND (vs.expires_at IS NULL OR vs.expires_at > NOW())
+            AND (vs.google_place_id IS NULL OR vs.google_place_id = $5::varchar)
+         RETURNING vss.stripe_subscription_id
+       )
+       SELECT u.id, u.business_name, u.verified,
+              t.google_place_id,
+              -- The owner, so the decision can be told to the person it is about. In this
+              -- statement, because the route is one query on purpose (venueTierGate tests).
+              ou.email AS owner_email,
+              ou.name AS owner_name,
+              -- And whose plan the notice describes (roostIsOnFor above).
+              t.user_id AS owner_user_id,
+              (SELECT user_id FROM blocked) AS conflict_user_id,
+              -- Why a refusal was a refusal. place_changed: the claim names another listing than
+              -- the one checked. place_taken: another account holds the place. Neither: the row
+              -- moved while this waited, which is a changed claim too.
+              ($1::boolean AND t.google_place_id IS DISTINCT FROM $5::varchar) AS place_changed,
+              EXISTS (SELECT 1 FROM blocked) AS place_taken,
+              -- Every Stripe customer a Roost plan of the owner is on record with, so taking the
+              -- claim away can stop its billing (services/venueBilling.js
+              -- stopRoostForRevokedClaim).
+              ARRAY(SELECT c.customer_id FROM (
+                      SELECT vp2.stripe_customer_id AS customer_id FROM venue_profiles vp2 WHERE vp2.id = t.id
+                      UNION ALL
+                      SELECT vs.stripe_customer_id FROM venue_subscriptions vs WHERE vs.user_id = t.user_id
+                      UNION ALL
+                      SELECT vss.stripe_customer_id FROM venue_stripe_subscriptions vss WHERE vss.user_id = t.user_id
+                    ) c WHERE c.customer_id IS NOT NULL) AS roost_customers
+       FROM target t
+       LEFT JOIN upd u ON true
+       LEFT JOIN users ou ON ou.id = t.user_id`,
+    [verified, profileId, moderatorId ?? null, reason || null, reviewedPlaceId ?? null]
+  );
+  return result.rows[0] || null;
+}
+
+const PUBLIC_MAILBOXES = [
+  'gmail.com', 'googlemail.com', 'yahoo.com', 'ymail.com', 'outlook.com', 'hotmail.com', 'live.com',
+  'msn.com', 'aol.com', 'icloud.com', 'me.com', 'mac.com', 'proton.me', 'protonmail.com', 'pm.me',
+  'gmx.com', 'gmx.net', 'mail.com', 'zoho.com', 'yandex.com', 'comcast.net', 'verizon.net', 'att.net',
+  'sbcglobal.net', 'ptd.net', 'rcn.com', 'enter.net', 'fast.net', 'epix.net', 'earthlink.net', 'juno.com',
+];
+const SHARED_SITE_HOSTS = [
+  'facebook.com', 'fb.com', 'instagram.com', 'x.com', 'twitter.com', 'tiktok.com', 'yelp.com',
+  'tripadvisor.com', 'google.com', 'business.site', 'linktr.ee', 'wix.com', 'wixsite.com',
+  'squarespace.com', 'square.site', 'squareup.com', 'weebly.com', 'godaddysites.com', 'wordpress.com',
+  'blogspot.com', 'toasttab.com', 'clover.com', 'doordash.com', 'ubereats.com', 'grubhub.com',
+  'opentable.com', 'resy.com', 'untappd.com', 'eventbrite.com', 'shopify.com', 'myshopify.com',
+  'carrd.co', 'github.io', 'netlify.app', 'vercel.app', 'webflow.io',
+];
+// An address or a site on one of these says nothing about who runs a venue.
+const SHARED_DOMAINS = new Set([...PUBLIC_MAILBOXES, ...SHARED_SITE_HOSTS]);
+const INSTITUTION_ENDINGS = ['.edu', '.gov', '.mil'];
+const DOMAIN_SHAPE = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+
+// The text after the last "@" of an address, lowercased. Empty when there is no address in it.
+function emailDomain(email) {
+  if (typeof email !== 'string') return '';
+  const at = email.lastIndexOf('@');
+  return at < 1 ? '' : email.slice(at + 1).trim().toLowerCase();
+}
+
+function isSharedDomain(domain) {
+  if (INSTITUTION_ENDINGS.some((ending) => domain.endsWith(ending))) return true;
+  const labels = domain.split('.');
+  return labels.some((_, i) => SHARED_DOMAINS.has(labels.slice(i).join('.')));
+}
+
+// The address's domain when a venue could own it, else null.
+function ownableDomain(email) {
+  const domain = emailDomain(email);
+  return DOMAIN_SHAPE.test(domain) && !isSharedDomain(domain) ? domain : null;
+}
+
+// The domain an owner's address shares with the listing's website, or null. Only the site's
+// front page counts: a listing that links one page of a larger site proves nothing about it.
+function ownDomainMatch(email, websiteUri) {
+  try {
+    const domain = ownableDomain(email);
+    if (!domain || typeof websiteUri !== 'string') return null;
+    const url = new URL(websiteUri);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    if (url.pathname !== '/' && url.pathname !== '') return null;
+    return url.hostname.toLowerCase().replace(/^www\./, '') === domain ? domain : null;
+  } catch {
+    return null;
+  }
+}
+
+// On unless VENUE_AUTO_VERIFY says off, false or 0.
+function autoVerifyEnabled() {
+  const flag = String(process.env.VENUE_AUTO_VERIFY || '').trim().toLowerCase();
+  return flag !== 'off' && flag !== 'false' && flag !== '0';
+}
+
+const LISTING_WAIT_MS = 4000;
+
+// The listing's website as Google has it. Null when it has none, Google is slow, or the
+// caller's lookups are spent.
+async function listingWebsite(placeId, userId) {
+  if (willCostUpstreamCall(placeId) && !allowPlacesSearch(userId)) return null;
+  let timer;
+  const waited = new Promise((resolve) => { timer = setTimeout(resolve, LISTING_WAIT_MS); });
+  const out = await Promise.race([fetchPlaceDetails(placeId).catch(() => null), waited]);
+  clearTimeout(timer);
+  return out && out.ok && out.place ? out.place.websiteUri : null;
+}
+
+// True when the claim still waits, its owner proved the address, and no person has said no to
+// it. Proved is the rule services/noDeviceEmail.js mails on: confirmed, on an account made
+// since confirmation began, by a provider sign-in or a link sent to this address. A person's
+// no stands: a claim last declined or un-verified by hand is verified by hand.
+async function mayVerifyItself(profileId) {
+  const { rows } = await pool.query(
+    `SELECT 1
+       FROM venue_profiles p
+       JOIN users u ON u.id = p.user_id
+      WHERE p.id = $1
+        AND p.verified = false
+        AND p.verification_requested_at IS NOT NULL
+        AND u.is_banned IS NOT TRUE
+        AND u.email_verified = true
+        AND u.verified_email IS NOT NULL
+        AND lower(btrim(u.verified_email)) = lower(btrim(u.email))
+        AND u.created_at >= TIMESTAMPTZ '2026-08-15 00:00:00+00'
+        AND (u.oauth_provider IS NOT NULL
+             OR EXISTS (SELECT 1 FROM email_verifications ev
+                         WHERE ev.user_id = u.id
+                           AND ev.used_at IS NOT NULL
+                           AND lower(btrim(ev.email)) = lower(btrim(u.email))))
+        AND 'venue_unverified' IS DISTINCT FROM (
+              SELECT ma.action FROM moderation_actions ma
+               WHERE ma.content_type = 'venue_profile' AND ma.content_id = p.id
+                 AND ma.action IN ('venue_verified', 'venue_unverified')
+               ORDER BY ma.id DESC LIMIT 1)`,
+    [profileId]
+  );
+  return rows.length > 0;
+}
+
+// One claim's check, for a request and for the sweep. lookedUp: it got as far as reading the
+// listing. refused: the domain that matched when the statement then said no. Never rejects.
+async function checkClaim(claim, userId) {
+  const out = { lookedUp: false, verified: null, refused: null };
+  try {
+    if (!autoVerifyEnabled() || !claim.google_place_id) return out;
+    if (claim.owner_email_verified !== true || claim.owner_banned === true) return out;
+    if (!ownableDomain(claim.owner_email)) return out;
+    if (!(await mayVerifyItself(claim.id))) return out;
+    out.lookedUp = true;
+    const domain = ownDomainMatch(claim.owner_email, await listingWebsite(claim.google_place_id, userId));
+    if (!domain) return out;
+    const row = await decideVenueClaim({
+      verified: true,
+      profileId: claim.id,
+      moderatorId: null,
+      reason: `Automatic: the owner's confirmed address is on the listing's own website (${domain}).`,
+      reviewedPlaceId: claim.google_place_id,
+    });
+    if (!row || row.id == null) out.refused = domain;
+    else out.verified = { row, domain };
+  } catch (err) {
+    console.error(
+      `[venue-verification] profile #${claim?.id}: the automatic check failed (${err?.message}). `
+      + 'The claim waits for a person.'
+    );
+  }
+  return out;
+}
+
+/**
+ * Verifies a requested claim when the owner's confirmed address is on the listing's own website.
+ * `claim` is the venue_profiles row with owner_email, owner_email_verified and owner_banned.
+ * Resolves to { row, domain } when it verified and to null when the claim stays for a person.
+ * Never rejects.
+ */
+async function autoVerifyClaim(claim, userId) {
+  const out = await checkClaim(claim, userId);
+  if (out.refused) {
+    console.log(
+      `[venue-verification] profile #${claim.id}: the address is on the listing's website (${out.refused}) `
+      + 'but the place was taken or changed, so the claim waits for a person.'
+    );
+  }
+  return out.verified;
+}
+
+// The operator's copy, so a person still sees every claim that verified itself.
+async function tellOperatorVerifiedItself(claim, domain) {
+  const name = String(claim.business_name || 'A venue').slice(0, 200);
+  console.log(
+    `[venue-verification] profile #${claim.id} (${name}) was verified automatically. `
+    + `Place ${claim.google_place_id}, owner ${claim.owner_email}, listing website ${domain}.`
+  );
+
+  const board = `${emailService.baseWebUrl()}/admin/moderation`;
+  const next = `Nothing is needed from you. The decision is in the audit log on ${board}. If this account does not run the listing, un-verify it: PUT /api/admin/venues/${claim.id}/verify with the body {"verified": false}, as the admin account. That undoes it, and from then on only a person can verify this claim.`;
+
+  const result = await sendClaimNotice(claim, name, {
+    subject: `Venue verified automatically: ${name}`,
+    lead: `${name} was verified automatically on Flock, because the owner's confirmed address is on the listing's own website (${domain}).`,
+    board,
+    link: 'Open the audit log',
+    next,
+  });
+  if (!result.sent) {
+    console.error(
+      `[venue-verification] profile #${claim.id}: the operator email did not go out `
+      + `(${result.error || result.reason || 'skipped'}). The log line above and the audit log are `
+      + 'the only record that this claim verified itself.'
+    );
+  }
+}
+
+// Tells both people a claim that verified itself concerns: the owner, in the email a person's
+// decision sends, and the operator. `auto` is what autoVerifyClaim resolved to. Never rejects.
+async function notifyVerifiedAutomatically(claim, auto) {
+  await Promise.all([
+    notifyVerificationDecided(auto.row).catch((err) => {
+      console.error(`[venue-verification] profile #${claim.id}: telling the owner failed (${err?.message}).`);
+    }),
+    tellOperatorVerifiedItself(claim, auto.domain).catch((err) => {
+      console.error('[venue-verification] operator notification failed:', err?.message);
+    }),
+  ]);
+}
+
+const CLAIM_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
+// Boot staggers its sweeps; this one starts five seconds after the money watch's 120 s.
+const CLAIM_SWEEP_KICKOFF_MS = 125 * 1000;
+// The most waiting claims one run reads from the table.
+const SWEEP_READ_ROWS = 200;
+
+// The columns POST /request-verification hands the check, and the owner's id for the lookup budget.
+const WAITING_CLAIMS_SQL = `SELECT p.id, p.user_id, p.google_place_id, p.business_name, p.location,
+       u.email AS owner_email, u.email_verified AS owner_email_verified, u.is_banned AS owner_banned
+  FROM venue_profiles p
+  JOIN users u ON u.id = p.user_id
+ WHERE p.verified = false AND p.verification_requested_at IS NOT NULL
+ ORDER BY p.verification_requested_at ASC, p.id ASC
+ LIMIT $1`;
+
+let sweeping = false;
+
+// Looks again at the claims still waiting, oldest request first: one requested before this
+// check existed, or whose listing could not be read when the owner asked. A run reads at most
+// `limit` listings. Resolves to { checked, verified }, checked being listings read. Never rejects.
+async function sweepPendingClaims({ limit = 10 } = {}) {
+  const tally = { checked: 0, verified: 0 };
+  if (!autoVerifyEnabled() || sweeping) return tally;
+  sweeping = true;
+  try {
+    const { rows } = await pool.query(WAITING_CLAIMS_SQL, [SWEEP_READ_ROWS]);
+    for (const claim of rows) {
+      if (!(tally.checked < limit)) break;
+      const out = await checkClaim(claim, claim.user_id);
+      if (out.lookedUp) tally.checked += 1;
+      if (out.verified) {
+        tally.verified += 1;
+        await notifyVerifiedAutomatically(claim, out.verified);
+      }
+    }
+  } catch (err) {
+    console.error(`[venue-verification] the sweep of waiting claims failed (${err?.message}).`);
+  } finally {
+    sweeping = false;
+  }
+  return tally;
+}
+
+module.exports = {
+  decideVenueClaim,
+  notifyVerificationDecided,
+  sendClaimNotice,
+  ownDomainMatch,
+  emailDomain,
+  autoVerifyClaim,
+  notifyVerifiedAutomatically,
+  sweepPendingClaims,
+  CLAIM_SWEEP_INTERVAL_MS,
+  CLAIM_SWEEP_KICKOFF_MS,
+};

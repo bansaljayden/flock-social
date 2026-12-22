@@ -462,11 +462,18 @@ function exemptSend(file, code) {
     const one = code.match(/sendEmail\s*\(/g) || [];
     return one.length === 1 && /subject: roostNoticeSubject\(/.test(code);
   }
+  // The verify decision's email, which routes/admin.js sends through this file, and the
+  // operator's notice about a claim, which goes to no venue owner.
+  if (file === 'venueClaimDecision.js') {
+    const two = code.match(/sendEmail\s*\(/g) || [];
+    return two.length === 2
+      && /subject: VERIFY_DECIDED_SUBJECT\(/.test(code)
+      && /to: verificationAlertRecipient\(\),/.test(code);
+  }
   if (file !== 'admin.js') return false;
   const sends = code.match(/sendEmail\s*\(/g) || [];
-  if (sends.length !== 4) return false;
+  if (sends.length !== 3) return false;
   return /subject: WARN_SUBJECT/.test(code)
-    && /subject: VERIFY_DECIDED_SUBJECT\(/.test(code)
     && /subject: BAN_SUBJECT/.test(code)
     && /subject: REPORT_FOLLOWUP_SUBJECT/.test(code);
 }
