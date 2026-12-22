@@ -300,7 +300,7 @@ test('a guest\'s switched vote takes guest_vote:, then the plan\'s row, before i
   const at = (re) => log.findIndex((q) => re.test(q.sql));
   const begin = at(/^BEGIN/);
   const lock = at(/pg_advisory_xact_lock\(hashtext\('guest_vote:' \|\| \$1::text\)\)/);
-  const plan = at(/^SELECT id FROM flocks WHERE id = \$1 FOR KEY SHARE$/);
+  const plan = at(/^SELECT id FROM flocks WHERE id = \$1 FOR SHARE$/);
   const cleared = at(/^DELETE FROM guest_votes/);
   const written = at(/^INSERT INTO guest_votes/);
   assert.ok(begin > -1 && begin < lock && lock < plan && plan < cleared && cleared < written,
@@ -766,6 +766,8 @@ const DELIBERATE = [
   // The 50-guest cap counts hidden rows on purpose: a takedown must not hand
   // the abuser a fresh slot.
   'SELECT COUNT(*)::int AS n FROM guest_rsvps',
+  // The vote carry reads the answer on the row its own join just hid.
+  "AND gr.status = 'in') AS counted",
   // Writes, not reads.
   'INSERT INTO guest_rsvps',
   'UPDATE guest_rsvps SET reconfirmed_at = NULL',

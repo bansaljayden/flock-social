@@ -83,6 +83,9 @@ const RETIRE_ON_LINK_JOIN_SQL = `UPDATE guest_rsvps SET is_hidden = TRUE, retire
                         OR (strpos(n.said, ' ') > 0 AND left(n.account, length(n.said)) = n.said)))
   RETURNING id`;
 
+// The statuses that lock a plan's place in (routes/venues.js votingClosedFor).
+const LOCKED_IN = new Set(['confirmed', 'locked']);
+
 // Advisory transaction locks nest, so carryGuestVote taking it again inside the same
 // transaction costs nothing.
 function lockVoteSlot(run, flockId, userId) {
@@ -107,7 +110,10 @@ async function carryGuestVote(run, flockId, userId, guestRsvpIds) {
               SELECT 1 FROM venue_votes vv
                WHERE vv.flock_id = $1 AND vv.user_id = $2
                  AND (vv.created_at AT TIME ZONE 'UTC') >= gv.created_at
-            ) AS newest
+            ) AS newest,
+            EXISTS (SELECT 1 FROM guest_rsvps gr WHERE gr.id = gv.guest_rsvp_id AND gr.status = 'in') AS counted,
+            EXISTS (SELECT 1 FROM venue_votes vv WHERE vv.flock_id = $1 AND vv.user_id = $2) AS holds_vote,
+            (SELECT f.status FROM flocks f WHERE f.id = $1) AS plan_status
        FROM guest_votes gv
       WHERE gv.flock_id = $1 AND gv.guest_rsvp_id = ANY($3::int[])
       ORDER BY gv.created_at DESC, gv.id DESC
@@ -117,6 +123,11 @@ async function carryGuestVote(run, flockId, userId, guestRsvpIds) {
   const row = pick && pick.rows && pick.rows[0];
   if (!row || !row.venue_name) return null;
   if (row.newest !== true) return { venueName: row.venue_name, moved: false };
+  // A place locked in keeps its tally: the vote moves only when the tally already counted it, for a
+  // guest who said yes, and the member has no vote of their own.
+  if (LOCKED_IN.has(row.plan_status) && (row.counted !== true || row.holds_vote === true)) {
+    return { venueName: row.venue_name, moved: false };
+  }
   // Written first, then the other venues cleared, so nothing is removed from a plan the
   // write refused.
   const written = await run(

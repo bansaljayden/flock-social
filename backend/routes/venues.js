@@ -76,6 +76,9 @@ async function votingClosedReason(flockId, db = pool) {
 // so votes by different members never wait on each other. Shared with sockets/handlers.js and
 // routes/guest.js.
 const VOTE_PLAN_LOCK_SQL = `SELECT id FROM flocks WHERE id = $1 FOR KEY SHARE`;
+// Vote writes take the plan's row in SHARE mode: a lock-in's UPDATE of the status waits for a share
+// but not for a key share, so a vote already being written lands before the lock. Shares never wait on each other.
+const VOTE_WRITE_LOCK_SQL = `SELECT id FROM flocks WHERE id = $1 FOR SHARE`;
 
 // Every tally in this file comes from here so the REST responses, the socket
 // broadcasts and the GET all agree: member votes carry identities (kept
@@ -343,10 +346,10 @@ router.post('/:id/vote',
           "SELECT pg_advisory_xact_lock(hashtext('flockvote:' || $1::text || ':' || $2::text))",
           [String(flockId), String(req.user.id)]
         );
-        // Then the plan's row, before any vote row (VOTE_PLAN_LOCK_SQL has why):
-        // flockvote:, the plan, then the rows it writes, the order every join takes them
-        // in.
-        await client.query(VOTE_PLAN_LOCK_SQL, [flockId]);
+        // Then the plan's row, before any vote row (VOTE_PLAN_LOCK_SQL and VOTE_WRITE_LOCK_SQL
+        // have why): flockvote:, the plan, then the rows it writes, the order every join takes
+        // them in.
+        await client.query(VOTE_WRITE_LOCK_SQL, [flockId]);
         const before = await client.query(
           'SELECT venue_name FROM venue_votes WHERE flock_id = $1 AND user_id = $2',
           [flockId, req.user.id]
@@ -437,6 +440,7 @@ router.delete('/:id/vote', flockIdParam(), async (req, res) => {
         "SELECT pg_advisory_xact_lock(hashtext('flockvote:' || $1::text || ':' || $2::text))",
         [String(flockId), String(req.user.id)]
       );
+      await client.query(VOTE_WRITE_LOCK_SQL, [flockId]);
       removed = await client.query(
         `DELETE FROM venue_votes
           WHERE flock_id = $1::int AND user_id = $2::int
@@ -541,6 +545,7 @@ module.exports.voteDealsFor = voteDealsFor;
 module.exports.votingClosedReason = votingClosedReason;
 module.exports.votingClosedFor = votingClosedFor;
 module.exports.VOTE_PLAN_LOCK_SQL = VOTE_PLAN_LOCK_SQL;
+module.exports.VOTE_WRITE_LOCK_SQL = VOTE_WRITE_LOCK_SQL;
 // The host's "votes are in" push, for the socket vote path, which writes the
 // same venue_votes rows and so can finish the same vote.
 module.exports.notifyHostVotesIn = notifyHostVotesIn;
