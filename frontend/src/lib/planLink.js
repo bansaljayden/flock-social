@@ -31,6 +31,7 @@ export const KEPT_PLAN_KEY = 'flock_plan_place';
 export const PLAN_FOR_KEY = 'flock_plan_place_for';
 export const PLAN_USED_KEY = 'flock_plan_place_used';
 const KEPT_TTL_MS = 24 * 60 * 60 * 1000;
+const USED_KEPT = 12;
 
 const store = (kind) => {
   try { return kind === 'tab' ? window.sessionStorage : window.localStorage; } catch { return null; }
@@ -40,6 +41,19 @@ const read = (s, key) => {
 };
 const drop = (s, key) => {
   try { if (s) s.removeItem(key); } catch { /* storage blocked */ }
+};
+// The ids of the places already opened or put away, newest last. One bare id was kept here before.
+const usedIds = (local) => {
+  let raw = null;
+  try { raw = local ? local.getItem(PLAN_USED_KEY) : null; } catch { /* storage blocked */ }
+  if (!raw) return [];
+  if (raw[0] !== '[') return [raw];
+  try {
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? list.filter((id) => typeof id === 'string' && id) : [];
+  } catch {
+    return [];
+  }
 };
 // A missing or future time reads as expired, never as kept for ever.
 const fresh = (e) => Boolean(e) && isPlaceId(e.placeId) && typeof e.id === 'string' && e.id.length > 0
@@ -62,6 +76,12 @@ export function bindPlanPlace(userId) {
   const tab = store('tab');
   const mine = read(tab, KEPT_PLAN_KEY);
   if (!fresh(mine) || (mine.userId !== undefined && mine.userId !== String(userId))) return;
+  // A copy of this tab can hold the same place unowned after another account took it.
+  const taken = read(store('local'), PLAN_FOR_KEY);
+  if (taken && taken.id === mine.id && typeof taken.userId === 'string' && taken.userId && taken.userId !== String(userId)) {
+    drop(tab, KEPT_PLAN_KEY);
+    return;
+  }
   const owned = JSON.stringify({ id: mine.id, placeId: mine.placeId, at: Number(mine.at), userId: String(userId) });
   try { tab.setItem(KEPT_PLAN_KEY, owned); } catch { /* the account's copy still names them */ }
   try { store('local').setItem(PLAN_FOR_KEY, owned); } catch { /* then only this tab has it */ }
@@ -71,17 +91,16 @@ export function bindPlanPlace(userId) {
 export function keptPlanEntry() {
   const tab = store('tab');
   const local = store('local');
-  let used = null;
-  try { used = local ? local.getItem(PLAN_USED_KEY) : null; } catch { /* storage blocked */ }
+  const used = usedIds(local);
   const mine = read(tab, KEPT_PLAN_KEY);
-  const mineLive = fresh(mine) && mine.id !== used;
+  const mineLive = fresh(mine) && !used.includes(mine.id);
   if (mineLive && mine.userId === undefined) return { id: mine.id, placeId: mine.placeId, at: Number(mine.at) };
   if (mineLive && typeof mine.userId === 'string' && mine.userId) {
     return { id: mine.id, placeId: mine.placeId, at: Number(mine.at), userId: mine.userId };
   }
   if (mine !== null || (tab && tab.getItem(KEPT_PLAN_KEY) !== null)) drop(tab, KEPT_PLAN_KEY);
   const theirs = read(local, PLAN_FOR_KEY);
-  if (fresh(theirs) && theirs.id !== used && typeof theirs.userId === 'string' && theirs.userId) {
+  if (fresh(theirs) && !used.includes(theirs.id) && typeof theirs.userId === 'string' && theirs.userId) {
     return { id: theirs.id, placeId: theirs.placeId, at: Number(theirs.at), userId: theirs.userId };
   }
   if (theirs !== null || (local && local.getItem(PLAN_FOR_KEY) !== null)) drop(local, PLAN_FOR_KEY);
@@ -111,7 +130,9 @@ export function keptPlanStillFits(kept, user) {
 export function forgetPlanPlace(...only) {
   // Another tab's own copy is out of reach, so it learns here that this place was used or put away.
   if (typeof only[0] === 'string' && only[0]) {
-    try { store('local').setItem(PLAN_USED_KEY, only[0]); } catch { /* storage blocked */ }
+    const local = store('local');
+    const list = usedIds(local).filter((id) => id !== only[0]).concat(only[0]).slice(-USED_KEPT);
+    try { local.setItem(PLAN_USED_KEY, JSON.stringify(list)); } catch { /* storage blocked */ }
   }
   for (const [s, key] of [[store('tab'), KEPT_PLAN_KEY], [store('local'), PLAN_FOR_KEY]]) {
     if (!only.length) {

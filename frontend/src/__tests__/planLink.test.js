@@ -215,7 +215,7 @@ describe('whose plan a kept place opens in', () => {
     sessionStorage.clear();
     expect(keptPlanStillFits(keptPlanEntry(), { id: 42 })).toBe(true);
     forgetPlanPlace(first.id);
-    expect(localStorage.getItem(PLAN_USED_KEY)).toBe(first.id);
+    expect(JSON.parse(localStorage.getItem(PLAN_USED_KEY))).toEqual([first.id]);
     // Back in the first tab, whose own copy is still there.
     sessionStorage.setItem(KEPT_PLAN_KEY, own);
     expect(keptPlanEntry()).toBeNull();
@@ -223,6 +223,57 @@ describe('whose plan a kept place opens in', () => {
     // A new scan there is a new place to keep.
     keepPlanPlace(PLACE);
     expect(keptPlanStillFits(keptPlanEntry(), { id: 42 })).toBe(true);
+  });
+
+  test('a place used earlier stays used after a later one is used too', () => {
+    keepPlanPlace(PLACE);
+    bindPlanPlace(42);
+    const first = keptPlanEntry();
+    const own = sessionStorage.getItem(KEPT_PLAN_KEY);
+    forgetPlanPlace(first.id);
+    keepPlanPlace('ChIJOtherPlace0001');
+    bindPlanPlace(42);
+    const second = keptPlanEntry();
+    expect(second.id).not.toBe(first.id);
+    forgetPlanPlace(second.id);
+    expect(JSON.parse(localStorage.getItem(PLAN_USED_KEY))).toEqual([first.id, second.id]);
+    // The first tab, reloaded with its own copy of the first place.
+    sessionStorage.setItem(KEPT_PLAN_KEY, own);
+    expect(keptPlanEntry()).toBeNull();
+    expect(keptPlanStillFits(first, { id: 42 })).toBe(false);
+  });
+
+  test('the list of used places stays short, and one bare id written before the list still counts', () => {
+    for (let i = 0; i < 20; i += 1) forgetPlanPlace(`used${i}`);
+    const kept = JSON.parse(localStorage.getItem(PLAN_USED_KEY));
+    expect(kept).toHaveLength(12);
+    expect(kept[kept.length - 1]).toBe('used19');
+
+    keepPlanPlace(PLACE);
+    const mine = keptPlanEntry();
+    localStorage.setItem(PLAN_USED_KEY, mine.id);
+    expect(keptPlanEntry()).toBeNull();
+    localStorage.setItem(PLAN_USED_KEY, 'not json [');
+    keepPlanPlace(PLACE);
+    expect(keptPlanEntry()).not.toBeNull();
+  });
+
+  test('a copied tab that still holds the place unowned does not hand it to a second account', () => {
+    keepPlanPlace(PLACE);
+    const unowned = sessionStorage.getItem(KEPT_PLAN_KEY);
+    bindPlanPlace(42);
+    // The copy of the tab, made before the sign-up: same place, nobody's yet.
+    sessionStorage.setItem(KEPT_PLAN_KEY, unowned);
+    bindPlanPlace(43);
+    expect(JSON.parse(localStorage.getItem(PLAN_FOR_KEY)).userId).toBe('42');
+    const kept = keptPlanEntry();
+    expect(kept).toEqual({ id: expect.any(String), placeId: PLACE, at: expect.any(Number), userId: '42' });
+    expect(keptPlanFits(kept, { id: 43 })).toBe(false);
+    expect(keptPlanFits(kept, { id: 42 })).toBe(true);
+    // The same account signing in on the copy keeps it.
+    sessionStorage.setItem(KEPT_PLAN_KEY, unowned);
+    bindPlanPlace(42);
+    expect(JSON.parse(sessionStorage.getItem(KEPT_PLAN_KEY)).userId).toBe('42');
   });
 
   test('a sign-up left half done leaves nothing for another tab', () => {
