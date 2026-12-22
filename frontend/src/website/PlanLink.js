@@ -77,7 +77,7 @@ const CSS = `
 }
 .pl-btn-primary { background: var(--pl-accent); color: var(--pl-accent-ink); border: 1px solid var(--pl-accent); }
 .pl-btn-quiet { background: transparent; color: var(--pl-ink); border: 1px solid var(--pl-rule); margin-top: 10px; }
-.pl-title { min-height: calc(3 * 1.15em); opacity: 0; }
+.pl-title { height: calc(3 * 1.15em); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; opacity: 0; }
 .pl-title.is-ready { opacity: 1; transition: opacity 160ms ease; }
 @media (prefers-reduced-motion: reduce) { .pl-title.is-ready { transition: none; } }
 `;
@@ -122,8 +122,8 @@ export default function PlanLink() {
     window.location.replace('/app');
   }, [placeId, signedIn]);
 
-  // The headline appears once, with the name or without it, in room kept for three lines, so the
-  // buttons below it never move. A name that comes back after that is not used.
+  // The headline appears once, with the name or without it, in a three-line box, so the buttons
+  // below it never move. A name that comes back after that is not used.
   useEffect(() => {
     if (!placeId || signedIn) return undefined;
     const controller = new AbortController();

@@ -3,7 +3,7 @@ import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import PlanLink from '../website/PlanLink';
 import PlanLinkSheet, { planVenueFrom } from '../components/PlanLinkSheet';
-import { keptPlanPlace, keepPlanPlace, forgetPlanPlace, isPlaceId, KEPT_PLAN_KEY } from '../lib/planLink';
+import { keptPlanPlace, keptPlanEntry, keepPlanPlace, forgetPlanPlace, isPlaceId, KEPT_PLAN_KEY } from '../lib/planLink';
 
 jest.mock('../components/ui/BirdieBird', () => ({
   __esModule: true,
@@ -64,7 +64,7 @@ describe("the website's page for a venue's link", () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Start a plan here' }));
     expect(keptPlanPlace()).toBe(PLACE);
     expect(assign).toHaveBeenLastCalledWith('/signup');
-    localStorage.removeItem(KEPT_PLAN_KEY);
+    forgetPlanPlace();
     fireEvent.click(screen.getByRole('button', { name: 'I already have an account' }));
     expect(keptPlanPlace()).toBe(PLACE);
     expect(assign).toHaveBeenLastCalledWith('/app');
@@ -105,7 +105,7 @@ describe("the website's page for a venue's link", () => {
 
   test('only the headline waits for the name, in room kept for three lines, and nothing is hidden from a screen reader', () => {
     const src = read('website', 'PlanLink.js');
-    expect(src).toContain('.pl-title { min-height: calc(3 * 1.15em); opacity: 0; }');
+    expect(src).toContain('.pl-title { height: calc(3 * 1.15em); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; opacity: 0; }');
     expect(src).not.toMatch(/visibility:\s*hidden|aria-hidden|aria-busy/);
   });
 
@@ -252,20 +252,33 @@ describe('in the app', () => {
     const start = APP.indexOf('useEffect(() => onPushNavigate((intent) => {');
     const handler = APP.slice(start, APP.indexOf('}), [showToast, loadFlocks, authUser?.id]);', start));
     const branch = handler.slice(handler.indexOf("} else if (intent.screen === 'plan') {"), handler.indexOf("} else if (intent.screen === 'admin') {"));
-    expect(branch).toContain('if (!intent.kept || keptPlanFits(intent.kept, meRef.current)) openPlanLinkRef.current(intent.placeId);');
-    expect(handler.indexOf("intent.screen === 'checkin'")).toBeLessThan(handler.indexOf("intent.screen === 'plan'"));
+    expect(branch).toContain('openPlanLinkRef.current(intent.placeId, intent.kept ? intent.kept.id : undefined);');
+    expect(handler.indexOf("intent.screen === 'checkin'")).toBeLessThan(handler.indexOf("} else if (intent.screen === 'plan') {"));
+    // A place kept for another account is turned away before the launch is marked as chosen or
+    // anything on top is cleared.
+    const refuse = handler.indexOf("if (intent.screen === 'plan' && intent.kept && !keptPlanFits(intent.kept, meRef.current)) return;");
+    expect(refuse).toBeGreaterThan(-1);
+    expect(refuse).toBeLessThan(handler.indexOf('launchChoseScreenRef.current = true'));
+    expect(refuse).toBeLessThan(handler.indexOf('clearTopRef.current(intent.screen)'));
     // The signed-in account the check reads is set before the router subscribes.
     expect(APP.indexOf('  meRef.current = authUser;')).toBeGreaterThan(-1);
     expect(APP.indexOf('  meRef.current = authUser;')).toBeLessThan(start);
   });
 
+  test('every session start makes this tab\'s kept place that account\'s', () => {
+    const begin = APP.slice(APP.indexOf('  const beginSession = useCallback((user) => {'), APP.indexOf('pullSettings().catch(() => {});', APP.indexOf('  const beginSession = useCallback((user) => {')));
+    expect(begin.indexOf('setAuthUser(user);')).toBeGreaterThan(-1);
+    expect(begin.indexOf('bindPlanPlace(user && user.id);')).toBeGreaterThan(begin.indexOf('setAuthUser(user);'));
+  });
+
   test('signed in, the link opens Start a flock with that place set, the way the place sheet does', async () => {
     keepPlanPlace(PLACE);
+    const { id } = keptPlanEntry();
     const getVenueDetails = jest.fn().mockResolvedValue({ venue: DETAILS });
     const app = planLinkHandlers({ getVenueDetails });
-    app.openPlanLink(PLACE);
+    app.openPlanLink(PLACE, id);
     expect(getVenueDetails).toHaveBeenCalledWith(PLACE);
-    expect(named(app.calls, 'setPlanLinkSheet')).toEqual([{ placeId: PLACE, phase: 'loading' }]);
+    expect(named(app.calls, 'setPlanLinkSheet')).toEqual([{ placeId: PLACE, keptId: id, phase: 'loading' }]);
     await settle();
     const [venue] = named(app.calls, 'setSelectedVenueForCreate');
     expect(venue).toMatchObject({ name: 'The Copper Finch', addr: '12 Main St, Bethlehem, PA', place_id: PLACE, price: '$$', type: 'Night Club', lat: 40.62, lng: -75.38 });
@@ -291,13 +304,13 @@ describe('in the app', () => {
     const getVenueDetails = jest.fn().mockResolvedValue({ venue: DETAILS });
     const app = planLinkHandlers({ getVenueDetails });
     // The signed-in app subscribing is the sign-in finishing.
-    nav.onPushNavigate((intent) => { if (intent.screen === 'plan') app.openPlanLink(intent.placeId); });
+    nav.onPushNavigate((intent) => { if (intent.screen === 'plan') app.openPlanLink(intent.placeId, intent.kept && intent.kept.id); });
     await settle();
     await settle();
     expect(getVenueDetails).toHaveBeenCalledWith(PLACE);
     expect(named(app.calls, 'setCurrentScreen')).toEqual(['create']);
     expect(named(app.calls, 'setSelectedVenueForCreate')[0].place_id).toBe(PLACE);
-    expect(localStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
+    expect(sessionStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
   });
 
   test('a bad id says the place could not be found, asks nothing, and leaves a place kept by another link', () => {
@@ -313,16 +326,23 @@ describe('in the app', () => {
     expect(keptPlanPlace()).toBe(PLACE);
   });
 
-  test('a place opened while another is kept forgets only itself', async () => {
+  test('a place opened after another was kept forgets only its own keep', async () => {
     const OTHER = 'ChIJOtherPlace0001';
+    keepPlanPlace(PLACE);
+    const first = keptPlanEntry().id;
+    // A second scan in the same tab, while the first read is still out.
     keepPlanPlace(OTHER);
     const app = planLinkHandlers({ getVenueDetails: jest.fn().mockResolvedValue({ venue: DETAILS }) });
-    app.openPlanLink(PLACE);
+    app.openPlanLink(PLACE, first);
     await settle();
     expect(named(app.calls, 'setCurrentScreen')).toEqual(['create']);
     expect(keptPlanPlace()).toBe(OTHER);
-    app.planLinkSheetRef.current = { placeId: PLACE, phase: 'error' };
+    app.planLinkSheetRef.current = { placeId: PLACE, keptId: first, phase: 'error' };
     app.closePlanLink();
+    expect(keptPlanPlace()).toBe(OTHER);
+    // A universal link opened in the app carries no keep, and forgets nothing.
+    app.openPlanLink(PLACE);
+    await settle();
     expect(keptPlanPlace()).toBe(OTHER);
   });
 
@@ -330,7 +350,7 @@ describe('in the app', () => {
     for (const status of [404, 400]) {
       keepPlanPlace(PLACE);
       const app = planLinkHandlers({ getVenueDetails: jest.fn().mockRejectedValue(Object.assign(new Error('gone'), { status })) });
-      app.openPlanLink(PLACE);
+      app.openPlanLink(PLACE, keptPlanEntry().id);
       await settle();
       expect([status, named(app.calls, 'setPlanLinkSheet').pop()]).toEqual([status, { placeId: null, phase: 'missing' }]);
       expect(named(app.calls, 'setCurrentScreen')).toEqual([]);
@@ -344,17 +364,21 @@ describe('in the app', () => {
       .mockRejectedValueOnce(Object.assign(new Error('offline'), { status: 0 }))
       .mockResolvedValueOnce({ venue: DETAILS });
     const app = planLinkHandlers({ getVenueDetails });
-    app.openPlanLink(PLACE);
+    const { id } = keptPlanEntry();
+    app.openPlanLink(PLACE, id);
     await settle();
-    expect(named(app.calls, 'setPlanLinkSheet').pop()).toEqual({ placeId: PLACE, phase: 'error' });
+    const failed = { placeId: PLACE, keptId: id, phase: 'error' };
+    expect(named(app.calls, 'setPlanLinkSheet').pop()).toEqual(failed);
     expect(keptPlanPlace()).toBe(PLACE);
-    app.planLinkSheetRef.current = { placeId: PLACE, phase: 'error' };
+    app.planLinkSheetRef.current = failed;
     app.retryPlanLink();
     await settle();
     expect(getVenueDetails).toHaveBeenCalledTimes(2);
     expect(named(app.calls, 'setCurrentScreen')).toEqual(['create']);
+    expect(keptPlanPlace()).toBeNull();
 
     keepPlanPlace(PLACE);
+    app.planLinkSheetRef.current = { placeId: PLACE, keptId: keptPlanEntry().id, phase: 'error' };
     app.closePlanLink();
     expect(named(app.calls, 'setPlanLinkSheet').pop()).toBeNull();
     expect(keptPlanPlace()).toBeNull();

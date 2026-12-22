@@ -1,6 +1,7 @@
 /** A venue's link, https://flockcorp.com/plan/<Google place id>: what it says, and the place kept through sign-up. */
 import {
-  isPlaceId, planLinkFor, planFromPath, keepPlanPlace, keptPlanPlace, keptPlanEntry, keptPlanFits, forgetPlanPlace, KEPT_PLAN_KEY,
+  isPlaceId, planLinkFor, planFromPath, keepPlanPlace, keptPlanPlace, keptPlanEntry, keptPlanFits, bindPlanPlace, forgetPlanPlace,
+  KEPT_PLAN_KEY, PLAN_FOR_KEY,
 } from '../lib/planLink';
 import { intentFromUrl } from '../services/pushNavigation';
 import { clearLocalSession } from '../services/api';
@@ -57,90 +58,131 @@ describe('reading the link', () => {
 });
 
 describe('the place kept through sign-up', () => {
-  test('kept on this browser, read back, and forgotten', () => {
+  // A stored session token whose exp is the given time, as the app keeps one.
+  const storeTokenExpiring = (ms) => {
+    const part = (o) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+    localStorage.setItem('flockToken', `${part({ alg: 'HS256' })}.${part({ userId: 9, exp: Math.floor(ms / 1000) })}.sig`);
+  };
+
+  test('kept in this tab, read back, and forgotten', () => {
     expect(keepPlanPlace(PLACE)).toBe(true);
     expect(keptPlanPlace()).toBe(PLACE);
-    expect(JSON.parse(localStorage.getItem(KEPT_PLAN_KEY)).placeId).toBe(PLACE);
+    expect(JSON.parse(sessionStorage.getItem(KEPT_PLAN_KEY)).placeId).toBe(PLACE);
+    expect(localStorage.length).toBe(0);
     forgetPlanPlace();
     expect(keptPlanPlace()).toBeNull();
-    expect(localStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
+    expect(sessionStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
   });
 
   test('nothing that is not a place id is kept', () => {
     expect(keepPlanPlace('not a place')).toBe(false);
     expect(keepPlanPlace(null)).toBe(false);
+    expect(sessionStorage.length).toBe(0);
     expect(localStorage.length).toBe(0);
   });
 
   test('an old, future, unreadable or wrong entry reads as nothing and goes', () => {
     const day = 24 * 60 * 60 * 1000;
     for (const raw of [
-      JSON.stringify({ placeId: PLACE, at: Date.now() - day - 1000 }),
-      JSON.stringify({ placeId: PLACE, at: Date.now() + 10 * 60 * 1000 }),
-      JSON.stringify({ placeId: PLACE }),
-      JSON.stringify({ placeId: 'not a place', at: Date.now() }),
+      JSON.stringify({ id: 'k1', placeId: PLACE, at: Date.now() - day - 1000 }),
+      JSON.stringify({ id: 'k1', placeId: PLACE, at: Date.now() + 10 * 60 * 1000 }),
+      JSON.stringify({ id: 'k1', placeId: PLACE }),
+      JSON.stringify({ placeId: PLACE, at: Date.now() }),
+      JSON.stringify({ id: 'k1', placeId: 'not a place', at: Date.now() }),
       '{not json',
     ]) {
-      localStorage.setItem(KEPT_PLAN_KEY, raw);
+      sessionStorage.setItem(KEPT_PLAN_KEY, raw);
       expect([raw, keptPlanPlace()]).toEqual([raw, null]);
-      expect([raw, localStorage.getItem(KEPT_PLAN_KEY)]).toEqual([raw, null]);
+      expect([raw, sessionStorage.getItem(KEPT_PLAN_KEY)]).toEqual([raw, null]);
+      localStorage.setItem(PLAN_FOR_KEY, raw);
+      expect([raw, keptPlanPlace()]).toEqual([raw, null]);
+      expect([raw, localStorage.getItem(PLAN_FOR_KEY)]).toEqual([raw, null]);
     }
+    // An account's copy that names no account is nobody's.
+    localStorage.setItem(PLAN_FOR_KEY, JSON.stringify({ id: 'k1', placeId: PLACE, at: Date.now() }));
+    expect(keptPlanEntry()).toBeNull();
   });
 
-  test('a sign-out takes it, with everything else the account left on the browser', () => {
+  test('a sign-out takes it, from the tab and from the account\'s copy', () => {
     keepPlanPlace(PLACE);
+    bindPlanPlace(7);
     clearLocalSession();
-    expect(localStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
+    expect(sessionStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
+    expect(localStorage.getItem(PLAN_FOR_KEY)).toBeNull();
   });
 
-  test('forgetting one place leaves another that was kept since', () => {
+  test('a dead session swept at boot keeps a place kept after it ended, and only that', () => {
+    storeTokenExpiring(Date.now() - 60 * 60 * 1000);
     keepPlanPlace(PLACE);
-    forgetPlanPlace('ChIJOtherPlace0001');
-    forgetPlanPlace(null);
-    forgetPlanPlace(undefined);
+    clearLocalSession({ keepInviteHandoff: true });
     expect(keptPlanPlace()).toBe(PLACE);
-    forgetPlanPlace(PLACE);
+    // Kept while that session was still alive: the account's, so it goes with it.
+    storeTokenExpiring(Date.now() + 60 * 60 * 1000);
+    clearLocalSession({ keepInviteHandoff: true });
     expect(keptPlanPlace()).toBeNull();
   });
 
-  test('the tab that kept it knows it; another tab on the browser does not', () => {
+  test('forgetting by its id leaves a newer keep in place', () => {
     keepPlanPlace(PLACE);
-    expect(keptPlanEntry()).toEqual({ placeId: PLACE, at: expect.any(Number), sameTab: true });
-    sessionStorage.clear();
-    expect(keptPlanEntry()).toEqual({ placeId: PLACE, at: expect.any(Number), sameTab: false });
-    // An entry from before the tab mark reads as another tab's.
-    localStorage.setItem(KEPT_PLAN_KEY, JSON.stringify({ placeId: PLACE, at: Date.now() }));
-    expect(keptPlanEntry().sameTab).toBe(false);
+    const first = keptPlanEntry().id;
+    keepPlanPlace('ChIJOtherPlace0001');
+    for (const other of [first, null, undefined, 'nope']) forgetPlanPlace(other);
+    expect(keptPlanPlace()).toBe('ChIJOtherPlace0001');
+    forgetPlanPlace(keptPlanEntry().id);
+    expect(keptPlanPlace()).toBeNull();
   });
 });
 
 describe('whose plan a kept place opens in', () => {
-  const now = Date.now();
-  const minute = 60 * 1000;
-  const madeAt = (ms) => ({ id: 7, created_at: new Date(ms).toISOString() });
-
-  test('the tab that kept it opens it for whoever signs in there', () => {
-    expect(keptPlanFits({ at: now - minute, sameTab: true }, madeAt(now - 400 * 24 * 60 * minute))).toBe(true);
-    expect(keptPlanFits({ at: now - minute, sameTab: true }, null)).toBe(true);
+  test('in the tab that kept it, for whoever signs in there', () => {
+    keepPlanPlace(PLACE);
+    const kept = keptPlanEntry();
+    expect(kept).toEqual({ id: expect.any(String), placeId: PLACE, at: expect.any(Number) });
+    expect(keptPlanFits(kept, { id: 7 })).toBe(true);
+    expect(keptPlanFits(kept, { id: 8 })).toBe(true);
   });
 
-  test('another tab opens it only for an account made after it was kept', () => {
-    // The email confirm, opened in a new tab by the account the sign-up made.
-    expect(keptPlanFits({ at: now - 5 * minute, sameTab: false }, madeAt(now - 4 * minute))).toBe(true);
-    // A phone clock a little ahead of the server's.
-    expect(keptPlanFits({ at: now - 5 * minute, sameTab: false }, madeAt(now - 20 * minute))).toBe(true);
-    // Someone else signing in on the same browser later, with an account they already had.
-    expect(keptPlanFits({ at: now - 5 * minute, sameTab: false }, madeAt(now - 3 * 24 * 60 * minute))).toBe(false);
-    expect(keptPlanFits({ at: now - 5 * minute, sameTab: false }, { id: 7 })).toBe(false);
-    expect(keptPlanFits({ at: now - 5 * minute, sameTab: false }, null)).toBe(false);
+  test('a sign-in or sign-up in that tab names the account, and another tab opens it only for that account', () => {
+    keepPlanPlace(PLACE);
+    bindPlanPlace(42);
+    // The email confirm, opened in a new tab with none of the first tab's own storage.
+    sessionStorage.clear();
+    const kept = keptPlanEntry();
+    expect(kept).toEqual({ id: expect.any(String), placeId: PLACE, at: expect.any(Number), userId: '42' });
+    expect(keptPlanFits(kept, { id: 42 })).toBe(true);
+    expect(keptPlanFits(kept, { id: '42' })).toBe(true);
+    // Someone else signing in on the same browser, whenever their account was made.
+    expect(keptPlanFits(kept, { id: 43, created_at: new Date().toISOString() })).toBe(false);
+    expect(keptPlanFits(kept, {})).toBe(false);
+    expect(keptPlanFits(kept, null)).toBe(false);
   });
 
-  test('a place kept more than a day ago opens for nobody, even in its own tab', () => {
-    const day = 24 * 60 * minute;
-    expect(keptPlanFits({ at: now - day - minute, sameTab: true }, madeAt(now))).toBe(false);
-    expect(keptPlanFits({ at: now - day - minute, sameTab: false }, madeAt(now))).toBe(false);
-    expect(keptPlanFits({ sameTab: true }, madeAt(now))).toBe(false);
-    expect(keptPlanFits(null, madeAt(now))).toBe(false);
+  test('a sign-up left half done leaves nothing for another tab', () => {
+    keepPlanPlace(PLACE);
+    sessionStorage.clear();
+    expect(keptPlanEntry()).toBeNull();
+  });
+
+  test('nothing is named without a place kept in this tab, or without an account', () => {
+    bindPlanPlace(42);
+    expect(localStorage.getItem(PLAN_FOR_KEY)).toBeNull();
+    keepPlanPlace(PLACE);
+    for (const nobody of [null, undefined, '']) bindPlanPlace(nobody);
+    expect(localStorage.getItem(PLAN_FOR_KEY)).toBeNull();
+  });
+
+  test('this tab\'s own place comes before an account\'s copy from another tab', () => {
+    localStorage.setItem(PLAN_FOR_KEY, JSON.stringify({ id: 'k9', placeId: 'ChIJOtherPlace0001', at: Date.now(), userId: '42' }));
+    keepPlanPlace(PLACE);
+    expect(keptPlanEntry()).toEqual({ id: expect.any(String), placeId: PLACE, at: expect.any(Number) });
+  });
+
+  test('a place kept more than a day ago opens for nobody', () => {
+    const day = 24 * 60 * 60 * 1000;
+    const old = { id: 'k1', placeId: PLACE, at: Date.now() - day - 60000 };
+    expect(keptPlanFits(old, { id: 1 })).toBe(false);
+    expect(keptPlanFits({ ...old, userId: '1' }, { id: 1 })).toBe(false);
+    expect(keptPlanFits(null, { id: 1 })).toBe(false);
   });
 });
 
@@ -167,26 +209,27 @@ describe('the app reads the kept place back when it starts', () => {
   test('it waits in the queue a universal link waits in, and a dead session swept at boot does not lose it', async () => {
     keepPlanPlace(PLACE);
     startAt('/signup');
-    const waiting = { screen: 'plan', placeId: PLACE, type: 'link', kept: { at: expect.any(Number), sameTab: true } };
+    const waiting = { screen: 'plan', placeId: PLACE, type: 'link', kept: { id: expect.any(String), placeId: PLACE, at: expect.any(Number) } };
     expect(nav.peekPendingNavigation()).toEqual(waiting);
     // A stored session the boot finds dead sweeps the flock keys before anyone signs in.
     clearLocalSession();
     expect(await firstScreenSeen()).toEqual([waiting]);
   });
 
-  test('the email confirm opened in a new tab still finds it', () => {
+  test('the email confirm opened in a new tab finds it, named for the account the sign-up made', () => {
     keepPlanPlace(PLACE);
+    bindPlanPlace(42);
     // A new tab starts with none of the first tab's own storage.
     sessionStorage.clear();
     startAt('/verify-email');
-    expect(nav.peekPendingNavigation()).toEqual({ screen: 'plan', placeId: PLACE, type: 'link', kept: { at: expect.any(Number), sameTab: false } });
+    expect(nav.peekPendingNavigation()).toEqual({ screen: 'plan', placeId: PLACE, type: 'link', kept: { id: expect.any(String), placeId: PLACE, at: expect.any(Number), userId: '42' } });
   });
 
   test('read again on a reload before the sign-in, since only using it forgets it', () => {
     keepPlanPlace(PLACE);
     startAt('/app');
     startAt('/app');
-    expect(nav.peekPendingNavigation()).toEqual({ screen: 'plan', placeId: PLACE, type: 'link', kept: { at: expect.any(Number), sameTab: true } });
+    expect(nav.peekPendingNavigation()).toEqual({ screen: 'plan', placeId: PLACE, type: 'link', kept: { id: expect.any(String), placeId: PLACE, at: expect.any(Number) } });
     expect(keptPlanPlace()).toBe(PLACE);
   });
 

@@ -22,62 +22,62 @@ export function planFromPath(pathname) {
   return { placeId: isPlaceId(id) ? id : null };
 }
 
-// The place kept on this browser for a day, so it outlives the sign-up and the email confirm,
-// whose link can open in another tab (the pending invite does the same, services/inviteHandoff.js).
-// The app reads it back at boot into the queue a /plan/ universal link waits in
-// (services/pushNavigation.js), and forgets it once it is used. Outside the tab that kept it, it
-// opens only for an account made after it was kept, so a sign-up left half done on a shared
-// browser never lands in someone else's plan.
+// The place a /plan/ page keeps for a day, so it outlives the sign-up and the email confirm. It is
+// this tab's (sessionStorage) until someone signs in or up here; then a copy names that account
+// (localStorage), for the confirm link, which can open in another tab. The app reads it back at boot
+// into the queue a /plan/ universal link waits in (services/pushNavigation.js) and forgets it by its
+// id once used, so another tab's or another account's place is never touched.
 export const KEPT_PLAN_KEY = 'flock_plan_place';
-const KEPT_TAB_KEY = 'flock_plan_tab';
+export const PLAN_FOR_KEY = 'flock_plan_place_for';
 const KEPT_TTL_MS = 24 * 60 * 60 * 1000;
-// The phone's clock and the server's disagree; an account this much older still counts as new.
-const CLOCK_SLACK_MS = 30 * 60 * 1000;
+
+const store = (kind) => {
+  try { return kind === 'tab' ? window.sessionStorage : window.localStorage; } catch { return null; }
+};
+const read = (s, key) => {
+  try { return s ? JSON.parse(s.getItem(key) || 'null') : null; } catch { return null; }
+};
+const drop = (s, key) => {
+  try { if (s) s.removeItem(key); } catch { /* storage blocked */ }
+};
+// A missing or future time reads as expired, never as kept for ever.
+const fresh = (e) => Boolean(e) && isPlaceId(e.placeId) && typeof e.id === 'string' && e.id.length > 0
+  && Number.isFinite(Number(e.at)) && Date.now() - Number(e.at) <= KEPT_TTL_MS && Number(e.at) <= Date.now() + 60000;
 
 export function keepPlanPlace(placeId) {
   if (!isPlaceId(placeId)) return false;
-  const tab = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
   try {
-    window.localStorage.setItem(KEPT_PLAN_KEY, JSON.stringify({ placeId, at: Date.now(), tab }));
+    store('tab').setItem(KEPT_PLAN_KEY, JSON.stringify({ id, placeId, at: Date.now() }));
+    return true;
   } catch {
     return false;
   }
-  try { window.sessionStorage.setItem(KEPT_TAB_KEY, tab); } catch { /* then only a new account takes it */ }
-  return true;
 }
 
-/** Forgets the kept place; given a place id, only while that place is the one kept. */
-export function forgetPlanPlace(...only) {
+/** On a sign-in or sign-up in this tab: this tab's kept place is that account's, in any tab. */
+export function bindPlanPlace(userId) {
+  if (userId === null || userId === undefined || userId === '') return;
+  const mine = read(store('tab'), KEPT_PLAN_KEY);
+  if (!fresh(mine)) return;
   try {
-    if (only.length) {
-      const saved = JSON.parse(window.localStorage.getItem(KEPT_PLAN_KEY) || 'null');
-      if (!saved || saved.placeId !== only[0]) return;
-    }
-    window.localStorage.removeItem(KEPT_PLAN_KEY);
-  } catch { /* storage blocked, or nothing readable kept */ }
+    store('local').setItem(PLAN_FOR_KEY, JSON.stringify({ id: mine.id, placeId: mine.placeId, at: Number(mine.at), userId: String(userId) }));
+  } catch { /* then only this tab has it */ }
 }
 
-// A missing or future time reads as expired, never as kept for ever.
-const keptFresh = (at) => Number.isFinite(at) && Date.now() - at <= KEPT_TTL_MS && at <= Date.now() + 60000;
-
-/** The kept place as { placeId, at, sameTab }, or null. An expired or unreadable entry goes on the way out. */
+/** This tab's kept place, else one an account here took: { id, placeId, at[, userId] }, or null. Stale entries go. */
 export function keptPlanEntry() {
-  let saved = null;
-  try {
-    const raw = window.localStorage.getItem(KEPT_PLAN_KEY);
-    if (raw === null) return null;
-    saved = JSON.parse(raw);
-  } catch {
-    saved = null;
+  const tab = store('tab');
+  const mine = read(tab, KEPT_PLAN_KEY);
+  if (fresh(mine)) return { id: mine.id, placeId: mine.placeId, at: Number(mine.at) };
+  if (mine !== null || (tab && tab.getItem(KEPT_PLAN_KEY) !== null)) drop(tab, KEPT_PLAN_KEY);
+  const local = store('local');
+  const theirs = read(local, PLAN_FOR_KEY);
+  if (fresh(theirs) && typeof theirs.userId === 'string' && theirs.userId) {
+    return { id: theirs.id, placeId: theirs.placeId, at: Number(theirs.at), userId: theirs.userId };
   }
-  const at = Number(saved && saved.at);
-  if (!saved || !isPlaceId(saved.placeId) || !keptFresh(at)) {
-    forgetPlanPlace();
-    return null;
-  }
-  let tab = null;
-  try { tab = window.sessionStorage.getItem(KEPT_TAB_KEY); } catch { tab = null; }
-  return { placeId: saved.placeId, at, sameTab: typeof saved.tab === 'string' && saved.tab !== '' && saved.tab === tab };
+  if (theirs !== null || (local && local.getItem(PLAN_FOR_KEY) !== null)) drop(local, PLAN_FOR_KEY);
+  return null;
 }
 
 /** The kept place id, or null. */
@@ -86,10 +86,21 @@ export function keptPlanPlace() {
   return kept ? kept.placeId : null;
 }
 
-/** Whether a place kept at boot ({ at, sameTab }) may open now for this signed-in user. */
+/** Whether a place read at boot may open for this signed-in user: this tab's own, or one that names them. */
 export function keptPlanFits(kept, user) {
-  if (!kept || !keptFresh(Number(kept.at))) return false;
-  if (kept.sameTab === true) return true;
-  const made = Date.parse(user && user.created_at);
-  return Number.isFinite(made) && made >= Number(kept.at) - CLOCK_SLACK_MS;
+  if (!fresh(kept)) return false;
+  if (kept.userId === undefined) return true;
+  return Boolean(user) && user.id !== null && user.id !== undefined && String(user.id) === kept.userId;
+}
+
+/** Forgets the kept place with this id, in this tab and the account's copy; with no id, both. */
+export function forgetPlanPlace(...only) {
+  for (const [s, key] of [[store('tab'), KEPT_PLAN_KEY], [store('local'), PLAN_FOR_KEY]]) {
+    if (!only.length) {
+      drop(s, key);
+    } else {
+      const e = read(s, key);
+      if (e && e.id === only[0]) drop(s, key);
+    }
+  }
 }

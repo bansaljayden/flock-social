@@ -20,6 +20,7 @@ import { tokenClaims, sameSignIn } from '../lib/sessionIdentity';
 import { isNativeShell } from '../lib/nativeShell';
 // The flock chat's half-written messages, held in memory for the session.
 import { clearFlockDrafts } from '../lib/flockDrafts';
+import { KEPT_PLAN_KEY } from '../lib/planLink';
 // A Google photo link in a reply is read as no avatar (lib/avatarImage.js). See parseBody.
 import { withoutGooglePhotoLinks } from '../lib/avatarImage';
 import { changesTo, noteChange, readUntilQuiet } from '../lib/readUntilQuiet';
@@ -474,6 +475,21 @@ function holdInviteHandoff() {
   return held;
 }
 
+// A venue's place, kept in this tab by its /plan/ page after the dead session ended, belongs to
+// whoever is at the browser now, the same rule holdInviteHandoff applies.
+function holdPlanPlace() {
+  try {
+    const raw = window.sessionStorage.getItem(KEPT_PLAN_KEY);
+    if (raw === null) return null;
+    let kept = null;
+    try { kept = JSON.parse(raw); } catch (_) { return null; }
+    const exp = Number(storedTokenClaims()?.exp);
+    return !Number.isFinite(exp) || Number(kept?.at) > exp * 1000 ? raw : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 export function clearLocalSession({ keepInviteHandoff = false } = {}) {
   // The opt out stops that until a yes turns it back on (startAnalytics in index.js).
   if (analyticsFollowsAccount()) {
@@ -494,6 +510,7 @@ export function clearLocalSession({ keepInviteHandoff = false } = {}) {
   tabAccount = null;
   accountSwitchAnnounced = false;
   const held = keepInviteHandoff ? holdInviteHandoff() : [];
+  const heldPlace = keepInviteHandoff ? holdPlanPlace() : null;
   try { sweepStore(window.localStorage); } catch (_) { /* storage blocked */ }
   try { sweepStore(window.sessionStorage); } catch (_) { /* storage blocked */ }
   // The lists read at boot for this session (primeBootReads) are memory, not
@@ -504,6 +521,9 @@ export function clearLocalSession({ keepInviteHandoff = false } = {}) {
   held.forEach(([key, value]) => {
     try { window.localStorage.setItem(key, value); } catch (_) { /* storage blocked */ }
   });
+  if (heldPlace !== null) {
+    try { window.sessionStorage.setItem(KEPT_PLAN_KEY, heldPlace); } catch (_) { /* storage blocked */ }
+  }
   clearFlockDrafts();
   // No answer is in force now, so on the website the bar opens again, for
   // whoever signs in next. The app has no bar and nothing listening.
