@@ -441,14 +441,13 @@ router.post('/request-verification', requireVerified, async (req, res) => {
     if (rows.length === 0) return res.status(404).json({ error: 'No venue profile found' });
     const profile = rows[0];
 
-    if (profile.verified) {
-      // Not an error: the state the button exists to reach is already true.
-      return res.json({
-        verification_status: 'verified',
-        verification_requested_at: null,
-        message: 'This venue is already verified.',
-      });
-    }
+    // Not an error: the state the button exists to reach is already true.
+    const alreadyVerified = {
+      verification_status: 'verified',
+      verification_requested_at: null,
+      message: 'This venue is already verified.',
+    };
+    if (profile.verified) return res.json(alreadyVerified);
     if (!profile.google_place_id) {
       // A claim on nothing cannot be checked against anything. Same next step
       // the advisor and dashboard name for the same condition.
@@ -463,7 +462,7 @@ router.post('/request-verification', requireVerified, async (req, res) => {
       `UPDATE venue_profiles
           SET verification_requested_at = NOW(),
               updated_at = NOW()
-        WHERE user_id = $1 AND verification_requested_at IS NULL
+        WHERE user_id = $1 AND verification_requested_at IS NULL AND verified = false
         RETURNING verification_requested_at`,
       [req.user.id]
     );
@@ -473,10 +472,12 @@ router.post('/request-verification', requireVerified, async (req, res) => {
       // The answer has to carry the ORIGINAL timestamp: the copy below says the request
       // is already in, and a null beside that sentence reads as a request that is not.
       const existing = await pool.query(
-        'SELECT verification_requested_at FROM venue_profiles WHERE user_id = $1',
+        'SELECT verified, verification_requested_at FROM venue_profiles WHERE user_id = $1',
         [req.user.id]
       );
       if (existing.rows.length === 0) return res.status(404).json({ error: 'No venue profile found' });
+      // Verified since the read at the top, so nothing was written and nothing is left to check.
+      if (existing.rows[0].verified) return res.json(alreadyVerified);
       requestedAt = existing.rows[0].verification_requested_at;
     }
 
