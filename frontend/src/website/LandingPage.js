@@ -675,7 +675,7 @@ export default function LandingPage() {
               card while they decide.
             </p>
             <div className="lp-venues-actions">
-              <a className="lp-btn lp-btn-cream" href="/app?venue=true">
+              <a className="lp-btn lp-btn-cream" href="/app?venue=true&setup=1">
                 Set up your venue
               </a>
               <a className="lp-btn lp-btn-ghost" href={`mailto:${CONTACT_EMAIL}?subject=Flock%20for%20venues`}>
@@ -746,7 +746,7 @@ export default function LandingPage() {
                 <li>Reply to reviews from people who went</li>
                 <li>Print a QR code that starts a plan with you</li>
               </ul>
-              <a className="lp-btn lp-btn-navy" href="/app?venue=true">
+              <a className="lp-btn lp-btn-navy" href="/app?venue=true&setup=1">
                 Set up your venue
               </a>
               <p className="lp-venue-signin">

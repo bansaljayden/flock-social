@@ -53,7 +53,7 @@ describe('where the mark is written, read and removed', () => {
   });
 
   test('choosing the ordinary sign-in from the portal ends it', () => {
-    expect(APP).toMatch(/onSwitchToUserLogin=\{\(\) => \{ setVenueLoginFlag\(false\); setAuthScreen\('login'\); \}\}/);
+    expect(APP).toMatch(/onSwitchToUserLogin=\{\(\) => \{ setVenueLoginFlag\(false\); setVenueSetupAsked\(false\); setAuthScreen\('login'\); \}\}/);
   });
 
   test('onboarding removes it when it finishes and when the person says they are not a venue', () => {

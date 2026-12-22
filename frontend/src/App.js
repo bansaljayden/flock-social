@@ -17943,6 +17943,10 @@ const FlockApp = () => {
     if (new URLSearchParams(window.location.search || '').get('venue') === 'true') return 'venue-login';
     return 'login';
   });
+  // The site's Set up your venue button asks for the register half of the venue sign-in.
+  const [venueSetupAsked, setVenueSetupAsked] = useState(() => (
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search || '').get('setup') === '1'
+  ));
   // The address typed on one sign-in screen, for the screen opened in its place.
   const [authEmail, setAuthEmail] = useState('');
   const [authChecking, setAuthChecking] = useState(true);
@@ -18071,6 +18075,7 @@ const FlockApp = () => {
     sessionLiveRef.current = true;
     setSessionNote('');
     setAuthEmail('');
+    setVenueSetupAsked(false);
     setAuthUser(user);
     // A place this tab's /plan/ page kept is now this account's, for a confirm link opened in another tab.
     bindPlanPlace(user && user.id);
@@ -18264,7 +18269,8 @@ const FlockApp = () => {
             beginSession(user);
             setVenueLoginFlag(true);
           }}
-          onSwitchToUserLogin={() => { setVenueLoginFlag(false); setAuthScreen('login'); }}
+          onSwitchToUserLogin={() => { setVenueLoginFlag(false); setVenueSetupAsked(false); setAuthScreen('login'); }}
+          startOnRegister={venueSetupAsked}
         />
       </React.Suspense>
     ) : (

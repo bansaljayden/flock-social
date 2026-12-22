@@ -75,7 +75,7 @@ test('the In their vote count opens the list of those flocks on the Events tab',
 test('the For venues section starts the set-up itself, with email as the second way in', () => {
   const section = landing.slice(landing.indexOf('id="venues"'), landing.indexOf('id="pricing"'));
   expect(section).toMatch(/<h2 id="lp-h-venues">Run a venue\?<\/h2>/);
-  const setUp = section.search(/<a className="lp-btn lp-btn-cream" href="\/app\?venue=true">\s*Set up your venue\s*<\/a>/);
+  const setUp = section.search(/<a className="lp-btn lp-btn-cream" href="\/app\?venue=true&setup=1">\s*Set up your venue\s*<\/a>/);
   expect(setUp).toBeGreaterThan(-1);
   expect(setUp).toBeLessThan(section.indexOf('mailto:'));
 });
@@ -88,7 +88,7 @@ test('the door back exists under You, and the website has one too', () => {
   expect(app).not.toMatch(/You can switch modes anytime in your profile/);
   expect(profile).toMatch(/\{ l: 'Venue dashboard', s: 'venue', icon: Icons\.mapPin \}/);
   expect(profile).toMatch(/if \(m\.s === 'venue'\) \{ openVenueDashboard\(\); return; \}/);
-  expect(landing).toMatch(/<a className="lp-btn lp-btn-navy" href="\/app\?venue=true">\s*Set up your venue\s*<\/a>/);
+  expect(landing).toMatch(/<a className="lp-btn lp-btn-navy" href="\/app\?venue=true&setup=1">\s*Set up your venue\s*<\/a>/);
   expect(landing).toMatch(/Already set up\? <a href="\/app\?venue=true">Sign in<\/a>/);
   expect(app).toMatch(/get\('venue'\) === 'true'\) return 'venue-login';/);
   // The goals step no longer says it can be changed later (its line went with

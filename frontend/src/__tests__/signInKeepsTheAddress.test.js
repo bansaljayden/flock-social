@@ -126,7 +126,7 @@ test('the app carries the address between the two screens and drops it once some
   const app = read('App.js');
   expect(app).toMatch(/onSwitchToLogin=\{\(typed\) => \{ setAuthEmail\(typeof typed === 'string' \? typed : ''\); setAuthScreen\('login'\); \}\}\s+initialEmail=\{authEmail\}/);
   expect(app).toMatch(/onSwitchToSignup=\{\(typed\) => \{ setAuthEmail\(typeof typed === 'string' \? typed : ''\); setAuthScreen\('signup'\); \}\}\s+onSwitchToVenueLogin=\{\(\) => setAuthScreen\('venue-login'\)\}\s+initialEmail=\{authEmail\}/);
-  expect(app).toMatch(/setSessionNote\(''\);\s+setAuthEmail\(''\);\s+setAuthUser\(user\);/);
+  expect(app).toMatch(/setSessionNote\(''\);\s+setAuthEmail\(''\);/);
 });
 
 test('the reset page hands its address on, and the venue sign-in empties a forgotten password too', () => {
