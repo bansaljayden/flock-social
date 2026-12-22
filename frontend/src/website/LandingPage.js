@@ -668,14 +668,17 @@ export default function LandingPage() {
       <section className="lp-sec lp-sec-navy lp-on-navy lp-venues" id="venues" aria-labelledby="lp-h-venues">
         <div className="lp-wrap lp-venues-in">
           <div className="lp-venues-copy">
-            <h2 id="lp-h-venues">Run a bar or a restaurant?</h2>
+            <h2 id="lp-h-venues">Run a venue?</h2>
             <p className="lp-lead">
               Once your venue is verified, a free account shows which flocks have
               you in their vote this week, and you can put a deal on your venue’s
               card while they decide.
             </p>
             <div className="lp-venues-actions">
-              <a className="lp-btn lp-btn-cream" href={`mailto:${CONTACT_EMAIL}?subject=Flock%20for%20venues`}>
+              <a className="lp-btn lp-btn-cream" href="/app?venue=true">
+                Set up your venue
+              </a>
+              <a className="lp-btn lp-btn-ghost" href={`mailto:${CONTACT_EMAIL}?subject=Flock%20for%20venues`}>
                 Email us about your venue
               </a>
             </div>
