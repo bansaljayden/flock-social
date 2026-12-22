@@ -26,6 +26,7 @@ import VenueDealLine from '../components/venue/VenueDealLine';
 // Places data off a Google map (components/ui/GoogleCredit.js).
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { initialOf } from '../lib/initialOf';
+import { withMyVoteOn, withPlansPlace } from '../lib/venuePick';
 
 // The "How was it?" card's empty draft, as App.js starts it.
 const NO_FEEDBACK = { crowdLevel: null, priceWorth: null, rating: null };
@@ -196,6 +197,8 @@ export default function FlockDetail({
     // A completed flock whose roster still carries an unmarked member.
     const attendanceOwed = isDone && acceptedMembers.some(m => typeof m === 'object' && (m.attendance || 'unmarked') === 'unmarked');
     const hasVenue = flock.venue && flock.venue !== 'TBD';
+    // The chat's poll lists the same rows.
+    const voteRows = withPlansPlace(flock.votes, flock.venue);
     // PUT /api/flocks/:id is creator-only, so only the creator gets the control.
     const isCreator = String(flock.creatorId) === String(authUser?.id);
     // Exactly one person is in, that person is you, and nobody else was asked.
@@ -717,12 +720,12 @@ export default function FlockDetail({
 
           {/* Venue votes — the flock-detail venue action itself moved up under
               the venue card, and chat's action is the Open Chat button below. */}
-          {flock.votes && flock.votes.length > 0 && (
+          {voteRows.length > 0 && (
             <>
             <div style={{ height: '1px', background: 'var(--border-default)', margin: '0 -16px' }} />
             <div style={{ padding: '12px 0 6px' }}>
               <h4 style={{ color: colors.navy, margin: '0 0 4px', fontSize: 'var(--t-body)', fontWeight: '700' }}>Venue votes</h4>
-              {flock.votes.map((v, vi) => {
+              {voteRows.map((v, vi) => {
                 const myVote = flock.votes.find(vt => vt.voters.includes('You'))?.venue || null;
                 const isMyVote = myVote === v.venue;
                 const count = voteTotal(v);
@@ -737,12 +740,12 @@ export default function FlockDetail({
                         ? flock.votes
                           .map(vt => ({ ...vt, voters: vt.voters.filter(x => x !== 'You') }))
                           .filter(vt => voteTotal(vt) > 0)
-                        : flock.votes.map(vt => ({ ...vt, voters: vt.venue === v.venue ? [...vt.voters, 'You'] : vt.voters.filter(x => x !== 'You') }));
+                        : withMyVoteOn(flock.votes, { name: v.venue, type: 'Venue', place_id: v.place_id || (v.venue === flock.venue ? flock.venueId : null) || null });
                       updateFlockVotes(selectedFlockId, newVotes);
                     },
                   };
                   return (
-                  <VoteRow key={v.venue} {...voteRowProps} style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none', borderBottom: vi < flock.votes.length - 1 ? '1px solid var(--border-subtle)' : 'none', padding: '10px 0', cursor: isCompleted ? 'default' : 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+                  <VoteRow key={v.venue} {...voteRowProps} style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none', borderBottom: vi < voteRows.length - 1 ? '1px solid var(--border-subtle)' : 'none', padding: '10px 0', cursor: isCompleted ? 'default' : 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, display: 'flex', alignItems: 'center', gap: '5px' }}>{isMyVote && Icons.check(colors.steel, 12)}{v.venue}</span>
                       {v.type && !/^venue$/i.test(String(v.type).trim()) && <span style={{ display: 'block', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{v.type}</span>}

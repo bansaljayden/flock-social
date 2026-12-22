@@ -64,7 +64,7 @@ import { hapticSuccess, hapticSelection } from '../services/haptics';
 /* A half-written message, per flock, for the length of the session. */
 import { readFlockDraft, keepFlockDraft, flockDraftGeneration } from '../lib/flockDrafts';
 import { localeTime } from '../lib/localeFormat';
-import { withMyVoteOn } from '../lib/venuePick';
+import { withMyVoteOn, withPlansPlace } from '../lib/venuePick';
 import { initialOf } from '../lib/initialOf';
 import { photoFailure } from '../lib/fullPhoto';
 
@@ -984,13 +984,7 @@ export default function ChatDetail({
     // be an array of highlight nodes, which is not a thing to send to a server.
     /* The sheet stays for browsing and suggesting. The place the plan was made with is one of the
        options before anyone votes for it, as it is in the vote panel. */
-    const pollVoteRows = (() => {
-      const rows = flock.votes || [];
-      const assigned = flock.venue && flock.venue !== 'TBD' ? flock.venue : null;
-      return assigned && rows.length > 0 && !rows.some(v => v.venue === assigned)
-        ? [...rows, { venue: assigned, type: 'Assigned', voters: [], guestCount: 0 }]
-        : rows;
-    })();
+    const pollVoteRows = withPlansPlace(flock.votes, flock.venue);
     const pollLockedName = (flock.status === 'confirmed' || flock.status === 'completed')
       ? (flock.venue && flock.venue !== 'TBD' ? flock.venue : null)
       : null;

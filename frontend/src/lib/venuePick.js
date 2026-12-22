@@ -16,6 +16,16 @@ export function withMyVoteOn(votes, { name, type, place_id: placeId }) {
   return moved;
 }
 
+// The place the plan was made with is one of the options before anyone votes for it. Only beside
+// other options: with no votes at all there is no list.
+export function withPlansPlace(votes, venue) {
+  const rows = votes || [];
+  const assigned = venue && venue !== 'TBD' ? venue : null;
+  return assigned && rows.length > 0 && !rows.some((v) => v.venue === assigned)
+    ? [...rows, { venue: assigned, type: 'Assigned', voters: [], guestCount: 0 }]
+    : rows;
+}
+
 // The plans a place found on Discover can still go into: not finished, and not Locked in, Done
 // or Called off.
 export function plansTakingAPlace(flocks) {

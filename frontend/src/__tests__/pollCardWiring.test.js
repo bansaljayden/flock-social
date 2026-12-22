@@ -170,8 +170,13 @@ describe('the chat poll lists the place the plan was made with', () => {
   const CHAT = require('fs').readFileSync(require('path').join(__dirname, '../screens/ChatDetail.js'), 'utf8').replace(/\r\n/g, '\n');
 
   test('as an option with no votes until someone picks it, the way the vote panel shows it', () => {
-    expect(CHAT).toContain("? [...rows, { venue: assigned, type: 'Assigned', voters: [], guestCount: 0 }]");
+    const PICK = require('fs').readFileSync(require('path').join(__dirname, '../lib/venuePick.js'), 'utf8').replace(/\r\n/g, '\n');
+    expect(PICK).toContain("? [...rows, { venue: assigned, type: 'Assigned', voters: [], guestCount: 0 }]");
     // Only beside other options: with no votes at all there is no poll, as before.
-    expect(CHAT).toContain('return assigned && rows.length > 0 && !rows.some(v => v.venue === assigned)');
+    expect(PICK).toContain('return assigned && rows.length > 0 && !rows.some((v) => v.venue === assigned)');
+    expect(CHAT).toContain('const pollVoteRows = withPlansPlace(flock.votes, flock.venue);');
+    // The plan page lists the same rows.
+    const PLAN_PAGE = require('fs').readFileSync(require('path').join(__dirname, '../screens/FlockDetail.js'), 'utf8');
+    expect(PLAN_PAGE).toContain('const voteRows = withPlansPlace(flock.votes, flock.venue);');
   });
 });
