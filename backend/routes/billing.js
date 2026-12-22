@@ -1155,7 +1155,7 @@ router.post('/:flockId/remind',
 
       // Read before the claim, so a failed read does not use up the hour.
       const io = req.app.get('io');
-      const invisible = new Set(io ? await getInvisibleUserIds(userId) : []);
+      const invisible = new Set(await getInvisibleUserIds(userId));
 
       const claim = await pool.query(BILL_REMINDER_CLAIM_SQL, [`bill_remind:${flockId}`, BILL_REMINDER_WINDOW_MINUTES]);
       if (claim.rowCount === 0) {
@@ -1173,8 +1173,10 @@ router.post('/:flockId/remind',
         io.to(`user:${id}`).emit('bill_reminder', { flockId, flockName, fromName: payerName });
       }
 
-      // One person: their id too, block or not, so the payer's screen names whoever this picked.
-      res.json(ids.length === 1 ? { reminded: 1, remindedId: ids[0] } : { reminded: ids.length });
+      // One person the payer's bill shows: their id too, so the payer's screen names whoever
+      // this picked. A share that bill hides stays a count, as it is there.
+      const named = ids.length === 1 && !invisible.has(ids[0]);
+      res.json(named ? { reminded: 1, remindedId: ids[0] } : { reminded: ids.length });
 
       try {
         await Promise.allSettled(ids.map((id) => pushAlways(
