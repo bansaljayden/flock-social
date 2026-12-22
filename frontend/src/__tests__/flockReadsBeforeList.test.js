@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { localeTime, localeDate, localeDateTime } = require('../lib/localeFormat');
 const { liftReaders } = require('../services/flockReaders');
-const { askedMemberIds, askedCount } = require('../lib/planAsked');
+const { askedMemberIds, askedCount, notGoingPeople } = require('../lib/planAsked');
 
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
 
@@ -137,6 +137,7 @@ function app({ flocks = [], screen = 'chatDetail' } = {}) {
     blockedIdsRef: { current: new Set() },
     guestRsvpId: H.guestRsvpId,
     askedMemberIds,
+    notGoingPeople,
     setFlocks,
   });
   const loadFlockVotes = run(`${callback('loadFlockVotes')}\nreturn loadFlockVotes;`, {
@@ -210,6 +211,7 @@ function app({ flocks = [], screen = 'chatDetail' } = {}) {
           blockedIdsRef: { current: new Set() },
           guestRsvpId: H.guestRsvpId,
           askedMemberIds,
+          notGoingPeople,
           setFlocks,
           noteRowlessRead,
           loadFlockVotes,

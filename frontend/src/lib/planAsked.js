@@ -8,6 +8,13 @@ export const askedMemberIds = (serverMembers, blockedIds) => (Array.isArray(serv
   .filter((m) => m && typeof m === 'object' && m.id != null && !(blockedIds && blockedIds.has(String(m.id))))
   .map((m) => String(m.id));
 
+// Everyone the server listed who has not said yes, with their answer, for the faces the plan
+// screen's "of 5" counts.
+export const notGoingPeople = (serverMembers, blockedIds) => (Array.isArray(serverMembers) ? serverMembers : [])
+  .filter((m) => m && typeof m === 'object' && m.id != null && m.status && m.status !== 'accepted'
+    && !(blockedIds && blockedIds.has(String(m.id))))
+  .map((m) => ({ id: m.id, name: m.name, image: m.profile_image_url || null, status: m.status }));
+
 // More people asked while the plan is open here. A plan whose roster has not been read has no list
 // to add to, and its next read brings everybody.
 export const withMoreAsked = (flock, ids, blockedIds) => {

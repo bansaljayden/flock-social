@@ -223,7 +223,7 @@ describe('somebody joins, leaves or is asked while the plan is being read', () =
 
 describe('App.js keeps askedIds', () => {
   test('both roster loaders store it from the server\'s members and the block list', () => {
-    expect(app).toMatch(/import \{ askedMemberIds, withMoreAsked \} from '\.\/lib\/planAsked';/);
+    expect(app).toMatch(/import \{ askedMemberIds, notGoingPeople, withMoreAsked \} from '\.\/lib\/planAsked';/);
     const stores = app.match(/askedIds: askedMemberIds\(data\.members, blockedIdsRef\.current\)/g) || [];
     expect(stores).toHaveLength(2);
     // One in refreshFlockRoster, one in the plan screen's own read.

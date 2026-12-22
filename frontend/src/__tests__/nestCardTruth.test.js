@@ -374,7 +374,7 @@ describe('joining from an invite card', () => {
       expect(h.flocks.map((f) => f.id)).toEqual([41]);
       expect(h.flocks[0].memberStatus).toBe('accepted');
       expect(h.pending).toEqual([]);
-      expect(h.calls.toasts[0].message).toBe('Joined Budget night!');
+      expect(h.calls.toasts[0].message).toBe('Joined Budget night');
       // And the hand feels it, once.
       expect(h.calls.buzzes).toBe(1);
     });
@@ -558,7 +558,7 @@ describe('joining from an invite card', () => {
     await done;
     expect(h.calls.screens).toEqual([]);
     // The join itself still happened and still said so.
-    expect(h.calls.toasts[0].message).toBe('Joined Budget night!');
+    expect(h.calls.toasts[0].message).toBe('Joined Budget night');
   });
 
   it('a refused join opens nothing, keeps the card, and lets the next tap through', async () => {
