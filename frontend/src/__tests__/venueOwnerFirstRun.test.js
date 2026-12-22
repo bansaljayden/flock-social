@@ -61,6 +61,17 @@ test('the deal toast, the claim repair and the intelligence labels tell the trut
   expect(dash).toMatch(/typical for your category/);
 });
 
+test('the In their vote count opens the list of those flocks on the Events tab', () => {
+  const start = dash.indexOf('>In their vote</p>');
+  expect(start).toBeGreaterThan(-1);
+  const tile = dash.slice(start, dash.indexOf('</button>', start));
+  expect(tile).toContain("onClick={() => setVenueTab('events')}");
+  expect(tile).toContain('aria-label="See which flocks have you in their vote"');
+  // And the Events tab is where that list is.
+  const events = dash.slice(dash.indexOf("venueTab === 'events' && ("));
+  expect(events.indexOf('Flocks with you in their vote</h3>')).toBeGreaterThan(-1);
+});
+
 test('the For venues section starts the set-up itself, with email as the second way in', () => {
   const section = landing.slice(landing.indexOf('id="venues"'), landing.indexOf('id="pricing"'));
   expect(section).toMatch(/<h2 id="lp-h-venues">Run a venue\?<\/h2>/);

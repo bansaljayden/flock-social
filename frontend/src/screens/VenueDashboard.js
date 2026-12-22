@@ -1151,13 +1151,17 @@ export default function VenueDashboard({
                 <p style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: '4px 0 0' }}>{tonightPeak ? tonightPeak.score : '–'}</p>
                 <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{tonightPeak ? `around ${spokenHourLabel(tonightPeak.hour)}` : (todayIntel && todayIntel.closed ? 'Closed today' : '')}</p>
               </div>
-              <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
+              <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)', position: 'relative' }}>
                 {/* The route lists a plan going here, or still deciding with this venue as
                     its pick or in a member's vote, so every surface says "in their vote"
                     and nothing more. */}
                 <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>In their vote</p>
                 <p style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: '4px 0 0' }}>{(venueListErrors.incomingFlocks || venueListErrors.incomingFlocksLocked || venueListErrors.incomingFlocksUnverified || !venueListLoaded.incomingFlocks) ? '–' : realIncomingFlocks.length}</p>
                 <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>flocks, now and the week ahead</p>
+                {/* The list itself is on the Events tab, so the whole tile opens it. */}
+                <button type="button" onClick={() => setVenueTab('events')} aria-label="See which flocks have you in their vote" style={{ position: 'absolute', inset: 0, width: '100%', background: 'transparent', border: 'none', borderRadius: 'inherit', cursor: 'pointer', padding: 0 }}>
+                  <span aria-hidden="true" style={{ position: 'absolute', top: '12px', right: '12px', display: 'flex' }}>{Icons.chevronRight(colors.steel, 14)}</span>
+                </button>
               </div>
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                 <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>{weekByDay ? 'Biggest day ahead' : 'Biggest night ahead'}</p>
