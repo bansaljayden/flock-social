@@ -170,13 +170,15 @@ describe('the chat poll lists the place the plan was made with', () => {
   const CHAT = require('fs').readFileSync(require('path').join(__dirname, '../screens/ChatDetail.js'), 'utf8').replace(/\r\n/g, '\n');
 
   test('as an option with no votes until someone picks it, the way the vote panel shows it', () => {
-    const PICK = require('fs').readFileSync(require('path').join(__dirname, '../lib/venuePick.js'), 'utf8').replace(/\r\n/g, '\n');
-    expect(PICK).toContain("? [...rows, { venue: assigned, type: 'Assigned', voters: [], guestCount: 0 }]");
-    // Only beside other options: with no votes at all there is no poll, as before.
-    expect(PICK).toContain('return assigned && rows.length > 0 && !rows.some((v) => v.venue === assigned)');
-    expect(CHAT).toContain('const pollVoteRows = withPlansPlace(flock.votes, flock.venue);');
+    // Each surface hands the helper the plan's place id, so the row it lists carries it.
+    expect(CHAT).toContain('const pollVoteRows = withPlansPlace(flock.votes, flock.venue, flock.venueId);');
+    // The vote sheet takes its rows from the same helper, and lists the place with no votes at all.
+    expect(CHAT).toContain('const votesWithAssigned = withPlansPlace(flockVotes, flock.venue, flock.venueId, { alone: true });');
+    expect(CHAT).not.toContain("type: 'Assigned'");
     // The plan page lists the same rows.
     const PLAN_PAGE = require('fs').readFileSync(require('path').join(__dirname, '../screens/FlockDetail.js'), 'utf8');
-    expect(PLAN_PAGE).toContain('const voteRows = withPlansPlace(flock.votes, flock.venue);');
+    expect(PLAN_PAGE).toContain('const voteRows = withPlansPlace(flock.votes, flock.venue, flock.venueId);');
+    // The row carries the id, so the tap does not look it up.
+    expect(PLAN_PAGE).not.toContain('flock.venueId : null');
   });
 });

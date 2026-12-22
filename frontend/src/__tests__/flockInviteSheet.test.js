@@ -277,7 +277,8 @@ describe('sharing the invite link', () => {
   });
 
   test('a declined share sheet and a browser without one both still land somewhere', () => {
-    expect(share).toContain("if (e?.name === 'AbortError') return;");
+    // Only a sheet that was up long enough to have been seen counts as declined.
+    expect(share).toContain("if (e?.name === 'AbortError' && Date.now() - asked >= SHARE_SHEET_SEEN_MS) return;");
     expect(share).toContain('navigator.clipboard.writeText(url)');
   });
 });

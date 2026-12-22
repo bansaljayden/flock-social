@@ -716,6 +716,56 @@ describe('Share invite link, in the invite sheet', () => {
     }
   });
 
+  test('backing out of the share sheet says nothing and copies nothing', async () => {
+    api.createFlockInviteLink.mockResolvedValue({ url: 'https://flockcorp.com/i/old' });
+    const backedOut = () => Promise.reject(Object.assign(new Error('Share canceled'), { name: 'AbortError' }));
+    // The sheet was up for a second before it was closed.
+    let clock = Date.now();
+    let now = null;
+    const restoreShare = stubShare(() => { clock += 1000; return backedOut(); });
+    const restoreClipboard = stubClipboard(() => Promise.resolve());
+    try {
+      const { p } = openSheet();
+      await linkHeld();
+      now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+      fireEvent.click(screen.getByRole('button', { name: /Share invite link/ }));
+      await act(async () => {});
+      expect(navigator.share).toHaveBeenCalledTimes(1);
+      expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+      expect(p.showToast).not.toHaveBeenCalled();
+      expect(p.setCopiedInviteUrl).not.toHaveBeenCalled();
+    } finally {
+      if (now) now.mockRestore();
+      restoreClipboard();
+      restoreShare();
+    }
+  });
+
+  test('a share sheet that never opened still hands over the link, on the first tap and on the next', async () => {
+    api.createFlockInviteLink.mockResolvedValue({ url: 'https://flockcorp.com/i/old' });
+    // A browser that cannot open its share sheet answers at once, under the name a back-out has.
+    const restoreShare = stubShare(() => Promise.reject(Object.assign(new Error('Share failed'), { name: 'AbortError' })));
+    const restoreClipboard = stubClipboard(() => Promise.resolve());
+    try {
+      const { p, rerender } = openSheet();
+      await linkHeld();
+      fireEvent.click(screen.getByRole('button', { name: /Share invite link/ }));
+      await waitFor(() => expect(p.setCopiedInviteUrl).toHaveBeenCalledWith('https://flockcorp.com/i/old'));
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://flockcorp.com/i/old');
+      expect(p.showToast).toHaveBeenCalledWith('Invite link copied');
+      // With the link on show, the next tap copies it and says so again.
+      rerender(React.createElement(ChatDetail, { ...p, copiedInviteUrl: 'https://flockcorp.com/i/old' }));
+      expect(screen.getByRole('status').textContent).toContain('Copied.');
+      p.showToast.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: /Share invite link/ }));
+      await waitFor(() => expect(p.showToast).toHaveBeenCalledWith('Invite link copied'));
+      expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(2);
+    } finally {
+      restoreClipboard();
+      restoreShare();
+    }
+  });
+
   test('a tap with no link in hand yet fetches it, shows it, and leaves the share for the next tap', async () => {
     // The fetch from opening the sheet was refused, so nothing is held.
     api.createFlockInviteLink.mockRejectedValueOnce(new Error('offline'));

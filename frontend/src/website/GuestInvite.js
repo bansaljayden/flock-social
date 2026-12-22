@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { budgetQuestionFor } from '../lib/nestTime';
+import { samePlace } from '../lib/venuePick';
 import Icons from '../components/ui/Icons';
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { lsGet } from '../lib/storage';
@@ -22,6 +23,10 @@ const JOIN_NAME_MAX = 18;
 
 // A roster is a list of people, not a directory.
 const ROSTER_SHOWN = 14;
+
+// The most vote rows the server sends: guestTalliesWeighted in backend/routes/guest.js keeps the
+// twelve places with the most votes.
+const VENUES_SENT_MAX = 12;
 
 // Escaped rather than literal so the source file stays pure ASCII and cannot
 // pick up mojibake from a tool that guesses the encoding wrong.
@@ -451,20 +456,25 @@ export default function GuestInvite() {
       .filter((v) => v && typeof v.venue_name === 'string' && v.venue_name)
       .map((v) => ({ venue_name: v.venue_name, votes: Number(v.votes) || 0 }));
     const chosen = flock && flock.chosenVenue;
-    if (chosen && !rows.some((v) => v.venue_name === chosen)) {
-      rows.push({ venue_name: chosen, votes: 0 });
+    if (chosen && !rows.some((v) => samePlace(v.venue_name, chosen))) {
+      // A full list is the places with the most votes, so the one it left out may have as many
+      // as its last place. A list with room left would have carried it.
+      const atMost = rows.length >= VENUES_SENT_MAX ? Math.min(...rows.map((v) => v.votes)) : 0;
+      rows.push({ venue_name: chosen, votes: 0, atMost });
     }
     return rows.sort((a, b) => b.votes - a.votes);
   }, [data, flock]);
 
+  // Whether a vote row is the host's pick, under whichever spelling it was voted for.
+  const isThePick = (v) => !!flock && samePlace(v.venue_name, flock.chosenVenue);
+
   // Set when another place has more votes than the host's own pick, which the Where line
   // then may not call the vote's.
   const aheadOfThePick = (() => {
-    const chosen = flock && flock.chosenVenue;
-    if (!chosen || venues.length === 0 || venues[0].venue_name === chosen) return null;
-    const picks = (venues.find((v) => v.venue_name === chosen) || {}).votes || 0;
-    if (venues[0].votes <= picks) return null;
-    const tied = venues.filter((v) => v.venue_name !== chosen && v.votes === venues[0].votes);
+    if (venues.length === 0 || isThePick(venues[0])) return null;
+    const pick = venues.find(isThePick);
+    if (!pick || venues[0].votes <= Math.max(pick.votes, pick.atMost || 0)) return null;
+    const tied = venues.filter((v) => !isThePick(v) && v.votes === venues[0].votes);
     return tied.length === 1 ? `${venues[0].venue_name} has more votes.` : 'Other places have more votes.';
   })();
 
@@ -1550,7 +1560,7 @@ export default function GuestInvite() {
                 // come back in), but the tally beside it leaves them out, so the row does
                 // not say it is theirs.
                 const mine = rsvpStatus === 'in' && myVote === v.venue_name;
-                const chosen = settled && !!(flock && flock.chosenVenue === v.venue_name);
+                const chosen = settled && isThePick(v);
                 const inner = (
                   <>
                     <span className="gi-venue-top">
