@@ -741,6 +741,7 @@ export default function LandingPage() {
                 <li>Put deals on your card</li>
                 <li>List your events there too</li>
                 <li>Reply to reviews from people who went</li>
+                <li>Print a QR code that starts a plan with you</li>
               </ul>
               <a className="lp-btn lp-btn-navy" href="/app?venue=true">
                 Set up your venue

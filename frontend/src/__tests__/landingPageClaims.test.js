@@ -126,6 +126,14 @@ describe('the page only sells things that exist', () => {
     expect(venueCard).toMatch(/Reply to reviews from people who went</);
     expect(api).toMatch(/replyToReview/);
 
+    // "Print a QR code that starts a plan with you": the dashboard saves a card holding the
+    // venue's /plan/ link, and the site serves that link.
+    expect(venueCard).toMatch(/Print a QR code that starts a plan with you</);
+    const dashboard = fs.readFileSync(path.join(__dirname, '..', 'screens', 'VenueDashboard.js'), 'utf8');
+    expect(dashboard).toMatch(/const flockLink = planLinkFor\(/);
+    expect(dashboard).toMatch(/qrCardFile\(svg, \{ venueName: venueProfile\?\.business_name/);
+    expect(fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8')).toMatch(/p\.startsWith\('\/plan\/'\)/);
+
     // Wherever it comes back, the route and the call behind it have to exist.
     if (/hour-by-hour forecast/i.test(venueCard)) {
       expect(api).toMatch(/venue-dashboard\/intelligence/);
