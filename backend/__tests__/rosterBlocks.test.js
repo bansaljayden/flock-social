@@ -243,6 +243,22 @@ test('the flock list counts heads the same way, so the two screens cannot disagr
     'the counts stay unfiltered where they now live — filtering here decrements the head count for the blocker alone');
 });
 
+test('the flock list says when a plan with nobody else on it has an invitation out', async () => {
+  on(/FROM flocks f/, () => ({ rows: [
+    { id: 9, name: 'Dinner', member_status: 'accepted', creator_name: 'Ava', member_count: '1', guest_count: 0, going_count: 1, member_previews: [], invites_out: true },
+    { id: 10, name: 'Brunch', member_status: 'invited', creator_name: 'Ben', member_count: '1', guest_count: 0, going_count: 1, invites_out: true },
+  ] }));
+
+  const res = await call('GET', '/api/flocks');
+
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.body.flocks[0].invites_out, true);
+  assert.ok(!('invites_out' in res.body.flocks[1]), 'an invitation card carries counts only');
+
+  const sql = sqlOf(/member_previews/).replace(/\s+/g, ' ');
+  assert.match(sql, /CASE WHEN c\.member_count \+ c\.guest_count <= 1 THEN EXISTS \( SELECT 1 FROM flock_members ifm WHERE ifm\.flock_id = f\.id AND ifm\.status = 'invited' \) ELSE FALSE END AS invites_out/);
+});
+
 test('an invitee gets counts and no names at all, blocked or otherwise', async () => {
   // The invite-card branch returns before any roster read, so it must not be
   // assumed to inherit the filter below it.

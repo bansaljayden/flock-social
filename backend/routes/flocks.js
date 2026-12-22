@@ -424,6 +424,13 @@ router.get('/', async (req, res) => {
               -- What a new bill divides by, which is not the headcount: see
               -- billableCountOf above.
               c.billable_count,
+              -- For a plan with nobody else on it: whether an invitation is still unanswered, so
+              -- the Nest stops asking for people once some were asked. The CASE keeps the probe
+              -- to those plans.
+              CASE WHEN c.member_count + c.guest_count <= 1 THEN EXISTS (
+                SELECT 1 FROM flock_members ifm
+                 WHERE ifm.flock_id = f.id AND ifm.status = 'invited'
+              ) ELSE FALSE END AS invites_out,
               -- Blocked people are filtered here and not afterwards, because of the LIMIT 4:
               -- filtering later would return three faces where four visible members exist.
               (SELECT json_agg(row_to_json(m) ORDER BY m.is_creator DESC, m.id)

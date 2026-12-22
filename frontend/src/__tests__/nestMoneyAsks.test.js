@@ -65,6 +65,23 @@ describe('what the Nest asks for, and in what order', () => {
     expect(justYou(plan(28, { status: 'voting' }))).toBe(false);
     expect(justYou(null)).toBe(false);
   });
+
+  test('once somebody has been asked, the plan asks for a vote and not for more people', () => {
+    const asked = plan(29, { status: 'voting', memberCount: 1, invitesOut: true, name: 'Friday night out' });
+    expect(justYou(asked)).toBe(false);
+    const asks = nestAsks([asked], [asked], [asked].filter(justYou));
+    expect(asks.map((a) => a.kind)).toEqual(['vote']);
+    expect(justYou(plan(30, { status: 'voting', memberCount: 1, invitesOut: false }))).toBe(true);
+  });
+
+  test('the list, the create form, a rerun and the invite sheet each say when somebody was asked', () => {
+    const read = (...p) => require('fs').readFileSync(require('path').join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
+    const app = read('App.js');
+    expect(app).toContain('invitesOut: f.invites_out === true,');
+    expect(app).toContain('invitesOut: rerunInvited,');
+    expect(app).toContain('if (sent > 0) setFlocks((prev) => prev.map((f) => (f.id === selectedFlockId ? { ...f, invitesOut: true } : f)));');
+    expect(read('screens', 'CreateScreen.js')).toContain('memberCount: 1, invitesOut: acceptedInvites > 0,');
+  });
 });
 
 describe('the words on each row', () => {
