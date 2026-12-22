@@ -1759,8 +1759,9 @@ export default function ChatDetail({
 
         {/* The notification ask, and the only one in the app besides the Set up button in
             Settings. */}
+        {/* It waits while the keys are up, which leaves a short phone room for the messages. */}
         {((flock.memberCount || 1) > 1 || (isCreator && !planClosed)) && notifStatus !== 'granted' && notifStatus !== 'denied'
-          && notifStatus !== 'unsupported' && !notifAskDismissed && (
+          && notifStatus !== 'unsupported' && !notifAskDismissed && keyboard.bottomInset === 0 && (
           <div style={{ padding: '10px 14px', background: 'var(--bg-primary)', borderBottom: `1px solid ${colors.creamDark}`, flexShrink: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               {Icons.bell(colors.navy, 18)}

@@ -98,11 +98,13 @@ export default function ChatInputBar({
       const width = el.clientWidth;
       const sameWidth = width === widthRef.current;
       widthRef.current = width;
+      // chatInput.css stops the box at three lines on a short phone.
+      const cap = Math.min(MAX_FIELD_H, parseFloat(window.getComputedStyle(el).maxHeight) || MAX_FIELD_H);
       const apply = (content) => {
-        const next = Math.min(Math.max(content, MIN_FIELD_H), MAX_FIELD_H);
+        const next = Math.min(Math.max(content, MIN_FIELD_H), cap);
         heightRef.current = next;
         el.style.height = `${next}px`;
-        el.style.overflowY = content > MAX_FIELD_H ? 'auto' : 'hidden';
+        el.style.overflowY = content > cap ? 'auto' : 'hidden';
       };
       if (sameWidth && before !== null && heightRef.current > 0 && text.length > before.length && text.startsWith(before)) {
         const content = el.scrollHeight;

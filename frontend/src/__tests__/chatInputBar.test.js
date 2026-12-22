@@ -738,3 +738,36 @@ describe('the keyboard dock reads the state the chat opens into', () => {
     }
   });
 });
+
+describe('a short phone keeps room for the messages while typing', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
+
+  test('the box stops at three lines where the stylesheet caps it there', () => {
+    const real = window.getComputedStyle;
+    window.getComputedStyle = (el, ...rest) => {
+      const style = real(el, ...rest);
+      if (el && el.tagName === 'TEXTAREA') return { ...style, maxHeight: '80px' };
+      return style;
+    };
+    try {
+      mount({ value: 'a\nb\nc\nd\ne' });
+      expect(field().style.height).toBe('80px');
+      expect(field().style.overflowY).toBe('auto');
+    } finally {
+      window.getComputedStyle = real;
+    }
+  });
+
+  test('the cap is three lines under 700px of height, five above', () => {
+    const css = read('components', 'chat', 'chatInput.css');
+    expect(css).toMatch(/--chat-composer-pill-max-h: 120px;/);
+    expect(css).toMatch(/@media \(max-height: 699px\) \{\n\s+:root \{ --chat-composer-pill-max-h: 80px; \}\n\}/);
+  });
+
+  test('the notification ask waits while the keys are up, in a plan chat and a DM', () => {
+    expect(read('screens', 'ChatDetail.js')).toMatch(/!notifAskDismissed && keyboard\.bottomInset === 0 && \(/);
+    expect(read('screens', 'DmDetail.js')).toMatch(/!notifAskDismissed && keyboard\.bottomInset === 0 && \(/);
+  });
+});
