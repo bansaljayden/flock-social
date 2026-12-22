@@ -1776,6 +1776,8 @@ function registerHandlers(io, socket) {
             AND EXISTS (SELECT 1 FROM users iu WHERE iu.id = flock_members.user_id AND ${INVITE_RELAY_OPEN_SQL})`,
         [flockId, invitedUserIds.map(asId).filter((n) => n !== null), user.id]
       );
+      // Nobody named holds an invite, so there is nothing to tell them or the room.
+      if (invitedRows.rows.length === 0) return;
       // The plan is read LAST, right before the emits, so the answer is as fresh as it
       // can be.
       const flockResult = await pool.query('SELECT id, name, status FROM flocks WHERE id = $1', [flockId]);
