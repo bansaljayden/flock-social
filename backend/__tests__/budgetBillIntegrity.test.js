@@ -1906,9 +1906,22 @@ test('a shell, a quarantined bill, a settled bill and no bill at all are refused
   assert.equal(pr.status, 409, pr.text);
   assert.equal(pr.body.reason, 'settled');
 
+  // An open share kept by somebody who left: the bill still shows it, so the answer is not "everyone has paid".
+  const cy = await mkUser('Cy');
+  const left = await mkFlock(ava, [cy]);
+  assert.equal((await call('POST', `/api/billing/${left}/create`, { token: ava.token, body: { totalAmount: 40 } })).status, 201);
+  await pool.query('DELETE FROM flock_members WHERE flock_id = $1 AND user_id = $2', [left, cy.id]);
+  const shown = await call('GET', `/api/billing/${left}`, { token: ava.token });
+  assert.equal(shown.status, 200, shown.text);
+  assert.equal(shown.body.bill.shareCount - shown.body.bill.settledCount, 1, 'the bill shows one share still open');
+  const lr = await remind(left, ava);
+  assert.equal(lr.status, 409, lr.text);
+  assert.equal(lr.body.reason, 'debtors_left');
+  assert.equal(lr.body.error, 'Whoever still owes you has left this plan, so there is nobody to remind.');
+
   const claimed = await pool.query(
     'SELECT debounce_key FROM push_debounce WHERE debounce_key = ANY($1::text[])',
-    [[none, shell, q, paid].map((id) => `bill_remind:${id}`)]
+    [[none, shell, q, paid, left].map((id) => `bill_remind:${id}`)]
   );
   assert.equal(claimed.rowCount, 0, 'a refused reminder took the hour');
 });

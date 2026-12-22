@@ -1152,6 +1152,19 @@ router.post('/:flockId/remind',
         [bill.id, flockId, userId]
       );
       if (owing.rows.length === 0) {
+        // A share kept by somebody who left the plan is still open on the bill.
+        const left = await pool.query(
+          `SELECT 1
+             FROM bill_split_shares bss
+             JOIN users u ON u.id = bss.user_id AND u.is_banned IS NOT TRUE
+            WHERE bss.bill_id = $1 AND bss.settled IS NOT TRUE AND bss.user_id <> $2
+              AND bss.amount > COALESCE(bss.paid_amount, 0)
+            LIMIT 1`,
+          [bill.id, userId]
+        );
+        if (left.rows.length > 0) {
+          return res.status(409).json({ error: 'Whoever still owes you has left this plan, so there is nobody to remind.', reason: 'debtors_left' });
+        }
         return res.status(409).json({ error: 'Everyone has paid you back, so there is nobody to remind.', reason: 'settled' });
       }
 
