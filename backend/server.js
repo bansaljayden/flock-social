@@ -534,12 +534,23 @@ const authLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
 // it keys on the ACCOUNT and therefore has to reuse that function rather than
 // grow a second copy of it. See the Birdie block below.
 
+// The website's QR page asks for a venue's name signed out. It has its own bucket, so a crowd on
+// one venue's Wi-Fi never spends the signed-in searches' allowance.
+const VENUE_NAME_ROUTE = /^\/api\/venues\/public-name\//;
 const venueSearchLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: 60 * 1000,
   max: 120,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => VENUE_NAME_ROUTE.test(req.originalUrl || ''),
   message: { error: 'Too many venue searches, please try again later' },
+});
+const venueNameLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests, please try again later' },
 });
 
 // Every photo is screened by a paid Vision call. The socket meters them per account, and this is
@@ -700,6 +711,7 @@ const clientCrashLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
 // authLimiter (see its declaration) and must not come out with no ceiling at
 // all. It is the one shared apiLimiter bucket, charged once per request.
 app.use('/api/auth', authLimiter, apiLimiter, authRoutes);
+app.use('/api/venues/public-name', venueNameLimiter);
 app.use('/api/venues', venueSearchLimiter, venueSearchRoutes); // Before /api catch-all — photo proxy needs no auth
 app.use('/api/flocks', apiLimiter, flockRoutes);
 app.use('/api/revenuecat', revenuecatRoutes);                  // RevenueCat webhook (shared-secret, no JWT) — before messages catch-all

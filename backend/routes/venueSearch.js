@@ -773,7 +773,8 @@ router.get('/public-name/:placeId', async (req, res) => {
     );
     const name = rows.length ? String(rows[0].business_name || '').replace(/\s+/g, ' ').trim().slice(0, 80) : '';
     if (!name) return res.status(404).json({ error: 'Not found' });
-    res.set('Cache-Control', 'public, max-age=300');
+    // Never kept by a browser or a cache, so a ban or a lost check takes the name off at once.
+    res.set('Cache-Control', 'no-store');
     return res.json({ name });
   } catch (err) {
     console.error('Venue public name error:', err);
