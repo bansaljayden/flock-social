@@ -107,7 +107,7 @@ describe("the website's page for a venue's link", () => {
     const src = read('website', 'PlanLink.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     expect(src).not.toMatch(/services\/api|XMLHttpRequest|googleapis/);
     expect(src.match(/fetch\(/g)).toHaveLength(1);
-    expect(src).toMatch(/fetch\(`\$\{API\}\/api\/venue-profile\/public-name\/\$\{encodeURIComponent\(placeId\)\}`, \{ signal, credentials: 'omit' \}\)/);
+    expect(src).toMatch(/fetch\(`\$\{API\}\/api\/venues\/public-name\/\$\{encodeURIComponent\(placeId\)\}`, \{ signal, credentials: 'omit' \}\)/);
   });
 
   describe('the venue named on the page', () => {
@@ -124,7 +124,7 @@ describe("the website's page for a venue's link", () => {
       expect(await screen.findByRole('heading', { level: 1, name: 'Plan a night at Copper Kettle Tap Room with your friends' })).toBeTruthy();
       expect(global.fetch).toHaveBeenCalledTimes(1);
       const [url, opts] = global.fetch.mock.calls[0];
-      expect(url.endsWith(`/api/venue-profile/public-name/${PLACE}`)).toBe(true);
+      expect(url.endsWith(`/api/venues/public-name/${PLACE}`)).toBe(true);
       expect(opts.credentials).toBe('omit');
       expect(screen.getByRole('button', { name: 'Start a plan here' })).toBeTruthy();
     });

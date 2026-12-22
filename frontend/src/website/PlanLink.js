@@ -86,7 +86,7 @@ const CSS = `
 // when the answer fails.
 async function venueName(placeId, signal) {
   try {
-    const res = await fetch(`${API}/api/venue-profile/public-name/${encodeURIComponent(placeId)}`, { signal, credentials: 'omit' });
+    const res = await fetch(`${API}/api/venues/public-name/${encodeURIComponent(placeId)}`, { signal, credentials: 'omit' });
     if (!res.ok) return null;
     const body = await res.json();
     const name = typeof body?.name === 'string' ? body.name.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
