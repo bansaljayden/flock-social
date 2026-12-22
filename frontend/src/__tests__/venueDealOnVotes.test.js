@@ -147,6 +147,13 @@ describe('the deal line', () => {
 });
 
 
+test('a time keeps its AM or PM on the same line when the deal wraps', () => {
+  const { container } = render(<VenueDealLine deal={{ title: 'Two-for-one drafts', time_slot: '5 PM to 7 p.m.', days: 'Tuesday' }} />);
+  const line = container.querySelector('[data-deal-line]');
+  expect(line.textContent).toBe('Two-for-one drafts \u00b7 5\u00a0PM to 7\u00a0p.m. \u00b7 Tuesday');
+  expect(line.getAttribute('title')).toBe('Two-for-one drafts \u00b7 5 PM to 7 p.m. \u00b7 Tuesday');
+});
+
 describe('normalizeVotes keeps the deal the server sent this reader', () => {
   test('on the row it came with, and no key on a row with none', () => {
     const [kome, corvid] = normalizeVotes(WIRE, ME);
