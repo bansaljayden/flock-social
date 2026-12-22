@@ -18,6 +18,7 @@ import { cardOpenPill } from '../../lib/cardOpenPill';
 import { isLaterDay } from '../../lib/usualNight';
 import { venueCardFor } from '../../lib/planAsDm';
 import { initialOf } from '../../lib/initialOf';
+import { voteClosedIn } from '../../lib/voteClosed';
 
 // The consent question's two answers, drawn the same: neither is the filled one (the
 // consent block, below, says why).
@@ -440,10 +441,16 @@ export default function BirdiePanel({
                   {msg.voteStage && (
                     <div style={{ marginTop: '8px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', background: 'var(--bg-card-solid)', padding: '12px 14px' }}>
                       <p style={{ margin: 0, fontSize: 'var(--t-label)', fontWeight: '700', color: colors.navy }}>{msg.voteStage.venue.name}</p>
-                      <p style={{ margin: '3px 0 0', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>Your vote in {msg.voteStage.flock_name} goes to this spot. One vote each, so it replaces any vote you already cast there.</p>
-                      <button className="hit44" disabled={birdieActionBusy} onClick={() => confirmBirdieVoteStage(msg.voteStage)} style={{ marginTop: '10px', width: '100%', padding: '10px', borderRadius: 'var(--r-sm)', border: 'none', background: '#1e293b', color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: birdieActionBusy ? 'wait' : 'pointer', opacity: birdieActionBusy ? 0.6 : 1 }}>
-                        {birdieActionBusy ? 'Voting\u2026' : 'Vote for it'}
-                      </button>
+                      {voteClosedIn(flocks, msg.voteStage.flock_id) ? (
+                        <p style={{ margin: '3px 0 0', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>Voting in {msg.voteStage.flock_name} has closed.</p>
+                      ) : (
+                        <>
+                          <p style={{ margin: '3px 0 0', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>Your vote in {msg.voteStage.flock_name} goes to this spot. One vote each, so it replaces any vote you already cast there.</p>
+                          <button className="hit44" disabled={birdieActionBusy} onClick={() => confirmBirdieVoteStage(msg.voteStage)} style={{ marginTop: '10px', width: '100%', padding: '10px', borderRadius: 'var(--r-sm)', border: 'none', background: '#1e293b', color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: birdieActionBusy ? 'wait' : 'pointer', opacity: birdieActionBusy ? 0.6 : 1 }}>
+                            {birdieActionBusy ? 'Voting\u2026' : 'Vote for it'}
+                          </button>
+                        </>
+                      )}
                     </div>
                   )}
                   {msg.venues && msg.venues.length > 0 && (
