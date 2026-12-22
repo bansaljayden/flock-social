@@ -54,7 +54,7 @@ describe('the friends list the sheet never had', () => {
       "flockInviteSearch.trim().length === 0 && (",
       '{/* Send button */}'
     );
-    expect(emptyBox).toContain('flockInviteRest.map(renderFlockInviteRow)');
+    expect(emptyBox).toContain('[...flockInviteRest, ...flockInviteOnPlan].map(renderFlockInviteRow)');
   });
 
   test('"Available tonight" survives as its own group above it', () => {

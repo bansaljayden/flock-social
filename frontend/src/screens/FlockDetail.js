@@ -166,6 +166,10 @@ export default function FlockDetail({
     const goingGuests = (flock.guests || []).filter(g => g.status === 'accepted');
     const goingCount = acceptedMembers.length + goingGuests.length;
     const roster = [...acceptedMembers, ...goingGuests];
+    // Everyone else asked, by name and answer: the faces the "of 5" counts.
+    const notGoing = Array.isArray(flock.notGoing)
+      ? flock.notGoing
+      : (flock.members || []).filter(m => m && typeof m === 'object' && m.status && m.status !== 'accepted');
     // A cancelled plan (reachable by API) rendered as "Planning" with the time
     // editor and "Lock it in" still offered.
     const isCompleted = flock.status === 'completed' || flock.status === 'cancelled';
@@ -191,10 +195,11 @@ export default function FlockDetail({
     const hasVenue = flock.venue && flock.venue !== 'TBD';
     // PUT /api/flocks/:id is creator-only, so only the creator gets the control.
     const isCreator = String(flock.creatorId) === String(authUser?.id);
-    // Exactly one person is in, and that person is you.
+    // Exactly one person is in, that person is you, and nobody else was asked.
     const soloMember = acceptedMembers.length === 1 && goingGuests.length === 0 ? acceptedMembers[0] : null;
     const justYou = soloMember != null &&
-      (typeof soloMember !== 'object' || String(soloMember.id) === String(authUser?.id));
+      (typeof soloMember !== 'object' || String(soloMember.id) === String(authUser?.id)) &&
+      askedCount(flock) <= 1;
     // Coordinates stay as the fallback for a venue with no id.
     const openPlanDirections = () => openMapsChooser({
       place: { name: flock.venue, address: flock.venueAddress, lat: flock.venueLat, lng: flock.venueLng },
@@ -628,11 +633,13 @@ export default function FlockDetail({
                 row. */}
             {roster.length > 0 ? (
               <div data-edge-swipe="off" style={{ display: 'flex', gap: '12px', overflowX: 'auto', paddingBottom: '4px' }}>
-                {roster.map((member, i) => {
+                {[...roster, ...notGoing].map((member, i) => {
                   const mName = typeof member === 'string' ? member : (member.name || 'User');
                   const mImage = typeof member === 'object' ? member.image : null;
                   const initial = initialOf(mName);
                   const isGuest = typeof member === 'object' && member.isGuest === true;
+                  const answer = isGuest || typeof member !== 'object' ? null
+                    : member.status === 'invited' ? 'Invited' : member.status === 'declined' ? "Can't go" : null;
                   const mId = typeof member === 'object' ? member.id : null;
                   // You cannot report yourself, so your own face stays plain.
                   const canOpen = !isGuest && mId != null && String(mId) !== String(authUser?.id);
@@ -662,6 +669,8 @@ export default function FlockDetail({
                         </span>
                       ) : isGuest ? (
                         <span style={{ fontSize: 'var(--t-micro)', fontWeight: '600', color: 'var(--text-tertiary)' }}>Guest</span>
+                      ) : answer ? (
+                        <span style={{ fontSize: 'var(--t-micro)', fontWeight: '600', color: 'var(--text-tertiary)' }}>{answer}</span>
                       ) : null}
                     </>
                   );

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { flushSync } from 'react-dom';
 import { useTheme } from './context/ThemeContext';
 // An ES import, not a require() down by the providers, so the package's unused exports stay out of
@@ -107,7 +107,7 @@ import { owedOn } from './lib/billShares';
 // answer buttons for the reason owedOn is shared: see lib/budgetStatus.js.
 import { mergeBudgetUpdate } from './lib/budgetStatus';
 import { nestAsksHowItWas } from './lib/planNight';
-import { askedMemberIds, withMoreAsked } from './lib/planAsked';
+import { askedMemberIds, notGoingPeople, withMoreAsked } from './lib/planAsked';
 import { readUntilQuiet } from './lib/readUntilQuiet';
 import { tablePartyForFlockId } from './lib/tableSummaries';
 import { nestAsks, nestRows, owesOnBill } from './lib/nestAsks';
@@ -5565,6 +5565,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [flockInviteFriendsError, setFlockInviteFriendsError] = useState('');
   // Everyone already on this flock's roster, at ANY status.
   const [flockInviteMemberIds, setFlockInviteMemberIds] = useState([]);
+  // Their answers too, by id, so a friend already on the plan is listed with it instead of Add.
+  const [flockInviteMemberStatus, setFlockInviteMemberStatus] = useState({});
   // The guest link the user just copied. Kept so the sheet can confirm it in
   // place and show the URL, instead of copying in total silence.
   const [copiedInviteUrl, setCopiedInviteUrl] = useState('');
@@ -5586,11 +5588,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     refreshFriendsPulses();
     // Dropped rather than carried over.
     setFlockInviteMemberIds([]);
+    setFlockInviteMemberStatus({});
     if (!selectedFlockId) return undefined;
     let cancelled = false;
     readRoster(selectedFlockId)
       .then((data) => {
-        if (!cancelled) setFlockInviteMemberIds((data.members || []).map(m => String(m.id)));
+        if (cancelled) return;
+        setFlockInviteMemberIds((data.members || []).map(m => String(m.id)));
+        setFlockInviteMemberStatus(Object.fromEntries((data.members || []).map(m => [String(m.id), m.status || 'invited'])));
       })
       // A roster we could not read shows one extra name, which the server
       // dedupes. Worth nothing on screen.
@@ -5781,21 +5786,30 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return flockInviteCandidates.filter(f => !picked.has(String(f.id)) && !shownAbove.has(String(f.id)));
   }, [flockInviteCandidates, flockInvitePulses, flockInviteSelected]);
 
+  // Friends already on the plan, with their answer in place of Add.
+  const flockInviteOnPlan = useMemo(() => (flockInviteAllFriends || [])
+    .filter(f => flockInviteMemberStatus[String(f.id)])
+    .map(f => ({ ...f, onPlan: flockInviteMemberStatus[String(f.id)] })), [flockInviteAllFriends, flockInviteMemberStatus]);
+
   const flockInviteResults = useMemo(() => {
     const q = flockInviteSearch.trim().toLowerCase();
     if (!q) return [];
     const picked = new Set(flockInviteSelected.map(f => String(f.id)));
     return flockInviteCandidates.filter(f => !picked.has(String(f.id))
-      && (f.name || '').toLowerCase().includes(q));
-  }, [flockInviteCandidates, flockInviteSearch, flockInviteSelected]);
+      && (f.name || '').toLowerCase().includes(q))
+      .concat(flockInviteOnPlan.filter(f => (f.name || '').toLowerCase().includes(q)));
+  }, [flockInviteCandidates, flockInviteOnPlan, flockInviteSearch, flockInviteSelected]);
 
   // One row, used by all three lists.
   const renderFlockInviteRow = useCallback((friend, i, arr) => {
     const pulse = friendsPulses.find(p => String(p.id) === String(friend.id));
     const live = pulse && pulse.status !== 'not' ? pulse.status : null;
     const dot = live === 'down' ? '#10b981' : live === 'maybe' ? '#f59e0b' : null;
+    // A friend already on the plan says where they stand, and is not offered again.
+    const onPlan = friend.onPlan ? (friend.onPlan === 'accepted' ? 'Going' : friend.onPlan === 'declined' ? "Can't go" : 'Invited') : null;
+    const Row = onPlan ? 'div' : 'button';
     return (
-      <button className="hit44" key={friend.id} onClick={() => setFlockInviteSelected(prev => prev.some(s => String(s.id) === String(friend.id)) ? prev : [...prev, friend])} style={{ width: '100%', padding: '10px 12px', display: 'flex', alignItems: 'center', gap: '10px', border: 'none', borderBottom: i < arr.length - 1 ? `1px solid ${colors.creamDark}` : 'none', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer', textAlign: 'left' }}>
+      <Row className={onPlan ? undefined : 'hit44'} key={friend.id} onClick={onPlan ? undefined : () => setFlockInviteSelected(prev => prev.some(s => String(s.id) === String(friend.id)) ? prev : [...prev, friend])} style={{ width: '100%', padding: '10px 12px', display: 'flex', alignItems: 'center', gap: '10px', border: 'none', borderBottom: i < arr.length - 1 ? `1px solid ${colors.creamDark}` : 'none', backgroundColor: 'var(--bg-card-solid)', cursor: onPlan ? 'default' : 'pointer', textAlign: 'left' }}>
         <div style={{ position: 'relative', flexShrink: 0 }}>
           <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-pill)', backgroundColor: colors.navyMidBg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--t-label)', fontWeight: '600', color: 'white', overflow: 'hidden' }}>
             {friend.profile_image_url ? <img src={friend.profile_image_url} alt="" style={{ width: '36px', height: '36px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : initialOf(friend.name)}
@@ -5810,8 +5824,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             </p>
           )}
         </div>
-        <div style={{ padding: '4px 10px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', color: colors.steel, fontSize: 'var(--t-meta)', fontWeight: '500' }}>Add</div>
-      </button>
+        {onPlan
+          ? <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', fontWeight: '500' }}>{onPlan}</span>
+          : <div style={{ padding: '4px 10px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', color: colors.steel, fontSize: 'var(--t-meta)', fontWeight: '500' }}>Add</div>}
+      </Row>
     );
   }, [friendsPulses, colors]);
 
@@ -6230,6 +6246,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             reconfirm: old.reconfirm !== undefined ? old.reconfirm : f.reconfirm,
             hiddenAccepted: old.hiddenAccepted !== undefined ? old.hiddenAccepted : f.hiddenAccepted,
             askedIds: old.askedIds !== undefined ? old.askedIds : f.askedIds,
+            notGoing: old.notGoing !== undefined ? old.notGoing : f.notGoing,
             // The history read's two: the pinned bar and the receipt roster.
             pins: old.pins !== undefined ? old.pins : f.pins,
             readers: old.readers !== undefined ? old.readers : f.readers,
@@ -6311,7 +6328,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setPendingFlockInvites(prev => prev.filter(f => f.id !== flockId));
         setFlocks(prev => [...prev, { ...invite, memberStatus: 'accepted', status: invite.status || 'voting' }]);
       }
-      showToast(`Joined ${invite?.name || 'flock'}!`);
+      showToast(`Joined ${invite?.name || 'the plan'}`);
       // Awaited now, because the chat opens on the row it lands.
       await loadFlocks();
       if (from) openChatAfterJoin(flockId, from);
@@ -6359,7 +6376,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           ? prev
           : [...prev, { ...invite, memberStatus: 'accepted' }]);
       }
-      showToast(`Joined ${invite?.name || 'flock'}!`);
+      showToast(`Joined ${invite?.name || 'the plan'}`);
       await loadFlocks();
       if (from) openChatAfterJoin(flockId, from);
     } catch (err) {
@@ -7094,6 +7111,18 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       chatSearchRef.current.focus();
     }
   }, [showChatSearch, chatSearch]);
+  // The Messages search and a plan chat's own search share this state, so a chat opened from
+  // anywhere starts without one.
+  const searchedChatRef = useRef(null);
+  useLayoutEffect(() => {
+    const open = currentScreen === 'chatDetail' && selectedFlockId != null ? String(selectedFlockId) : null;
+    const was = searchedChatRef.current;
+    searchedChatRef.current = open;
+    if (open && open !== was) {
+      setShowChatSearch(false);
+      setChatSearch('');
+    }
+  }, [currentScreen, selectedFlockId]);
 
   const [showReactionPicker, setShowReactionPicker] = useState(null);
   const [showVenueShareModal, setShowVenueShareModal] = useState(false);
@@ -9123,6 +9152,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             // Everyone the server listed, whatever they answered, for the plan screen's
             // "Going (3 of 5)".
             askedIds: askedMemberIds(data.members, blockedIdsRef.current),
+            notGoing: notGoingPeople(data.members, blockedIdsRef.current),
             memberCount: Math.max(0, (data.momentum?.accepted ?? accepted.length) - hidden),
             hiddenAccepted: hidden,
             // The bill divides by the server's accepted roster, blocks included, so this
@@ -9688,7 +9718,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           const eventTime = data.flock?.event_time || null;
           // hiddenAccepted rides on the flock so a live going count (a guest answering,
           // below) can subtract the same blocked members this does.
-          setFlocks(prev => prev.map(f => f.id === selectedFlockId ? { ...f, members, guests, hiddenAccepted, memberCount: Math.max(0, (data.momentum?.accepted ?? acceptedCount) - hiddenAccepted), askedIds: askedMemberIds(data.members, blockedIdsRef.current), momentum: data.momentum || null, reconfirm: data.reconfirm || null, eventTime: eventTime || f.eventTime || null } : f));
+          setFlocks(prev => prev.map(f => f.id === selectedFlockId ? { ...f, members, guests, hiddenAccepted, memberCount: Math.max(0, (data.momentum?.accepted ?? acceptedCount) - hiddenAccepted), askedIds: askedMemberIds(data.members, blockedIdsRef.current), notGoing: notGoingPeople(data.members, blockedIdsRef.current), momentum: data.momentum || null, reconfirm: data.reconfirm || null, eventTime: eventTime || f.eventTime || null } : f));
           noteRowlessRead(selectedFlockId, 'plan');
         })
         .catch(() => setRosterError(true));
@@ -10854,6 +10884,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           // Leaving deletes the membership row, so they were asked and are
           // not any more: the plan screen's "of 5" drops with their face.
           askedIds: Array.isArray(f.askedIds) ? f.askedIds.filter(a => a !== String(data.userId)) : f.askedIds,
+          notGoing: Array.isArray(f.notGoing) ? f.notGoing.filter(p => String(p.id) !== String(data.userId)) : f.notGoing,
           memberPreviews: Array.isArray(f.memberPreviews) ? f.memberPreviews.filter(m => m.id !== data.userId) : f.memberPreviews,
           // Their receipts go with their seat.
           readers: Array.isArray(f.readers) ? f.readers.filter(r => Number(r.userId) !== Number(data.userId)) : f.readers,
@@ -12040,6 +12071,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       const members = Array.isArray(f.members) ? f.members.filter(m => String(m.id) !== id) : null;
       // Off the asked count too, as the next roster read leaves them off it.
       const askedIds = Array.isArray(f.askedIds) ? f.askedIds.filter(a => a !== id) : null;
+      const notGoing = Array.isArray(f.notGoing) ? f.notGoing.filter(p => String(p.id) !== id) : null;
       const pins = Array.isArray(f.pins)
         ? f.pins.filter(p => !theirs.has(String(p.messageId != null ? p.messageId : p.id)) && !saidByAny(p.senderId, them))
         : null;
@@ -12047,9 +12079,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         || messages.some((m, i) => m !== f.messages[i]));
       const memChanged = members && members.length !== f.members.length;
       const askedChanged = askedIds && askedIds.length !== f.askedIds.length;
+      const notGoingChanged = notGoing && notGoing.length !== f.notGoing.length;
       const pinChanged = pins && pins.length !== f.pins.length;
-      if (!msgChanged && !memChanged && !askedChanged && !pinChanged) return f;
-      return { ...f, ...(msgChanged ? { messages } : {}), ...(memChanged ? { members } : {}), ...(askedChanged ? { askedIds } : {}), ...(pinChanged ? { pins } : {}) };
+      if (!msgChanged && !memChanged && !askedChanged && !pinChanged && !notGoingChanged) return f;
+      return { ...f, ...(msgChanged ? { messages } : {}), ...(memChanged ? { members } : {}), ...(askedChanged ? { askedIds } : {}), ...(notGoingChanged ? { notGoing } : {}), ...(pinChanged ? { pins } : {}) };
     }));
     // The reply bar too, if it was quoting them.
     setFlockReplyingTo(cur => (cur && String(cur.senderId) === id ? null : cur));
@@ -16123,6 +16156,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         flockInviteFriendsLoading,
         flockInvitePulses,
         flockInviteRest,
+        flockInviteOnPlan,
         flockInviteResults,
         flockInviteSearch,
         flockInviteSelected,
