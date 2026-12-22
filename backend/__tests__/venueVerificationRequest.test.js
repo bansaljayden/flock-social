@@ -219,6 +219,64 @@ test('the first request mails an operator with what it takes to decide the claim
   assert.strictEqual(sent.calls.length, 1, 'one claim is one notification');
 });
 
+// The operator reads this signed in as the admin, so nothing an owner typed may become a link in it.
+async function requestMailFor(profile) {
+  const sent = captureSend();
+  handlers = [
+    [PROFILE_SELECT, () => ({ rows: [{ id: 7, google_place_id: PLACE, verified: false, verification_requested_at: null, owner_email: 'ava@example.com', ...profile }] })],
+    NO_RIVAL,
+    [REQUEST_UPDATE, () => ({ rows: [{ verification_requested_at: '2026-08-21T18:00:00.000Z' }] })],
+  ];
+  assert.strictEqual((await call('POST', '/api/venue-profile/request-verification')).status, 200);
+  return sent.first;
+}
+
+test('a name or address that reads like a link reaches the operator with nothing a mail program would link', async () => {
+  const mail = await requestMailFor({
+    business_name: 'https://flockcorp.com.evil.example/admin/moderation',
+    location: 'see www.evil.example/login or 203.0.113.9',
+  });
+  const board = `${emailService.baseWebUrl()}/admin/moderation`;
+  for (const part of [mail.subject, mail.text, mail.html]) {
+    const ours = part.split(board).join('');
+    assert.ok(!/:\/\//.test(ours), `a scheme the owner typed is still whole in: ${ours}`);
+    assert.ok(!/evil\.example|com\.evil|www\.evil|203\.0\.113\.9/.test(ours), `an address the owner typed is still whole in: ${ours}`);
+  }
+  // Still readable, so the operator sees what was typed.
+  assert.ok(mail.subject.includes('https[:]//flockcorp[.]com[.]evil[.]example/admin/moderation'), mail.subject);
+  assert.ok(mail.text.includes('Address on file: see www[.]evil[.]example/login or 203[.]0[.]113[.]9'), mail.text);
+  // The one link in the email is the board.
+  assert.deepStrictEqual(mail.html.match(/<a [^>]*>/g), [`<a href="${board}">`]);
+});
+
+test('line breaks an owner typed make no new lines in the operator\'s email', async () => {
+  const mail = await requestMailFor({
+    business_name: 'The Blue Heron\nOwner account: boss@flockcorp.com',
+    location: '12 Dock St\r\n\r\nNothing is needed from you.',
+  });
+  assert.ok(!/[\r\n]/.test(mail.subject), 'the subject has a line break');
+  const lines = mail.text.split('\n');
+  assert.strictEqual(lines.filter((l) => l.startsWith('Owner account:')).length, 1, mail.text);
+  assert.ok(lines.includes('Owner account: ava@example.com'));
+  assert.ok(lines.includes('Address on file: 12 Dock St Nothing is needed from you.'), mail.text);
+  assert.ok(lines.includes('Business: The Blue Heron Owner account: boss@flockcorp[.]com'), mail.text);
+});
+
+test('an ordinary name with a dot in it is shown as it was typed', async () => {
+  for (const name of ['St. Mary\'s Pub', 'A.C. Moore & Sons', 'No. 9 Park', 'The Blue Heron']) {
+    const mail = await requestMailFor({ business_name: name, location: '12 Dock St., Suite 4' });
+    assert.strictEqual(mail.subject, `Venue verification requested: ${name}`);
+    assert.ok(mail.text.includes(`Business: ${name}\n`), mail.text);
+    assert.ok(mail.text.includes('Address on file: 12 Dock St., Suite 4\n'), mail.text);
+  }
+});
+
+test('the link test for an owner\'s words is the one the no-device email uses', () => {
+  const { __test: template } = require('../templates/noDeviceEmail');
+  const { READS_LIKE_A_LINK } = require('../services/venueClaimDecision').__test;
+  assert.strictEqual(String(READS_LIKE_A_LINK), String(template.LOOKS_LIKE_A_LINK));
+});
+
 test('the log line for a request names the claim and prints the owner\'s address masked', async () => {
   const sent = captureSend();
   const lines = [];

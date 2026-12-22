@@ -86,12 +86,28 @@ function verificationAlertRecipient() {
   return configured || VERIFICATION_ALERT_FALLBACK;
 }
 
+// The link test templates/noDeviceEmail.js makes: a dot between a letter and a word, an IP
+// address, or a scheme.
+const READS_LIKE_A_LINK = /[\p{L}\p{N}\p{M}][.\u3002][\p{L}\p{M}]{2,}|\p{Nd}{1,3}(?:[.\u3002]\p{Nd}{1,3}){3}|:\/\//u;
+
+// What an owner typed, for the operator's email: one line, with the dots and the scheme of
+// anything a mail program would turn into a link put in brackets.
+function ownerWords(value, max) {
+  const flat = Array.from(String(value == null ? '' : value).normalize('NFKC')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()).slice(0, max).join('');
+  if (!READS_LIKE_A_LINK.test(flat)) return flat;
+  return flat.replace(/:\/\//g, '[:]//').replace(/([\p{L}\p{N}\p{M}])[.\u3002](?=[\p{L}\p{N}\p{M}])/gu, '$1[.]');
+}
+
 // The operator's email about one claim: a sentence, the claim's facts, the board, the next step.
+// `name` is the business name through ownerWords, which the subject and lead carry too.
 function sendClaimNotice(profile, name, { subject, lead, board, link, next }) {
   const esc = emailService.escapeHtml;
   const facts = [
-    ['Business', name],
-    ['Address on file', profile.location || 'not given'],
+    ['Business', ownerWords(name, 200)],
+    ['Address on file', ownerWords(profile.location, 300) || 'not given'],
     ['Google place id', profile.google_place_id],
     ['Owner account', profile.owner_email],
     ['Profile id', String(profile.id)],
@@ -365,7 +381,7 @@ async function autoVerifyClaim(claim, userId) {
 
 // The operator's copy, so a person still sees every claim that verified itself.
 async function tellOperatorVerifiedItself(claim, domain) {
-  const name = String(claim.business_name || 'A venue').slice(0, 200);
+  const name = ownerWords(claim.business_name, 200) || 'A venue';
   console.log(
     `[venue-verification] profile #${claim.id} (${name}) was verified automatically. `
     + `Place ${claim.google_place_id}, owner ${emailService.maskAddress(claim.owner_email)}, listing website ${domain}.`
@@ -458,6 +474,7 @@ module.exports = {
   decideVenueClaim,
   notifyVerificationDecided,
   sendClaimNotice,
+  ownerWords,
   ownDomainMatch,
   emailDomain,
   autoVerifyClaim,
@@ -470,4 +487,5 @@ module.exports = {
 // Tests only: the next run starts from the first waiting claim.
 module.exports.__test = {
   reset() { sweepCursor = 0; },
+  READS_LIKE_A_LINK,
 };
