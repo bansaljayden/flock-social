@@ -619,12 +619,16 @@ export default function GuestInvite() {
     };
   }, [phase, serverHasMe, guest, token, visit]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Stash the token, then hand the browser to the app's signup entry.
-  const goJoin = (where) => {
-    const fresh = readStore(storageKey);
+  // Stash the token, then hand the browser to the app's signup entry. An answer that has just
+  // finished passes what it left: the identity it made, or null when the server refused the old one.
+  const goJoin = (where, settled) => {
+    const fresh = settled === undefined ? readStore(storageKey) : settled;
+    const held = settled === undefined ? guest : settled;
     // Only the sign-up form starts with their name; a sign-in leaves none behind for someone else's sign-up.
-    const joinName = where === '/signup' ? (fresh && fresh.name) || (guest && guest.name) : '';
-    stashInvite(token, flockName, (fresh && fresh.guestToken) || (guest && guest.guestToken), joinName);
+    const joinName = where === '/signup' ? (fresh && fresh.name) || (held && held.name) : '';
+    // A reply lost on the way may still have been saved, so the identity it went out with goes too.
+    const carried = (fresh && fresh.guestToken) || (held && held.guestToken) || (readStore(pendingKey) || {}).guestToken;
+    stashInvite(token, flockName, carried, joinName);
     // Best effort, and worth being precise about why it usually works rather than
     // assuming it does.
     trackGuest((api) => api.trackInviteHandoffStarted(where));
@@ -691,7 +695,7 @@ export default function GuestInvite() {
       setPendingRsvp(null);
       dropIdentity();
       say('rsvp', JOINED_IN_APP_NOTE);
-      return;
+      return null;
     }
     if (r.status === 403) {
       // Either the RSVP behind this token was removed, or the name itself was
@@ -699,7 +703,7 @@ export default function GuestInvite() {
       setPendingRsvp(null);
       startOver();
       complain('rsvp', body.error || 'That did not go through. Try a different name.');
-      return;
+      return null;
     }
     if (r.status === 409) {
       // The page is still showing the flock it loaded, so every control under this one is
@@ -751,15 +755,19 @@ export default function GuestInvite() {
     setEditingName(false);
     setFeedback({ where: 'rsvp', kind: 'note', text: '', answer: status === 'in' ? 'in' : 'out' });
     load({ quiet: true });
+    return next;
   };
 
   const answer = async (status) => {
+    // A second answer while one is on its way does nothing, so it cannot let a waiting Join go early.
+    if (busy) return;
+    let settled;
     try {
-      await submitRsvp(status);
+      settled = await submitRsvp(status);
     } finally {
       const where = joinAfterAnswer.current;
       joinAfterAnswer.current = null;
-      if (where) goJoin(where);
+      if (where) goJoin(where, settled);
     }
   };
 

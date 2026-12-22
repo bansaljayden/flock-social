@@ -24,11 +24,12 @@ export const FormRow = ({ children, divided = false, style }) => (
 
 // Selected is a filled steel chip with white type: one channel of colour, one of weight,
 // no shadow.
-export const ChoiceChip = ({ selected, onClick, children, style, ...rest }) => (
+export const ChoiceChip = ({ selected, onClick, children, style, disabled, ...rest }) => (
   <button
     type="button"
     className="hit44"
     aria-pressed={selected}
+    disabled={disabled}
     onClick={(e) => {
       // The selection tick when a chip becomes the choice (services/haptics.js).
       if (!selected) hapticSelection();
@@ -42,7 +43,8 @@ export const ChoiceChip = ({ selected, onClick, children, style, ...rest }) => (
       color: selected ? '#ffffff' : 'var(--text-primary)',
       fontWeight: '600',
       fontSize: 'var(--t-label)',
-      cursor: 'pointer',
+      cursor: disabled ? 'default' : 'pointer',
+      opacity: disabled ? 0.4 : 1,
       transition: `background-color 0.15s ease, color 0.15s ease, ${PRESS_TRANSITION}`,
       ...style,
     }}

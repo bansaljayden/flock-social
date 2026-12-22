@@ -96,14 +96,14 @@ describe('GuestInvite: the rebuilt screen', () => {
         .split('\n')
         .filter((line) => !/^\s*\/\//.test(line))
         .join('\n');
-      const m = code.match(/const goJoin = \(where\) => \{([\s\S]*?)\n {2}\};/);
+      const m = code.match(/const goJoin = \(where, settled\) => \{([\s\S]*?)\n {2}\};/);
       // Trap: an unmatched anchor would leave every assertion below reading
       // undefined or the whole file, so the match is checked before it is used.
       expect(m).not.toBeNull();
       return m[1];
     })();
     expect(goJoinBody.length).toBeLessThan(1200);
-    const stashAt = goJoinBody.indexOf('stashInvite(token, flockName, (fresh && fresh.guestToken) || (guest && guest.guestToken), joinName);');
+    const stashAt = goJoinBody.indexOf('stashInvite(token, flockName, carried, joinName);');
     const assignAt = goJoinBody.indexOf('window.location.assign(where);');
     expect(stashAt).toBeGreaterThanOrEqual(0);
     expect(assignAt).toBeGreaterThan(stashAt);
@@ -116,7 +116,7 @@ describe('GuestInvite: the rebuilt screen', () => {
     expect(src).toContain("joinWhenAnswered('/signup')");
     expect(src).toContain("joinWhenAnswered('/app')");
     expect(src).toMatch(/const joinWhenAnswered = \(where\) => \{\r?\n\s+if \(busy && busy\.kind === 'rsvp'\) joinAfterAnswer\.current = where;\r?\n\s+else goJoin\(where\);/);
-    expect(src).toMatch(/\} finally \{\r?\n\s+const where = joinAfterAnswer\.current;\r?\n\s+joinAfterAnswer\.current = null;\r?\n\s+if \(where\) goJoin\(where\);/);
+    expect(src).toMatch(/\} finally \{\r?\n\s+const where = joinAfterAnswer\.current;\r?\n\s+joinAfterAnswer\.current = null;\r?\n\s+if \(where\) goJoin\(where, settled\);/);
     const routes = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
     expect(routes).toMatch(/\/\^\\\/signup\$\//);
     expect(routes).toMatch(/\/\^\\\/app\(\\\/\|\$\)\//);

@@ -241,7 +241,7 @@ describe('Start a flock with exactly one person picked', () => {
     // by value, so the two have to say the same thing.
     expect(APP).toMatch(/const \[flockDate, setFlockDate\] = useState\(planDraft\.date \|\| 'Tonight'\);/);
     expect(APP).toMatch(/const \[flockTime, setFlockTime\] = useState\(planDraft\.time \|\| '9 PM'\);/);
-    expect(CREATE_SRC).toMatch(/const whenChosen = flockDate !== 'Tonight' \|\| flockTime !== '9 PM';/);
+    expect(CREATE_SRC).toMatch(/const whenChosen = !\(flockDate === 'Tonight' && flockTime === '9 PM'\)\r?\n\s+&& !\(autoWhenRef\.current && autoWhenRef\.current\.date === flockDate && autoWhenRef\.current\.time === flockTime\);/);
   });
 
   test('a "name your flock" line from an earlier tap goes when one person is picked', () => {
@@ -1139,13 +1139,16 @@ describe('a plan to someone whose friend request is still open', () => {
 });
 
 test('the time a one-person plan sends is worked out at the tap, so a Tonight gone by on an open screen says tomorrow', async () => {
-  const later = new Date('2026-12-19T20:00:00');
-  let now = AT;
-  const p = props({ resolveEventTime: () => now });
+  const lift = (name) => {
+    const start = APP.indexOf(`const ${name} = (`);
+    return APP.slice(start, APP.indexOf('\n};\n', start) + '\n};'.length);
+  };
+  const resolve = new Function(`${lift('parseHourChoice')}\n${lift('resolveEventTime')}\nreturn resolveEventTime;`)();
+  // Friday 7:59 PM when the screen draws, 8:01 PM at the tap.
+  let now = new Date('2026-12-18T19:59:00');
+  const p = props({ flockDate: 'Tonight', flockTime: '8 PM', resolveEventTime: (day, hour) => resolve(day, hour, now) });
   render(React.createElement(CreateScreen, p));
-  now = later;
+  now = new Date('2026-12-18T20:01:00');
   await tapMessage();
-  expect(p.sendPlanToDm).toHaveBeenCalledWith(2, expect.objectContaining({
-    when: later.toLocaleString('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
-  }));
+  expect(p.sendPlanToDm).toHaveBeenCalledWith(2, expect.objectContaining({ when: 'Saturday, Dec 19, 8:00 PM' }));
 });

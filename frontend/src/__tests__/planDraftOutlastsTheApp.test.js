@@ -83,8 +83,8 @@ test('the create form starts from the draft and writes to it as it changes', () 
 });
 
 test('a long name comes back whole, up to what the form and the server take', () => {
-  const long = 'Long dinner '.repeat(16).trim();
-  expect(long.length).toBeGreaterThan(100);
+  const long = 'Long dinner '.repeat(22).slice(0, 255);
+  expect(long.length).toBe(255);
   writePlanDraft(42, form({ name: long }), AT);
   expect(readPlanDraft(42, AT + HOUR).name).toBe(long);
 });
@@ -100,4 +100,25 @@ test('the form written back just as it was given back keeps the first time, so l
   expect(readPlanDraft(42, night + 12 * HOUR)).toEqual({});
   writePlanDraft(42, { name: 'Brunch instead', date: 'Tonight', time: '9 PM', venue: null, friends: [] }, morning);
   expect(readPlanDraft(42, night + 12 * HOUR).name).toBe('Brunch instead');
+});
+
+test("the form as it was given back stays last night's, even when written again after its half day", () => {
+  const night = new Date(2026, 11, 22, 23, 0, 0).getTime();
+  writePlanDraft(42, form(), night);
+  const morning = night + 11 * HOUR;
+  const back = readPlanDraft(42, morning);
+  const asGiven = { name: back.name || '', date: back.date || 'Tonight', time: back.time || '9 PM', venue: back.venue || null, friends: back.friends || [] };
+  writePlanDraft(42, asGiven, morning);
+  // Something else on the page changes and the form, untouched, is written again.
+  writePlanDraft(42, asGiven, night + 12.5 * HOUR);
+  expect(readPlanDraft(42, night + 12.5 * HOUR)).toEqual({});
+});
+
+test('an edit made in the morning to a form left open overnight is timed from the edit', () => {
+  const night = new Date(2026, 11, 22, 23, 0, 0).getTime();
+  const typed = { name: 'Friday dinner', date: 'Tomorrow', time: '9 PM', venue: null, friends: [] };
+  writePlanDraft(7, typed, night);
+  // Tonight at 9 PM is also what a restore this morning would have made of it, but nothing was restored.
+  writePlanDraft(7, { ...typed, date: 'Tonight' }, night + 10 * HOUR);
+  expect(readPlanDraft(7, night + 13 * HOUR)).toEqual({ name: 'Friday dinner', date: 'Tonight', time: '9 PM' });
 });

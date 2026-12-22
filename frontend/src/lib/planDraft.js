@@ -26,6 +26,9 @@ const fieldsOf = ({ name = '', date = 'Tonight', time = '9 PM', venue = null, fr
   friends: friendsKept(friends),
 });
 
+// What this app gave back when it opened, so that form, unedited, keeps the time it was first kept.
+let given = null;
+
 /** What this account had typed, or {} when there is nothing to give back. */
 export function readPlanDraft(userId, now = Date.now()) {
   if (userId == null) return {};
@@ -47,6 +50,7 @@ export function readPlanDraft(userId, now = Date.now()) {
     out.date = fields.date;
     out.time = fields.time;
   }
+  if (Object.keys(out).length > 0) given = { userId, at: saved.at, form: JSON.stringify(fieldsOf(out)) };
   return out;
 }
 
@@ -63,12 +67,15 @@ export function writePlanDraft(userId, form, now = Date.now()) {
     }
     let saved = null;
     try { saved = JSON.parse(window.localStorage.getItem(KEY) || 'null'); } catch { saved = null; }
-    // The same form written again, or the form exactly as it was given back, keeps its first time,
-    // so half a day means half a day.
-    const same = saved && saved.userId === userId && typeof saved.at === 'number'
-      && [fieldsOf(saved), fieldsOf(readPlanDraft(userId, now))].some((kept) => JSON.stringify(kept) === JSON.stringify(fields));
-    if (same) return;
-    window.localStorage.setItem(KEY, JSON.stringify({ userId, at: now, ...fields }));
+    const kept = saved && saved.userId === userId && typeof saved.at === 'number' ? saved : null;
+    const shape = JSON.stringify(fields);
+    // The same form written again keeps its first time, so half a day means half a day.
+    if (kept && JSON.stringify(fieldsOf(kept)) === shape) return;
+    // So does the form exactly as this app gave it back, even once that half day is over; anything
+    // else is an edit, timed from now.
+    const asGiven = !!kept && !!given && given.userId === userId && given.at === kept.at && given.form === shape;
+    if (!asGiven) given = null;
+    window.localStorage.setItem(KEY, JSON.stringify({ userId, at: asGiven ? kept.at : now, ...fields }));
   } catch {
     // Storage full or refused: the form still works, it just does not outlast the app.
   }

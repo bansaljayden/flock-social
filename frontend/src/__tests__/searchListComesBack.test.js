@@ -181,10 +181,11 @@ test('the same places come back as the same list when opening one re-ranked them
   const first = render(<SearchResultsOverlay {...props} allVenues={[kome, sola]} budgetFilteredVenues={[kome, sola]} keepListUnderSheet={keep} takeListScroll={() => 0} />);
   fireEvent.click(screen.getByRole('button', { name: /Sola/ }));
   first.unmount();
-  // The sheet read Sola as quiet, so the recommended order turns over.
+  // The sheet read Sola as quiet, so the recommended order turns over, and the refreshed list
+  // arrives in another order too.
   const quiet = { ...sola, crowd: 10 };
   const take = jest.fn(() => 0);
-  render(<SearchResultsOverlay {...props} allVenues={[kome, quiet]} budgetFilteredVenues={[kome, quiet]} keepListUnderSheet={() => {}} takeListScroll={take} />);
+  render(<SearchResultsOverlay {...props} allVenues={[quiet, kome]} budgetFilteredVenues={[quiet, kome]} keepListUnderSheet={() => {}} takeListScroll={take} />);
   expect(screen.getAllByRole('button', { name: /Kome|Sola/ }).map((b) => (/Sola/.test(b.textContent) ? 'Sola' : 'Kome'))).toEqual(['Sola', 'Kome']);
   expect(take).toHaveBeenCalledWith(keep.mock.calls[0][1]);
 });
