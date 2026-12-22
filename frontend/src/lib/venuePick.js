@@ -16,14 +16,36 @@ export function withMyVoteOn(votes, { name, type, place_id: placeId }) {
   return moved;
 }
 
-// The place the plan was made with is one of the options before anyone votes for it. Only beside
-// other options: with no votes at all there is no list.
-export function withPlansPlace(votes, venue) {
+const spelling = (name) => String(name).trim().replace(/\s+/g, ' ').toLowerCase();
+
+// Whether two places are one vote option: one name (votes are kept by name, routes/venues.js),
+// else one place id, else, with an id missing, one name whatever its case and spacing.
+export function samePlace(nameA, nameB, idA, idB) {
+  if (!nameA || !nameB) return false;
+  if (nameA === nameB) return true;
+  if (idA && idB) return idA === idB;
+  return spelling(nameA) === spelling(nameB);
+}
+
+// The place the plan was made with is one of the options before anyone votes for it, under the
+// plan's place id. With no votes at all only the vote sheet lists it, which `alone` asks for.
+export function withPlansPlace(votes, venue, venueId, { alone = false } = {}) {
   const rows = votes || [];
   const assigned = venue && venue !== 'TBD' ? venue : null;
-  return assigned && rows.length > 0 && !rows.some((v) => v.venue === assigned)
-    ? [...rows, { venue: assigned, type: 'Assigned', voters: [], guestCount: 0 }]
-    : rows;
+  if (!assigned) return rows;
+  const placeId = venueId || null;
+  // The row under the plan's own name first: a vote for the plan's place goes to that one.
+  let at = rows.findIndex((v) => v.venue === assigned);
+  if (at === -1) at = rows.findIndex((v) => samePlace(v.venue, assigned, v.place_id, placeId));
+  if (at === -1) {
+    return rows.length > 0 || alone
+      ? [...rows, { venue: assigned, type: 'Venue', place_id: placeId, voters: [], guestCount: 0 }]
+      : rows;
+  }
+  // A row only the plan's link has voted on has no place id, so it takes the plan's, unless
+  // another row already carries it.
+  if (rows[at].place_id || !placeId || rows.some((v) => v.place_id === placeId)) return rows;
+  return rows.map((v, i) => (i === at ? { ...v, place_id: placeId } : v));
 }
 
 // The plans a place found on Discover can still go into: not finished, and not Locked in, Done

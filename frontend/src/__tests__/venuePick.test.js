@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { onlySuggests, plansTakingAPlace, withMyVoteOn, withPlansPlace } from '../lib/venuePick';
+import { onlySuggests, plansTakingAPlace, samePlace, withMyVoteOn, withPlansPlace } from '../lib/venuePick';
 import PlanChooserHost, { closePlanChooser, openPlanChooser } from '../components/ui/PlanChooser';
 import VenueDetailSheet from '../components/overlays/VenueDetailSheet';
 import ConsumerVenueCard from '../components/venue/ConsumerVenueCard';
@@ -256,15 +256,36 @@ describe('Add to Flock on a place found on Discover', () => {
 describe('the plan\'s own place among the vote rows', () => {
   const rows = [{ venue: 'Copper Finch', place_id: 'ChIJa', voters: ['Jo'], guestCount: 1 }];
 
-  test('it is listed with no votes once another place has some', () => {
-    expect(withPlansPlace(rows, 'Lantern Room')).toEqual([
+  test('it is listed with no votes once another place has some, with the plan\'s place id', () => {
+    expect(withPlansPlace(rows, 'Lantern Room', 'ChIJb')).toEqual([
       rows[0],
-      { venue: 'Lantern Room', type: 'Assigned', voters: [], guestCount: 0 },
+      { venue: 'Lantern Room', type: 'Venue', place_id: 'ChIJb', voters: [], guestCount: 0 },
     ]);
+    // A plan made with a place that has no id has none to give.
+    expect(withPlansPlace(rows, 'Lantern Room')[1].place_id).toBeNull();
   });
 
   test('a row it already has is left alone', () => {
     expect(withPlansPlace(rows, 'Copper Finch')).toBe(rows);
+    expect(withPlansPlace(rows, 'Copper Finch', 'ChIJa')).toBe(rows);
+    // Under its own name there is one row, whichever branch's id that row carries.
+    expect(withPlansPlace(rows, 'Copper Finch', 'ChIJother')).toBe(rows);
+  });
+
+  test('a row only the plan\'s link has voted on is given the plan\'s place id', () => {
+    const fromTheLink = [rows[0], { venue: 'Lantern Room', place_id: null, voters: [], guestCount: 2 }];
+    expect(withPlansPlace(fromTheLink, 'Lantern Room', 'ChIJb')).toEqual([
+      rows[0],
+      { venue: 'Lantern Room', place_id: 'ChIJb', voters: [], guestCount: 2 },
+    ]);
+    // The rows handed in are the tally on screen, and stay as they were.
+    expect(fromTheLink[1].place_id).toBeNull();
+    // An id another row already carries is not given to a second one.
+    const twice = [
+      { venue: 'lantern room', place_id: null, voters: [], guestCount: 1 },
+      { venue: 'Lantern Room', place_id: 'ChIJb', voters: ['Jo'] },
+    ];
+    expect(withPlansPlace(twice, 'Lantern Room', 'ChIJb')).toBe(twice);
   });
 
   test('with no votes, no place or a place still to be decided there is nothing to add', () => {
@@ -272,5 +293,50 @@ describe('the plan\'s own place among the vote rows', () => {
     expect(withPlansPlace(undefined, 'Lantern Room')).toEqual([]);
     expect(withPlansPlace(rows, null)).toBe(rows);
     expect(withPlansPlace(rows, 'TBD')).toBe(rows);
+  });
+
+  test('the vote sheet asks for it with no votes at all', () => {
+    const alone = [{ venue: 'Lantern Room', type: 'Venue', place_id: 'ChIJb', voters: [], guestCount: 0 }];
+    expect(withPlansPlace([], 'Lantern Room', 'ChIJb', { alone: true })).toEqual(alone);
+    expect(withPlansPlace(undefined, 'Lantern Room', 'ChIJb', { alone: true })).toEqual(alone);
+    expect(withPlansPlace([], 'TBD', null, { alone: true })).toEqual([]);
+    expect(withPlansPlace(rows, 'Lantern Room', 'ChIJb', { alone: true })).toEqual([rows[0], alone[0]]);
+  });
+
+  test('a row for the same place under another spelling is its row, and no second one is added', () => {
+    const sameId = [{ venue: 'The Lantern Room', place_id: 'ChIJb', voters: ['Jo'] }];
+    expect(withPlansPlace(sameId, 'Lantern Room', 'ChIJb')).toBe(sameId);
+    const sameName = [{ venue: ' lantern  ROOM', place_id: 'ChIJb', voters: ['Jo'] }];
+    expect(withPlansPlace(sameName, 'Lantern Room')).toBe(sameName);
+    const noId = [{ venue: 'lantern room', voters: [], guestCount: 1 }];
+    expect(withPlansPlace(noId, 'Lantern Room', 'ChIJb')).toEqual([
+      { venue: 'lantern room', place_id: 'ChIJb', voters: [], guestCount: 1 },
+    ]);
+  });
+});
+
+describe('two names for one place', () => {
+  test('the place ids decide when both sides have one', () => {
+    expect(samePlace('The Lantern Room', 'Lantern Room', 'ChIJb', 'ChIJb')).toBe(true);
+    expect(samePlace('Lantern Room', 'lantern room', 'ChIJb', 'ChIJc')).toBe(false);
+  });
+
+  test('the names decide when an id is missing, whatever their case and spacing', () => {
+    expect(samePlace('Lantern Room', '  lantern   ROOM ')).toBe(true);
+    expect(samePlace('Lantern Room', 'lantern room', 'ChIJb')).toBe(true);
+    expect(samePlace('Lantern Room', 'lantern room', null, 'ChIJc')).toBe(true);
+    expect(samePlace('Lantern Room', 'Lantern Rooms')).toBe(false);
+    expect(samePlace('Lantern Room', 'LanternRoom')).toBe(false);
+  });
+
+  test('one name is one vote option, whatever ids come with it', () => {
+    // Votes are kept by name, so a second row under the same name could never hold a vote.
+    expect(samePlace('Starbucks', 'Starbucks', 'ChIJa', 'ChIJb')).toBe(true);
+  });
+
+  test('no name is no place', () => {
+    expect(samePlace('', '')).toBe(false);
+    expect(samePlace(null, undefined, 'ChIJb', 'ChIJb')).toBe(false);
+    expect(samePlace('Lantern Room', null)).toBe(false);
   });
 });

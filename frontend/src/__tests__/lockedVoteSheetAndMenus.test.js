@@ -377,7 +377,7 @@ describe('the vote sheet on a locked plan', () => {
     expect(within(sheet).queryByText('Corvid Coffee')).toBeNull();
     expect(within(sheet).queryByText(/^Popular /)).toBeNull();
     // The locked place stays on the tally, marked as the one chosen.
-    expect(within(sheet).getByText('Assigned')).toBeTruthy();
+    expect(within(sheet).getByText('Pinned')).toBeTruthy();
   });
 
   test('with no place on it and no votes, it says so rather than asking for one', () => {
@@ -393,6 +393,119 @@ describe('the vote sheet on a locked plan', () => {
     const sheet = sheetTitled('Vote for a venue');
     expect(within(sheet).getByText('Corvid Coffee')).toBeTruthy();
     expect(within(sheet).queryByText(/^Locked in at/)).toBeNull();
+  });
+});
+
+describe('the plan\'s own place among the vote options', () => {
+  const OPEN = { id: 1, name: 'Friday', creatorId: 9, status: 'voting', venue: 'Kome', venueId: KOME.place_id, members: [], messages: [], readers: [], memberCount: 3, votes: [] };
+  const BO = { venue: 'Corvid Coffee', type: 'Venue', place_id: null, voters: ['Bo'] };
+  const open = (flock, over = {}) => {
+    const plan = { ...OPEN, ...flock };
+    const p = chatProps({
+      voteTotal: (v) => (v.voters || []).length + (v.guestCount || 0),
+      getSelectedFlock: () => plan,
+      ...over,
+    });
+    return { p, ...render(React.createElement(ChatDetail, p)) };
+  };
+  const sheetRows = () => [...sheetTitled('Vote for a venue').querySelectorAll('button[aria-pressed]')];
+  const sheetNames = () => sheetRows().map((b) => b.querySelector('h4').textContent);
+  const sheetRow = (name) => sheetRows().find((b) => b.querySelector('h4').textContent === name);
+  const pollRows = (container) => [...container.querySelectorAll('[data-card="poll"] [role="button"][aria-pressed]')];
+
+  test('a vote for it from the sheet carries the plan\'s place id', () => {
+    const { p } = open({ votes: [BO] }, { showVotePanel: true });
+    fireEvent.click(sheetRow('Kome'));
+    expect(p.updateFlockVotes).toHaveBeenCalledWith(1, [
+      BO,
+      { venue: 'Kome', type: 'Venue', place_id: KOME.place_id, voters: ['You'] },
+    ]);
+  });
+
+  test('a vote for it from the poll card carries the plan\'s place id', () => {
+    const { p, container } = open({ votes: [BO] });
+    fireEvent.click(pollRows(container).find((r) => /Kome/.test(r.textContent)));
+    expect(p.updateFlockVotes).toHaveBeenCalledWith(1, [
+      BO,
+      { venue: 'Kome', type: 'Venue', place_id: KOME.place_id, voters: ['You'] },
+    ]);
+  });
+
+  test('a row only the plan\'s link has voted on takes the plan\'s place id with my vote', () => {
+    const fromTheLink = { venue: 'Kome', type: 'Venue', place_id: null, voters: [], guestCount: 2 };
+    const voted = [BO, { ...fromTheLink, place_id: KOME.place_id, voters: ['You'] }];
+    const sheet = open({ votes: [BO, fromTheLink] }, { showVotePanel: true });
+    fireEvent.click(sheetRow('Kome'));
+    expect(sheet.p.updateFlockVotes).toHaveBeenCalledWith(1, voted);
+    sheet.unmount();
+
+    const card = open({ votes: [BO, fromTheLink] });
+    fireEvent.click(pollRows(card.container).find((r) => /Kome/.test(r.textContent)));
+    expect(card.p.updateFlockVotes).toHaveBeenCalledWith(1, voted);
+  });
+
+  test('the sheet lists it with no votes at all, first, under the word the strip above the chat uses', () => {
+    const { container, unmount } = open({ votes: [] }, { showVotePanel: true, popularVenues: [KOME, CORVID] });
+    const sheet = sheetTitled('Vote for a venue');
+    expect(sheetNames()).toEqual(['Kome']);
+    expect(within(sheet).getByText('Pinned')).toBeTruthy();
+    expect(within(sheet).queryByText('Assigned')).toBeNull();
+    expect(container.querySelector('[data-chat-strip="venue"] .cs-strip-caption').textContent).toMatch(/^Pinned/);
+    // Listed once: the places offered under the list leave it out.
+    expect(within(sheet).getAllByText('Kome')).toHaveLength(1);
+    expect(within(sheet).getByText('Corvid Coffee')).toBeTruthy();
+    unmount();
+
+    // First whatever the counts, and the rest by votes.
+    open({ votes: [{ venue: 'Pier 9', type: 'Venue', place_id: null, voters: ['Al'] }, { ...BO, voters: ['Bo', 'Cy'] }] }, { showVotePanel: true });
+    expect(sheetNames()).toEqual(['Kome', 'Corvid Coffee', 'Pier 9']);
+  });
+
+  test('a vote row under another spelling of it is its row, on the sheet and on the card', () => {
+    for (const row of [
+      // The plan's place id under the name another source gave it.
+      { venue: 'Kome Sushi Bar', type: 'Venue', place_id: KOME.place_id, voters: ['Al'] },
+      // No place id, so the names decide, whatever their case and spacing.
+      { venue: ' kome', type: 'Venue', place_id: null, voters: ['Al'] },
+    ]) {
+      const { container, unmount } = open({ votes: [{ ...BO, voters: ['Bo', 'Cy'] }, row] }, { showVotePanel: true });
+      const sheet = sheetTitled('Vote for a venue');
+      expect(sheetNames()).toEqual([row.venue, 'Corvid Coffee']);
+      expect(within(sheetRow(row.venue)).getByText('Pinned')).toBeTruthy();
+      expect(within(sheet).getAllByText('Pinned')).toHaveLength(1);
+      expect(pollRows(container).map((r) => r.textContent)).toEqual([
+        expect.stringContaining('Corvid Coffee'),
+        expect.stringContaining(row.venue),
+      ]);
+      unmount();
+    }
+  });
+
+  test('with no votes at all the chat still has no poll card', () => {
+    const { container } = open({ votes: [] });
+    expect(container.querySelector('[data-card="poll"]')).toBeNull();
+    expect(container.querySelector('[data-chat-strip="venue"]')).not.toBeNull();
+  });
+
+  test('two places whose names differ only by case stay two when their place ids differ', () => {
+    open({ votes: [{ venue: 'KOME', type: 'Venue', place_id: 'ChIJother000002', voters: ['Al'] }] }, { showVotePanel: true });
+    expect(sheetNames()).toEqual(['Kome', 'KOME']);
+  });
+
+  test('a popular place already on the list under another spelling is not offered again', () => {
+    const offered = (votes, popularVenues) => {
+      const { unmount } = open({ venue: null, venueId: null, votes }, { showVotePanel: true, popularVenues });
+      const sheet = sheetTitled('Vote for a venue');
+      const names = popularVenues.map((v) => v.name).filter((name) => within(sheet).queryByText(name));
+      unmount();
+      return names;
+    };
+    // Voted for with no place id, under another case.
+    expect(offered([{ venue: 'kome', type: 'Venue', place_id: null, voters: ['Al'] }], [KOME, CORVID])).toEqual(['Corvid Coffee']);
+    // Voted for under another name, with the same place id.
+    expect(offered([{ venue: 'Kome Sushi Bar', type: 'Venue', place_id: KOME.place_id, voters: ['Al'] }], [KOME, CORVID])).toEqual(['Corvid Coffee']);
+    // Another place altogether: both ids are known and they differ.
+    expect(offered([{ venue: 'KOME', type: 'Venue', place_id: 'ChIJother000002', voters: ['Al'] }], [KOME, CORVID])).toEqual(['Kome', 'Corvid Coffee']);
   });
 });
 

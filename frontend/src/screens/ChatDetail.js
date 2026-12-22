@@ -64,7 +64,7 @@ import { hapticSuccess, hapticSelection } from '../services/haptics';
 /* A half-written message, per flock, for the length of the session. */
 import { readFlockDraft, keepFlockDraft, flockDraftGeneration } from '../lib/flockDrafts';
 import { localeTime } from '../lib/localeFormat';
-import { withMyVoteOn, withPlansPlace } from '../lib/venuePick';
+import { samePlace, withMyVoteOn, withPlansPlace } from '../lib/venuePick';
 import { initialOf } from '../lib/initialOf';
 import { photoFailure } from '../lib/fullPhoto';
 
@@ -163,6 +163,10 @@ const POSITION_CLOCK_MS = 30 * 1000;
 
 /* How long "Start the budget over" stays armed after the first tap. */
 const BUDGET_RESET_ARM_MS = 6000;
+
+/* The least a share sheet is up before a person can have closed it. One that ends sooner never
+   opened, which a browser reports the way it reports a person backing out. */
+const SHARE_SHEET_SEEN_MS = 300;
 
 /* The reconfirm deadline as a clock time in the reader's zone ("9:00 PM"). */
 function reconfirmDeadlineLabel(iso) {
@@ -984,7 +988,7 @@ export default function ChatDetail({
     // be an array of highlight nodes, which is not a thing to send to a server.
     /* The sheet stays for browsing and suggesting. The place the plan was made with is one of the
        options before anyone votes for it, as it is in the vote panel. */
-    const pollVoteRows = withPlansPlace(flock.votes, flock.venue);
+    const pollVoteRows = withPlansPlace(flock.votes, flock.venue, flock.venueId);
     const pollLockedName = (flock.status === 'confirmed' || flock.status === 'completed')
       ? (flock.venue && flock.venue !== 'TBD' ? flock.venue : null)
       : null;
@@ -2626,16 +2630,15 @@ export default function ChatDetail({
           const isCreator = flock.creatorId && String(flock.creatorId) === String(authUser?.id);
           const planLocked = flock.status === 'confirmed' || flock.status === 'completed';
 
-          // Ensure assigned venue is in votes list
+          // The plan's own place is on the list whether or not anyone has voted for it.
           const assignedVenue = flock.venue && flock.venue !== 'TBD' ? flock.venue : null;
-          const votesWithAssigned = assignedVenue && !flockVotes.find(v => v.venue === assignedVenue)
-            ? [{ venue: assignedVenue, type: 'Assigned', voters: [], guestCount: 0 }, ...flockVotes]
-            : flockVotes;
+          const votesWithAssigned = withPlansPlace(flockVotes, flock.venue, flock.venueId, { alone: true });
+          const isPlansPlace = (v) => samePlace(v.venue, assignedVenue, v.place_id, flock.venueId);
 
           // Sort: assigned venue always first, then by vote count
           const sortedVotes = [...votesWithAssigned].sort((a, b) => {
-            if (a.venue === assignedVenue && b.venue !== assignedVenue) return -1;
-            if (b.venue === assignedVenue && a.venue !== assignedVenue) return 1;
+            if (isPlansPlace(a) && !isPlansPlace(b)) return -1;
+            if (isPlansPlace(b) && !isPlansPlace(a)) return 1;
             return voteTotal(b) - voteTotal(a);
           });
 
@@ -2643,7 +2646,7 @@ export default function ChatDetail({
           // Filter by budget ceiling when available
           const budgetMaxPrice = budgetStatus?.isReady && budgetStatus?.ceiling ? getMaxPriceLevel(budgetStatus.ceiling) : 4;
           // A locked plan's place is chosen, so the sheet offers no new ones.
-          const suggestedVenues = planLocked ? [] : popularVenues.filter(v => !votesWithAssigned.find(fv => fv.venue === v.name)).filter(v => !v.price_level || v.price_level <= budgetMaxPrice).slice(0, 8);
+          const suggestedVenues = planLocked ? [] : popularVenues.filter(v => !votesWithAssigned.some(fv => samePlace(fv.venue, v.name, fv.place_id, v.place_id))).filter(v => !v.price_level || v.price_level <= budgetMaxPrice).slice(0, 8);
 
           return (
             <div className="modal-backdrop" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'flex-end', zIndex: 50 }}>
@@ -2675,7 +2678,7 @@ export default function ChatDetail({
                 {sortedVotes.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
                     {sortedVotes.map((v, idx) => {
-                      const isAssigned = v.venue === assignedVenue;
+                      const isAssigned = isPlansPlace(v);
                       const isMyVote = v.voters.includes('You');
                       const count = voteTotal(v);
                       const tableLine = v.place_id && tableSummaries[v.place_id] ? tableCompactText(tableSummaries[v.place_id], tableParty) : null;
@@ -2711,7 +2714,7 @@ export default function ChatDetail({
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 6px' }}>
                                 <h4 style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: 0, minWidth: 0, wordBreak: 'break-word', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{v.venue}</h4>
-                                {isAssigned && <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'white', backgroundColor: colors.navyBg, padding: '1px 6px', borderRadius: 'var(--r-xs)', flexShrink: 0 }}>Assigned</span>}
+                                {isAssigned && <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'white', backgroundColor: colors.navyBg, padding: '1px 6px', borderRadius: 'var(--r-xs)', flexShrink: 0 }}>Pinned</span>}
                                 {(isLeading || isTiedTop) && <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.steel, backgroundColor: `${colors.steel}15`, padding: '1px 6px', borderRadius: 'var(--r-xs)', flexShrink: 0 }}>{isLeading ? 'Leading' : 'Tied'}</span>}
                               </div>
                               {/* The table line, under the name, for a venue whose Flux
@@ -3022,12 +3025,13 @@ export default function ChatDetail({
                     // Web Share works in mobile Safari and Chrome on Android,
                     // which is exactly where a texted invite gets shared from.
                     if (typeof navigator.share === 'function') {
+                      const asked = Date.now();
                       try {
                         const when = flock.time && flock.time !== 'TBD' ? flock.time : '';
                         await navigator.share({ title: 'Join my flock', text: `${flock.name}${when ? `, ${when}` : ''}. Say if you're in, no app needed.`, url });
                         return;
                       } catch (e) {
-                        if (e?.name === 'AbortError') return; // user backed out of the share sheet
+                        if (e?.name === 'AbortError' && Date.now() - asked >= SHARE_SHEET_SEEN_MS) return; // user backed out of the share sheet
                         // fall through to the clipboard
                       }
                     }

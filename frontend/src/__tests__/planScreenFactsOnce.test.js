@@ -347,6 +347,43 @@ describe('the vote list after the host moved the plan to another place', () => {
     ]);
   });
 
+  test('its row reads like the others, with no word under the name', () => {
+    const { container } = render(React.createElement(FlockDetail, props(moved([
+      { venue: 'Copper Finch', place_id: 'ChIJcopperFinch01', voters: ['Jo Park'] },
+    ]))));
+    const row = voteRows(container).find((b) => /Lantern Room/.test(b.textContent));
+    expect(row.textContent.replace(/\s+/g, ' ').trim()).toBe('Lantern Room0');
+    expect(container.textContent).not.toMatch(/Assigned/);
+  });
+
+  test('a row only the plan\'s link has voted on takes the plan\'s place id with my vote', () => {
+    const p = props(moved([
+      { venue: 'Copper Finch', place_id: 'ChIJcopperFinch01', voters: ['You', 'Jo Park'] },
+      { venue: 'Lantern Room', place_id: null, voters: [], guestCount: 1 },
+    ]), { selectedFlockId: 41 });
+    const { container } = render(React.createElement(FlockDetail, p));
+    expect(voteRows(container)).toHaveLength(2);
+    fireEvent.click(voteRows(container).find((b) => /Lantern Room/.test(b.textContent)));
+    expect(p.updateFlockVotes).toHaveBeenCalledWith(41, [
+      { venue: 'Copper Finch', place_id: 'ChIJcopperFinch01', voters: ['Jo Park'] },
+      { venue: 'Lantern Room', place_id: 'ChIJlanternRoom02', voters: ['You'], guestCount: 1 },
+    ]);
+  });
+
+  test('a vote row under another spelling of the plan\'s place is not listed twice', () => {
+    for (const row of [
+      // No place id on the row, so the names decide.
+      { venue: 'lantern  room', place_id: null, voters: ['Jo Park'] },
+      // The plan's place id, under the name another source gave it.
+      { venue: 'The Lantern Room', place_id: 'ChIJlanternRoom02', voters: ['Jo Park'] },
+    ]) {
+      const { container, unmount } = render(React.createElement(FlockDetail, props(moved([row]))));
+      const listed = [...container.querySelectorAll('button[aria-pressed]')].filter((b) => /lantern\s+room/i.test(b.textContent));
+      expect(listed.map((b) => b.textContent)).toEqual([expect.stringContaining(row.venue)]);
+      unmount();
+    }
+  });
+
   test('a plan nobody has voted on still shows no list', () => {
     const { container } = render(React.createElement(FlockDetail, props(moved([]))));
     expect(voteRows(container)).toHaveLength(0);

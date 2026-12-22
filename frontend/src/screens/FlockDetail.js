@@ -198,7 +198,7 @@ export default function FlockDetail({
     const attendanceOwed = isDone && acceptedMembers.some(m => typeof m === 'object' && (m.attendance || 'unmarked') === 'unmarked');
     const hasVenue = flock.venue && flock.venue !== 'TBD';
     // The chat's poll lists the same rows.
-    const voteRows = withPlansPlace(flock.votes, flock.venue);
+    const voteRows = withPlansPlace(flock.votes, flock.venue, flock.venueId);
     // PUT /api/flocks/:id is creator-only, so only the creator gets the control.
     const isCreator = String(flock.creatorId) === String(authUser?.id);
     // Exactly one person is in, that person is you, and nobody else was asked.
@@ -740,7 +740,7 @@ export default function FlockDetail({
                         ? flock.votes
                           .map(vt => ({ ...vt, voters: vt.voters.filter(x => x !== 'You') }))
                           .filter(vt => voteTotal(vt) > 0)
-                        : withMyVoteOn(flock.votes, { name: v.venue, type: 'Venue', place_id: v.place_id || (v.venue === flock.venue ? flock.venueId : null) || null });
+                        : withMyVoteOn(flock.votes, { name: v.venue, type: 'Venue', place_id: v.place_id || null });
                       updateFlockVotes(selectedFlockId, newVotes);
                     },
                   };

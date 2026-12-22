@@ -379,18 +379,20 @@ describe('GuestInvite: the rebuilt screen', () => {
     await waitFor(() => expect(c2.querySelectorAll('.gi-fact-v')[1].textContent).toBe('Good Dog Bar'));
   });
 
+  // The Where line of a plan still open, whose host picked Good Dog Bar, over these vote rows.
+  const where = async (venues) => {
+    const { container, unmount } = mount(okWith({
+      ...PLAN,
+      flock: { ...PLAN.flock, status: 'planning', chosenVenue: 'Good Dog Bar' },
+      venues,
+    }));
+    await screen.findByRole('heading', { level: 1, name: /friday night out/i });
+    const words = container.querySelectorAll('.gi-fact-v')[1].textContent;
+    unmount();
+    return words;
+  };
+
   test('a pick that is behind in the vote is not called the vote\'s', async () => {
-    const where = async (venues) => {
-      const { container, unmount } = mount(okWith({
-        ...PLAN,
-        flock: { ...PLAN.flock, status: 'planning', chosenVenue: 'Good Dog Bar' },
-        venues,
-      }));
-      await screen.findByRole('heading', { level: 1, name: /friday night out/i });
-      const words = container.querySelectorAll('.gi-fact-v')[1].textContent;
-      unmount();
-      return words;
-    };
     expect(await where([{ venue_name: 'Corner Taproom', votes: 2 }]))
       .toBe('Good Dog Bar for now. Corner Taproom has more votes.');
     expect(await where([{ venue_name: 'Corner Taproom', votes: 2 }, { venue_name: 'Good Dog Bar', votes: 1 }]))
@@ -403,6 +405,55 @@ describe('GuestInvite: the rebuilt screen', () => {
     expect(await where([{ venue_name: 'Good Dog Bar', votes: 3 }, { venue_name: 'Corner Taproom', votes: 1 }]))
       .toBe('Good Dog Bar, if the vote holds');
     expect(await where([])).toBe('Good Dog Bar, if the vote holds');
+  });
+
+  test('a pick a full list left out is not called behind when it may be level', async () => {
+    const places = (n, votes) => Array.from({ length: n }, (_, i) => ({ venue_name: `Place ${i + 1}`, votes }));
+    // Thirteen places with one vote each: the server sends twelve, and the pick is the one cut.
+    expect(await where(places(12, 1))).toBe('Good Dog Bar, if the vote holds');
+    // A leader above the smallest count on a full list is ahead of anything the list left out.
+    expect(await where([{ venue_name: 'Corner Taproom', votes: 3 }, ...places(11, 1)]))
+      .toBe('Good Dog Bar for now. Corner Taproom has more votes.');
+    expect(await where([{ venue_name: 'Corner Taproom', votes: 3 }, { venue_name: 'Pier 9', votes: 3 }, ...places(10, 1)]))
+      .toBe('Good Dog Bar for now. Other places have more votes.');
+    // A list with room left would have carried the pick, so it has no votes.
+    expect(await where(places(11, 1))).toBe('Good Dog Bar for now. Other places have more votes.');
+  });
+
+  test('the page counts a full list by the number the server cuts it to', () => {
+    const route = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'guest.js'), 'utf8');
+    const tallies = route.slice(route.indexOf('async function guestTalliesWeighted'), route.indexOf('const ROSTER_LIMIT'));
+    // Most votes first, then the cut.
+    const cut = /\.sort\(\(a, b\) => \(b\.votes - a\.votes\) \|\| \(b\.members - a\.members\)\)\s*\.slice\(0, (\d+)\)/.exec(tallies);
+    expect(cut).not.toBeNull();
+    const page = /const VENUES_SENT_MAX = (\d+);/.exec(readSrc('GuestInvite.js'));
+    expect(page).not.toBeNull();
+    expect(Number(page[1])).toBe(Number(cut[1]));
+    // The page's first read and the answer to a vote both take their list from it.
+    expect(route.split('guestTalliesWeighted(link.flock_id)').length - 1).toBe(2);
+  });
+
+  test('a pick voted for under another spelling is one place on the page', async () => {
+    const { container, unmount } = mount(okWith({
+      ...PLAN,
+      flock: { ...PLAN.flock, status: 'planning', chosenVenue: 'Good Dog Bar' },
+      venues: [{ venue_name: 'good dog  bar', votes: 2 }, { venue_name: 'Corner Taproom', votes: 1 }],
+    }));
+    await screen.findByRole('heading', { level: 1, name: /friday night out/i });
+    // It leads the vote, so nothing is said to be ahead of it.
+    expect(container.querySelectorAll('.gi-fact-v')[1].textContent).toBe('Good Dog Bar, if the vote holds');
+    expect([...container.querySelectorAll('.gi-venue-name')].map((n) => n.textContent)).toEqual(['good dog  bar', 'Corner Taproom']);
+    unmount();
+
+    // Locked in, that row is the one marked.
+    const { container: locked } = mount(okWith({
+      ...PLAN,
+      flock: { ...PLAN.flock, status: 'confirmed', chosenVenue: 'Good Dog Bar' },
+      venues: [{ venue_name: 'GOOD DOG BAR', votes: 2 }, { venue_name: 'Corner Taproom', votes: 1 }],
+    }));
+    await screen.findByRole('heading', { level: 1, name: /friday night out/i });
+    const rows = [...locked.querySelectorAll('.gi-venue')].map((r) => r.textContent);
+    expect(rows).toEqual([expect.stringMatching(/^GOOD DOG BAR.*Locked in/), expect.not.stringContaining('Locked in')]);
   });
 
 
