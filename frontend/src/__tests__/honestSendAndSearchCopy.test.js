@@ -63,11 +63,11 @@ function signUpConsumer(signupReply) {
 }
 
 /** Drive the venue portal's registration form to the same screen. */
-function signUpVenue(signupReply) {
+function signUpVenue(signupReply, onLoginSuccess = jest.fn()) {
   api.signup.mockResolvedValueOnce(signupReply);
   const utils = render(
     React.createElement(VenueLoginScreen, {
-      onLoginSuccess: jest.fn(),
+      onLoginSuccess,
       onSwitchToSignup: jest.fn(),
       onSwitchToVenueLogin: jest.fn(),
     })
@@ -163,14 +163,15 @@ describe('asking for the link when the address is already confirmed', () => {
     expect(utils.queryByText(/sent\. check your inbox/i)).toBeNull();
   });
 
-  test('the venue portal says so and points at Sign in, with no wait on the button', async () => {
-    const utils = signUpVenue({ emailVerificationRequired: true, verificationSent: true });
+  test('the venue portal goes on into the portal the same way', async () => {
+    const onLoginSuccess = jest.fn();
+    const utils = signUpVenue({ emailVerificationRequired: true, verificationSent: true }, onLoginSuccess);
     const button = await waitFor(() => utils.getByText('Send the link again'));
     api.resendVerificationEmail.mockResolvedValueOnce(ALREADY);
+    api.getCurrentUser.mockResolvedValueOnce({ user: { id: 8, email: 'venue@example.com', email_verified: true } });
     fireEvent.click(button);
-    await waitFor(() => expect(utils.getByText('Your email is already confirmed. Sign in to go on.')).toBeTruthy());
+    await waitFor(() => expect(onLoginSuccess).toHaveBeenCalledWith(expect.objectContaining({ id: 8, email_verified: true })));
     expect(utils.queryByText(/sent\. check your inbox/i)).toBeNull();
-    expect(utils.getByText('Send the link again').disabled).toBe(false);
   });
 
   test('the edit form and the dead-link resend read the same answer', () => {
