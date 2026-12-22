@@ -115,6 +115,7 @@ const VenueDetailSheet = ({
   setPickingVenueForDm,
   pickingVenueForFlockId,
   setPickingVenueForFlockId,
+  pickingVenueForCreate,
   setPickingVenueForCreate,
   setSelectedVenueForCreate,
   // Navigation out of the sheet.
@@ -669,6 +670,8 @@ const VenueDetailSheet = ({
                   const startPlanHere = () => {
                     setSelectedVenueForCreate({ name: venueDetailModal.name, addr: venueDetailModal.formatted_address, place_id: venueDetailModal.place_id, rating: venueDetailModal.rating, stars: venueDetailModal.rating, price_level: venueDetailModal.price_level, price: venueDetailModal.price_level ? '$'.repeat(venueDetailModal.price_level) : null, photo_url: photoUrl, photo_attribution: photoCredit, type: venueDetailModal.types?.[0]?.replace(/_/g, ' ')?.replace(/\b\w/g, c => c.toUpperCase()) || 'Venue', crowd: (typeof sheetCrowdData?.score === 'number' ? sheetCrowdData.score : null), crowdLabel: sheetCrowdData?.label || null, lat: venueDetailModal.location?.latitude, lng: venueDetailModal.location?.longitude });
                     setVenueDetailModal(null);
+                    // A pick the plan form sent for goes back to the form over the Nest.
+                    if (pickingVenueForCreate) setCurrentTab('home');
                     setCurrentScreen('create');
                   };
                   if (deciding.length === 0) { startPlanHere(); return; }

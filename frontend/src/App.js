@@ -17648,6 +17648,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             setReviewText={setReviewText}
             reviewSubmitting={reviewSubmitting}
             setReviewSubmitting={setReviewSubmitting}
+            pickingVenueForCreate={pickingVenueForCreate}
             pickingVenueForDm={pickingVenueForDm}
             setPickingVenueForDm={setPickingVenueForDm}
             pickingVenueForFlockId={pickingVenueForFlockId}
