@@ -2994,7 +2994,8 @@ export default function ChatDetail({
                     // which is exactly where a texted invite gets shared from.
                     if (typeof navigator.share === 'function') {
                       try {
-                        await navigator.share({ title: 'Join my flock', url });
+                        const when = flock.time && flock.time !== 'TBD' ? flock.time : '';
+                        await navigator.share({ title: 'Join my flock', text: `${flock.name}${when ? `, ${when}` : ''}. Say if you're in, no app needed.`, url });
                         return;
                       } catch (e) {
                         if (e?.name === 'AbortError') return; // user backed out of the share sheet
