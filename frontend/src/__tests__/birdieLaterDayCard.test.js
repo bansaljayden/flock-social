@@ -19,7 +19,7 @@ jest.mock('../components/ui/BirdieBird', () => {
 const BirdiePanel = require('../components/birdie/BirdiePanel').default;
 const { cardOpenPill, opensLaterToday } = require('../lib/cardOpenPill');
 const {
-  busiestWords, planDayLabel, usualNightText, usualNightSpoken, isLaterDay, inBusiest, localDayIso,
+  busiestWords, planDayLabel, usualNightText, usualNightSpoken, isLaterDay, inBusiest, localDayIso, planDayOf,
 } = require('../lib/usualNight');
 
 function panelProps(overrides = {}) {
@@ -118,6 +118,20 @@ describe('the words', () => {
     expect(isLaterDay('2026-11-05', now)).toBe(false);
     expect(isLaterDay('2026-11-04', now)).toBe(false);
     expect(isLaterDay(null, now)).toBe(false);
+  });
+
+  test("a plan hands the sheet its own day, so the bars under Friday's plan are titled today's", () => {
+    const friday = new Date(2026, 11, 25, 21, 0);
+    expect(planDayOf(friday.toISOString())).toEqual({ planDay: { date: '2026-12-25' } });
+    expect(isLaterDay(planDayOf(friday.toISOString()).planDay.date, new Date(2026, 11, 22, 9, 0))).toBe(true);
+    // A plan with no time, or one that cannot be read, adds nothing.
+    expect(planDayOf(null)).toEqual({});
+    expect(planDayOf('TBD')).toEqual({});
+    const fs = require('fs');
+    const path = require('path');
+    const src = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
+    expect((src('screens', 'ChatDetail.js').match(/\.\.\.planDayOf\(flock\.eventTime\) \}, \{ panMap: true \}\);/g) || []).length).toBe(3);
+    expect(src('screens', 'FlockDetail.js')).toMatch(/const openPlanVenue = \(\) => openVenueDetail\(flock\.venueId, \{[^\n]+\.\.\.planDayOf\(flock\.eventTime\) \}\);/);
   });
 
   test('which hours are the busiest stretch', () => {

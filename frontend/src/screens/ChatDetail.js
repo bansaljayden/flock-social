@@ -46,6 +46,7 @@ import TableAvailability, { tableCompactText } from '../components/venue/TableAv
    server sends it per member on each vote row (normalizeVotes keeps it as `deal`). */
 import VenueDealLine, { dealSpokenText } from '../components/venue/VenueDealLine';
 import { isNightOver } from '../lib/planNight';
+import { planDayOf } from '../lib/usualNight';
 /* "On my way" arithmetic and bounds. The ETA is a labelled estimate by
    design; that file's header says why there is no routing call behind it. */
 import { MAX_SEATS, etaMinutes, formatEta } from '../lib/travel';
@@ -931,7 +932,7 @@ export default function ChatDetail({
       setCurrentScreen('main');
       if (flock.venueId) {
         setTimeout(() => {
-          openVenueDetail(flock.venueId, { name: flock.venue, formatted_address: flock.venueAddress, place_id: flock.venueId, rating: flock.venueRating, lat: flock.venueLat, lng: flock.venueLng }, { panMap: true });
+          openVenueDetail(flock.venueId, { name: flock.venue, formatted_address: flock.venueAddress, place_id: flock.venueId, rating: flock.venueRating, lat: flock.venueLat, lng: flock.venueLng, ...planDayOf(flock.eventTime) }, { panMap: true });
         }, 500);
       } else if (flock.venueLat) {
         setTimeout(() => {
@@ -955,7 +956,7 @@ export default function ChatDetail({
       setCurrentTab('explore');
       setCurrentScreen('main');
       setTimeout(() => {
-        openVenueDetail(venue.place_id, { name: venue.name, formatted_address: venue.addr || venue.formatted_address, place_id: venue.place_id, rating: venue.stars ?? venue.rating ?? null, photo_url: resolveVenuePhoto(venue.photo_url), photo_attribution: venue.photo_attribution || null, lat: venue.location?.latitude, lng: venue.location?.longitude }, { panMap: true });
+        openVenueDetail(venue.place_id, { name: venue.name, formatted_address: venue.addr || venue.formatted_address, place_id: venue.place_id, rating: venue.stars ?? venue.rating ?? null, photo_url: resolveVenuePhoto(venue.photo_url), photo_attribution: venue.photo_attribution || null, lat: venue.location?.latitude, lng: venue.location?.longitude, ...planDayOf(flock.eventTime) }, { panMap: true });
       }, 500);
     };
 
@@ -1469,7 +1470,7 @@ export default function ChatDetail({
               setCurrentTab('explore');
               setCurrentScreen('main');
               setTimeout(() => {
-                openVenueDetail(vc.place_id, { name: vc.name, formatted_address: vc.addr || vc.formatted_address, place_id: vc.place_id, rating: vc.stars || vc.rating }, { panMap: true });
+                openVenueDetail(vc.place_id, { name: vc.name, formatted_address: vc.addr || vc.formatted_address, place_id: vc.place_id, rating: vc.stars || vc.rating, ...planDayOf(flock.eventTime) }, { panMap: true });
               }, 500);
             } : undefined}
             /* No Vote on a plan that has ended; the count stays as the record.
