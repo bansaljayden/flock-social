@@ -21,6 +21,11 @@ const dayKeyLabel = (key) => {
   return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getDate()}`;
 };
 const longWhen = (at) => at.toLocaleString('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const atHourOf = (label, day) => {
+  const m = /^\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\s*$/i.exec(String(label || ''));
+  const hour = m ? (parseInt(m[1], 10) % 12) + (/pm/i.test(m[3]) ? 12 : 0) : 21;
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, m && m[2] ? Number(m[2]) : 0, 0, 0);
+};
 
 // The group signpost, outside the container.
 const GroupLabel = ({ children, aside }) => (
@@ -125,10 +130,30 @@ export default function CreateScreen({
     useEffect(() => {
       if (dmTarget && flockNameError) setFlockNameError('');
     }, [dmTarget, flockNameError, setFlockNameError]);
+    // The clock is read again on each new minute and on coming back to the app, so an hour that has
+    // just gone by stops showing as tonight's.
+    const [, setClockTick] = useState(0);
+    useEffect(() => {
+      let timer = null;
+      const tick = () => setClockTick((n) => n + 1);
+      const arm = () => { timer = setTimeout(() => { tick(); arm(); }, 60050 - (Date.now() % 60000)); };
+      arm();
+      const back = () => { if (document.visibilityState === 'visible') tick(); };
+      document.addEventListener('visibilitychange', back);
+      return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', back); };
+    }, []);
+    const nowAt = new Date();
+    const hourGone = (t) => atHourOf(t, nowAt) <= nowAt;
+    const tonightLeft = FLOCK_HOUR_CHOICES.filter((t) => !hourGone(t));
+    // The day and hour the screen moved on to by itself, which the person did not pick.
+    const autoWhenRef = useRef(null);
     // Did the person pick the day or the hour?
-    const whenChosen = flockDate !== 'Tonight' || flockTime !== '9 PM';
-    const todayKey = dateKeyOf(new Date());
-    const laterDays = laterDayKeys();
+    const whenChosen = !(flockDate === 'Tonight' && flockTime === '9 PM')
+      && !(autoWhenRef.current && autoWhenRef.current.date === flockDate && autoWhenRef.current.time === flockTime);
+    const todayKey = dateKeyOf(nowAt);
+    const tomorrowKey = dateKeyOf(new Date(nowAt.getFullYear(), nowAt.getMonth(), nowAt.getDate() + 1));
+    const yearOutKey = dateKeyOf(new Date(nowAt.getFullYear() + 1, nowAt.getMonth(), nowAt.getDate()));
+    const laterDays = laterDayKeys(nowAt);
     const pickedDayKey = DATE_KEY_RE.test(String(flockDate || '')) ? flockDate : null;
     // A day picked earlier that has come round is Tonight, whose rule moves a passed hour on.
     useEffect(() => {
@@ -307,6 +332,15 @@ export default function CreateScreen({
       || (selectedVenueForCreate?.event_date && selectedVenueForCreate?.event_time ? `${selectedVenueForCreate.event_date}T${selectedVenueForCreate.event_time}` : null);
     const fixedEventAt = fixedEventIso && !Number.isNaN(new Date(fixedEventIso).getTime()) ? new Date(fixedEventIso) : null;
     const eventAt = fixedEventAt || resolveEventTime(flockDate, flockTime);
+    // Tonight at an hour already gone moves on to the next hour still ahead tonight, or to
+    // tomorrow when none is left, so the chips never say tonight for tomorrow.
+    useEffect(() => {
+      if (fixedEventAt || flockDate !== 'Tonight' || !hourGone(flockTime)) return;
+      const next = tonightLeft.length > 0 ? { date: 'Tonight', time: tonightLeft[0] } : { date: 'Tomorrow', time: flockTime };
+      autoWhenRef.current = next;
+      if (next.date !== flockDate) setFlockDate(next.date);
+      if (next.time !== flockTime) setFlockTime(next.time);
+    });
     // The event's name is the plan's until the person types one: it changes and
     // goes with the event, never over something typed.
     const eventName = selectedVenueForCreate?.event_name || '';
@@ -551,20 +585,39 @@ export default function CreateScreen({
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 8px' }}>Which day?</p>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                 {FLOCK_DAY_CHOICES.map(d => (
-                  <ChoiceChip key={d} selected={flockDate === d} onClick={() => setFlockDate(d)}>{d}</ChoiceChip>
+                  <ChoiceChip key={d} selected={flockDate === d} disabled={d === 'Tonight' && tonightLeft.length === 0} onClick={() => setFlockDate(d)}>{d}</ChoiceChip>
                 ))}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', marginTop: '6px' }}>
                 {dayKeys.map(k => (
                   <ChoiceChip key={k} selected={flockDate === k} onClick={() => setFlockDate(k)} style={{ padding: '9px 8px', fontSize: 'var(--t-meta)' }}>{dayKeyLabel(k)}</ChoiceChip>
                 ))}
+                {/* Any later day, up to a year out, from the phone's own date picker. */}
+                <label className="hit44" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '9px 8px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>
+                  Another day
+                  <input
+                    type="date"
+                    aria-label="Pick another day"
+                    min={todayKey}
+                    max={yearOutKey}
+                    value={pickedDayKey || ''}
+                    // Desktop browsers open a date input's calendar only from its own icon.
+                    onClick={(e) => { try { if (e.currentTarget.showPicker) e.currentTarget.showPicker(); } catch { /* the field still takes a typed date */ } }}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      if (!DATE_KEY_RE.test(v) || v < todayKey || v > yearOutKey) return;
+                      setFlockDate(v === todayKey ? 'Tonight' : v === tomorrowKey ? 'Tomorrow' : v);
+                    }}
+                    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', margin: 0 }}
+                  />
+                </label>
               </div>
             </FormRow>
             <FormRow divided>
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 8px' }}>What time?</p>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                 {FLOCK_HOUR_CHOICES.map(t => (
-                  <ChoiceChip key={t} selected={flockTime === t} onClick={() => setFlockTime(t)} style={{ flex: '1 1 auto', padding: '9px 10px', fontSize: 'var(--t-meta)' }}>{t}</ChoiceChip>
+                  <ChoiceChip key={t} selected={flockTime === t} disabled={flockDate === 'Tonight' && hourGone(t)} onClick={() => setFlockTime(t)} style={{ flex: '1 1 auto', padding: '9px 10px', fontSize: 'var(--t-meta)' }}>{t}</ChoiceChip>
                 ))}
               </div>
             </FormRow>

@@ -7,7 +7,7 @@
 const React = require('react');
 const fs = require('fs');
 const path = require('path');
-const { render, screen, fireEvent, cleanup } = require('@testing-library/react');
+const { render, screen, fireEvent, cleanup, act } = require('@testing-library/react');
 
 jest.mock('../services/api', () => ({
   createFlock: jest.fn(),
@@ -192,5 +192,70 @@ describe('a plan for one person whose friend request already carries a message',
 
   test('the refusal from the server is not shown with a success tick', () => {
     expect(APP).toMatch(/a message from you with your friend request\. You can write more once they accept\.`, 'info'\);/);
+  });
+});
+
+describe('an hour that has gone by tonight', () => {
+  const hourChip = (t) => screen.getByRole('button', { name: t });
+
+  test('a past hour cannot be picked for tonight, and the form moves on to the next one still ahead', () => {
+    jest.setSystemTime(new Date(2026, 11, 20, 22, 15));
+    const p = props({ flockDate: 'Tonight', flockTime: '9 PM' });
+    render(React.createElement(CreateScreen, p));
+    for (const t of ['7 PM', '8 PM', '9 PM', '10 PM']) expect(hourChip(t).disabled).toBe(true);
+    expect(hourChip('11 PM').disabled).toBe(false);
+    expect(p.setFlockTime).toHaveBeenCalledWith('11 PM');
+    expect(p.setFlockDate).not.toHaveBeenCalledWith('Tomorrow');
+  });
+
+  test('with no hour left tonight the form moves to tomorrow, and Tonight cannot be picked', () => {
+    jest.setSystemTime(new Date(2026, 11, 20, 23, 20));
+    const p = props({ flockDate: 'Tonight', flockTime: '9 PM' });
+    render(React.createElement(CreateScreen, p));
+    expect(p.setFlockDate).toHaveBeenCalledWith('Tomorrow');
+    expect(screen.getByRole('button', { name: 'Tonight' }).disabled).toBe(true);
+  });
+
+  test('another day keeps every hour', () => {
+    jest.setSystemTime(new Date(2026, 11, 20, 22, 15));
+    const p = props({ flockDate: 'Tomorrow', flockTime: '9 PM' });
+    render(React.createElement(CreateScreen, p));
+    for (const t of ['7 PM', '8 PM', '9 PM', '10 PM', '11 PM']) expect(hourChip(t).disabled).toBe(false);
+    expect(p.setFlockTime).not.toHaveBeenCalled();
+  });
+
+  test('an hour that passes with the screen open moves on within the minute', () => {
+    jest.setSystemTime(new Date(2026, 11, 20, 20, 59, 30));
+    const p = props({ flockDate: 'Tonight', flockTime: '9 PM' });
+    render(React.createElement(CreateScreen, p));
+    expect(p.setFlockTime).not.toHaveBeenCalled();
+    act(() => { jest.advanceTimersByTime(40000); });
+    expect(p.setFlockTime).toHaveBeenCalledWith('10 PM');
+  });
+});
+
+describe('another day', () => {
+  test("the phone's date picker reaches any day up to a year out, New Year's Eve among them", () => {
+    const p = props();
+    render(React.createElement(CreateScreen, p));
+    const pick = screen.getByLabelText('Pick another day');
+    expect(pick.getAttribute('min')).toBe('2026-12-20');
+    expect(pick.getAttribute('max')).toBe('2027-12-20');
+    fireEvent.change(pick, { target: { value: '2026-12-31' } });
+    expect(p.setFlockDate).toHaveBeenLastCalledWith('2026-12-31');
+    fireEvent.change(pick, { target: { value: '2026-12-20' } });
+    expect(p.setFlockDate).toHaveBeenLastCalledWith('Tonight');
+    fireEvent.change(pick, { target: { value: '2026-12-21' } });
+    expect(p.setFlockDate).toHaveBeenLastCalledWith('Tomorrow');
+    p.setFlockDate.mockClear();
+    fireEvent.change(pick, { target: { value: '2028-01-05' } });
+    fireEvent.change(pick, { target: { value: '2026-12-19' } });
+    expect(p.setFlockDate).not.toHaveBeenCalled();
+  });
+
+  test('a day picked past the chips shows as its own chip and is read back in full', () => {
+    render(React.createElement(CreateScreen, props({ flockDate: '2026-12-31' })));
+    expect(screen.getByRole('button', { name: 'Thu 31' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('Thursday, Dec 31, 8:00 PM')).toBeTruthy();
   });
 });

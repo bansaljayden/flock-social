@@ -313,8 +313,11 @@ test('an account deleted takes its keys and their log with it', async () => {
 test('135 replays over a populated database and moves nothing', async () => {
   const owner = await insertUser({ role: 'admin' });
   const k = await mint(owner);
-  await call('GET', '/api/admin/whoami', { bearer: k.key });
-  await settled(k.id);
+  const whoami = await call('GET', '/api/admin/whoami', { bearer: k.key });
+  assert.strictEqual(whoami.status, 200, whoami.text);
+  // The snapshot is taken only once that use is written, so the replay is all that can move it.
+  const first = await settled(k.id);
+  assert.deepStrictEqual(first.map((u) => [u.method, u.route, u.status]), [['GET', '/api/admin/whoami', 200]]);
   const before = (await pool.query('SELECT * FROM admin_access_keys ORDER BY id')).rows;
   const usesBefore = (await pool.query('SELECT * FROM admin_key_uses ORDER BY id')).rows;
   await pool.query(fs.readFileSync(MIGRATION, 'utf8'));
