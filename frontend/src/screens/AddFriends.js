@@ -638,7 +638,7 @@ export default function AddFriends({
                           {/* No success tick on the tap: the row leaves at once, and
                               "accepted" is said when the server has said it. */}
                           <button aria-label="Accept friend request" onClick={() => handleAcceptFriendRequest(req.id)} type="button" className="hit44 glass-btn glass-navy" style={pill}>Accept</button>
-                          <button aria-label="Decline friend request" className="hit44" onClick={() => handleDeclineFriendRequest(req.id)} type="button" style={GHOST}>{Icons.x('var(--text-secondary)', 14)}</button>
+                          <button aria-label="Decline friend request" className="hit44" onClick={() => handleDeclineFriendRequest(req.id)} type="button" style={TEXT_BUTTON}>Decline</button>
                         </>
                       ),
                     }))}
