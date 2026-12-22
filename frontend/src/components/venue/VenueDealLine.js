@@ -40,15 +40,16 @@ export default function VenueDealLine({ deal, iconColor = 'currentColor', style,
   const d = dealOf(deal);
   if (!d) return null;
   const when = dealWhen(d);
+  // Two lines at most, so the days it runs still show beside a long title.
   return (
     <span
       data-deal-line=""
       className={className}
       title={dealLineText(d)}
       style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: '4px',
+        display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
+        overflow: 'hidden',
+        overflowWrap: 'anywhere',
         minWidth: 0,
         margin: 0,
         fontSize: 'var(--t-meta)',
@@ -56,11 +57,9 @@ export default function VenueDealLine({ deal, iconColor = 'currentColor', style,
         ...style,
       }}
     >
-      <span style={{ display: 'inline-flex', flexShrink: 0 }}>{Icons.gift(iconColor, 12, 'Deal')}</span>
-      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        <span style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{d.title}</span>
-        {when && <span style={{ color: 'var(--text-tertiary)' }}>{` · ${when}`}</span>}
-      </span>
+      <span style={{ display: 'inline-flex', verticalAlign: '-2px', marginRight: '4px' }}>{Icons.gift(iconColor, 12, 'Deal')}</span>
+      <span style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{d.title}</span>
+      {when && <span style={{ color: 'var(--text-tertiary)' }}>{` · ${when}`}</span>}
     </span>
   );
 }

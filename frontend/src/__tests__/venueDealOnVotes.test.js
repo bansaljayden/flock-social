@@ -135,10 +135,10 @@ describe('the deal line', () => {
     expect(within(line).getByText('Half-price wings')).toBeTruthy();
     // When it runs, in its own quieter span after the title.
     expect(within(line).getByText('· Happy Hour · Weekdays').textContent).toBe(' · Happy Hour · Weekdays');
-    // One line that truncates rather than wraps.
-    const words = line.lastChild;
-    expect(words.style.whiteSpace).toBe('nowrap');
-    expect(words.style.textOverflow).toBe('ellipsis');
+    // Two lines at most, so when it runs still shows beside a long title.
+    const source = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'venue', 'VenueDealLine.js'), 'utf8');
+    expect(source).toContain("display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical'");
+    expect(source).not.toContain('nowrap');
     for (const none of [null, { title: '' }]) {
       const { container: empty } = render(<VenueDealLine deal={none} />);
       expect(empty.innerHTML).toBe('');

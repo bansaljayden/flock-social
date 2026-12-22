@@ -2692,7 +2692,7 @@ export default function ChatDetail({
                                 <TableAvailability summary={tableSummaries[v.place_id]} party={tableParty} compact style={{ marginTop: '1px' }} />
                               )}
                               {/* The venue's deal, in the venue page's deal
-                                  style, on one line that truncates. */}
+                                  style, two lines at most. */}
                               {deal && <VenueDealLine deal={deal} iconColor={colors.steel} style={{ marginTop: '2px' }} />}
                               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '1px 0 0' }}>{(() => {
                                 const guests = v.guestCount || 0;
