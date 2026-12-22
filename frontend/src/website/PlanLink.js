@@ -1,6 +1,6 @@
 // A venue's /plan/<place id> link in a browser: a phone without Flock, a laptop, Android,
 // and an iPhone with Flock until /plan/* is claimed in the association file.
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
 import { planFromPath, keepPlanPlace } from '../lib/planLink';
 import { lsGet } from '../lib/storage';
@@ -8,6 +8,9 @@ import { lsGet } from '../lib/storage';
 // The app's own session key (services/api.js), read directly so this page
 // does not pull the REST client into a chunk shipped to strangers.
 const SESSION_KEY = 'flockToken';
+const API = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
+// How long the page waits for the venue's name before it shows the plain headline.
+const NAME_WAIT_MS = 700;
 
 const CSS = `
 .pl {
@@ -74,7 +77,24 @@ const CSS = `
 }
 .pl-btn-primary { background: var(--pl-accent); color: var(--pl-accent-ink); border: 1px solid var(--pl-accent); }
 .pl-btn-quiet { background: transparent; color: var(--pl-ink); border: 1px solid var(--pl-rule); margin-top: 10px; }
+.pl-body { visibility: hidden; opacity: 0; }
+.pl-body.is-ready { visibility: visible; opacity: 1; transition: opacity 160ms ease; }
+@media (prefers-reduced-motion: reduce) { .pl-body.is-ready { transition: none; } }
 `;
+
+// The name a verified venue goes by, from Flock's own server. Null for any other place, or
+// when the answer fails.
+async function venueName(placeId, signal) {
+  try {
+    const res = await fetch(`${API}/api/venue-profile/public-name/${encodeURIComponent(placeId)}`, { signal, credentials: 'omit' });
+    if (!res.ok) return null;
+    const body = await res.json();
+    const name = typeof body?.name === 'string' ? body.name.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+    return name || null;
+  } catch {
+    return null;
+  }
+}
 
 const pathPlace = () => {
   try { return (planFromPath(window.location.pathname) || {}).placeId || null; } catch { return null; }
@@ -83,6 +103,8 @@ const pathPlace = () => {
 export default function PlanLink() {
   const placeId = useMemo(pathPlace, []);
   const signedIn = useMemo(() => Boolean(lsGet(SESSION_KEY)), []);
+  const [name, setName] = useState(null);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     document.title = placeId ? 'Plan a night | Flock' : 'Place not found | Flock';
@@ -98,6 +120,23 @@ export default function PlanLink() {
     if (!placeId || !signedIn) return;
     keepPlanPlace(placeId);
     window.location.replace('/app');
+  }, [placeId, signedIn]);
+
+  // The headline and buttons appear once, with the name or without it, so nothing moves under
+  // a thumb. A name that comes back after that is not used.
+  useEffect(() => {
+    if (!placeId || signedIn) return undefined;
+    const controller = new AbortController();
+    let settled = false;
+    const settle = (found) => {
+      if (settled) return;
+      settled = true;
+      if (found) setName(found);
+      setReady(true);
+    };
+    const timer = setTimeout(() => { settle(null); controller.abort(); }, NAME_WAIT_MS);
+    venueName(placeId, controller.signal).then(settle);
+    return () => { settled = true; clearTimeout(timer); controller.abort(); };
   }, [placeId, signedIn]);
 
   // Keep the place, then hand the browser to the app's door. A real
@@ -123,11 +162,11 @@ export default function PlanLink() {
         <a className="pl-mark" href="/">Flock</a>
         <BirdieStill bird={WARM_BIRD} size={72} eager />
         {placeId ? (
-          <>
-            <h1>Plan a night here with your friends</h1>
+          <div className={ready ? 'pl-body is-ready' : 'pl-body'} aria-busy={!ready}>
+            <h1>{name ? `Plan a night at ${name} with your friends` : 'Plan a night here with your friends'}</h1>
             <button type="button" className="pl-btn pl-btn-primary" onClick={() => go('/signup')}>Start a plan here</button>
             <button type="button" className="pl-btn pl-btn-quiet" onClick={() => go('/app')}>I already have an account</button>
-          </>
+          </div>
         ) : (
           <>
             <h1>We couldn't find that place</h1>

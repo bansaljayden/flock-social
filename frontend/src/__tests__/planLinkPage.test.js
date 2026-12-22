@@ -1,6 +1,6 @@
 /** A venue's link, https://flockcorp.com/plan/<place id>, on the website and in the app. */
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import PlanLink from '../website/PlanLink';
 import PlanLinkSheet, { planVenueFrom } from '../components/PlanLinkSheet';
 import { keptPlanPlace, keepPlanPlace, forgetPlanPlace, isPlaceId, KEPT_PLAN_KEY } from '../lib/planLink';
@@ -46,10 +46,10 @@ afterEach(() => {
 });
 
 describe("the website's page for a venue's link", () => {
-  test('signed out: a plain heading, Start a plan here, and a way in for an account', () => {
+  test('signed out: a plain heading, Start a plan here, and a way in for an account', async () => {
     at(`/plan/${PLACE}`);
     render(React.createElement(PlanLink));
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Plan a night here with your friends');
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Plan a night here with your friends');
     expect(screen.getByRole('button', { name: 'Start a plan here' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'I already have an account' })).toBeTruthy();
     expect(document.title).toBe('Plan a night | Flock');
@@ -58,10 +58,10 @@ describe("the website's page for a venue's link", () => {
     expect(keptPlanPlace()).toBeNull();
   });
 
-  test('both ways in keep the place first, then go to sign-up or sign-in', () => {
+  test('both ways in keep the place first, then go to sign-up or sign-in', async () => {
     const { assign } = at(`/plan/${PLACE}`);
     render(React.createElement(PlanLink));
-    fireEvent.click(screen.getByRole('button', { name: 'Start a plan here' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start a plan here' }));
     expect(keptPlanPlace()).toBe(PLACE);
     expect(assign).toHaveBeenLastCalledWith('/signup');
     localStorage.removeItem(KEPT_PLAN_KEY);
@@ -95,17 +95,83 @@ describe("the website's page for a venue's link", () => {
     }
   });
 
-  test('the place id is read as it was written, since place ids are case sensitive', () => {
+  test('the place id is read as it was written, since place ids are case sensitive', async () => {
     const { assign } = at(`/plan/${PLACE}/`);
     render(React.createElement(PlanLink));
-    fireEvent.click(screen.getByRole('button', { name: 'Start a plan here' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start a plan here' }));
     expect(keptPlanPlace()).toBe(PLACE);
     expect(assign).toHaveBeenCalledWith('/signup');
   });
 
-  test('the page looks nothing up and sends nothing', () => {
+  test("the one thing the page asks for is the venue's name, from Flock's own server", () => {
     const src = read('website', 'PlanLink.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    expect(src).not.toMatch(/fetch\(|services\/api|XMLHttpRequest|maps\.googleapis/);
+    expect(src).not.toMatch(/services\/api|XMLHttpRequest|googleapis/);
+    expect(src.match(/fetch\(/g)).toHaveLength(1);
+    expect(src).toMatch(/fetch\(`\$\{API\}\/api\/venue-profile\/public-name\/\$\{encodeURIComponent\(placeId\)\}`, \{ signal, credentials: 'omit' \}\)/);
+  });
+
+  describe('the venue named on the page', () => {
+    const blocked = global.fetch;
+    afterEach(() => { global.fetch = blocked; jest.useRealTimers(); });
+    const answer = (status, body) => jest.fn(() => Promise.resolve({
+      ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body),
+    }));
+
+    test('a verified venue is named in the headline', async () => {
+      global.fetch = answer(200, { name: 'Copper Kettle Tap Room' });
+      at(`/plan/${PLACE}`);
+      render(React.createElement(PlanLink));
+      expect(await screen.findByRole('heading', { level: 1, name: 'Plan a night at Copper Kettle Tap Room with your friends' })).toBeTruthy();
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      const [url, opts] = global.fetch.mock.calls[0];
+      expect(url.endsWith(`/api/venue-profile/public-name/${PLACE}`)).toBe(true);
+      expect(opts.credentials).toBe('omit');
+      expect(screen.getByRole('button', { name: 'Start a plan here' })).toBeTruthy();
+    });
+
+    test('any other place, or an answer that fails, keeps the plain headline', async () => {
+      const answers = [
+        answer(404, { error: 'Not found' }), answer(200, { name: '   ' }), answer(200, {}),
+        answer(200, { name: 42 }), jest.fn(() => Promise.reject(new TypeError('offline'))),
+      ];
+      for (const fetchImpl of answers) {
+        global.fetch = fetchImpl;
+        at(`/plan/${PLACE}`);
+        const { unmount } = render(React.createElement(PlanLink));
+        await screen.findByRole('button', { name: 'Start a plan here' });
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Plan a night here with your friends');
+        unmount();
+      }
+    });
+
+    test('a slow answer does not hold the page, and a name that comes later moves nothing', async () => {
+      jest.useFakeTimers();
+      let reply;
+      global.fetch = jest.fn(() => new Promise((resolve) => { reply = resolve; }));
+      at(`/plan/${PLACE}`);
+      render(React.createElement(PlanLink));
+      // Nothing to tap until the headline is settled.
+      expect(screen.queryByRole('button', { name: 'Start a plan here' })).toBeNull();
+      expect(screen.getByRole('heading', { level: 1, hidden: true })).toBeTruthy();
+      act(() => { jest.advanceTimersByTime(699); });
+      expect(screen.queryByRole('button', { name: 'Start a plan here' })).toBeNull();
+      act(() => { jest.advanceTimersByTime(1); });
+      expect(screen.getByRole('button', { name: 'Start a plan here' })).toBeTruthy();
+      expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
+      await act(async () => { reply({ ok: true, status: 200, json: () => Promise.resolve({ name: 'Copper Kettle Tap Room' }) }); });
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Plan a night here with your friends');
+    });
+
+    test('signed in, or a bad id, asks nothing', () => {
+      global.fetch = jest.fn(() => Promise.reject(new Error('not expected')));
+      localStorage.setItem('flockToken', 'a.b.c');
+      at(`/plan/${PLACE}`);
+      render(React.createElement(PlanLink)).unmount();
+      localStorage.removeItem('flockToken');
+      at('/plan/abc');
+      render(React.createElement(PlanLink));
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
   });
 
   test('no dashes and no exclamation marks in what either state says', () => {
