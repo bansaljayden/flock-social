@@ -481,6 +481,54 @@ describe('the plan\'s own place among the vote options', () => {
     }
   });
 
+  describe('locked in by the host', () => {
+    const KNOWN = { venueAddress: '1 Kome St', venueLat: 40.7, venueLng: -74, venuePhoto: PHOTO_KOME, venueRating: 4.5, venuePriceLevel: 2 };
+    const KEPT = { addr: '1 Kome St', lat: 40.7, lng: -74, photo_url: PHOTO_KOME, rating: 4.5, price_level: 2, status: 'confirmed' };
+    const NOTHING = { addr: '', lat: null, lng: null, photo_url: null, rating: null, price_level: null, status: 'confirmed' };
+    const lockIn = (name) => fireEvent.click(within(sheetTitled('Vote for a venue')).getByRole('button', { name: `Lock in ${name}` }));
+
+    test('from the sheet, it keeps what the plan knows of it', () => {
+      const { p } = open({ ...KNOWN, votes: [BO] }, { showVotePanel: true });
+      lockIn('Kome');
+      expect(p.updateFlockVenue).toHaveBeenCalledWith(1, { name: 'Kome', place_id: KOME.place_id, ...KEPT });
+    });
+
+    test('from the poll card, the same', () => {
+      const leading = { venue: 'Kome', type: 'Venue', place_id: null, voters: ['Al', 'Cy'] };
+      const { p, container } = open({ ...KNOWN, votes: [BO, leading] });
+      fireEvent.click(within(container.querySelector('[data-card="poll"]')).getByRole('button', { name: 'Lock it in' }));
+      expect(p.updateFlockVenue).toHaveBeenCalledWith(1, { name: 'Kome', place_id: KOME.place_id, ...KEPT });
+    });
+
+    test('a plan whose place has no place id is matched by its name', () => {
+      const { p } = open({ ...KNOWN, venueId: null, votes: [BO] }, { showVotePanel: true });
+      lockIn('Kome');
+      expect(p.updateFlockVenue).toHaveBeenCalledWith(1, { name: 'Kome', place_id: null, ...KEPT });
+    });
+
+    test('a card or pin for the place still comes first', () => {
+      const pin = { ...KOME, addr: '9 New St', location: { latitude: 41, longitude: -75 }, stars: 4.9 };
+      const { p } = open({ ...KNOWN, votes: [BO] }, { showVotePanel: true, allVenues: [pin] });
+      lockIn('Kome');
+      expect(p.updateFlockVenue).toHaveBeenCalledWith(1, {
+        name: 'Kome', place_id: KOME.place_id, addr: '9 New St', lat: 41, lng: -75, photo_url: PHOTO_KOME, rating: 4.9, price_level: 2, status: 'confirmed',
+      });
+    });
+
+    test('another place takes nothing from the plan', () => {
+      const { p } = open({ ...KNOWN, votes: [BO] }, { showVotePanel: true });
+      lockIn('Corvid Coffee');
+      expect(p.updateFlockVenue).toHaveBeenCalledWith(1, { name: 'Corvid Coffee', place_id: null, ...NOTHING });
+    });
+
+    test('another branch under the plan\'s name takes nothing from the plan', () => {
+      const branch = { venue: 'Kome', type: 'Venue', place_id: 'ChIJkome000002', voters: ['Al'] };
+      const { p } = open({ ...KNOWN, votes: [branch] }, { showVotePanel: true });
+      lockIn('Kome');
+      expect(p.updateFlockVenue).toHaveBeenCalledWith(1, { name: 'Kome', place_id: 'ChIJkome000002', ...NOTHING });
+    });
+  });
+
   test('with no votes at all the chat still has no poll card', () => {
     const { container } = open({ votes: [] });
     expect(container.querySelector('[data-card="poll"]')).toBeNull();

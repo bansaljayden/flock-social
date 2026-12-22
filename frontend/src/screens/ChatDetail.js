@@ -1286,17 +1286,22 @@ export default function ChatDetail({
       const isIt = (v) => (rowPlaceId && v.place_id ? v.place_id === rowPlaceId : v.name === venueName);
       const card = (flock.messages || []).find(m => m.message_type === 'venue_card' && m.venue_data && isIt(m.venue_data))?.venue_data || null;
       const pin = allVenues.find(isIt) || null;
+      const placeId = rowPlaceId || card?.place_id || pin?.place_id || null;
+      // The place the plan is already at keeps what the plan knows of it. The server tells the
+      // two apart the same way (PUT /api/flocks/:id): by place id when both have one, else by name.
+      const own = (placeId && flock.venueId ? placeId === flock.venueId : venueName === flock.venue) ? flock : {};
       setShowVotePanel(false);
       // A card as the server stores it carries latitude/longitude (utils/venuePayload.js); lat/lng
       // is only the sender's own copy before it went through.
       return updateFlockVenue(selectedFlockId, {
         name: venueName,
-        addr: card?.addr || pin?.addr || pin?.formatted_address || '',
-        place_id: rowPlaceId || card?.place_id || pin?.place_id || null,
-        lat: card?.lat ?? card?.latitude ?? pin?.location?.latitude ?? null,
-        lng: card?.lng ?? card?.longitude ?? pin?.location?.longitude ?? null,
-        photo_url: card?.photo_url || pin?.photo_url || null,
-        rating: card?.rating || card?.stars || pin?.stars || pin?.rating || null,
+        addr: card?.addr || pin?.addr || pin?.formatted_address || own.venueAddress || '',
+        place_id: placeId || own.venueId || null,
+        lat: card?.lat ?? card?.latitude ?? pin?.location?.latitude ?? own.venueLat ?? null,
+        lng: card?.lng ?? card?.longitude ?? pin?.location?.longitude ?? own.venueLng ?? null,
+        photo_url: card?.photo_url || pin?.photo_url || own.venuePhoto || null,
+        rating: card?.rating || card?.stars || pin?.stars || pin?.rating || own.venueRating || null,
+        price_level: own.venuePriceLevel || null,
         status: 'confirmed',
       });
     };

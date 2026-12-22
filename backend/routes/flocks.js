@@ -1112,13 +1112,14 @@ router.put('/:id',
       const mayCloseWindow = (event_time !== undefined && event_time !== null) || leftConfirmed;
       // A new venue is one block. When the body names a different venue, every venue column comes
       // from the body and what it leaves out is cleared, so a plan never keeps the last venue's
-      // pin, photo, rating or place id under the new name.
+      // pin, photo, rating or place id under the new name. For the venue the plan is already at,
+      // an empty address is one the sender did not have, and the plan keeps its own.
       const runFlockUpdate = (db) => db.query(
         `UPDATE flocks
          SET name = COALESCE($1, name),
              venue_name = COALESCE($2::text, venue_name),
              venue_address = CASE WHEN $2::text IS NOT NULL AND CASE WHEN $4::text IS NOT NULL AND venue_id IS NOT NULL THEN $4::text <> venue_id ELSE $2::text IS DISTINCT FROM venue_name END
-                                  THEN $3::text ELSE COALESCE($3::text, venue_address) END,
+                                  THEN $3::text ELSE COALESCE(NULLIF($3::text, ''), venue_address) END,
              venue_id = CASE WHEN $2::text IS NOT NULL AND CASE WHEN $4::text IS NOT NULL AND venue_id IS NOT NULL THEN $4::text <> venue_id ELSE $2::text IS DISTINCT FROM venue_name END
                              THEN $4::text ELSE COALESCE($4::text, venue_id) END,
              venue_latitude = CASE WHEN $2::text IS NOT NULL AND CASE WHEN $4::text IS NOT NULL AND venue_id IS NOT NULL THEN $4::text <> venue_id ELSE $2::text IS DISTINCT FROM venue_name END
