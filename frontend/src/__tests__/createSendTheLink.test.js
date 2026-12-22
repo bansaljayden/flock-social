@@ -1,6 +1,6 @@
 /**
  * The made step's Send the link button: how a send ends, and what its answer does once the
- * screen has moved on.
+ * screen has moved on. Also a plan that finishes being made while its screen is hidden.
  */
 
 const React = require('react');
@@ -259,16 +259,39 @@ describe('an answer that comes after the made step was left', () => {
   });
 });
 
-describe('a made step kept hidden while the next screen loads', () => {
-  // App.js draws this screen and several others inside a loading boundary at one place in the
-  // tree. While the next screen's code is on its way, the boundary keeps this one mounted and
-  // hidden rather than taking it down.
-  const inBoundary = (Next) => (p, on = 'create') => React.createElement(
-    React.Suspense,
-    { fallback: React.createElement('p', null, 'Loading') },
-    on === 'create' ? React.createElement(CreateScreen, p) : React.createElement(Next),
-  );
+// App.js draws this screen and several others inside a loading boundary at one place in the
+// tree. While the next screen's code is on its way, the boundary keeps this one mounted and
+// hidden rather than taking it down.
+const inBoundary = (Next) => (p, on = 'create') => React.createElement(
+  React.Suspense,
+  { fallback: React.createElement('p', null, 'Loading') },
+  on === 'create' ? React.createElement(CreateScreen, p) : React.createElement(Next),
+);
 
+describe('a plan that finishes being made while its screen is hidden', () => {
+  test('does not take the place of the plan on show, and says where it went', async () => {
+    const create = waiting();
+    api.createFlock.mockReturnValue(create.promise);
+    api.createFlockInviteLink.mockResolvedValue({ url: LINK });
+    const draw = inBoundary(React.lazy(() => new Promise(() => {})));
+    const p = props();
+    const view = render(draw(p));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Create flock/ })); });
+    await act(async () => { view.rerender(draw(p, 'next')); });
+    expect(screen.getByText('Loading')).toBeTruthy();
+    await act(async () => { create.resolve({ flock: FLOCK, invited_user_ids: [ANA.id, BEN.id] }); });
+    expect(p.setSelectedFlockId).not.toHaveBeenCalled();
+    expect(p.showToast.mock.calls).toEqual([['Friday is in your plans.']]);
+  });
+
+  test('made on the screen in view, it is the plan on show', async () => {
+    const { p } = await madeStep();
+    expect(p.setSelectedFlockId.mock.calls).toEqual([[FLOCK.id]]);
+    expect(p.showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('a made step kept hidden while the next screen loads', () => {
   async function tapThenHide(writeText) {
     giveBrowser({ writeText });
     const draw = inBoundary(React.lazy(() => new Promise(() => {})));

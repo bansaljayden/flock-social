@@ -179,9 +179,10 @@ export default function CreateScreen({
     useLayoutEffect(() => () => { sendRef.current = null; setSending(false); }, [made]);
     const inviteLinkRef = useRef(null);
     // False once the person has left this screen: a plan that finishes being made after that
-    // must not take the place of the one they have open.
+    // must not take the place of the one they have open. A layout effect, so it is also false
+    // while this screen is only hidden behind the next one loading.
     const openRef = useRef(true);
-    useEffect(() => { openRef.current = true; return () => { openRef.current = false; }; }, []);
+    useLayoutEffect(() => { openRef.current = true; return () => { openRef.current = false; }; }, []);
     const madeHeadingRef = useRef(null);
     // The form's fields stay above the keyboard.
     const formRef = useRef(null);
