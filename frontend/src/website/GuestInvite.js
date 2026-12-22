@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { budgetQuestionFor } from '../lib/nestTime';
 import Icons from '../components/ui/Icons';
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { lsGet } from '../lib/storage';
@@ -1405,7 +1406,7 @@ export default function GuestInvite() {
           the one a person can answer here with no account. */}
       {!closed && budget && (
         <section className="gi-sec" aria-labelledby="gi-budget-h">
-          <h2 id="gi-budget-h">What's your budget tonight?</h2>
+          <h2 id="gi-budget-h">{budgetQuestionFor(eventDate) || "What's your budget tonight?"}</h2>
           {budget.context && <p className="gi-sub">For {budget.context}.</p>}
 
           {!answered ? (

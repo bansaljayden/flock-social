@@ -543,7 +543,8 @@ describe('the three-amount rule, with guests on the plan', () => {
     expect(container.textContent).toMatch(/There are 2 of you in the chat\./);
     expect(container.textContent).toMatch(/Guest answers from the link do not count toward the three\./);
     expect(screen.queryByText('Waiting on more answers')).toBeNull();
-    expect(container.textContent).toMatch(/A group number needs three in the chat/);
+    // This member has answered, and the line says so.
+    expect(container.textContent).toMatch(/You answered · a group number needs three in the chat/);
   });
 
   test('three members and a guest are waiting, not told the flock is too small', () => {
