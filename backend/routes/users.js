@@ -750,7 +750,7 @@ router.put('/profile',
           return res.status(401).json({ error: 'Current password is incorrect', reauthRequired: 'password' });
         }
         proofFailures.clear(user.id);
-      } else if (!user.password && new_password) {
+      } else if (new_password) {
         return res.status(400).json({ error: 'This account signs in with Google or Apple and has no password.' });
       }
 
