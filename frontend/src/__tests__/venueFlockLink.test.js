@@ -1,0 +1,137 @@
+/** A claimed venue's own /plan/ link on its dashboard: the link, Copy, and its QR code. */
+import fs from 'fs';
+import path from 'path';
+import React from 'react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
+import VenueDashboard from '../screens/VenueDashboard';
+
+const mockQrDrawn = [];
+jest.mock('qrcode.react', () => ({
+  QRCodeSVG: (props) => {
+    mockQrDrawn.push(props);
+    return require('react').createElement('svg', { 'data-testid': 'qr', 'aria-label': props.title });
+  },
+}));
+jest.mock('../services/api', () => ({
+  getVenueBillingStatus: jest.fn(() => Promise.resolve(null)),
+  startVenueCheckout: jest.fn(),
+  openVenuePortal: jest.fn(),
+  deleteVenuePromotion: jest.fn(),
+  deleteVenueEvent: jest.fn(),
+  replyToReview: jest.fn(),
+  createVenuePromotion: jest.fn(),
+  updateVenuePromotion: jest.fn(),
+  createVenueEvent: jest.fn(),
+  updateVenueProfile: jest.fn(),
+  updateSensorTableSettings: jest.fn(),
+  userMessage: jest.requireActual('../services/api').userMessage,
+}));
+jest.mock('../components/ui/BirdieBird', () => {
+  const R = require('react');
+  const Stub = () => null;
+  const BirdNote = ({ body, action }) => R.createElement('div', null, body, action || null);
+  return { __esModule: true, default: Stub, BirdieStill: Stub, BirdNote, WARM_BIRD: {}, BIRDIE: {} };
+});
+jest.mock('../components/VenueInsightCards', () => ({ __esModule: true, default: () => null, clearAdvisorCards: () => {} }));
+jest.mock('../components/VenueAdvisorChat', () => ({ __esModule: true, default: () => null }));
+
+const PLACE = 'ChIJN1t_tDeuEmsRUsoyG83frY4';
+const LINK = `https://flockcorp.com/plan/${PLACE}`;
+const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
+const DASH = read('screens', 'VenueDashboard.js');
+const PARAMS = (() => {
+  const s = DASH.indexOf('export default function VenueDashboard({');
+  const block = DASH.slice(s, DASH.indexOf('}) {', s));
+  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
+})();
+const STUBS = new Set(['DialogBehavior', 'EventModal', 'MapLibreMapView', 'ModerationHiddenNotice', 'PromoModal', 'SearchInputLocal']);
+const FUNCTIONS = /^(set|handle|load|open|render|retry|cancel|switch|calc|get|crowd|is|member)[A-Za-z]/;
+
+function dashboard(overrides) {
+  const props = {};
+  for (const name of PARAMS) props[name] = STUBS.has(name) ? () => null : FUNCTIONS.test(name) ? jest.fn() : undefined;
+  const all = {
+    ...props,
+    showToast: jest.fn(), onLogout: jest.fn(),
+    colors: new Proxy({}, { get: () => '#2d5a87' }),
+    HOUR_BAR_WELL_PX: 50,
+    venueTab: 'promotions', venueTier: 'free', venueTierKnown: true, venueBillingOn: true,
+    venueProfile: { business_name: 'Hoppers', verification_status: 'verified', google_place_id: PLACE },
+    venueProfileFailed: false,
+    venueInfo: { name: 'Hoppers', address: '', phone: '' }, venueOnboardingData: {},
+    venueListErrors: {}, venueListLoaded: { promotions: true },
+    venueReviewsData: { reviews: [], stats: null, loaded: false },
+    realIncomingFlocks: [], promotions: [], venueEventsList: [], operatingHours: [], ownerSensorHistory: [],
+    dealDescription: '', dealTimeSlot: 'All Day', dealCustomTime: '', ownerTablesSeen: false,
+    showUpgradeModal: false, venuePlanPriceLabel: () => null, venueProfileToIntake: jest.fn(),
+    ...overrides,
+  };
+  return { ...render(<VenueDashboard {...all} />), props: all };
+}
+const settle = () => act(async () => {});
+
+beforeEach(() => { mockQrDrawn.length = 0; });
+afterEach(() => { delete window.navigator.clipboard; });
+
+describe("a claimed venue's Flock link", () => {
+  test('Promotions shows the link, a Copy button and its QR code', async () => {
+    dashboard();
+    await settle();
+    expect(screen.getByRole('heading', { name: 'Your Flock link' })).toBeTruthy();
+    expect(screen.getByTestId('flock-link').textContent).toBe(LINK);
+    expect(screen.getByRole('button', { name: 'Copy your Flock link' }).textContent.trim()).toBe('Copy');
+    expect(screen.getByTestId('qr').getAttribute('aria-label')).toBe('QR code for your Flock link');
+    // The friend code's drawing, with the link in it.
+    expect(mockQrDrawn[mockQrDrawn.length - 1]).toMatchObject({
+      value: LINK, size: 208, level: 'M', marginSize: 4, bgColor: '#ffffff', fgColor: '#1e293b',
+    });
+  });
+
+  test('Copy puts the link on the clipboard and says so', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(window.navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { props } = dashboard();
+    await settle();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy your Flock link' })); });
+    expect(writeText).toHaveBeenCalledWith(LINK);
+    expect(props.showToast).toHaveBeenCalledWith('Link copied');
+  });
+
+  test('a clipboard that refuses is said, not swallowed', async () => {
+    const writeText = jest.fn().mockRejectedValue(new Error('denied'));
+    Object.defineProperty(window.navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { props } = dashboard();
+    await settle();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy your Flock link' })); });
+    expect(props.showToast).toHaveBeenCalledWith('Could not copy', 'error');
+  });
+
+  test('the place id from onboarding stands in while the profile has none', async () => {
+    dashboard({ venueProfile: { business_name: 'Hoppers', verification_status: 'pending' }, ownerVenuePlaceId: PLACE });
+    await settle();
+    expect(screen.getByTestId('flock-link').textContent).toBe(LINK);
+  });
+
+  test('no place id, or one that is not a place id: no link at all', async () => {
+    for (const over of [
+      { venueProfile: { business_name: 'Hoppers', verification_status: 'verified' } },
+      { venueProfile: { business_name: 'Hoppers', verification_status: 'verified', google_place_id: 'not a place' } },
+    ]) {
+      const { unmount } = dashboard(over);
+      await settle();
+      expect(screen.getByRole('button', { name: /Create promotion/ })).toBeTruthy();
+      expect(screen.queryByRole('heading', { name: 'Your Flock link' })).toBeNull();
+      expect(screen.queryByTestId('qr')).toBeNull();
+      unmount();
+    }
+  });
+
+  test('it lives on Promotions, not on the other tabs', async () => {
+    for (const venueTab of ['settings', 'events', 'reviews']) {
+      const { unmount } = dashboard({ venueTab });
+      await settle();
+      expect([venueTab, screen.queryByRole('heading', { name: 'Your Flock link' })]).toEqual([venueTab, null]);
+      unmount();
+    }
+  });
+});
