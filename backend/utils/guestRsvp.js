@@ -95,6 +95,18 @@ function lockVoteSlot(run, flockId, userId) {
   );
 }
 
+// A venue's guest votes still counted and the plan's member votes, as the tally reads them
+// (routes/venues.js collectVoteRows).
+const LOCKED_TALLY_SQL = `SELECT
+  (SELECT COUNT(*)::int FROM guest_votes og
+     JOIN guest_rsvps ogr ON ogr.id = og.guest_rsvp_id
+    WHERE og.flock_id = $1 AND og.venue_name = $2
+      AND COALESCE(ogr.is_hidden, false) = false AND ogr.status = 'in') AS guest_votes_left,
+  (SELECT COUNT(*)::int FROM venue_votes mv
+     JOIN users mu ON mu.id = mv.user_id AND mu.is_banned IS NOT TRUE
+     JOIN flock_members mfm ON mfm.flock_id = mv.flock_id AND mfm.user_id = mv.user_id AND mfm.status = 'accepted'
+    WHERE mv.flock_id = $1) AS member_votes`;
+
 // A person holds one vote per plan, and the newer pick replaces the older
 // (routes/venues.js deletes the other venues before it writes; the guest vote does the
 // same).
@@ -125,8 +137,14 @@ async function carryGuestVote(run, flockId, userId, guestRsvpIds) {
   if (row.newest !== true) return { venueName: row.venue_name, moved: false };
   // A place locked in keeps its tally: the vote moves only when the tally already counted it, for a
   // guest who said yes, and the member has no vote of their own.
-  if (LOCKED_IN.has(row.plan_status) && (row.counted !== true || row.holds_vote === true)) {
-    return { venueName: row.venue_name, moved: false };
+  if (LOCKED_IN.has(row.plan_status)) {
+    if (row.counted !== true || row.holds_vote === true) return { venueName: row.venue_name, moved: false };
+    // A guest vote past the guest cap was not counted: with this row hidden, the venue's other
+    // guest votes still fill the cap.
+    const read = await run(LOCKED_TALLY_SQL, [flockId, row.venue_name]);
+    const tally = read && read.rows && read.rows[0];
+    const guestCap = Math.max(Number(tally && tally.member_votes) || 0, 1);
+    if (Number(tally && tally.guest_votes_left) >= guestCap) return { venueName: row.venue_name, moved: false };
   }
   // Written first, then the other venues cleared, so nothing is removed from a plan the
   // write refused.
