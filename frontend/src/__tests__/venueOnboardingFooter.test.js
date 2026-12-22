@@ -197,6 +197,81 @@ describe('the footer clears the keyboard', () => {
     expect(rows[2].contains(getByRole('button', { name: 'Continue' }))).toBe(true);
   });
 
+  describe('and the field being typed in stays above it', () => {
+    const keysUp = (height) => act(() => {
+      const ev = document.createEvent('Events');
+      ev.initEvent('keyboardWillShow', false, false);
+      ev.keyboardHeight = height;
+      window.dispatchEvent(ev);
+    });
+
+    /** Step 7 as it is once the footer has risen: 220 points of step, the field 108 under its line. */
+    const shrunk = (label) => {
+      const utils = open({ initialStep: 7 });
+      const box = utils.container.firstChild.children[1];
+      const field = utils.getByLabelText(label);
+      let scrolled = 0;
+      Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => scrolled, set: (v) => { scrolled = Math.max(0, v); } });
+      box.getBoundingClientRect = () => ({ top: 100, bottom: 320 });
+      field.getBoundingClientRect = () => ({ top: 376 - scrolled, bottom: 416 - scrolled });
+      return { ...utils, box, field };
+    };
+
+    let frames;
+    let raf;
+    beforeEach(() => {
+      frames = [];
+      raf = jest.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { frames.push(cb); return frames.length; });
+    });
+    afterEach(() => {
+      raf.mockRestore();
+      document.documentElement.style.removeProperty('--kb-height');
+    });
+
+    it('a field the risen footer covers is scrolled to sit just over it, and no further on later frames', () => {
+      const { box, field } = shrunk('Typical visit length in minutes');
+      act(() => { field.focus(); });
+      keysUp(336);
+      expect(frames).toHaveLength(1);
+      act(() => { frames[0](1000); });
+      // 416 down to twelve points over the step's end at 320.
+      expect(box.scrollTop).toBe(108);
+      act(() => { frames[1](1100); });
+      expect(box.scrollTop).toBe(108);
+      // The frames end with the footer's own 250ms.
+      act(() => { frames[2](1260); });
+      expect(frames).toHaveLength(3);
+    });
+
+    it('a field already in view is left where it is', () => {
+      const { box, field } = shrunk('Largest walk-in group');
+      field.getBoundingClientRect = () => ({ top: 200, bottom: 240 });
+      act(() => { field.focus(); });
+      keysUp(336);
+      act(() => { frames[0](1000); });
+      expect(box.scrollTop).toBe(0);
+    });
+
+    it('the next field taken up with the keys already up is brought in too', () => {
+      const { box, field } = shrunk('Typical spend per person in dollars');
+      document.documentElement.style.setProperty('--kb-height', '336px');
+      act(() => { field.focus(); });
+      expect(frames).toHaveLength(1);
+      act(() => { frames[0](1000); });
+      expect(box.scrollTop).toBe(108);
+    });
+
+    it('nothing moves for a tap on the footer or with no keys up', () => {
+      const { box, field, getByRole } = shrunk('Typical visit length in minutes');
+      act(() => { field.focus(); });
+      expect(frames).toHaveLength(0);
+      act(() => { getByRole('button', { name: 'Continue' }).focus(); });
+      keysUp(336);
+      act(() => { frames[0](1000); });
+      expect(box.scrollTop).toBe(0);
+    });
+  });
+
   it('the inset it reads is written by the app, which this screen renders inside', () => {
     const css = fs.readFileSync(path.join(__dirname, '..', 'index.css'), 'utf8');
     expect(css).toMatch(/--kb-inset:\s*max\(0px,\s*calc\(var\(--kb-height,\s*0px\)\s*-\s*var\(--safe-bottom\)\)\);/);
