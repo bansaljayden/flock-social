@@ -67,28 +67,27 @@ def flat_font(path):
 # MEASURED, from datasheets, drawings and labels.
 # ===========================================================================
 
-# The screen: ROADOM 7 inch 1024x600 HDMI (board Z3-7), landscape. Its
-# listing gives 6.5 x 4.8 in, 0.5 in deep; the 7 inch 1024x600 panel on it is
-# the common 164.9 wide one with a 154.21 x 85.92 lit area. The board is 107
-# tall with an ear 7.8 above and below. Its screw holes are not used: ROADOM
-# publishes no drawing of them, so four printed clamps hold the board by its
-# edges instead, wherever the holes really are.
+# The screen: ROADOM 7 inch 1024x600 HDMI (board Z3-7), landscape. ROADOM
+# publishes no drawing; these agree with its listing images, two printed cases
+# made for it (Thingiverse 4399855 and 6582456) and photos of its back scaled
+# by its 157 x 115 holes. The board is 107 tall with an ear 7.8 above and
+# below. Four printed clamps hold it by its edges, so the holes are not used.
 screen_outer_w = 164.9
 screen_outer_h = 122.7
-screen_active_w = 154.2        # the lit area: centred side to side on the panel,
-screen_active_h = 85.9         # and a little lower than centre top to bottom
-screen_border_l = 5.35
-screen_border_b = 19.9
-screen_thick = 14.5            # front of the glass to the back of its HDMI socket: 12.7 listed, plus the socket
+screen_active_w = 154.2        # the lit area: nearer the port edge than the other,
+screen_active_h = 85.9         # and higher than centre top to bottom
+screen_border_l = 3.7
+screen_border_b = 20.5
+screen_thick = 14.5            # front of the glass to the back of its HDMI socket: 13.8 to 14.5
 screen_glass_depth = 6.4       # front of the glass to the front of the ears (the board): the panel stack
 screen_pcb = 1.6               # MEASURE: the board itself; the clamps take up a millimetre either way
 screen_bare = 7.0              # MEASURE: the strip at each end of the board, by the ears, that a clamp may touch
-# On its back along its LEFT edge as you face it: the "5V+Touch" micro-USB,
-# opening sideways out of that edge, and the flat HDMI ribbon socket at the
-# bottom. Read off the maker's photograph of the back.
-screen_touch_z = 47.3          # board bottom (the ears) to the "5V+Touch" port
+# On its LEFT edge as you face it, opening sideways: a full-size HDMI, the
+# "5V+Touch" micro-USB and a spare "5V IN" one. The flat HDMI ribbon socket
+# is on its back, about 19.5 in from that edge.
+screen_touch_z = 46.8          # board bottom (the ears) to the "5V+Touch" port
 screen_touch_in = 2.0          # MEASURE: its mouth, in from the edge
-screen_fpc_x = 12.0            # MEASURE: the ribbon socket, in from the left edge
+screen_fpc_x = 16.0            # the ribbon socket, in from the left edge
 screen_fpc_z0 = 16.0           # and up from the bottom
 screen_fpc_z1 = 34.0
 glass_below = 11.3             # board bottom to the glass's lower edge: the ear, and half of 107 less 100
