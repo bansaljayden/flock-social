@@ -761,7 +761,7 @@ export default function CreateScreen({
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <IconBox>{Icons.nestEgg(colors.navy, 18)}</IconBox>
                 <span style={{ flex: 1, minWidth: 0, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Group budget</span>
-                <Toggle label="Shared cash pool" on={flockCashPool} onChange={() => setFlockCashPool(!flockCashPool)} />
+                <Toggle label="Group budget" on={flockCashPool} onChange={() => setFlockCashPool(!flockCashPool)} />
               </div>
             </FormRow>
             {flockCashPool && (

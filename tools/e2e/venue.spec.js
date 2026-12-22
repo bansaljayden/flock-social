@@ -75,7 +75,7 @@ async function newSignedInPhone(browser, name, errors) {
 async function createFlock(page, inviteeNames, { budget = false } = {}) {
   await page.getByRole('button', { name: /^start a flock$/i }).click();
   await page.getByRole('textbox', { name: /what's the plan/i }).fill(FLOCK_NAME);
-  if (budget) await page.getByRole('switch', { name: 'Shared cash pool' }).click();
+  if (budget) await page.getByRole('switch', { name: 'Group budget' }).click();
   for (const who of inviteeNames) {
     await page.getByRole('textbox', { name: /search people by name/i }).fill(who);
     await expect(page.getByRole('button', { name: new RegExp(who) }).first()).toBeVisible({ timeout: 20_000 });
