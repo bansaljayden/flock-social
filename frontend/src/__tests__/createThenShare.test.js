@@ -83,7 +83,7 @@ test('the share ladder is the chat\'s: Web Share, a decline is an answer, the cl
 test('a copy the browser refuses opens the chat on its invite sheet, with the link on show', () => {
   const step = madeStep();
   const refused = step.slice(step.indexOf("showToast('Invite link copied');"));
-  expect(refused).toMatch(/^showToast\('Invite link copied'\);\s*\} catch \{\s*setFlockInviteSelected\(\[\]\);\s*setFlockInviteSearch\(''\);\s*setCopiedInviteUrl\(url\);\s*setShowFlockInviteModal\(true\);\s*showToast\("Couldn't copy the link\. It's here to copy\.", 'error'\);\s*\}\s*goToChat\(\);/);
+  expect(refused).toMatch(/^showToast\('Invite link copied'\);\s*\} catch \{\s*if \(late\(\)\) return;\s*setFlockInviteSelected\(\[\]\);\s*setFlockInviteSearch\(''\);\s*setCopiedInviteUrl\(url\);\s*setShowFlockInviteModal\(true\);\s*showToast\("Couldn't copy the link\. It's here to copy\.", 'error'\);\s*\}\s*goToChat\(\);/);
   // The sheet is the chat's, so the four setters are the ones App.js hands the chat.
   const app = read('App.js');
   const from = app.indexOf('const createScreenProps = {');
