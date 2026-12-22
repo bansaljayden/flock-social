@@ -1816,7 +1816,7 @@ test('a blocked pair gets neither the toast nor the push, and the count does not
   });
 });
 
-test('a reminder to one person says who, the same with a block between them', async () => {
+test('a reminder to one person says who, and stays a count when the bill hides their share', async () => {
   await withPushCapture(async (sends) => {
     const ava = await mkUser('Ava');
     const ben = await mkUser('Ben');
@@ -1825,7 +1825,9 @@ test('a reminder to one person says who, the same with a block between them', as
     const r = await remind(open, ava);
     assert.equal(r.status, 200, r.text);
     assert.deepEqual(r.body, { reminded: 1, remindedId: ben.id });
-    await until(() => sends.some((s) => s.userId === ben.id && s.data.flockId === String(open)));
+    // The bill's own push names the same plan, so these look at reminders alone.
+    const reminders = (flockId) => sends.filter((s) => s.data.type === 'bill_reminder' && s.data.flockId === String(flockId));
+    await until(() => reminders(open).some((s) => s.userId === ben.id));
 
     const cam = await mkUser('Cam');
     const walled = await mkFlock(ava, [cam]);
@@ -1833,10 +1835,23 @@ test('a reminder to one person says who, the same with a block between them', as
     await pool.query('INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)', [cam.id, ava.id]);
     const b = await remind(walled, ava);
     assert.equal(b.status, 200, b.text);
-    assert.deepEqual(b.body, { reminded: 1, remindedId: cam.id }, 'the answer is the same, so it does not give the block away');
+    assert.deepEqual(b.body, { reminded: 1 }, 'the payer bill hides this share, so the answer names nobody');
     await sleep(100);
     assert.deepEqual(remindersTo(walled), []);
-    assert.deepEqual(sends.filter((s) => s.data.flockId === String(walled)), []);
+    assert.deepEqual(reminders(walled), []);
+
+    // Two hidden shares and one settled: the answer must not say which of them still owes.
+    const dee = await mkUser('Dee');
+    const eli = await mkUser('Eli');
+    const two = await mkFlock(ava, [dee, eli]);
+    assert.equal((await call('POST', `/api/billing/${two}/create`, { token: ava.token, body: { totalAmount: 90 } })).status, 201);
+    await pool.query('INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2), ($3, $2)', [dee.id, ava.id, eli.id]);
+    assert.equal((await call('POST', `/api/billing/${two}/settle`, { token: dee.token })).status, 200);
+    const t = await remind(two, ava);
+    assert.equal(t.status, 200, t.text);
+    assert.deepEqual(t.body, { reminded: 1 });
+    await sleep(100);
+    assert.deepEqual(reminders(two), []);
   });
 });
 
