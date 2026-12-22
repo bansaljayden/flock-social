@@ -61,6 +61,14 @@ test('the deal toast, the claim repair and the intelligence labels tell the trut
   expect(dash).toMatch(/typical for your category/);
 });
 
+test('the For venues section starts the set-up itself, with email as the second way in', () => {
+  const section = landing.slice(landing.indexOf('id="venues"'), landing.indexOf('id="pricing"'));
+  expect(section).toMatch(/<h2 id="lp-h-venues">Run a venue\?<\/h2>/);
+  const setUp = section.search(/<a className="lp-btn lp-btn-cream" href="\/app\?venue=true">\s*Set up your venue\s*<\/a>/);
+  expect(setUp).toBeGreaterThan(-1);
+  expect(setUp).toBeLessThan(section.indexOf('mailto:'));
+});
+
 test('the door back exists under You, and the website has one too', () => {
   expect(app).toMatch(/const openVenueDashboard = useCallback\(\(\) => \{\s*setUserMode\('venue'\);/);
   // The welcome screen's "Change this later under You" line went with the
