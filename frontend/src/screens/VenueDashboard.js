@@ -109,8 +109,8 @@ const VERIFICATION_LINES = {
     free: 'We confirm ownership by hand. Replies to reviews, your live number and deals on your venue card turn on once that clears.',
   },
   unrequested: {
-    roost: 'We confirm you own this venue by hand before replies to reviews, your live number, deals on your venue card and your own forecast turn on.',
-    free: 'We confirm you own this venue by hand before replies to reviews, your live number and deals on your venue card turn on.',
+    roost: 'We confirm you own this venue before replies to reviews, your live number, deals on your venue card and your own forecast turn on.',
+    free: 'We confirm you own this venue before replies to reviews, your live number and deals on your venue card turn on.',
   },
 };
 export function verificationLine({ verified, pending, onRoost }) {

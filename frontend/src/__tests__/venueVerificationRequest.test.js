@@ -15,7 +15,7 @@ const CARDS_SRC = fs.readFileSync(path.join(SRC_DIR, 'components', 'VenueInsight
 
 // The server's own sentences, copied from backend/utils/verificationCopy.js and
 // routes/venueProfile.js. If these drift, the copy pin below is what notices.
-const UNREQUESTED_REASON = 'Not verified yet. Request verification and we confirm you own this venue by hand. Forecasts turn on once that clears.';
+const UNREQUESTED_REASON = 'Not verified yet. Request verification and we confirm you own this venue. Forecasts turn on once that clears.';
 const PENDING_REASON = 'Verification requested. We confirm ownership by hand, and forecasts turn on once that clears. Nothing more is needed from you.';
 
 const unverifiedPayload = (reason) => ({ available: false, unverified: true, reason, cards: [] });
