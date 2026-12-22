@@ -261,9 +261,30 @@ describe('the bill sheet', () => {
     fireEvent.click(btn);
     fireEvent.click(btn);
     expect(await screen.findByRole('button', { name: 'Sending the reminder…' })).toBeDisabled();
-    await act(async () => { answer({ reminded: 1 }); });
+    await act(async () => { answer({ reminded: 1, remindedId: 9 }); });
     expect(api.sendBillReminder).toHaveBeenCalledTimes(1);
     expect(p.showToast).toHaveBeenCalledWith('Reminded Jay');
+  });
+
+  test('the confirmation names the person the server reminded, when that is not who the sheet showed', async () => {
+    // Jay was the one owing when the sheet was drawn; by the time the reminder landed he had paid and Cy had not.
+    api.sendBillReminder.mockResolvedValue({ reminded: 1, remindedId: 3 });
+    const p = chatProps({ billSplit: bill({ shares: [share(1, 'Ava', true), share(9, 'Jay Patel', false), share(3, 'Cy Reed', true)] }) });
+    render(React.createElement(ChatDetail, p));
+    fireEvent.click(screen.getByRole('button', { name: 'Remind Jay' }));
+    await waitFor(() => expect(p.showToast).toHaveBeenCalledWith('Reminded Cy'));
+    expect(p.showToast).not.toHaveBeenCalledWith('Reminded Jay');
+  });
+
+  test('with nobody named in the answer, or somebody not on the sheet, it says one person and no name', async () => {
+    for (const body of [{ reminded: 1 }, { reminded: 1, remindedId: 77 }]) {
+      api.sendBillReminder.mockResolvedValue(body);
+      const p = chatProps({ billSplit: bill({ shares: [share(1, 'Ava', true), share(9, 'Jay Patel', false)] }) });
+      render(React.createElement(ChatDetail, p));
+      fireEvent.click(screen.getByRole('button', { name: 'Remind Jay' }));
+      await waitFor(() => expect(p.showToast).toHaveBeenCalledWith('Reminded the one person who has not paid'));
+      cleanup();
+    }
   });
 
   test('the total shows the bill before the tip, and only the percent when the total is withheld', () => {

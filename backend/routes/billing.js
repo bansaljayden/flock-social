@@ -1173,7 +1173,8 @@ router.post('/:flockId/remind',
         io.to(`user:${id}`).emit('bill_reminder', { flockId, flockName, fromName: payerName });
       }
 
-      res.json({ reminded: ids.length });
+      // One person: their id too, block or not, so the payer's screen names whoever this picked.
+      res.json(ids.length === 1 ? { reminded: 1, remindedId: ids[0] } : { reminded: ids.length });
 
       try {
         await Promise.allSettled(ids.map((id) => pushAlways(

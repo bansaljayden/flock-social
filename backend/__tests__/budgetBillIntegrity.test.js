@@ -1816,6 +1816,30 @@ test('a blocked pair gets neither the toast nor the push, and the count does not
   });
 });
 
+test('a reminder to one person says who, the same with a block between them', async () => {
+  await withPushCapture(async (sends) => {
+    const ava = await mkUser('Ava');
+    const ben = await mkUser('Ben');
+    const open = await mkFlock(ava, [ben]);
+    assert.equal((await call('POST', `/api/billing/${open}/create`, { token: ava.token, body: { totalAmount: 50 } })).status, 201);
+    const r = await remind(open, ava);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.body, { reminded: 1, remindedId: ben.id });
+    await until(() => sends.some((s) => s.userId === ben.id && s.data.flockId === String(open)));
+
+    const cam = await mkUser('Cam');
+    const walled = await mkFlock(ava, [cam]);
+    assert.equal((await call('POST', `/api/billing/${walled}/create`, { token: ava.token, body: { totalAmount: 50 } })).status, 201);
+    await pool.query('INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)', [cam.id, ava.id]);
+    const b = await remind(walled, ava);
+    assert.equal(b.status, 200, b.text);
+    assert.deepEqual(b.body, { reminded: 1, remindedId: cam.id }, 'the answer is the same, so it does not give the block away');
+    await sleep(100);
+    assert.deepEqual(remindersTo(walled), []);
+    assert.deepEqual(sends.filter((s) => s.data.flockId === String(walled)), []);
+  });
+});
+
 test('a shell, a quarantined bill, a settled bill and no bill at all are refused, and use no hour', async () => {
   const ava = await mkUser('Ava');
   const ben = await mkUser('Ben');
