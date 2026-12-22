@@ -33,9 +33,11 @@
 #
 # /add/<code> is a friend's code (website/FriendLink.js, a page of src/index.js
 # rather than an app route): the shell serves it and the page reads the path.
+# /plan/<place id>, a venue's link (website/PlanLink.js), is another such page.
 /app/* / 200
 /checkin/* / 200
 /f/* / 200
 /flock/* / 200
 /dm/* / 200
 /add/* / 200
+/plan/* / 200
