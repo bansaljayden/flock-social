@@ -11,7 +11,7 @@ const exploreScreen = read('screens/ExploreScreen.js');
 
 test('confirming the email in Safari has a way back into the app', () => {
   expect(signup).toMatch(/const me = await getCurrentUser\(\);/);
-  expect(signup).toMatch(/if \(user\?\.email_verified\) \{\s*onSignupSuccess\(user\);/);
+  expect(signup).toMatch(/if \(user\?\.email_verified\) \{\s*if \(!wentOn\.current\) \{\s*wentOn\.current = true;\s*onSignupSuccess\(user\);/);
   expect(signup).toMatch(/I opened the link, continue/);
   expect(signup).toMatch(/Not confirmed yet\. Open the link in the email, then come back and tap this again\./);
 });

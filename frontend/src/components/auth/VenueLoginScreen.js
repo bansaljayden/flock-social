@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { login, signup, resendVerificationEmail, userMessage } from '../../services/api';
+import React, { useRef, useState } from 'react';
+import { getCurrentUser, login, signup, resendVerificationEmail, userMessage } from '../../services/api';
 import { rememberVenueIntent } from '../../services/venueIntent';
 import useGoogleAuth, { isGoogleSignInAvailable } from './useGoogleAuth';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
@@ -9,6 +9,7 @@ import AuthShell, {
   returnGoesOn,
 } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
+import useConfirmedOnReturn from './useConfirmedOnReturn';
 import { ForgotPasswordScreen } from './PasswordReset';
 import Icons from '../ui/Icons';
 import { asksForAge } from '../../lib/nativeShell';
@@ -69,6 +70,34 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
     return () => clearTimeout(t);
   }, [resendCooldown]);
 
+  const [confirmChecking, setConfirmChecking] = useState(false);
+  const wentOn = useRef(false);
+  // quiet: asked by coming back to the screen, so it speaks only when the answer is yes.
+  const handleConfirmed = async (quiet = false) => {
+    if (confirmChecking && !quiet) return;
+    if (!quiet) {
+      setConfirmChecking(true);
+      setResendNote('');
+    }
+    try {
+      const me = await getCurrentUser();
+      const user = me?.user || me;
+      if (user?.email_verified) {
+        if (!wentOn.current) {
+          wentOn.current = true;
+          onLoginSuccess(user);
+        }
+        return;
+      }
+      if (!quiet) setResendNote('Not confirmed yet. Open the link in the email, then come back and tap this again.');
+    } catch (err) {
+      if (!quiet) setResendNote(userMessage(err, 'Could not check just now. Try again in a moment.'));
+    } finally {
+      if (!quiet) setConfirmChecking(false);
+    }
+  };
+  useConfirmedOnReturn(awaitingVerification, () => handleConfirmed(true));
+
   const handleResend = async () => {
     if (resendCooldown > 0) return;
     setResendNote('');
@@ -78,10 +107,10 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
       // send that was accepted but not made is not reported as one that was.
       const data = await resendVerificationEmail();
       // Already confirmed (the link was opened somewhere else): the server
-      // sends nothing and says so. The way on is the Sign in link below.
+      // sends nothing and says so, and the account goes on in.
       if (data?.email_verified === true) {
         setResendCooldown(0);
-        setResendNote('Your email is already confirmed. Sign in to go on.');
+        await handleConfirmed();
         return;
       }
       const sent = data?.verificationSent !== false;
@@ -282,27 +311,15 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
             <img className="auth-mark" src="/logo192.png" alt="" aria-hidden="true" />
             <h1 className="auth-h1">Confirm your email</h1>
             {linkSent
-              ? <p className="auth-sub">We sent a link to {email}. Open it and you are in.</p>
-              : <p className="auth-sub">The link to {email} did not go out. Ask for it below.</p>}
+              ? <p className="auth-sub" style={{ maxWidth: 'none' }}>We sent a link to {email}. Open it and you are in.</p>
+              : <p className="auth-sub" style={{ maxWidth: 'none' }}>The link to {email} did not go out. Ask for it below.</p>}
           </>
         )}
-        /* The screen's one filled button, in the actions bar where every auth
-           screen keeps it. The notes about the send stay in the sheet. */
+        /* The way forward is the filled button, in the actions bar with every other auth
+           screen's. */
         actions={(
-          <button
-            type="button"
-            onClick={handleResend}
-            disabled={resendCooldown > 0 || mailRefused}
-            className="auth-primary"
-            style={{ opacity: (resendCooldown > 0 || mailRefused) ? 0.5 : 1, cursor: (resendCooldown > 0 || mailRefused) ? 'not-allowed' : 'pointer' }}
-          >
-            {/* "again" is a claim too. Nothing was sent the first time when
-                linkSent is false. */}
-            {mailRefused
-              ? 'We cannot mail that address'
-              : resendCooldown > 0
-                ? `Try again in ${resendCooldown}s`
-                : (linkSent ? 'Send the link again' : 'Send the link')}
+          <button type="button" onClick={() => handleConfirmed()} disabled={confirmChecking} className="auth-primary">
+            {confirmChecking ? 'Checking' : 'I opened the link, continue'}
           </button>
         )}
       >
@@ -310,8 +327,22 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
           <p role="status" className="auth-hint" style={{ margin: '0 0 12px' }}>{withSupportAddress('We cannot mail this address: mail to it bounced or was reported as spam before. Email social@flockcorp.com from it and we will clear that.')}</p>
         )}
         {resendNote && <p role="status" className="auth-hint" style={{ margin: '0 0 12px' }}>{withSupportAddress(resendNote)}</p>}
+        <button
+          type="button"
+          onClick={handleResend}
+          disabled={resendCooldown > 0 || mailRefused}
+          className="auth-secondary"
+        >
+          {/* "again" is a claim too. Nothing was sent the first time when
+              linkSent is false. */}
+          {mailRefused
+            ? 'We cannot mail that address'
+            : resendCooldown > 0
+              ? `Try again in ${resendCooldown}s`
+              : (linkSent ? 'Send the link again' : 'Send the link')}
+        </button>
         <p className="auth-foot">
-          Already confirmed?
+          Signed up before?
           <button type="button" className="auth-textbtn" onClick={() => { setAwaitingVerification(false); setIsSignup(false); }}>Sign in</button>
         </p>
       </AuthShell>

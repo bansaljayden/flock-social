@@ -72,8 +72,8 @@ const openLogin = () => render(React.createElement(LoginScreen, {
 const openSignup = (onSignupSuccess = jest.fn()) => render(React.createElement(SignupScreen, {
   onSignupSuccess, onSwitchToLogin: jest.fn(),
 }));
-const openVenue = () => render(React.createElement(VenueLoginScreen, {
-  onLoginSuccess: jest.fn(), onSwitchToUserLogin: jest.fn(),
+const openVenue = (onLoginSuccess = jest.fn()) => render(React.createElement(VenueLoginScreen, {
+  onLoginSuccess, onSwitchToUserLogin: jest.fn(),
 }));
 
 const fillSignup = (utils, { name = 'Sam', email = 'sam@example.com', year = '1999', password = 'Password1' } = {}) => {
@@ -314,9 +314,9 @@ describe('the confirm screen after signing up', () => {
     await waitFor(() => expect(onSignupSuccess).toHaveBeenCalledWith({ id: 5, email_verified: true }));
   });
 
-  it('the venue portal\'s confirm screen keeps its one filled button in the bar too', async () => {
+  const toVenueConfirmScreen = async (onLoginSuccess = jest.fn()) => {
     api.signup.mockResolvedValueOnce({ emailVerificationRequired: true, verificationSent: true });
-    const utils = openVenue();
+    const utils = openVenue(onLoginSuccess);
     fireEvent.click(utils.getByRole('button', { name: 'Create an account' }));
     fireEvent.change(utils.getByLabelText('Your name'), { target: { value: 'Sam' } });
     fireEvent.change(utils.getByLabelText('Email'), { target: { value: 'venue@example.com' } });
@@ -324,7 +324,89 @@ describe('the confirm screen after signing up', () => {
     fireEvent.change(utils.getByLabelText('Password'), { target: { value: 'Password1' } });
     fireEvent.click(utils.getByRole('button', { name: 'Create account' }));
     await waitFor(() => expect(utils.getByText('Confirm your email')).toBeTruthy());
-    expect(theOneFilledButton(utils.container).textContent).toBe('Send the link again');
+    return utils;
+  };
+
+  it('the venue portal\'s confirm screen is laid out the same way', async () => {
+    const utils = await toVenueConfirmScreen();
+    expect(theOneFilledButton(utils.container)).toBe(utils.getByRole('button', { name: 'I opened the link, continue' }));
+    const resend = utils.getByRole('button', { name: 'Send the link again' });
+    expect(resend.className).toBe('auth-secondary');
+    expect(resend.closest('.auth-sheet')).not.toBeNull();
+  });
+
+  it('and its filled button goes on into the portal once the address is confirmed', async () => {
+    const onLoginSuccess = jest.fn();
+    const utils = await toVenueConfirmScreen(onLoginSuccess);
+    api.getCurrentUser.mockResolvedValueOnce({ user: { id: 6, email_verified: false } });
+    fireEvent.click(utils.getByRole('button', { name: 'I opened the link, continue' }));
+    await waitFor(() => expect(utils.getByText('Not confirmed yet. Open the link in the email, then come back and tap this again.')).toBeTruthy());
+    expect(onLoginSuccess).not.toHaveBeenCalled();
+    api.getCurrentUser.mockResolvedValueOnce({ user: { id: 6, email_verified: true } });
+    fireEvent.click(utils.getByRole('button', { name: 'I opened the link, continue' }));
+    await waitFor(() => expect(onLoginSuccess).toHaveBeenCalledWith({ id: 6, email_verified: true }));
+  });
+
+  describe('coming back to the screen after opening the link somewhere else', () => {
+    // One return fires both events.
+    const comeBack = () => act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+    it('sign-up goes on by itself, asking once', async () => {
+      const onSignupSuccess = jest.fn();
+      await toConfirmScreen(onSignupSuccess);
+      api.getCurrentUser.mockResolvedValue({ user: { id: 5, email_verified: true } });
+      comeBack();
+      await waitFor(() => expect(onSignupSuccess).toHaveBeenCalledWith({ id: 5, email_verified: true }));
+      expect(api.getCurrentUser).toHaveBeenCalledTimes(1);
+      expect(onSignupSuccess).toHaveBeenCalledTimes(1);
+    });
+
+    it('the venue portal does the same', async () => {
+      const onLoginSuccess = jest.fn();
+      await toVenueConfirmScreen(onLoginSuccess);
+      api.getCurrentUser.mockResolvedValue({ user: { id: 6, email_verified: true } });
+      comeBack();
+      await waitFor(() => expect(onLoginSuccess).toHaveBeenCalledWith({ id: 6, email_verified: true }));
+      expect(api.getCurrentUser).toHaveBeenCalledTimes(1);
+      expect(onLoginSuccess).toHaveBeenCalledTimes(1);
+    });
+
+    it('an unconfirmed address, or a read that fails, changes nothing on screen', async () => {
+      for (const answer of [() => Promise.resolve({ user: { id: 6, email_verified: false } }), () => Promise.reject(httpError(503, 'Down for a moment.'))]) {
+        const onLoginSuccess = jest.fn();
+        const utils = await toVenueConfirmScreen(onLoginSuccess);
+        api.getCurrentUser.mockImplementationOnce(answer);
+        comeBack();
+        await settle();
+        expect(api.getCurrentUser).toHaveBeenCalledTimes(1);
+        expect(onLoginSuccess).not.toHaveBeenCalled();
+        expect(utils.queryByRole('status')).toBeNull();
+        expect(utils.getByRole('button', { name: 'I opened the link, continue' }).disabled).toBe(false);
+        utils.unmount();
+        jest.clearAllMocks();
+      }
+    });
+
+    it('a page still hidden asks nothing, and neither does a screen that was left', async () => {
+      const utils = await toVenueConfirmScreen();
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      try {
+        comeBack();
+        await settle();
+        expect(api.getCurrentUser).not.toHaveBeenCalled();
+      } finally {
+        delete document.visibilityState;
+      }
+      fireEvent.click(utils.getByRole('button', { name: 'Sign in' }));
+      await waitFor(() => expect(utils.queryByText('Confirm your email')).toBeNull());
+      comeBack();
+      await settle();
+      expect(api.getCurrentUser).not.toHaveBeenCalled();
+    });
   });
 });
 

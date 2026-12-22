@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { signup, resendVerificationEmail, trackAuthScreen, getCurrentUser, userMessage } from '../../services/api';
 import useGoogleAuth, { GOOGLE_BLOCKED_HINT, isGoogleSignInAvailable } from './useGoogleAuth';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
 import AuthShell, { AUTH, AuthError, AuthRule, GoogleG, PasswordEye, returnGoesOn } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
+import useConfirmedOnReturn from './useConfirmedOnReturn';
 import Icons from '../ui/Icons';
 import { asksForAge } from '../../lib/nativeShell';
 import { forgetGuestName, pendingGuestName } from '../../services/inviteHandoff';
@@ -72,24 +73,32 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, initialEmail }) => {
   // here ever hears about it. Without this button the screen stayed on
   // "Confirm your email" after they had, with only "Send the link again".
   const [confirmChecking, setConfirmChecking] = useState(false);
-  const handleConfirmed = async () => {
-    if (confirmChecking) return;
-    setConfirmChecking(true);
-    setResendNote('');
+  const wentOn = useRef(false);
+  // quiet: asked by coming back to the screen, so it speaks only when the answer is yes.
+  const handleConfirmed = async (quiet = false) => {
+    if (confirmChecking && !quiet) return;
+    if (!quiet) {
+      setConfirmChecking(true);
+      setResendNote('');
+    }
     try {
       const me = await getCurrentUser();
       const user = me?.user || me;
       if (user?.email_verified) {
-        onSignupSuccess(user);
+        if (!wentOn.current) {
+          wentOn.current = true;
+          onSignupSuccess(user);
+        }
         return;
       }
-      setResendNote('Not confirmed yet. Open the link in the email, then come back and tap this again.');
+      if (!quiet) setResendNote('Not confirmed yet. Open the link in the email, then come back and tap this again.');
     } catch (err) {
-      setResendNote(userMessage(err, 'Could not check just now. Try again in a moment.'));
+      if (!quiet) setResendNote(userMessage(err, 'Could not check just now. Try again in a moment.'));
     } finally {
-      setConfirmChecking(false);
+      if (!quiet) setConfirmChecking(false);
     }
   };
+  useConfirmedOnReturn(awaitingVerification, () => handleConfirmed(true));
 
   React.useEffect(() => {
     if (resendCooldown <= 0) return undefined;
@@ -251,14 +260,14 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, initialEmail }) => {
             <img className="auth-mark" src="/logo192.png" alt="" aria-hidden="true" />
             <h1 className="auth-h1">Confirm your email</h1>
             {linkSent
-              ? <p className="auth-sub">We sent a link to {email}. Open it and you are in.</p>
-              : <p className="auth-sub">The link to {email} did not go out. Ask for it below.</p>}
+              ? <p className="auth-sub" style={{ maxWidth: 'none' }}>We sent a link to {email}. Open it and you are in.</p>
+              : <p className="auth-sub" style={{ maxWidth: 'none' }}>The link to {email} did not go out. Ask for it below.</p>}
           </>
         )}
         /* The way forward is the filled button, in the actions bar with every other auth
            screen's. */
         actions={(
-          <button type="button" onClick={handleConfirmed} disabled={confirmChecking} className="auth-primary">
+          <button type="button" onClick={() => handleConfirmed()} disabled={confirmChecking} className="auth-primary">
             {confirmChecking ? 'Checking' : 'I opened the link, continue'}
           </button>
         )}
