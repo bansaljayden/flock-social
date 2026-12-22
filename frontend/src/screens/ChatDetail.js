@@ -315,7 +315,7 @@ export default function ChatDetail({
   flockInviteFriendsLoading,
   flockInvitePulses,
   flockInviteRest,
-  flockInviteOnPlan = [],
+  flockInviteOnPlan,
   flockInviteResults,
   flockInviteSearch,
   flockInviteSelected,
@@ -3159,11 +3159,11 @@ export default function ChatDetail({
                     </div>
                   )}
 
-                  {(flockInviteRest.length > 0 || flockInviteOnPlan.length > 0) && (
+                  {(flockInviteRest.length > 0 || (flockInviteOnPlan || []).length > 0) && (
                     <div style={{ marginTop: flockInvitePulses.length > 0 ? '14px' : '4px' }}>
                       <p style={{ fontSize: 'var(--t-micro)', fontWeight: '700', color: 'var(--text-secondary)', margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Your friends</p>
                       <div style={{ maxHeight: '260px', overflowY: 'auto', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, backgroundColor: 'var(--bg-card-solid)' }}>
-                        {[...flockInviteRest, ...flockInviteOnPlan].map(renderFlockInviteRow)}
+                        {[...flockInviteRest, ...(flockInviteOnPlan || [])].map(renderFlockInviteRow)}
                       </div>
                     </div>
                   )}

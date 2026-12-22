@@ -5807,9 +5807,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const dot = live === 'down' ? '#10b981' : live === 'maybe' ? '#f59e0b' : null;
     // A friend already on the plan says where they stand, and is not offered again.
     const onPlan = friend.onPlan ? (friend.onPlan === 'accepted' ? 'Going' : friend.onPlan === 'declined' ? "Can't go" : 'Invited') : null;
-    const Row = onPlan ? 'div' : 'button';
-    return (
-      <Row className={onPlan ? undefined : 'hit44'} key={friend.id} onClick={onPlan ? undefined : () => setFlockInviteSelected(prev => prev.some(s => String(s.id) === String(friend.id)) ? prev : [...prev, friend])} style={{ width: '100%', padding: '10px 12px', display: 'flex', alignItems: 'center', gap: '10px', border: 'none', borderBottom: i < arr.length - 1 ? `1px solid ${colors.creamDark}` : 'none', backgroundColor: 'var(--bg-card-solid)', cursor: onPlan ? 'default' : 'pointer', textAlign: 'left' }}>
+    const rowStyle = { width: '100%', padding: '10px 12px', display: 'flex', alignItems: 'center', gap: '10px', border: 'none', borderBottom: i < arr.length - 1 ? `1px solid ${colors.creamDark}` : 'none', backgroundColor: 'var(--bg-card-solid)', cursor: onPlan ? 'default' : 'pointer', textAlign: 'left' };
+    const inner = (
+      <>
         <div style={{ position: 'relative', flexShrink: 0 }}>
           <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-pill)', backgroundColor: colors.navyMidBg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--t-label)', fontWeight: '600', color: 'white', overflow: 'hidden' }}>
             {friend.profile_image_url ? <img src={friend.profile_image_url} alt="" style={{ width: '36px', height: '36px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : initialOf(friend.name)}
@@ -5827,8 +5827,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         {onPlan
           ? <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', fontWeight: '500' }}>{onPlan}</span>
           : <div style={{ padding: '4px 10px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', color: colors.steel, fontSize: 'var(--t-meta)', fontWeight: '500' }}>Add</div>}
-      </Row>
+      </>
     );
+    return onPlan
+      ? <div key={friend.id} style={rowStyle}>{inner}</div>
+      : <button className="hit44" key={friend.id} onClick={() => setFlockInviteSelected(prev => prev.some(s => String(s.id) === String(friend.id)) ? prev : [...prev, friend])} style={rowStyle}>{inner}</button>;
   }, [friendsPulses, colors]);
 
   // Hardware sensor: live occupancy + checkin state for the active venue
