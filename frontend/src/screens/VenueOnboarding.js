@@ -115,25 +115,25 @@ export default function VenueOnboarding({
           <img src="/flock-logo.png" alt="Flock" style={{ width: '120px', height: '120px', borderRadius: '50%', objectFit: 'cover', marginBottom: '24px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)' }} />
           <h1 style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: '#f0ead8', margin: '0 0 8px' }}>Welcome to Flock for Venues</h1>
           {/* This says what the next twelve steps actually are. */}
-          <p style={{ fontSize: 'var(--t-body)', color: 'rgba(148,163,184,0.7)', lineHeight: 1.5, maxWidth: '300px' }}>A few questions about your venue. The first five set up your listing. The rest are details about the room that only you know, and you can skip any of them.</p>
+          <p style={{ fontSize: 'var(--t-body)', color: 'rgba(148,163,184,0.85)', lineHeight: 1.5, maxWidth: '300px' }}>A few questions about your venue. The first five set up your listing. The rest are details about the room that only you know, and you can skip any of them.</p>
         </div>
       ),
       // Step 1: pick the venue out of Google Places.
       () => (
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', padding: '24px' }}>
           <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 6px' }}>Find your venue</h2>
-          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(148,163,184,0.6)', margin: '0 0 24px' }}>Pick it from the list.</p>
+          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(148,163,184,0.85)', margin: '0 0 24px' }}>Pick it from the list.</p>
           {venueOnboardingData.googlePlaceId ? (
             <div style={{ borderRadius: 'var(--r-md)', border: '1.5px solid rgba(240,234,216,0.35)', backgroundColor: 'rgba(240,234,216,0.08)', padding: '16px' }}>
               <div style={{ fontSize: 'var(--t-body)', fontWeight: '700', color: '#f0ead8' }}>{venueOnboardingData.businessName}</div>
-              <div style={{ fontSize: 'var(--t-meta)', color: 'rgba(148,163,184,0.6)', marginTop: '2px' }}>{venueOnboardingData.location}</div>
+              <div style={{ fontSize: 'var(--t-meta)', color: 'rgba(148,163,184,0.85)', marginTop: '2px' }}>{venueOnboardingData.location}</div>
               <button className="hit44" type="button" onClick={() => {
                 setVenueOnboardingData(d => ({ ...d, googlePlaceId: '' }));
                 setVenueSearchQuery('');
                 setVenueSearchResults([]);
                 setVenueSearchState('idle');
                 setVenueSearchError('');
-              }} style={{ background: 'none', border: 'none', padding: '8px 0 0', color: 'rgba(148,163,184,0.75)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', textDecoration: 'underline' }}>Not this one</button>
+              }} style={{ background: 'none', border: 'none', padding: '8px 0 0', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', textDecoration: 'underline' }}>Not this one</button>
               {/* The claim check answers after the pick, and the pick swaps the search
                   box for this card. */}
               {venueSearchError && (
@@ -213,7 +213,7 @@ export default function VenueOnboarding({
                     background: 'transparent', cursor: 'pointer', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '2px',
                   }}>
                     <span style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: '#f0ead8' }}>{v.name}</span>
-                    <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(148,163,184,0.5)' }}>{v.formatted_address || v.vicinity || ''}</span>
+                    <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(148,163,184,0.85)' }}>{v.formatted_address || v.vicinity || ''}</span>
                   </button>
                 ))}
               </div>
@@ -239,7 +239,7 @@ export default function VenueOnboarding({
             {venueSearchState === 'none' && !venueSearchError && (
               <div style={{ display: 'flex', alignItems: 'flex-end', gap: '10px', margin: '10px 0 0' }}>
               <BirdieStill bird={WARM_BIRD} size={64} style={{ flexShrink: 0 }} />
-              <p role="status" style={{ fontSize: 'var(--t-meta)', color: 'rgba(148,163,184,0.75)', margin: 0, lineHeight: 1.5, flex: 1, minWidth: 0 }}>
+              <p role="status" style={{ fontSize: 'var(--t-meta)', color: 'rgba(148,163,184,0.85)', margin: 0, lineHeight: 1.5, flex: 1, minWidth: 0 }}>
                 No match. Flock links a venue to its Google Maps listing, so try the name exactly as it appears there. If your business has no listing yet, create one first, then come back. Stuck? <a href="mailto:social@flockcorp.com" style={{ color: '#f0ead8' }}>social@flockcorp.com</a>
               </p>
               </div>
@@ -254,7 +254,7 @@ export default function VenueOnboarding({
           <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>What type of venue?</h2>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
             {venueCategories.map(cat => (
-              <button className="hit44" key={cat} onClick={() => setVenueOnboardingData(d => ({ ...d, category: cat }))} style={{ padding: '10px 16px', borderRadius: 'var(--r-xl)', border: venueOnboardingData.category === cat ? '1.5px solid #f0ead8' : '1.5px solid rgba(148,163,184,0.15)', boxShadow: venueOnboardingData.category === cat ? 'inset 0 0 0 0.5px #f0ead8' : 'none', backgroundColor: venueOnboardingData.category === cat ? 'rgba(240,234,216,0.12)' : 'rgba(255,255,255,0.04)', color: venueOnboardingData.category === cat ? '#f0ead8' : 'rgba(148,163,184,0.7)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', transition: 'all 0.15s' }}>
+              <button className="hit44" key={cat} onClick={() => setVenueOnboardingData(d => ({ ...d, category: cat }))} style={{ padding: '10px 16px', borderRadius: 'var(--r-xl)', border: venueOnboardingData.category === cat ? '1.5px solid #f0ead8' : '1.5px solid rgba(148,163,184,0.15)', boxShadow: venueOnboardingData.category === cat ? 'inset 0 0 0 0.5px #f0ead8' : 'none', backgroundColor: venueOnboardingData.category === cat ? 'rgba(240,234,216,0.12)' : 'rgba(255,255,255,0.04)', color: venueOnboardingData.category === cat ? '#f0ead8' : 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', transition: 'all 0.15s' }}>
                 {cat}
               </button>
             ))}
@@ -280,7 +280,7 @@ export default function VenueOnboarding({
             {venueGoals.map(goal => {
               const selected = venueOnboardingData.goals.includes(goal);
               return (
-                <button className="hit44" key={goal} onClick={() => setVenueOnboardingData(d => ({ ...d, goals: selected ? d.goals.filter(g => g !== goal) : [...d.goals, goal] }))} style={{ padding: '12px 16px', borderRadius: 'var(--r-md)', border: selected ? '1.5px solid #f0ead8' : '1.5px solid rgba(148,163,184,0.15)', boxShadow: selected ? 'inset 0 0 0 0.5px #f0ead8' : 'none', backgroundColor: selected ? 'rgba(240,234,216,0.1)' : 'rgba(255,255,255,0.04)', color: selected ? '#f0ead8' : 'rgba(148,163,184,0.7)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '10px', transition: 'all 0.15s' }}>
+                <button className="hit44" key={goal} onClick={() => setVenueOnboardingData(d => ({ ...d, goals: selected ? d.goals.filter(g => g !== goal) : [...d.goals, goal] }))} style={{ padding: '12px 16px', borderRadius: 'var(--r-md)', border: selected ? '1.5px solid #f0ead8' : '1.5px solid rgba(148,163,184,0.15)', boxShadow: selected ? 'inset 0 0 0 0.5px #f0ead8' : 'none', backgroundColor: selected ? 'rgba(240,234,216,0.1)' : 'rgba(255,255,255,0.04)', color: selected ? '#f0ead8' : 'rgba(148,163,184,0.85)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '10px', transition: 'all 0.15s' }}>
                   <div style={{ width: '20px', height: '20px', borderRadius: 'var(--r-xs)', border: selected ? '2px solid #f0ead8' : '2px solid rgba(148,163,184,0.2)', backgroundColor: selected ? '#f0ead8' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     {selected && Icons.check('#0f172a', 14)}
                   </div>
@@ -428,7 +428,7 @@ export default function VenueOnboarding({
             placeholder="e.g. The patio holds 40 more but we close it when it drops below 55."
             autoComplete="off" data-lpignore="true" data-form-type="other"
             style={{ width: '100%', padding: '14px 16px', borderRadius: 'var(--r-md)', border: '1.5px solid rgba(148,163,184,0.15)', fontSize: 'var(--t-body)', fontWeight: '500', outline: 'none', boxSizing: 'border-box', backgroundColor: 'rgba(255,255,255,0.06)', color: 'white', resize: 'none', fontFamily: 'inherit' }} autoFocus />
-          <p style={{ fontSize: 'var(--t-meta)', color: 'rgba(148,163,184,0.5)', margin: '8px 0 0', textAlign: 'right' }}>{venueOnboardingData.quirks.length} / 1000</p>
+          <p style={{ fontSize: 'var(--t-meta)', color: 'rgba(148,163,184,0.85)', margin: '8px 0 0', textAlign: 'right' }}>{venueOnboardingData.quirks.length} / 1000</p>
         </div>
       ),
     ];
@@ -503,13 +503,13 @@ export default function VenueOnboarding({
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             {venueOnboardingStep > 0 ? (
-              <button className="hit44" onClick={() => setVenueOnboardingStep(s => s - 1)} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.6)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Back</button>
+              <button className="hit44" onClick={() => setVenueOnboardingStep(s => s - 1)} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Back</button>
             ) : (
-              <button className="hit44" onClick={() => { forgetVenueIntent(); setShowVenueOnboarding(false); setUserMode('user'); try { localStorage.setItem('flockUserMode', 'user'); } catch { /* mode still flips for this session */ } queueSync({ userMode: 'user' }); setCurrentTab('home'); setCurrentScreen('main'); }} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.6)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Not a venue? Back to Flock</button>
+              <button className="hit44" onClick={() => { forgetVenueIntent(); setShowVenueOnboarding(false); setUserMode('user'); try { localStorage.setItem('flockUserMode', 'user'); } catch { /* mode still flips for this session */ } queueSync({ userMode: 'user' }); setCurrentTab('home'); setCurrentScreen('main'); }} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Not a venue? Back to Flock</button>
             )}
             {/* Visible skip on every optional step. */}
             {skippableSteps.has(venueOnboardingStep) && venueOnboardingStep < steps.length - 1 && (
-              <button className="hit44" onClick={() => setVenueOnboardingStep(s => s + 1)} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.6)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Skip</button>
+              <button className="hit44" onClick={() => setVenueOnboardingStep(s => s + 1)} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Skip</button>
             )}
           </div>
         </div>

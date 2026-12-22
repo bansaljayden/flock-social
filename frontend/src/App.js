@@ -15715,12 +15715,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Plain functions that return jsx, called directly, exactly like the `steps` array
   // below.
   const venueIntakeTone = (dark) => (dark ? {
-    label: '#f0ead8', hint: 'rgba(148,163,184,0.6)', error: '#fca5a5',
+    label: '#f0ead8', hint: 'rgba(148,163,184,0.85)', error: '#fca5a5',
     field: { backgroundColor: 'rgba(255,255,255,0.06)', border: '1.5px solid rgba(148,163,184,0.15)', color: 'white' },
     // On and off keep the same border width, so picking a chip never moves the rows below;
     // the inset shadow draws the heavier ring.
     chipOn: { border: '1.5px solid #f0ead8', boxShadow: 'inset 0 0 0 0.5px #f0ead8', backgroundColor: 'rgba(240,234,216,0.12)', color: '#f0ead8' },
-    chipOff: { border: '1.5px solid rgba(148,163,184,0.15)', backgroundColor: 'rgba(255,255,255,0.04)', color: 'rgba(148,163,184,0.7)' },
+    chipOff: { border: '1.5px solid rgba(148,163,184,0.15)', backgroundColor: 'rgba(255,255,255,0.04)', color: 'rgba(148,163,184,0.85)' },
   } : {
     label: 'var(--text)', hint: 'var(--text-muted)', error: colors.redText,
     field: { backgroundColor: 'var(--surface)', border: '1.5px solid var(--border)', color: 'var(--text)' },
