@@ -59,7 +59,7 @@ export const ChoiceChip = ({ selected, onClick, children, style, disabled, ...re
 // the box shows while it has the keyboard.
 const typesTheTime = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-const TYPED_TIME_BOX = { opacity: 1, boxSizing: 'border-box', border: 'none', borderRadius: 'inherit', padding: '0 8px', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)', font: 'inherit', textAlign: 'center' };
+const TYPED_TIME_BOX = { opacity: 1, boxSizing: 'border-box', border: 'none', padding: '0 8px', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)', font: 'inherit', textAlign: 'center' };
 
 // Any other time, from the phone's own clock picker. It answers with a choice ('5:30 PM').
 export const AnotherTime = ({ value, onPick, style }) => {
@@ -79,7 +79,7 @@ export const AnotherTime = ({ value, onPick, style }) => {
           const choice = choiceOfClock(e.target.value);
           if (choice) onPick(choice);
         }}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', margin: 0, ...(typing ? TYPED_TIME_BOX : null) }}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', margin: 0, ...(typing ? { ...TYPED_TIME_BOX, borderRadius: (style && style.borderRadius) || 'var(--r-sm)' } : null) }}
       />
     </label>
   );
