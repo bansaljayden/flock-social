@@ -88,14 +88,15 @@ describe('nestRows', () => {
 
 describe('the Nest builds the rows', () => {
   test('leaving out only the hero button\'s own ask, and saying the time the short way', () => {
-    expect(HOME).toMatch(/const nestOpenRows = nestRows\(\{ asks: nestAskList, invites: pendingFlockInvites, howWasIt: nestRateList, excludeKeys: heroAsk \? \[`\$\{heroAsk\.kind\}:\$\{heroFlock\.id\}`\] : \[\] \}\)/);
+    expect(HOME).toMatch(/const nestOpenRows = nestRows\(\{ asks: nestAskList, invites: pendingFlockInvites, friendRequests: pendingRequests, howWasIt: nestRateList, excludeKeys: heroAsk \? \[`\$\{heroAsk\.kind\}:\$\{heroFlock\.id\}`\] : \[\] \}\)/);
     expect(HOME).toMatch(/when: shortWhen\(r\.eventTime, nestNow\),/);
   });
 
   test('an invite row lands on that invite, called out, as a push for it does', () => {
     // It named one invite ("Leo invited you to Bowling Night") and the tap
     // showed the Messages list.
-    expect(HOME).toContain("onClick: r.kind === 'invite' ? () => { setHighlightedInviteId(r.flockId); setCurrentTab('chat'); } : () => openNestAsk(r.flockId, r.kind),");
+    expect(HOME).toContain("onClick: r.kind === 'invite' ? () => { setHighlightedInviteId(r.flockId); setCurrentTab('chat'); }");
+    expect(HOME).toContain(": () => openNestAsk(r.flockId, r.kind),");
     const LIST = require('fs').readFileSync(require('path').join(__dirname, '..', 'screens', 'ChatListScreen.js'), 'utf8');
     expect(LIST).toContain('const tapped = highlightedInviteId === f.id;');
   });
@@ -228,5 +229,40 @@ describe('NestRows', () => {
     rerender(<NestRows rows={[]} />);
     act(() => { jest.advanceTimersByTime(NEST_ROW_LEAVE_MS + 40); });
     expect(container.innerHTML).toBe('');
+  });
+});
+
+describe('a friend request on the Nest', () => {
+  test('one row says who is waiting, after the asks and before the nights to rate', () => {
+    const rows = nestRows({
+      asks: nestAsks([plan(1, { iOwe: true })]),
+      friendRequests: [{ id: 9, name: 'Diego Ruiz' }],
+      howWasIt: [plan(5, { status: 'confirmed', askHowItWas: true, venue: 'Juniper Bowl' })],
+    });
+    expect(rows.map((r) => r.kind)).toEqual(['owe', 'friends', 'how']);
+    expect(rows[1].title).toBe('Diego wants to be friends');
+  });
+
+  test('several requests are one row that names the first', () => {
+    expect(nestRows({ friendRequests: [{ id: 1, name: 'Diego' }, { id: 2, name: 'Sam Lee' }] })[0].title).toBe('Diego and Sam want to be friends');
+    expect(nestRows({ friendRequests: [{ id: 1, name: 'Diego' }, { id: 2, name: 'Sam' }, { id: 3, name: 'Ana' }] })[0].title).toBe('Diego and 2 others want to be friends');
+    expect(nestRows({ friendRequests: [{ id: 1 }] })[0].title).toBe('Someone wants to be friends');
+    expect(nestRows({ friendRequests: [] })).toEqual([]);
+  });
+
+  test('the row opens Add friends on Requests, and the requests are read on signing in', () => {
+    expect(HOME).toMatch(/friendRequests: pendingRequests/);
+    // The Nest's own Add friends opener, which lands on Requests while one is waiting.
+    expect(HOME).toMatch(/: r\.kind === 'friends' \? openAddFriendsFromNest\n/);
+    expect(APP).toMatch(/if \(requestsTabBadge > 0\) setAddFriendsTab\('requests'\);/);
+    expect(APP).toMatch(/useEffect\(\(\) => \{\n\s+if \(authUser\?\.id\) refreshFriendRequests\(\);\n\s+\}, \[authUser\?\.id, refreshFriendRequests\]\);/);
+  });
+
+  test('the row draws with its own icon and opens on a tap', () => {
+    const onClick = jest.fn();
+    render(<NestRows rows={[{ key: 'friends:requests', kind: 'friends', flockId: 'requests', title: 'Diego wants to be friends', onClick }]} />);
+    fireEvent.click(screen.getByRole('button', { name: /Diego wants to be friends/ }));
+    expect(onClick).toHaveBeenCalled();
+    expect(typeof Icons.userPlus).toBe('function');
   });
 });

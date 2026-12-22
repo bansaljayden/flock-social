@@ -8,7 +8,7 @@ import { NEST_ROWS_CAP } from '../../lib/nestAsks';
 import { BAND_HEAD, BAND_GAP } from './nestBand';
 
 // A vote row wore the place pin and money rows the plain dollar.
-const ICON = { owe: 'nestEgg', budget: 'nestEgg', vote: 'vote', invite: 'mail', how: 'star' };
+const ICON = { owe: 'nestEgg', budget: 'nestEgg', vote: 'vote', invite: 'mail', how: 'star', friends: 'userPlus' };
 // An invite is someone asking you into a plan, so its envelope sits on a blush disc
 // (index.css --accent-blush, the second accent) with the envelope in navy, 9.63:1.
 const INVITE_DISC = { backgroundColor: 'var(--accent-blush)', borderRadius: 'var(--r-pill)', padding: '7px', margin: '-7px' };
