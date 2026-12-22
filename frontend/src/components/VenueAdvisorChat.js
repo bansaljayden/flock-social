@@ -64,6 +64,7 @@ const SOURCE_LABELS = {
   // Said the way the answer itself says it.
   category_pattern: "Flock's forecast for places like yours",
   cohort_reported: 'readings from venues like yours',
+  corpus: 'Google patterns of venues like yours',
   table_sensor: 'your table sensor',
   // An advice answer's own source: what works in the trade. The server adds
   // it to every advice answer (advisorFreeText TRADE_SOURCE).
