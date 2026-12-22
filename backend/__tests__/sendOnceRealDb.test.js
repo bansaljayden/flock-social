@@ -209,6 +209,7 @@ test('two copies of one send arriving together store one row and both are answer
   const both = await Promise.all([1, 2, 3, 4].map(() => (
     call('POST', `/api/flocks/${flockId}/messages`, ava, { message_text: 'same', client_id: 'c-race-1' })
   )));
+  await delivered(ben, 'new_message');
   await settle();
 
   const rows = await flockRows(flockId);
@@ -288,7 +289,7 @@ test('a DM sent twice under one id, by the route and by the socket, is one row a
 
   const first = await call('POST', `/api/dm/${ben.id}`, ava, { message_text: 'outside', client_id: 'c-dm-1' });
   assert.strictEqual(first.status, 201, first.text);
-  await settle();
+  await delivered(ben, 'new_dm');
   const again = await call('POST', `/api/dm/${ben.id}`, ava, { message_text: 'outside', client_id: 'c-dm-1' });
   assert.strictEqual(again.status, 200, again.text);
   assert.strictEqual(again.body.message.id, first.body.message.id);
