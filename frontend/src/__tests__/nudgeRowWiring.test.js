@@ -114,7 +114,7 @@ describe('the row carries its own card', () => {
     expect(chatDetailSrc).toMatch(/\{ id: WHO_ROW_ID, message_type: 'system', who: whoIsHere \}/);
     expect(chatDetailSrc).toMatch(/\{ id: BILL_ROW_ID, message_type: 'system', bill: billForCard, closed: planClosed, remind: billRemind\[selectedFlockId\] \|\| null, pending: billBusy \}/);
     expect(renderer).toMatch(/pendingAction=\{m\.pending \|\| \(m\.remind === 'working' \? 'remind' : null\)\}/);
-    expect(chatDetailSrc).toMatch(/\{ id: POLL_ROW_ID, message_type: 'system', poll: \{ rows: pollVoteRows, lockedName: pollLockedName, closed: planClosed \} \}/);
+    expect(chatDetailSrc).toMatch(/\{ id: POLL_ROW_ID, message_type: 'system', poll: \{ rows: pollVoteRows, lockedName: pollLockedName, closed: voteClosed \} \}/);
   });
 });
 

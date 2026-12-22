@@ -1043,6 +1043,52 @@ describe('GuestInvite: a first answer whose reply was lost is the same answer wh
   });
 });
 
+describe('GuestInvite: a place locked in closes the vote', () => {
+  const GuestInvite = require('../website/GuestInvite').default;
+  const KEY = `flock_guest_${NEW_TOKEN}`;
+  const reply = (status, body) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
+  const TWO = [{ venue_name: 'The Bookstore Speakeasy', votes: 2 }, { venue_name: 'Lantern Room', votes: 1 }];
+  const LOCKED = { ...PLAN, venues: TWO, flock: { ...PLAN.flock, status: 'confirmed', chosenVenue: 'The Bookstore Speakeasy' } };
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.localStorage.setItem(KEY, JSON.stringify({ guestToken: 'g-1', name: 'Riley', status: 'in' }));
+    window.history.pushState({}, '', `/i/${NEW_TOKEN}`);
+  });
+
+  test('the tally stays, as rows with the locked place marked, and nothing offers a vote', async () => {
+    global.fetch = jest.fn((url) => {
+      const route = String(url).replace(/^.*\/api\/guest\/[^/?]+/, '');
+      return route === '' ? reply(200, LOCKED) : reply(404, {});
+    });
+    render(React.createElement(GuestInvite));
+    await screen.findByRole('heading', { level: 1, name: /friday night out/i });
+    expect(screen.getByText('Lantern Room')).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: /\bvotes?\b/ })).toHaveLength(0);
+    expect(screen.getByText('Locked in')).toBeInTheDocument();
+    expect(screen.queryByText(/Answer above first|only counts people who are going/)).toBeNull();
+  });
+
+  test('a vote turned away because the place was locked meanwhile says so, and the page reads the plan again', async () => {
+    let locked = false;
+    global.fetch = jest.fn((url) => {
+      const route = String(url).replace(/^.*\/api\/guest\/[^/?]+/, '');
+      if (route === '/vote') {
+        locked = true;
+        return reply(409, { code: 'LOCKED', error: 'The place is locked in, so the venue vote is closed' });
+      }
+      if (route === '') return reply(200, locked ? LOCKED : { ...PLAN, venues: TWO });
+      return reply(404, {});
+    });
+    render(React.createElement(GuestInvite));
+    await screen.findByRole('heading', { level: 1, name: /friday night out/i });
+    fireEvent.click(screen.getByRole('button', { name: /Lantern Room/ }));
+    expect(await screen.findByText('The place is locked in, so the venue vote is closed')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: /\bvotes?\b/ })).toHaveLength(0));
+    expect(screen.getByText('Locked in')).toBeInTheDocument();
+  });
+});
+
 describe('GuestInvite: the budget and the still-in question, from the link', () => {
   const GuestInvite = require('../website/GuestInvite').default;
 

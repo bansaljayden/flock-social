@@ -505,7 +505,8 @@ export default function GuestInvite() {
   const rsvpStatus = pendingRsvp || (guest && guest.status) || null;
   const myVote = pendingVote || (guest && guest.vote) || null;
   const answered = !!(guest && guest.guestToken);
-  const canVote = answered && !closed && rsvpStatus === 'in';
+  // A place locked in closes the vote, here as on the server.
+  const canVote = answered && !closed && !settled && rsvpStatus === 'in';
   const savingRsvp = busy && busy.kind === 'rsvp' ? busy.key : null;
 
   const say = (where, text) => setFeedback({ where, kind: 'note', text });
@@ -1521,7 +1522,7 @@ export default function GuestInvite() {
         ) : (
           <>
             {/* Only when the rows are not buttons, to say why and what opens them. */}
-            {!closed && !canVote && (
+            {!closed && !settled && !canVote && (
               <p className="gi-sub">
                 {answered
                   ? "The vote only counts people who are going. Tap I'm in above if that changes."

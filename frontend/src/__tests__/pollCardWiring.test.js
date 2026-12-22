@@ -151,3 +151,17 @@ describe('the card itself, rendered', () => {
     expect(screen.getByText('The Bayou')).toBeInTheDocument();
   });
 });
+
+describe('a place locked in closes the vote in chat', () => {
+  const CHAT = require('fs').readFileSync(require('path').join(__dirname, '../screens/ChatDetail.js'), 'utf8').replace(/\r\n/g, '\n');
+
+  test('the poll, the venue cards, the Vote entry and the vote panel rows all read the same flag', () => {
+    expect(CHAT).toContain("const voteClosed = planClosed || flock.status === 'confirmed' || flock.status === 'locked';");
+    expect(CHAT).toContain('closed: voteClosed };');
+    expect(CHAT).toContain('poll: { rows: pollVoteRows, lockedName: pollLockedName, closed: voteClosed } }');
+    expect(CHAT).toContain('onOpenVote={voteClosed ? undefined : () =>');
+    expect(CHAT).toContain('<button type="button" disabled={voteClosed} aria-pressed={isMyVote}');
+    // The bill keeps its own rule: a locked plan still settles up.
+    expect(CHAT).toContain('bill: billForCard, closed: planClosed');
+  });
+});

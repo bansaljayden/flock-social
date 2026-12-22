@@ -718,6 +718,8 @@ export default function ChatDetail({
     // A plan that has ended, either way: the host called it off, the host marked it done,
     // or the sweep closed it after the night.
     const planClosed = flock.status === 'completed' || flock.status === 'cancelled';
+    // A place locked in closes the venue vote too; the server refuses one after it.
+    const voteClosed = planClosed || flock.status === 'confirmed' || flock.status === 'locked';
     // Read once here so the header bar and the sheet below cannot disagree.
     const billBar = billTally(billSplit);
     // A ghost commit creates a REAL bill_splits row with paid_by NULL, so it is
@@ -1108,7 +1110,7 @@ export default function ChatDetail({
       const voted = !!existingVote && (existingVote.voters || []).includes('You');
       // The count is the real tally or nothing at all: VenueCardRow draws a figure only
       // when it is given one, and a guess would be a vote count nobody cast.
-      return { active: voted, count: existingVote ? voteTotal(existingVote) : null, closed: planClosed };
+      return { active: voted, count: existingVote ? voteTotal(existingVote) : null, closed: voteClosed };
     };
     const needsDressing = searchActive
       // EVERY venue card, not only one carrying a caption, because every one
@@ -1169,7 +1171,7 @@ export default function ChatDetail({
     let streamRows = listRows;
     if (!searchActive) {
       if (pollForCard) {
-        streamRows = spliceByTime(streamRows, { id: POLL_ROW_ID, message_type: 'system', poll: { rows: pollVoteRows, lockedName: pollLockedName, closed: planClosed } }, pollAnchorMs);
+        streamRows = spliceByTime(streamRows, { id: POLL_ROW_ID, message_type: 'system', poll: { rows: pollVoteRows, lockedName: pollLockedName, closed: voteClosed } }, pollAnchorMs);
       }
       if (billForCard) {
         const created = billForCard.createdAt ? new Date(billForCard.createdAt).getTime() : NaN;
@@ -2104,7 +2106,7 @@ export default function ChatDetail({
             startSharingLocation(flock.id, { intent: 'need_ride' });
           }}
           /* The other three this screen can honour. */
-          onOpenVote={planClosed ? undefined : () => { setPlusOpen(false); setShowVotePanel(true); loadPopularVenues(); }}
+          onOpenVote={voteClosed ? undefined : () => { setPlusOpen(false); setShowVotePanel(true); loadPopularVenues(); }}
           onSplitBill={() => { setPlusOpen(false); setShowChatPool(true); setShowCreateBill(billFormOffered); }}
           onAskBirdie={() => { setPlusOpen(false); openBirdie(); }}
           /* Cash pool opens on the pool, never on a bill form some earlier path left up. */
@@ -2675,7 +2677,7 @@ export default function ChatDetail({
                               at 320 left "The Copper Finch" a column of
                               single letters. */}
                           <div style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 10px' }}>
-                            <button type="button" aria-pressed={isMyVote} aria-label={`${v.venue}, ${count} vote${count === 1 ? '' : 's'}${tableLine ? `, ${tableLine}` : ''}${dealSaid ? `, ${dealSaid}` : ''}`} className="hit44" onClick={(e) => { confirmClick(e); isMyVote ? handleUnvote() : handleQuickVote(v.venue, v.type, v.place_id); }} style={{ flex: '1 1 180px', minWidth: 0, display: 'flex', alignItems: 'center', gap: '10px', padding: 0, border: 'none', background: 'none', textAlign: 'left', cursor: 'pointer', color: 'inherit', font: 'inherit' }}>
+                            <button type="button" disabled={voteClosed} aria-pressed={isMyVote} aria-label={`${v.venue}, ${count} vote${count === 1 ? '' : 's'}${tableLine ? `, ${tableLine}` : ''}${dealSaid ? `, ${dealSaid}` : ''}`} className="hit44" onClick={(e) => { confirmClick(e); isMyVote ? handleUnvote() : handleQuickVote(v.venue, v.type, v.place_id); }} style={{ flex: '1 1 180px', minWidth: 0, display: 'flex', alignItems: 'center', gap: '10px', padding: 0, border: 'none', background: 'none', textAlign: 'left', cursor: 'pointer', color: 'inherit', font: 'inherit' }}>
                             <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', background: iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                               {isAssigned ? Icons.mapPin('white', 16) : isLeading ? Icons.flame('#fff', 18) : Icons.mapPin(colors.navy, 16)}
                             </div>

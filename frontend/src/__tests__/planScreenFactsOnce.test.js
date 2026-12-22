@@ -231,6 +231,12 @@ describe('everyone else', () => {
     expect(screen.getByRole('button', { name: /^Vote on venues/ })).toBeInTheDocument();
   });
 
+  test('once the place is locked in, the venue row shows the votes and no longer asks for one', () => {
+    render(React.createElement(FlockDetail, props(plan({ status: 'confirmed' }), member)));
+    expect(screen.getByRole('button', { name: /^Venue votes/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Vote on venues/ })).toBeNull();
+  });
+
   test('a plan with no time says so, in the words the chat header uses', () => {
     render(React.createElement(FlockDetail, props(plan({ eventTime: null, time: 'TBD' }), member)));
     expect(screen.getByText('Time still open')).toBeInTheDocument();
