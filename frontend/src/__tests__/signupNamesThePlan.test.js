@@ -77,8 +77,7 @@ it('says only that the link lets them in when no invite is kept, or the kept one
   expect(utils.container.querySelector('.auth-sub').textContent).toBe(plain);
 });
 
-it('a link that did not go out is still the first thing said', async () => {
-  keep();
+const toConfirmUnsent = async () => {
   api.signup.mockResolvedValueOnce({ emailVerificationRequired: true, verificationSent: false, user: { id: 5 } });
   const utils = render(React.createElement(SignupScreen, { onSignupSuccess: jest.fn(), onSwitchToLogin: jest.fn() }));
   fireEvent.change(utils.getByLabelText('Name'), { target: { value: 'Sam' } });
@@ -88,6 +87,19 @@ it('a link that did not go out is still the first thing said', async () => {
   fireEvent.change(utils.getByLabelText('Password'), { target: { value: 'Password1' } });
   fireEvent.click(utils.getByRole('button', { name: 'Create account' }));
   await waitFor(() => expect(utils.getByText('Confirm your email')).toBeTruthy());
+  return utils;
+};
+
+it('a link that did not go out is still the first thing said, and the plan it is for comes after', async () => {
+  keep();
+  let utils = await toConfirmUnsent();
+  expect(utils.container.querySelector('.auth-sub').textContent)
+    .toBe('The link to sam@example.com did not go out. Ask for it below to join Friday dinner.');
+  utils.unmount();
+
+  window.sessionStorage.clear();
+  window.localStorage.clear();
+  utils = await toConfirmUnsent();
   expect(utils.container.querySelector('.auth-sub').textContent)
     .toBe('The link to sam@example.com did not go out. Ask for it below.');
 });

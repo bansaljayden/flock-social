@@ -1161,7 +1161,7 @@ export default function VenueDashboard({
                     and nothing more. */}
                 <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>In their vote</p>
                 <p style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: '4px 0 0' }}>{(venueListErrors.incomingFlocks || venueListErrors.incomingFlocksLocked || venueListErrors.incomingFlocksUnverified || !venueListLoaded.incomingFlocks) ? '–' : realIncomingFlocks.length}</p>
-                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>flocks, now and the week ahead</p>
+                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{realIncomingFlocks.length === 1 ? 'flock' : 'flocks'}, now and the week ahead</p>
                 {/* The list itself is on the Events tab, so the whole tile opens it. */}
                 <button type="button" onClick={() => setVenueTab('events')} aria-label="See which flocks have you in their vote" style={{ position: 'absolute', inset: 0, width: '100%', background: 'transparent', border: 'none', borderRadius: 'var(--r-md)', cursor: 'pointer', padding: 0 }}>
                   <span aria-hidden="true" style={{ position: 'absolute', top: '12px', right: '12px', display: 'flex' }}>{Icons.chevronRight(colors.steel, 14)}</span>

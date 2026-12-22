@@ -224,7 +224,7 @@ describe('the settings tab', () => {
     expect(APP).not.toContain("{flock.status === 'confirmed' ? 'Confirmed' : 'Active'}");
     // The tile under it counts the same feed, named by its window
     // (landingPageClaims pins that wording).
-    expect(APP).toContain('flocks, now and the week ahead');
+    expect(APP).toContain("{realIncomingFlocks.length === 1 ? 'flock' : 'flocks'}, now and the week ahead");
   });
 
   it('carries the one notification switch whose send exists, wired to notification_prefs.weekly', () => {
