@@ -50,6 +50,8 @@ import { withSupportAddress } from '../components/ui/SupportAddress';
 import { initialOf } from '../lib/initialOf';
 import { SkeletonBlock } from '../components/ui/Skeleton';
 import { planLinkFor } from '../lib/planLink';
+import { venueClosingAsks, venueTimesReadable } from '../lib/venueTime';
+import { qrPngFile, saveQrFile } from '../lib/qrImage';
 
 // The QR drawing a friend's code uses (screens/AddFriends.js), loaded the same lazy way.
 const QRCodeSVG = React.lazy(() => import('qrcode.react').then((m) => ({ default: m.QRCodeSVG })));
@@ -526,8 +528,30 @@ export default function VenueDashboard({
 
     // The venue's link for planning a night there (lib/planLink.js), '' with no place id.
     const flockLink = planLinkFor(venueProfile?.google_place_id || ownerVenuePlaceId || '');
+    const flockLinkRef = React.useRef(null);
+    const flockQrRef = React.useRef(null);
     const copyFlockLink = async () => {
-      try { await navigator.clipboard.writeText(flockLink); showToast('Link copied'); } catch { showToast('Could not copy', 'error'); }
+      try { await navigator.clipboard.writeText(flockLink); showToast('Link copied'); } catch {
+        // Selected, so the system's own Copy is one tap away.
+        try {
+          const range = document.createRange();
+          range.selectNodeContents(flockLinkRef.current);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        } catch { /* nothing to select */ }
+        showToast("Couldn't copy. The link is selected, so you can copy it yourself.", 'error');
+      }
+    };
+    const saveFlockQr = async () => {
+      const svg = flockQrRef.current && flockQrRef.current.querySelector('svg');
+      if (!svg) return;
+      try {
+        await saveQrFile(await qrPngFile(svg, { name: 'flock-qr.png' }));
+      } catch (err) {
+        // Closing the share sheet is not an error.
+        if (err?.name !== 'AbortError') showToast("Couldn't save the QR code. Try again.", 'error');
+      }
     };
 
     const venueTabs = [
@@ -548,6 +572,21 @@ export default function VenueDashboard({
     ];
 
     // The question says which one it wants now.
+    // The live-number card when there is no number to show.
+    const renderBusyNowClosed = () => (
+      <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
+        <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>How full are you compared to your capacity?</h3>
+        {/* While the intel card is on screen saying the venue is not verified
+            (with the button), this card says only what is closed. */}
+        <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>{venueBusyNow.unverified && can.analytics && tierKnown && venueIntel?.unverified
+          ? 'Your live number opens once your venue is verified.'
+          : (venueBusyNow.reason || 'Your live number is unavailable right now.')}</p>
+        {/* The sentence above is the server's, and when the reason is a missing
+            verification it names a request. */}
+        {venueBusyNow.unverified && !can.analytics && renderVerificationAsk()}
+      </div>
+    );
+
     const renderBusyNowCard = () => {
             const live = venueBusyNow.live;
             const ttl = venueBusyNow.ttlMinutes || 90;
@@ -961,20 +1000,9 @@ export default function VenueDashboard({
           {/* How full are you right now — free at every tier, deliberately rendered
               OUTSIDE the can.analytics gate. */}
           {venueTab === 'analytics' && venueBusyNow?.available && renderBusyNowCard()}
-          {/* The same card, the same absence, the same sentence. */}
-          {venueTab === 'analytics' && venueBusyNow && !venueBusyNow.available && (
-            <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-              <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>How full are you compared to your capacity?</h3>
-              {/* While the intel card right below is on screen saying the venue is not
-                  verified (with the button), this card says only what is closed. */}
-              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>{venueBusyNow.unverified && can.analytics && tierKnown && venueIntel?.unverified
-                ? 'Your live number opens once your venue is verified.'
-                : (venueBusyNow.reason || 'Your live number is unavailable right now.')}</p>
-              {/* The sentence above is the server's, and when the reason is a missing
-                  verification it names a request. */}
-              {venueBusyNow.unverified && !can.analytics && renderVerificationAsk()}
-            </div>
-          )}
+          {/* The same card, the same absence, the same sentence. While the intel card is the
+              one asking for verification, this card sits under it. */}
+          {venueTab === 'analytics' && venueBusyNow && !venueBusyNow.available && !(can.analytics && tierKnown && venueIntel?.unverified) && renderBusyNowClosed()}
           {/* The venue exactly as consumers get it: same public venue lookup, same batch
               crowd scores, same card a pin tap opens on Discover. */}
           {venueTab === 'map' && (
@@ -1107,33 +1135,37 @@ export default function VenueDashboard({
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>Building your forecast...</p>
             </div>
           )}
+          {venueIntel?.unverified && venueBusyNow && !venueBusyNow.available && renderBusyNowClosed()}
 
-          {/* Key metrics — all computed, none invented */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', marginBottom: '12px' }}>
-            <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-              <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>Right now</p>
-              <p style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: intelReady && venueIntel.now.score > 84 ? colors.red : colors.steel, margin: '4px 0 0' }}>{intelReady ? `${venueIntel.now.score}` : '–'}</p>
-              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{intelReady ? (venueIntel.now.method === 'ml' ? venueIntel.now.label : `${venueIntel.now.label} · typical for your category`) : ''}</p>
+          {/* Key metrics, all computed, none invented. Four dashes say nothing before
+              verification, so the tiles wait for it. */}
+          {!venueIntel?.unverified && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', marginBottom: '12px' }}>
+              <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
+                <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>Right now</p>
+                <p style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: intelReady && venueIntel.now.score > 84 ? colors.red : colors.steel, margin: '4px 0 0' }}>{intelReady ? `${venueIntel.now.score}` : '–'}</p>
+                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{intelReady ? (venueIntel.now.method === 'ml' ? venueIntel.now.label : `${venueIntel.now.label} · typical for your category`) : ''}</p>
+              </div>
+              <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
+                <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>{todayByDay ? "Today's peak" : "Tonight's peak"}</p>
+                <p style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: '4px 0 0' }}>{tonightPeak ? tonightPeak.score : '–'}</p>
+                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{tonightPeak ? `around ${spokenHourLabel(tonightPeak.hour)}` : (todayIntel && todayIntel.closed ? 'Closed today' : '')}</p>
+              </div>
+              <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
+                {/* The route lists a plan going here, or still deciding with this venue as
+                    its pick or in a member's vote, so every surface says "in their vote"
+                    and nothing more. */}
+                <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>In their vote</p>
+                <p style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: '4px 0 0' }}>{(venueListErrors.incomingFlocks || venueListErrors.incomingFlocksLocked || venueListErrors.incomingFlocksUnverified || !venueListLoaded.incomingFlocks) ? '–' : realIncomingFlocks.length}</p>
+                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>flocks, now and the week ahead</p>
+              </div>
+              <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
+                <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>{weekByDay ? 'Biggest day ahead' : 'Biggest night ahead'}</p>
+                <p style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: '4px 0 0' }}>{weekPeak ? weekPeak.weekday : '–'}</p>
+                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{weekPeak ? `projected ${weekPeak.peakScore} at ${spokenHourLabel(weekPeak.peakHour)}${weekPeak.afterMidnight ? ' that night' : ''}` : ''}</p>
+              </div>
             </div>
-            <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-              <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>{todayByDay ? "Today's peak" : "Tonight's peak"}</p>
-              <p style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: '4px 0 0' }}>{tonightPeak ? tonightPeak.score : '–'}</p>
-              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{tonightPeak ? `around ${spokenHourLabel(tonightPeak.hour)}` : (todayIntel && todayIntel.closed ? 'Closed today' : '')}</p>
-            </div>
-            <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-              {/* The route lists a plan going here, or still deciding with this venue as
-                  its pick or in a member's vote, so every surface says "in their vote"
-                  and nothing more. */}
-              <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>In their vote</p>
-              <p style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: '4px 0 0' }}>{(venueListErrors.incomingFlocks || venueListErrors.incomingFlocksLocked || venueListErrors.incomingFlocksUnverified || !venueListLoaded.incomingFlocks) ? '–' : realIncomingFlocks.length}</p>
-              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>flocks, now and the week ahead</p>
-            </div>
-            <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-              <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>{weekByDay ? 'Biggest day ahead' : 'Biggest night ahead'}</p>
-              <p style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: '4px 0 0' }}>{weekPeak ? weekPeak.weekday : '–'}</p>
-              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{weekPeak ? `projected ${weekPeak.peakScore} at ${spokenHourLabel(weekPeak.peakHour)}${weekPeak.afterMidnight ? ' that night' : ''}` : ''}</p>
-            </div>
-          </div>
+          )}
 
           {/* This week — deterministic counts from the venue's own rows. */}
           {venueThisWeek?.available && (() => {
@@ -1585,16 +1617,19 @@ export default function VenueDashboard({
                 <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                   <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 10px' }}>Your Flock link</h3>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span data-testid="flock-link" style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-meta)', color: colors.navy, overflowWrap: 'anywhere' }}>{flockLink}</span>
+                    <span ref={flockLinkRef} className="selectable" data-testid="flock-link" style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-meta)', color: colors.navy, overflowWrap: 'anywhere' }}>{flockLink}</span>
                     <button className="hit44" onClick={copyFlockLink} aria-label="Copy your Flock link" style={{ flexShrink: 0, padding: '8px 16px', borderRadius: 'var(--r-sm)', border: `1.5px solid ${colors.steel}`, backgroundColor: 'transparent', color: colors.steel, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>
                       Copy
                     </button>
                   </div>
-                  <div style={{ width: `${QR_SIZE}px`, height: `${QR_SIZE}px`, margin: '12px auto 0', overflow: 'hidden', borderRadius: 'var(--r-lg)', backgroundColor: QR_PAPER, boxShadow: '0 1px 3px rgba(0,0,0,0.08)' }}>
+                  <div ref={flockQrRef} style={{ width: `${QR_SIZE}px`, height: `${QR_SIZE}px`, margin: '12px auto 0', overflow: 'hidden', borderRadius: 'var(--r-lg)', backgroundColor: QR_PAPER, boxShadow: '0 1px 3px rgba(0,0,0,0.08)' }}>
                     <React.Suspense fallback={<SkeletonBlock width={QR_SIZE} height={QR_SIZE} radius={0} />}>
                       <QRCodeSVG value={flockLink} size={QR_SIZE} level="M" marginSize={4} bgColor={QR_PAPER} fgColor={QR_INK} title="QR code for your Flock link" style={{ display: 'block' }} />
                     </React.Suspense>
                   </div>
+                  <button className="hit44" onClick={saveFlockQr} style={{ display: 'block', margin: '10px auto 0', padding: '8px 16px', borderRadius: 'var(--r-sm)', border: `1.5px solid ${colors.steel}`, backgroundColor: 'transparent', color: colors.steel, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>
+                    Save QR code
+                  </button>
                 </div>
               )}
 
@@ -1973,7 +2008,7 @@ export default function VenueDashboard({
                   ) : (
                     <div style={{ display: 'flex', gap: '6px' }}>
                       <button className="hit44" onClick={() => setVenueIntakeDraft(null)} disabled={savingVenueIntake} style={{ padding: '4px 8px', borderRadius: 'var(--r-xs)', border: `1px solid ${colors.creamDark}`, backgroundColor: 'transparent', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', fontWeight: '500', cursor: 'pointer' }}>Cancel</button>
-                      <button className="hit44" disabled={savingVenueIntake} onClick={async () => {
+                      <button className="hit44" disabled={savingVenueIntake || !venueTimesReadable(venueIntakeDraft)} onClick={async () => {
                         // The editor stays open on failure with every answer still in it,
                         // and the toast is the server's own sentence.
                         setSavingVenueIntake(true);
@@ -1988,7 +2023,7 @@ export default function VenueDashboard({
                         } finally {
                           setSavingVenueIntake(false);
                         }
-                      }} style={{ padding: '4px 8px', borderRadius: 'var(--r-xs)', border: 'none', backgroundColor: colors.steel, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '500', cursor: savingVenueIntake ? 'wait' : 'pointer', opacity: savingVenueIntake ? 0.6 : 1 }}>{savingVenueIntake ? 'Saving' : 'Save'}</button>
+                      }} style={{ padding: '4px 8px', borderRadius: 'var(--r-xs)', border: 'none', backgroundColor: colors.steel, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '500', cursor: savingVenueIntake ? 'wait' : venueTimesReadable(venueIntakeDraft) ? 'pointer' : 'not-allowed', opacity: savingVenueIntake || !venueTimesReadable(venueIntakeDraft) ? 0.6 : 1 }}>{savingVenueIntake ? 'Saving' : 'Save'}</button>
                     </div>
                   )}
                 </div>
@@ -2004,7 +2039,7 @@ export default function VenueDashboard({
                     ) })}
                     {renderVenueField({ dark: false, label: 'Goals', children: renderVenueChips({ dark: false, label: 'Goals', options: venueGoals.map(g => ({ value: g, label: g })), value: venueIntakeDraft.goals, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, goals: v })), multi: true }) })}
 
-                    {renderVenueField({ dark: false, label: 'How many people fit comfortably', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.capacity, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, capacity: v })), min: 1, max: 20000, placeholder: '220', ariaLabel: 'Capacity', suffix: 'people' }) })}
+                    {renderVenueField({ dark: false, label: 'How many people fit comfortably', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.capacity, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, capacity: v })), min: 1, max: 20000, placeholder: 'e.g. 220', ariaLabel: 'Capacity', suffix: 'people' }) })}
                     {renderVenueField({ dark: false, label: 'How people are served', children: renderVenueChips({ dark: false, label: 'Service style', options: venueServiceStyles, value: venueIntakeDraft.serviceStyle, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, serviceStyle: v })) }) })}
                     {renderVenueField({ dark: false, label: 'Outdoor seating', children: renderVenueChips({
                       dark: false, label: 'Outdoor seating',
@@ -2014,18 +2049,18 @@ export default function VenueDashboard({
                     }) })}
 
                     {renderVenueField({ dark: false, label: 'Bookings', children: renderVenueChips({ dark: false, label: 'Reservation policy', options: venueReservationPolicies, value: venueIntakeDraft.reservationPolicy, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, reservationPolicy: v })) }) })}
-                    {renderVenueField({ dark: false, label: 'Biggest group you will seat without a booking', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.largestWalkinGroup, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, largestWalkinGroup: v })), min: 1, max: 200, placeholder: '6', ariaLabel: 'Largest walk-in group', suffix: 'people' }) })}
-                    {renderVenueField({ dark: false, label: 'How long a group usually stays', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.typicalDwellMinutes, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, typicalDwellMinutes: v })), min: 10, max: 600, placeholder: '90', ariaLabel: 'Typical visit length in minutes', suffix: 'minutes' }) })}
-                    {renderVenueField({ dark: false, label: 'Typical spend per person', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.typicalSpendPerPerson, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, typicalSpendPerPerson: v })), min: 1, max: 1000, placeholder: '35', ariaLabel: 'Typical spend per person in dollars', suffix: 'dollars' }) })}
+                    {renderVenueField({ dark: false, label: 'Biggest group you will seat without a booking', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.largestWalkinGroup, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, largestWalkinGroup: v })), min: 1, max: 200, placeholder: 'e.g. 6', ariaLabel: 'Largest walk-in group', suffix: 'people' }) })}
+                    {renderVenueField({ dark: false, label: 'How long a group usually stays', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.typicalDwellMinutes, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, typicalDwellMinutes: v })), min: 10, max: 600, placeholder: 'e.g. 90', ariaLabel: 'Typical visit length in minutes', suffix: 'minutes' }) })}
+                    {renderVenueField({ dark: false, label: 'Typical spend per person', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.typicalSpendPerPerson, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, typicalSpendPerPerson: v })), min: 1, max: 1000, placeholder: 'e.g. 35', ariaLabel: 'Typical spend per person in dollars', suffix: 'dollars' }) })}
 
-                    {renderVenueField({ dark: false, label: 'Kitchen stops taking orders at', children: renderVenueTime({ dark: false, value: venueIntakeDraft.kitchenLastOrder, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, kitchenLastOrder: v })), ariaLabel: 'Kitchen last order' }) })}
-                    {renderVenueField({ dark: false, label: 'Last call at', children: renderVenueTime({ dark: false, value: venueIntakeDraft.lastCall, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, lastCall: v })), ariaLabel: 'Last call' }) })}
-                    {renderVenueField({ dark: false, label: 'Who you let in', children: renderVenueChips({ dark: false, label: 'Age policy', options: venueAgePolicies, value: venueIntakeDraft.agePolicy, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, agePolicy: v, ageRestrictedAfter: v === 'all_ages' ? '' : d.ageRestrictedAfter })) }) })}
+                    {venueClosingAsks(venueIntakeDraft).kitchen && renderVenueField({ dark: false, label: 'Kitchen stops taking orders at', children: renderVenueTime({ dark: false, value: venueIntakeDraft.kitchenLastOrder, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, kitchenLastOrder: v })), ariaLabel: 'Kitchen last order' }) })}
+                    {venueClosingAsks(venueIntakeDraft).lastCall && renderVenueField({ dark: false, label: 'Last call at', children: renderVenueTime({ dark: false, value: venueIntakeDraft.lastCall, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, lastCall: v })), ariaLabel: 'Last call' }) })}
+                    {renderVenueField({ dark: false, label: 'Ages you allow', children: renderVenueChips({ dark: false, label: 'Age policy', options: venueAgePolicies, value: venueIntakeDraft.agePolicy, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, agePolicy: v, ageRestrictedAfter: v === 'all_ages' ? '' : d.ageRestrictedAfter })) }) })}
                     {venueIntakeDraft.agePolicy && venueIntakeDraft.agePolicy !== 'all_ages' && renderVenueField({ dark: false, label: 'From what time', children: renderVenueTime({ dark: false, value: venueIntakeDraft.ageRestrictedAfter, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, ageRestrictedAfter: v })), ariaLabel: 'Age restriction start time' }) })}
 
-                    {renderVenueField({ dark: false, label: 'Nights you run something', children: renderVenueChips({ dark: false, label: 'Event nights', options: venueWeekdays, value: venueIntakeDraft.eventNights, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, eventNights: v })), multi: true }) })}
-                    {venueIntakeDraft.eventNights.length > 0 && renderVenueField({ dark: false, label: 'What runs on those nights', children: (
-                      <SearchInputLocal aria-label="What runs on those nights" maxLength={120} initialValue={venueIntakeDraft.eventNote} onCommit={(v) => setVenueIntakeDraft(d => ({ ...d, eventNote: v }))} placeholder="e.g. Trivia at 8" autoComplete="off" data-lpignore="true" data-form-type="other" style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-body)', boxSizing: 'border-box', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)' }} />
+                    {renderVenueField({ dark: false, label: 'Nights with an event or special', children: renderVenueChips({ dark: false, label: 'Event nights', options: venueWeekdays, value: venueIntakeDraft.eventNights, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, eventNights: v })), multi: true }) })}
+                    {renderVenueField({ dark: false, label: "What's on those nights", children: (
+                      <SearchInputLocal aria-label="What's on those nights" maxLength={120} initialValue={venueIntakeDraft.eventNote} onCommit={(v) => setVenueIntakeDraft(d => ({ ...d, eventNote: v }))} placeholder="e.g. Trivia at 8" autoComplete="off" data-lpignore="true" data-form-type="other" style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-body)', boxSizing: 'border-box', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)' }} />
                     ) })}
                     {renderVenueField({ dark: false, label: 'Nights you think are your busiest', children: renderVenueChips({ dark: false, label: 'Busy nights', options: venueWeekdays, value: venueIntakeDraft.ownerBusyNights, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, ownerBusyNights: v })), multi: true }) })}
                     {renderVenueField({ dark: false, label: 'The one night you want fuller', children: renderVenueChips({ dark: false, label: 'Night you want fuller', options: venueWeekdays, value: venueIntakeDraft.targetNight, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, targetNight: v })) }) })}

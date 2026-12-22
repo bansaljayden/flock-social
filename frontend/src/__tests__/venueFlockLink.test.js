@@ -103,7 +103,15 @@ describe("a claimed venue's Flock link", () => {
     const { props } = dashboard();
     await settle();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy your Flock link' })); });
-    expect(props.showToast).toHaveBeenCalledWith('Could not copy', 'error');
+    expect(props.showToast).toHaveBeenCalledWith("Couldn't copy. The link is selected, so you can copy it yourself.", 'error');
+    // The link itself is left selected, so the system's Copy still works.
+    expect(String(window.getSelection())).toBe(LINK);
+  });
+
+  test('the QR code has a Save button under it', async () => {
+    dashboard();
+    await settle();
+    expect(screen.getByRole('button', { name: 'Save QR code' })).toBeTruthy();
   });
 
   test('the place id from onboarding stands in while the profile has none', async () => {

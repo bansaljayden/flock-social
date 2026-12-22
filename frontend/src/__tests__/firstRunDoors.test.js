@@ -50,7 +50,7 @@ describe('which auth screen a session ending leaves', () => {
       'sessionEndedRef', 'sessionEndedByRevokeRef', 'sessionLiveRef',
       'unregisterPushToken', 'forgetDeliveredNotifications', 'disconnectSocket', 'logout',
       'setAuthUser', 'setAuthScreen', 'setVenueLoginFlag', 'setSessionNote',
-      'setInviteNote', 'SIGNED_OUT_LINK_NOTES', 'pendingFriendCode',
+      'setInviteNote', 'SIGNED_OUT_LINK_NOTES', 'pendingFriendCode', 'setLinkNote', 'lsGet',
       `return ${fnText};`,
     );
     const endSession = make(
@@ -59,7 +59,10 @@ describe('which auth screen a session ending leaves', () => {
       () => {}, (s) => screens.push(s), () => {}, () => {},
       (next) => { note = typeof next === 'function' ? next(note) : next; },
       { addFriend: ADD_FRIEND_NOTE }, () => codeKept,
+      (next) => { run.linkNote = next; },
+      (key) => localStorage.getItem(key),
     );
+    run.linkNote = undefined;
     endSession('Your session expired. Sign in again to pick up where you left off.');
     run.lastNote = note;
     return screens;
@@ -73,6 +76,17 @@ describe('which auth screen a session ending leaves', () => {
 
   test('after a session that ran on this page, back to sign-in', () => {
     expect(run(true)).toEqual(['login']);
+    // The email link's note went with the session it was about.
+    expect(run.linkNote).toBe('');
+  });
+
+  test('a venue owner signing out goes back to the venue portal', () => {
+    localStorage.setItem('flockUserMode', 'venue');
+    try {
+      expect(run(true)).toEqual(['venue-login']);
+    } finally {
+      localStorage.removeItem('flockUserMode');
+    }
   });
 
   test('at a boot that finds the stored session already dead, the screen the page opened on stays', () => {
