@@ -10,7 +10,7 @@ test('the confirm-your-email screen has a forward door, and the hero does not pr
   const src = read('components/auth/SignupScreen.js');
   expect(src).toContain('const [pendingUser, setPendingUser] = useState(null);');
   expect(src).toContain('setPendingUser(data.user || null);');
-  expect(src).toContain('onClick={() => onSignupSuccess(pendingUser)}');
+  expect(src).toContain('onClick={() => confirm.finish(pendingUser)}');
   expect(src).toContain('Continue for now, confirm later');
   expect(src).not.toContain("Four fields and you're in.");
   // The sign-up hero is the heading alone now, so it promises no entry at all.

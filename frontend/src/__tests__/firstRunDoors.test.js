@@ -5,15 +5,17 @@ const path = require('path');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const app = read('App.js');
 const signup = read('components/auth/SignupScreen.js');
+const confirmWait = read('components/auth/useConfirmWait.js');
 const login = read('components/auth/LoginScreen.js');
 const calendarScreen = read('screens/CalendarScreen.js');
 const exploreScreen = read('screens/ExploreScreen.js');
 
 test('confirming the email in Safari has a way back into the app', () => {
-  expect(signup).toMatch(/const me = await getCurrentUser\(\);/);
-  expect(signup).toMatch(/if \(user\?\.email_verified\) \{\s*if \(!wentOn\.current\) \{\s*wentOn\.current = true;\s*onSignupSuccess\(user\);/);
+  expect(signup).toMatch(/const confirm = useConfirmWait\(\{\s*waiting: awaitingVerification,\s*accountId: pendingUser\?\.id,\s*onConfirmed: onSignupSuccess,/);
+  expect(confirmWait).toMatch(/const me = await getCurrentUser\(\);/);
+  expect(confirmWait).toMatch(/if \(user\?\.email_verified && theirs\) \{\s*if \(current\(\)\) finish\(user\);/);
   expect(signup).toMatch(/I opened the link, continue/);
-  expect(signup).toMatch(/Not confirmed yet\. Open the link in the email, then come back and tap this again\./);
+  expect(confirmWait).toMatch(/Not confirmed yet\. Open the link in the email, then come back and tap this again\./);
 });
 
 test('a fresh install opens on sign-in, and both doors stay reachable', () => {

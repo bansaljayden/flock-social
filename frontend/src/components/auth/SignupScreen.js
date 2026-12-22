@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { signup, resendVerificationEmail, trackAuthScreen, getCurrentUser, userMessage } from '../../services/api';
+import React, { useState, useEffect } from 'react';
+import { signup, resendVerificationEmail, trackAuthScreen, userMessage } from '../../services/api';
 import useGoogleAuth, { GOOGLE_BLOCKED_HINT, isGoogleSignInAvailable } from './useGoogleAuth';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
 import AuthShell, { AUTH, AuthError, AuthRule, GoogleG, PasswordEye, returnGoesOn } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
-import useConfirmedOnReturn from './useConfirmedOnReturn';
+import useConfirmWait from './useConfirmWait';
 import Icons from '../ui/Icons';
 import { asksForAge } from '../../lib/nativeShell';
 import { forgetGuestName, pendingGuestName } from '../../services/inviteHandoff';
@@ -72,33 +72,14 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, initialEmail }) => {
   // On iOS the confirmation link opens in Safari, not in the app, so nothing
   // here ever hears about it. Without this button the screen stayed on
   // "Confirm your email" after they had, with only "Send the link again".
-  const [confirmChecking, setConfirmChecking] = useState(false);
-  const wentOn = useRef(false);
-  // quiet: asked by coming back to the screen, so it speaks only when the answer is yes.
-  const handleConfirmed = async (quiet = false) => {
-    if (confirmChecking && !quiet) return;
-    if (!quiet) {
-      setConfirmChecking(true);
-      setResendNote('');
-    }
-    try {
-      const me = await getCurrentUser();
-      const user = me?.user || me;
-      if (user?.email_verified) {
-        if (!wentOn.current) {
-          wentOn.current = true;
-          onSignupSuccess(user);
-        }
-        return;
-      }
-      if (!quiet) setResendNote('Not confirmed yet. Open the link in the email, then come back and tap this again.');
-    } catch (err) {
-      if (!quiet) setResendNote(userMessage(err, 'Could not check just now. Try again in a moment.'));
-    } finally {
-      if (!quiet) setConfirmChecking(false);
-    }
-  };
-  useConfirmedOnReturn(awaitingVerification, () => handleConfirmed(true));
+  const confirm = useConfirmWait({
+    waiting: awaitingVerification,
+    accountId: pendingUser?.id,
+    onConfirmed: onSignupSuccess,
+    setNote: setResendNote,
+  });
+  const confirmChecking = confirm.checking;
+  const handleConfirmed = confirm.check;
 
   React.useEffect(() => {
     if (resendCooldown <= 0) return undefined;
@@ -265,30 +246,34 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, initialEmail }) => {
           </>
         )}
         /* The way forward is the filled button, in the actions bar with every other auth
-           screen's. */
-        actions={(
+           screen's. Until a link has gone out, that is asking for one. */
+        actions={linkSent ? (
           <button type="button" onClick={() => handleConfirmed()} disabled={confirmChecking} className="auth-primary">
             {confirmChecking ? 'Checking' : 'I opened the link, continue'}
+          </button>
+        ) : (
+          <button type="button" onClick={handleResend} disabled={resendCooldown > 0 || mailRefused} className="auth-primary">
+            {resendCooldown > 0 ? `Try again in ${resendCooldown}s` : 'Send the link'}
           </button>
         )}
       >
         {resendNote && <p role="status" className="auth-hint" style={{ margin: '0 0 12px' }}>{withSupportAddress(resendNote)}</p>}
         {/* The second thing this screen offers, outlined. The filled button
             in the actions bar is the way forward, I opened the link. */}
-        <button
-          type="button"
-          onClick={handleResend}
-          disabled={resendCooldown > 0 || mailRefused}
-          className="auth-secondary"
-        >
-          {resendCooldown > 0
-            ? `Try again in ${resendCooldown}s`
-            : (linkSent ? 'Send the link again' : 'Send the link')}
-        </button>
+        {linkSent && (
+          <button
+            type="button"
+            onClick={handleResend}
+            disabled={resendCooldown > 0 || mailRefused}
+            className="auth-secondary"
+          >
+            {resendCooldown > 0 ? `Try again in ${resendCooldown}s` : 'Send the link again'}
+          </button>
+        )}
         {pendingUser && (
           <button
             type="button"
-            onClick={() => onSignupSuccess(pendingUser)}
+            onClick={() => confirm.finish(pendingUser)}
             className="auth-textbtn"
             style={{ display: 'block', margin: '14px auto 0' }}
           >
