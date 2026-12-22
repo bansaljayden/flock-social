@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
 const { pinClock } = require('./helpers/pinnedClock');
@@ -634,6 +636,136 @@ test('with no crowd history and no card to read, the refusal stands word for wor
   assert.strictEqual(r.body.mode, 'refusal');
   assert.strictEqual(placesCalls, calls, 'an unverified claim spent a Places lookup');
   assert.deepStrictEqual(await advisorFacts.buildWeekProjection({ profile }, { userId: 1 }), []);
+});
+
+// ── 5b. The street around a venue with no crowd history ─────────────────────
+
+// The street's feeds, scripted for one test: events answered and counted, and a weekend of weather.
+function scriptStreet(t) {
+  const realEvents = mlPredictor._internals.getNearbyEvents;
+  const realForecast = weatherService.getForecast;
+  const probes = [];
+  process.env.TICKETMASTER_API_KEY = 'forecast-move-test-tm-key';
+  mlPredictor._internals.getNearbyEvents = async (lat, lng, instant) => {
+    probes.push({ lat, lng, instant: new Date(instant) });
+    return { hasEvent: false, observed: true, nearestDistance: 0, nearestName: null, nearestType: null };
+  };
+  weatherService.getForecast = async () => ([
+    { date: '2026-11-06', temp: 51.2, conditions: 'light rain' },
+    { date: '2026-11-07', temp: 48.7, conditions: 'clear sky' },
+    { date: '2026-11-08', temp: 55.1, conditions: 'few clouds' },
+    { date: '2026-11-09', temp: 50.0, conditions: 'clear sky' },
+  ]);
+  t.after(() => {
+    delete process.env.TICKETMASTER_API_KEY;
+    mlPredictor._internals.getNearbyEvents = realEvents;
+    weatherService.getForecast = realForecast;
+  });
+  return probes;
+}
+
+const NO_EVENTS_AT_SEVEN = 'No big listed events within about a kilometer around 7 PM on any of the next 7 days. '
+  + 'We check one hour a day and only ticketed listings. A show at another time of day would not appear here.';
+
+test('a venue with no crowd history is looked around from where its Google listing puts it, for the one lookup its week costs', async (t) => {
+  const clock = pinClock(DEMO_FRIDAY);
+  t.after(() => clock.restore());
+  const probes = scriptStreet(t);
+  setUp({ placeId: 'ChIJforecastStreet000000' });
+  placeZone = 'America/Chicago';
+  placeOffset = -360;
+  const before = placesCalls;
+
+  const cards = await call('/api/venue/advisor/cards');
+  assert.strictEqual(cards.status, 200, JSON.stringify(cards.body));
+  const around = cards.body.cards.find((c) => c.id === 'around_you');
+  assert.strictEqual(around.status, 'ok');
+  const ids = around.facts.map((f) => f.id);
+  assert.ok(!ids.includes('refuse_no_location'), ids.join(','));
+  for (const id of ['no_listed_events', 'weather_2026-11-06', 'weather_2026-11-07', 'weather_2026-11-08']) assert.ok(ids.includes(id), id);
+  // No curve names an hour for this venue, so the line names the hour that was checked.
+  assert.strictEqual(around.facts.find((f) => f.id === 'no_listed_events').label, NO_EVENTS_AT_SEVEN);
+  assert.strictEqual(around.facts.find((f) => f.id === 'weather_2026-11-06').label, 'Friday Nov 6: light rain, around 51 F midday.');
+
+  // Seven days, each at 7 PM on the venue's own clock, at the listing's position.
+  assert.strictEqual(probes.length, 7);
+  const chicago = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
+  const at = probes.map((p) => chicago.format(p.instant));
+  assert.strictEqual(at[0], '2026-11-06, 19');
+  assert.strictEqual(at[6], '2026-11-12, 19');
+  assert.ok(probes.every((p) => p.lat === 39.95 && p.lng === -75.16), JSON.stringify(probes[0]));
+  assert.deepStrictEqual(venueDashboardRouter.cachedPosition('ChIJforecastStreet000000'), { latitude: 39.95, longitude: -75.16 });
+  assert.strictEqual(venueDashboardRouter.cachedPosition('ChIJforecastNeverRead0000'), null);
+  assert.strictEqual(placesCalls - before, 1, 'the week and the street share one lookup');
+
+  // The chip answers from the same facts, and asks Google nothing more.
+  const r = await call('/api/venue/advisor/ask', { intentId: 'around_you' });
+  assert.strictEqual(r.body.mode, 'template');
+  const lines = r.body.text.split('\n');
+  assert.strictEqual(lines[0], NO_EVENTS_AT_SEVEN);
+  assert.ok(lines.includes('• Friday Nov 6: light rain, around 51 F midday.'), r.body.text);
+  assert.deepStrictEqual([...new Set(r.body.sources.map((s) => s.source))], ['events', 'weather']);
+  assert.strictEqual(placesCalls - before, 1);
+});
+
+test('when the listing cannot be read the street says so, and the lookup is tried once for the week and the street together', async (t) => {
+  const probes = scriptStreet(t);
+  setUp({ placeId: 'ChIJforecastStreetDown00' });
+  placesUp = false;
+  const before = placesCalls;
+  const cards = await call('/api/venue/advisor/cards');
+  const around = cards.body.cards.find((c) => c.id === 'around_you');
+  assert.strictEqual(around.status, 'refused');
+  const refusal = around.facts.find((f) => f.id === 'refuse_no_location');
+  assert.strictEqual(refusal.reason, 'We could not place this venue on the map just now, so we cannot look up events or weather around it.');
+  assert.strictEqual(refusal.whatWouldUnlock, 'Your Google listing answering again. This is usually transient and nothing on your side is missing.');
+  assert.deepStrictEqual(probes, [], 'a venue nobody could place was looked around');
+  assert.strictEqual(placesCalls - before, 1);
+});
+
+test('the Monday email looks around only a venue we hold a position for, so a venue with no crowd history gets it as before', async (t) => {
+  const probes = scriptStreet(t);
+  setUp({ placeId: 'ChIJforecastStreetMail00' });
+  await cardWeek();
+  const ctx = { profile, mlVenue: null };
+  const mailed = await advisorFacts.buildAroundYou(ctx, { userId: 1, fromListing: false });
+  assert.deepStrictEqual(mailed.map((f) => f.id).filter((id) => !/^(prompt_|intake_)/.test(id)), ['refuse_no_location']);
+  assert.deepStrictEqual(probes, []);
+  const digest = fs.readFileSync(path.join(__dirname, '..', 'services', 'venueDigest.js'), 'utf8');
+  assert.ok(digest.includes('await advisorFacts.buildAroundYou(ctx, { ...opts, fromListing: false })'));
+});
+
+test('what data do you have on us is answered with what we hold, which for a new venue is none yet', async () => {
+  setUp({ placeId: 'ChIJforecastDataStatus00' });
+  const gate = advisorFacts.corpusGate(profile);
+  const r = await call('/api/venue/advisor/ask', { intentId: 'data_status' });
+  assert.strictEqual(r.body.mode, 'refusal');
+  assert.strictEqual(r.body.text, `${gate.reason} ${gate.whatWouldUnlock}`);
+  assert.match(r.body.text, /^We have no crowd history for this venue\./);
+  assert.deepStrictEqual(r.body.sources, []);
+  // Any other question a venue with no history cannot be answered keeps the lead.
+  placesUp = false;
+  const other = await call('/api/venue/advisor/ask', { intentId: 'money_move' });
+  assert.match(other.body.text, /^We can't answer that yet\. /);
+});
+
+test('a venue with no crowd history is promised only that its answers show, and one with history the comparison', async () => {
+  const bare = { kitchen_last_order: null, owner_busy_nights: null, capacity: null };
+  const promised = async (extra) => Object.fromEntries(
+    (await advisorFacts.buildListingReadBack({ profile: noHistoryVenue('ChIJforecastPrompts00000', { ...bare, ...extra }), mlVenue: null }, [], {}))
+      .filter((e) => /^prompt_(kitchen_last_order|owner_busy_days|capacity)$/.test(e.id))
+      .map((e) => [e.id, e.whatWouldUnlock]),
+  );
+  assert.deepStrictEqual(await promised({}), {
+    prompt_kitchen_last_order: 'Add it in venue settings and it shows here.',
+    prompt_owner_busy_days: 'Pick them in venue settings and they show here.',
+    prompt_capacity: 'Add it in venue settings and it shows here.',
+  });
+  assert.deepStrictEqual(await promised({ corpus_status: 'baselines', corpus_baseline_rows: 168 }), {
+    prompt_kitchen_last_order: 'Add it in venue settings and this line reads your kitchen clock against the projected peak.',
+    prompt_owner_busy_days: 'Pick them in venue settings and this line sets your read of the week beside your Google curve.',
+    prompt_capacity: 'Add it in venue settings and the 0 to 100 index turns into people.',
+  });
 });
 
 // ── 6. A venue with its own crowd history ───────────────────────────────────

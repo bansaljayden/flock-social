@@ -634,8 +634,12 @@ function refusalReasons(block) {
     .filter(Boolean);
 }
 
+// "What data do you have on us?" is answered by its reason: none yet is the answer.
+const ANSWERED_BY_REASON = new Set(['data_status']);
+
 function renderRefusal(block) {
   const reasons = refusalReasons(block);
+  if (reasons.length && ANSWERED_BY_REASON.has(block?.intent)) return { mode: 'refusal', text: reasons.join(' '), sources: [] };
   const text = reasons.length ? `${REFUSAL_LEAD} ${reasons.join(' ')}` : REFUSAL_DEFAULT;
   return { mode: 'refusal', text, sources: [] };
 }

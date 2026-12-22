@@ -469,7 +469,7 @@ const INVENTORY = [
     denominator: 'cache entries, 60 min TTL',
     bound: '500 entries, expire-then-hard-oldest-first',
     verdict: 'SAFE',
-    why: 'Two keys per venue profile, behind requirePro (Roost) and a verified claim, and a relink flood is bounded by the shared Places budget. An intel: entry can hold a build still under way (venueIntelligence), so the dashboard and Roost\'s cards, which open together, share one Places lookup; a build that fails or is refused is removed and never served. The Monday email reads the same entry for a venue with no crowd history (services/venueDigest.js shownWeekFor), once per venue per sweep, on the owner\'s Places budget.',
+    why: 'Two keys per venue profile, behind requirePro (Roost) and a verified claim, and a relink flood is bounded by the shared Places budget. An intel: entry can hold a build still under way (venueIntelligence), so the dashboard and Roost\'s cards, which open together, share one Places lookup; a build that fails or is refused is removed and never served. The Monday email reads the same entry for a venue with no crowd history (services/venueDigest.js shownWeekFor), once per venue per sweep, on the owner\'s Places budget. An entry also keeps the clock and the position that lookup gave the venue, read back without a lookup (cachedTimeZone, cachedPosition).',
   },
 
   // ── routes/venueSearch.js ─────────────────────────────────────────────────

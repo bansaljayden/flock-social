@@ -332,10 +332,9 @@ test('half A refuses a venue that is not on the measured map, with a path', asyn
   assert.strictEqual(out.length, 1);
   assert.strictEqual(out[0].id, 'refuse_no_cohort_membership');
   assert.strictEqual(out[0].reason,
-    'We have not measured this venue, so there is no city and category group to place it in. '
-    + 'A group needs a city and a category we hold for you, and we hold neither.');
+    'We have no crowd history for this venue, so we cannot place it among venues like it in your city.');
   assert.strictEqual(out[0].whatWouldUnlock,
-    'Measuring this venue is on our side, not something you can do. '
+    'Collecting that history is on our side, not something you can do. '
     + 'Your own slider readings build history that does not wait on it.');
 });
 

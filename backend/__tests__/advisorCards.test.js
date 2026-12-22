@@ -884,9 +884,10 @@ test('the modal case: an absent-corpus venue gets refusal cards that name the mi
   assert.strictEqual(week.facts[0].whatWouldUnlock,
     'Your own slider readings build history for your venue, and that does not depend on us.');
   const around = body.cards.find((c) => c.id === 'around_you');
-  assert.strictEqual(around.status, 'refused', 'no corpus row means no coordinates to look around');
-  assert.strictEqual(around.facts.find((f) => f.id === 'refuse_no_location').whatWouldUnlock,
-    'We hold coordinates only for venues we have measured. Nothing on your side is missing.');
+  assert.strictEqual(around.status, 'refused', 'the listing did not answer, so there is nowhere to look around from');
+  const unplaced = around.facts.find((f) => f.id === 'refuse_no_location');
+  assert.strictEqual(unplaced.reason, 'We could not place this venue on the map just now, so we cannot look up events or weather around it.');
+  assert.strictEqual(unplaced.whatWouldUnlock, 'Your Google listing answering again. This is usually transient and nothing on your side is missing.');
   // Empty intake renders prompts, not guesses.
   const listing = body.cards.find((c) => c.id === 'listing_read_back');
   assert.strictEqual(listing.status, 'refused');

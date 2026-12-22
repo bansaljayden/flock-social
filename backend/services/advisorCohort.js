@@ -115,8 +115,8 @@ function bandWords(percentile) {
 function refuseNoMembership() {
   return F().makeRefusal({
     id: 'refuse_no_cohort_membership',
-    reason: 'We have not measured this venue, so there is no city and category group to place it in. A group needs a city and a category we hold for you, and we hold neither.',
-    whatWouldUnlock: 'Measuring this venue is on our side, not something you can do. Your own slider readings build history that does not wait on it.',
+    reason: 'We have no crowd history for this venue, so we cannot place it among venues like it in your city.',
+    whatWouldUnlock: 'Collecting that history is on our side, not something you can do. Your own slider readings build history that does not wait on it.',
   });
 }
 

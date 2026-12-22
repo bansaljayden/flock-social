@@ -334,6 +334,26 @@ function venueTimeZone(ctx) {
   return DEFAULT_VENUE_TIMEZONE;
 }
 
+// Where the venue is on the map: its corpus row, else, for a venue with no crowd history,
+// where its Google listing puts it. The listing is read through the dashboard forecast, which
+// keeps it for the hour, so this is a lookup only when nothing has read it yet.
+async function venuePosition(ctx, userId, { fromListing = true } = {}) {
+  const m = ctx && ctx.mlVenue;
+  if (m && m.latitude != null && m.longitude != null) {
+    return { latitude: Number(m.latitude), longitude: Number(m.longitude) };
+  }
+  const p = ctx && ctx.profile;
+  if (!fromListing || !p || typeof p.google_place_id !== 'string' || !p.google_place_id || !p.verified) return null;
+  if (!corpusGate(p)) return null;
+  await readCard(ctx, userId);
+  try {
+    const spot = require('../routes/venueDashboard').cachedPosition(p.google_place_id);
+    return spot && Number.isFinite(spot.latitude) && Number.isFinite(spot.longitude) ? spot : null;
+  } catch {
+    return null;
+  }
+}
+
 // ─── Clock helpers ───────────────────────────────────────────────────────────
 
 const ZONE_FORMATTERS = new Map();
@@ -805,8 +825,24 @@ function todayProjectionFacts(intel, { hourOf = null } = {}) {
 }
 
 // The dashboard's card for a venue with no crowd history, or null when there is none to
-// read (not linked and verified, the lookup failed, the Places budget said no).
-async function readCard(ctx, userId) {
+// read (not linked and verified, the lookup failed, the Places budget said no). Read once
+// per venue context (a request, or one email), so its builders share one lookup, failed or not.
+const CARD_MEMO = '__dashboardCardRead';
+function readCard(ctx, userId) {
+  if (!ctx || typeof ctx !== 'object') return readCardNow(ctx, userId);
+  if (!ctx[CARD_MEMO]) {
+    try {
+      Object.defineProperty(ctx, CARD_MEMO, {
+        value: readCardNow(ctx, userId), enumerable: false, writable: false, configurable: true,
+      });
+    } catch {
+      return readCardNow(ctx, userId);
+    }
+  }
+  return ctx[CARD_MEMO];
+}
+
+async function readCardNow(ctx, userId) {
   const p = ctx && ctx.profile;
   if (!p || !p.google_place_id || !p.verified) return null;
   try {
@@ -1080,20 +1116,24 @@ async function gameNightFacts(lat, lng, now) {
 }
 
 // ─── Card 2: Around you this week ────────────────────────────────────────────
-async function buildAroundYou(ctx, { now = new Date(), userId } = {}) {
+// The hour the street is checked at on a day the venue's own curve names none.
+const EVENT_PROBE_FALLBACK_HOUR = 19;
+async function buildAroundYou(ctx, { now = new Date(), userId, fromListing = true } = {}) {
   const m = ctx.mlVenue;
   // The owner's own account of their street is built FIRST and returned on both paths.
   const street = ownerStreetContext(ctx, now);
-  if (!m || m.latitude == null || m.longitude == null) {
+  const spot = await venuePosition(ctx, userId, { fromListing });
+  if (!spot) {
     return [...street, makeRefusal({
       id: 'refuse_no_location',
-      reason: 'We do not hold map coordinates for this venue, so we cannot look up events or weather around it.',
-      whatWouldUnlock: 'We hold coordinates only for venues we have measured. Nothing on your side is missing.',
+      reason: 'We could not place this venue on the map just now, so we cannot look up events or weather around it.',
+      whatWouldUnlock: 'Your Google listing answering again. This is usually transient and nothing on your side is missing.',
     })];
   }
-  const lat = Number(m.latitude);
-  const lng = Number(m.longitude);
-  const offset = tzOffsetMinutes(m.timezone, now);
+  const lat = spot.latitude;
+  const lng = spot.longitude;
+  // A venue outside the corpus keeps time by the zone its listing named.
+  const offset = tzOffsetMinutes(m ? m.timezone : venueTimeZone(ctx), now);
   const out = [];
 
   // Probe each day at the venue's OWN busiest curve hour, so a brunch spot checks the
@@ -1104,6 +1144,7 @@ async function buildAroundYou(ctx, { now = new Date(), userId } = {}) {
     // ctx answers from the memo instead of reading the week a second time.
     probeHourByDay = busiestHourByDay(await fetchBaselineCurve(ctx.profile.google_place_id, ctx));
   } catch { /* no curve is fine; the fallback hour covers it */ }
+  const ownHours = probeHourByDay.some((h) => h != null);
 
   // Events, one probe per day.
   if (!process.env.TICKETMASTER_API_KEY) {
@@ -1125,7 +1166,7 @@ async function buildAroundYou(ctx, { now = new Date(), userId } = {}) {
     for (let d = 0; d <= 6; d++) {
       const dayForDow = offset != null ? new Date(Date.UTC(y, mo, da + d)) : new Date(y, mo, da + d);
       const dow = offset != null ? dayForDow.getUTCDay() : dayForDow.getDay();
-      const probeHour = probeHourByDay[dow] != null ? probeHourByDay[dow] : 19;
+      const probeHour = probeHourByDay[dow] != null ? probeHourByDay[dow] : EVENT_PROBE_FALLBACK_HOUR;
       // The probe hour on the venue's wall clock, expressed as a true instant.
       const instant = offset != null
         ? new Date(Date.UTC(y, mo, da + d, probeHour, 0) - offset * 60000)
@@ -1181,7 +1222,9 @@ async function buildAroundYou(ctx, { now = new Date(), userId } = {}) {
         },
         source: 'events',
         asOf: now.toISOString(),
-        label: 'No big listed events within about a kilometer around your busiest hour on any of the next 7 days. We check one hour a day, the hour your own room is busiest, and only ticketed listings. A show at another time of day would not appear here.',
+        label: ownHours
+          ? 'No big listed events within about a kilometer around your busiest hour on any of the next 7 days. We check one hour a day, the hour your own room is busiest, and only ticketed listings. A show at another time of day would not appear here.'
+          : `No big listed events within about a kilometer around ${spokenClock(EVENT_PROBE_FALLBACK_HOUR)} on any of the next 7 days. We check one hour a day and only ticketed listings. A show at another time of day would not appear here.`,
       }));
     }
   }
@@ -1283,7 +1326,9 @@ async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
     out.push(makeRefusal({
       id: 'prompt_kitchen_last_order',
       reason: 'You have not told us when the kitchen takes last orders.',
-      whatWouldUnlock: 'Add it in venue settings and this line reads your kitchen clock against the projected peak.',
+      whatWouldUnlock: gateReason
+        ? 'Add it in venue settings and it shows here.'
+        : 'Add it in venue settings and this line reads your kitchen clock against the projected peak.',
     }));
   }
 
@@ -1346,7 +1391,9 @@ async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
     out.push(makeRefusal({
       id: 'prompt_owner_busy_days',
       reason: 'You have not told us which days usually run busiest for you.',
-      whatWouldUnlock: 'Pick them in venue settings and this line checks your read of the week against the measured curve.',
+      whatWouldUnlock: gateReason
+        ? 'Pick them in venue settings and they show here.'
+        : 'Pick them in venue settings and this line sets your read of the week beside your Google curve.',
     }));
   }
 
@@ -1377,7 +1424,9 @@ async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
     out.push(makeRefusal({
       id: 'prompt_capacity',
       reason: 'You have not told us your capacity.',
-      whatWouldUnlock: 'Add it in venue settings and the 0 to 100 index turns into people.',
+      whatWouldUnlock: gateReason
+        ? 'Add it in venue settings and it shows here.'
+        : 'Add it in venue settings and the 0 to 100 index turns into people.',
     }));
   }
 

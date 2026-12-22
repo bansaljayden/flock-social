@@ -261,7 +261,8 @@ async function buildDigestCards(advisorFacts, { userId, tier, now }) {
   const moneyCard = buildMoneyMoveCard(advisorFacts, shownWeek, ctx);
   if (moneyCard) cards.push(moneyCard);
   cards.push(finished(weekDef, shownWeek));
-  cards.push(finished(aroundDef, await advisorFacts.buildAroundYou(ctx, opts)));
+  // The email looks around only the venues we hold a position for ourselves.
+  cards.push(finished(aroundDef, await advisorFacts.buildAroundYou(ctx, { ...opts, fromListing: false })));
   cards.push(finished(listingDef, await advisorFacts.buildListingReadBack(ctx, weekFacts, opts)));
   cards.push(finished(readingsDef, await advisorFacts.buildReadingsVsServed(ctx, opts)));
   // The table section, only when the week had seatings. A failed read drops

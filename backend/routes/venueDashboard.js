@@ -1039,9 +1039,10 @@ const cacheGet = (k) => {
   return null;
 };
 // `clock`, for an owner's forecast, is the venue's own clock as its lookup
-// gave it ({ utcOffsetMinutes, timeZone }), read back by dayTurned below.
-const cacheSet = (k, data, clock = null) => {
-  intelCache.set(k, { ts: Date.now(), data, ...(clock ? { clock } : {}) });
+// gave it ({ utcOffsetMinutes, timeZone }), read back by dayTurned below. `spot` is where
+// that lookup put the venue ({ latitude, longitude }), read back by cachedPosition.
+const cacheSet = (k, data, clock = null, spot = null) => {
+  intelCache.set(k, { ts: Date.now(), data, ...(clock ? { clock } : {}), ...(spot ? { spot } : {}) });
   // Unbounded before — one entry per place id the owner can relink to.
   if (intelCache.size > INTEL_MAX) {
     const now = Date.now();
@@ -1083,6 +1084,17 @@ function cachedTimeZone(placeId) {
     if (k.startsWith(prefix) && hit && hit.clock && typeof hit.clock.timeZone === 'string' && hit.clock.timeZone) {
       return hit.clock.timeZone;
     }
+  }
+  return null;
+}
+
+// The same for where the listing puts the venue: Roost looks around a venue outside the
+// corpus from it (services/advisorFacts.js venuePosition).
+function cachedPosition(placeId) {
+  if (typeof placeId !== 'string' || !placeId) return null;
+  const prefix = `intel:${placeId}:`;
+  for (const [k, hit] of intelCache) {
+    if (k.startsWith(prefix) && hit && hit.spot) return hit.spot;
   }
   return null;
 }
@@ -1302,7 +1314,8 @@ async function buildIntelligence(placeId, userId, clockKey) {
       : {}),
     generatedAt: new Date().toISOString(),
   };
-  cacheSet(`intel:${placeId}:${clockKey}`, result, { utcOffsetMinutes: venue.utcOffsetMinutes, timeZone: venue.timeZone });
+  const spot = Number.isFinite(lat) && Number.isFinite(lng) ? { latitude: lat, longitude: lng } : null;
+  cacheSet(`intel:${placeId}:${clockKey}`, result, { utcOffsetMinutes: venue.utcOffsetMinutes, timeZone: venue.timeZone }, spot);
   return result;
 }
 
@@ -1967,6 +1980,7 @@ module.exports.venueIntelligence = venueIntelligence;
 module.exports.hourOfLabel = hourOfLabel;
 // The zone that forecast's lookup named, read back without a lookup.
 module.exports.cachedTimeZone = cachedTimeZone;
+module.exports.cachedPosition = cachedPosition;
 
 // The view window is process-wide state, so a test that cannot reset it or see its bound
 // is a test that can only assert the happy path.
