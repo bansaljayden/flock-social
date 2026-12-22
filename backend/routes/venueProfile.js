@@ -45,7 +45,9 @@ const MAX_CATEGORY = 100;
 const MAX_LOCATION = 255;
 const MAX_DESCRIPTION = 2000;
 const MAX_PLACE_ID = 255;
-const MAX_PHOTO_URL = 500;
+// Google's photo names make the proxy path run past 500 characters. The path alone may be 1024
+// (safeVenuePhotoUrl), and the dashboard sends it with the API origin in front.
+const MAX_PHOTO_URL = 1200;
 const MAX_GOALS = 20;
 const MAX_GOAL_LEN = 80;
 const MAX_HOURS_ROWS = 21;      // 7 days, up to three shifts each
