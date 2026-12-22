@@ -25,9 +25,16 @@ export const NEST_ROW_TITLE = {
   vote: (f) => `Vote on ${f.name}`,
   invite: (f) => (f.host && f.host !== 'Unknown' ? `${firstName(f.host)} invited you to ${f.name}` : `You're invited to ${f.name}`),
   how: (f) => `How was ${f.venue}?`,
+  // The words a pushed request uses, for one row however many are waiting.
+  friends: (f) => {
+    const names = (f.names || []).map((n) => firstName(n) || 'Someone');
+    if (names.length <= 1) return `${names[0] || 'Someone'} wants to be friends`;
+    if (names.length === 2) return `${names[0]} and ${names[1]} want to be friends`;
+    return `${names[0]} and ${names.length - 1} others want to be friends`;
+  },
 };
 
-export function nestRows({ asks = [], invites = [], howWasIt = [], excludeKeys = [] } = {}) {
+export function nestRows({ asks = [], invites = [], friendRequests = [], howWasIt = [], excludeKeys = [] } = {}) {
   const skip = new Set((excludeKeys || []).map(String));
   const keyOf = (kind, f) => `${kind}:${f.id}`;
   const keep = (kind, f) => f && !skip.has(keyOf(kind, f));
@@ -43,6 +50,9 @@ export function nestRows({ asks = [], invites = [], howWasIt = [], excludeKeys =
   return [
     ...(Array.isArray(invites) ? invites : []).filter((f) => keep('invite', f) && !seenInvite.has(f.id) && seenInvite.add(f.id)).map((f) => row('invite', f)),
     ...(Array.isArray(asks) ? asks : []).filter((a) => a && keep(a.kind, a.flock)).map((a) => row(a.kind, a.flock)),
+    ...(Array.isArray(friendRequests) && friendRequests.length > 0 && keep('friends', { id: 'requests' })
+      ? [row('friends', { id: 'requests', names: friendRequests.map((r) => r && r.name) })]
+      : []),
     ...(Array.isArray(howWasIt) ? howWasIt : []).filter((f) => keep('how', f) && f.askHowItWas && f.venue && f.venue !== 'TBD').map((f) => row('how', f)),
   ];
 }

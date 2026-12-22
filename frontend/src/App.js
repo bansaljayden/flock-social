@@ -10224,6 +10224,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { unsubReq(); unsubResp(); };
   }, [showToast, applyRelationship]);
 
+  // Read once on signing in, so a request that came while the app was closed is on the Nest.
+  useEffect(() => {
+    if (authUser?.id) refreshFriendRequests();
+  }, [authUser?.id, refreshFriendRequests]);
   useEffect(() => {
     let lastReadAt = Date.now();
     const onVisible = () => {
@@ -14117,11 +14121,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // Asked from the 4 AM roll until the answer stops counting, noon for an evening plan
     // (lib/planNight.js).
     const nestRateList = flocks.filter((f) => nestAsksHowItWas(f, nestNow) && !submittedFeedback.has(f.id)).map((f) => ({ ...f, askHowItWas: true }));
-    const nestOpenRows = nestRows({ asks: nestAskList, invites: pendingFlockInvites, howWasIt: nestRateList, excludeKeys: heroAsk ? [`${heroAsk.kind}:${heroFlock.id}`] : [] })
+    const nestOpenRows = nestRows({ asks: nestAskList, invites: pendingFlockInvites, friendRequests: pendingRequests, howWasIt: nestRateList, excludeKeys: heroAsk ? [`${heroAsk.kind}:${heroFlock.id}`] : [] })
       .map((r) => ({
         ...r,
         when: shortWhen(r.eventTime, nestNow),
-        onClick: r.kind === 'invite' ? () => { setHighlightedInviteId(r.flockId); setCurrentTab('chat'); } : () => openNestAsk(r.flockId, r.kind),
+        onClick: r.kind === 'invite' ? () => { setHighlightedInviteId(r.flockId); setCurrentTab('chat'); }
+          : r.kind === 'friends' ? openAddFriendsFromNest
+          : () => openNestAsk(r.flockId, r.kind),
       }));
     // The row carries its time and place, and once the loop closes the plan is a card
     // again.

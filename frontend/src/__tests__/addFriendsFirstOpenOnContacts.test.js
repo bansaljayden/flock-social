@@ -100,11 +100,12 @@ describe('where it is used, and where it is not', () => {
     expect(homeEnd).toBeGreaterThan(0);
     const body = home.slice(0, homeEnd);
     expect(body).toContain("'No flocks yet'");
-    // Exactly three buttons and one band link, so a door removed (or one added around the
-    // opener) is noticed: 1.
+    // Exactly three buttons, one band link and the friend-request row in Needs you, so a door
+    // removed (or one added around the opener) is noticed: 1.
     expect((body.match(/onClick=\{openAddFriendsFromNest\}/g) || []).length).toBe(3);
     expect((body.match(/onAddFriends=\{friendCount > 0 \? openAddFriendsFromNest : undefined\}/g) || []).length).toBe(1);
-    expect((body.match(/openAddFriendsFromNest/g) || []).length).toBe(4);
+    expect((body.match(/r\.kind === 'friends' \? openAddFriendsFromNest\n/g) || []).length).toBe(1);
+    expect((body.match(/openAddFriendsFromNest/g) || []).length).toBe(5);
     expect(body).not.toContain("setCurrentScreen('addFriends')");
   });
 
