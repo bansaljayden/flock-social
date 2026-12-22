@@ -75,7 +75,10 @@ export default function ComposerPlusSheet({
       label={chatName ? `Send to ${chatName}` : 'Send something'}
       title="Send something"
       DialogBehavior={DialogBehavior}
-      maxHeight="70%"
+      // Up to just under the status bar, so a short phone shows every row; past that the
+      // tiles scroll under the header (cs-sheet-fit).
+      maxHeight="calc(100% - var(--safe-top) - 16px)"
+      className="cs-sheet-fit"
       testId="composer-plus-sheet"
     >
       {tiles.length > 0 ? (

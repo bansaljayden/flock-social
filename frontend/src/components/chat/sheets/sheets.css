@@ -102,6 +102,25 @@
   padding: 0 0 4px;
 }
 
+/* The "+" sheet: when its max-height is reached, the body scrolls and the header stays. */
+.cs-sheet.cs-sheet-fit {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cs-sheet-fit > .cs-grabber,
+.cs-sheet-fit > .cs-head {
+  flex-shrink: 0;
+}
+
+.cs-sheet-fit > .cs-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 /* ── groups and rows ─────────────────────────────── */
 
 /* Rule 3: groups are separated by the page background, never one card per
