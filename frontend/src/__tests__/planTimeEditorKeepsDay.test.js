@@ -55,7 +55,8 @@ test('the helpers behave', () => {
   // On a relative day the minutes ride on the hour, and "has it gone by" is
   // judged against the whole time: at 6:15 PM, tonight's 6:30 is still ahead.
   const real = (day, hour, at) => {
-    const t = new Date(at.getFullYear(), at.getMonth(), at.getDate(), api.timeOfChoice(hour).h, 0, 0, 0);
+    const { h, min } = api.timeOfChoice(hour);
+    const t = new Date(at.getFullYear(), at.getMonth(), at.getDate(), h, min, 0, 0);
     if (day === 'Tomorrow') t.setDate(t.getDate() + 1);
     else if (t <= at) t.setDate(t.getDate() + 1);
     return t;
@@ -109,7 +110,7 @@ test('the editor opens on the plan\'s own time and offers it as a chip', () => {
   // The day chip is found with the same resolver the save uses.
   expect(src).toMatch(/dayChoices\.find\(\(d\) => sameLocalDay\(resolveEventTime\(d, '11 PM', dawn\), when\)\s+&& sameLocalDay\(resolveEditTime\(resolveEventTime, d, hourLabel, now\), when\)\)/);
   // Every hour picked in the sheet goes through the one handler.
-  expect(src).toContain('setTimeEditDay(dayAfterHourPick(resolveEventTime, timeEditDay, t));');
+  expect(src).toContain('const next = editDayAfterHour(resolveEventTime, { day: timeEditDay, moved: timeDayMovedRef.current }, t);');
   expect(src).not.toMatch(/onClick=\{\(\) => setTimeEditHour\(t\)\}|onPick=\{setTimeEditHour\}/);
 });
 
@@ -135,6 +136,12 @@ test('with the app\'s own days, a plan for tomorrow keeps its day through any ho
     expect(day(api.resolveEditTime(resolveEventTime, chip, '8 PM', tuesday))).toEqual([11, 23, 20, 0]);
   }
   expect(api.dayChipFor(resolveEventTime, DAYS, new Date(2026, 11, 22, 21, 0), '9 PM', tuesday)).toBe('Tonight');
+  // Ten past midnight: tonight's half past twelve is twenty minutes off, and five past has gone.
+  const pastMidnight = new Date(2026, 11, 23, 0, 10, 0);
+  expect(day(api.resolveEditTime(resolveEventTime, 'Tonight', '12:30 AM', pastMidnight))).toEqual([11, 23, 0, 30]);
+  expect(day(api.resolveEditTime(resolveEventTime, 'Tonight', '12:05 AM', pastMidnight))).toEqual([11, 24, 0, 5]);
+  expect(day(api.resolveEditTime(resolveEventTime, 'Tonight', '6:30 PM', new Date(2026, 11, 22, 18, 15)))).toEqual([11, 22, 18, 30]);
+  expect(day(api.resolveEditTime(resolveEventTime, 'Tonight', '6:30 PM', new Date(2026, 11, 22, 18, 45)))).toEqual([11, 23, 18, 30]);
   // Sunday evening: next Saturday is not "This Weekend" from here, whatever the hour.
   const sunday = new Date(2026, 11, 20, 20, 0, 0);
   const saturday = api.dayChipFor(resolveEventTime, DAYS, new Date(2026, 11, 26, 19, 0), '7 PM', sunday);
@@ -143,4 +150,33 @@ test('with the app\'s own days, a plan for tomorrow keeps its day through any ho
   // A weekday's "This Weekend" is Saturday at every hour.
   expect(api.dayChipFor(resolveEventTime, DAYS, new Date(2026, 11, 26, 11, 0), '11 AM', tuesday)).toBe('This Weekend');
   expect(api.dayChipFor(resolveEventTime, DAYS, new Date(2026, 11, 29, 21, 0), '9 PM', tuesday)).toBe('Next Week');
+});
+
+test('a day a gone hour moved comes back when the hour picked next is still ahead', () => {
+  const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
+  const lift = (name) => {
+    const at = app.indexOf(`const ${name} = (`);
+    return app.slice(at, app.indexOf('\n};\n', at) + 3);
+  };
+  const resolveEventTime = new Function(`${lift('parseHourChoice')}\n${lift('resolveEventTime')}\nreturn resolveEventTime;`)();
+  const start = src.indexOf('const DATE_KEY_RE');
+  const block = src.slice(start, src.indexOf('};', src.indexOf('const dayChipFor')) + 2);
+  const { editDayAfterHour } = new Function('localeDate', 'timeOfChoice', 'timeChoiceOf', `${block}; return { editDayAfterHour };`)(localeDate, timeOfChoice, timeChoiceOf);
+  // Tuesday Dec 22, 6:10 PM, on a plan for tonight: the hour wheel passes 6 on its way to 6:30.
+  const at610 = new Date(2026, 11, 22, 18, 10, 0);
+  const passed = editDayAfterHour(resolveEventTime, { day: 'Tonight', moved: false }, '6 PM', at610);
+  expect(passed).toEqual({ day: 'Tomorrow', moved: true });
+  expect(editDayAfterHour(resolveEventTime, passed, '6:30 PM', at610)).toEqual({ day: 'Tonight', moved: false });
+  expect(editDayAfterHour(resolveEventTime, passed, '8 PM', at610)).toEqual({ day: 'Tonight', moved: false });
+  // An hour that has gone as well keeps tomorrow, still as a day nobody tapped.
+  expect(editDayAfterHour(resolveEventTime, passed, '5 PM', at610)).toEqual({ day: 'Tomorrow', moved: true });
+  // A Tomorrow the person tapped stays, and so does any other day.
+  expect(editDayAfterHour(resolveEventTime, { day: 'Tomorrow', moved: false }, '6:30 PM', at610)).toEqual({ day: 'Tomorrow', moved: false });
+  expect(editDayAfterHour(resolveEventTime, { day: 'Next Week', moved: false }, '6 AM', at610)).toEqual({ day: 'Next Week', moved: false });
+  expect(editDayAfterHour(resolveEventTime, { day: '2026-12-26', moved: false }, '6 AM', at610)).toEqual({ day: '2026-12-26', moved: false });
+  // Tapping a day, and opening the editor, forget the move.
+  expect(src).toMatch(/const pickTimeEditDay = \(d\) => \{\s+timeDayMovedRef\.current = false;\s+setTimeEditDay\(d\);/);
+  expect(src).toMatch(/onClick=\{\(\) => pickTimeEditDay\(d\)\}/);
+  expect(src).not.toMatch(/onClick=\{\(\) => setTimeEditDay\(d\)\}/);
+  expect(src).toMatch(/timeDayMovedRef\.current = false;\s+setShowTimeEditor\(flock\.id\);/);
 });
