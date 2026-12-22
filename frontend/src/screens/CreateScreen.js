@@ -155,6 +155,15 @@ export default function CreateScreen({
     const ownTime = !FLOCK_HOUR_CHOICES.includes(flockTime);
     // The day and hour the screen moved on to by itself, which the person did not pick.
     const autoWhenRef = useRef(null);
+    // Tomorrow, when the rule below put it there and the person has not picked a day since.
+    const movedDayRef = useRef(false);
+    const pickDay = (d) => {
+      movedDayRef.current = false;
+      // Tonight is the person's word now, so a picked time that has gone gives way to the
+      // next hour still ahead.
+      if (d === 'Tonight' && ownTime && hourGone(flockTime) && tonightLeft.length > 0) setFlockTime(tonightLeft[0]);
+      setFlockDate(d);
+    };
     // Did the person pick the day or the hour?
     const whenChosen = !(flockDate === 'Tonight' && flockTime === '9 PM')
       && !(autoWhenRef.current && autoWhenRef.current.date === flockDate && autoWhenRef.current.time === flockTime);
@@ -353,11 +362,22 @@ export default function CreateScreen({
     // Tonight at an hour already gone moves on to the next hour still ahead tonight, or to
     // tomorrow when none is left, so the chips never say tonight for tomorrow. A time picked
     // from the clock keeps its time and moves to tomorrow, and it is still the person's pick.
+    // A day moved that way comes back to tonight when the time picked next is still ahead.
     useEffect(() => {
-      if (fixedEventAt || flockDate !== 'Tonight' || !hourGone(flockTime)) return;
+      if (fixedEventAt) return;
+      if (flockDate !== 'Tomorrow') movedDayRef.current = false;
+      else if (movedDayRef.current && !hourGone(flockTime)) {
+        movedDayRef.current = false;
+        setFlockDate('Tonight');
+        return;
+      }
+      if (flockDate !== 'Tonight' || !hourGone(flockTime)) return;
       const next = !ownTime && tonightLeft.length > 0 ? { date: 'Tonight', time: tonightLeft[0] } : { date: 'Tomorrow', time: flockTime };
       autoWhenRef.current = ownTime ? null : next;
-      if (next.date !== flockDate) setFlockDate(next.date);
+      if (next.date !== flockDate) {
+        movedDayRef.current = true;
+        setFlockDate(next.date);
+      }
       if (next.time !== flockTime) setFlockTime(next.time);
     });
     // The event's name is the plan's until the person types one: it changes and
@@ -623,12 +643,12 @@ export default function CreateScreen({
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 8px' }}>Which day?</p>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                 {FLOCK_DAY_CHOICES.map(d => (
-                  <ChoiceChip key={d} selected={flockDate === d} disabled={d === 'Tonight' && tonightLeft.length === 0 && !(ownTime && !hourGone(flockTime))} onClick={() => setFlockDate(d)}>{d}</ChoiceChip>
+                  <ChoiceChip key={d} selected={flockDate === d} disabled={d === 'Tonight' && tonightLeft.length === 0 && !(ownTime && !hourGone(flockTime))} onClick={() => pickDay(d)}>{d}</ChoiceChip>
                 ))}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', marginTop: '6px' }}>
                 {dayKeys.map(k => (
-                  <ChoiceChip key={k} selected={flockDate === k} onClick={() => setFlockDate(k)} style={{ padding: '9px 8px', fontSize: 'var(--t-meta)' }}>{dayKeyLabel(k)}</ChoiceChip>
+                  <ChoiceChip key={k} selected={flockDate === k} onClick={() => pickDay(k)} style={{ padding: '9px 8px', fontSize: 'var(--t-meta)' }}>{dayKeyLabel(k)}</ChoiceChip>
                 ))}
                 {/* Any later day, up to a year out, from the phone's own date picker. */}
                 <label className="hit44" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '9px 8px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>
@@ -644,7 +664,7 @@ export default function CreateScreen({
                     onChange={(e) => {
                       const v = e.target.value;
                       if (!DATE_KEY_RE.test(v) || v < todayKey || v > yearOutKey) return;
-                      setFlockDate(v === todayKey ? 'Tonight' : v === tomorrowKey ? 'Tomorrow' : v);
+                      pickDay(v === todayKey ? 'Tonight' : v === tomorrowKey ? 'Tomorrow' : v);
                     }}
                     style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', margin: 0 }}
                   />
