@@ -51,7 +51,7 @@ import { initialOf } from '../lib/initialOf';
 import { SkeletonBlock } from '../components/ui/Skeleton';
 import { planLinkFor } from '../lib/planLink';
 import { venueClosingAsks, venueTimesReadable } from '../lib/venueTime';
-import { qrPngFile, saveQrFile } from '../lib/qrImage';
+import { qrCardFile, saveQrFile } from '../lib/qrImage';
 
 // The QR drawing a friend's code uses (screens/AddFriends.js), loaded the same lazy way.
 const QRCodeSVG = React.lazy(() => import('qrcode.react').then((m) => ({ default: m.QRCodeSVG })));
@@ -547,7 +547,7 @@ export default function VenueDashboard({
       const svg = flockQrRef.current && flockQrRef.current.querySelector('svg');
       if (!svg) return;
       try {
-        await saveQrFile(await qrPngFile(svg, { name: 'flock-qr.png' }));
+        await saveQrFile(await qrCardFile(svg, { venueName: venueProfile?.business_name, name: 'flock-qr.png' }));
       } catch (err) {
         // Closing the share sheet is not an error.
         if (err?.name !== 'AbortError') showToast("Couldn't save the QR code. Try again.", 'error');
