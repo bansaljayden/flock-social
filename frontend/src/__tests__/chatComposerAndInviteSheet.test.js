@@ -413,8 +413,17 @@ describe('the Share a venue sheet when nothing loaded', () => {
   test('with no location, the panel names the real reason instead of blaming search', () => {
     render(React.createElement(ChatDetail, openShare({ budgetFilteredVenues: [] })));
     expect(screen.getByText(/doesn't have your location/i)).toBeTruthy();
-    expect(screen.getByText(/Discover tab/i)).toBeTruthy();
     expect(screen.queryByText(/unavailable/i)).toBeNull();
+  });
+
+  test('with no location, Search for a place opens Discover to pick one for this plan', () => {
+    const p = openShare({ budgetFilteredVenues: [] });
+    render(React.createElement(ChatDetail, p));
+    fireEvent.click(screen.getByRole('button', { name: 'Search for a place' }));
+    expect(p.setShowVenueShareModal).toHaveBeenCalledWith(false);
+    expect(p.setPickingVenueForCreate).toHaveBeenCalledWith(true);
+    expect(p.setPickingVenueForFlockId).toHaveBeenCalledWith(1);
+    expect(p.setCurrentTab).toHaveBeenCalledWith('explore');
   });
 
   test('the empty state offers a way out beyond the corner close', () => {
