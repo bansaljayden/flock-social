@@ -56,9 +56,9 @@ function corpusSummary(profile) {
         ? 'We have a full week of crowd history for this venue.'
         : `We have crowd history for ${rows} of the ${FULL_BASELINE_ROWS} hours in a week here.`;
     case 'venue_only':
-      return 'This venue is in our collection list but has no crowd history yet, so there is nothing to predict from.';
+      return 'This venue is on our list but has no crowd history yet, so there is nothing to predict from.';
     case 'absent':
-      return 'We have no crowd history for this venue. Your dashboard will show what happens in Flock, not a model forecast.';
+      return 'We have no crowd history for this venue. Your dashboard shows what is typical for places like yours instead.';
     default:
       return 'We have not checked what crowd history we hold for this venue yet.';
   }

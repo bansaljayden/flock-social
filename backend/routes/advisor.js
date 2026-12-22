@@ -430,7 +430,7 @@ const INTENT_PLANS = {
           : `No day stands out as quiet in the week ahead. Every day projects within ${spread} points of every other on our 0 to 100 index, and we do not name a quietest day inside ${HOUR_ORDERING_MIN_GAP} points because the ordering under that is noise.`,
         whatWouldUnlock: card
           ? ((b.ctx && advisorFacts.corpusGate(b.ctx.profile)) || {}).whatWouldUnlock
-            || 'Your own slider readings build history for your venue that does not depend on the corpus.'
+            || 'Your own slider readings build history for your venue, and that does not depend on us.'
           : 'A week whose days actually separate. The moment one does, this names it.',
       })];
     }
@@ -529,7 +529,9 @@ const INTENT_PLANS = {
     if (gate) return [gate];
     const p = b.ctx.profile;
     const rows = p.corpus_baseline_rows != null ? Number(p.corpus_baseline_rows) : null;
-    const checked = p.corpus_checked_at ? String(p.corpus_checked_at).slice(0, 10) : null;
+    // The column comes back as a Date, and a Date as a string starts with a weekday.
+    const checkedAt = p.corpus_checked_at ? new Date(p.corpus_checked_at) : null;
+    const checked = checkedAt && !Number.isNaN(checkedAt.getTime()) ? checkedAt.toISOString().slice(0, 10) : null;
     return [advisorFacts.makeFact({
       id: 'corpus_status',
       // advisorPhrasing's enum vocabulary now renders it, and the key is named so the
@@ -538,8 +540,8 @@ const INTENT_PLANS = {
       source: 'google_baseline',
       asOf: checked || advisorFacts.CORPUS_AS_OF,
       label: rows != null
-        ? `This venue is in our measured corpus with ${rows} baseline rows${checked ? `, last checked ${checked}` : ''}. Model backed answers are on. Your own slider readings add history the corpus cannot.`
-        : 'This venue is in our measured corpus, so model backed answers are on. Your own slider readings add history the corpus cannot.',
+        ? `We have crowd history for ${rows} of the hours in a week here${checked ? `, last checked ${checked}` : ''}. Forecast answers are on. Your own slider readings add history we cannot.`
+        : 'We have crowd history for this venue, so forecast answers are on. Your own slider readings add history we cannot.',
     })];
   },
 };

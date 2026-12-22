@@ -295,6 +295,12 @@ test('half A places the venue in its cohort, as a band, dated to the frozen corp
   assert.ok(!/\b(tonight|last night|yesterday|right now|currently)\b/i.test(text),
     'half A never speaks a typical as a night or as now');
   assert.match(standing.note, /says nothing about any particular night/i);
+
+  assert.strictEqual(out[0].label,
+    'Across the 30 Lehigh Valley bars we measured as open at Friday 9 PM, the middle of the pack sits at 64 on the 0 to 100 index. '
+    + 'Collected spring 2026 and frozen on 2026-05-18, so read it as what that window looked like, not as this week.');
+  assert.strictEqual(out[0].note,
+    'Google measured curves, collected in spring 2026 and frozen since. It describes that window and no other.');
 });
 
 test('half A refuses a thin cell instead of ranking inside an anecdote', async () => {
@@ -307,6 +313,12 @@ test('half A refuses a thin cell instead of ranking inside an anecdote', async (
   // The path is honest about whose side it is on: the corpus is frozen.
   assert.match(out[0].whatWouldUnlock, /2026-05-18/);
   assert.match(out[0].whatWouldUnlock, /our side/i);
+  assert.strictEqual(out[0].reason,
+    'We measured fewer than 10 Lehigh Valley bars as open at Friday 9 PM. '
+    + 'A position inside a group that small is an anecdote with a percentage sign on it, so we do not state one.');
+  assert.strictEqual(out[0].whatWouldUnlock,
+    'More bars in Lehigh Valley that we have measured. '
+    + 'Measuring has been frozen since 2026-05-18, so this is on our side, not something you can do.');
 });
 
 test('half A refuses a venue that is not on the measured map, with a path', async () => {
@@ -319,7 +331,12 @@ test('half A refuses a venue that is not on the measured map, with a path', asyn
   const out = await advisorFacts.buildCohortStanding(await ctx(), {});
   assert.strictEqual(out.length, 1);
   assert.strictEqual(out[0].id, 'refuse_no_cohort_membership');
-  assert.ok(out[0].whatWouldUnlock.length > 0);
+  assert.strictEqual(out[0].reason,
+    'We have not measured this venue, so there is no city and category group to place it in. '
+    + 'A group needs a city and a category we hold for you, and we hold neither.');
+  assert.strictEqual(out[0].whatWouldUnlock,
+    'Measuring this venue is on our side, not something you can do. '
+    + 'Your own slider readings build history that does not wait on it.');
 });
 
 test('half A refuses when the profile is outside the corpus gate, before any cohort query', async () => {
@@ -485,6 +502,9 @@ test('the supplementary frozen typical is dated, hedged, and simply absent when 
   assert.strictEqual(t.asOf, advisorFacts.CORPUS_AS_OF);
   assert.match(t.label, /spring 2026/i);
   assert.match(t.note, /not a measurement/i);
+  assert.strictEqual(t.note,
+    'A frozen Google measured typical, next to a set of live readings. Two different kinds of number, put side by side. '
+    + 'Subtracting one from the other is not a measurement of anything.');
 
   scriptCohort({ night: NIGHT, peers: PEERS_OK, typical: null });
   const without = await advisorFacts.buildCohortSameNight(await ctx(), { now: NOW });
@@ -1061,5 +1081,19 @@ test('POST /ask on the typicals chip answers today, dated, from the frozen corpu
   assert.strictEqual(r.status, 200);
   assert.strictEqual(r.body.mode, 'template');
   assert.match(r.body.text, /2026-05-18/);
+  assert.ok(r.body.text.includes('Across the 20 Lehigh Valley bars we measured as open at Friday 9 PM, the middle of the pack sits at 43 on the 0 to 100 index.'),
+    r.body.text);
   assert.ok(r.body.sources.every((s) => s.source === 'corpus'));
+});
+
+test('half A refuses a curve with no busiest hour, and says whose side the fix is on', async () => {
+  scriptCohort({ cell: [10, 20, 30] });
+  handlers = handlers.map(([re, fn]) => (String(re).includes('SELECT day_of_week, hour, baseline')
+    ? [re, () => ({ rows: ownCurveRows().map((row) => ({ ...row, baseline: 0 })) })]
+    : [re, fn]));
+  const out = await advisorFacts.buildCohortStanding(await ctx(), {});
+  assert.strictEqual(out.length, 1);
+  assert.strictEqual(out[0].id, 'refuse_no_curve_slot');
+  assert.strictEqual(out[0].whatWouldUnlock,
+    'A curve for this venue with measured activity in it. That is on our side, not something you can do.');
 });

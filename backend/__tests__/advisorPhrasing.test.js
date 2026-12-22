@@ -80,10 +80,13 @@ const PEAK_BLOCK = () => ({
   refusals: [],
 });
 
+const GATE_REFUSAL = 'We have no crowd history for this venue. Your dashboard shows what is typical for places like yours instead. '
+  + 'Your own slider readings build history for your venue, and that does not depend on us.';
+
 const REFUSED_BLOCK = () => ({
   intent: 'peak_hours',
   facts: [],
-  refusals: ['This venue is not in our measured corpus yet, so there is no forecast to stand on. Your own slider readings build history that does not depend on the corpus.'],
+  refusals: [GATE_REFUSAL],
 });
 
 // A genAI fake whose next reply is scripted per test. Throws when a test
@@ -635,7 +638,7 @@ test('a refusal block never reaches the model even with the flag on, and names t
   const out = await advisorPhrasing.phrase(REFUSED_BLOCK(), { venueUserId: 7 });
   assert.strictEqual(out.mode, 'refusal');
   assert.strictEqual(modelCalls.length, 0);
-  assert.ok(out.text.includes('measured corpus'), 'the refusal says what is missing');
+  assert.ok(out.text.includes(GATE_REFUSAL), 'the refusal says what is missing');
   assert.ok(!/upgrade/i.test(out.text), 'no upsell inside a refusal, ever');
 });
 

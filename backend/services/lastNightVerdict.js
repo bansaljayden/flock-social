@@ -208,14 +208,30 @@ async function recordedEvents(placeId, date, lat, lng) {
   return { watched: true, events };
 }
 
+// A profile made after that day, on the venue's own clock, had nothing to post then.
+function joinedAfter(profile, tz, date) {
+  const made = profile && profile.created_at != null ? new Date(profile.created_at) : null;
+  if (!made || Number.isNaN(made.getTime())) return false;
+  const offset = tzOffsetMinutes(tz, made);
+  const local = new Date(made.getTime() + (offset === null ? 0 : offset) * 60000);
+  return local.toISOString().slice(0, 10) > date;
+}
+
 // Written at length on purpose.
-function noReadingRefusal({ weekday, date, everPosted }) {
+function noReadingRefusal({ weekday, date, everPosted, joinedLater = false }) {
+  if (joinedLater) {
+    return makeRefusal({
+      id: `refuse_no_reading_${date}`,
+      reason: say`Your venue joined Flock after ${weekday} ${shortDate(date)}, so there is nothing from that day to grade.`,
+      whatWouldUnlock: say`One move of the busy slider at your busiest hour. That reading gets compared against what Flock published for you the same day.`,
+    });
+  }
   return makeRefusal({
     id: `refuse_no_reading_${date}`,
     reason: say`You did not post a reading on ${weekday} ${shortDate(date)}, so there is no measurement of your room that day for us to grade. We can see what Flock published and what the weather did, and neither of those is a reading of how full you were.`,
     whatWouldUnlock: everPosted
       ? say`One move of the busy slider at your busiest hour. A single reading puts that day next to what Flock published for you, and next to your own recent ${weekday}s, which is the only baseline in Flock that is yours rather than your category's.`
-      : say`One move of the busy slider at your busiest hour. The first reading gets compared against what Flock published for you that day. After three more ${weekday}s it also gets compared against your own ${weekday}s, and that is a baseline no vendor curve can give you.`,
+      : say`One move of the busy slider at your busiest hour. The first reading gets compared against what Flock published for you that day. After three more ${weekday}s it also gets compared against your own ${weekday}s, and that is a baseline no outside data can give you.`,
   });
 }
 
@@ -254,7 +270,9 @@ async function buildLastDayVerdict(ctx, { now = new Date() } = {}) {
 
   const today = history.find((h) => h.date === date) || null;
   if (!today) {
-    return [noReadingRefusal({ weekday, date, everPosted: history.length > 0 })];
+    return [noReadingRefusal({
+      weekday, date, everPosted: history.length > 0, joinedLater: joinedAfter(p, tz, date),
+    })];
   }
 
   const out = [];
@@ -339,7 +357,7 @@ async function buildLastDayVerdict(ctx, { now = new Date() } = {}) {
     out.push(makeRefusal({
       id: `refuse_no_baseline_${date}`,
       reason: say`We have your reading for ${weekday}, but not enough of your own history to say whether it was normal. That needs ${MIN_WEEKDAY_DAYS} earlier ${weekday}s, or ${MIN_TRAILING_DAYS} days of readings in the last ${TRAILING_DAYS}.`,
-      whatWouldUnlock: say`More slider readings, on the days you already work. There is no shortcut through our corpus for this one: a verdict on your ${weekday} can only be built from your ${weekday}s.`,
+      whatWouldUnlock: say`More slider readings, on the days you already work. There is no shortcut on our side for this one: a verdict on your ${weekday} can only be built from your ${weekday}s.`,
     }));
   } else {
     const gap = Math.abs(call.delta);

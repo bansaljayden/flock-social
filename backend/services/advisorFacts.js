@@ -276,8 +276,8 @@ function corpusGate(profile) {
     reason: venueCorpus.corpusSummary(profile),
     // The path is the only thing this field owes them.
     whatWouldUnlock: status === 'venue_only'
-      ? 'A baseline curve for this venue. It arrives with a corpus rebuild on our side, not with anything on yours.'
-      : 'Your own slider readings build history for your venue that does not depend on the corpus.',
+      ? 'Crowd history for this venue. Collecting it is on our side, not something you can do.'
+      : 'Your own slider readings build history for your venue, and that does not depend on us.',
   });
 }
 
@@ -290,7 +290,7 @@ function corpusGate(profile) {
 async function getVenueContext(userId) {
   const { rows } = await pool.query(
     `SELECT user_id, google_place_id, verified, verification_requested_at, business_name, updated_at,
-            corpus_status, corpus_baseline_rows, corpus_checked_at,
+            created_at, corpus_status, corpus_baseline_rows, corpus_checked_at,
             ${INTAKE_COLUMNS.join(', ')}
        FROM venue_profiles WHERE user_id = $1`,
     [userId]
@@ -607,8 +607,8 @@ async function buildWeekAhead(ctx, { now = new Date(), userId, nightInProgress =
     // rather than scoring a venue we cannot shape.
     return [makeRefusal({
       id: 'refuse_no_corpus_row',
-      reason: 'This venue is flagged as modelled but its corpus row is missing, so no forecast can be built right now.',
-      whatWouldUnlock: 'A corpus recheck on our side. Nothing on yours.',
+      reason: 'We hold crowd history for this venue but its record is missing, so no forecast can be built right now.',
+      whatWouldUnlock: 'A recheck on our side. Nothing on yours.',
     })];
   }
 
@@ -1088,7 +1088,7 @@ async function buildAroundYou(ctx, { now = new Date(), userId } = {}) {
     return [...street, makeRefusal({
       id: 'refuse_no_location',
       reason: 'We do not hold map coordinates for this venue, so we cannot look up events or weather around it.',
-      whatWouldUnlock: 'Coordinates arrive when this venue enters our measured corpus. Nothing on your side is missing.',
+      whatWouldUnlock: 'We hold coordinates only for venues we have measured. Nothing on your side is missing.',
     })];
   }
   const lat = Number(m.latitude);
@@ -1223,6 +1223,9 @@ async function buildAroundYou(ctx, { now = new Date(), userId } = {}) {
   return out;
 }
 
+// Days are stored lower case; a label prints them as names.
+const dayNames = (days) => days.map((d) => `${String(d).charAt(0).toUpperCase()}${String(d).slice(1)}`).join(', ');
+
 // Pure arithmetic over the 030 intake columns and the card-1 forecast.
 async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
   const p = ctx.profile;
@@ -1292,7 +1295,7 @@ async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
       value: ownerBusyDays,
       source: 'intake',
       asOf,
-      label: `You told us your busy days are ${ownerBusyDays.join(', ')}.`,
+      label: `You told us your busy days are ${dayNames(ownerBusyDays)}.`,
     });
     out.push(beliefFact);
     if (!gateReason) {
@@ -1315,7 +1318,7 @@ async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
           asOf: CORPUS_AS_OF,
           label: flatCurve
             ? 'No day stands out in your Google curve. Every day of the week sits close to the strongest one, so we name none of them.'
-            : `Your Google profile's strongest days in the spring 2026 corpus: ${curveDays.join(', ') || 'none stood out'}.`,
+            : `Your Google profile's strongest days, measured spring 2026: ${dayNames(curveDays) || 'none stood out'}.`,
         });
         out.push(curveFact);
         if (!flatCurve) {
@@ -1327,7 +1330,7 @@ async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
             from: [beliefFact.id, curveFact.id],
             asOf: now.toISOString(),
             label: shared.length
-              ? `You and your Google curve agree on ${shared.join(', ')}.`
+              ? `You and your Google curve agree on ${dayNames(shared)}.`
               : 'Your busy days and your Google curve\'s strongest days do not line up. Worth a look. We state both and stop there.',
           }));
         }
@@ -1387,7 +1390,7 @@ async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
       value: eventDays,
       source: 'intake',
       asOf,
-      label: `You told us you run something on ${eventDays.join(', ')}.`,
+      label: `You told us you run something on ${dayNames(eventDays)}.`,
     });
     out.push(eventDaysFact);
     const strongest = strongestPeak(facts);
@@ -1407,13 +1410,13 @@ async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
         from: [eventDaysFact.id, strongest.id],
         asOf: now.toISOString(),
         label: programmed
-          ? `The strongest day in this week's forecast is ${weekday}, one of the days you programme. Two facts, side by side.`
-          : `The strongest day in this week's forecast is ${weekday}, which is not one of the days you programme. We state both and stop there.`,
+          ? `The strongest day in this week's forecast is ${weekday}, a day you run something. Two facts, side by side.`
+          : `The strongest day in this week's forecast is ${weekday}, which is not a day you run something. We state both and stop there.`,
       }));
     } else if (gateReason) {
       out.push(makeRefusal({
         id: 'refuse_event_days_vs_peak',
-        reason: 'You have told us which days you programme. ' + gateReason.reason,
+        reason: 'You have told us which days you run something. ' + gateReason.reason,
         whatWouldUnlock: gateReason.whatWouldUnlock,
       }));
     }
@@ -1445,7 +1448,7 @@ async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
   const quirks = ownerProse(p.quirks, OWNER_TEXT_MAX.quirks, {
     promptId: 'prompt_quirks',
     promptReason: 'You have not told us anything about your room that a stranger would not guess.',
-    promptUnlock: 'Add it in venue settings. It is the one thing here no dataset of ours can hold, so it stays beside these numbers as context we cannot measure.',
+    promptUnlock: 'Add it in venue settings. It is the one thing here our data cannot hold, so it stays beside these numbers as context we cannot measure.',
   });
   if (quirks.text) {
     out.push(makeFact({

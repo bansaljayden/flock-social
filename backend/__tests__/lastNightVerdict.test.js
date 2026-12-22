@@ -151,7 +151,9 @@ test('too little history refuses the verdict instead of grading against one day'
   const refusal = byId(out, 'refuse_no_baseline_');
   assert.strictEqual(refusal.status, 'refused');
   assert.match(refusal.reason, /not enough of your own history/);
-  assert.match(refusal.whatWouldUnlock, /no shortcut through our corpus/);
+  assert.strictEqual(refusal.whatWouldUnlock,
+    'More slider readings, on the days you already work. '
+    + 'There is no shortcut on our side for this one: a verdict on your Friday can only be built from your Fridays.');
   // The reading itself still renders: what was measured is never withheld
   // because the comparison is missing.
   assert.ok(byId(out, `owner_reading_${LAST_DAY}`));
@@ -221,6 +223,58 @@ test('a venue that has never posted gets the first-reading version of the unlock
   assert.strictEqual(out.length, 1);
   assert.match(out[0].whatWouldUnlock, /The first reading gets compared against what Flock published/);
   assert.match(out[0].whatWouldUnlock, /After three more Fridays/);
+  assert.strictEqual(out[0].whatWouldUnlock,
+    'One move of the busy slider at your busiest hour. '
+    + 'The first reading gets compared against what Flock published for you that day. '
+    + 'After three more Fridays it also gets compared against your own Fridays, and that is a baseline no outside data can give you.');
+});
+
+const NO_READING_REASON = 'You did not post a reading on Friday Aug 14, so there is no measurement of your room that day for us to grade. '
+  + 'We can see what Flock published and what the weather did, and neither of those is a reading of how full you were.';
+const joinedAt = (created_at) => ({ ...CTX, profile: { ...CTX.profile, created_at } });
+// 12:30 AM on Saturday Aug 15 in the venue's own zone.
+const JOINED_AFTER_CTX = joinedAt(new Date('2026-08-15T04:30:00Z'));
+
+test('a venue that joined after the day is told so, not that it posted nothing', async () => {
+  for (const ctx of [JOINED_AFTER_CTX, joinedAt('2026-08-15T13:00:00.000Z')]) {
+    script({ readings: [] });
+    queryLog = [];
+    const out = await verdict.buildLastDayVerdict(ctx, { now: NOW });
+    assert.strictEqual(out.length, 1);
+    const r = out[0];
+    assert.strictEqual(r.status, 'refused');
+    assert.strictEqual(r.id, `refuse_no_reading_${LAST_DAY}`);
+    assert.strictEqual(r.reason, 'Your venue joined Flock after Friday Aug 14, so there is nothing from that day to grade.');
+    assert.strictEqual(r.whatWouldUnlock,
+      'One move of the busy slider at your busiest hour. '
+      + 'That reading gets compared against what Flock published for you the same day.');
+    assert.ok(!queryLog.some((q) => /night_context|ml_events/.test(q.sql)));
+  }
+});
+
+test('a venue that had joined by that day still reads that it posted nothing', async () => {
+  const joinedByThen = [
+    // 11:30 PM on Friday Aug 14 in the venue's own zone, already Aug 15 in UTC.
+    new Date('2026-08-15T03:30:00Z'),
+    '2026-08-14T16:00:00.000Z',
+    new Date('2026-03-01T12:00:00Z'),
+    null,
+    undefined,
+    'not a date',
+  ];
+  for (const created_at of joinedByThen) {
+    script({ readings: [] });
+    const out = await verdict.buildLastDayVerdict(joinedAt(created_at), { now: NOW });
+    assert.strictEqual(out.length, 1);
+    assert.strictEqual(out[0].reason, NO_READING_REASON, `created_at ${String(created_at)}`);
+  }
+});
+
+test('a reading on the day is graded whenever the venue joined', async () => {
+  script({ readings: readingRows(58) });
+  const out = await verdict.buildLastDayVerdict(JOINED_AFTER_CTX, { now: NOW });
+  assert.ok(byId(out, `owner_reading_${LAST_DAY}`));
+  assert.strictEqual(byId(out, 'refuse_no_reading_'), null);
 });
 
 test('the refusal never upsells and never nags', async () => {
@@ -430,11 +484,12 @@ test('no owner-facing sentence prints a raw ISO date, on any branch', async () =
     ['a graded day', { readings: readingRows(58) }],
     ['a day with no reading', { readings: readingRows(null) }],
     ['a venue that never posted', { readings: [] }],
+    ['a venue that joined after the day', { readings: [] }, JOINED_AFTER_CTX],
     ['nothing published that day', { readings: readingRows(58), served: [] }],
   ];
-  for (const [what, args] of branches) {
+  for (const [what, args, ctx = CTX] of branches) {
     script(args);
-    const strings = copyStrings(await build());
+    const strings = copyStrings(await verdict.buildLastDayVerdict(ctx, { now: NOW }));
     assert.ok(strings.length > 0, `${what} produced copy to check`);
     for (const [where, text] of strings) {
       assert.doesNotMatch(text, ISO_DATE, `${what}: ${where} prints a raw ISO date: ${text}`);

@@ -115,8 +115,8 @@ function bandWords(percentile) {
 function refuseNoMembership() {
   return F().makeRefusal({
     id: 'refuse_no_cohort_membership',
-    reason: 'This venue is not on our measured map, so there is no city and category group to place it in. A cohort needs a city and a category we hold for you, and we hold neither.',
-    whatWouldUnlock: 'This venue entering our measured corpus, which happens on our side with a collection run, not with anything on yours. Your own slider readings build history that does not wait on it.',
+    reason: 'We have not measured this venue, so there is no city and category group to place it in. A group needs a city and a category we hold for you, and we hold neither.',
+    whatWouldUnlock: 'Measuring this venue is on our side, not something you can do. Your own slider readings build history that does not wait on it.',
   });
 }
 
@@ -188,7 +188,7 @@ async function buildCohortStanding(ctx, { now = new Date() } = {}) {
     return [facts.makeRefusal({
       id: 'refuse_no_curve_slot',
       reason: 'Your own weekly curve does not show a busiest hour we can compare, so there is no slot to place you in.',
-      whatWouldUnlock: 'A curve for this venue with measured activity in it. That arrives with a corpus rebuild on our side.',
+      whatWouldUnlock: 'A curve for this venue with measured activity in it. That is on our side, not something you can do.',
     })];
   }
 
@@ -204,8 +204,8 @@ async function buildCohortStanding(ctx, { now = new Date() } = {}) {
   if (cell.venues < MIN_COHORT_CORPUS_VENUES || cell.medianBaseline == null) {
     return [facts.makeRefusal({
       id: 'refuse_cohort_cell_thin',
-      reason: `We hold fewer than ${MIN_COHORT_CORPUS_VENUES} ${cityName} ${plural} that our corpus measured as open at ${when}. A position inside a group that small is an anecdote with a percentage sign on it, so we do not state one.`,
-      whatWouldUnlock: `More ${plural} in ${cityName} inside our measured corpus. Collection has been frozen since 2026-05-18, so this one grows on our side rather than yours.`,
+      reason: `We measured fewer than ${MIN_COHORT_CORPUS_VENUES} ${cityName} ${plural} as open at ${when}. A position inside a group that small is an anecdote with a percentage sign on it, so we do not state one.`,
+      whatWouldUnlock: `More ${plural} in ${cityName} that we have measured. Measuring has been frozen since 2026-05-18, so this is on our side, not something you can do.`,
     })];
   }
 
@@ -223,8 +223,8 @@ async function buildCohortStanding(ctx, { now = new Date() } = {}) {
       },
       source: 'corpus',
       asOf: facts.CORPUS_AS_OF,
-      note: 'Google measured curves from our frozen corpus, collected in spring 2026. It describes that window and no other.',
-      label: `Across the ${cell.venues} ${cityName} ${plural} our corpus measured as open at ${when}, the middle of the pack sits at ${median} on the 0 to 100 index. Collected spring 2026 and frozen on 2026-05-18, so read it as what that window looked like, not as this week.`,
+      note: 'Google measured curves, collected in spring 2026 and frozen since. It describes that window and no other.',
+      label: `Across the ${cell.venues} ${cityName} ${plural} we measured as open at ${when}, the middle of the pack sits at ${median} on the 0 to 100 index. Collected spring 2026 and frozen on 2026-05-18, so read it as what that window looked like, not as this week.`,
     }),
     facts.makeFact({
       id: 'cohort_your_standing',
@@ -466,7 +466,7 @@ async function buildCohortSameNight(ctx, { now = new Date() } = {}) {
       },
       source: 'corpus',
       asOf: facts.CORPUS_AS_OF,
-      note: 'A Google measured typical from the frozen corpus, next to a set of live readings. Two different kinds of number, put side by side. Subtracting one from the other is not a measurement of anything.',
+      note: 'A frozen Google measured typical, next to a set of live readings. Two different kinds of number, put side by side. Subtracting one from the other is not a measurement of anything.',
       label: `For scale, the same group's frozen typical for ${weekday} ${window} sits at ${Math.round(typical.medianBaseline)} across ${typical.venues} ${plural}, measured spring 2026.`,
     }));
   }

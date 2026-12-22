@@ -127,6 +127,7 @@ test('event_nights and event_note become facts, and the calendar is set beside t
   assert.strictEqual(days.attribution, 'owner_asserted');
   assert.deepStrictEqual(days.value, ['tuesday', 'thursday']);
   assert.match(days.label, /you told us/i);
+  assert.strictEqual(days.label, 'You told us you run something on Tuesday, Thursday.');
 
   const note = byId(out, 'intake_event_note');
   assert.ok(note, 'event_note produced no fact');
@@ -141,8 +142,38 @@ test('event_nights and event_note become facts, and the calendar is set beside t
   assert.deepStrictEqual(vs.from.sort(), ['intake_event_nights', 'peak_2026-08-22'].sort());
   assert.strictEqual(vs.value.strongestProjectedDay, 'Saturday', 'the strongest scored day is the one compared');
   assert.strictEqual(vs.value.fallsOnADayYouProgramme, false);
+  assert.deepStrictEqual(vs.value.youProgramme, ['tuesday', 'thursday']);
+  assert.strictEqual(vs.label,
+    "The strongest day in this week's forecast is Saturday, which is not a day you run something. We state both and stop there.");
   assert.doesNotMatch(vs.label, /\b(because|due to|caused|explains|thanks to|driven by)\b/i,
     'the why-layer grammar bans causal verbs in this surface');
+});
+
+test('the strongest forecast day falling on an event day is stated as two facts', async () => {
+  resetHandlers();
+  const out = await advisorFacts.buildListingReadBack(ctxFor({ event_nights: ['saturday'] }), weekFacts(), { now: NOW });
+  assert.strictEqual(byId(out, 'intake_event_nights').label, 'You told us you run something on Saturday.');
+  const vs = byId(out, 'event_days_vs_peak');
+  assert.strictEqual(vs.value.fallsOnADayYouProgramme, true);
+  assert.strictEqual(vs.label,
+    "The strongest day in this week's forecast is Saturday, a day you run something. Two facts, side by side.");
+});
+
+test('a venue with no crowd history reads its event days back, and why no forecast sits beside them', async () => {
+  resetHandlers();
+  const ctx = {
+    profile: profileRow({ corpus_status: 'absent', corpus_baseline_rows: 0, event_nights: ['thursday'] }),
+    mlVenue: null,
+  };
+  const out = await advisorFacts.buildListingReadBack(ctx, [], { now: NOW });
+  assert.strictEqual(byId(out, 'intake_event_nights').label, 'You told us you run something on Thursday.');
+  const refusal = byId(out, 'refuse_event_days_vs_peak');
+  assert.ok(refusal, 'the gap is stated, not left blank');
+  assert.strictEqual(refusal.reason,
+    'You have told us which days you run something. We have no crowd history for this venue. '
+    + 'Your dashboard shows what is typical for places like yours instead.');
+  assert.strictEqual(refusal.whatWouldUnlock,
+    'Your own slider readings build history for your venue, and that does not depend on us.');
 });
 
 test('anchor_types and anchor_note become facts on the street card, and name what our listings cannot see', async () => {
@@ -206,6 +237,9 @@ test('an empty column prompts, and the prompt is a refusal that names the unlock
   assert.ok(p, 'a blank quirks column must prompt');
   assert.ok(advisorFacts.isRefusal(p));
   assert.ok(p.whatWouldUnlock.length > 0, 'a refusal that names nothing is a dead end');
+  assert.strictEqual(p.whatWouldUnlock,
+    'Add it in venue settings. It is the one thing here our data cannot hold, '
+    + 'so it stays beside these numbers as context we cannot measure.');
 });
 
 

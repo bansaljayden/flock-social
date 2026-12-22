@@ -234,6 +234,29 @@ test('corpus_status=baselines with rows unlocks; everything else refuses with a 
   assert.ok(advisorFacts.isRefusal(advisorFacts.corpusGate({ corpus_status: 'baselines', corpus_baseline_rows: 0 })));
 });
 
+test('the gate says what is missing in plain words, and whose side the fix is on', () => {
+  const absent = advisorFacts.corpusGate({ corpus_status: 'absent', corpus_baseline_rows: 0 });
+  assert.strictEqual(absent.reason,
+    'We have no crowd history for this venue. Your dashboard shows what is typical for places like yours instead.');
+  assert.strictEqual(absent.whatWouldUnlock,
+    'Your own slider readings build history for your venue, and that does not depend on us.');
+  const listed = advisorFacts.corpusGate({ corpus_status: 'venue_only', corpus_baseline_rows: 0 });
+  assert.strictEqual(listed.reason,
+    'This venue is on our list but has no crowd history yet, so there is nothing to predict from.');
+  assert.strictEqual(listed.whatWouldUnlock,
+    'Crowd history for this venue. Collecting it is on our side, not something you can do.');
+});
+
+test('crowd history without a venue record refuses in plain words', async () => {
+  const facts = await advisorFacts.buildWeekAhead({ profile: profileRow(), mlVenue: null }, { userId: 7 });
+  assert.strictEqual(facts.length, 1);
+  assert.strictEqual(facts[0].id, 'refuse_no_corpus_row');
+  assert.strictEqual(facts[0].reason,
+    'We hold crowd history for this venue but its record is missing, so no forecast can be built right now.');
+  assert.strictEqual(facts[0].whatWouldUnlock, 'A recheck on our side. Nothing on yours.');
+  assert.strictEqual(predictCalls, 0);
+});
+
 test('an absent-corpus venue costs zero model calls: the gate is a field read', async () => {
   const ctx = { profile: profileRow({ corpus_status: 'absent', corpus_baseline_rows: 0 }), mlVenue: null };
   const facts = await advisorFacts.buildWeekAhead(ctx, { userId: 7 });
@@ -683,10 +706,30 @@ test('a curve with real peaks still names them and still checks the owner agains
   const out = await advisorFacts.buildListingReadBack(ctx, [], { now: new Date('2026-08-20T18:00:00Z') });
 
   const curve = out.find((f) => f.id === 'google_baseline_busy_days');
-  assert.match(curve.label, /strongest days in the spring 2026 corpus: friday, thursday\.$/);
+  assert.strictEqual(curve.label, "Your Google profile's strongest days, measured spring 2026: Friday, Thursday.");
+  assert.deepStrictEqual(curve.value.days, ['friday', 'thursday']);
   const agreement = out.find((f) => f.id === 'busy_days_agreement');
   assert.ok(agreement, 'two strong days out of seven is a finding, and it is stated');
+  assert.strictEqual(agreement.label, 'You and your Google curve agree on Thursday.');
   assert.deepStrictEqual(agreement.value.sharedDays, ['thursday']);
+});
+
+test('the read-back prints weekday names capitalised and keeps them lower case in the values', async () => {
+  handlers = [[/FROM ml_venue_baselines/, () => ({ rows: curveRows({ bases: { 5: 82, 6: 80 } }) })]];
+  const ctx = { profile: profileRow({ owner_busy_nights: ['friday', 'saturday'] }), mlVenue: ML_VENUE };
+  const out = await advisorFacts.buildListingReadBack(ctx, [], { now: new Date('2026-08-20T18:00:00Z') });
+
+  const belief = out.find((f) => f.id === 'intake_owner_busy_nights');
+  assert.strictEqual(belief.label, 'You told us your busy days are Friday, Saturday.');
+  assert.deepStrictEqual(belief.value, ['friday', 'saturday']);
+  const curve = out.find((f) => f.id === 'google_baseline_busy_days');
+  assert.strictEqual(curve.label, "Your Google profile's strongest days, measured spring 2026: Friday, Saturday.");
+  assert.deepStrictEqual(curve.value.days, ['friday', 'saturday']);
+  const agreement = out.find((f) => f.id === 'busy_days_agreement');
+  assert.strictEqual(agreement.label, 'You and your Google curve agree on Friday, Saturday.');
+  assert.deepStrictEqual(agreement.value, {
+    youSaid: ['friday', 'saturday'], curveSays: ['friday', 'saturday'], sharedDays: ['friday', 'saturday'],
+  });
 });
 
 // ── 3. The hard refusal classes ──────────────────────────────────────────────
@@ -836,9 +879,14 @@ test('the modal case: an absent-corpus venue gets refusal cards that name the mi
   assert.strictEqual(week.status, 'refused');
   assert.strictEqual(week.facts.length, 1);
   assert.match(week.facts[0].reason, /no crowd history/i);
-  assert.ok(week.facts[0].whatWouldUnlock.length > 0);
+  assert.strictEqual(week.facts[0].reason,
+    'We have no crowd history for this venue. Your dashboard shows what is typical for places like yours instead.');
+  assert.strictEqual(week.facts[0].whatWouldUnlock,
+    'Your own slider readings build history for your venue, and that does not depend on us.');
   const around = body.cards.find((c) => c.id === 'around_you');
   assert.strictEqual(around.status, 'refused', 'no corpus row means no coordinates to look around');
+  assert.strictEqual(around.facts.find((f) => f.id === 'refuse_no_location').whatWouldUnlock,
+    'We hold coordinates only for venues we have measured. Nothing on your side is missing.');
   // Empty intake renders prompts, not guesses.
   const listing = body.cards.find((c) => c.id === 'listing_read_back');
   assert.strictEqual(listing.status, 'refused');
@@ -978,6 +1026,48 @@ const planBuilder = ({ week = [], readings = [], around = [] }) => ({
   week: async () => week,
   readings: async () => readings,
   around: async () => around,
+});
+
+test('the data status answer says what we hold in plain words', async () => {
+  const held = await PLANS.data_status({
+    ctx: { profile: profileRow({ corpus_baseline_rows: 96, corpus_checked_at: '2026-08-18T12:00:00.000Z' }) },
+  });
+  assert.strictEqual(held.length, 1);
+  assert.strictEqual(held[0].id, 'corpus_status');
+  assert.deepStrictEqual(held[0].value, { status: 'baselines', baselineRows: 96, checkedAt: '2026-08-18' });
+  assert.strictEqual(held[0].label,
+    'We have crowd history for 96 of the hours in a week here, last checked 2026-08-18. Forecast answers are on. '
+    + 'Your own slider readings add history we cannot.');
+  // The database hands the day over as a Date, and the answer reads the same.
+  const asDate = await PLANS.data_status({
+    ctx: { profile: profileRow({ corpus_baseline_rows: 96, corpus_checked_at: new Date('2026-08-18T12:00:00Z') }) },
+  });
+  assert.strictEqual(asDate[0].label, held[0].label);
+  assert.strictEqual(asDate[0].asOf, '2026-08-18');
+  assert.strictEqual(asDate[0].value.checkedAt, '2026-08-18');
+  const unreadable = await PLANS.data_status({
+    ctx: { profile: profileRow({ corpus_baseline_rows: 96, corpus_checked_at: 'soon' }) },
+  });
+  assert.strictEqual(unreadable[0].value.checkedAt, null);
+  const unchecked = await PLANS.data_status({
+    ctx: { profile: profileRow({ corpus_baseline_rows: 96, corpus_checked_at: null }) },
+  });
+  assert.strictEqual(unchecked[0].label,
+    'We have crowd history for 96 of the hours in a week here. Forecast answers are on. '
+    + 'Your own slider readings add history we cannot.');
+  const none = await PLANS.data_status({
+    ctx: { profile: profileRow({ corpus_status: 'absent', corpus_baseline_rows: 0 }) },
+  });
+  assert.strictEqual(none.length, 1);
+  assert.strictEqual(none[0].id, 'refuse_no_baseline');
+});
+
+test('the profile read carries the day the venue joined', async () => {
+  scriptHappyPath({ profile: profileRow({ created_at: new Date('2026-08-18T12:00:00Z') }) });
+  const ctx = await advisorFacts.getVenueContext(7);
+  const read = queryLog.find((q) => /FROM venue_profiles WHERE user_id/.test(q.sql));
+  assert.match(read.sql, /\bcreated_at\b/, 'without it the last day card cannot tell a new venue from a silent one');
+  assert.ok(ctx.profile.created_at instanceof Date);
 });
 
 test('a level week has no quiet night, and quiet_nights says so instead of naming the lowest number', async () => {

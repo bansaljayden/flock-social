@@ -289,7 +289,7 @@ test('the busy-days gate the fact engine emits earns the anomaly slot', () => {
       title: 'Your listing, read back',
       status: 'ok',
       facts: [
-        { id: 'intake_owner_busy_nights', value: ['monday'], source: 'intake', asOf: 'owner-set 2026-08-18', label: 'You told us your busy days are monday.' },
+        { id: 'intake_owner_busy_nights', value: ['monday'], source: 'intake', asOf: 'owner-set 2026-08-18', label: 'You told us your busy days are Monday.' },
         disagree,
       ],
     },
