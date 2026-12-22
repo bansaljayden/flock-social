@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import request, { clearLocalSession, RESET_DONE_KEY, userMessage } from '../../services/api';
-import AuthShell, { AUTH, AuthError, AuthNotice, PasswordEye } from './AuthShell';
+import AuthShell, { AUTH, AuthError, AuthNotice, PasswordEye, returnGoesOn } from './AuthShell';
 import Icons from '../ui/Icons';
 
 /* Password reset — the two screens either side of the email. */
@@ -282,7 +282,12 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
       )}
     >
       {/* noValidate: see the signup screen. handleSubmit is the only gate. */}
-      <form id="reset-form" onSubmit={handleSubmit} noValidate>
+      <form
+        id="reset-form"
+        onSubmit={handleSubmit}
+        onKeyDown={(e) => returnGoesOn(e, ['reset-password', 'reset-confirm'])}
+        noValidate
+      >
         <AuthError>{error}</AuthError>
 
         {/* The username this password belongs to, so a manager has something to pair the

@@ -99,6 +99,20 @@ export const AuthLabelRow = ({ children }) => (
   <div className="auth-label-row">{children}</div>
 );
 
+/* Return on a field with an empty one after it goes to that field, so only a filled form is sent
+   from the keyboard. `ids` are the fields in screen order; one not on screen is passed over. */
+export const returnGoesOn = (e, ids) => {
+  if (e.key !== 'Enter' || e.nativeEvent?.isComposing) return;
+  const at = ids.indexOf(e.target?.id);
+  if (at < 0 || !String(e.target.value || '').trim()) return;
+  const next = ids.slice(at + 1)
+    .map((id) => document.getElementById(id))
+    .find((el) => el && !el.disabled && !el.value);
+  if (!next) return;
+  e.preventDefault();
+  next.focus();
+};
+
 /* One stylesheet for both screens. */
 /* .auth-col is padded by the analytics bar's height (--cb-height) and the keyboard's (--kb-pad,
    useKeyboardPad and useAppKeys), both zero most of the time, so "Create an account" stays above them.

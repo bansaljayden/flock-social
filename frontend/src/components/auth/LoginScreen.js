@@ -5,6 +5,7 @@ import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
 import AuthShell, {
   ageFromDob, AuthError, AuthLabelRow, AuthNotice, AuthRule, formatDob, GoogleG, MIN_AGE, PasswordEye,
+  returnGoesOn,
 } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
 import {
@@ -376,7 +377,12 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
   const form = (
     <>
       {/* noValidate, for the reason written out at length on the signup form. */}
-      <form id="login-form" onSubmit={handleSubmit} noValidate>
+      <form
+        id="login-form"
+        onSubmit={handleSubmit}
+        onKeyDown={(e) => returnGoesOn(e, ['login-dob', 'login-email', 'login-password'])}
+        noValidate
+      >
         {/* No flock account yet takes the error line's place while it asks;
             openOffer clears the line, so the two never stand together. */}
         {offer ? (
@@ -467,6 +473,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
             autoComplete="username"
+            enterKeyHint="next"
             autoCapitalize="none"
             spellCheck="false"
             required
@@ -498,6 +505,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Your password"
               autoComplete="current-password"
+              enterKeyHint="go"
               required
             />
             <PasswordEye shown={showPassword} onToggle={() => setShowPassword(!showPassword)} />
