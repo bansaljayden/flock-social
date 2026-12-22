@@ -760,6 +760,8 @@ async function healDeadPhoto(deadRef, maxWidth, req) {
 // for the website's /plan/<place id> page, which a stranger opens from the venue's QR code.
 // Verified venues only, since an unchecked claim's name is the claimant's word. No Places call.
 router.get('/public-name/:placeId', async (req, res) => {
+  // Never kept by a browser or a cache, found or not, so a check, a ban or a lost check shows at once.
+  res.set('Cache-Control', 'no-store');
   const { placeId } = req.params;
   if (!isPlaceIdShaped(placeId)) return res.status(404).json({ error: 'Not found' });
   try {
@@ -773,8 +775,6 @@ router.get('/public-name/:placeId', async (req, res) => {
     );
     const name = rows.length ? String(rows[0].business_name || '').replace(/\s+/g, ' ').trim().slice(0, 80) : '';
     if (!name) return res.status(404).json({ error: 'Not found' });
-    // Never kept by a browser or a cache, so a ban or a lost check takes the name off at once.
-    res.set('Cache-Control', 'no-store');
     return res.json({ name });
   } catch (err) {
     console.error('Venue public name error:', err);
