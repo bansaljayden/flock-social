@@ -10297,8 +10297,26 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             memberPreviews: Array.isArray(f.memberPreviews) && !f.memberPreviews.some(m => m.id === data.userId)
               ? [...f.memberPreviews, { id: data.userId, name: data.userName, profile_image_url: data.userImage || null }]
               : f.memberPreviews,
+            // Their face is among the going now, so it leaves the people still asked.
+            notGoing: Array.isArray(f.notGoing) ? f.notGoing.filter(p => String(p.id) !== String(data.userId)) : f.notGoing,
           };
         }));
+      } else if (data.action === 'declined') {
+        // The word under their face goes from Invited to Can't go.
+        const answered = (list) => {
+          if (!Array.isArray(list)) return list;
+          const at = list.findIndex(p => p && typeof p === 'object' && String(p.id) === String(data.userId) && p.status === 'invited');
+          return at === -1 ? list : list.map((p, i) => (i === at ? { ...p, status: 'declined' } : p));
+        };
+        setFlocks(prev => {
+          const next = prev.map(f => {
+            if (f.id !== data.flockId) return f;
+            const members = answered(f.members);
+            const notGoing = answered(f.notGoing);
+            return members === f.members && notGoing === f.notGoing ? f : { ...f, members, notGoing };
+          });
+          return next.some((f, i) => f !== prev[i]) ? next : prev;
+        });
       }
     });
 

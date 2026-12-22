@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { askedMemberIds, askedCount, withMoreAsked } = require('../lib/planAsked');
+const { askedMemberIds, askedCount, notGoingPeople, withMoreAsked } = require('../lib/planAsked');
 const { readUntilQuiet } = require('../lib/readUntilQuiet');
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
@@ -100,6 +100,41 @@ describe('a member who accepts live, on the plan screen', () => {
     const [after] = accept([plan], { flockId: 41, userId: 13, userName: 'Priya Shah', action: 'accepted' });
     expect(after.members.map((m) => m.id)).toEqual([9, 11, 12, 13]);
     expect(askedCount(after)).toBe(5);
+  });
+
+  test('takes their face off the people still asked, in both loaders\' shapes', () => {
+    for (const shape of [detailShape(), refreshShape()]) {
+      const plan = { id: 41, ...shape, notGoing: notGoingPeople(SERVER_MEMBERS, NO_BLOCKS), memberCount: 3 };
+      const [after] = accept([plan], { flockId: 41, userId: 13, userName: 'Priya Shah', action: 'accepted' });
+      expect(after.notGoing.map((p) => p.id)).toEqual([14]);
+      const going = after.members.filter((m) => m.status === 'accepted').map((m) => m.id);
+      const faces = [...going, ...after.notGoing.map((p) => p.id)];
+      expect(faces).toEqual([...new Set(faces)]);
+      expect(faces).toHaveLength(askedCount(after));
+    }
+  });
+
+  test('a no changes the word under their face and nothing else', () => {
+    for (const shape of [detailShape(), refreshShape()]) {
+      const plan = { id: 41, ...shape, notGoing: notGoingPeople(SERVER_MEMBERS, NO_BLOCKS), memberCount: 3 };
+      const [after] = accept([plan], { flockId: 41, userId: 13, userName: 'Priya Shah', action: 'declined' });
+      expect(after.notGoing).toEqual([
+        { id: 13, name: 'Priya Shah', image: null, status: 'declined' },
+        { id: 14, name: 'Leo Martin', image: null, status: 'declined' },
+      ]);
+      expect(after.members.filter((m) => m.status === 'accepted').map((m) => m.id)).toEqual([9, 11, 12]);
+      expect(after.members.filter((m) => m.status === 'invited')).toEqual([]);
+      expect(after.memberCount).toBe(3);
+      expect(askedCount(after)).toBe(5);
+    }
+  });
+
+  test('an answer about another plan changes nothing here', () => {
+    const plan = { id: 41, ...detailShape(), notGoing: notGoingPeople(SERVER_MEMBERS, NO_BLOCKS), memberCount: 3 };
+    for (const action of ['accepted', 'declined']) {
+      const [after] = accept([plan], { flockId: 42, userId: 13, userName: 'Priya Shah', action });
+      expect(after).toBe(plan);
+    }
   });
 });
 
