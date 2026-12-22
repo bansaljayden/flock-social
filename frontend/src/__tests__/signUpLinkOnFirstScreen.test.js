@@ -61,3 +61,30 @@ test('on the website, where the form comes first, it stays under the form', () =
   expect(comesBefore(email, links[0])).toBe(true);
   expect(links[0].closest('.auth-foot-early')).toBeNull();
 });
+
+const VenueLoginScreen = require('../components/auth/VenueLoginScreen').default;
+
+const openVenueLogin = () => render(React.createElement(VenueLoginScreen, {
+  onLoginSuccess: jest.fn(), onSwitchToUserLogin: jest.fn(),
+}));
+
+test('the venue portal in the iPhone app puts Create an account before the email form, once', () => {
+  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios' };
+  const { container, getAllByRole, getByRole } = openVenueLogin();
+  const links = getAllByRole('button', { name: 'Create an account' });
+  expect(links).toHaveLength(1);
+  const email = container.querySelector('input[type="email"]');
+  expect(email).not.toBeNull();
+  expect(comesBefore(links[0], email)).toBe(true);
+  expect(comesBefore(getByRole('button', { name: /Continue with Apple/ }), links[0])).toBe(true);
+  expect(links[0].closest('.auth-foot-early')).not.toBeNull();
+});
+
+test('the venue portal on the website keeps it under the form', () => {
+  const { container, getAllByRole } = openVenueLogin();
+  const links = getAllByRole('button', { name: 'Create an account' });
+  expect(links).toHaveLength(1);
+  const email = container.querySelector('input[type="email"]');
+  expect(comesBefore(email, links[0])).toBe(true);
+  expect(links[0].closest('.auth-foot-early')).toBeNull();
+});
