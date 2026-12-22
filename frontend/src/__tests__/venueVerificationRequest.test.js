@@ -68,7 +68,7 @@ describe('Roost card: why there are no cards, said once, and no button', () => {
 describe('The wiring behind the button', () => {
   test('api.js POSTs the owner request to the route the server serves', () => {
     expect(API_SRC).toMatch(/export async function requestVenueVerification\(\)/);
-    expect(API_SRC).toMatch(/'\/api\/venue-profile\/request-verification',\s*\{\s*method:\s*'POST'\s*\}/);
+    expect(API_SRC).toMatch(/'\/api\/venue-profile\/request-verification',\s*\{\s*method:\s*'POST',\s*changes:\s*\['venueProfile', 'venueEvents', 'venueReviews'\]\s*\}/);
   });
 
   test('App.js keeps the un-requested headline and adds the pending one', () => {

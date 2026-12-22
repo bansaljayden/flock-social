@@ -8,6 +8,7 @@ import {
   getDmVenueVotes, voteDmVenue, getDmPinnedVenue, unpinDmVenue,
   getBillSplit, settleShare, getBudgetStatus, submitBudget,
   getVenuePromotions, createVenuePromotion, getVenueEvents, deleteVenueEvent, getVenueReviews, replyToReview,
+  getVenueProfile, requestVenueVerification,
 } from '../services/api';
 import { connectSocket, disconnectSocket } from '../services/socket';
 
@@ -91,6 +92,12 @@ const CHANGES = [
     () => deleteVenueEvent(1), () => ({ events: [] }), (d) => d.events.length, 0],
   ['a review just answered shows the reply', { reviews: [{ id: 1, reply: null }] }, () => getVenueReviews(),
     () => replyToReview(1, 'Thanks'), () => ({ reviews: [{ id: 1, reply: 'Thanks' }] }), (d) => d.reviews[0].reply, 'Thanks'],
+  ['a venue verified on the spot reads as verified', { verification_status: 'pending' }, getVenueProfile,
+    () => requestVenueVerification(), () => ({ verification_status: 'verified' }), (d) => d.verification_status, 'verified'],
+  ['a venue verified on the spot has its events read as showing', { events: [{ id: 1, public_status: 'unverified' }] }, getVenueEvents,
+    () => requestVenueVerification(), () => ({ events: [{ id: 1, public_status: 'shown' }] }), (d) => d.events[0].public_status, 'shown'],
+  ['a venue verified on the spot has its reviews read again', { reviews: [{ id: 1 }], verified: false }, () => getVenueReviews(),
+    () => requestVenueVerification(), () => ({ reviews: [{ id: 1 }], verified: true }), (d) => d.verified, true],
 ];
 
 test.each(CHANGES)('%s', async (_name, start, read, write, change, look, expected) => {

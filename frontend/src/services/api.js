@@ -1658,7 +1658,7 @@ export async function createVenueProfile(data) {
 }
 
 export async function getVenueProfile() {
-  return request('/api/venue-profile');
+  return readList('venueProfile', '/api/venue-profile');
 }
 
 // Times go as the HH:MM the server takes, so one typed as "9pm" cannot fail the save.
@@ -1666,9 +1666,10 @@ export async function updateVenueProfile(data) {
   return request('/api/venue-profile', { method: 'PUT', body: JSON.stringify(withReadableTimes(data)) });
 }
 
-// The owner's half of verification.
+// The owner's half of verification. A venue verified on the spot answers differently for its
+// profile, its events and its reviews, so a read of those that was out is read again.
 export async function requestVenueVerification() {
-  const data = await request('/api/venue-profile/request-verification', { method: 'POST' });
+  const data = await request('/api/venue-profile/request-verification', { method: 'POST', changes: ['venueProfile', 'venueEvents', 'venueReviews'] });
   track('venue_verification_requested', {});
   return data;
 }
