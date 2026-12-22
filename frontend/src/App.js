@@ -8572,6 +8572,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       }
       showToast(`Your vote for ${stage.venue.name} is in.`);
     } catch (err) {
+      // A plan that is gone, or no longer theirs, refuses every time: its offers go with the reason.
+      if ([403, 404].includes(Number(err?.status))) {
+        setAiMessages(prev => prev.map(m => (m.voteStage && String(m.voteStage.flock_id) === String(stage.flock_id)
+          ? { ...m, voteStage: { ...m.voteStage, closed: true } }
+          : m)));
+      }
       showToast(userMessage(err, "That vote didn't land. Try again."), 'error');
     } finally {
       birdieBusyRef.current = false;

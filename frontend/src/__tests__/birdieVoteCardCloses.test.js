@@ -33,7 +33,8 @@ describe("Birdie's vote card", () => {
   const card = PANEL.slice(PANEL.indexOf('{msg.voteStage && ('), PANEL.indexOf('{msg.venues && msg.venues.length > 0 && ('));
 
   test('says the vote has closed, with no button, once its plan is locked in or over', () => {
-    const closed = card.slice(card.indexOf('{voteClosedIn(flocks, msg.voteStage.flock_id) ? ('), card.indexOf(') : ('));
+    const closed = card.slice(card.indexOf('{(msg.voteStage.closed || voteClosedIn(flocks, msg.voteStage.flock_id)) ? ('), card.indexOf(') : ('));
+    expect(closed.length).toBeGreaterThan(0);
     expect(closed).toContain('Voting in {msg.voteStage.flock_name} has closed.');
     expect(closed).not.toContain('<button');
   });
