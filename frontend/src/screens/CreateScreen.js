@@ -10,6 +10,7 @@ import { GoogleMapsMark, isPlacesPhotoUrl } from '../components/ui/GoogleCredit'
 import { initialOf } from '../lib/initialOf';
 import { searchRetryHelps } from '../lib/searchRetry';
 import { planDmSends } from '../lib/planAsDm';
+import { nameList } from '../components/chat/StatusLine';
 
 // The days after tomorrow, a week's worth, by date: the word chips cannot say "Friday".
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -165,6 +166,8 @@ export default function CreateScreen({
 
     // The made step's state, and it is local on purpose.
     const [made, setMade] = useState(null);
+    // Who the server took an invite for, so the made step names them.
+    const [madeInvited, setMadeInvited] = useState([]);
     const [sending, setSending] = useState(false);
     const inviteLinkRef = useRef(null);
     // False once the person has left this screen: a plan that finishes being made after that
@@ -310,6 +313,9 @@ export default function CreateScreen({
           .then((r) => ({ url: r?.url || null }), (err) => ({ error: err }))
           .then((r) => { held.settled = true; held.result = r; return r; });
         inviteLinkRef.current = held;
+        setMadeInvited(Array.isArray(data.invited_user_ids)
+          ? capturedFriends.filter((fr) => data.invited_user_ids.some((id) => String(id) === String(fr.id))).map((fr) => fr.name)
+          : invitedNames);
         setMade(newFlock);
         setIsLoading(false);
       } catch (err) {
@@ -440,7 +446,9 @@ export default function CreateScreen({
                 wrap in. */}
             <BirdieStill bird={WARM_BIRD} size={92} eager />
             <h2 ref={madeHeadingRef} tabIndex={-1} style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.01em', fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: '14px 0 6px', lineHeight: 1.2, overflowWrap: 'anywhere' }}>{made.name} is made.</h2>
-            <p style={{ fontSize: 'var(--t-body)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>Now put it where your friends already are.</p>
+            <p style={{ fontSize: 'var(--t-body)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>{madeInvited.length > 0
+              ? `${madeInvited.length > 3 ? `${madeInvited.slice(0, 3).join(', ')} and ${madeInvited.length - 3} more` : nameList(madeInvited)} ${madeInvited.length === 1 ? 'is' : 'are'} invited. Send the link to anyone else.`
+              : 'Now put it where your friends already are.'}</p>
 
           {/* The commit, in the shape the Create button has: same class, same padding,
               same radius, same busy state. */}
