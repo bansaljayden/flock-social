@@ -975,7 +975,7 @@ describe('Roost chat: copy pins on the source itself', () => {
 describe('an unverified venue: the reason is the intel card\'s, the box says what is closed', () => {
   // The server answers an unverified venue's GET /questions with no questions and its
   // not-verified sentence.
-  const REASON = 'Not verified yet. Request verification and we confirm you own this venue by hand. Forecasts turn on once that clears.';
+  const REASON = 'Not verified yet. Request verification and we confirm you own this venue. Forecasts turn on once that clears.';
   const LOCKED = async () => ({ name: 'Roost', freeText: false, lead: [], groups: [], reason: REASON });
 
   test('with the dashboard\'s note, the greeter prints the note and not the sentence', async () => {

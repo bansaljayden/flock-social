@@ -45,7 +45,7 @@ describe('what verification turns on, per plan', () => {
   test('each state reads as that state', () => {
     expect(verificationLine({ verified: true, pending: false, onRoost: true })).toMatch(/ are on\.$/);
     expect(verificationLine({ verified: false, pending: true, onRoost: true })).toMatch(/once that clears/);
-    expect(verificationLine({ verified: false, pending: false, onRoost: true })).toMatch(/^We confirm you own this venue by hand before/);
+    expect(verificationLine({ verified: false, pending: false, onRoost: true })).toMatch(/^We confirm you own this venue before/);
   });
 
   test('no line carries an em dash', () => {
