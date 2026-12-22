@@ -171,6 +171,8 @@ export default function FlockDetail({
     const notGoing = Array.isArray(flock.notGoing)
       ? flock.notGoing
       : (flock.members || []).filter(m => m && typeof m === 'object' && m.status && m.status !== 'accepted');
+    // Link guests who said no are in the "of 5" too.
+    const outGuests = (flock.guests || []).filter(g => g && typeof g === 'object' && g.status && g.status !== 'accepted');
     // A cancelled plan (reachable by API) rendered as "Planning" with the time
     // editor and "Lock it in" still offered.
     const isCompleted = flock.status === 'completed' || flock.status === 'cancelled';
@@ -634,12 +636,12 @@ export default function FlockDetail({
                 row. */}
             {roster.length > 0 ? (
               <div data-edge-swipe="off" style={{ display: 'flex', gap: '12px', overflowX: 'auto', paddingBottom: '4px' }}>
-                {[...roster, ...notGoing].map((member, i) => {
+                {[...roster, ...notGoing, ...outGuests].map((member, i) => {
                   const mName = typeof member === 'string' ? member : (member.name || 'User');
                   const mImage = typeof member === 'object' ? member.image : null;
                   const initial = initialOf(mName);
                   const isGuest = typeof member === 'object' && member.isGuest === true;
-                  const answer = isGuest || typeof member !== 'object' ? null
+                  const answer = typeof member !== 'object' ? null
                     : member.status === 'invited' ? 'Invited' : member.status === 'declined' ? "Can't go" : null;
                   const mId = typeof member === 'object' ? member.id : null;
                   // You cannot report yourself, so your own face stays plain.
@@ -664,14 +666,14 @@ export default function FlockDetail({
                           Still in when the night-of answer is in, else Guest
                           for a guest, where the two stacked in caps and the
                           faces under them stood uneven. */}
-                      {flock.reconfirm?.open && typeof member === 'object' && member.reconfirmed ? (
+                      {answer ? (
+                        <span style={{ fontSize: 'var(--t-micro)', fontWeight: '600', color: 'var(--text-tertiary)' }}>{answer}</span>
+                      ) : flock.reconfirm?.open && typeof member === 'object' && member.reconfirmed ? (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', fontSize: 'var(--t-micro)', fontWeight: '600', color: 'var(--text-secondary)' }}>
                           {Icons.check('currentColor', 12)} Still in
                         </span>
                       ) : isGuest ? (
                         <span style={{ fontSize: 'var(--t-micro)', fontWeight: '600', color: 'var(--text-tertiary)' }}>Guest</span>
-                      ) : answer ? (
-                        <span style={{ fontSize: 'var(--t-micro)', fontWeight: '600', color: 'var(--text-tertiary)' }}>{answer}</span>
                       ) : null}
                     </>
                   );

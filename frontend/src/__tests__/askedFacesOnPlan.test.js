@@ -129,6 +129,34 @@ describe('the Going row names everyone it counts', () => {
     expect(screen.getByText('Invited')).toBeInTheDocument();
   });
 
+  test('a link guest who said no is on the row with the same word, and one who is going reads Guest', () => {
+    const flock = plan({
+      guests: [
+        { id: 'guest:1', guestId: 1, name: 'Riley Cole', status: 'declined', isGuest: true },
+        { id: 'guest:2', guestId: 2, name: 'Devon Park', status: 'accepted', isGuest: true },
+      ],
+    });
+    render(React.createElement(FlockDetail, props(flock)));
+    expect(screen.getByRole('heading', { name: 'Going (2 of 3)' })).toBeInTheDocument();
+    expect(screen.getByText('Riley')).toBeInTheDocument();
+    expect(screen.getByText("Can't go")).toBeInTheDocument();
+    expect(screen.getByText('Devon')).toBeInTheDocument();
+    expect(screen.getByText('Guest')).toBeInTheDocument();
+  });
+
+  test('every person the heading counts has one face', () => {
+    const flock = plan({
+      members: [HOST, { id: 13, name: 'Maya Brooks', status: 'accepted' }],
+      askedIds: ['9', '13', '14'],
+      notGoing: [{ id: 14, name: 'Priya Shah', image: null, status: 'declined' }],
+      guests: [{ id: 'guest:1', guestId: 1, name: 'Riley Cole', status: 'declined', isGuest: true }],
+    });
+    render(React.createElement(FlockDetail, props(flock)));
+    expect(screen.getByRole('heading', { name: 'Going (2 of 4)' })).toBeInTheDocument();
+    for (const first of ['Casey', 'Maya', 'Priya', 'Riley']) expect(screen.getAllByText(first)).toHaveLength(1);
+    expect(screen.getAllByText("Can't go")).toHaveLength(2);
+  });
+
   test('the host with invitees out is not told it is just them', () => {
     render(React.createElement(FlockDetail, props(plan({ members: [HOST, { id: 13, name: 'Maya Brooks', status: 'invited' }] }))));
     expect(screen.queryByText(/Just you so far/)).toBeNull();
