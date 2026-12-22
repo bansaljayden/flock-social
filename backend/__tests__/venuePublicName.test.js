@@ -1,9 +1,11 @@
-// GET /api/venue-profile/public-name/:placeId names a verified venue for the website's
+// GET /api/venues/public-name/:placeId names a verified venue for the website's
 // /plan/ page, which a stranger opens from the venue's QR code without signing in.
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
 const express = require('express');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'venue-public-name-test-secret';
@@ -39,13 +41,13 @@ pool.query = async (sql, params) => {
   return { rows: [], rowCount: 0 };
 };
 
-const router = require('../routes/venueProfile');
+const router = require('../routes/venueSearch');
 
 let server;
 let base;
 test.before(async () => {
   const app = express();
-  app.use('/api/venue-profile', router);
+  app.use('/api/venues', router);
   server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -71,7 +73,7 @@ async function get(path) {
 }
 
 test('a verified venue is named to someone who has not signed in', async () => {
-  const r = await get(`/api/venue-profile/public-name/${PLACE}`);
+  const r = await get(`/api/venues/public-name/${PLACE}`);
   assert.strictEqual(r.status, 200);
   assert.deepStrictEqual(r.body, { name: 'Copper Kettle Tap Room' });
   assert.strictEqual(signInAsked, 0);
@@ -81,8 +83,8 @@ test('a verified venue is named to someone who has not signed in', async () => {
 
 test('an unchecked claim gets the same answer as no venue at all', async () => {
   world.profiles[0].verified = false;
-  const claimed = await get(`/api/venue-profile/public-name/${PLACE}`);
-  const nothing = await get('/api/venue-profile/public-name/ChIJNobodyClaimedThis01');
+  const claimed = await get(`/api/venues/public-name/${PLACE}`);
+  const nothing = await get('/api/venues/public-name/ChIJNobodyClaimedThis01');
   assert.strictEqual(claimed.status, 404);
   assert.deepStrictEqual(claimed.body, nothing.body);
   assert.strictEqual(nothing.status, 404);
@@ -91,14 +93,14 @@ test('an unchecked claim gets the same answer as no venue at all', async () => {
 
 test('a banned owner\'s venue is not named', async () => {
   world.profiles[0].user_id = 8;
-  assert.strictEqual((await get(`/api/venue-profile/public-name/${PLACE}`)).status, 404);
+  assert.strictEqual((await get(`/api/venues/public-name/${PLACE}`)).status, 404);
   world.profiles[0].user_id = 9;
-  assert.strictEqual((await get(`/api/venue-profile/public-name/${PLACE}`)).status, 200);
+  assert.strictEqual((await get(`/api/venues/public-name/${PLACE}`)).status, 200);
 });
 
 test('a malformed place id never reaches the database', async () => {
   for (const bad of ['abc', 'x'.repeat(129), 'Ch%20IJ%27--', 'ChIJ..%2F..%2Fetc']) {
-    const r = await get(`/api/venue-profile/public-name/${bad}`);
+    const r = await get(`/api/venues/public-name/${bad}`);
     assert.strictEqual(r.status, 404, bad);
   }
   assert.deepStrictEqual(queries, []);
@@ -106,24 +108,32 @@ test('a malformed place id never reaches the database', async () => {
 
 test('the name is tidied and kept short', async () => {
   world.profiles[0].business_name = `  The   Long\n\tName ${'b'.repeat(120)}`;
-  const r = await get(`/api/venue-profile/public-name/${PLACE}`);
+  const r = await get(`/api/venues/public-name/${PLACE}`);
   assert.strictEqual(r.status, 200);
   assert.ok(r.body.name.startsWith('The Long Name bbb'));
   assert.ok(r.body.name.length <= 80);
   world.profiles[0].business_name = '   ';
-  assert.strictEqual((await get(`/api/venue-profile/public-name/${PLACE}`)).status, 404);
+  assert.strictEqual((await get(`/api/venues/public-name/${PLACE}`)).status, 404);
 });
 
 test('a database failure says nothing about the database', async () => {
   failNext = true;
-  const r = await get(`/api/venue-profile/public-name/${PLACE}`);
+  const r = await get(`/api/venues/public-name/${PLACE}`);
   assert.strictEqual(r.status, 500);
   assert.ok(!JSON.stringify(r.body).includes('db.internal'));
 });
 
 test('everything else on the router still asks for a session', async () => {
-  const r = await get(`/api/venue-profile/claim?placeId=${PLACE}`);
+  const r = await get('/api/venues/search?query=tap%20room');
   assert.strictEqual(r.status, 401);
   assert.strictEqual(signInAsked, 1);
   assert.deepStrictEqual(queries, []);
+});
+
+test('the router is mounted ahead of the /api routers that ask every request for a session', () => {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const venues = server.indexOf("app.use('/api/venues', venueSearchLimiter, venueSearchRoutes);");
+  const firstGate = server.indexOf("app.use('/api', apiLimiter, moderationRoutes);");
+  assert.ok(venues > 0 && firstGate > 0);
+  assert.ok(venues < firstGate);
 });
