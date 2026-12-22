@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { login, trackAuthScreen, userMessage, RESET_DONE_KEY } from '../../services/api';
+import { login, trackAuthScreen, userMessage, RESET_DONE_KEY, RESET_EMAIL_KEY } from '../../services/api';
 import useGoogleAuth, { GOOGLE_BLOCKED_HINT, isGoogleSignInAvailable } from './useGoogleAuth';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
@@ -56,7 +56,7 @@ const NoAccountPanel = ({ provider, busy, error, onCreate, onNotNow }) => {
   );
 };
 
-const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) => {
+const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, initialEmail }) => {
   // Nothing in App.js needs to know.
   const [view, setView] = useState(() => (isPasswordResetRoute() ? 'reset' : 'login'));
   // Carried back from the reset flow, e.g. "Your password is set. Sign in."
@@ -79,7 +79,17 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
     } catch { /* private mode */ }
     if (flagged) setNotice('Password updated. Sign in with the new one.');
   }, []);
-  const [email, setEmail] = useState('');
+  // Opens with the address typed on the screen before this one.
+  const [email, setEmail] = useState(() => (typeof initialEmail === 'string' ? initialEmail : ''));
+  // Or with the one a reset on the standalone page was for (PasswordResetPage.goHome).
+  useEffect(() => {
+    let kept = '';
+    try {
+      kept = sessionStorage.getItem(RESET_EMAIL_KEY) || '';
+      if (kept) sessionStorage.removeItem(RESET_EMAIL_KEY);
+    } catch { /* private mode */ }
+    if (kept) setEmail((typed) => typed || kept);
+  }, []);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -358,6 +368,10 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
         // Only the "password updated" screen reports a change.
         onSignIn={(result) => {
           setNotice(result?.updated ? 'Password updated. Sign in with the new one.' : '');
+          if (result?.updated) {
+            if (result.email) setEmail(result.email);
+            setPassword('');
+          }
           setView('login');
         }}
         onRequestNew={() => setView('forgot')}
@@ -490,7 +504,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
               /* Forgets createFor for the reason handleSubmit does: this screen stays
                  mounted under the forgot-password one, and its way back lands here with
                  the line gone. */
-              onClick={() => { setError(''); setNotice(''); setCreateFor(null); setView('forgot'); }}
+              onClick={() => { setError(''); setNotice(''); setCreateFor(null); setPassword(''); setShowPassword(false); setView('forgot'); }}
             >
               Forgot password?
             </button>
@@ -644,7 +658,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
   const newHere = (className) => (
     <p className={className}>
       New here?
-      <button type="button" className="auth-textbtn" onClick={onSwitchToSignup}>Create an account</button>
+      <button type="button" className="auth-textbtn" onClick={() => onSwitchToSignup(email)}>Create an account</button>
     </p>
   );
 

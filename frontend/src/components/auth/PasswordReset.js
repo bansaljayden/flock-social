@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import request, { clearLocalSession, RESET_DONE_KEY, userMessage } from '../../services/api';
+import request, { clearLocalSession, RESET_DONE_KEY, RESET_EMAIL_KEY, userMessage } from '../../services/api';
 import AuthShell, { AUTH, AuthError, AuthNotice, PasswordEye, returnGoesOn } from './AuthShell';
 import Icons from '../ui/Icons';
 
@@ -243,7 +243,7 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
       <AuthShell
         hero={heroOf('Password updated')}
         /* The only caller that reports a change. */
-        actions={<button type="button" className="auth-primary" onClick={() => onSignIn({ updated: true })}>Sign in</button>}
+        actions={<button type="button" className="auth-primary" onClick={() => onSignIn({ updated: true, email: account })}>Sign in</button>}
       >
         <AuthNotice>Your password is set.</AuthNotice>
         {handlesCleared && (
@@ -377,6 +377,7 @@ export const PasswordResetPage = () => {
     if (arg && arg.updated) {
       try { clearLocalSession(); } catch { /* private mode */ }
       try { sessionStorage.setItem(RESET_DONE_KEY, '1'); } catch { /* private mode */ }
+      if (arg.email) { try { sessionStorage.setItem(RESET_EMAIL_KEY, arg.email); } catch { /* private mode */ } }
       window.location.assign('/app');
       return;
     }

@@ -27,7 +27,7 @@ test('a fresh install opens on sign-in, and both doors stay reachable', () => {
   // And the way BACK to account creation has to stay on the sign-in screen,
   // because that is now the only door a new arrival is shown.
   expect(login).toMatch(/New here\?/);
-  expect(login).toMatch(/onClick=\{onSwitchToSignup\}/);
+  expect(login).toMatch(/onClick=\{\(\) => onSwitchToSignup\(email\)\}/);
 });
 
 // The invite page's Join and the site's Create account send somebody with no account to
