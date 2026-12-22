@@ -539,11 +539,11 @@ describe('the three-amount rule, with guests on the plan', () => {
       getSelectedFlock: () => guestFlock,
       budgetStatus: status({ submissionCount: 3, totalMembers: 3, memberCount: 2 }),
     });
-    expect(screen.getByText('No group number for a flock this size')).toBeTruthy();
+    expect(screen.getByText('No group number yet')).toBeTruthy();
     expect(container.textContent).toMatch(/There are 2 of you in the chat\./);
     expect(container.textContent).toMatch(/Guest answers from the link do not count toward the three\./);
     expect(screen.queryByText('Waiting on more answers')).toBeNull();
-    expect(container.textContent).toMatch(/No group number in a flock this size/);
+    expect(container.textContent).toMatch(/A group number needs three in the chat/);
   });
 
   test('three members and a guest are waiting, not told the flock is too small', () => {
@@ -553,7 +553,7 @@ describe('the three-amount rule, with guests on the plan', () => {
     });
     expect(screen.getByText('Waiting on more answers')).toBeTruthy();
     expect(container.textContent).toMatch(/2 of 4 have answered/);
-    expect(screen.queryByText('No group number for a flock this size')).toBeNull();
+    expect(screen.queryByText('No group number yet')).toBeNull();
     expect(container.textContent).toMatch(/Waiting on amounts · 2 of 4 answered/);
   });
 
@@ -562,7 +562,7 @@ describe('the three-amount rule, with guests on the plan', () => {
       getSelectedFlock: () => guestFlock,
       budgetStatus: status({ submissionCount: 2, totalMembers: 2 }),
     });
-    expect(screen.getByText('No group number for a flock this size')).toBeTruthy();
+    expect(screen.getByText('No group number yet')).toBeTruthy();
     expect(container.textContent).toMatch(/There are 2 of you in the chat\./);
     expect(container.textContent).not.toMatch(/Guest answers from the link do not count/);
   });

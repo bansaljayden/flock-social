@@ -509,3 +509,15 @@ describe('lib/keyboardMotion.js', () => {
     expect(keyboardEaseAt(0.5)).toBeGreaterThan(0.75);
   });
 });
+
+describe('the chat cash pool sheet keeps the amount and its Submit above the keys', () => {
+  const CHAT = require('fs').readFileSync(require('path').join(__dirname, '../screens/ChatDetail.js'), 'utf8').replace(/\r\n/g, '\n');
+
+  test('the sheet is the hook\'s box, the amount through Skip is one kept region, and the room comes last', () => {
+    expect(CHAT).toContain('useScrollBoxKeyboard(poolSheetDrag.sheetRef, poolRoomRef);');
+    expect(CHAT).toMatch(/<div data-kb-keep="">\s*<div style=\{\{ marginBottom: '14px' \}\}>\s*<p [^>]*>Or enter a custom amount/);
+    const kept = CHAT.slice(CHAT.indexOf('<div data-kb-keep="">\n                    <div style={{ marginBottom: \'14px\' }}>'));
+    expect(kept.indexOf("'Skip, any budget works'")).toBeLessThan(kept.indexOf('{/* Budget Status'));
+    expect(CHAT).toMatch(/<div ref=\{poolRoomRef\} aria-hidden="true" \/>\s*<\/div>\s*<\/div>\s*\);\s*\}\)\(\)\}\s*\{\/\* Vote Panel \*\/\}/);
+  });
+});
