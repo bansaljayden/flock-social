@@ -9181,6 +9181,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         : f));
     } catch { /* keep the roster already on screen */ }
   }, [readRoster]);
+  // For a listener that subscribes once.
+  const refreshFlockRosterRef = useRef(null);
+  refreshFlockRosterRef.current = refreshFlockRoster;
 
   // Stamped at the START of a fetch, so the reconnect catch-up below cannot fire a second
   // read on top of one that is still in flight.
@@ -10930,9 +10933,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return unsub;
   }, [loadFlockVotes]);
 
-  // Somebody else in the plan asked more people, so "Going (3 of 5)" counts them.
+  // Somebody else in the plan asked more people, so "Going (3 of 5)" counts them. The event
+  // carries ids alone: a plan whose roster was read is read again for their names and faces.
   useEffect(() => onFlockMembersInvited((data) => {
     setFlocks(prev => prev.map(f => (f.id === data.flockId ? withMoreAsked(f, data.invitedUserIds, blockedIdsRef.current) : f)));
+    const held = flocksRef.current.find(f => f.id === data.flockId);
+    if (held && Array.isArray(held.askedIds)) refreshFlockRosterRef.current?.(data.flockId);
   }), []);
 
   // Typing indicator — throttled: emit once, suppress until stopped

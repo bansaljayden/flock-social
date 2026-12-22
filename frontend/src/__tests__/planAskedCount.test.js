@@ -143,12 +143,13 @@ describe('somebody else invites more people while the plan is open', () => {
   const start = app.indexOf('onFlockMembersInvited((data) => {');
   const src = `${app.slice(start, app.indexOf('}), []);', start))}})`;
 
-  const invite = (flocks, data, blocked = NO_BLOCKS) => {
+  const invite = (flocks, data, blocked = NO_BLOCKS, reads = []) => {
     let state = flocks;
     let handler = null;
     const setFlocks = (next) => { state = typeof next === 'function' ? next(state) : next; };
-    new Function('onFlockMembersInvited', 'setFlocks', 'withMoreAsked', 'blockedIdsRef', src)(
+    new Function('onFlockMembersInvited', 'setFlocks', 'withMoreAsked', 'blockedIdsRef', 'flocksRef', 'refreshFlockRosterRef', src)(
       (fn) => { handler = fn; return () => {}; }, setFlocks, withMoreAsked, { current: blocked },
+      { current: flocks }, { current: (id) => reads.push(id) },
     );
     handler(data);
     return state;
@@ -162,6 +163,15 @@ describe('somebody else invites more people while the plan is open', () => {
       // Nobody new is going yet.
       expect(after.members).toBe(shape.members);
     }
+  });
+
+  test('a plan whose roster was read is read again for the new faces, and no other plan is', () => {
+    const reads = [];
+    invite([{ id: 41, ...detailShape() }], event, NO_BLOCKS, reads);
+    expect(reads).toEqual([41]);
+    invite([{ id: 41, name: 'Never opened' }], event, NO_BLOCKS, reads);
+    invite([{ id: 42, ...detailShape() }], event, NO_BLOCKS, reads);
+    expect(reads).toEqual([41]);
   });
 
   test('somebody asked again after saying no is one person, and a blocked one is nobody', () => {
