@@ -20,7 +20,7 @@ import { tokenClaims, sameSignIn } from '../lib/sessionIdentity';
 import { isNativeShell } from '../lib/nativeShell';
 // The flock chat's half-written messages, held in memory for the session.
 import { clearFlockDrafts } from '../lib/flockDrafts';
-import { KEPT_PLAN_KEY } from '../lib/planLink';
+import { KEPT_PLAN_KEY, bindPlanPlace } from '../lib/planLink';
 // A Google photo link in a reply is read as no avatar (lib/avatarImage.js). See parseBody.
 import { withoutGooglePhotoLinks } from '../lib/avatarImage';
 import { changesTo, noteChange, readUntilQuiet } from '../lib/readUntilQuiet';
@@ -1164,6 +1164,8 @@ export async function signup(name, email, password, dateOfBirth) {
     throw err;
   }
   storeSession(data);
+  // Before the confirm email: the tab its link opens has none of this tab's own storage.
+  bindPlanPlace(data && data.user && data.user.id);
   identifyUser(data.user);
   track('signup', { method: 'email' });
   return data;

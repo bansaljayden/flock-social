@@ -1,10 +1,10 @@
 /** A venue's link, https://flockcorp.com/plan/<Google place id>: what it says, and the place kept through sign-up. */
 import {
-  isPlaceId, planLinkFor, planFromPath, keepPlanPlace, keptPlanPlace, keptPlanEntry, keptPlanFits, bindPlanPlace, forgetPlanPlace,
+  isPlaceId, planLinkFor, planFromPath, keepPlanPlace, keptPlanPlace, keptPlanEntry, keptPlanFits, keptPlanStillFits, bindPlanPlace, forgetPlanPlace,
   KEPT_PLAN_KEY, PLAN_FOR_KEY,
 } from '../lib/planLink';
 import { intentFromUrl } from '../services/pushNavigation';
-import { clearLocalSession } from '../services/api';
+import { clearLocalSession, signup } from '../services/api';
 
 const PLACE = 'ChIJN1t_tDeuEmsRUsoyG83frY4';
 
@@ -155,6 +155,55 @@ describe('whose plan a kept place opens in', () => {
     expect(keptPlanFits(kept, { id: 43, created_at: new Date().toISOString() })).toBe(false);
     expect(keptPlanFits(kept, {})).toBe(false);
     expect(keptPlanFits(kept, null)).toBe(false);
+  });
+
+  test('the first account to sign in keeps it: a later one in the same tab does not take it over', () => {
+    keepPlanPlace(PLACE);
+    bindPlanPlace(42);
+    // Signed out in another tab, which clears the account's copy and not this tab's own storage.
+    localStorage.removeItem(PLAN_FOR_KEY);
+    bindPlanPlace(43);
+    const kept = keptPlanEntry();
+    expect(kept).toEqual({ id: expect.any(String), placeId: PLACE, at: expect.any(Number), userId: '42' });
+    expect(keptPlanFits(kept, { id: 43 })).toBe(false);
+    expect(localStorage.getItem(PLAN_FOR_KEY)).toBeNull();
+    bindPlanPlace('42');
+    expect(JSON.parse(localStorage.getItem(PLAN_FOR_KEY)).userId).toBe('42');
+  });
+
+  test('an email sign-up names the new account before its confirm email, for the tab that link opens', async () => {
+    keepPlanPlace(PLACE);
+    const body = { token: 'tok', user: { id: 77, email_verified: false }, emailVerificationRequired: true, verificationSent: true };
+    const realFetch = global.fetch;
+    global.fetch = jest.fn(() => Promise.resolve({
+      ok: true,
+      status: 201,
+      headers: { get: (h) => (h.toLowerCase() === 'content-type' ? 'application/json' : null) },
+      json: () => Promise.resolve(body),
+      text: () => Promise.resolve(JSON.stringify(body)),
+    }));
+    try {
+      await signup('Jo Park', 'jo@example.com', 'a-long-password-1');
+    } finally {
+      global.fetch = realFetch;
+    }
+    sessionStorage.clear();
+    const kept = keptPlanEntry();
+    expect(kept).toEqual({ id: expect.any(String), placeId: PLACE, at: expect.any(Number), userId: '77' });
+    expect(keptPlanFits(kept, { id: 77 })).toBe(true);
+  });
+
+  test('a place queued at boot opens only while this tab still keeps that same place', () => {
+    keepPlanPlace(PLACE);
+    const queued = keptPlanEntry();
+    expect(keptPlanStillFits(queued, { id: 7 })).toBe(true);
+    // A session that ended after the queue read it took the place with it.
+    forgetPlanPlace();
+    expect(keptPlanStillFits(queued, { id: 7 })).toBe(false);
+    keepPlanPlace('ChIJOtherPlace0001');
+    expect(keptPlanStillFits(queued, { id: 7 })).toBe(false);
+    expect(keptPlanStillFits(keptPlanEntry(), { id: 7 })).toBe(true);
+    expect(keptPlanStillFits(null, { id: 7 })).toBe(false);
   });
 
   test('a sign-up left half done leaves nothing for another tab', () => {
