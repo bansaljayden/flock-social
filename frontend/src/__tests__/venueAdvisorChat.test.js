@@ -260,6 +260,8 @@ describe('Roost chat: the three answers are told apart', () => {
     const year = new Date().getFullYear();
     expect(sourcesLine([{ source: 'category_pattern', asOf: `${year}-11-03T12:00:00Z` }]))
       .toBe("Sources: Flock's forecast for places like yours (Nov 3).");
+    expect(sourcesLine([{ source: 'corpus', asOf: `${year}-05-18 (corpus frozen, collected spring 2026)` }]))
+      .toBe('Sources: Google patterns of venues like yours (May 18).');
     await askWith(CARD_MOVE);
     expect(screen.getByText(/^Sources: Flock's forecast for places like yours \(Nov 3(, 2026)?\), Roost playbook\.$/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/category[ _]pattern/i);
@@ -940,6 +942,24 @@ describe('Roost chat: Birdie is in the room', () => {
 });
 
 describe('Roost chat: copy pins on the source itself', () => {
+  test('every source the server puts on a fact has a name an owner can read', () => {
+    const { sourcesLine } = require('../components/VenueAdvisorChat');
+    const backend = path.resolve(__dirname, '..', '..', '..', 'backend');
+    const files = [
+      ...fs.readdirSync(path.join(backend, 'services'))
+        .filter((f) => /^(advisor|roost|lastNightVerdict)\w*\.js$/.test(f))
+        .map((f) => path.join(backend, 'services', f)),
+      path.join(backend, 'routes', 'advisor.js'),
+    ];
+    const keys = new Set();
+    for (const file of files) {
+      for (const m of fs.readFileSync(file, 'utf8').matchAll(/\bsource: '([a-z_]+)'/g)) keys.add(m[1]);
+    }
+    expect(keys.has('corpus') && keys.has('intake')).toBe(true);
+    const bare = [...keys].filter((k) => sourcesLine([{ source: k, asOf: null }]) === `Sources: ${k.replace(/_/g, ' ')}.`);
+    expect(bare).toEqual([]);
+  });
+
   test('the product name is said once per screen: the cards title the surface, this block does not', () => {
     // Both constants still exist, so a rename is still one line each.
     expect(SRC).toMatch(/const ADVISOR_NAME = 'Roost';/);
