@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { askedMemberIds, askedCount, notGoingPeople, withMoreAsked } = require('../lib/planAsked');
-const { readUntilQuiet } = require('../lib/readUntilQuiet');
+const { readUntilQuiet, spacedReads } = require('../lib/readUntilQuiet');
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 
@@ -138,18 +138,81 @@ describe('a member who accepts live, on the plan screen', () => {
   });
 });
 
+describe('news that repeats starts one read at once and one per gap after', () => {
+  beforeEach(() => { jest.useFakeTimers(); jest.setSystemTime(new Date(2026, 11, 22, 12, 0, 0)); });
+  afterEach(() => { jest.useRealTimers(); });
+
+  test('the first is read at once, a burst inside the gap is one more read, at the end of the gap', () => {
+    const reads = [];
+    const ask = spacedReads((key) => reads.push(key), 5000);
+    ask(41);
+    expect(reads).toEqual([41]);
+    for (let i = 0; i < 40; i += 1) { jest.advanceTimersByTime(100); ask(41); }
+    expect(reads).toEqual([41]);
+    jest.advanceTimersByTime(999);
+    expect(reads).toEqual([41]);
+    jest.advanceTimersByTime(1);
+    expect(reads).toEqual([41, 41]);
+    // Quiet since: nothing more is read.
+    jest.advanceTimersByTime(60000);
+    expect(reads).toEqual([41, 41]);
+  });
+
+  test('news that never stops is one read per gap', () => {
+    const reads = [];
+    const ask = spacedReads((key) => reads.push(key), 5000);
+    for (let i = 0; i < 600; i += 1) { ask(41); jest.advanceTimersByTime(100); }
+    // A minute of ten events a second: the first, then one each five seconds.
+    expect(reads.length).toBe(13);
+  });
+
+  test('news after a quiet gap is read at once again', () => {
+    const reads = [];
+    const ask = spacedReads((key) => reads.push(key), 5000);
+    ask(41);
+    jest.advanceTimersByTime(5000);
+    ask(41);
+    expect(reads).toEqual([41, 41]);
+  });
+
+  test('each plan keeps its own gap', () => {
+    const reads = [];
+    const ask = spacedReads((key) => reads.push(key), 5000);
+    ask(41);
+    ask(42);
+    ask(41);
+    expect(reads).toEqual([41, 42]);
+    jest.advanceTimersByTime(5000);
+    expect(reads).toEqual([41, 42, 41]);
+  });
+
+  test('stopping drops the read still waiting, and a later ask starts again', () => {
+    const reads = [];
+    const ask = spacedReads((key) => reads.push(key), 5000);
+    ask(41);
+    ask(41);
+    ask.stop();
+    jest.advanceTimersByTime(60000);
+    expect(reads).toEqual([41]);
+    ask(41);
+    expect(reads).toEqual([41, 41]);
+  });
+});
+
 // The invite event, lifted from App.js: Jo asks two more while Ava looks at the plan.
 describe('somebody else invites more people while the plan is open', () => {
   const start = app.indexOf('onFlockMembersInvited((data) => {');
-  const src = `${app.slice(start, app.indexOf('}), []);', start))}})`;
+  const src = `${app.slice(start, app.indexOf('\n    });', start))}\n})`;
+  // The whole effect, from the line that makes its spaced reader to its dependency list.
+  const effect = app.slice(app.lastIndexOf('useEffect(() => {', start), app.indexOf('}, []);', start));
 
   const invite = (flocks, data, blocked = NO_BLOCKS, reads = []) => {
     let state = flocks;
     let handler = null;
     const setFlocks = (next) => { state = typeof next === 'function' ? next(state) : next; };
-    new Function('onFlockMembersInvited', 'setFlocks', 'withMoreAsked', 'blockedIdsRef', 'flocksRef', 'refreshFlockRosterRef', src)(
+    new Function('onFlockMembersInvited', 'setFlocks', 'withMoreAsked', 'blockedIdsRef', 'flocksRef', 'reread', src)(
       (fn) => { handler = fn; return () => {}; }, setFlocks, withMoreAsked, { current: blocked },
-      { current: flocks }, { current: (id) => reads.push(id) },
+      { current: flocks }, (id) => reads.push(id),
     );
     handler(data);
     return state;
@@ -172,6 +235,22 @@ describe('somebody else invites more people while the plan is open', () => {
     invite([{ id: 41, name: 'Never opened' }], event, NO_BLOCKS, reads);
     invite([{ id: 42, ...detailShape() }], event, NO_BLOCKS, reads);
     expect(reads).toEqual([41]);
+  });
+
+  test('an event that names nobody reads nothing and counts nobody', () => {
+    const plan = { id: 41, ...detailShape() };
+    for (const invitedUserIds of [[], undefined, null, 'x']) {
+      const reads = [];
+      expect(invite([plan], { ...event, invitedUserIds }, NO_BLOCKS, reads)).toEqual([plan]);
+      expect(reads).toEqual([]);
+    }
+  });
+
+  test('the read the event starts is the spaced one, and leaving stops what is still waiting', () => {
+    expect(effect).toMatch(/const reread = spacedReads\(\(flockId\) => refreshFlockRosterRef\.current\?\.\(flockId\), ROSTER_REREAD_GAP_MS\);/);
+    expect(effect).toMatch(/return \(\) => \{ off\(\); reread\.stop\(\); \};/);
+    expect(effect).not.toMatch(/refreshFlockRosterRef\.current\?\.\(data\.flockId\)/);
+    expect(app).toMatch(/const ROSTER_REREAD_GAP_MS = 5000;/);
   });
 
   test('somebody asked again after saying no is one person, and a blocked one is nobody', () => {
