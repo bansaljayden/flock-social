@@ -15,7 +15,7 @@ const {
 } = require('../utils/blocks');
 // The vote tally is routes/venues.js's, not a copy of it. See the note at
 // vote_venue below.
-const { collectVoteRows, tailorVotes, voteDealsFor, votingClosedReason, VOTE_PLAN_LOCK_SQL, notifyHostVotesIn } = require('../routes/venues');
+const { collectVoteRows, tailorVotes, voteDealsFor, votingClosedReason, VOTE_WRITE_LOCK_SQL, notifyHostVotesIn } = require('../routes/venues');
 const { isPlaceIdShaped, isKnownVenue } = require('../utils/places');
 const { SYSTEM_KINDS, writeSystemMessage } = require('../utils/systemMessages');
 const {
@@ -1527,8 +1527,8 @@ function registerHandlers(io, socket) {
         );
         // Then the plan's row, before the old vote row goes, so a plan delete
         // and this switch queue rather than deadlock (routes/venues.js
-        // VOTE_PLAN_LOCK_SQL, the same statement the REST vote takes).
-        await voteClient.query(VOTE_PLAN_LOCK_SQL, [flockId]);
+        // VOTE_WRITE_LOCK_SQL, the same statement the REST vote takes).
+        await voteClient.query(VOTE_WRITE_LOCK_SQL, [flockId]);
         await voteClient.query(
           'DELETE FROM venue_votes WHERE flock_id = $1 AND user_id = $2 AND venue_name <> $3',
           [flockId, user.id, venue_name]

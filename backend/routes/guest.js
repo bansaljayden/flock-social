@@ -27,7 +27,7 @@ const {
 // announced through it rather than emitted from here. VOTE_PLAN_LOCK_SQL is the
 // lock a vote switch takes on the plan's row before any vote row; the guest
 // vote and a new guest RSVP below take the same one before they write.
-const { broadcastGuestVote, VOTE_PLAN_LOCK_SQL, votingClosedFor } = require('./venues');
+const { broadcastGuestVote, VOTE_PLAN_LOCK_SQL, VOTE_WRITE_LOCK_SQL, votingClosedFor } = require('./venues');
 const { pushIfOffline } = require('../services/pushHelper');
 // The budget door for a guest runs the member door's settle and publication
 // (routes/budget.js exports them for exactly this), so there is one of each.
@@ -871,10 +871,10 @@ router.post('/:token/vote',
           await client.query('BEGIN');
           await client.query("SELECT pg_advisory_xact_lock(hashtext('guest_vote:' || $1::text))", [String(guestId)]);
           // Then the plan's row, before any vote row, the order the member votes take
-          // (VOTE_PLAN_LOCK_SQL in routes/venues.js has why). A plan delete locks the plan and
+          // (VOTE_WRITE_LOCK_SQL in routes/venues.js has why). A plan delete locks the plan and
           // cascades through its votes, so the other order deadlocks. A plan deleted while this
           // waits leaves no row, and the insert below writes nothing.
-          await client.query(VOTE_PLAN_LOCK_SQL, [link.flock_id]);
+          await client.query(VOTE_WRITE_LOCK_SQL, [link.flock_id]);
           await client.query(
             'DELETE FROM guest_votes WHERE flock_id = $1 AND guest_rsvp_id = $2 AND venue_name <> $3',
             [link.flock_id, guestId, venueName]

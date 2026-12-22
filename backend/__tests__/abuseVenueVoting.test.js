@@ -56,8 +56,8 @@ async function dispatch(sql, params) {
   if (/^COMMIT/i.test(flat)) { txnVotes = null; return { rows: [], rowCount: 0 }; }
   if (/pg_advisory_xact_lock/.test(flat)) return { rows: [], rowCount: 0 };
   // The plan's row, which both vote writers lock after flockvote: and before any vote row
-  // (routes/venues.js VOTE_PLAN_LOCK_SQL).
-  if (/^SELECT id FROM flocks WHERE id = \$1 FOR KEY SHARE$/.test(flat)) {
+  // (routes/venues.js VOTE_WRITE_LOCK_SQL).
+  if (/^SELECT id FROM flocks WHERE id = \$1 FOR SHARE$/.test(flat)) {
     return world.flock ? { rows: [{ id: FLOCK }], rowCount: 1 } : { rows: [], rowCount: 0 };
   }
 
@@ -515,7 +515,7 @@ test('a switched vote takes flockvote:, then the plan\'s row, before it touches 
   assert.strictEqual(r.status, 201, r.text);
   const at = (re) => log.findIndex((q) => re.test(q.sql));
   const lock = at(/pg_advisory_xact_lock\(hashtext\('flockvote:'/);
-  const plan = at(/^SELECT id FROM flocks WHERE id = \$1 FOR KEY SHARE$/);
+  const plan = at(/^SELECT id FROM flocks WHERE id = \$1 FOR SHARE$/);
   const cleared = at(/^DELETE FROM venue_votes WHERE flock_id = \$1 AND user_id = \$2 AND venue_name <> \$3$/);
   const written = at(/^INSERT INTO venue_votes/);
   assert.ok(lock > -1 && lock < plan && plan < cleared && cleared < written,

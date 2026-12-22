@@ -732,14 +732,14 @@ for (const [door, castVote, gone] of VOTE_DOORS) {
     let outcome;
     try {
       const voting = castVote(flockId, ava, 'New Pick');
-      const queued = await waitForWaiter('the vote', (w) => /FOR KEY SHARE|INSERT INTO venue_votes/.test(w.query));
+      const queued = await waitForWaiter('the vote', (w) => /FOR SHARE|INSERT INTO venue_votes/.test(w.query));
       const failed = await del.finish();
       assert.equal(failed, null, failedDelete(failed));
       await del.end('COMMIT');
       outcome = await voting;
       // It waits on the plan before it deletes its old vote, the row the
       // delete's cascade needs.
-      assert.match(flat(queued.query), /^SELECT id FROM flocks WHERE id = \$1 FOR KEY SHARE$/);
+      assert.match(flat(queued.query), /^SELECT id FROM flocks WHERE id = \$1 FOR SHARE$/);
     } finally {
       await del.end();
     }
@@ -749,8 +749,8 @@ for (const [door, castVote, gone] of VOTE_DOORS) {
 }
 
 test('two members switching their votes at once do not wait on each other for the plan\'s row', async () => {
-  // A key share, not FOR UPDATE: it is the lock the vote's own foreign key
-  // takes anyway, so taking it first costs the plan's voters nothing.
+  // A share, not FOR UPDATE: shares never wait on each other, so taking one
+  // first costs the plan's voters nothing.
   const host = await mkUser('Host Pair');
   const ava = await mkUser('Ava Pair');
   const bo = await mkUser('Bo Pair');
@@ -759,7 +759,7 @@ test('two members switching their votes at once do not wait on each other for th
   await addMember(flockId, bo, 'accepted');
   const avaOld = await memberVote(flockId, ava, 'Old Pick');
 
-  // Ava's switch stops after it has taken the plan's key share, at the delete
+  // Ava's switch stops after it has taken the plan's share, at the delete
   // of her old vote, which the test holds.
   const hold = await holder();
   let boVote = null;
@@ -769,7 +769,7 @@ test('two members switching their votes at once do not wait on each other for th
     avaVote = call('POST', `/api/flocks/${flockId}/vote`, { token: ava.token, body: { venue_name: 'Ava New' } });
     await waitForWaiter('Ava\'s switch', (w) => /DELETE FROM venue_votes/.test(w.query));
     boVote = call('POST', `/api/flocks/${flockId}/vote`, { token: bo.token, body: { venue_name: 'Bo Pick' } });
-    const bos = await finishedOrQueued(boVote, (w) => /FOR KEY SHARE/.test(w.query));
+    const bos = await finishedOrQueued(boVote, (w) => /FOR SHARE/.test(w.query));
     assert.equal(bos, 'finished', 'Bo\'s vote waited on Ava\'s hold of the plan');
   } finally {
     await hold.end();
@@ -786,6 +786,51 @@ const GUEST_VOTE_LOCK = "SELECT pg_advisory_xact_lock(hashtext('guest_vote:' || 
 
 // A plan with a guest holding a vote, and a second venue already on the table:
 // a guest can only vote for a venue the plan is considering.
+test('a lock-in waits for a vote already being written, so the vote lands before the place is locked in', async () => {
+  const host = await mkUser('Host Lockin');
+  const ava = await mkUser('Ava Lockin');
+  const flockId = await mkFlock(host);
+  await addMember(flockId, ava, 'accepted');
+  const avaOld = await memberVote(flockId, ava, 'Old Pick');
+
+  // Ava's switch stops after it has taken the plan's share, at the delete of her old vote.
+  const hold = await holder();
+  let avaVote = null;
+  let lockIn = null;
+  try {
+    await hold.client.query('SELECT id FROM venue_votes WHERE id = $1 FOR UPDATE', [avaOld]);
+    avaVote = call('POST', `/api/flocks/${flockId}/vote`, { token: ava.token, body: { venue_name: 'Ava New' } });
+    await waitForWaiter('Ava\'s switch', (w) => /DELETE FROM venue_votes/.test(w.query));
+    lockIn = socketFor(host).fire('select_venue', { flockId, venue_name: 'Old Pick' });
+    assert.equal(await finishedOrQueued(lockIn, (w) => /UPDATE flocks/.test(w.query)), 'queued',
+      'the lock-in went ahead of a vote already being written');
+  } finally {
+    await hold.end();
+  }
+  assert.equal((await avaVote).status, 201);
+  await lockIn;
+  assert.deepEqual(await votesOf(flockId, ava), ['Ava New']);
+  const { rows } = await pool.query('SELECT status FROM flocks WHERE id = $1', [flockId]);
+  assert.equal(rows[0].status, 'confirmed');
+});
+
+for (const [said, kept] of [['in', ['Link Pick']], ['out', []]]) {
+  test(`a place locked in: a guest who said ${said} and joins on the link ${said === 'in' ? 'keeps the vote the tally counted' : 'adds no vote the tally never counted'}`, async () => {
+    const host = await mkUser('Host Locked Carry');
+    const uma = await mkUser('Uma Locked');
+    const flockId = await mkFlock(host, { status: 'confirmed' });
+    const link = await mkLink(flockId, host);
+    const g = await guestRow(flockId, 'Uma', said);
+    await guestVote(flockId, g, 'Link Pick', 1);
+
+    const res = await call('POST', `/api/guest/${link}/join`, { token: uma.token, body: { guestToken: g.guest_token } });
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.joined, true, 'a place locked in still takes new members');
+    assert.equal(await hidden(g), true);
+    assert.deepEqual(await votesOf(flockId, uma), kept);
+  });
+}
+
 async function planWithGuestVote(label) {
   const host = await mkUser(`Host ${label}`);
   const flockId = await mkFlock(host);
@@ -823,14 +868,14 @@ test('the guest link: a guest switching their vote while the plan is deleted: bo
   let res;
   try {
     const voting = call('POST', `/api/guest/${link}/vote`, { body: { guestToken: g.guest_token, venueName: 'New Pick' } });
-    const queued = await waitForWaiter('the guest\'s switch', (w) => /FOR KEY SHARE|INSERT INTO guest_votes/.test(w.query));
+    const queued = await waitForWaiter('the guest\'s switch', (w) => /FOR SHARE|INSERT INTO guest_votes/.test(w.query));
     const failed = await del.finish();
     assert.equal(failed, null, failedDelete(failed));
     await del.end('COMMIT');
     res = await voting;
     // It waits on the plan before it deletes the guest's old vote, the row the
     // delete's cascade needs.
-    assert.match(flat(queued.query), /^SELECT id FROM flocks WHERE id = \$1 FOR KEY SHARE$/);
+    assert.match(flat(queued.query), /^SELECT id FROM flocks WHERE id = \$1 FOR SHARE$/);
   } finally {
     await del.end();
   }
