@@ -107,20 +107,34 @@ describe('editing a profile on an account that has no password', () => {
     const payload = api.updateProfile.mock.calls[0][0];
     expect(payload.name).toBe('Sam');
     expect('current_password' in payload).toBe(false);
-    expect(queryByText('Current password is required to save changes')).toBeNull();
+    expect(queryByText(/current password/i)).toBeNull();
   });
 
-  it('still asks a password account for its password, and sends it', async () => {
-    const { getByText, getByLabelText, getByRole } = openEditProfile({
+  it("saves a password account's bio with no password, and sends none", async () => {
+    api.updateProfile.mockResolvedValueOnce({ user: { name: 'Sam', email: 'sam@example.com', bio: 'Tacos on Fridays' } });
+    const { getByText, getByLabelText } = openEditProfile({
       email: 'sam@example.com', sign_in_method: 'password',
     });
     expect(getByText('Security')).toBeTruthy();
-
+    fireEvent.change(getByLabelText('Bio'), { target: { value: 'Tacos on Fridays' } });
     fireEvent.click(getByText('Save changes'));
-    await waitFor(() => expect(getByRole('alert').textContent).toBe('Current password is required to save changes'));
-    expect(api.updateProfile).not.toHaveBeenCalled();
+    await waitFor(() => expect(api.updateProfile).toHaveBeenCalledTimes(1));
+    const payload = api.updateProfile.mock.calls[0][0];
+    expect(payload.bio).toBe('Tacos on Fridays');
+    expect('current_password' in payload).toBe(false);
+  });
 
-    api.updateProfile.mockResolvedValueOnce({ user: { name: 'Sam', email: 'sam@example.com', bio: '' } });
+  it('asks for the password to move the email, right above Save, and sends it once typed', async () => {
+    const { getByText, getByLabelText, getByRole } = openEditProfile({
+      email: 'sam@example.com', sign_in_method: 'password',
+    });
+    fireEvent.change(getByLabelText('Email *'), { target: { value: 'sam@work.example' } });
+    fireEvent.click(getByText('Save changes'));
+    await waitFor(() => expect(getByRole('alert').textContent).toBe('Enter your current password to change your email, phone or password.'));
+    expect(api.updateProfile).not.toHaveBeenCalled();
+    expect(getByText('Save changes').closest('button').previousElementSibling).toBe(getByRole('alert'));
+
+    api.updateProfile.mockResolvedValueOnce({ user: { name: 'Sam', email: 'sam@work.example', bio: '' } });
     fireEvent.change(getByLabelText('Current password'), { target: { value: 'Password1' } });
     fireEvent.click(getByText('Save changes'));
     await waitFor(() => expect(api.updateProfile).toHaveBeenCalledTimes(1));

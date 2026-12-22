@@ -109,7 +109,14 @@ const EditProfileForm = ({
 
                   if (!editName.trim()) { setEditError('Name is required'); return; }
                   if (!editEmail.trim()) { setEditError('Email is required'); return; }
-                  if (passwordAccount && !currentPw) { setEditError('Current password is required to save changes'); return; }
+                  // Only a new address, phone number or password needs the current password (the server's rule).
+                  const lastTen = (p) => String(p || '').replace(/\D/g, '').slice(-10);
+                  const movesAddress = editEmail.trim() !== String(authUser?.email || '').trim();
+                  const movesPhone = lastTen(editPhone) !== lastTen(profilePhone);
+                  if (passwordAccount && !currentPw && (movesAddress || movesPhone || newPw)) {
+                    setEditError('Enter your current password to change your email, phone or password.');
+                    return;
+                  }
                   // All three of the server's rules, said together.
                   if (newPw && (newPw.length < 8 || !/[A-Z]/.test(newPw) || !/[0-9]/.test(newPw))) { setEditError('New password needs at least 8 characters, with one uppercase letter and one number'); return; }
                   if (newPw && newPw !== confirmPw) { setEditError('New passwords do not match'); return; }
@@ -126,8 +133,8 @@ const EditProfileForm = ({
                       email: editEmail.trim(),
                       bio: trimmedBio,
                     };
-                    // Only a password account has one to send.
-                    if (passwordAccount) payload.current_password = currentPw;
+                    // Only a password account has one to send, and only when it was typed.
+                    if (passwordAccount && currentPw) payload.current_password = currentPw;
                     // Left out entirely when the field is blank: undefined falls out of
                     // JSON.stringify, and the server reads an absent phone as "leave the
                     // column alone".
@@ -207,31 +214,6 @@ const EditProfileForm = ({
                       </button>
                     </div>
 
-                    <div ref={resultRef} />
-                    {editError && (
-                      <div role="alert" style={{ backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 'var(--r-sm)', padding: '10px 14px', marginBottom: '14px', color: colors.redText, fontSize: 'var(--t-label)', fontWeight: '600' }}>{editError}</div>
-                    )}
-                    {editSuccess && (
-                      <div role="status" style={{ backgroundColor: 'rgba(45,90,135,0.10)', border: '1px solid rgba(45,90,135,0.35)', borderRadius: 'var(--r-sm)', padding: '10px 14px', marginBottom: '14px', color: colors.steel, fontSize: 'var(--t-label)', fontWeight: '600' }}>
-                        {withSupportAddress(editSuccess)}
-                        {/* Only after an address change, and only while the mailbox is
-                            one we can still write to. */}
-                        {verifyPending && !verifyRefused && (
-                          <button
-                            type="button"
-                            className="hit44"
-                            onClick={handleResendVerification}
-                            disabled={resendCooldown > 0}
-                            style={{ display: 'block', marginTop: '8px', padding: 0, background: 'none', border: 'none', color: colors.navy, fontSize: 'var(--t-label)', fontWeight: '600', textDecoration: 'underline', cursor: resendCooldown > 0 ? 'not-allowed' : 'pointer', opacity: resendCooldown > 0 ? 0.5 : 1 }}
-                          >
-                            {resendCooldown > 0
-                              ? 'Try again in ' + resendCooldown + 's'
-                              : (verifyLinkSent ? 'Send the link again' : 'Send the link')}
-                          </button>
-                        )}
-                      </div>
-                    )}
-
                     <div style={{ marginBottom: '12px' }}>
                       <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '4px' }} htmlFor="profile-name-input">Display name *</label>
                       <input id="profile-name-input" type="text" value={editName} onChange={(e) => setEditName(e.target.value)} style={styles.input} autoComplete="off" />
@@ -271,9 +253,9 @@ const EditProfileForm = ({
                       <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, marginBottom: '12px' }}>Security</p>
 
                       <div style={{ marginBottom: '12px' }}>
-                        <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '4px' }}>Current password *</label>
+                        <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '4px' }}>Current password</label>
                         <div style={pwFieldStyle}>
-                          <input aria-label="Current password" type={showCurrentPw ? 'text' : 'password'} value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} placeholder="Required to save changes" style={{ ...styles.input, paddingRight: '40px' }} autoComplete="off" />
+                          <input aria-label="Current password" type={showCurrentPw ? 'text' : 'password'} value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} placeholder="To change email, phone or password" style={{ ...styles.input, paddingRight: '40px' }} autoComplete="off" />
                           <button className="hit44" type="button" aria-label={showCurrentPw ? 'Hide current password' : 'Show current password'} onClick={() => setShowCurrentPw(!showCurrentPw)} style={eyeBtnStyle}><EyeSvg show={showCurrentPw} /></button>
                         </div>
                       </div>
@@ -294,6 +276,32 @@ const EditProfileForm = ({
                         </div>
                       )}
                     </div>
+                    )}
+
+                    {/* The answer to Save, beside it. */}
+                    <div ref={resultRef} />
+                    {editError && (
+                      <div role="alert" style={{ backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 'var(--r-sm)', padding: '10px 14px', marginBottom: '14px', color: colors.redText, fontSize: 'var(--t-label)', fontWeight: '600' }}>{editError}</div>
+                    )}
+                    {editSuccess && (
+                      <div role="status" style={{ backgroundColor: 'rgba(45,90,135,0.10)', border: '1px solid rgba(45,90,135,0.35)', borderRadius: 'var(--r-sm)', padding: '10px 14px', marginBottom: '14px', color: colors.steel, fontSize: 'var(--t-label)', fontWeight: '600' }}>
+                        {withSupportAddress(editSuccess)}
+                        {/* Only after an address change, and only while the mailbox is
+                            one we can still write to. */}
+                        {verifyPending && !verifyRefused && (
+                          <button
+                            type="button"
+                            className="hit44"
+                            onClick={handleResendVerification}
+                            disabled={resendCooldown > 0}
+                            style={{ display: 'block', marginTop: '8px', padding: 0, background: 'none', border: 'none', color: colors.navy, fontSize: 'var(--t-label)', fontWeight: '600', textDecoration: 'underline', cursor: resendCooldown > 0 ? 'not-allowed' : 'pointer', opacity: resendCooldown > 0 ? 0.5 : 1 }}
+                          >
+                            {resendCooldown > 0
+                              ? 'Try again in ' + resendCooldown + 's'
+                              : (verifyLinkSent ? 'Send the link again' : 'Send the link')}
+                          </button>
+                        )}
+                      </div>
                     )}
 
                     <button
