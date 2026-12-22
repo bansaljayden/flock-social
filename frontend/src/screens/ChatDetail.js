@@ -55,6 +55,7 @@ import useKeyboardComposer from '../hooks/useKeyboardComposer';
 import { holdStatusBarOverDark } from '../services/systemBars';
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 import useSheetDrag from '../hooks/useSheetDrag';
+import useMenuKeys from '../hooks/useMenuKeys';
 import { hapticSuccess, hapticSelection } from '../services/haptics';
 
 /* A half-written message, per flock, for the length of the session. */
@@ -429,6 +430,9 @@ export default function ChatDetail({
     const poolSheetDrag = useSheetDrag(() => { setShowChatPool(false); setShowCreateBill(false); });
     const voteSheetDrag = useSheetDrag(() => setShowVotePanel(false));
     const inviteSheetDrag = useSheetDrag(() => setShowFlockInviteModal(false));
+    const flockMenuRef = React.useRef(null);
+    const flockMenuButtonRef = React.useRef(null);
+    useMenuKeys(showFlockMenu, () => setShowFlockMenu(false), flockMenuRef, flockMenuButtonRef);
 
     // The composer's text, mirrored, and App.js is still the authority.
     /* Module scope, not localStorage: a draft is worth a trip back to the same flock in
@@ -1668,9 +1672,9 @@ export default function ChatDetail({
                   cash pool are all tiles in ComposerPlusSheet now. */}
             </div>
             <div style={{ position: 'relative', flexShrink: 0 }}>
-              <button aria-label="More options" className="hit44" onClick={() => setShowFlockMenu(!showFlockMenu)} style={{ width: '34px', height: '34px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.15)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.moreVertical('white', 16)}</button>
+              <button aria-label="More options" className="hit44" onClick={() => setShowFlockMenu(!showFlockMenu)} ref={flockMenuButtonRef} aria-expanded={showFlockMenu} style={{ width: '34px', height: '34px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.15)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.moreVertical('white', 16)}</button>
               {showFlockMenu && (
-                <div style={{ position: 'absolute', top: '38px', right: 0, backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', minWidth: '180px', zIndex: 60, overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
+                <div ref={flockMenuRef} style={{ position: 'absolute', top: '38px', right: 0, backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', minWidth: '180px', zIndex: 60, overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
                   {/* Cancel plan, the host's way out that is not Leave. */}
                   {isCreator && !planClosed && (
                     <button type="button" className="hit44 glass-btn" onClick={() => { setShowFlockMenu(false); setCancelPlanStep('confirm'); }} style={{ width: '100%', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '10px', border: 'none', boxShadow: 'inset 0 -1px 0 var(--border-subtle)', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer', fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--accent-red-text)', textAlign: 'left' }}>
@@ -2607,7 +2611,8 @@ export default function ChatDetail({
           // Popular chains nearby that aren't already vote options
           // Filter by budget ceiling when available
           const budgetMaxPrice = budgetStatus?.isReady && budgetStatus?.ceiling ? getMaxPriceLevel(budgetStatus.ceiling) : 4;
-          const suggestedVenues = popularVenues.filter(v => !votesWithAssigned.find(fv => fv.venue === v.name)).filter(v => !v.price_level || v.price_level <= budgetMaxPrice).slice(0, 8);
+          // A locked plan's place is chosen, so the sheet offers no new ones.
+          const suggestedVenues = planLocked ? [] : popularVenues.filter(v => !votesWithAssigned.find(fv => fv.venue === v.name)).filter(v => !v.price_level || v.price_level <= budgetMaxPrice).slice(0, 8);
 
           return (
             <div className="modal-backdrop" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'flex-end', zIndex: 50 }}>
@@ -2621,14 +2626,14 @@ export default function ChatDetail({
                 <div aria-hidden="true" style={{ width: '40px', height: '4px', backgroundColor: 'var(--pill-bg)', borderRadius: '2px', margin: '0 auto 12px' }} />
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                   <div>
-                    <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>{Icons.vote(colors.navy, 20)} Vote for a venue</h2>
+                    <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>{Icons.vote(colors.navy, 20)} {planLocked ? 'The vote' : 'Vote for a venue'}</h2>
                     {/* The tally is empty until it is read, and an empty tally
                         counted "0 votes cast" over votes that existed. The
                         count's line is drawn instead until the read lands. */}
                     {votesLoading && flockVotes.length === 0 ? (
                       <SkeletonBar width={120} height={11} style={{ margin: '5px 0 2px' }} />
                     ) : (
-                      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '2px 0 0' }}>{totalVoters} vote{totalVoters !== 1 ? 's' : ''} cast{myVote ? ` · You voted for ${myVote}` : ''}</p>
+                      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '2px 0 0' }}>{planLocked && flock.venue ? `Locked in at ${flock.venue}` : <>{totalVoters} vote{totalVoters !== 1 ? 's' : ''} cast{myVote ? ` · You voted for ${myVote}` : ''}</>}</p>
                     )}
                   </div>
                   <button aria-label="Close" className="hit44" onClick={() => setShowVotePanel(false)} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--bg-hover)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.x(colors.textSecondary, 18)}</button>
@@ -2727,6 +2732,11 @@ export default function ChatDetail({
                     <BirdieStill bird={WARM_BIRD} size={64} style={{ margin: '0 auto 8px' }} />
                     <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 12px', fontWeight: '500' }}>{votesError}</p>
                     <button className="hit44 glass-btn glass-navy" onClick={() => loadFlockVotes(selectedFlockId)} style={{ padding: '10px 16px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
+                  </div>
+                ) : planLocked ? (
+                  <div style={{ padding: '20px', textAlign: 'center', backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--r-md)', marginBottom: '16px' }}>
+                    <BirdieStill size={64} style={{ margin: '0 auto 8px' }} />
+                    <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-tertiary)', margin: 0, fontWeight: '500' }}>No votes were cast.</p>
                   </div>
                 ) : (
                   <div style={{ padding: '20px', textAlign: 'center', backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--r-md)', marginBottom: '16px' }}>
