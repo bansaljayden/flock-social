@@ -4,7 +4,7 @@ import { trackPushOpened } from './api';
 // The one reader for a friend's code, shared with the scanner, the code field and the
 // website page (lib/friendCode.js).
 import { normalizeFriendCode } from '../lib/friendCode';
-import { planFromPath, keptPlanPlace, forgetPlanPlace } from '../lib/planLink';
+import { planFromPath, keptPlanEntry } from '../lib/planLink';
 
 const FLOCK_TYPES = new Set([
   'flock_invite', 'flock_message', 'flock_rsvp', 'flock_confirmed', 'flock_updated',
@@ -421,10 +421,10 @@ export function startPushNavigation() {
   // 1. The URL the app was opened with. A tap that had to open a new window
   //    lands here, not on the service worker message.
   handleDeepLinkUrl(window.location.href);
-  // The place a website /plan/ page kept for this tab waits with it, unless the URL brought its own.
-  const keptPlace = keptPlanPlace();
-  if (keptPlace && queue.length) forgetPlanPlace();
-  else if (keptPlace) emit({ screen: 'plan', placeId: keptPlace, type: 'link' });
+  // The place a website /plan/ page kept waits with it, with when and where it was kept, for the
+  // app to check against the account. A URL that brought its own link leaves it kept for its tab.
+  const kept = keptPlanEntry();
+  if (kept && !queue.length) emit({ screen: 'plan', placeId: kept.placeId, type: 'link', kept: { at: kept.at, sameTab: kept.sameTab } });
 
   // 2. Service worker click messages (app already open, or reopened by the SW).
   if ('serviceWorker' in navigator) {
