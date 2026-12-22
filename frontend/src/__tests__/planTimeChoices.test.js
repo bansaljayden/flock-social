@@ -74,3 +74,33 @@ test('a cleared field picks nothing', () => {
   fireEvent.change(field, { target: { value: '' } });
   expect(onPick).not.toHaveBeenCalled();
 });
+
+describe('a desktop browser that opens no clock for a time box', () => {
+  const realMatchMedia = window.matchMedia;
+  const pointer = (fine) => { window.matchMedia = (q) => ({ matches: fine && /pointer: fine/.test(q), media: q }); };
+  afterEach(() => { window.matchMedia = realMatchMedia; });
+
+  test('shows the box while it has the keyboard, in place of the words', () => {
+    pointer(true);
+    render(React.createElement(AnotherTime, { value: '9 PM', onPick: jest.fn() }));
+    const field = screen.getByLabelText('Pick another time');
+    const words = screen.getByText('Another time');
+    expect(field.style.opacity).toBe('0');
+    expect(words.style.visibility).toBe('visible');
+    fireEvent.focus(field);
+    expect(field.style.opacity).toBe('1');
+    expect(words.style.visibility).toBe('hidden');
+    fireEvent.blur(field);
+    expect(field.style.opacity).toBe('0');
+    expect(words.style.visibility).toBe('visible');
+  });
+
+  test('a phone keeps the words, its own clock covers the box', () => {
+    pointer(false);
+    render(React.createElement(AnotherTime, { value: '9 PM', onPick: jest.fn() }));
+    const field = screen.getByLabelText('Pick another time');
+    fireEvent.focus(field);
+    expect(field.style.opacity).toBe('0');
+    expect(screen.getByText('Another time').style.visibility).toBe('visible');
+  });
+});
