@@ -303,6 +303,27 @@ describe('whose plan a kept place opens in', () => {
     expect(keptPlanFits({ ...old, userId: '1' }, { id: 1 })).toBe(false);
     expect(keptPlanFits(null, { id: 1 })).toBe(false);
   });
+
+  test('storage that refuses every read keeps nothing and throws nothing, so the app still starts', () => {
+    keepPlanPlace(PLACE);
+    const refused = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+    try {
+      expect(keptPlanEntry()).toBeNull();
+      expect(keptPlanPlace()).toBeNull();
+      expect(() => bindPlanPlace(7)).not.toThrow();
+      expect(() => forgetPlanPlace('k1')).not.toThrow();
+    } finally {
+      refused.mockRestore();
+    }
+  });
+
+  test('an entry that does not parse is cleared on the next read', () => {
+    sessionStorage.setItem(KEPT_PLAN_KEY, '{not json');
+    localStorage.setItem(PLAN_FOR_KEY, '{not json');
+    expect(keptPlanEntry()).toBeNull();
+    expect(sessionStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
+    expect(localStorage.getItem(PLAN_FOR_KEY)).toBeNull();
+  });
 });
 
 describe('the app reads the kept place back when it starts', () => {

@@ -42,6 +42,10 @@ const read = (s, key) => {
 const drop = (s, key) => {
   try { if (s) s.removeItem(key); } catch { /* storage blocked */ }
 };
+// Whether anything sits under the key, an entry that does not parse included.
+const held = (s, key) => {
+  try { return Boolean(s) && s.getItem(key) !== null; } catch { return false; }
+};
 // The ids of the places already opened or put away, newest last. One bare id was kept here before.
 const usedIds = (local) => {
   let raw = null;
@@ -98,12 +102,12 @@ export function keptPlanEntry() {
   if (mineLive && typeof mine.userId === 'string' && mine.userId) {
     return { id: mine.id, placeId: mine.placeId, at: Number(mine.at), userId: mine.userId };
   }
-  if (mine !== null || (tab && tab.getItem(KEPT_PLAN_KEY) !== null)) drop(tab, KEPT_PLAN_KEY);
+  if (mine !== null || held(tab, KEPT_PLAN_KEY)) drop(tab, KEPT_PLAN_KEY);
   const theirs = read(local, PLAN_FOR_KEY);
   if (fresh(theirs) && !used.includes(theirs.id) && typeof theirs.userId === 'string' && theirs.userId) {
     return { id: theirs.id, placeId: theirs.placeId, at: Number(theirs.at), userId: theirs.userId };
   }
-  if (theirs !== null || (local && local.getItem(PLAN_FOR_KEY) !== null)) drop(local, PLAN_FOR_KEY);
+  if (theirs !== null || held(local, PLAN_FOR_KEY)) drop(local, PLAN_FOR_KEY);
   return null;
 }
 
