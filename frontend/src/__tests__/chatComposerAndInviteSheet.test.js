@@ -466,7 +466,7 @@ function runInviteHandler(scope) {
     // The confirm-your-email branch: answers false here, so
     // every existing expectation about the generic toast still holds.
     'needsEmailVerification',
-    'setFlockInviteSelected', 'setFlockInviteSearch', 'openThreadRef',
+    'setFlockInviteSelected', 'setFlockInviteSearch', 'openThreadRef', 'setFlocks',
     // api.js's userMessage: only an error it wrote for people
     // reaches the toast.
     'userMessage',
@@ -486,6 +486,7 @@ const inviteScope = (over = {}) => ({
   setFlockInviteSelected: jest.fn(),
   setFlockInviteSearch: jest.fn(),
   openThreadRef: { current: 'flock:1' },
+  setFlocks: jest.fn(),
   userMessage: jest.requireActual('../services/api').userMessage,
   ...over,
 });
@@ -506,6 +507,24 @@ describe('handleSendFlockInvites, lifted out of App.js and executed', () => {
     expect(s.setShowFlockInviteModal).toHaveBeenCalledWith(false);
     expect(s.setFlockInviteSelected).toHaveBeenCalledWith([]);
     expect(s.setFlockInviteSending).toHaveBeenLastCalledWith(false);
+  });
+
+  test('an invitation that went out marks its plan, and only its plan', async () => {
+    const s = inviteScope();
+    await runInviteHandler(s);
+
+    expect(s.setFlocks).toHaveBeenCalledTimes(1);
+    const mark = s.setFlocks.mock.calls[0][0];
+    expect(mark([{ id: 1, name: 'Friday' }, { id: 2, name: 'Sunday' }])).toEqual([
+      { id: 1, name: 'Friday', invitesOut: true },
+      { id: 2, name: 'Sunday' },
+    ]);
+  });
+
+  test('an answer that invited nobody marks nothing', async () => {
+    const s = inviteScope({ inviteToFlock: jest.fn().mockResolvedValue({ invited: [] }) });
+    await runInviteHandler(s);
+    expect(s.setFlocks).not.toHaveBeenCalled();
   });
 
   test("an answer that lands in another plan's chat leaves that plan's sheet and picks alone", async () => {
