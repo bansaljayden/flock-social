@@ -181,7 +181,7 @@ describe('venue sign-up in the iPhone app', () => {
     type(utils.getByLabelText('Password'), 'Password1');
     fireEvent.click(utils.getByRole('button', { name: 'Create account' }));
     await waitFor(() => expect(api.signup).toHaveBeenCalledTimes(1));
-    expect(api.signup).toHaveBeenCalledWith('Pat Owner', 'owner@example.com', 'Password1', undefined);
+    expect(api.signup).toHaveBeenCalledWith('Pat Owner', 'owner@example.com', 'Password1', undefined, { venue: true });
   });
 
   it('shows the consent line on the sign-in half before any provider button, because one tap now creates an account', () => {
