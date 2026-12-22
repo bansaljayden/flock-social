@@ -103,6 +103,27 @@ describe('the vote card votes only on tap, through the normal vote call', () => 
     expect(fn).toContain('loadFlockVotes(stage.flock_id);');
   });
 
+  test.each([[403, true], [404, true], [409, false], [500, false]])('a refusal with status %s puts that plan\'s offers away: %s', async (status, away) => {
+    let messages = [
+      { role: 'assistant', voteStage: { flock_id: 12, venue: { name: 'Oakwood' } } },
+      { role: 'assistant', voteStage: { flock_id: '12', venue: { name: 'Elm' } } },
+      { role: 'assistant', voteStage: { flock_id: 13, venue: { name: 'Birch' } } },
+      { role: 'user', text: 'hi' },
+    ];
+    const scope = {
+      useCallback: (f) => f, birdieBusyRef: { current: false }, setBirdieActionBusy: () => {}, hereRef: { current: 'nest' },
+      voteForVenue: async () => { throw Object.assign(new Error('Not a member of this flock'), { status }); },
+      loadFlockVotes: () => {}, userMessage: (e) => e.message, showToast: jest.fn(),
+      setSelectedFlockId: () => {}, setCurrentScreen: () => {}, setAiChatMode: () => {},
+      setAiMessages: (f) => { messages = f(messages); },
+    };
+    const confirm = new Function(...Object.keys(scope), `${fn}}, []);\nreturn confirmBirdieVoteStage;`)(...Object.values(scope));
+    await confirm({ flock_id: 12, venue: { name: 'Oakwood' } });
+    expect(messages.map((m) => Boolean(m.voteStage && m.voteStage.closed))).toEqual([away, away, false, false]);
+    expect(scope.showToast).toHaveBeenCalledWith('Not a member of this flock', 'error');
+    expect(scope.birdieBusyRef.current).toBe(false);
+  });
+
   test('the same ref guards the vote', () => {
     expect(fn).toContain('if (birdieBusyRef.current || !stage?.flock_id || !stage?.venue?.name) return;');
     expect(fn).toMatch(/finally \{\s*birdieBusyRef\.current = false;/);

@@ -441,7 +441,7 @@ export default function BirdiePanel({
                   {msg.voteStage && (
                     <div style={{ marginTop: '8px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', background: 'var(--bg-card-solid)', padding: '12px 14px' }}>
                       <p style={{ margin: 0, fontSize: 'var(--t-label)', fontWeight: '700', color: colors.navy }}>{msg.voteStage.venue.name}</p>
-                      {voteClosedIn(flocks, msg.voteStage.flock_id) ? (
+                      {(msg.voteStage.closed || voteClosedIn(flocks, msg.voteStage.flock_id)) ? (
                         <p style={{ margin: '3px 0 0', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>Voting in {msg.voteStage.flock_name} has closed.</p>
                       ) : (
                         <>
