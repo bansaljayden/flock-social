@@ -715,8 +715,9 @@ export default function FlockDetail({
                 const isMyVote = myVote === v.venue;
                 const count = voteTotal(v);
                 // Same three lines as handleUnvote in ChatDetail.js, on purpose.
-                  const VoteRow = isCompleted ? 'div' : 'button';
-                  const voteRowProps = isCompleted ? {} : {
+                  // A place locked in shows the tally the way a finished plan does.
+                  const VoteRow = isCompleted || isConfirmed ? 'div' : 'button';
+                  const voteRowProps = isCompleted || isConfirmed ? {} : {
                     className: 'hit44 glass-btn',
                     'aria-pressed': isMyVote,
                     onClick: () => {

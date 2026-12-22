@@ -151,6 +151,30 @@ test('a host\'s pick is saved, and a member\'s is a card in the chat with their 
   expect(member[2][1]).toBe('The Copper Finch is on the table, with your vote.');
 });
 
+test('on a place locked in, a member\'s pick is a card in the chat and casts no vote', () => {
+  const app = source('App.js');
+  const from = app.indexOf('const pickVenueForFlock = useCallback(');
+  const body = app.slice(app.indexOf('(flockId, venue) =>', from), app.indexOf('}, [shareVenueToChat', from) + 1);
+  for (const status of ['confirmed', 'locked']) {
+    const calls = [];
+    const spy = (name) => (...args) => { calls.push([name, ...args]); };
+    const deps = {
+      flocksRef: { current: [{ id: FLOCK, creatorId: 7, status, votes: [{ venue: 'Corvid', voters: ['You'] }] }] },
+      meRef: { current: { id: 8 } },
+      onlySuggests,
+      withMyVoteOn,
+      updateFlockVenue: spy('save'),
+      shareVenueToChat: spy('share'),
+      updateFlockVotes: spy('vote'),
+      showToast: spy('toast'),
+    };
+    // eslint-disable-next-line no-new-func
+    new Function(...Object.keys(deps), `return (${body});`)(...Object.values(deps))(FLOCK, { name: 'The Copper Finch', place_id: 'f' });
+    expect(calls.map((c) => c[0])).toEqual(['share', 'toast']);
+    expect(calls[1][1]).toBe('The Copper Finch is in the chat.');
+  }
+});
+
 test('a place found on Discover can go into a plan that is still deciding', () => {
   const plans = [
     { id: 1, name: 'Friday dinner', status: 'planning' },

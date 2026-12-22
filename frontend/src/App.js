@@ -11284,6 +11284,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const flock = flocksRef.current.find(f => f.id === flockId);
     if (!onlySuggests(flock, meRef.current)) { updateFlockVenue(flockId, venue); return; }
     shareVenueToChat(flockId, venue);
+    // A place locked in takes no more votes, so there the pick is only a card in the chat.
+    if (['confirmed', 'locked', 'completed', 'cancelled'].includes(flock && flock.status)) { showToast(`${venue.name} is in the chat.`); return; }
     updateFlockVotes(flockId, withMyVoteOn(flock.votes || [], venue));
     showToast(`${venue.name} is on the table, with your vote.`);
   }, [shareVenueToChat, showToast, updateFlockVenue, updateFlockVotes]);
