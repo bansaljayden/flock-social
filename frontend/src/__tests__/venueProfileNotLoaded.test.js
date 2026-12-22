@@ -172,6 +172,21 @@ test('a read that fails is remembered and left unread, so coming back asks again
   expect(list).not.toHaveBeenCalled();
 });
 
+test('reading the venue again clears the failed lists and keeps what the flocks feed said about verification', () => {
+  const s = APP.indexOf('// Load venue profile + all dashboard data when entering');
+  const effect = APP.slice(s, APP.indexOf('getVenueProfile().then(', s));
+  const reset = effect.slice(effect.indexOf('setVenueListErrors('));
+  const next = new Function(`let made; const setVenueListErrors = (fn) => { made = fn; }; ${reset} return made;`)();
+  const failed = { promotions: true, events: true, reviews: true, incomingFlocks: true, incomingFlocksLocked: false };
+  const clear = { promotions: false, events: false, reviews: false, incomingFlocks: false, incomingFlocksLocked: false };
+  expect(next({ ...failed, incomingFlocksUnverified: true })).toEqual({ ...clear, incomingFlocksUnverified: true });
+  expect(next(failed)).toEqual({ ...clear, incomingFlocksUnverified: false });
+  // Nothing failed: the same object, so nothing is drawn again, and the unverified line stays.
+  const unverified = { ...clear, incomingFlocksUnverified: true };
+  expect(next(unverified)).toBe(unverified);
+  expect(next(clear)).toBe(clear);
+});
+
 test('a server with no venue for this account opens setup, unless the dashboard has been left', async () => {
   const none = opened(refuse(404));
   await answers();
