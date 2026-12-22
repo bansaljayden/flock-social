@@ -244,6 +244,12 @@ const owingFirstName = (bill) => {
   const owing = (bill?.shares || []).filter((s) => !s.settled && String(s.userId) !== payer);
   return owing.length === 1 ? String(owing[0].name || '').trim().split(/\s+/)[0] : '';
 };
+// The first name on the share the reminder went to, when the server says whose it was.
+const remindedFirstName = (bill, userId) => {
+  if (userId === null || userId === undefined) return '';
+  const share = (bill?.shares || []).find((s) => String(s.userId) === String(userId));
+  return share ? String(share.name || '').trim().split(/\s+/)[0] : '';
+};
 // The same comparison the route makes.
 const coveredByCredit = (s) => Number(s?.paidAmount) >= Number(s?.amount);
 
@@ -862,7 +868,7 @@ export default function ChatDetail({
         const r = await sendBillReminder(id);
         const n = Number(r?.reminded) || 0;
         setBillRemind(prev => ({ ...prev, [id]: 'sent' }));
-        const one = n === 1 ? owingFirstName(billSplit) : '';
+        const one = n === 1 ? remindedFirstName(billSplit, r?.remindedId) : '';
         showToast(n === 1 ? (one ? `Reminded ${one}` : 'Reminded the one person who has not paid') : `Reminded the ${n} people who have not paid`);
       } catch (err) {
         if (err?.status === 429) {
