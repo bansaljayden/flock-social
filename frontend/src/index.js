@@ -817,6 +817,14 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
+    // A venue's link, /plan/<place id>: the page keeps the place through the sign-in
+    // (website/PlanLink.js). Never in the native shell, like /add/.
+    id: 'plan-link',
+    test: (p) => p.startsWith('/plan/') && !isNativeShell,
+    load: () => import('./website/PlanLink'),
+    Loading: PaperLoading,
+  },
+  {
     id: 'moderation',
     test: (p) => p === '/admin/moderation',
     load: () => import('./website/ModerationDashboard'),

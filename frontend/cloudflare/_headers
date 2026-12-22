@@ -195,6 +195,12 @@ https://:version.:project.pages.dev/*
   Referrer-Policy: no-referrer
   Cache-Control: private, no-store
 
+# A venue's link (website/PlanLink.js). It names a public place, not a person, so it
+# carries the app shell's headers.
+/plan/*
+  X-Robots-Tag: noindex
+  Cache-Control: public, max-age=0, must-revalidate
+
 /app
   X-Robots-Tag: noindex
   Link: <https://accounts.google.com>; rel=preconnect

@@ -124,7 +124,7 @@ describe('cloudflare/ is vercel.json, value for value', () => {
     // The rewrites come last, so the two redirects stay exact rules (matched by path
     // before any splat), and each answers the shell: "/" is index.html.
     expect(lines.slice(moves.length)).toEqual([
-      '/app/* / 200', '/checkin/* / 200', '/f/* / 200', '/flock/* / 200', '/dm/* / 200', '/add/* / 200',
+      '/app/* / 200', '/checkin/* / 200', '/f/* / 200', '/flock/* / 200', '/dm/* / 200', '/add/* / 200', '/plan/* / 200',
     ]);
     expect([...build.parseRedirects(text).staticRules.keys()]).toEqual([
       '/research/flock-research-paper.pdf', '/papers/flock-research-paper-full.pdf',
