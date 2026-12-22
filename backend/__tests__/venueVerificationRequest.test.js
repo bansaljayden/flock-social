@@ -219,6 +219,28 @@ test('the first request mails an operator with what it takes to decide the claim
   assert.strictEqual(sent.calls.length, 1, 'one claim is one notification');
 });
 
+test('the log line for a request names the claim and prints the owner\'s address masked', async () => {
+  const sent = captureSend();
+  const lines = [];
+  const realLog = console.log;
+  console.log = (...args) => { lines.push(args.join(' ')); };
+  try {
+    handlers = [
+      [PROFILE_SELECT, () => ({ rows: [{ id: 7, google_place_id: PLACE, verified: false, verification_requested_at: null, business_name: 'The Blue Heron', location: '12 Dock St', owner_email: 'ava@example.com' }] })],
+      NO_RIVAL,
+      [REQUEST_UPDATE, () => ({ rows: [{ verification_requested_at: '2026-08-21T18:00:00.000Z' }] })],
+    ];
+    assert.strictEqual((await call('POST', '/api/venue-profile/request-verification')).status, 200);
+    await sent.first;
+  } finally {
+    console.log = realLog;
+  }
+  const line = lines.find((l) => l.includes('requested verification'));
+  assert.ok(line, 'no line was logged for the request');
+  assert.ok(line.includes(`profile #7 (The Blue Heron) requested verification. Place ${PLACE}, owner a*****@example.com. `), line);
+  assert.ok(!lines.some((l) => l.includes('ava@example.com')), 'the whole address was printed');
+});
+
 test('a re-press mails nobody, so an anxious owner cannot page us twice', async () => {
   const sent = captureSend();
   const stamp = '2026-08-20T10:00:00.000Z';

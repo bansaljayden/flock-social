@@ -192,7 +192,7 @@ async function notifyVerificationRequested(profile) {
   const name = String(profile.business_name || 'A venue').slice(0, 200);
   console.log(
     `[venue-verification] profile #${profile.id} (${name}) requested verification. `
-    + `Place ${profile.google_place_id}, owner ${profile.owner_email}. `
+    + `Place ${profile.google_place_id}, owner ${emailService.maskAddress(profile.owner_email)}. `
     + 'Queue: GET /api/admin/venues/unverified. Decide: PUT /api/admin/venues/'
     + `${profile.id}/verify with googlePlaceId ${profile.google_place_id}.`
   );
