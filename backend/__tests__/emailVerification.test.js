@@ -658,6 +658,32 @@ test('verification links point at the production confirmation page, never at loc
   assert.ok(html.includes(emailService.PROD_WEB_URL), 'the logo must come from the production web host too');
 });
 
+test('a venue sign-up\'s link says so, at signup and on a resend, and only a true flag does it', async () => {
+  reset();
+  const { res, token } = await signupUnverified({ venue: true });
+  assert.strictEqual(res.status, 201);
+  const first = tokenFromLastMail();
+  assert.ok(sentMail[0].text.includes(`/verify-email#token=${encodeURIComponent(first)}&venue=1`), 'the plain-text link carries the flag');
+  assert.ok(sentMail[0].html.includes(`/verify-email#token=${encodeURIComponent(first)}&amp;venue=1`), 'and the button, escaped for the markup');
+
+  verifications[0].created_at = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  assert.strictEqual((await post('/api/auth/resend-verification', { venue: true }, token)).status, 200);
+  assert.ok(sentMail[1].text.includes(`#token=${encodeURIComponent(tokenFromLastMail())}&venue=1`), 'a resend that says venue keeps it');
+
+  verifications[1].created_at = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  assert.strictEqual((await post('/api/auth/resend-verification', {}, token)).status, 200);
+  assert.ok(!sentMail[2].text.includes('venue='), 'a resend that does not say so mails the plain link');
+
+  for (const venue of ['true', 1, 'yes', { on: true }]) {
+    reset();
+    assert.strictEqual((await signupUnverified({ venue })).res.status, 201);
+    assert.ok(!sentMail[0].text.includes('venue='), `${JSON.stringify(venue)} is not the flag`);
+    assert.ok(!sentMail[0].html.includes('venue='));
+  }
+  assert.strictEqual(emailService.verificationLink('t', { venue: true }), `${emailService.PROD_WEB_URL}/verify-email#token=t&venue=1`);
+  assert.strictEqual(emailService.verificationLink('t', { venue: 'true' }), `${emailService.PROD_WEB_URL}/verify-email#token=t`);
+});
+
 test('only a public https base URL is ever used in a link', () => {
   const rejected = [
     '', null, 'not a url', 'http://flockcorp.com', 'https://localhost:3000',

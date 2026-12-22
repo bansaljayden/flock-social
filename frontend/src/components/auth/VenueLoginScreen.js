@@ -207,7 +207,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
       // signup's declared order is (name, email, password, dateOfBirth) — the
       // old call passed (email, password, name), mapping every field wrong.
       if (isSignup) {
-        const data = await signup(name, email, password, askAge ? dob : undefined);
+        const data = await signup(name, email, password, askAge ? dob : undefined, { venue: true });
         if (data?.emailVerificationRequired) {
           // Absent means an older backend that does not report the field, and
           // that is treated as sent. Only an explicit false is a failed send.

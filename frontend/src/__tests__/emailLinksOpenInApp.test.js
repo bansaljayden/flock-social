@@ -60,3 +60,20 @@ test('the app never shows the website\'s cookie question on these pages', () => 
     expect(branch).toContain('{!isNativeShell && <ConsentBanner');
   }
 });
+
+test("a venue sign-up's confirm link keeps its flag, and a reset link never gains one", () => {
+  expect(emailLinkFromUrl(`${VERIFY}&venue=1`)).toEqual({ href: `/verify-email#token=${TOKEN}&venue=1`, selector: SELECTOR });
+  expect(emailLinkFromUrl(`${VERIFY}&venue=true`).href).toBe(`/verify-email#token=${TOKEN}`);
+  expect(emailLinkFromUrl(`https://flockcorp.com/reset-password#token=${TOKEN}&venue=1`).href).toBe(`/reset-password#token=${TOKEN}`);
+});
+
+test('the venue sign-up tells the server, the plain one does not, and a resend follows the stored intent', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+  expect(read('components/auth/VenueLoginScreen.js')).toContain('await signup(name, email, password, askAge ? dob : undefined, { venue: true });');
+  expect(read('components/auth/SignupScreen.js')).toContain('await signup(name, email, password, askAge ? dob : undefined);');
+  const api = read('services/api.js');
+  expect(api).toMatch(/export async function signup\(name, email, password, dateOfBirth, \{ venue = false \} = \{\}\) \{\s*const body = \{ name, email, password \};[\s\S]{0,160}?if \(venue\) body\.venue = true;/);
+  expect(api).toMatch(/request\('\/api\/auth\/resend-verification', hasVenueIntent\(\)\s*\? \{ method: 'POST', body: JSON\.stringify\(\{ venue: true \}\) \}\s*: \{ method: 'POST' \}\);/);
+});

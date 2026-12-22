@@ -89,8 +89,8 @@ describe('the confirmation link says what happened', () => {
     "router.get('/verify-email'",
     "router.post('/resend-verification'"
   ));
-  const backendOutcomes = [...page.matchAll(/landOn\('([^']+)'\)/g)].map((m) => m[1])
-    .concat([...page.matchAll(/landOn\([^;]*?\? '([^']+)' : '([^']+)'\)/g)].flatMap((m) => [m[1], m[2]]))
+  const backendOutcomes = [...page.matchAll(/landOn\('([^']+)', forVenue\)/g)].map((m) => m[1])
+    .concat([...page.matchAll(/landOn\([^;]*?\? '([^']+)' : '([^']+)', forVenue\)/g)].flatMap((m) => [m[1], m[2]]))
     .concat([...verifyHandler.matchAll(/email_verified=([A-Za-z0-9_]+)/g)].map((m) => m[1]));
 
   const copyBlock = codeOnly(region(APP, 'const EMAIL_VERIFIED_COPY = {', '};'));

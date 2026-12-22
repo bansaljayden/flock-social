@@ -12,6 +12,7 @@ import {
   stopAccountAnalytics,
 } from './analyticsConsent';
 import { lsGet, lsSet, lsRemove } from '../lib/storage';
+import { hasVenueIntent } from './venueIntent';
 // Which sign-in a token belongs to (lib/sessionIdentity.js): a renewal keeps
 // it, a sign-out or an account switch does not.
 import { tokenClaims, sameSignIn } from '../lib/sessionIdentity';
@@ -1121,7 +1122,10 @@ async function makeRequest(endpoint, options, trip) {
 
 // Auth Re-send the signup confirmation link.
 export async function resendVerificationEmail() {
-  return request('/api/auth/resend-verification', { method: 'POST' });
+  // A venue sign-up's new link says so, as its first one did.
+  return request('/api/auth/resend-verification', hasVenueIntent()
+    ? { method: 'POST', body: JSON.stringify({ venue: true }) }
+    : { method: 'POST' });
 }
 
 /*
@@ -1150,8 +1154,10 @@ function authFailureReason(err) {
   return AUTH_FAILURE_BY_STATUS[err.status] || 'other';
 }
 
-export async function signup(name, email, password, dateOfBirth) {
+export async function signup(name, email, password, dateOfBirth, { venue = false } = {}) {
   const body = { name, email, password };
+  // A venue sign-up's confirm link says so, for a link opened on another device.
+  if (venue) body.venue = true;
   // Send DOB only when provided so the backend's server-side age gate (>= 13)
   // can compute and enforce age. Field name + ISO format match POST /api/auth/signup.
   if (dateOfBirth) body.date_of_birth = dateOfBirth;
