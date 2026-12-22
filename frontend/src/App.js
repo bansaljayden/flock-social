@@ -19,7 +19,7 @@ import { friendCodeFrom, friendCodeLink, friendQrText, rememberFriendCode, pendi
 // The sheet a friend's /add/ link raises: who the code is for, and one button.
 import FriendCodeSheet from './components/FriendCodeSheet';
 import PlanLinkSheet, { planVenueFrom } from './components/PlanLinkSheet';
-import { isPlaceId, forgetPlanPlace, keptPlanFits, bindPlanPlace } from './lib/planLink';
+import { isPlaceId, forgetPlanPlace, keptPlanStillFits, bindPlanPlace } from './lib/planLink';
 import { hapticTap, hapticSuccess, hapticLocked, hapticSelection, hapticRefused, hapticAlarm } from './services/haptics';
 import { setStatusBarOverDark, screenTopIsNavy } from './services/systemBars';
 // Location goes through this shim, never the browser API directly.
@@ -7187,7 +7187,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // another account, or one that names nobody, draws nothing.
     if (intent.screen === 'safety' && !safetyIntentIsFor(intent, authUser?.id)) return;
     // A place kept on this browser for another account draws nothing and leaves the launch alone.
-    if (intent.screen === 'plan' && intent.kept && !keptPlanFits(intent.kept, meRef.current)) return;
+    if (intent.screen === 'plan' && intent.kept && !keptPlanStillFits(intent.kept, meRef.current)) return;
     if (intent.screen !== 'safety' && intent.screen !== 'admin' && intent.screen !== 'venueTables') launchChoseScreenRef.current = true;
     if (intent.screen !== 'safety' && intent.screen !== 'admin') clearTopRef.current(intent.screen);
     if (intent.screen === 'flock' && intent.flockId) {

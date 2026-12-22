@@ -256,7 +256,7 @@ describe('in the app', () => {
     expect(handler.indexOf("intent.screen === 'checkin'")).toBeLessThan(handler.indexOf("} else if (intent.screen === 'plan') {"));
     // A place kept for another account is turned away before the launch is marked as chosen or
     // anything on top is cleared.
-    const refuse = handler.indexOf("if (intent.screen === 'plan' && intent.kept && !keptPlanFits(intent.kept, meRef.current)) return;");
+    const refuse = handler.indexOf("if (intent.screen === 'plan' && intent.kept && !keptPlanStillFits(intent.kept, meRef.current)) return;");
     expect(refuse).toBeGreaterThan(-1);
     expect(refuse).toBeLessThan(handler.indexOf('launchChoseScreenRef.current = true'));
     expect(refuse).toBeLessThan(handler.indexOf('clearTopRef.current(intent.screen)'));

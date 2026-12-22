@@ -55,21 +55,25 @@ export function keepPlanPlace(placeId) {
   }
 }
 
-/** On a sign-in or sign-up in this tab: this tab's kept place is that account's, in any tab. */
+/** On a sign-in or sign-up in this tab: this tab's kept place is that account's, in any tab. The first account keeps it. */
 export function bindPlanPlace(userId) {
   if (userId === null || userId === undefined || userId === '') return;
-  const mine = read(store('tab'), KEPT_PLAN_KEY);
-  if (!fresh(mine)) return;
-  try {
-    store('local').setItem(PLAN_FOR_KEY, JSON.stringify({ id: mine.id, placeId: mine.placeId, at: Number(mine.at), userId: String(userId) }));
-  } catch { /* then only this tab has it */ }
+  const tab = store('tab');
+  const mine = read(tab, KEPT_PLAN_KEY);
+  if (!fresh(mine) || (mine.userId !== undefined && mine.userId !== String(userId))) return;
+  const owned = JSON.stringify({ id: mine.id, placeId: mine.placeId, at: Number(mine.at), userId: String(userId) });
+  try { tab.setItem(KEPT_PLAN_KEY, owned); } catch { /* the account's copy still names them */ }
+  try { store('local').setItem(PLAN_FOR_KEY, owned); } catch { /* then only this tab has it */ }
 }
 
 /** This tab's kept place, else one an account here took: { id, placeId, at[, userId] }, or null. Stale entries go. */
 export function keptPlanEntry() {
   const tab = store('tab');
   const mine = read(tab, KEPT_PLAN_KEY);
-  if (fresh(mine)) return { id: mine.id, placeId: mine.placeId, at: Number(mine.at) };
+  if (fresh(mine) && mine.userId === undefined) return { id: mine.id, placeId: mine.placeId, at: Number(mine.at) };
+  if (fresh(mine) && typeof mine.userId === 'string' && mine.userId) {
+    return { id: mine.id, placeId: mine.placeId, at: Number(mine.at), userId: mine.userId };
+  }
   if (mine !== null || (tab && tab.getItem(KEPT_PLAN_KEY) !== null)) drop(tab, KEPT_PLAN_KEY);
   const local = store('local');
   const theirs = read(local, PLAN_FOR_KEY);
@@ -91,6 +95,12 @@ export function keptPlanFits(kept, user) {
   if (!fresh(kept)) return false;
   if (kept.userId === undefined) return true;
   return Boolean(user) && user.id !== null && user.id !== undefined && String(user.id) === kept.userId;
+}
+
+/** Whether a place queued at boot is still the one kept here, and may open for this signed-in user. */
+export function keptPlanStillFits(kept, user) {
+  const live = keptPlanEntry();
+  return Boolean(kept && live) && live.id === kept.id && keptPlanFits(live, user);
 }
 
 /** Forgets the kept place with this id, in this tab and the account's copy; with no id, both. */
