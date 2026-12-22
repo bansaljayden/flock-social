@@ -144,6 +144,43 @@ describe('push notifications that are on', () => {
   });
 });
 
+describe('push Set up', () => {
+  test('says it is setting up from the tap, one tap is one ask, and a yes is confirmed', async () => {
+    let answer;
+    firebase.requestNotificationPermission.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    const p = props({ notifStatus: 'default' });
+    render(React.createElement(ProfileSettings, p));
+    await act(async () => {});
+    const button = screen.getByRole('button', { name: 'Set up' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(firebase.requestNotificationPermission).toHaveBeenCalledTimes(1);
+    expect(button.disabled).toBe(true);
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button.textContent).toBe('Setting up…');
+    // No consent word: the phone's own prompt is up while this label shows.
+    expect(button.textContent).not.toMatch(/Allow|Enable|Turn on/);
+    expect(p.showToast).not.toHaveBeenCalled();
+    await act(async () => { answer('push-token'); });
+    expect(api.trackNotificationPermission).toHaveBeenCalledWith('granted', 'settings');
+    expect(p.setNotifStatus).toHaveBeenCalledWith('granted');
+    expect(p.showToast).toHaveBeenCalledWith('Notifications are on.');
+  });
+
+  test('a failed ask keeps the error toast and gives the button back', async () => {
+    firebase.requestNotificationPermission.mockRejectedValue(new Error('no registration'));
+    const p = props({ notifStatus: 'default' });
+    render(React.createElement(ProfileSettings, p));
+    await act(async () => {});
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Set up' })); });
+    expect(p.showToast).toHaveBeenCalledWith("Notifications aren't on. Check your device settings.", 'error');
+    expect(p.showToast).not.toHaveBeenCalledWith('Notifications are on.');
+    const button = screen.getByRole('button', { name: 'Set up' });
+    expect(button.disabled).toBe(false);
+    expect(button).not.toHaveAttribute('aria-busy');
+  });
+});
+
 describe('Sign out everywhere', () => {
   test('says it is signing out from the tap, and one tap is one request', async () => {
     let answer;

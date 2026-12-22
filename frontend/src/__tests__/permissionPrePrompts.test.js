@@ -100,7 +100,7 @@ describe('the Settings row', () => {
     const start = settings.indexOf('Push notifications</span>');
     const row = settings.slice(start, settings.indexOf('{notifStatus === \'unsupported\'', start));
     expect(row).toMatch(/requestNotificationPermission\(\)/);
-    expect(row).toMatch(/>Set up<\/button>/);
+    expect(row).toMatch(/'Set up'\}<\/button>/);
     expect(row).not.toMatch(PERMISSION_WORDS);
   });
 });

@@ -417,6 +417,9 @@ export default function ProfileSettings({
     // the other hooks.
     const [signingOutEverywhere, setSigningOutEverywhere] = React.useState(false);
     const signOutAllRef = React.useRef(false);
+    // The same for push Set up while the phone is asked.
+    const [pushSettingUp, setPushSettingUp] = React.useState(false);
+    const pushSetUpRef = React.useRef(false);
     if (profileScreen !== 'main') {
       return (
         <div key={`profile-${profileScreen}-container`} ref={edgeBack} className="screen-enter" style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-primary)' }}>
@@ -939,11 +942,19 @@ export default function ProfileSettings({
                     {window.Capacitor?.isNativePlatform?.() === true ? 'Blocked in Settings' : notifStatus === 'unsupported' ? 'Not available in this browser' : 'Blocked in browser'}
                   </span>
                 ) : (
-                    <button className="hit44 glass-btn glass-secondary" onClick={() => requestNotificationPermission().then((token) => {
-                      trackNotificationPermission(token ? 'granted' : getNotificationStatus(), 'settings');
-                      if (token) { setNotifStatus('granted'); showToast('Notifications are on.'); }
-                      else { setNotifStatus(pushSetupStatus(getNotificationStatus())); showToast("Notifications aren't on. Check your device settings.", 'error'); }
-                    }).catch(() => showToast("Notifications aren't on. Check your device settings.", 'error'))} style={{ padding: '6px 12px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.navy}`, backgroundColor: 'var(--icon-bg)', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Set up</button>
+                    <button className="hit44 glass-btn glass-secondary" disabled={pushSettingUp} aria-busy={pushSettingUp || undefined} onClick={() => {
+                      if (pushSetUpRef.current) return;
+                      pushSetUpRef.current = true;
+                      setPushSettingUp(true);
+                      requestNotificationPermission().then((token) => {
+                        trackNotificationPermission(token ? 'granted' : getNotificationStatus(), 'settings');
+                        if (token) { setNotifStatus('granted'); showToast('Notifications are on.'); }
+                        else { setNotifStatus(pushSetupStatus(getNotificationStatus())); showToast("Notifications aren't on. Check your device settings.", 'error'); }
+                      }).catch(() => showToast("Notifications aren't on. Check your device settings.", 'error')).finally(() => {
+                        pushSetUpRef.current = false;
+                        setPushSettingUp(false);
+                      });
+                    }} style={{ padding: '6px 12px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.navy}`, backgroundColor: 'var(--icon-bg)', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '600', cursor: pushSettingUp ? 'wait' : 'pointer', opacity: pushSettingUp ? 0.6 : 1 }}>{pushSettingUp ? 'Setting up…' : 'Set up'}</button>
                 )}
               </div>
               {notifStatus === 'unsupported' && (
