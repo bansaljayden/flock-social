@@ -41,6 +41,11 @@ describe('a venue pick ends when Discover is left', () => {
     const EXPLORE = read('screens', 'ExploreScreen.js');
     expect(CARD).toMatch(/setSelectedVenueForCreate\(venueData\);\s+setActiveVenue\(null\);\s+setPickingVenueForCreate\(false\);\s+\/\/ [^\n]+\n\s+setCurrentTab\('home'\);\s+setCurrentScreen\('create'\);/);
     expect(EXPLORE).toContain("} else { setCurrentTab('home'); setCurrentScreen('create'); } }}");
+    // The same from the place's own sheet, which a search row opens. Found on Discover
+    // with no pick under way, the plan form stays over Discover.
+    const SHEET = read('components', 'overlays', 'VenueDetailSheet.js');
+    expect(SHEET).toMatch(/setVenueDetailModal\(null\);\s+\/\/ [^\n]+\n\s+if \(pickingVenueForCreate\) setCurrentTab\('home'\);\s+setCurrentScreen\('create'\);/);
+    expect(APP).toMatch(/<VenueDetailSheet[\s\S]{0,2500}pickingVenueForCreate=\{pickingVenueForCreate\}/);
   });
 
   test('every place that starts a pick moves to Discover in the same tap', () => {
