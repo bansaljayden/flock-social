@@ -165,6 +165,57 @@ describe("a venue sign-up's link", () => {
     await waitFor(() => expect(replaced).toEqual([`/?email_verified=${outcome}`]));
   });
 
+  test.each(ANSWERS)('%s lands on the venue sign-in when the stored session is one the server no longer takes', async (_name, answer, outcome) => {
+    signIn();
+    landOnPage(`#token=${TOKEN}&venue=1`);
+    const page = render(React.createElement(VerifyEmailPage));
+    answer();
+    // The request layer drops a refused session from storage before it throws.
+    request.mockImplementationOnce(async () => {
+      signOut();
+      throw Object.assign(new Error('Your session expired.'), { status: 401, sessionExpired: true });
+    });
+    press(page);
+    await waitFor(() => expect(replaced).toEqual([`/?email_verified=${outcome}&venue=true`]));
+    expect(request.mock.calls.map((c) => c[0])).toEqual(['/api/auth/verify-email', '/api/auth/me']);
+  });
+
+  test('the account is asked for only by a venue link in a browser holding a session', async () => {
+    for (const [arrive, hash, calls] of [
+      [signIn, `#token=${TOKEN}&venue=1`, ['/api/auth/verify-email', '/api/auth/me']],
+      [signOut, `#token=${TOKEN}&venue=1`, ['/api/auth/verify-email']],
+      [signIn, `#token=${TOKEN}`, ['/api/auth/verify-email']],
+    ]) {
+      arrive();
+      request.mockClear();
+      landOnPage(hash);
+      const page = render(React.createElement(VerifyEmailPage));
+      confirmed();
+      press(page);
+      // eslint-disable-next-line no-await-in-loop
+      await waitFor(() => expect(replaced).toHaveLength(1));
+      expect(request.mock.calls.map((c) => c[0])).toEqual(calls);
+      page.unmount();
+    }
+  });
+
+  test('the account request is one whose refusal clears the stored session', () => {
+    const api = require('fs').readFileSync(require('path').join(__dirname, '..', 'services', 'api.js'), 'utf8');
+    const exempt = /const AUTH_FLOW_PREFIXES = \[([^\]]*)\]/.exec(api)[1];
+    expect(exempt).toContain("'/api/auth/login'");
+    expect(exempt).not.toMatch(/'\/api\/auth\/?'|auth\/me/);
+  });
+
+  test('a session that could not be checked counts as a session', async () => {
+    signIn();
+    landOnPage(`#token=${TOKEN}&venue=1`);
+    const page = render(React.createElement(VerifyEmailPage));
+    confirmed();
+    unreachable();
+    press(page);
+    await waitFor(() => expect(replaced).toEqual(['/?email_verified=1']));
+  });
+
   test('a link cut in half lands without the flag in a browser that is signed in', async () => {
     signIn();
     landOnPage('#token=short&venue=1');

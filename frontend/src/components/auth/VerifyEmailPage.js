@@ -33,6 +33,15 @@ function landOn(outcome, forVenue) {
   window.location.replace(`/?email_verified=${outcome}${venue ? '&venue=true' : ''}`);
 }
 
+// A stored session the server no longer takes is no session. Asking for the account clears
+// one, so a venue link opened over it still lands on the venue sign-in.
+async function landAfterAnswer(outcome, forVenue) {
+  if (forVenue && isLoggedIn()) {
+    try { await request('/api/auth/me'); } catch { /* a dead session is gone from storage by now */ }
+  }
+  landOn(outcome, forVenue);
+}
+
 const VerifyEmailPage = () => {
   // Captured once, at mount, BEFORE the address bar is cleaned below.
   const [token] = useState(readVerifyToken);
@@ -64,18 +73,19 @@ const VerifyEmailPage = () => {
         method: 'POST',
         body: JSON.stringify({ token }),
       });
-      landOn('1', forVenue);
     } catch (err) {
       // A 400 is the server's verdict on the link, and it names which one.
       if (err && err.status === 400) {
-        landOn(err.data && err.data.reason === 'expired' ? 'expired' : 'invalid', forVenue);
+        await landAfterAnswer(err.data && err.data.reason === 'expired' ? 'expired' : 'invalid', forVenue);
         return;
       }
       // Anything else is the wire, not the link. Stay, so pressing the button
       // again is the whole fix.
       setError(userMessage(err, 'Flock could not be reached. Try again in a moment.'));
       setSending(false);
+      return;
     }
+    await landAfterAnswer('1', forVenue);
   };
 
   return (
