@@ -122,3 +122,18 @@ test('an edit made in the morning to a form left open overnight is timed from th
   writePlanDraft(7, { ...typed, date: 'Tonight' }, night + 10 * HOUR);
   expect(readPlanDraft(7, night + 13 * HOUR)).toEqual({ name: 'Friday dinner', date: 'Tonight', time: '9 PM' });
 });
+
+test('a place picked with nothing typed beside it is neither kept nor given back', () => {
+  window.localStorage.clear();
+  writePlanDraft(42, { name: '', date: 'Tonight', time: '9 PM', venue: KOME, friends: [] }, AT);
+  expect(window.localStorage.getItem('flock_plan_draft')).toBeNull();
+  // A copy kept before this rule is not given back either.
+  window.localStorage.setItem('flock_plan_draft', JSON.stringify({ userId: 42, at: AT, name: '', date: 'Tonight', time: '9 PM', venue: KOME, friends: [] }));
+  expect(readPlanDraft(42, AT + HOUR)).toEqual({});
+  // Beside a typed name, or a day of its own, the place comes back with it.
+  writePlanDraft(42, { name: 'Late one', date: 'Tonight', time: '9 PM', venue: KOME, friends: [] }, AT);
+  expect(readPlanDraft(42, AT + HOUR).venue).toEqual(KOME);
+  window.localStorage.clear();
+  writePlanDraft(42, { name: '', date: 'Tonight', time: '10 PM', venue: KOME, friends: [] }, AT);
+  expect(readPlanDraft(42, AT + HOUR)).toEqual({ venue: KOME, date: 'Tonight', time: '10 PM' });
+});

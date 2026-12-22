@@ -50,7 +50,9 @@ export function readPlanDraft(userId, now = Date.now()) {
     out.date = fields.date;
     out.time = fields.time;
   }
-  if (Object.keys(out).length > 0) given = { userId, at: saved.at, form: JSON.stringify(fieldsOf(out)) };
+  const typed = !!out.name || !!out.friends || (!!out.date && (out.date !== 'Tonight' || out.time !== '9 PM'));
+  if (!typed) return {};
+  given = { userId, at: saved.at, form: JSON.stringify(fieldsOf(out)) };
   return out;
 }
 
@@ -59,7 +61,8 @@ export function writePlanDraft(userId, form, now = Date.now()) {
   if (userId == null) return;
   try {
     const fields = fieldsOf(form);
-    const blank = !fields.name.trim() && fields.friends.length === 0 && !fields.venue
+    // A place with nothing typed beside it is not kept: it would ride into the next, unrelated plan.
+    const blank = !fields.name.trim() && fields.friends.length === 0
       && fields.date === 'Tonight' && fields.time === '9 PM';
     if (blank) {
       window.localStorage.removeItem(KEY);
