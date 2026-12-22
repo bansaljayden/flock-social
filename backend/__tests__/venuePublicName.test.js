@@ -77,7 +77,8 @@ test('a verified venue is named to someone who has not signed in', async () => {
   assert.strictEqual(r.status, 200);
   assert.deepStrictEqual(r.body, { name: 'Copper Kettle Tap Room' });
   assert.strictEqual(signInAsked, 0);
-  assert.strictEqual(r.cache, 'public, max-age=300');
+  // Never cached, so a ban or a lost check takes the name off the page at once.
+  assert.strictEqual(r.cache, 'no-store');
   assert.deepStrictEqual(unknown, []);
 });
 
@@ -136,4 +137,19 @@ test('the router is mounted ahead of the /api routers that ask every request for
   const firstGate = server.indexOf("app.use('/api', apiLimiter, moderationRoutes);");
   assert.ok(venues > 0 && firstGate > 0);
   assert.ok(venues < firstGate);
+});
+
+test('signed-out name lookups have their own rate limit, and leave the searches\' allowance alone', () => {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8').replace(/\r\n/g, '\n');
+  const own = server.indexOf("app.use('/api/venues/public-name', venueNameLimiter);");
+  const venues = server.indexOf("app.use('/api/venues', venueSearchLimiter, venueSearchRoutes);");
+  assert.ok(own > 0 && own < venues);
+  const limiter = server.slice(server.indexOf('const venueSearchLimiter = '), server.indexOf('const venueNameLimiter = '));
+  assert.match(limiter, /skip: \(req\) => VENUE_NAME_ROUTE\.test\(req\.originalUrl \|\| ''\),/);
+  const VENUE_NAME_ROUTE = new RegExp(server.match(/const VENUE_NAME_ROUTE = \/(.+)\/;/)[1]);
+  assert.ok(VENUE_NAME_ROUTE.test('/api/venues/public-name/ChIJN1t_tDeuEmsRUsoyG83frY4'));
+  assert.ok(VENUE_NAME_ROUTE.test('/api/venues/public-name/ChIJN1t_tDeuEmsRUsoyG83frY4?x=1'));
+  for (const other of ['/api/venues/search?query=bar', '/api/venues/photo/abc', '/api/venues/public-names']) {
+    assert.ok(!VENUE_NAME_ROUTE.test(other), other);
+  }
 });
