@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
-const { render, screen } = require('@testing-library/react');
+const { render, screen, waitFor } = require('@testing-library/react');
 
 const VenueInsightCards = require('../components/VenueInsightCards').default;
 
@@ -132,5 +132,45 @@ describe('The wiring behind the button', () => {
     }
     // No em dash in what either file renders.
     expect(CARDS_SRC.includes('—')).toBe(false);
+  });
+});
+
+describe('A request the server settles at once', () => {
+  const APP_ONLY = fs.readFileSync(path.join(SRC_DIR, 'App.js'), 'utf8').replace(/\r\n/g, '\n');
+  const DASH = fs.readFileSync(path.join(SRC_DIR, 'screens', 'VenueDashboard.js'), 'utf8').replace(/\r\n/g, '\n');
+  const handler = APP_ONLY.slice(APP_ONLY.indexOf('const requestVerificationNow = async () => {'), APP_ONLY.indexOf('const handleRequestVerification = async () => {'));
+
+  test('a verified answer is said in a toast and leaves no pending note behind', () => {
+    expect(handler).toContain("const verifiedNow = res?.verification_status === 'verified';");
+    expect(handler).toContain('setVerificationRequestNote(verifiedNow ? null : (res?.message || null));');
+    expect(handler).toContain("showToast(res?.message || 'Your venue is verified.');");
+    expect(handler).toContain('verification_requested_at: verifiedNow ? null : (res?.verification_requested_at ?? prev.verification_requested_at),');
+  });
+
+  test('what the tab read while unverified goes, and the reads run again on the new status', () => {
+    for (const drop of ['setVenueIntel(null);', 'setVenueBusyNow(null);', 'setVenueStrip(null);', 'setVenueThisWeek(null);']) {
+      expect(handler).toContain(drop);
+    }
+    // Dropped before the profile says verified, so no render pairs the new status with an old refusal.
+    expect(handler.indexOf('setVenueIntel(null);')).toBeLessThan(handler.indexOf('setVenueProfile('));
+    expect(APP_ONLY).toContain('}, [venueTab, venueProfile?.google_place_id, venueProfile?.verification_status, venueTier, venueTierKnown]);');
+  });
+
+  test("Roost's cards and questions mount again when the venue's verified state changes", () => {
+    expect(DASH).toMatch(/<VenueInsightCards\n\s*key=\{venueIsVerified \? 'verified' : 'unverified'\}\n\s*fetchCards=\{getVenueAdvisorCards\}/);
+    expect(DASH).toContain("<VenueAdvisorChat key={venueIsVerified ? 'verified' : 'unverified'} fetchQuestions={getAdvisorQuestions}");
+  });
+
+  test('a mount under the new key reads again instead of drawing the refusal', async () => {
+    const cards = { available: true, cards: [], week: [] };
+    const fetchCards = jest.fn()
+      .mockResolvedValueOnce(unverifiedPayload(UNREQUESTED_REASON))
+      .mockResolvedValueOnce(cards);
+    const props = { fetchCards, colors: { navy: '#1B2A4A', red: '#EF4444' }, now: new Date(2026, 7, 21, 20, 0, 0) };
+    const view = render(React.createElement(VenueInsightCards, { ...props, key: 'unverified' }));
+    expect(await screen.findByText(UNVERIFIED_NOTE)).toBeInTheDocument();
+    view.rerender(React.createElement(VenueInsightCards, { ...props, key: 'verified' }));
+    await waitFor(() => expect(fetchCards).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(UNVERIFIED_NOTE)).toBeNull());
   });
 });

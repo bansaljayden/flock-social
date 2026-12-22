@@ -1219,7 +1219,10 @@ export default function VenueDashboard({
 
           {/* Roost — the advisor's T0 cards, directly under the weekly summary they
               extend. */}
+          {/* Keyed on the verified state: both Roost boxes read once per mount, and what
+              they read while the venue was unverified is a refusal. */}
           <VenueInsightCards
+            key={venueIsVerified ? 'verified' : 'unverified'}
             fetchCards={getVenueAdvisorCards}
             colors={colors}
             intel={venueIntel}
@@ -1231,7 +1234,7 @@ export default function VenueDashboard({
                "why are there no cards". */
           />
           {/* Roost chat: suggested questions, plus a field the owner can type into. */}
-          <VenueAdvisorChat fetchQuestions={getAdvisorQuestions} ask={askAdvisor} askQuestion={askAdvisorQuestion} grantConsent={grantRoostConsent} withdrawConsent={withdrawRoostConsent} colors={colors} unverifiedNote={venueIsVerified ? null : 'Questions open once your venue is verified.'} />
+          <VenueAdvisorChat key={venueIsVerified ? 'verified' : 'unverified'} fetchQuestions={getAdvisorQuestions} ask={askAdvisor} askQuestion={askAdvisorQuestion} grantConsent={grantRoostConsent} withdrawConsent={withdrawRoostConsent} colors={colors} unverifiedNote={venueIsVerified ? null : 'Questions open once your venue is verified.'} />
 
           {/* Week ahead: the projected peak per day, read on the hours the server read it
               on (weekByDay above), so "evening" is said only of a week of evenings. */}

@@ -90,7 +90,7 @@ describe('both readers go through it', () => {
     /* A tier not known yet asks nothing, and venueTierKnown re-runs the effect once it
        is. */
     expect(APP).toMatch(/if \(venueTab === 'analytics' && venueTierKnown && \(venueTier === 'pro' \|\| venueTier === 'premium'\)\) \{\n\s*getVenueIntelligence\(\)/);
-    expect(APP).toMatch(/\}, \[venueTab, venueProfile\?\.google_place_id, venueTier, venueTierKnown\]\);/);
+    expect(APP).toMatch(/\}, \[venueTab, venueProfile\?\.google_place_id, venueProfile\?\.verification_status, venueTier, venueTierKnown\]\);/);
   });
 
   test('the effect and the retry both call it', () => {

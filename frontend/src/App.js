@@ -14873,9 +14873,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { cancelled = true; };
     // venueTier too: the three Roost reads answer 403 to a free venue, and
     // after a purchase the tier changes while the tab and the place do not,
-    // so the refusals stayed on screen for a venue that had just paid.
+    // so the refusals stayed on screen for a venue that had just paid. The
+    // verification status for the same reason: every read here refuses an
+    // unverified venue.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [venueTab, venueProfile?.google_place_id, venueTier, venueTierKnown]);
+  }, [venueTab, venueProfile?.google_place_id, venueProfile?.verification_status, venueTier, venueTierKnown]);
 
   // At expiresAt the reading is dropped and busy-now read again, which also brings in a
   // number set since from another device.
@@ -14915,11 +14917,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // button (the analytics top card and the Roost card under it).
   const requestVerificationNow = async () => {
     const res = await requestVenueVerification();
-    setVerificationRequestNote(res?.message || null);
+    const verifiedNow = res?.verification_status === 'verified';
+    setVerificationRequestNote(verifiedNow ? null : (res?.message || null));
+    if (verifiedNow) {
+      // What the tab read while the venue was unverified says so. It goes, and the reads
+      // above run again on the new status.
+      setVenueIntel(null);
+      setVenueBusyNow(null);
+      setVenueStrip(null);
+      setVenueThisWeek(null);
+      showToast(res?.message || 'Your venue is verified.');
+    }
     setVenueProfile((prev) => (prev ? {
       ...prev,
       verification_status: res?.verification_status || 'pending',
-      verification_requested_at: res?.verification_requested_at ?? prev.verification_requested_at,
+      verification_requested_at: verifiedNow ? null : (res?.verification_requested_at ?? prev.verification_requested_at),
     } : prev));
     return res?.message || null;
   };
