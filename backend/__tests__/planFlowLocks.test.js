@@ -831,6 +831,44 @@ for (const [said, kept] of [['in', ['Link Pick']], ['out', []]]) {
   });
 }
 
+test('a place locked in: a guest who joins leaves the tally where the lock found it, past the guest cap and inside it', async () => {
+  const host = await mkUser('Host Capped Carry');
+  const tally = async (flockId) => (await call('GET', `/api/flocks/${flockId}/votes`, { token: host.token }))
+    .body.votes.map((v) => [v.venue_name, v.vote_count]);
+
+  // One member vote, so two guest votes count as one.
+  const uma = await mkUser('Uma Capped');
+  const capped = await mkFlock(host, { status: 'confirmed' });
+  const cappedLink = await mkLink(capped, host);
+  await memberVote(capped, host, 'Link Pick');
+  const umaRow = await guestRow(capped, 'Uma');
+  await guestVote(capped, umaRow, 'Link Pick', 2);
+  await guestVote(capped, await guestRow(capped, 'Vic'), 'Link Pick', 1);
+  assert.deepEqual(await tally(capped), [['Link Pick', 2]]);
+  const past = await call('POST', `/api/guest/${cappedLink}/join`, { token: uma.token, body: { guestToken: umaRow.guest_token } });
+  assert.equal(past.status, 200, past.text);
+  assert.equal(await hidden(umaRow), true);
+  assert.deepEqual(await votesOf(capped, uma), [], 'a vote the tally was not counting adds no member vote');
+  assert.deepEqual(await tally(capped), [['Link Pick', 2]]);
+
+  // Two member votes, so both guest votes count, and the joiner's comes across.
+  const ivy = await mkUser('Ivy Capped');
+  const wes = await mkUser('Wes Capped');
+  const roomy = await mkFlock(host, { status: 'confirmed' });
+  const roomyLink = await mkLink(roomy, host);
+  await addMember(roomy, ivy, 'accepted');
+  await memberVote(roomy, host, 'Link Pick');
+  await memberVote(roomy, ivy, 'Link Pick');
+  const wesRow = await guestRow(roomy, 'Wes');
+  await guestVote(roomy, wesRow, 'Link Pick', 2);
+  await guestVote(roomy, await guestRow(roomy, 'Zed'), 'Link Pick', 1);
+  assert.deepEqual(await tally(roomy), [['Link Pick', 4]]);
+  const inside = await call('POST', `/api/guest/${roomyLink}/join`, { token: wes.token, body: { guestToken: wesRow.guest_token } });
+  assert.equal(inside.status, 200, inside.text);
+  assert.deepEqual(await votesOf(roomy, wes), ['Link Pick']);
+  assert.deepEqual(await tally(roomy), [['Link Pick', 4]]);
+});
+
 async function planWithGuestVote(label) {
   const host = await mkUser(`Host ${label}`);
   const flockId = await mkFlock(host);
