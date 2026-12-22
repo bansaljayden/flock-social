@@ -29,6 +29,8 @@ const { getVenueEntitlement, venueBillingEnabled } = require('../services/venueE
 const { digestEnabled } = require('../services/venueDigest');
 // The verification request has to reach a person, not just a column.
 const emailService = require('../services/emailService');
+// A request whose owner's confirmed address is on the listing's own website is decided at once.
+const { autoVerifyClaim, notifyVerifiedAutomatically, sendClaimNotice } = require('../services/venueClaimDecision');
 // Is the claimed place in the corpus the model runs on?
 const {
   checkCorpusMembership, corpusSummary, hasModelBackedData, CORPUS_TTL_MS,
@@ -185,17 +187,6 @@ function profileView(row) {
   };
 }
 
-const VERIFICATION_ALERT_FALLBACK = 'social@flockcorp.com';
-
-function verificationAlertRecipient() {
-  const configured = String(process.env.MODERATION_ALERT_EMAIL || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .find((addr) => emailService.isMailableAddress(addr));
-  return configured || VERIFICATION_ALERT_FALLBACK;
-}
-
 // A log line always, and an email when RESEND_API_KEY is set.
 async function notifyVerificationRequested(profile) {
   const name = String(profile.business_name || 'A venue').slice(0, 200);
@@ -206,27 +197,16 @@ async function notifyVerificationRequested(profile) {
     + `${profile.id}/verify with googlePlaceId ${profile.google_place_id}.`
   );
 
-  const esc = emailService.escapeHtml;
-  const facts = [
-    ['Business', name],
-    ['Address on file', profile.location || 'not given'],
-    ['Google place id', profile.google_place_id],
-    ['Owner account', profile.owner_email],
-    ['Profile id', String(profile.id)],
-  ];
   // The page with the Verify button, so the decision is one tap from a phone.
   const board = `${emailService.baseWebUrl()}/admin/moderation`;
   const next = `Check that this account runs the listing, then verify it on ${board}, signed in to the app as the admin account. By hand it is PUT /api/admin/venues/${profile.id}/verify with the body {"verified": true, "googlePlaceId": ${JSON.stringify(profile.google_place_id ?? null)}}. If the claim has moved to another listing since this email, that decision is refused. The queue is GET /api/admin/venues/unverified, requested claims first.`;
 
-  const result = await emailService.sendEmail({
-    to: verificationAlertRecipient(),
+  const result = await sendClaimNotice(profile, name, {
     subject: `Venue verification requested: ${name}`,
-    html: `<p>${esc(name)} asked to be verified on Flock.</p>`
-      + `<ul>${facts.map(([k, v]) => `<li><strong>${esc(k)}:</strong> ${esc(String(v))}</li>`).join('')}</ul>`
-      + `<p><a href="${esc(board)}">Open the venue claims</a></p>`
-      + `<p>${esc(next)}</p>`,
-    text: `${name} asked to be verified on Flock.\n\n`
-      + `${facts.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n${next}`,
+    lead: `${name} asked to be verified on Flock.`,
+    board,
+    link: 'Open the venue claims',
+    next,
   });
   if (!result.sent) {
     console.error(
@@ -448,9 +428,11 @@ router.post('/request-verification', requireVerified, async (req, res) => {
   try {
     const { rows } = await pool.query(
       // business_name / location / the owner's address are here for the operator
-      // notification at the bottom of this handler, not for the response.
+      // notification at the bottom of this handler, not for the response. The two flags
+      // are for the automatic check.
       `SELECT p.id, p.google_place_id, p.verified, p.verification_requested_at,
-              p.business_name, p.location, u.email AS owner_email
+              p.business_name, p.location, u.email AS owner_email,
+              u.email_verified AS owner_email_verified, u.is_banned AS owner_banned
          FROM venue_profiles p
          JOIN users u ON u.id = p.user_id
         WHERE p.user_id = $1`,
@@ -496,6 +478,19 @@ router.post('/request-verification', requireVerified, async (req, res) => {
       );
       if (existing.rows.length === 0) return res.status(404).json({ error: 'No venue profile found' });
       requestedAt = existing.rows[0].verification_requested_at;
+    }
+
+    // A claim still waiting is checked on every press. Anything short of a clean automatic
+    // verify leaves it exactly as it was: pending, for a person.
+    const auto = requestedAt != null ? await autoVerifyClaim(profile, req.user.id) : null;
+    if (auto) {
+      res.json({
+        verification_status: 'verified',
+        verification_requested_at: null,
+        message: 'Your venue is verified.',
+      });
+      notifyVerifiedAutomatically(profile, auto);
+      return;
     }
 
     res.json({

@@ -73,6 +73,7 @@ const SUITE_SLOTS = {
   sendOnceRealDb: 40,
   friendFirstMessageRealDb: 62,
   sosLostMailRealDb: 34,
+  venueAutoVerifyRealDb: 38,
 };
 
 // Two suites sharing a slot would silently reintroduce exactly the collision the slots
