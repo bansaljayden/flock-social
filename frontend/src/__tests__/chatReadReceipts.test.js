@@ -244,6 +244,7 @@ function chatProps(over = {}) {
     flockInviteFriendsLoading: false,
     flockInvitePulses: {},
     flockInviteRest: [],
+    flockInviteOnPlan: [],
     flockInviteResults: [],
     flockInviteSearch: '',
     flockInviteSelected: [],
