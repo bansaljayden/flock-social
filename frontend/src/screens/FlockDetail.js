@@ -4,6 +4,7 @@ import { FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES } from '../components/ui/FormBits
 import { submitVenueFeedback, userMessage } from '../services/api';
 import { lsGet } from '../lib/storage';
 import { isNightOver, reportWindowWords } from '../lib/planNight';
+import { planDayOf } from '../lib/usualNight';
 import { askedCount } from '../lib/planAsked';
 import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
@@ -214,7 +215,7 @@ export default function FlockDetail({
     // alike. The seed carries no photo: the plan keeps no credit for its
     // stored one, so the sheet shows its map until Place Details answers with
     // Google's current photos, credited (components/ui/GoogleCredit.js).
-    const openPlanVenue = () => openVenueDetail(flock.venueId, { name: flock.venue, formatted_address: flock.venueAddress, place_id: flock.venueId, rating: flock.venueRating, lat: flock.venueLat, lng: flock.venueLng });
+    const openPlanVenue = () => openVenueDetail(flock.venueId, { name: flock.venue, formatted_address: flock.venueAddress, place_id: flock.venueId, rating: flock.venueRating, lat: flock.venueLat, lng: flock.venueLng, ...planDayOf(flock.eventTime) });
     // A Google photo is drawn only where a tap reaches that sheet, which takes the place
     // id; with none the card has its map and no photo.
     const showVenuePhoto = !!(flock.venuePhoto && flock.venueId);

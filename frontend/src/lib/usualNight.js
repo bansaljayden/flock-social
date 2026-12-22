@@ -38,6 +38,13 @@ export function isLaterDay(iso, now = new Date()) {
   return typeof iso === 'string' && ISO_DAY.test(iso) && iso > localDayIso(now);
 }
 
+// A plan's own day, to spread into what the venue sheet is opened with, so a sheet opened
+// from Friday's plan says its bars are today's. Nothing for a plan with no time.
+export function planDayOf(eventTime) {
+  const at = eventTime ? new Date(eventTime) : null;
+  return at && !Number.isNaN(at.getTime()) ? { planDay: { date: localDayIso(at) } } : {};
+}
+
 // The one line a card draws: "Usually busiest 7-9 PM Fri", or for the category table
 // "Places like this: busiest 7-9 PM Fri".
 export function usualNightText(usual, { withDay = true } = {}) {
