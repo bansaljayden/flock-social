@@ -146,7 +146,7 @@ app.use(faultMiddleware);
 // One ceiling over everything, because the per-route limiters miss the webhooks, the 404s and
 // refused origins, and each is its own bucket. Set above the busiest honest mix of them.
 const GLOBAL_BACKSTOP_WINDOW_MS = 15 * 60 * 1000;
-const GLOBAL_BACKSTOP_MAX = 10700;
+const GLOBAL_BACKSTOP_MAX = 11600;
 
 const isDev = process.env.NODE_ENV === 'development';
 
