@@ -1,0 +1,76 @@
+/** A plan's time as a chip label, and the control that picks any time from the clock. */
+const React = require('react');
+const { render, screen, fireEvent, cleanup } = require('@testing-library/react');
+
+jest.mock('../services/haptics', () => ({ hapticSelection: jest.fn() }));
+
+const { timeOfChoice, timeChoiceOf, hourChoicesWith, choiceOfClock, clockOfChoice } = require('../lib/planTime');
+const { AnotherTime, FLOCK_HOUR_CHOICES } = require('../components/ui/FormBits');
+
+afterEach(cleanup);
+
+test('a choice reads as an hour and minutes, morning or evening', () => {
+  expect(timeOfChoice('9 PM')).toEqual({ h: 21, min: 0 });
+  expect(timeOfChoice('10 AM')).toEqual({ h: 10, min: 0 });
+  expect(timeOfChoice('5:30 PM')).toEqual({ h: 17, min: 30 });
+  expect(timeOfChoice('12 AM')).toEqual({ h: 0, min: 0 });
+  expect(timeOfChoice('12:15 PM')).toEqual({ h: 12, min: 15 });
+  expect(timeOfChoice('soon')).toEqual({ h: 21, min: 0 });
+});
+
+test('a time is written the way the chips are', () => {
+  expect(timeChoiceOf(new Date(2026, 8, 4, 21, 0))).toBe('9 PM');
+  expect(timeChoiceOf(new Date(2026, 8, 4, 10, 0))).toBe('10 AM');
+  expect(timeChoiceOf(new Date(2026, 8, 4, 17, 30))).toBe('5:30 PM');
+  expect(timeChoiceOf(new Date(2026, 8, 4, 0, 5))).toBe('12:05 AM');
+});
+
+test('the clock picker value and the choice turn into each other', () => {
+  expect(choiceOfClock('17:30')).toBe('5:30 PM');
+  expect(choiceOfClock('10:00')).toBe('10 AM');
+  expect(choiceOfClock('00:05')).toBe('12:05 AM');
+  expect(choiceOfClock('12:00')).toBe('12 PM');
+  expect(choiceOfClock('17:30:00')).toBe('5:30 PM');
+  expect(choiceOfClock('')).toBeNull();
+  expect(choiceOfClock('25:00')).toBeNull();
+  expect(clockOfChoice('5:30 PM')).toBe('17:30');
+  expect(clockOfChoice('10 AM')).toBe('10:00');
+  expect(clockOfChoice('12 AM')).toBe('00:00');
+  expect(clockOfChoice('9 PM')).toBe('21:00');
+  expect(clockOfChoice('soon')).toBe('');
+  expect(clockOfChoice(null)).toBe('');
+  for (const label of ['7 AM', '11:45 AM', '12 PM', '4:05 PM', '11 PM', '1:30 AM']) {
+    expect(choiceOfClock(clockOfChoice(label))).toBe(label);
+  }
+});
+
+test('a time of the person\'s own sits among the chips in clock order', () => {
+  expect(hourChoicesWith(FLOCK_HOUR_CHOICES, '10 AM')).toEqual(['10 AM', ...FLOCK_HOUR_CHOICES]);
+  expect(hourChoicesWith(FLOCK_HOUR_CHOICES, '5:30 PM')).toEqual(['5:30 PM', ...FLOCK_HOUR_CHOICES]);
+  expect(hourChoicesWith(FLOCK_HOUR_CHOICES, '7:30 PM')).toEqual(['7 PM', '7:30 PM', '8 PM', '9 PM', '10 PM', '11 PM']);
+  expect(hourChoicesWith(FLOCK_HOUR_CHOICES, '12:30 AM')).toEqual([...FLOCK_HOUR_CHOICES, '12:30 AM']);
+  expect(hourChoicesWith(FLOCK_HOUR_CHOICES, '9 PM')).toBe(FLOCK_HOUR_CHOICES);
+  expect(hourChoicesWith(FLOCK_HOUR_CHOICES, null)).toBe(FLOCK_HOUR_CHOICES);
+});
+
+test('Another time opens on the time in hand and answers with a choice', () => {
+  const onPick = jest.fn();
+  render(React.createElement(AnotherTime, { value: '9 PM', onPick }));
+  const field = screen.getByLabelText('Pick another time');
+  expect(field.type).toBe('time');
+  expect(field.value).toBe('21:00');
+  expect(field.closest('label').textContent).toBe('Another time');
+  expect(field.closest('label').className).toBe('hit44');
+  fireEvent.change(field, { target: { value: '10:30' } });
+  expect(onPick).toHaveBeenCalledTimes(1);
+  expect(onPick).toHaveBeenCalledWith('10:30 AM');
+});
+
+test('a cleared field picks nothing', () => {
+  const onPick = jest.fn();
+  render(React.createElement(AnotherTime, { value: '5:30 PM', onPick }));
+  const field = screen.getByLabelText('Pick another time');
+  expect(field.value).toBe('17:30');
+  fireEvent.change(field, { target: { value: '' } });
+  expect(onPick).not.toHaveBeenCalled();
+});
