@@ -19,7 +19,7 @@ import { friendCodeFrom, friendCodeLink, friendQrText, rememberFriendCode, pendi
 // The sheet a friend's /add/ link raises: who the code is for, and one button.
 import FriendCodeSheet from './components/FriendCodeSheet';
 import PlanLinkSheet, { planVenueFrom } from './components/PlanLinkSheet';
-import { isPlaceId, forgetPlanPlace, keptPlanFits } from './lib/planLink';
+import { isPlaceId, forgetPlanPlace, keptPlanFits, bindPlanPlace } from './lib/planLink';
 import { hapticTap, hapticSuccess, hapticLocked, hapticSelection, hapticRefused, hapticAlarm } from './services/haptics';
 import { setStatusBarOverDark, screenTopIsNavy } from './services/systemBars';
 // Location goes through this shim, never the browser API directly.
@@ -5494,17 +5494,19 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const planLinkSeqRef = useRef(0);
   const planLinkSheetRef = useRef(planLinkSheet);
   planLinkSheetRef.current = planLinkSheet;
-  const openPlanLink = useCallback((placeId) => {
+  // keptId: the place a website /plan/ page kept, forgotten once used (lib/planLink.js).
+  const openPlanLink = useCallback((placeId, keptId) => {
     const mine = ++planLinkSeqRef.current;
+    const used = () => { if (keptId) forgetPlanPlace(keptId); };
     const missing = () => {
-      forgetPlanPlace(placeId);
+      used();
       setPlanLinkSheet({ placeId: null, phase: 'missing' });
     };
     if (!isPlaceId(placeId)) {
       missing();
       return;
     }
-    setPlanLinkSheet({ placeId, phase: 'loading' });
+    setPlanLinkSheet({ placeId, keptId: keptId || null, phase: 'loading' });
     getVenueDetails(placeId)
       .then((data) => {
         if (mine !== planLinkSeqRef.current) return;
@@ -5513,7 +5515,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           missing();
           return;
         }
-        forgetPlanPlace(placeId);
+        used();
         setPlanLinkSheet(null);
         setSelectedVenueForCreate(venue);
         setCurrentTab('home');
@@ -5522,7 +5524,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       .catch((err) => {
         if (mine !== planLinkSeqRef.current) return;
         if (err?.status === 404 || err?.status === 400) missing();
-        else setPlanLinkSheet({ placeId, phase: 'error' });
+        else setPlanLinkSheet({ placeId, keptId: keptId || null, phase: 'error' });
       });
   }, []);
   // For the push router, whose subscription is keyed on the account alone.
@@ -5530,12 +5532,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   openPlanLinkRef.current = openPlanLink;
   const closePlanLink = useCallback(() => {
     planLinkSeqRef.current += 1;
-    forgetPlanPlace(planLinkSheetRef.current ? planLinkSheetRef.current.placeId : null);
+    const sheet = planLinkSheetRef.current;
+    if (sheet && sheet.keptId) forgetPlanPlace(sheet.keptId);
     setPlanLinkSheet(null);
   }, []);
   const retryPlanLink = useCallback(() => {
     const sheet = planLinkSheetRef.current;
-    if (sheet && sheet.placeId) openPlanLink(sheet.placeId);
+    if (sheet && sheet.placeId) openPlanLink(sheet.placeId, sheet.keptId);
   }, [openPlanLink]);
   // And again the moment an unconfirmed address is confirmed, for a code
   // whose add was refused for it.
@@ -7183,6 +7186,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // The server names the recipient on every copy (routes/safety.js), and a copy for
     // another account, or one that names nobody, draws nothing.
     if (intent.screen === 'safety' && !safetyIntentIsFor(intent, authUser?.id)) return;
+    // A place kept on this browser for another account draws nothing and leaves the launch alone.
+    if (intent.screen === 'plan' && intent.kept && !keptPlanFits(intent.kept, meRef.current)) return;
     if (intent.screen !== 'safety' && intent.screen !== 'admin' && intent.screen !== 'venueTables') launchChoseScreenRef.current = true;
     if (intent.screen !== 'safety' && intent.screen !== 'admin') clearTopRef.current(intent.screen);
     if (intent.screen === 'flock' && intent.flockId) {
@@ -7248,8 +7253,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setNfcSig(intent.sig || null);
       setCurrentScreen('nfcCheckin');
     } else if (intent.screen === 'plan') {
-      // A place the website kept in another tab opens only for an account made after it.
-      if (!intent.kept || keptPlanFits(intent.kept, meRef.current)) openPlanLinkRef.current(intent.placeId);
+      openPlanLinkRef.current(intent.placeId, intent.kept ? intent.kept.id : undefined);
     } else if (intent.screen === 'admin') {
       // The role check is the same one renderScreen and the redirect effect
       // apply. A non-admin tap is not an error, it just has nowhere to go.
@@ -18017,6 +18021,8 @@ const FlockApp = () => {
     sessionLiveRef.current = true;
     setSessionNote('');
     setAuthUser(user);
+    // A place this tab's /plan/ page kept is now this account's, for a confirm link opened in another tab.
+    bindPlanPlace(user && user.id);
     // Pull the ACCOUNT's settings on every session start.
     pullSettings().catch(() => {});
     // Sent here from /pro to sign in: go back there (lib/returnAfterSignIn.js holds the

@@ -421,10 +421,10 @@ export function startPushNavigation() {
   // 1. The URL the app was opened with. A tap that had to open a new window
   //    lands here, not on the service worker message.
   handleDeepLinkUrl(window.location.href);
-  // The place a website /plan/ page kept waits with it, with when and where it was kept, for the
-  // app to check against the account. A URL that brought its own link leaves it kept for its tab.
+  // The place a website /plan/ page kept waits with it, for the app to check against the account
+  // (lib/planLink.js). A URL that brought its own link leaves it kept.
   const kept = keptPlanEntry();
-  if (kept && !queue.length) emit({ screen: 'plan', placeId: kept.placeId, type: 'link', kept: { at: kept.at, sameTab: kept.sameTab } });
+  if (kept && !queue.length) emit({ screen: 'plan', placeId: kept.placeId, type: 'link', kept });
 
   // 2. Service worker click messages (app already open, or reopened by the SW).
   if ('serviceWorker' in navigator) {
