@@ -1,5 +1,6 @@
 // A plan's group chat.
 import React from 'react';
+import { budgetQuestionFor } from '../lib/nestTime';
 import { useStableFn as useStableFnShared } from '../components/chat/useStableFn';
 import { leaveFlock as apiLeaveFlock, createBillSplit, createFlockInviteLink, getFlockMessageImage, getPaymentLinks, ghostCommit, lockBudget, resetBudget, sendBillReminder, sendBudgetReminder, settleShare, submitBudget, trackNotificationPermission, unsettleShare, getBillSplit, isOffline as isDeviceOffline, userMessage } from '../services/api';
 import { getSocket, leaveFlock } from '../services/socket';
@@ -1921,7 +1922,7 @@ export default function ChatDetail({
                        it), even with its budget still open. */
                     ? 'Budget closed · no group number to show'
                     : budgetCrowdSize(budgetStatus) > 0 && budgetCrowdSize(budgetStatus) < 3
-                      ? 'A group number needs three in the chat'
+                      ? (budgetStatus.userSubmitted ? 'You answered · a group number needs three in the chat' : 'A group number needs three in the chat')
                       : `Waiting on amounts · ${budgetStatus.submissionCount || 0} of ${budgetStatus.totalMembers || '?'} answered`}
                 </p>
               )}
@@ -2168,7 +2169,7 @@ export default function ChatDetail({
                 {/* The status section below takes its place there. */}
                 {hasBudget && !budgetStatus?.budgetLocked && !userSubmitted && !showCreateBill && !planClosed && (
                   <div>
-                    <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>What's your budget tonight?</p>
+                    <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>{budgetQuestionFor(flock.eventTime) || "What's your budget tonight?"}</p>
                     {ctx && <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 14px' }}>For {ctx}</p>}
                     <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
                       {presets.map(p => (
@@ -2275,7 +2276,7 @@ export default function ChatDetail({
                           <>
                             <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>No group number yet</p>
                             <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '4px 0 0', lineHeight: 1.5 }}>
-                              It takes three amounts from people in the group chat before Flock can show one, because with fewer than that the number would give away what somebody answered. There {budgetCrowdSize(budgetStatus) === 1 ? 'is' : 'are'} {budgetCrowdSize(budgetStatus)} of you in the chat.{(Number(budgetStatus?.totalMembers) || 0) > budgetCrowdSize(budgetStatus) ? ' Guest answers from the link do not count toward the three.' : ''} Invite one more person to join, or just talk about it.
+                              It takes three amounts from people in the group chat before Flock can show one, because with fewer than that the number would give away what somebody answered. There {budgetCrowdSize(budgetStatus) === 1 ? 'is' : 'are'} {budgetCrowdSize(budgetStatus)} of you in the chat.{(Number(budgetStatus?.totalMembers) || 0) > budgetCrowdSize(budgetStatus) ? ' Guest answers from the link do not count toward the three.' : ''} {budgetCrowdSize(budgetStatus) === 1 ? 'Invite two more people to join' : 'Invite one more person to join'}, or just talk about it.
                             </p>
                           </>
                         ) : (

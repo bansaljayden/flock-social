@@ -52,6 +52,15 @@ export function nightWeekday(value) {
   return WEEKDAYS[new Date(p[0], p[1], p[2]).getDay()];
 }
 
+/** The budget question for a plan on a later night; null for tonight's, which keeps the usual line. */
+export function budgetQuestionFor(eventTime, now = new Date()) {
+  const nights = eventTime ? nightsBetween(now, eventTime) : null;
+  if (nights == null || nights <= 0) return null;
+  if (nights === 1) return "What's your budget tomorrow?";
+  if (nights <= 6) return `What's your budget for ${nightWeekday(eventTime)}?`;
+  return "What's your budget for this plan?";
+}
+
 /**
  * The one line over "Hey, {name}": the day and the part of it, which never changes while
  * it is true.
