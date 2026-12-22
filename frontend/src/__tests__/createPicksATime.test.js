@@ -221,7 +221,7 @@ describe('tonight at a time already gone', () => {
 describe('the plan page\'s time editor', () => {
   test('offers Another time after its chips and shows the time picked there', () => {
     expect(DETAIL_SRC).toMatch(/\{hourChoicesWith\(hourChoicesWith\(FLOCK_HOUR_CHOICES, ownTimeChoice\), timeEditHour\)\.map\(t => \(/);
-    expect(DETAIL_SRC).toContain("<AnotherTime value={timeEditHour} onPick={setTimeEditHour} style={{ padding: '6px 14px', borderRadius: 'var(--r-pill)' }} />");
+    expect(DETAIL_SRC).toContain("<AnotherTime value={timeEditHour} onPick={pickTimeEditHour} style={{ padding: '6px 14px', borderRadius: 'var(--r-pill)' }} />");
   });
 
   test('reads times through the module the form uses', () => {
