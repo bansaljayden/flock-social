@@ -1418,3 +1418,15 @@ test('a password sent with a bio edit is still checked', async () => {
   assert.strictEqual(res.status, 401);
   assert.strictEqual(userById(42).bio, 'before');
 });
+
+test('an address stored with capitals, sent back as is with a bio edit, is not a new address', async () => {
+  reset();
+  const row = addUser({
+    id: 43, email: 'Bo.Smith@Example.com', name: 'Bo', password: PASSWORD_HASH,
+    email_verified: true, verified_email: 'bo.smith@example.com', bio: 'before',
+  });
+  const res = await call('PUT', '/api/users/profile', { email: 'Bo.Smith@Example.com', bio: 'after' }, signUserToken(row));
+  const body = await res.json();
+  assert.strictEqual(res.status, 200, JSON.stringify(body));
+  assert.strictEqual(userById(43).bio, 'after');
+});
