@@ -234,6 +234,25 @@ test('the one minted shape is accepted and stored verbatim', async () => {
   assert.strictEqual(upd[0].params[9], '/api/venues/photo?ref=abc123&maxwidth=400');
 });
 
+test('a photo name as long as the ones Google mints is accepted with the API origin in front', async () => {
+  handlers = venueUpdateHandlers();
+  const name = `places/ChIJFUTkSAAvxIkR_Ns7sFOyMBg/photos/${'A1b2-_'.repeat(75)}`;
+  const path = `/api/venues/photo?ref=${encodeURIComponent(name)}&maxwidth=400`;
+  assert.ok(path.length > 500 && path.length <= 1024, `the path is ${path.length} long`);
+  const res = await call('PUT', '/api/venue-profile', { photoUrl: `https://api.flockcorp.com${path}` });
+  assert.strictEqual(res.status, 200, res.text);
+  assert.strictEqual(ran(/UPDATE venue_profiles SET/)[0].params[9], path);
+});
+
+test('a path longer than the proxy path may be is refused before the database', async () => {
+  handlers = venueUpdateHandlers();
+  const path = `/api/venues/photo?ref=${'a'.repeat(1010)}`;
+  assert.ok(path.length > 1024 && path.length < 1200);
+  const res = await call('PUT', '/api/venue-profile', { photoUrl: path });
+  assert.strictEqual(res.status, 400, res.text);
+  assert.deepStrictEqual(ran(/UPDATE venue_profiles/), []);
+});
+
 test('an absolute spelling that contains the proxy path is re-anchored, so a hostile prefix host is never stored', async () => {
   for (const spelling of [
     'https://flock-backend.example.railway.app/api/venues/photo?ref=abc',
