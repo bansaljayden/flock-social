@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { onlySuggests, plansTakingAPlace, withMyVoteOn } from '../lib/venuePick';
+import { onlySuggests, plansTakingAPlace, withMyVoteOn, withPlansPlace } from '../lib/venuePick';
 import PlanChooserHost, { closePlanChooser, openPlanChooser } from '../components/ui/PlanChooser';
 import VenueDetailSheet from '../components/overlays/VenueDetailSheet';
 import ConsumerVenueCard from '../components/venue/ConsumerVenueCard';
@@ -250,5 +250,27 @@ describe('Add to Flock on a place found on Discover', () => {
     expect(app).toContain('<PlanChooserHost DialogBehavior={DialogBehavior} />');
     const count = (re) => (app.match(re) || []).length;
     expect(count(/closePlanChooser\(\);/g)).toBe(count(/closeMapsChooser\(\);/g));
+  });
+});
+
+describe('the plan\'s own place among the vote rows', () => {
+  const rows = [{ venue: 'Copper Finch', place_id: 'ChIJa', voters: ['Jo'], guestCount: 1 }];
+
+  test('it is listed with no votes once another place has some', () => {
+    expect(withPlansPlace(rows, 'Lantern Room')).toEqual([
+      rows[0],
+      { venue: 'Lantern Room', type: 'Assigned', voters: [], guestCount: 0 },
+    ]);
+  });
+
+  test('a row it already has is left alone', () => {
+    expect(withPlansPlace(rows, 'Copper Finch')).toBe(rows);
+  });
+
+  test('with no votes, no place or a place still to be decided there is nothing to add', () => {
+    expect(withPlansPlace([], 'Lantern Room')).toEqual([]);
+    expect(withPlansPlace(undefined, 'Lantern Room')).toEqual([]);
+    expect(withPlansPlace(rows, null)).toBe(rows);
+    expect(withPlansPlace(rows, 'TBD')).toBe(rows);
   });
 });

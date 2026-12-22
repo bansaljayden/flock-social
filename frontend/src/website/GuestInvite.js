@@ -457,6 +457,17 @@ export default function GuestInvite() {
     return rows.sort((a, b) => b.votes - a.votes);
   }, [data, flock]);
 
+  // Set when another place has more votes than the host's own pick, which the Where line
+  // then may not call the vote's.
+  const aheadOfThePick = (() => {
+    const chosen = flock && flock.chosenVenue;
+    if (!chosen || venues.length === 0 || venues[0].venue_name === chosen) return null;
+    const picks = (venues.find((v) => v.venue_name === chosen) || {}).votes || 0;
+    if (venues[0].votes <= picks) return null;
+    const tied = venues.filter((v) => v.venue_name !== chosen && v.votes === venues[0].votes);
+    return tied.length === 1 ? `${venues[0].venue_name} has more votes.` : 'Other places have more votes.';
+  })();
+
   // An answer's line is read off the plan as it is now, so a place locked in later ends its ask to say where.
   const rsvpFeedback = !feedback.answer ? feedback : {
     ...feedback,
@@ -1141,7 +1152,7 @@ export default function GuestInvite() {
               : flock.chosenVenue
                 // A host can set a venue at creation, before a single vote exists, so an
                 // unconfirmed one is a proposal and is named as one.
-                ? `${flock.chosenVenue}${closed ? '' : ', if the vote holds'}`
+                ? `${flock.chosenVenue}${closed ? '' : aheadOfThePick ? ` for now. ${aheadOfThePick}` : ', if the vote holds'}`
                 : closed
                   ? 'Never settled'
                   : venues.length > 0

@@ -318,3 +318,38 @@ describe('the header keeps its focus ring visible on navy', () => {
     expect(read('index.css')).toMatch(/\.plan-head-control:focus-visible\s*\{\s*outline-color:\s*rgba\(255,255,255,0\.9\);\s*\}/);
   });
 });
+
+describe('the vote list after the host moved the plan to another place', () => {
+  const moved = (votes) => plan({ venue: 'Lantern Room', venueId: 'ChIJlanternRoom02', votes });
+  const voteRows = (container) => [...container.querySelectorAll('button[aria-pressed]')]
+    .filter((b) => /Copper Finch|Lantern Room/.test(b.textContent));
+
+  test('lists the plan\'s own place beside the one that was voted for', () => {
+    const { container } = render(React.createElement(FlockDetail, props(moved([
+      { venue: 'Copper Finch', place_id: 'ChIJcopperFinch01', voters: ['Jo Park'], guestCount: 1 },
+    ]))));
+    const rows = voteRows(container);
+    expect(rows.map((b) => b.textContent.replace(/\s+/g, ' ').trim())).toEqual([
+      expect.stringMatching(/^Copper Finch.*Jo Park.*1 guest.*1$/),
+      expect.stringMatching(/^Lantern Room.*0$/),
+    ]);
+  });
+
+  test('a tap on it moves my vote there, with the plan\'s place id', () => {
+    const p = props(moved([
+      { venue: 'Copper Finch', place_id: 'ChIJcopperFinch01', voters: ['You', 'Jo Park'] },
+    ]), { selectedFlockId: 41 });
+    const { container } = render(React.createElement(FlockDetail, p));
+    fireEvent.click(voteRows(container).find((b) => /Lantern Room/.test(b.textContent)));
+    expect(p.updateFlockVotes).toHaveBeenCalledWith(41, [
+      { venue: 'Copper Finch', place_id: 'ChIJcopperFinch01', voters: ['Jo Park'] },
+      { venue: 'Lantern Room', type: 'Venue', place_id: 'ChIJlanternRoom02', voters: ['You'] },
+    ]);
+  });
+
+  test('a plan nobody has voted on still shows no list', () => {
+    const { container } = render(React.createElement(FlockDetail, props(moved([]))));
+    expect(voteRows(container)).toHaveLength(0);
+    expect(container.textContent).not.toMatch(/Venue votes/);
+  });
+});

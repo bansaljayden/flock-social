@@ -368,7 +368,8 @@ describe('GuestInvite: the rebuilt screen', () => {
     }));
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
     const where = container.querySelectorAll('.gi-fact-v')[1].textContent;
-    expect(where).toMatch(/if the vote holds/i);
+    // The sample plan's two votes are for another place.
+    expect(where).toBe('Good Dog Bar for now. The Bookstore Speakeasy has more votes.');
 
     // Confirmed is the status that means the group actually chose.
     const { container: c2 } = mount(okWith({
@@ -376,6 +377,32 @@ describe('GuestInvite: the rebuilt screen', () => {
       flock: { ...PLAN.flock, status: 'confirmed', chosenVenue: 'Good Dog Bar' },
     }));
     await waitFor(() => expect(c2.querySelectorAll('.gi-fact-v')[1].textContent).toBe('Good Dog Bar'));
+  });
+
+  test('a pick that is behind in the vote is not called the vote\'s', async () => {
+    const where = async (venues) => {
+      const { container, unmount } = mount(okWith({
+        ...PLAN,
+        flock: { ...PLAN.flock, status: 'planning', chosenVenue: 'Good Dog Bar' },
+        venues,
+      }));
+      await screen.findByRole('heading', { level: 1, name: /friday night out/i });
+      const words = container.querySelectorAll('.gi-fact-v')[1].textContent;
+      unmount();
+      return words;
+    };
+    expect(await where([{ venue_name: 'Corner Taproom', votes: 2 }]))
+      .toBe('Good Dog Bar for now. Corner Taproom has more votes.');
+    expect(await where([{ venue_name: 'Corner Taproom', votes: 2 }, { venue_name: 'Good Dog Bar', votes: 1 }]))
+      .toBe('Good Dog Bar for now. Corner Taproom has more votes.');
+    expect(await where([{ venue_name: 'Corner Taproom', votes: 2 }, { venue_name: 'Pier 9', votes: 2 }]))
+      .toBe('Good Dog Bar for now. Other places have more votes.');
+    // Level with the leader, ahead of it, or the only place named: the line is as it was.
+    expect(await where([{ venue_name: 'Corner Taproom', votes: 2 }, { venue_name: 'Good Dog Bar', votes: 2 }]))
+      .toBe('Good Dog Bar, if the vote holds');
+    expect(await where([{ venue_name: 'Good Dog Bar', votes: 3 }, { venue_name: 'Corner Taproom', votes: 1 }]))
+      .toBe('Good Dog Bar, if the vote holds');
+    expect(await where([])).toBe('Good Dog Bar, if the vote holds');
   });
 
 
