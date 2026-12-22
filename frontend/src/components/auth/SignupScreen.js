@@ -244,7 +244,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, initialEmail }) => {
             <h1 className="auth-h1">Confirm your email</h1>
             {linkSent
               ? <p className="auth-sub" style={{ maxWidth: 'none' }}>We sent a link to {email}. {joining ? `Open it to join ${joining}.` : 'Open it and you are in.'}</p>
-              : <p className="auth-sub" style={{ maxWidth: 'none' }}>The link to {email} did not go out. Ask for it below.</p>}
+              : <p className="auth-sub" style={{ maxWidth: 'none' }}>The link to {email} did not go out. {joining ? `Ask for it below to join ${joining}.` : 'Ask for it below.'}</p>}
           </>
         )}
         /* The way forward is the filled button, in the actions bar with every other auth

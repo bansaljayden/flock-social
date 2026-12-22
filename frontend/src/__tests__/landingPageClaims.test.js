@@ -214,7 +214,7 @@ describe('the page only sells things that exist', () => {
     const start = dashboard.indexOf('>In their vote</p>');
     expect(start).toBeGreaterThan(-1);
     const tile = dashboard.slice(start, dashboard.indexOf('</div>', start));
-    expect(tile).toContain('>flocks, now and the week ahead</p>');
+    expect(tile).toContain(">{realIncomingFlocks.length === 1 ? 'flock' : 'flocks'}, now and the week ahead</p>");
     expect(tile).not.toMatch(/next \d+ days|this week/i);
     expect(dashboard).toContain('>This week (last {tw.windowDays} days)</h3>');
   });
