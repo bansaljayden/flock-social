@@ -24,10 +24,10 @@ const GUIDELINES_URL = 'https://www.flockcorp.com/guidelines';
 // The signup half of this form names no minimum age and enforces none, for the reasons
 // written out at length in SignupScreen.js.
 
-const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
+const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister }) => {
   // Only the REQUEST half hangs off this screen.
   const [view, setView] = useState('form');
-  const [isSignup, setIsSignup] = useState(false);
+  const [isSignup, setIsSignup] = useState(() => startOnRegister === true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
