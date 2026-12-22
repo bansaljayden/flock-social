@@ -1,11 +1,14 @@
 /** It is what a venue-mode login lands on the first time, before the dashboard exists. */
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { checkVenueClaim, createVenueProfile, getVenueDetails, searchVenues, userMessage } from '../services/api';
 import { forgetVenueIntent } from '../services/venueIntent';
 import { lsSet } from '../lib/storage';
 import { clearVenueDraft } from '../lib/venueOnboardingDraft';
 import { venueClosingAsks, venueTimesReadable } from '../lib/venueTime';
 import { queueSync } from '../services/userSettings';
+import { listenForKeyboard } from '../hooks/useKeyboardInset';
+import { isTextField, keyboardHeightNow, KEYS_GAP } from '../hooks/useScrollBoxKeyboard';
+import { KEYBOARD_SHOW_MS } from '../lib/keyboardMotion';
 import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 // The support address in a sentence, as a link and text that copies.
@@ -59,6 +62,50 @@ export default function VenueOnboarding({
     // the pending label and keeps the button disabled.
     const launchingRef = useRef(false);
     const [launching, setLaunching] = useState(false);
+
+    // The footer rises over the keys and the step shrinks to what is left, which put the
+    // field being typed in under the footer. It is kept in view while the footer moves.
+    const stepBoxRef = useRef(null);
+    useEffect(() => {
+      if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
+      let frame = 0;
+      let timer = null;
+      const reveal = () => {
+        const box = stepBoxRef.current;
+        const field = document.activeElement;
+        if (!box || !isTextField(field) || !box.contains(field)) return;
+        const boxRect = box.getBoundingClientRect();
+        const rect = field.getBoundingClientRect();
+        const under = rect.bottom - (boxRect.bottom - KEYS_GAP);
+        const headroom = rect.top - (boxRect.top + KEYS_GAP);
+        if (under > 0 && headroom > 0) box.scrollTop += Math.min(under, headroom);
+      };
+      const stop = () => {
+        if (frame) window.cancelAnimationFrame(frame);
+        frame = 0;
+        clearTimeout(timer);
+      };
+      const follow = () => {
+        stop();
+        timer = setTimeout(reveal, KEYBOARD_SHOW_MS + 50);
+        if (typeof window.requestAnimationFrame !== 'function') return;
+        let start = null;
+        const step = (now) => {
+          if (start === null) start = now;
+          reveal();
+          frame = now - start < KEYBOARD_SHOW_MS ? window.requestAnimationFrame(step) : 0;
+        };
+        frame = window.requestAnimationFrame(step);
+      };
+      const stopListening = listenForKeyboard((height) => { if (height) follow(); }, stop);
+      const onFocusIn = () => { if (keyboardHeightNow() > 0) follow(); };
+      document.addEventListener('focusin', onFocusIn);
+      return () => {
+        stopListening();
+        document.removeEventListener('focusin', onFocusIn);
+        stop();
+      };
+    }, []);
 
     // Every step starts at the top, under the progress bar.
     const steps = [
@@ -468,7 +515,7 @@ export default function VenueOnboarding({
         </div>
 
         {/* Step content */}
-        {steps[venueOnboardingStep]()}
+        {React.cloneElement(steps[venueOnboardingStep](), { ref: stepBoxRef })}
 
         {/* Adding var(--safe-bottom) keeps the same visual gap on every device and
             collapses to the original 24px on the web (SAFE-AREA CONTRACT, index.css). */}
