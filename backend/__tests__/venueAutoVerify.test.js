@@ -41,6 +41,7 @@ const emailService = require('../services/emailService');
 const realSendEmail = emailService.sendEmail;
 const placeDetailsCache = require('../services/placeDetailsCache');
 const placesBudget = require('../utils/placesBudget');
+const publicMailboxDomains = require('../utils/publicMailboxDomains');
 
 const PLACE = 'ChIJexample1234567890abc';
 
@@ -59,9 +60,10 @@ const listing = (fields) => () => Promise.resolve({ status: 200, json: async () 
 
 const venueProfileRouter = require('../routes/venueProfile');
 const adminRouter = require('../routes/admin');
+const venueClaimDecision = require('../services/venueClaimDecision');
 const {
   ownDomainMatch, autoVerifyClaim, sweepPendingClaims, CLAIM_SWEEP_INTERVAL_MS, CLAIM_SWEEP_KICKOFF_MS,
-} = require('../services/venueClaimDecision');
+} = venueClaimDecision;
 
 const app = express();
 app.use(express.json());
@@ -85,7 +87,8 @@ test.after(() => new Promise((resolve) => {
 
 let sent = [];
 
-// A listing whose website is the owner's own domain, nothing cached, nothing spent, nothing sent.
+// A listing whose website is the owner's own domain, nothing cached, nothing spent, nothing sent,
+// and the sweep at its first claim.
 function fresh() {
   handlers = [];
   log = [];
@@ -96,6 +99,7 @@ function fresh() {
   delete process.env.VENUE_AUTO_VERIFY;
   placeDetailsCache.__test.reset();
   placesBudget.__resetPlacesBudget();
+  venueClaimDecision.__test.reset();
   emailService.sendEmail = async (payload) => { sent.push(payload); return { sent: true, id: 'stubbed' }; };
 }
 test.beforeEach(fresh);
@@ -126,7 +130,7 @@ async function mailed(count) {
 
 const PROFILE_SELECT = /SELECT p\.id, p\.google_place_id, p\.verified, p\.verification_requested_at/;
 const REQUEST_UPDATE = /UPDATE venue_profiles\s+SET verification_requested_at = NOW\(\)/;
-const REQUEST_REREAD = /SELECT verification_requested_at FROM venue_profiles WHERE user_id = \$1/;
+const REQUEST_REREAD = /SELECT verified, verification_requested_at FROM venue_profiles WHERE user_id = \$1/;
 const NO_RIVAL = [/SELECT 1 FROM venue_profiles WHERE google_place_id/, () => ({ rows: [] })];
 const MAY_VERIFY = /SELECT 1\s+FROM venue_profiles p\s+JOIN users u ON u\.id = p\.user_id\s+WHERE p\.id = \$1/;
 const MAY = { rows: [{ '?column?': 1 }] };
@@ -201,6 +205,7 @@ const VERIFIED = {
   verification_requested_at: null,
   message: 'Your venue is verified.',
 };
+const ALREADY_VERIFIED = { ...VERIFIED, message: 'This venue is already verified.' };
 
 // A first request that stayed pending: today's answer, today's one email, and no decision.
 async function assertStayedPending(res) {
@@ -262,13 +267,7 @@ test('only a web address counts as a website', () => {
   }
 });
 
-// The lists as the rule was specified, kept here so a dropped entry fails.
-const PUBLIC_MAILBOXES = [
-  'gmail.com', 'googlemail.com', 'yahoo.com', 'ymail.com', 'outlook.com', 'hotmail.com', 'live.com',
-  'msn.com', 'aol.com', 'icloud.com', 'me.com', 'mac.com', 'proton.me', 'protonmail.com', 'pm.me',
-  'gmx.com', 'gmx.net', 'mail.com', 'zoho.com', 'yandex.com', 'comcast.net', 'verizon.net', 'att.net',
-  'sbcglobal.net', 'ptd.net', 'rcn.com', 'enter.net', 'fast.net', 'epix.net', 'earthlink.net', 'juno.com',
-];
+// The list as the rule was specified, kept here so a dropped entry fails.
 const SHARED_SITE_HOSTS = [
   'facebook.com', 'fb.com', 'instagram.com', 'x.com', 'twitter.com', 'tiktok.com', 'yelp.com',
   'tripadvisor.com', 'google.com', 'business.site', 'linktr.ee', 'wix.com', 'wixsite.com',
@@ -279,11 +278,24 @@ const SHARED_SITE_HOSTS = [
 ];
 
 test('a public mailbox never matches, even when the listing links that very domain', () => {
-  assert.strictEqual(PUBLIC_MAILBOXES.length, 31);
-  for (const domain of PUBLIC_MAILBOXES) {
+  // Webmail, national providers, cable companies, and an address on a subdomain of one.
+  const mailboxes = [
+    'gmail.com', 'fastmail.com', 'yahoo.co.uk', 'btinternet.com', 'web.de', 'hey.com',
+    'optonline.net', 'qq.com', 'nyc.rr.com', 'ptd.net', 'rcn.com',
+  ];
+  for (const domain of mailboxes) {
     assert.strictEqual(ownDomainMatch(`ava@${domain}`, `https://${domain}/`), null, domain);
     assert.strictEqual(ownDomainMatch(`ava@${domain}`, `https://www.${domain}/`), null, domain);
   }
+});
+
+test('the public mailbox list holds well-formed lowercase domains, each of them once', () => {
+  for (const domain of publicMailboxDomains) {
+    assert.strictEqual(domain, String(domain).toLowerCase(), `${domain} is not lowercase`);
+    assert.match(domain, /^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
+  }
+  const twice = publicMailboxDomains.filter((domain, i) => publicMailboxDomains.indexOf(domain) !== i);
+  assert.deepStrictEqual(twice, [], 'listed more than once');
 });
 
 test('a shared site or listing host never matches, and neither does a page under one', () => {
@@ -347,8 +359,8 @@ test('a first request from the listing\'s own domain is verified at once, with n
 
   const decisions = ran(DECISION);
   assert.strictEqual(decisions.length, 1, 'one decision statement');
-  assert.deepStrictEqual(decisions[0].params, [true, 7, null, REASON, PLACE],
-    'verified, this profile, no moderator, the reason, and the place whose website was read');
+  assert.deepStrictEqual(decisions[0].params, [true, 7, null, REASON, PLACE, 'ava@blueheron.com'],
+    'verified, this profile, no moderator, the reason, the place whose website was read, and the address it matched');
   assert.match(decisions[0].sql, /INSERT INTO moderation_actions \(moderator_id, target_user_id, action, content_type, content_id, reason\) SELECT \$3, t\.user_id, CASE WHEN \$1::boolean THEN 'venue_verified' ELSE 'venue_unverified' END, 'venue_profile', t\.id, \$4 FROM upd/,
     'the audit row is written by the same statement, from the null moderator and the reason');
   assert.match(decisions[0].sql, /google_place_id IS NOT DISTINCT FROM \$5::varchar/, 'bound to the place that was checked');
@@ -390,6 +402,40 @@ test('the owner gets the email the moderation console sends, and the operator is
   const [fromConsole] = await mailed(1);
   assert.deepStrictEqual(toOwner, fromConsole, 'the owner is told in the same words either way');
   assert.strictEqual(toOwner.subject, 'The Blue Heron is verified on Flock');
+});
+
+test('the automatic grant holds, in its own statement, what the check read before the listing was looked up', async () => {
+  handlers = firstRequest();
+  assert.deepStrictEqual((await call('POST', '/api/venue-profile/request-verification')).body, VERIFIED);
+  await mailed(2);
+  const [asked] = ran(MAY_VERIFY);
+  const [byItself] = ran(DECISION);
+
+  // A person's decision runs the statement as it was: five values, and no address to hold.
+  CURRENT_USER = { id: 99, name: 'Root', role: 'admin' };
+  handlers = [[DECISION, ([verified]) => ({ rows: [{ ...DECIDED, verified, owner_user_id: null }] })]];
+  assert.strictEqual((await call('PUT', '/api/admin/venues/7/verify', { verified: true, googlePlaceId: PLACE })).status, 200);
+  assert.strictEqual((await call('PUT', '/api/admin/venues/7/verify', { verified: false, reason: 'Not the owner.' })).status, 200);
+  await mailed(4);
+  const byHand = ran(DECISION).slice(1);
+  assert.deepStrictEqual(byHand.map((q) => q.params), [
+    [true, 7, 99, null, PLACE],
+    [false, 7, 99, 'Not the owner.', null],
+  ]);
+  assert.strictEqual(byHand[0].sql, byHand[1].sql);
+  assert.ok(!byHand[0].sql.includes('$6'), 'a person\'s decision is held to an address');
+
+  // The automatic grant is that statement with conditions added to the row it writes.
+  const RETURNING = ' RETURNING id, business_name, verified';
+  const [head, tail] = byHand[0].sql.split(RETURNING);
+  assert.ok(byItself.sql.startsWith(head) && byItself.sql.endsWith(RETURNING + tail), 'the two statements differ outside the write');
+  const added = byItself.sql.slice(head.length, byItself.sql.length - (RETURNING + tail).length);
+  const [, ownerProved, noPersonsNo] = /AND p\.verification_requested_at IS NOT NULL AND (.+) AND ('venue_unverified' IS DISTINCT FROM .+)$/.exec(asked.sql);
+  assert.strictEqual(added,
+    ' AND verified = false AND verification_requested_at IS NOT NULL'
+    + ` AND EXISTS (SELECT 1 FROM users u WHERE u.id = venue_profiles.user_id AND lower(btrim(u.email)) = lower(btrim($6::text)) AND ${ownerProved})`
+    + ` AND ${noPersonsNo.replace('ma.content_id = p.id', 'ma.content_id = venue_profiles.id')}`,
+    'still waiting, the same owner conditions at the address the listing matched, and no person\'s no');
 });
 
 test('a lookup that fails, or a listing that does not match, leaves the claim pending exactly as before', async (t) => {
@@ -467,7 +513,7 @@ test('a repeat request on a claim still pending tries again', async () => {
   const res = await call('POST', '/api/venue-profile/request-verification');
   assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(res.body, VERIFIED);
-  assert.deepStrictEqual(ran(DECISION)[0].params, [true, 7, null, REASON, PLACE]);
+  assert.deepStrictEqual(ran(DECISION)[0].params, [true, 7, null, REASON, PLACE, 'ava@blueheron.com']);
   const mail = await mailed(2);
   assert.deepStrictEqual(mail.map((m) => m.subject).sort(),
     ['The Blue Heron is verified on Flock', 'Venue verified automatically: The Blue Heron']);
@@ -492,6 +538,39 @@ test('a repeat request whose claim was decided in the meantime is left alone', a
   assert.strictEqual(placesCalls, 0);
   assert.strictEqual(ran(DECISION).length, 0);
   assert.deepStrictEqual(await mailed(0), []);
+});
+
+test('a press that finds the venue verified since it was first read says so, and writes, checks and mails nothing', async (t) => {
+  const firstRead = {
+    'the request was pending': claimRow({ verification_requested_at: STAMP }),
+    'nothing was requested yet': claimRow(),
+  };
+  for (const [name, claim] of Object.entries(firstRead)) {
+    await t.test(name, async () => {
+      fresh();
+      handlers = [
+        [DECISION, () => ({ rows: [DECIDED] })],
+        [PROFILE_SELECT, () => ({ rows: [claim] })],
+        NO_RIVAL,
+        // Verified in between: the write finds no unverified row, and the read after it says why.
+        [REQUEST_UPDATE, () => ({ rows: [], rowCount: 0 })],
+        [REQUEST_REREAD, () => ({ rows: [{ verified: true, verification_requested_at: null }] })],
+        [MAY_VERIFY, () => MAY],
+      ];
+      const res = await call('POST', '/api/venue-profile/request-verification');
+      assert.strictEqual(res.status, 200, res.text);
+      assert.deepStrictEqual(res.body, ALREADY_VERIFIED);
+
+      const writes = log.filter((q) => /^(UPDATE|INSERT|DELETE|WITH)\b/.test(q.sql));
+      assert.strictEqual(writes.length, 1, 'the request is the one write that was tried');
+      assert.match(writes[0].sql, /^UPDATE venue_profiles SET verification_requested_at = NOW\(\), updated_at = NOW\(\) WHERE user_id = \$1 AND verification_requested_at IS NULL AND verified = false RETURNING verification_requested_at$/,
+        'and it puts a request time on an unverified claim only');
+      assert.strictEqual(ran(MAY_VERIFY).length, 0, 'the automatic check ran on a verified venue');
+      assert.strictEqual(ran(DECISION).length, 0);
+      assert.strictEqual(placesCalls, 0, 'the listing of a verified venue was looked up');
+      assert.deepStrictEqual(await mailed(0), [], 'somebody was mailed about a request that was not made');
+    });
+  }
 });
 
 test('an owner whose address is unconfirmed, or who is banned, never takes the automatic path', async (t) => {
@@ -600,7 +679,7 @@ test('the automatic path never rejects, whatever it is handed', async () => {
 
 // ── the sweep ───────────────────────────────────────────────────────────────
 
-const WAITING = /^SELECT p\.id, p\.user_id, p\.google_place_id, p\.business_name, p\.location, u\.email AS owner_email, u\.email_verified AS owner_email_verified, u\.is_banned AS owner_banned FROM venue_profiles p JOIN users u ON u\.id = p\.user_id WHERE p\.verified = false AND p\.verification_requested_at IS NOT NULL ORDER BY p\.verification_requested_at ASC, p\.id ASC LIMIT \$1$/;
+const WAITING = /^SELECT p\.id, p\.user_id, p\.google_place_id, p\.business_name, p\.location, u\.email AS owner_email, u\.email_verified AS owner_email_verified, u\.is_banned AS owner_banned FROM venue_profiles p JOIN users u ON u\.id = p\.user_id WHERE p\.verified = false AND p\.verification_requested_at IS NOT NULL AND p\.id > \$2 ORDER BY p\.id ASC LIMIT \$1$/;
 const isWaitingRead = (sql) => WAITING.test(String(sql).replace(/\s+/g, ' ').trim());
 
 const placeOf = (id) => `ChIJsweepPlace${String(id).padStart(10, '0')}`;
@@ -634,7 +713,8 @@ function listingsBySite(websites = {}) {
 function sweepOver(claims, { may = () => MAY, decision = (id) => ({ rows: [decidedFor(id)] }) } = {}) {
   places = listingsBySite();
   return [
-    [{ test: isWaitingRead }, () => ({ rows: claims })],
+    // The claims after the one the last run stopped at, as many as a run reads.
+    [{ test: isWaitingRead }, ([rows, after]) => ({ rows: claims.filter((c) => c.id > after).slice(0, rows) })],
     [MAY_VERIFY, ([id]) => may(id)],
     [DECISION, ([, id]) => decision(id)],
   ];
@@ -657,13 +737,14 @@ test('the sweep hands each waiting claim to the same check, and tells the owner 
 
   const read = log.filter((q) => isWaitingRead(q.sql));
   assert.strictEqual(read.length, 1, 'one read of the claims that wait');
-  assert.strictEqual(read[0].params.length, 1);
+  assert.strictEqual(read[0].params.length, 2);
   assert.ok(Number.isInteger(read[0].params[0]) && read[0].params[0] >= 10, 'the read is bounded');
+  assert.strictEqual(read[0].params[1], 0, 'the first run starts before the first profile');
   assert.deepStrictEqual(ran(MAY_VERIFY).map((q) => q.params), [[11], [12]]);
   assert.deepStrictEqual(ran(DECISION).map((q) => q.params), [
-    [true, 11, null, reasonFor(11), placeOf(11)],
-    [true, 12, null, reasonFor(12), placeOf(12)],
-  ], 'the statement the request route runs: no moderator, the reason, the place whose website was read');
+    [true, 11, null, reasonFor(11), placeOf(11), 'owner@venue11.com'],
+    [true, 12, null, reasonFor(12), placeOf(12), 'owner@venue12.com'],
+  ], 'the statement the request route runs: no moderator, the reason, the place whose website was read, the address it matched');
   assert.strictEqual(placesCalls, 2);
 
   assert.deepStrictEqual(sent.map((m) => `${m.to}: ${m.subject}`).sort(), [
@@ -679,9 +760,16 @@ test('the sweep hands each waiting claim to the same check, and tells the owner 
 
   assert.deepStrictEqual(run.error, []);
   assert.deepStrictEqual(run.log, [
-    `[venue-verification] profile #11 (Venue 11) was verified automatically. Place ${placeOf(11)}, owner owner@venue11.com, listing website venue11.com.`,
-    `[venue-verification] profile #12 (Venue 12) was verified automatically. Place ${placeOf(12)}, owner owner@venue12.com, listing website venue12.com.`,
+    `[venue-verification] profile #11 (Venue 11) was verified automatically. Place ${placeOf(11)}, owner o*****@venue11.com, listing website venue11.com.`,
+    `[venue-verification] profile #12 (Venue 12) was verified automatically. Place ${placeOf(12)}, owner o*****@venue12.com, listing website venue12.com.`,
   ], 'one line for each claim it verified');
+  // The owner's whole address goes to the operator's inbox and never to the log.
+  for (const id of [11, 12]) {
+    const address = `owner@venue${id}.com`;
+    assert.ok(![...run.log, ...run.error].some((line) => line.includes(address)), `${address} was printed`);
+    const notice = sent.find((m) => m.subject === `Venue verified automatically: Venue ${id}`);
+    assert.ok(notice.text.includes(`Owner account: ${address}`) && notice.html.includes(address), `${address} is not in the operator's email`);
+  }
 });
 
 test('the request route and the sweep tell the owner and the operator in the same words', async () => {
@@ -762,6 +850,63 @@ test('the sweep reads ten listings a run unless told otherwise, and none for a l
     assert.strictEqual(placesCalls, 0);
     assert.strictEqual(ran(DECISION).length, 0);
   }
+});
+
+const startsOfRuns = () => log.filter((q) => isWaitingRead(q.sql)).map((q) => q.params);
+const elsewhere = (claims) => listingsBySite(Object.fromEntries(claims.map((c) => [c.google_place_id, 'https://www.dockstreetgrill.com/'])));
+
+test('a run goes on from the claim the last run stopped at, and after the last claim the next run starts over', async () => {
+  // Five claims whose listings name another site: each costs a lookup, and none ever verifies.
+  const five = [91, 92, 93, 94, 95].map((id) => waitingClaim(id));
+  handlers = sweepOver(five);
+  places = elsewhere(five);
+
+  const runs = [];
+  for (let i = 0; i < 4; i += 1) runs.push(await sweepPendingClaims({ limit: 2 }));
+  assert.deepStrictEqual(runs, [
+    { checked: 2, verified: 0 },
+    { checked: 2, verified: 0 },
+    { checked: 1, verified: 0 },
+    { checked: 2, verified: 0 },
+  ]);
+  assert.deepStrictEqual(startsOfRuns(), [[200, 0], [200, 92], [200, 94], [200, 0]],
+    'after profile 92, after profile 94, then from the first again');
+  assert.deepStrictEqual(ran(MAY_VERIFY).map((q) => q.params[0]), [91, 92, 93, 94, 95, 91, 92]);
+});
+
+test('claims that never verify do not keep a run from a claim behind them', async () => {
+  // Ten claims that cost a lookup and never verify, then one that does. At ten listings a run,
+  // eleven claims are all reached within two runs.
+  const eleven = Array.from({ length: 11 }, (_, i) => waitingClaim(201 + i));
+  handlers = sweepOver(eleven);
+  places = elsewhere(eleven.slice(0, 10));
+
+  assert.deepStrictEqual(await sweepPendingClaims(), { checked: 10, verified: 0 });
+  assert.deepStrictEqual(await sweepPendingClaims(), { checked: 1, verified: 1 }, 'the second run never reached the eleventh claim');
+  assert.deepStrictEqual(ran(DECISION).map((q) => q.params[1]), [211]);
+  assert.deepStrictEqual(startsOfRuns(), [[200, 0], [200, 210]]);
+});
+
+test('a read that came back full is not taken for the end of the claims', async () => {
+  // Four claims that cost no lookup, read two at a time.
+  const four = [101, 102, 103, 104].map((id) => waitingClaim(id, { owner_email: 'owner@gmail.com' }));
+  handlers = sweepOver(four);
+  for (let i = 0; i < 4; i += 1) {
+    assert.deepStrictEqual(await sweepPendingClaims({ readRows: 2 }), { checked: 0, verified: 0 });
+  }
+  assert.deepStrictEqual(startsOfRuns(), [[2, 0], [2, 102], [2, 104], [2, 0]],
+    'two full reads, a read that finds nothing left, then from the first again');
+});
+
+test('a run that may read no listing leaves the next one where the last stopped', async () => {
+  const three = [111, 112, 113].map((id) => waitingClaim(id));
+  handlers = sweepOver(three);
+  places = elsewhere(three);
+  assert.deepStrictEqual(await sweepPendingClaims({ limit: 1 }), { checked: 1, verified: 0 });
+  assert.deepStrictEqual(await sweepPendingClaims({ limit: 0 }), { checked: 0, verified: 0 });
+  assert.deepStrictEqual(await sweepPendingClaims({ limit: 1 }), { checked: 1, verified: 0 });
+  assert.deepStrictEqual(startsOfRuns(), [[200, 0], [200, 111], [200, 111]]);
+  assert.deepStrictEqual(ran(MAY_VERIFY).map((q) => q.params[0]), [111, 112]);
 });
 
 test('with the switch off the sweep asks the database nothing', async (t) => {

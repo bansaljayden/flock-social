@@ -6,6 +6,7 @@ const emailService = require('./emailService');
 const { venueBillingEnabled, getVenueTier } = require('./venueEntitlements');
 const { willCostUpstreamCall, fetchPlaceDetails } = require('./placeDetailsCache');
 const { allowPlacesSearch } = require('../utils/placesBudget');
+const PUBLIC_MAILBOXES = require('../utils/publicMailboxDomains');
 
 // What the decline email does not say: the admin's `reason`. That field lands
 // in moderation_actions and is written for the next moderator, not for the
@@ -107,9 +108,42 @@ function sendClaimNotice(profile, name, { subject, lead, board, link, next }) {
   });
 }
 
+// The owner (alias u) is not banned and proved the address: confirmed, on an account made since
+// confirmation began, by a provider sign-in or a link sent to it (services/noDeviceEmail.js).
+const OWNER_PROVED_SQL = `u.is_banned IS NOT TRUE
+        AND u.email_verified = true
+        AND u.verified_email IS NOT NULL
+        AND lower(btrim(u.verified_email)) = lower(btrim(u.email))
+        AND u.created_at >= TIMESTAMPTZ '2026-08-15 00:00:00+00'
+        AND (u.oauth_provider IS NOT NULL
+             OR EXISTS (SELECT 1 FROM email_verifications ev
+                         WHERE ev.user_id = u.id
+                           AND ev.used_at IS NOT NULL
+                           AND lower(btrim(ev.email)) = lower(btrim(u.email))))`;
+
+// A person's no stands: true unless the claim (`profileId`, an SQL expression) was last
+// declined or un-verified by hand.
+const noPersonsNoSql = (profileId) => `'venue_unverified' IS DISTINCT FROM (
+              SELECT ma.action FROM moderation_actions ma
+               WHERE ma.content_type = 'venue_profile' AND ma.content_id = ${profileId}
+                 AND ma.action IN ('venue_verified', 'venue_unverified')
+               ORDER BY ma.id DESC LIMIT 1)`;
+
+// A claim verifying itself is granted only if, in the granting statement, it still waits, its
+// owner still proved the address the listing matched ($6), and no person has said no.
+const SELF_GRANT_SQL = `
+           AND verified = false AND verification_requested_at IS NOT NULL
+           AND EXISTS (SELECT 1 FROM users u
+                        WHERE u.id = venue_profiles.user_id
+                          AND lower(btrim(u.email)) = lower(btrim($6::text))
+                          AND ${OWNER_PROVED_SQL})
+           AND ${noPersonsNoSql('venue_profiles.id')}`;
+
 // Resolves to the statement's row (its id is null when the statement refused), or to null when
-// there is no such claim. moderatorId is null when no person decided.
-async function decideVenueClaim({ verified, profileId, moderatorId, reason, reviewedPlaceId }) {
+// there is no such claim. moderatorId is null when no person decided. provedEmail, the owner's
+// address the listing matched, is given only for a claim verifying itself.
+async function decideVenueClaim({ verified, profileId, moderatorId, reason, reviewedPlaceId, provedEmail }) {
+  const selfGrant = provedEmail !== undefined;
   // The `audit` CTE records the decision inside the UPDATE's own statement, so the flip and its
   // record land together or not at all (the venueTierGate tests hold the admin route to one
   // statement). It reads FROM upd, so a refused conflict writes no row.
@@ -134,7 +168,7 @@ async function decideVenueClaim({ verified, profileId, moderatorId, reason, revi
          WHERE id = $2 AND NOT EXISTS (SELECT 1 FROM blocked)
            -- The place the admin checked (reviewedPlaceId above), read against the row being
            -- written, so a switch that commits while this waits still stops the grant.
-           AND ($1::boolean = false OR google_place_id IS NOT DISTINCT FROM $5::varchar)
+           AND ($1::boolean = false OR google_place_id IS NOT DISTINCT FROM $5::varchar)${selfGrant ? SELF_GRANT_SQL : ''}
          RETURNING id, business_name, verified
        ),
        audit AS (
@@ -192,17 +226,11 @@ async function decideVenueClaim({ verified, profileId, moderatorId, reason, revi
        FROM target t
        LEFT JOIN upd u ON true
        LEFT JOIN users ou ON ou.id = t.user_id`,
-    [verified, profileId, moderatorId ?? null, reason || null, reviewedPlaceId ?? null]
+    [verified, profileId, moderatorId ?? null, reason || null, reviewedPlaceId ?? null, ...(selfGrant ? [provedEmail] : [])]
   );
   return result.rows[0] || null;
 }
 
-const PUBLIC_MAILBOXES = [
-  'gmail.com', 'googlemail.com', 'yahoo.com', 'ymail.com', 'outlook.com', 'hotmail.com', 'live.com',
-  'msn.com', 'aol.com', 'icloud.com', 'me.com', 'mac.com', 'proton.me', 'protonmail.com', 'pm.me',
-  'gmx.com', 'gmx.net', 'mail.com', 'zoho.com', 'yandex.com', 'comcast.net', 'verizon.net', 'att.net',
-  'sbcglobal.net', 'ptd.net', 'rcn.com', 'enter.net', 'fast.net', 'epix.net', 'earthlink.net', 'juno.com',
-];
 const SHARED_SITE_HOSTS = [
   'facebook.com', 'fb.com', 'instagram.com', 'x.com', 'twitter.com', 'tiktok.com', 'yelp.com',
   'tripadvisor.com', 'google.com', 'business.site', 'linktr.ee', 'wix.com', 'wixsite.com',
@@ -270,9 +298,7 @@ async function listingWebsite(placeId, userId) {
 }
 
 // True when the claim still waits, its owner proved the address, and no person has said no to
-// it. Proved is the rule services/noDeviceEmail.js mails on: confirmed, on an account made
-// since confirmation began, by a provider sign-in or a link sent to this address. A person's
-// no stands: a claim last declined or un-verified by hand is verified by hand.
+// it. The grant holds the same conditions again (SELF_GRANT_SQL).
 async function mayVerifyItself(profileId) {
   const { rows } = await pool.query(
     `SELECT 1
@@ -281,21 +307,8 @@ async function mayVerifyItself(profileId) {
       WHERE p.id = $1
         AND p.verified = false
         AND p.verification_requested_at IS NOT NULL
-        AND u.is_banned IS NOT TRUE
-        AND u.email_verified = true
-        AND u.verified_email IS NOT NULL
-        AND lower(btrim(u.verified_email)) = lower(btrim(u.email))
-        AND u.created_at >= TIMESTAMPTZ '2026-08-15 00:00:00+00'
-        AND (u.oauth_provider IS NOT NULL
-             OR EXISTS (SELECT 1 FROM email_verifications ev
-                         WHERE ev.user_id = u.id
-                           AND ev.used_at IS NOT NULL
-                           AND lower(btrim(ev.email)) = lower(btrim(u.email))))
-        AND 'venue_unverified' IS DISTINCT FROM (
-              SELECT ma.action FROM moderation_actions ma
-               WHERE ma.content_type = 'venue_profile' AND ma.content_id = p.id
-                 AND ma.action IN ('venue_verified', 'venue_unverified')
-               ORDER BY ma.id DESC LIMIT 1)`,
+        AND ${OWNER_PROVED_SQL}
+        AND ${noPersonsNoSql('p.id')}`,
     [profileId]
   );
   return rows.length > 0;
@@ -319,6 +332,7 @@ async function checkClaim(claim, userId) {
       moderatorId: null,
       reason: `Automatic: the owner's confirmed address is on the listing's own website (${domain}).`,
       reviewedPlaceId: claim.google_place_id,
+      provedEmail: claim.owner_email,
     });
     if (!row || row.id == null) out.refused = domain;
     else out.verified = { row, domain };
@@ -342,7 +356,8 @@ async function autoVerifyClaim(claim, userId) {
   if (out.refused) {
     console.log(
       `[venue-verification] profile #${claim.id}: the address is on the listing's website (${out.refused}) `
-      + 'but the place was taken or changed, so the claim waits for a person.'
+      + `but the place was taken or changed, the claim was decided or removed, or the owner's address `
+      + 'or standing changed while the listing was read, so this check verified nothing.'
     );
   }
   return out.verified;
@@ -353,7 +368,7 @@ async function tellOperatorVerifiedItself(claim, domain) {
   const name = String(claim.business_name || 'A venue').slice(0, 200);
   console.log(
     `[venue-verification] profile #${claim.id} (${name}) was verified automatically. `
-    + `Place ${claim.google_place_id}, owner ${claim.owner_email}, listing website ${domain}.`
+    + `Place ${claim.google_place_id}, owner ${emailService.maskAddress(claim.owner_email)}, listing website ${domain}.`
   );
 
   const board = `${emailService.baseWebUrl()}/admin/moderation`;
@@ -399,23 +414,29 @@ const WAITING_CLAIMS_SQL = `SELECT p.id, p.user_id, p.google_place_id, p.busines
        u.email AS owner_email, u.email_verified AS owner_email_verified, u.is_banned AS owner_banned
   FROM venue_profiles p
   JOIN users u ON u.id = p.user_id
- WHERE p.verified = false AND p.verification_requested_at IS NOT NULL
- ORDER BY p.verification_requested_at ASC, p.id ASC
+ WHERE p.verified = false AND p.verification_requested_at IS NOT NULL AND p.id > $2
+ ORDER BY p.id ASC
  LIMIT $1`;
 
 let sweeping = false;
+// The profile id the last run stopped at, 0 to start from the first waiting claim.
+let sweepCursor = 0;
 
-// Looks again at the claims still waiting, oldest request first: one requested before this
-// check existed, or whose listing could not be read when the owner asked. A run reads at most
-// `limit` listings. Resolves to { checked, verified }, checked being listings read. Never rejects.
-async function sweepPendingClaims({ limit = 10 } = {}) {
+// Looks again at the claims still waiting: one requested before this check existed, or whose
+// listing could not be read when the owner asked. A run reads at most `limit` listings and goes
+// on, in profile order, from where the last run stopped; past the last claim it starts over.
+// Resolves to { checked, verified }, checked being listings read. Never rejects.
+async function sweepPendingClaims({ limit = 10, readRows = SWEEP_READ_ROWS } = {}) {
   const tally = { checked: 0, verified: 0 };
   if (!autoVerifyEnabled() || sweeping) return tally;
   sweeping = true;
   try {
-    const { rows } = await pool.query(WAITING_CLAIMS_SQL, [SWEEP_READ_ROWS]);
+    const { rows } = await pool.query(WAITING_CLAIMS_SQL, [readRows, sweepCursor]);
+    let inspected = 0;
     for (const claim of rows) {
       if (!(tally.checked < limit)) break;
+      sweepCursor = claim.id;
+      inspected += 1;
       const out = await checkClaim(claim, claim.user_id);
       if (out.lookedUp) tally.checked += 1;
       if (out.verified) {
@@ -423,6 +444,8 @@ async function sweepPendingClaims({ limit = 10 } = {}) {
         await notifyVerifiedAutomatically(claim, out.verified);
       }
     }
+    // Every row seen, and fewer rows than asked for: that was the last waiting claim.
+    if (inspected === rows.length && rows.length < readRows) sweepCursor = 0;
   } catch (err) {
     console.error(`[venue-verification] the sweep of waiting claims failed (${err?.message}).`);
   } finally {
@@ -442,4 +465,9 @@ module.exports = {
   sweepPendingClaims,
   CLAIM_SWEEP_INTERVAL_MS,
   CLAIM_SWEEP_KICKOFF_MS,
+};
+
+// Tests only: the next run starts from the first waiting claim.
+module.exports.__test = {
+  reset() { sweepCursor = 0; },
 };

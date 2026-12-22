@@ -83,7 +83,7 @@ const ran = (re) => log.filter((q) => re.test(q.sql));
 // already needed, for the operator notification at the end of the handler.
 const PROFILE_SELECT = /SELECT p\.id, p\.google_place_id, p\.verified, p\.verification_requested_at/;
 const REQUEST_UPDATE = /UPDATE venue_profiles\s+SET verification_requested_at = NOW\(\)/;
-const REQUEST_REREAD = /SELECT verification_requested_at FROM venue_profiles WHERE user_id = \$1/;
+const REQUEST_REREAD = /SELECT verified, verification_requested_at FROM venue_profiles WHERE user_id = \$1/;
 const NO_RIVAL = [/SELECT 1 FROM venue_profiles WHERE google_place_id/, () => ({ rows: [] })];
 const PLACE = 'ChIJexample1234567890abc';
 

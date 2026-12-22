@@ -41,7 +41,8 @@ const placeDetailsCache = require('../services/placeDetailsCache');
 const placesBudget = require('../utils/placesBudget');
 const venueProfileRoutes = require('../routes/venueProfile');
 const adminRoutes = require('../routes/admin');
-const { autoVerifyClaim, sweepPendingClaims } = require('../services/venueClaimDecision');
+const venueClaimDecision = require('../services/venueClaimDecision');
+const { autoVerifyClaim, notifyVerifiedAutomatically, sweepPendingClaims } = venueClaimDecision;
 const { migrate } = require('../db/migrate');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'ops', 'verifyVenueClaim.js');
@@ -49,13 +50,18 @@ const SCRIPT = path.join(__dirname, '..', 'scripts', 'ops', 'verifyVenueClaim.js
 // Google's answer for each listing: its website. Nothing else leaves this machine.
 const sites = new Map();
 let lookups = [];
+// What a test makes happen while the next listing is being read, before Google answers.
+let duringLookup = null;
 const realFetch = global.fetch;
-global.fetch = (url) => {
+global.fetch = async (url) => {
   const asked = /^https:\/\/places\.googleapis\.com\/v1\/places\/([^?]+)/.exec(String(url));
-  if (!asked) return Promise.reject(new Error(`unexpected outbound request: ${String(url).slice(0, 80)}`));
+  if (!asked) throw new Error(`unexpected outbound request: ${String(url).slice(0, 80)}`);
   const id = decodeURIComponent(asked[1]);
   lookups.push(id);
-  return Promise.resolve({ status: 200, json: async () => ({ id, websiteUri: sites.get(id) }) });
+  const event = duringLookup;
+  duringLookup = null;
+  if (event) await event();
+  return { status: 200, json: async () => ({ id, websiteUri: sites.get(id) }) };
 };
 
 let server;
@@ -103,9 +109,11 @@ test.after(async () => {
 test.beforeEach(() => {
   sent = [];
   lookups = [];
+  duringLookup = null;
   delete process.env.VENUE_AUTO_VERIFY;
   placeDetailsCache.__test.reset();
   placesBudget.__resetPlacesBudget();
+  venueClaimDecision.__test.reset();
   // This suite must never mail anyone.
   emailService.sendEmail = async (payload) => { sent.push(payload); return { sent: true, id: 'stubbed' }; };
 });
@@ -218,6 +226,29 @@ const markRequested = (profileId, daysAgo = 0) => testPool.query(
 
 const VERIFIED = { verification_status: 'verified', verification_requested_at: null, message: 'Your venue is verified.' };
 const automatic = (domain) => `Automatic: the owner's confirmed address is on the listing's own website (${domain}).`;
+
+// Earlier tests leave claims waiting and mail on its way. Tests that count either start with none.
+async function noneWaiting() {
+  await testPool.query('UPDATE venue_profiles SET verification_requested_at = NULL WHERE verified = false');
+  for (let i = 0; i < 20; i += 1) await turn();
+  sent = [];
+  lookups = [];
+}
+
+// A claim waiting since `daysAgo`, by a new owner at `domain`, on a listing whose website is `site`.
+async function waiting(name, daysAgo, { domain = 'heronbar.com', site = 'https://www.heronbar.com/', over = {} } = {}) {
+  const who = await owner(domain, over);
+  const room = await claim(who, site, name);
+  await markRequested(room.id, daysAgo);
+  return { ...room, who, name };
+}
+
+const verifiedOf = (...claims) => Promise.all(claims.map(async (c) => (await state(c.id)).verified));
+const told = () => sent.map((m) => `${m.to}: ${m.subject}`).sort();
+const noticesFor = (...claims) => claims.flatMap((c) => [
+  `${c.who.email}: ${c.name} is verified on Flock`,
+  `social@flockcorp.com: Venue verified automatically: ${c.name}`,
+]).sort();
 
 // ── the request route ───────────────────────────────────────────────────────
 
@@ -382,6 +413,44 @@ test('a claim a person declined stays declined on the next request', async () =>
   assert.deepStrictEqual((await audits(heron.id)).map((a) => a.action), ['venue_unverified']);
 });
 
+test('a press that finds the venue verified since it was first read says so, and writes, checks and mails nothing', async (t) => {
+  const REQUEST_WRITE = /UPDATE venue_profiles\s+SET verification_requested_at = NOW\(\)/;
+  for (const [name, waitsAlready] of [['nothing was requested yet', false], ['the request was pending', true]]) {
+    await t.test(name, async () => {
+      await noneWaiting();
+      const ava = await owner('heronbar.com');
+      const heron = await claim(ava, 'https://www.heronbar.com/');
+      if (waitsAlready) await markRequested(heron.id);
+
+      // A person verifies the claim after the handler has read it and before it writes the request.
+      const redirected = appPool.query;
+      let interrupted = false;
+      let byHand;
+      appPool.query = async (text, params) => {
+        if (!interrupted && REQUEST_WRITE.test(text)) {
+          interrupted = true;
+          byHand = await call('PUT', `/api/admin/venues/${heron.id}/verify`, { as: admin, body: { verified: true, googlePlaceId: heron.place } });
+        }
+        return redirected(text, params);
+      };
+      let res;
+      try { res = await request(ava); } finally { appPool.query = redirected; }
+      assert.strictEqual(byHand.status, 200, byHand.text);
+
+      assert.strictEqual(res.status, 200, res.text);
+      assert.deepStrictEqual(res.body, {
+        verification_status: 'verified', verification_requested_at: null, message: 'This venue is already verified.',
+      });
+      assert.deepStrictEqual(await state(heron.id), { verified: true, requested: false, google_place_id: heron.place },
+        'a request time was written onto a verified venue');
+      assert.deepStrictEqual(lookups, [], 'the listing of a verified venue was looked up');
+      assert.deepStrictEqual((await audits(heron.id)).map((a) => [a.action, a.moderator_id]), [['venue_verified', admin]]);
+      await mailed(1);
+      assert.deepStrictEqual(told(), [`${ava.email}: The Heron Bar is verified on Flock`], 'the mail of the person\'s decision is the only one');
+    });
+  }
+});
+
 // ── the statement's own refusals ────────────────────────────────────────────
 
 test('the decision refuses what changed while the listing was being read, and writes nothing', async (t) => {
@@ -462,37 +531,190 @@ test('the decision refuses what changed while the listing was being read, and wr
   });
 });
 
+const refusal = (profileId, domain) => `[venue-verification] profile #${profileId}: the address is on the listing's website (${domain}) `
+  + "but the place was taken or changed, the claim was decided or removed, or the owner's address "
+  + 'or standing changed while the listing was read, so this check verified nothing.';
+
+// What a check printed about claims while `run` ran, with the console put back as it was.
+async function printedBy(run) {
+  const lines = [];
+  const realLog = console.log;
+  console.log = (...args) => { lines.push(args.join(' ')); };
+  try { await run(); } finally { console.log = realLog; }
+  return lines.filter((line) => line.startsWith('[venue-verification]'));
+}
+
+// A press on a claim that already waits, with `event` committed while its listing is being
+// read. Resolves to the answer and to what the check printed.
+async function pressedDuring(who, event) {
+  let failure = null;
+  duringLookup = () => Promise.resolve().then(event).catch((err) => { failure = err; });
+  let res;
+  const printed = await printedBy(async () => { res = await request(who); });
+  if (failure) throw failure;
+  assert.strictEqual(duringLookup, null, 'the listing was never read');
+  return { res, printed };
+}
+
+test('the grant is refused when the claim is decided, or its owner changes, while the listing is being read', async (t) => {
+  await t.test('a person declined the claim', async () => {
+    await noneWaiting();
+    const heron = await waiting('The Heron Bar', 0);
+    const { res, printed } = await pressedDuring(heron.who, async () => {
+      const declined = await call('PUT', `/api/admin/venues/${heron.id}/verify`, { as: admin, body: { verified: false, reason: 'Not the owner.' } });
+      assert.strictEqual(declined.status, 200, declined.text);
+    });
+    assert.strictEqual(res.status, 200, res.text);
+    assert.strictEqual(res.body.verification_status, 'pending');
+    assert.deepStrictEqual(printed, [refusal(heron.id, 'heronbar.com')], 'the statement was not what refused');
+    assert.deepStrictEqual(lookups, [heron.place]);
+    assert.deepStrictEqual(await state(heron.id), { verified: false, requested: false, google_place_id: heron.place });
+    assert.deepStrictEqual((await audits(heron.id)).map((a) => [a.action, a.moderator_id]), [['venue_unverified', admin]]);
+    await mailed(1);
+    assert.deepStrictEqual(told(), [`${heron.who.email}: About your verification request for The Heron Bar`],
+      'the owner is told of the decline and of nothing else');
+  });
+
+  await t.test('a person declined the claim and the owner asked again', async () => {
+    await noneWaiting();
+    const heron = await waiting('The Heron Bar', 0);
+    const { res, printed } = await pressedDuring(heron.who, async () => {
+      const declined = await call('PUT', `/api/admin/venues/${heron.id}/verify`, { as: admin, body: { verified: false } });
+      assert.strictEqual(declined.status, 200, declined.text);
+      const again = await request(heron.who);
+      assert.match(again.body.message, /^Request received\./);
+    });
+    assert.strictEqual(res.body.verification_status, 'pending');
+    assert.ok(printed.includes(refusal(heron.id, 'heronbar.com')), 'the statement was not what refused');
+    // The claim waits again, and the person's no is all that stands against it.
+    assert.deepStrictEqual(await state(heron.id), { verified: false, requested: true, google_place_id: heron.place });
+    assert.deepStrictEqual((await audits(heron.id)).map((a) => [a.action, a.moderator_id]), [['venue_unverified', admin]]);
+    await mailed(2);
+    assert.deepStrictEqual(told(), [
+      `${heron.who.email}: About your verification request for The Heron Bar`,
+      'social@flockcorp.com: Venue verification requested: The Heron Bar',
+    ]);
+  });
+
+  await t.test('the owner moved the account to another address', async () => {
+    await noneWaiting();
+    const heron = await waiting('The Heron Bar', 0);
+    const { res, printed } = await pressedDuring(heron.who, () => testPool.query(
+      // What PUT /api/users/profile writes for a new address: both proof fields cleared.
+      'UPDATE users SET email = $2, email_verified = FALSE, verified_email = NULL, updated_at = NOW() WHERE id = $1',
+      [heron.who.id, `moved${heron.who.id}@elsewhere.com`]
+    ));
+    assert.strictEqual(res.body.verification_status, 'pending');
+    assert.deepStrictEqual(printed, [refusal(heron.id, 'heronbar.com')], 'the statement was not what refused');
+    assert.deepStrictEqual(await state(heron.id), { verified: false, requested: true, google_place_id: heron.place });
+    assert.deepStrictEqual(await audits(heron.id), []);
+    assert.deepStrictEqual(await mailed(0), [], 'somebody was mailed');
+  });
+
+  await t.test('the owner proved another address', async () => {
+    await noneWaiting();
+    const heron = await waiting('The Heron Bar', 0);
+    const moved = `moved${heron.who.id}@dockstreetgrill.com`;
+    const { res, printed } = await pressedDuring(heron.who, async () => {
+      await testPool.query('UPDATE users SET email = $2, verified_email = $2 WHERE id = $1', [heron.who.id, moved]);
+      await testPool.query(
+        `INSERT INTO email_verifications (user_id, selector, verifier_hash, email, expires_at, used_at)
+         VALUES ($1, $2, 'digest', $3, NOW() + INTERVAL '1 day', NOW())`,
+        [heron.who.id, `selector-moved-${heron.who.id}`, moved]
+      );
+    });
+    assert.strictEqual(res.body.verification_status, 'pending');
+    assert.deepStrictEqual(printed, [refusal(heron.id, 'heronbar.com')], 'the statement was not what refused');
+    assert.deepStrictEqual(await state(heron.id), { verified: false, requested: true, google_place_id: heron.place });
+    assert.deepStrictEqual(await audits(heron.id), []);
+    assert.deepStrictEqual(await mailed(0), [], 'somebody was mailed');
+
+    // The account may still verify itself, so its listing is read again: what the grant lacked
+    // was the address the listing had matched.
+    lookups = [];
+    placeDetailsCache.__test.reset();
+    assert.strictEqual((await request(heron.who)).body.verification_status, 'pending');
+    assert.deepStrictEqual(lookups, [heron.place]);
+  });
+
+  await t.test('the owner was banned', async () => {
+    await noneWaiting();
+    const heron = await waiting('The Heron Bar', 0);
+    const { res, printed } = await pressedDuring(heron.who, () => testPool.query(
+      'UPDATE users SET is_banned = true WHERE id = $1', [heron.who.id]
+    ));
+    assert.strictEqual(res.body.verification_status, 'pending');
+    assert.deepStrictEqual(printed, [refusal(heron.id, 'heronbar.com')], 'the statement was not what refused');
+    assert.deepStrictEqual(await state(heron.id), { verified: false, requested: true, google_place_id: heron.place });
+    assert.deepStrictEqual(await audits(heron.id), []);
+    assert.deepStrictEqual(await mailed(0), [], 'somebody was mailed');
+  });
+});
+
+test('two checks of one claim at the same moment verify it once', async () => {
+  await noneWaiting();
+  const heron = await waiting('The Heron Bar', 0);
+  const row = await routeRow(heron.id);
+
+  // The listing answers only once both checks have read that the claim may verify itself, so
+  // both go on to the statement.
+  const redirected = appPool.query;
+  let mayAnswers = 0;
+  let decisions = 0;
+  let bothMay;
+  const bothAsked = new Promise((resolve) => { bothMay = resolve; });
+  appPool.query = (text, params) => {
+    const answer = redirected(text, params);
+    if (/UPDATE venue_profiles SET verified/.test(text)) decisions += 1;
+    if (!/^\s*SELECT 1\s+FROM venue_profiles p/.test(text)) return answer;
+    return answer.then((out) => {
+      mayAnswers += 1;
+      if (mayAnswers === 2) bothMay();
+      return out;
+    });
+  };
+  duringLookup = async () => {
+    await bothAsked;
+    for (let i = 0; i < 5; i += 1) await turn();
+  };
+  let outs;
+  let printed;
+  try {
+    printed = await printedBy(async () => {
+      outs = await Promise.all([autoVerifyClaim(row, heron.who.id), autoVerifyClaim(row, heron.who.id)]);
+    });
+  } finally {
+    appPool.query = redirected;
+  }
+  assert.strictEqual(decisions, 2, 'one of the checks never reached the statement');
+  assert.deepStrictEqual(lookups, [heron.place], 'the two checks share one read of the listing');
+  assert.deepStrictEqual(outs.map((out) => out === null).sort(), [false, true], 'one check verifies, and the other resolves to null');
+  const granted = outs.find(Boolean);
+  assert.strictEqual(granted.row.id, heron.id);
+  assert.deepStrictEqual(printed, [refusal(heron.id, 'heronbar.com')]);
+
+  // Each caller tells the owner and the operator about a claim its own check verified.
+  for (const auto of outs.filter(Boolean)) await notifyVerifiedAutomatically(row, auto);
+  assert.deepStrictEqual(await state(heron.id), { verified: true, requested: false, google_place_id: heron.place });
+  assert.deepStrictEqual(await audits(heron.id), [{
+    moderator_id: null,
+    target_user_id: heron.who.id,
+    action: 'venue_verified',
+    content_type: 'venue_profile',
+    content_id: heron.id,
+    reason: automatic('heronbar.com'),
+  }]);
+  assert.deepStrictEqual(told(), noticesFor(heron), 'the owner and the operator are told once each');
+});
+
 // ── the sweep ───────────────────────────────────────────────────────────────
 
-// Earlier tests leave claims waiting and mail on its way. A sweep test starts from neither.
-async function noneWaiting() {
-  await testPool.query('UPDATE venue_profiles SET verification_requested_at = NULL WHERE verified = false');
-  for (let i = 0; i < 20; i += 1) await turn();
-  sent = [];
-  lookups = [];
-}
-
-// A claim waiting since `daysAgo`, by a new owner at `domain`, on a listing whose website is `site`.
-async function waiting(name, daysAgo, { domain = 'heronbar.com', site = 'https://www.heronbar.com/', over = {} } = {}) {
-  const who = await owner(domain, over);
-  const room = await claim(who, site, name);
-  await markRequested(room.id, daysAgo);
-  return { ...room, who, name };
-}
-
-const verifiedOf = (...claims) => Promise.all(claims.map(async (c) => (await state(c.id)).verified));
-const told = () => sent.map((m) => `${m.to}: ${m.subject}`).sort();
-const noticesFor = (...claims) => claims.flatMap((c) => [
-  `${c.who.email}: ${c.name} is verified on Flock`,
-  `social@flockcorp.com: Venue verified automatically: ${c.name}`,
-]).sort();
-
-test('the sweep verifies waiting claims oldest request first, as many listings a run as its limit', async () => {
+test('the sweep verifies waiting claims in the order of their profiles, as many listings a run as its limit', async () => {
   await noneWaiting();
-  // Made newest request first, so the order of the rows is not the order of the queue.
-  const third = await waiting('Third Room', 1);
-  const first = await waiting('First Room', 3);
-  const second = await waiting('Second Room', 2);
+  // Requested in another order than the profiles were made: the profile's id decides.
+  const first = await waiting('First Room', 1);
+  const second = await waiting('Second Room', 3);
+  const third = await waiting('Third Room', 2);
 
   assert.deepStrictEqual(await sweepPendingClaims({ limit: 1 }), { checked: 1, verified: 1 });
   assert.deepStrictEqual(await verifiedOf(first, second, third), [true, false, false]);
@@ -542,18 +764,73 @@ test('a claim that cannot verify itself costs the sweep no lookup and no place i
   assert.deepStrictEqual(await verifiedOf(...stay, elsewhere, one, two), [false, false, false, false, false, true, false]);
   assert.deepStrictEqual(told(), noticesFor(one));
 
-  // The listing that did not match is read again, from the copy kept a few minutes.
-  assert.deepStrictEqual(await sweepPendingClaims({ limit: 2 }), { checked: 2, verified: 1 });
+  // The next run goes on from the claim the first one stopped at.
+  assert.deepStrictEqual(await sweepPendingClaims({ limit: 2 }), { checked: 1, verified: 1 });
   assert.deepStrictEqual(lookups, [elsewhere.place, one.place, two.place]);
   assert.deepStrictEqual(await verifiedOf(...stay, elsewhere, one, two), [false, false, false, false, false, true, true]);
   assert.deepStrictEqual(told(), noticesFor(one, two));
 
+  // The one after starts over: the listing that did not match is read again, from the copy
+  // kept a few minutes.
   assert.deepStrictEqual(await sweepPendingClaims({ limit: 2 }), { checked: 1, verified: 0 });
+  assert.deepStrictEqual(lookups, [elsewhere.place, one.place, two.place]);
   assert.deepStrictEqual(told(), noticesFor(one, two), 'a claim that stays pending was mailed about');
   for (const c of [...stay, elsewhere]) {
     assert.deepStrictEqual(await state(c.id), { verified: false, requested: true, google_place_id: c.place });
     assert.deepStrictEqual(await audits(c.id), []);
   }
+});
+
+test('claims that never verify do not keep the sweep from a claim behind them', async () => {
+  await noneWaiting();
+  // Five claims whose listings name another website, then one whose listing names its own.
+  const never = [];
+  for (let i = 1; i <= 5; i += 1) {
+    never.push(await waiting(`Never ${i}`, 9 - i, { site: 'https://www.dockstreetgrill.com/' }));
+  }
+  const behind = await waiting('Behind Them', 0);
+
+  // Six claims that each cost a listing, at two listings a run: all are reached within three
+  // runs (six over two), so the sixth is verified in the third.
+  assert.deepStrictEqual(await sweepPendingClaims({ limit: 2 }), { checked: 2, verified: 0 });
+  assert.deepStrictEqual(await sweepPendingClaims({ limit: 2 }), { checked: 2, verified: 0 });
+  assert.deepStrictEqual(await verifiedOf(behind), [false]);
+  assert.deepStrictEqual(await sweepPendingClaims({ limit: 2 }), { checked: 2, verified: 1 });
+  assert.deepStrictEqual(await verifiedOf(...never, behind), [false, false, false, false, false, true]);
+  assert.deepStrictEqual(lookups, [...never.map((c) => c.place), behind.place], 'each listing was read once, in the order of the profiles');
+  assert.deepStrictEqual(told(), noticesFor(behind));
+});
+
+test('a claim is reached when more claims wait ahead of it than one run reads', async () => {
+  await noneWaiting();
+  // Three claims that cost no lookup, then one that verifies, at two rows a run.
+  const ahead = [];
+  for (let i = 1; i <= 3; i += 1) ahead.push(await waiting(`Mailbox ${i}`, 9 - i, { domain: 'gmail.com' }));
+  const fourth = await waiting('Fourth Row', 0);
+
+  assert.deepStrictEqual(await sweepPendingClaims({ readRows: 2 }), { checked: 0, verified: 0 });
+  assert.deepStrictEqual(await verifiedOf(fourth), [false]);
+  assert.deepStrictEqual(await sweepPendingClaims({ readRows: 2 }), { checked: 1, verified: 1 });
+  assert.deepStrictEqual(await verifiedOf(...ahead, fourth), [false, false, false, true]);
+  assert.deepStrictEqual(lookups, [fourth.place]);
+  assert.deepStrictEqual(told(), noticesFor(fourth));
+});
+
+test('after the last waiting claim the next run starts from the first again', async () => {
+  await noneWaiting();
+  const first = await waiting('First Room', 2, { site: 'https://www.dockstreetgrill.com/' });
+  const last = await waiting('Last Room', 1);
+
+  // One run reaches the end: the first listing names another website, and the last verifies.
+  assert.deepStrictEqual(await sweepPendingClaims(), { checked: 2, verified: 1 });
+  assert.deepStrictEqual(await verifiedOf(first, last), [false, true]);
+
+  // The first listing names the venue's own website now.
+  sites.set(first.place, 'https://www.heronbar.com/');
+  placeDetailsCache.__test.reset();
+  assert.deepStrictEqual(await sweepPendingClaims(), { checked: 1, verified: 1 });
+  assert.deepStrictEqual(await verifiedOf(first, last), [true, true]);
+  assert.deepStrictEqual(told(), noticesFor(first, last));
 });
 
 test('the sweep leaves alone a claim a person declined or un-verified', async () => {
