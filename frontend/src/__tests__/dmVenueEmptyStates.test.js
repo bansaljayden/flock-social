@@ -236,8 +236,28 @@ describe('the DM Share a venue sheet with an empty list', () => {
   test('with no location, it stops calling a working feature broken', () => {
     render(React.createElement(DmDetail, openSheet()));
     expect(screen.getByText(/doesn't have your location/i)).toBeTruthy();
-    expect(screen.getByText(/Discover tab/i)).toBeTruthy();
     expect(screen.queryByText(/unavailable/i)).toBeNull();
+  });
+
+  test('with no location, Search for a place opens Discover to pick one for this DM', () => {
+    const props = openSheet();
+    render(React.createElement(DmDetail, props));
+    fireEvent.click(screen.getByRole('button', { name: 'Search for a place' }));
+    expect(props.setShowDmVenueSearch).toHaveBeenCalledWith(false);
+    expect(props.setPickingVenueForDm).toHaveBeenCalledWith(true);
+    expect(props.setPickingVenueForCreate).toHaveBeenCalledWith(true);
+    expect(props.setCurrentTab).toHaveBeenCalledWith('explore');
+  });
+
+  test('with a location and nothing listed, search is down too, so the sheet only closes', () => {
+    render(React.createElement(DmDetail, openSheet({ userLocation: HAS_LOCATION })));
+    expect(screen.queryByRole('button', { name: 'Search for a place' })).toBeNull();
+  });
+
+  test('a plan chat offers the same search, picking a place for that plan', () => {
+    const CHAT = require('fs').readFileSync(require('path').join(__dirname, '..', 'screens', 'ChatDetail.js'), 'utf8');
+    expect(CHAT).toContain("onClick={() => { leaveChatScreen(); setShowVenueShareModal(false); setPickingVenueForCreate(true); setPickingVenueForFlockId(flock.id); setCurrentTab('explore'); setCurrentScreen('main'); }}");
+    expect(CHAT).toContain("No places to list yet, because Flock doesn't have your location. Search for one instead.");
   });
 });
 
