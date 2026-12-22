@@ -55,21 +55,32 @@ export const ChoiceChip = ({ selected, onClick, children, style, disabled, ...re
   </button>
 );
 
+// A desktop browser may open no clock for a time box and take a typed time instead, so there
+// the box shows while it has the keyboard.
+const typesTheTime = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+const TYPED_TIME_BOX = { opacity: 1, boxSizing: 'border-box', border: 'none', borderRadius: 'inherit', padding: '0 8px', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)', font: 'inherit', textAlign: 'center' };
+
 // Any other time, from the phone's own clock picker. It answers with a choice ('5:30 PM').
-export const AnotherTime = ({ value, onPick, style }) => (
-  <label className="hit44" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '9px 10px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer', ...style }}>
-    Another time
-    <input
-      type="time"
-      aria-label="Pick another time"
-      value={clockOfChoice(value)}
-      // Desktop browsers open a time input's picker only from its own icon.
-      onClick={(e) => { try { if (e.currentTarget.showPicker) e.currentTarget.showPicker(); } catch { /* the field still takes a typed time */ } }}
-      onChange={(e) => {
-        const choice = choiceOfClock(e.target.value);
-        if (choice) onPick(choice);
-      }}
-      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', margin: 0 }}
-    />
-  </label>
-);
+export const AnotherTime = ({ value, onPick, style }) => {
+  const [typing, setTyping] = React.useState(false);
+  return (
+    <label className="hit44" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '9px 10px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer', ...style }}>
+      <span style={{ visibility: typing ? 'hidden' : 'visible' }}>Another time</span>
+      <input
+        type="time"
+        aria-label="Pick another time"
+        value={clockOfChoice(value)}
+        // Desktop browsers open a time input's picker only from its own icon.
+        onClick={(e) => { try { if (e.currentTarget.showPicker) e.currentTarget.showPicker(); } catch { /* the field still takes a typed time */ } }}
+        onFocus={() => setTyping(typesTheTime())}
+        onBlur={() => setTyping(false)}
+        onChange={(e) => {
+          const choice = choiceOfClock(e.target.value);
+          if (choice) onPick(choice);
+        }}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', margin: 0, ...(typing ? TYPED_TIME_BOX : null) }}
+      />
+    </label>
+  );
+};
