@@ -93,7 +93,7 @@ const PAGE_BLOCKS = {
     ["li", "Put deals on your card"],
     ["li", "List your events there too"],
     ["li", "Reply to reviews from people who went"],
-    ["p", "Already have a venue account? Sign in"],
+    ["p", "Already set up? Sign in. Questions? Email us"],
     ["h2", "Give the next plan a fighting chance."],
     ["p", "Flock is on the App Store, free for iPhone."],
     ["p", "No iPhone? Flock runs in your browser too. Create your account."],

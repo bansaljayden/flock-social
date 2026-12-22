@@ -742,11 +742,12 @@ export default function LandingPage() {
                 <li>List your events there too</li>
                 <li>Reply to reviews from people who went</li>
               </ul>
-              <a className="lp-btn lp-btn-navy" href={`mailto:${CONTACT_EMAIL}?subject=Flock%20for%20venues`}>
-                Email us
+              <a className="lp-btn lp-btn-navy" href="/app?venue=true">
+                Set up your venue
               </a>
               <p className="lp-venue-signin">
-                Already have a venue account? <a href="/app?venue=true">Sign in</a>
+                Already set up? <a href="/app?venue=true">Sign in</a>. Questions?{' '}
+                <a href={`mailto:${CONTACT_EMAIL}?subject=Flock%20for%20venues`}>Email us</a>
               </p>
             </div>
           </div>
