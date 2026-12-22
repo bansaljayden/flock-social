@@ -15331,8 +15331,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (currentScreen === 'venueDashboard' && !venueDashProfileLoaded) {
       const read = ++venueProfileReadRef.current;
       setVenueProfileFailed(false);
-      setVenueListErrors((prev) => (Object.values(prev).some(Boolean)
-        ? { promotions: false, events: false, reviews: false, incomingFlocks: false, incomingFlocksLocked: false } : prev));
+      // What the flocks feed said about verification stays until the feed answers again.
+      setVenueListErrors((prev) => ((prev.promotions || prev.events || prev.reviews || prev.incomingFlocks || prev.incomingFlocksLocked)
+        ? { promotions: false, events: false, reviews: false, incomingFlocks: false, incomingFlocksLocked: false, incomingFlocksUnverified: prev.incomingFlocksUnverified === true } : prev));
       getVenueProfile().then(async (p) => {
         // A later read (a reload asked for while this one was out) owns the
         // answer: this one may describe the plan from before the purchase.
