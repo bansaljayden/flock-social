@@ -456,10 +456,10 @@ describe('BillCard while one of its actions is on the wire', () => {
     expect(onSettle).not.toHaveBeenCalled();
   });
 
-  test('a commit on the wire reads Committing', () => {
+  test('a promise on the wire reads Saving', () => {
     const shell = { id: 9, hasPayer: false, totalAmount: 200, totalWithTip: 200, tipPercent: 0, paidBy: { id: null, name: null }, fullySettled: false, settledCount: 0, shareCount: 1, shares: [] };
     render(<BillCard bill={shell} viewerId={3} estimatedShare={40} onCommit={() => {}} pendingAction="commit" />);
-    expect(screen.getByRole('button', { name: 'Committing' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Saving' })).toBeDisabled();
   });
 
   test('whatever is on the wire holds the control that stands in its place', () => {
@@ -499,7 +499,7 @@ describe('BillCard, the ghost state before a payer exists', () => {
     );
     expect(container.querySelector('[data-bill-shell="true"]')).not.toBeNull();
     expect(screen.getByText('Estimated share $40')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Commit $40' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Promise to pay $40' }));
     expect(onCommit).toHaveBeenCalledTimes(1);
   });
 
@@ -512,13 +512,13 @@ describe('BillCard, the ghost state before a payer exists', () => {
     expect(screen.queryByText('Estimated share $40')).toBeNull();
   });
 
-  test('somebody who has already committed reads Pre-committed and gets no second chip', () => {
+  test('somebody who has already promised reads Promised and gets no second chip', () => {
     const bill = shell({
       shares: [{ userId: 3, name: 'Ava', amount: 40, paidAmount: 0, outstanding: 40, committed: true, settled: false }],
     });
     render(<BillCard bill={bill} viewerId={3} onCommit={() => {}} />);
-    expect(screen.getByText('Pre-committed')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Commit/ })).toBeNull();
+    expect(screen.getByText('Promised')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Promise to pay/ })).toBeNull();
   });
 
   test('a shell never offers a way to pay a payer who is not there', () => {
@@ -652,7 +652,7 @@ describe('BillCard, a quarantined bill from before August 27', () => {
     expect(container.querySelector('[data-bill-shell="false"]')).not.toBeNull();
     expect(screen.getByText('Bill')).toBeTruthy();
     // No digit anywhere, no figure, and no payer line over withheld amounts.
-    expect(textOf(container)).not.toMatch(/\d|\$|settled|Waiting on|Paid|Pre-committed|Estimated share/);
+    expect(textOf(container)).not.toMatch(/\d|\$|settled|Waiting on|Paid|Promised|Estimated share/);
     // An avatar carries its badge in its name ("Maya, settled"), so a badge
     // drawn off a withheld flag would show here.
     expect(screen.getAllByRole('img').map((el) => el.getAttribute('aria-label'))).toEqual(['Maya', 'Ben', 'Ava']);

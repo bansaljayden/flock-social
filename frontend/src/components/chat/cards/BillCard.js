@@ -137,7 +137,7 @@ export default function BillCard({
     if (mine?.committed) {
       footerRight = (
         <span style={{ fontSize: 'var(--t-meta)', fontWeight: 600, color: 'var(--accent-amber-text)' }}>
-          Pre-committed
+          Promised
         </span>
       );
     } else if (shellFigure && typeof onCommit === 'function') {
@@ -149,7 +149,7 @@ export default function BillCard({
           disabled={busy}
           style={{ ...actionStyle, opacity: busy ? 0.6 : 1 }}
         >
-          {pendingAction === 'commit' ? 'Committing' : `Commit ${shellFigure}`}
+          {pendingAction === 'commit' ? 'Saving' : `Promise to pay ${shellFigure}`}
         </button>
       );
     }

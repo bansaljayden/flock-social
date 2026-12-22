@@ -237,6 +237,12 @@ const settleUpFigure = (bill, userId) => {
   const figure = mine?.outstanding ?? mine?.amount;
   return typeof figure === 'number' ? ` · $${figure.toFixed(2)}` : '';
 };
+// The first name of the one person who still owes the payer, or '' when it is not one.
+const owingFirstName = (bill) => {
+  const payer = String(bill?.paidBy?.id ?? '');
+  const owing = (bill?.shares || []).filter((s) => !s.settled && String(s.userId) !== payer);
+  return owing.length === 1 ? String(owing[0].name || '').trim().split(/\s+/)[0] : '';
+};
 // The same comparison the route makes.
 const coveredByCredit = (s) => Number(s?.paidAmount) >= Number(s?.amount);
 
@@ -854,7 +860,8 @@ export default function ChatDetail({
         const r = await sendBillReminder(id);
         const n = Number(r?.reminded) || 0;
         setBillRemind(prev => ({ ...prev, [id]: 'sent' }));
-        showToast(n === 1 ? 'Reminded the one person who has not paid' : `Reminded the ${n} people who have not paid`);
+        const one = n === 1 ? owingFirstName(billSplit) : '';
+        showToast(n === 1 ? (one ? `Reminded ${one}` : 'Reminded the one person who has not paid') : `Reminded the ${n} people who have not paid`);
       } catch (err) {
         if (err?.status === 429) {
           setBillRemind(prev => ({ ...prev, [id]: 'sent' }));
@@ -875,9 +882,9 @@ export default function ChatDetail({
       try {
         await ghostCommit(selectedFlockId);
         try { const d = await getBillSplit(selectedFlockId); if (chatStillOn(selectedFlockId)) setBillSplit(d.bill); } catch (_) { /* the socket event covers it */ }
-        showToast('Committed');
+        showToast('Promised');
       } catch (err) {
-        showToast(userMessage(err, 'Could not commit your share. Try again.'), 'error');
+        showToast(userMessage(err, 'Could not save your promise. Try again.'), 'error');
       } finally {
         dropHold(billPendingRef, setBillPending, hold);
       }
@@ -2121,8 +2128,9 @@ export default function ChatDetail({
           onOpenVote={voteClosed ? undefined : () => { setPlusOpen(false); setShowVotePanel(true); loadPopularVenues(); }}
           onSplitBill={() => { setPlusOpen(false); setShowChatPool(true); setShowCreateBill(billFormOffered); }}
           onAskBirdie={() => { setPlusOpen(false); openBirdie(); }}
-          /* Cash pool opens on the pool, never on a bill form some earlier path left up. */
-          onCashPool={() => { setPlusOpen(false); setShowCreateBill(false); setShowChatPool(true); }}
+          /* The budget opens on the budget, never on a bill form some earlier path left up. A plan
+             without one has only Split the bill. */
+          onCashPool={flock.budgetEnabled ? () => { setPlusOpen(false); setShowCreateBill(false); setShowChatPool(true); } : undefined}
           onInviteFriends={planClosed ? undefined : () => {
             setPlusOpen(false);
             setShowFlockInviteModal(true);
@@ -2151,7 +2159,7 @@ export default function ChatDetail({
              Submit under them. */
           return (
             <div className="modal-backdrop kb-lift" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'flex-end', zIndex: 50 }}>
-            <DialogBehavior onClose={() => { setShowChatPool(false); setShowCreateBill(false); }} label="Cash pool" />
+            <DialogBehavior onClose={() => { setShowChatPool(false); setShowCreateBill(false); }} label={showCreateBill || !hasBudget ? 'Split the bill' : 'Group budget'} />
               <div ref={poolSheetDrag.sheetRef} className="modal-content sheet-rise" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl) var(--r-xl) 0 0', padding: '20px 20px calc(20px + var(--safe-bottom))', width: '100%', maxHeight: '85%', overflowY: 'auto' }}>
                 {/* The handle: the grabber and the header row under it, run out to the
                     edges of the sheet so the whole top of it can be pulled down. */}
@@ -2486,7 +2494,7 @@ export default function ChatDetail({
                         <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy }}>{billSplitIsEstimate
                           ? (shellFigure != null ? `Estimated share: $${shellFigure.toFixed(2)} each` : `Estimated share · ${HIDDEN_FIGURE}`)
                           : (typeof billSplit.totalWithTip === 'number' ? `Total: $${billSplit.totalWithTip.toFixed(2)}` : `Total · ${HIDDEN_TOTAL}`)}</span>
-                        {billSplit.tipPercent > 0 && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>includes {billSplit.tipPercent}% tip</span>}
+                        {billSplit.tipPercent > 0 && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>{typeof billSplit.totalAmount === 'number' ? `$${billSplit.totalAmount.toFixed(2)} + ${billSplit.tipPercent}% tip` : `includes ${billSplit.tipPercent}% tip`}</span>}
                       </div>
                       {/* A posted bill whose payer has left is not an estimate: somebody paid, and
                           rows under it can be marked paid. A quarantined bill gets no line, since
@@ -2510,7 +2518,7 @@ export default function ChatDetail({
                               {flock.reconfirm?.open && (flock.members || []).some((mm) => mm && String(mm.id) === String(s.userId) && mm.reconfirmed) && (
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)' }}>{Icons.check('currentColor', 12)} still in</span>
                               )}
-                              {s.committed && !s.settled && <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.amberText, backgroundColor: `${colors.amber}20`, padding: '1px 6px', borderRadius: '4px' }}>Pre-committed</span>}
+                              {s.committed && !s.settled && <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.amberText, backgroundColor: `${colors.amber}20`, padding: '1px 6px', borderRadius: '4px' }}>Promised</span>}
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy }}>{shareFigure(s, billSplitIsEstimate ? HIDDEN_FIGURE : HIDDEN_TOTAL)}</span>
@@ -2533,6 +2541,7 @@ export default function ChatDetail({
                       && String(billSplit.paidBy?.id ?? '') === String(authUser?.id ?? '')
                       && billBar.total - billBar.settled > 0 && (() => {
                       const waiting = billBar.total - billBar.settled;
+                      const one = waiting === 1 ? owingFirstName(billSplit) : '';
                       const remindState = billRemind[selectedFlockId];
                       if (remindState === 'sent') {
                         return (
@@ -2545,7 +2554,7 @@ export default function ChatDetail({
                         <button className="hit44 glass-btn glass-secondary" disabled={remindState === 'working'} onClick={remindUnpaid} style={{ width: '100%', padding: '12px', marginBottom: '8px', borderRadius: 'var(--r-md)', border: '1.5px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontSize: 'var(--t-label)', fontWeight: '600', cursor: remindState === 'working' ? 'wait' : 'pointer', opacity: remindState === 'working' ? 0.6 : 1 }}>
                           {remindState === 'working'
                             ? 'Sending the reminder…'
-                            : (waiting === 1 ? "Remind the one who hasn't paid" : `Remind the ${waiting} who haven't paid`)}
+                            : (waiting === 1 ? (one ? `Remind ${one}` : "Remind the one who hasn't paid") : `Remind the ${waiting} who haven't paid`)}
                         </button>
                       );
                     })()}

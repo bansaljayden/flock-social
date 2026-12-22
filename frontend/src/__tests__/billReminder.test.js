@@ -252,16 +252,27 @@ describe('the bill sheet', () => {
     expect(screen.queryByRole('button', { name: REMIND })).toBeNull();
   });
 
-  test('one owing says "the one", and a tap while it sends is not a second request', async () => {
+  test('one owing is named, and a tap while it sends is not a second request', async () => {
     let answer;
     api.sendBillReminder.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
-    mount(bill({ shares: [share(1, 'Ava', true), share(9, 'Jay', false)] }));
-    const btn = screen.getByRole('button', { name: "Remind the one who hasn't paid" });
+    const p = chatProps({ billSplit: bill({ shares: [share(1, 'Ava', true), share(9, 'Jay Patel', false)] }) });
+    render(React.createElement(ChatDetail, p));
+    const btn = screen.getByRole('button', { name: 'Remind Jay' });
     fireEvent.click(btn);
     fireEvent.click(btn);
     expect(await screen.findByRole('button', { name: 'Sending the reminder…' })).toBeDisabled();
     await act(async () => { answer({ reminded: 1 }); });
     expect(api.sendBillReminder).toHaveBeenCalledTimes(1);
+    expect(p.showToast).toHaveBeenCalledWith('Reminded Jay');
+  });
+
+  test('the total shows the bill before the tip, and only the percent when the total is withheld', () => {
+    mount(bill({ totalAmount: 84.5, tipPercent: 18, totalWithTip: 99.71 }));
+    expect(screen.getByText('Total: $99.71')).toBeTruthy();
+    expect(screen.getByText('$84.50 + 18% tip')).toBeTruthy();
+    cleanup();
+    mount(bill({ totalAmount: null, tipPercent: 18, totalWithTip: null }));
+    expect(screen.getByText('includes 18% tip')).toBeTruthy();
   });
 
   test('a reminder that already went out this hour reads as sent, with what the server said', async () => {
