@@ -96,6 +96,7 @@ import { BirdieStill, BirdNote, WARM_BIRD } from './components/ui/BirdieBird';
 import FloppyBird from './components/ui/FloppyBird';
 import Icons from './components/ui/Icons';
 import MapsChooserHost, { openMapsChooser, closeMapsChooser } from './components/ui/MapsChooser';
+import PlanChooserHost, { closePlanChooser } from './components/ui/PlanChooser';
 import { SessionBootSkeleton, VenueDashboardSkeleton, NestHeroSkeleton, RosterSkeleton, SkeletonBar, SkeletonCircle } from './components/ui/Skeleton';
 
 import { owedOn } from './lib/billShares';
@@ -7221,6 +7222,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // A tapped SOS opens straight from the tap: the intent already carries everyone it names and
       // places, and the member who was offline when the socket fired is the one who taps. The same
       // shape onSafetyAlert builds from the live event.
+      closePlanChooser();
       closeMapsChooser();
       setSafetyAlert({
         userId: intent.userId != null ? String(intent.userId) : null,
@@ -10443,6 +10445,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       if (!data || !data.fromUserId) return;
       // As for a tapped alarm: the maps sheet, above every overlay, would
       // cover this one, so it comes down first.
+      closePlanChooser();
       closeMapsChooser();
       setSafetyAlert({
         userId: String(data.fromUserId),
@@ -13663,6 +13666,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setQrScannerOpen(false);
     closeCameraViewfinder();
     closeMapsChooser();
+    closePlanChooser();
     setPaymentPickerOpen(false);
     setPaymentFallback(null);
     setShowAttendanceModal(false);
@@ -17604,6 +17608,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       )}
       {SOSModal()}
       <MapsChooserHost DialogBehavior={DialogBehavior} />
+      <PlanChooserHost DialogBehavior={DialogBehavior} />
       {showAttendanceModal && (
         <React.Suspense fallback={null}>
           <AttendanceModal {...attendanceModalProps} />
