@@ -4,6 +4,7 @@ import { trackPushOpened } from './api';
 // The one reader for a friend's code, shared with the scanner, the code field and the
 // website page (lib/friendCode.js).
 import { normalizeFriendCode } from '../lib/friendCode';
+import { planFromPath, keptPlanPlace, forgetPlanPlace } from '../lib/planLink';
 
 const FLOCK_TYPES = new Set([
   'flock_invite', 'flock_message', 'flock_rsvp', 'flock_confirmed', 'flock_updated',
@@ -245,6 +246,9 @@ export function intentFromUrl(rawUrl) {
   }
   const checkinPlace = checkinPlaceFrom(url.pathname);
   if (checkinPlace) return { screen: 'checkin', placeId: checkinPlace, sig: q.get('sig') || null, type: 'link' };
+  // /plan/<place id>, a venue's link. A bad id still opens the app, which says so.
+  const plan = planFromPath(url.pathname);
+  if (plan) return { screen: 'plan', placeId: plan.placeId, type: 'link' };
   const inviteQ = asId(q.get('invite'));
   if (inviteQ) return { screen: 'flockInvite', flockId: inviteQ, type: 'link' };
   const flockQ = asId(q.get('flock'));
@@ -417,6 +421,10 @@ export function startPushNavigation() {
   // 1. The URL the app was opened with. A tap that had to open a new window
   //    lands here, not on the service worker message.
   handleDeepLinkUrl(window.location.href);
+  // The place a website /plan/ page kept for this tab waits with it, unless the URL brought its own.
+  const keptPlace = keptPlanPlace();
+  if (keptPlace && queue.length) forgetPlanPlace();
+  else if (keptPlace) emit({ screen: 'plan', placeId: keptPlace, type: 'link' });
 
   // 2. Service worker click messages (app already open, or reopened by the SW).
   if ('serviceWorker' in navigator) {
