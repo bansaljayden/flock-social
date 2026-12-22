@@ -3,10 +3,8 @@ import { SkeletonBar } from './ui/Skeleton';
 import { creditAt, usableCredit } from './ui/GoogleCredit';
 import { isPlaceId } from '../lib/planLink';
 
-/**
- * Start a flock's venue from a /api/venues/details answer, in the shape the place sheet's
- * Start a plan here gives it (components/overlays/VenueDetailSheet.js). null with no name.
- */
+// Start a flock's venue from a /api/venues/details answer, in the shape the place sheet's
+// Start a plan here gives it (overlays/VenueDetailSheet.js); null with no name.
 export function planVenueFrom(venue, askedId) {
   if (!venue || typeof venue !== 'object') return null;
   const placeId = isPlaceId(venue.place_id) ? venue.place_id : askedId;

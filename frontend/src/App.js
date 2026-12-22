@@ -4684,8 +4684,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // The friend's code a link brought in, while its sheet is up: { code, phase: 'loading'
   // | 'ready' | 'missing' | 'error', user, status, busy }, or null.
   const [friendLinkSheet, setFriendLinkSheet] = useState(null);
-  // A venue's /plan/ link while its place loads, or once it can't: { placeId, phase:
-  // 'loading' | 'missing' | 'error' }, or null.
+  // A /plan/ link's sheet: { placeId, phase: 'loading' | 'missing' | 'error' }, or null.
   const [planLinkSheet, setPlanLinkSheet] = useState(null);
 
   // The header's friend count, read again after a change that moved it.
@@ -5490,8 +5489,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (code) openFriendLink(code);
   }, [openFriendLink]);
 
-  // A venue's /plan/ link opens Start a flock with that place set. The place the website kept
-  // for the tab (lib/planLink.js) goes once it is used, and waits through a read that failed.
+  // The place the website kept for this tab goes once used, and stays through a failed read.
   const planLinkSeqRef = useRef(0);
   const planLinkSheetRef = useRef(planLinkSheet);
   planLinkSheetRef.current = planLinkSheet;
@@ -7249,7 +7247,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setNfcSig(intent.sig || null);
       setCurrentScreen('nfcCheckin');
     } else if (intent.screen === 'plan') {
-      // From a universal link, or the website's page through a sign-in.
       openPlanLinkRef.current(intent.placeId);
     } else if (intent.screen === 'admin') {
       // The role check is the same one renderScreen and the redirect effect

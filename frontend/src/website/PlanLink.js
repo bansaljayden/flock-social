@@ -1,7 +1,5 @@
-/**
- * A venue's /plan/<place id> link in a browser: a phone without Flock, a laptop, Android, and
- * until /plan/* is claimed in the association file, an iPhone with it.
- */
+// A venue's /plan/<place id> link in a browser: a phone without Flock, a laptop, Android,
+// and an iPhone with Flock until /plan/* is claimed in the association file.
 import React, { useEffect, useMemo } from 'react';
 import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
 import { planFromPath, keepPlanPlace } from '../lib/planLink';

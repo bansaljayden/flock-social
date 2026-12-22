@@ -1,8 +1,4 @@
-/**
- * A venue's link for planning a night there: https://flockcorp.com/plan/<Google place id>.
- * Signed in, it opens Start a flock with that place set. Signed out on the website, its page
- * (website/PlanLink.js) keeps the place for this tab through the sign-in.
- */
+// A venue's link for planning a night there: https://flockcorp.com/plan/<Google place id>.
 
 export const PLAN_LINK_BASE = 'https://flockcorp.com';
 
@@ -17,10 +13,7 @@ export function planLinkFor(placeId, base = PLAN_LINK_BASE) {
   return `${String(base || PLAN_LINK_BASE).replace(/\/+$/, '')}/plan/${placeId}`;
 }
 
-/**
- * null for a path that is not a /plan/ link, and otherwise { placeId }, where placeId is null
- * when the link's id is missing or is not a place id.
- */
+// null for any other path; placeId is null when the id is missing or not a place id.
 export function planFromPath(pathname) {
   const m = /^\/plan\/(.*)$/i.exec(String(pathname || ''));
   if (!m) return null;
