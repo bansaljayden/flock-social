@@ -27,7 +27,7 @@ const {
 // announced through it rather than emitted from here. VOTE_PLAN_LOCK_SQL is the
 // lock a vote switch takes on the plan's row before any vote row; the guest
 // vote and a new guest RSVP below take the same one before they write.
-const { broadcastGuestVote, VOTE_PLAN_LOCK_SQL } = require('./venues');
+const { broadcastGuestVote, VOTE_PLAN_LOCK_SQL, votingClosedFor } = require('./venues');
 const { pushIfOffline } = require('../services/pushHelper');
 // The budget door for a guest runs the member door's settle and publication
 // (routes/budget.js exports them for exactly this), so there is one of each.
@@ -809,6 +809,9 @@ router.post('/:token/vote',
       if (flockIsOver(link)) {
         return res.status(409).json({ error: 'This plan is no longer taking votes' });
       }
+      // A place locked in closes the vote here too (votingClosedFor in routes/venues.js).
+      const locked = votingClosedFor(link.status);
+      if (locked) return res.status(409).json({ code: 'LOCKED', error: locked });
 
       const { guestToken, venueName } = req.body;
 
@@ -860,6 +863,7 @@ router.post('/:token/vote',
       const cur = current.rows[0];
       const unchanged = !!cur && cur.n === 1 && cur.same === 1;
       let planOver = false;
+      let lockedNow = null;
 
       if (!unchanged) {
         const client = await pool.connect();
@@ -880,7 +884,7 @@ router.post('/:token/vote',
           const voted = await client.query(
             `INSERT INTO guest_votes (flock_id, guest_rsvp_id, venue_name)
              SELECT $1::int, $2::int, $3::text
-              WHERE EXISTS (SELECT 1 FROM flocks WHERE id = $1::int AND status NOT IN ('completed', 'cancelled'))
+              WHERE EXISTS (SELECT 1 FROM flocks WHERE id = $1::int AND status NOT IN ('completed', 'cancelled', 'confirmed', 'locked'))
              ON CONFLICT (flock_id, guest_rsvp_id, venue_name) DO NOTHING`,
             [link.flock_id, guestId, venueName]
           );
@@ -891,6 +895,10 @@ router.post('/:token/vote',
               // The DELETE above goes back with it: a closed plan keeps the
               // vote the guest had.
               planOver = true;
+              await client.query('ROLLBACK');
+            } else if (votingClosedFor(st)) {
+              // Locked in while this waited: the vote the guest had stays too.
+              lockedNow = votingClosedFor(st);
               await client.query('ROLLBACK');
             } else {
               await client.query('COMMIT');
@@ -909,6 +917,7 @@ router.post('/:token/vote',
       if (planOver) {
         return res.status(409).json({ error: 'This plan is no longer taking votes' });
       }
+      if (lockedNow) return res.status(409).json({ code: 'LOCKED', error: lockedNow });
 
       const venues = await guestTalliesWeighted(link.flock_id);
 

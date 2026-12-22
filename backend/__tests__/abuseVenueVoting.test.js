@@ -93,9 +93,9 @@ async function dispatch(sql, params) {
     world.votes = world.votes.filter((v) => !(v.user_id === Number(p[1]) && v.venue_name !== p[2]));
     return { rows: [], rowCount: before - world.votes.length };
   }
-  if (/^DELETE FROM venue_votes WHERE flock_id = \$1::int AND user_id = \$2::int AND EXISTS \(SELECT 1 FROM flocks WHERE id = \$1::int AND status NOT IN \('completed', 'cancelled'\)\) RETURNING venue_name$/.test(flat)) {
+  if (/^DELETE FROM venue_votes WHERE flock_id = \$1::int AND user_id = \$2::int AND EXISTS \(SELECT 1 FROM flocks WHERE id = \$1::int AND status NOT IN \('completed', 'cancelled', 'confirmed', 'locked'\)\) RETURNING venue_name$/.test(flat)) {
     const open = world.flock && typeof world.flock.status === 'string'
-      && world.flock.status !== 'completed' && world.flock.status !== 'cancelled';
+      && !['completed', 'cancelled', 'confirmed', 'locked'].includes(world.flock.status);
     if (!open) return { rows: [], rowCount: 0 };
     const gone = world.votes.filter((v) => v.user_id === Number(p[1]));
     world.votes = world.votes.filter((v) => v.user_id !== Number(p[1]));
@@ -110,7 +110,7 @@ async function dispatch(sql, params) {
     // SELECT writes nothing for a closed plan (WHERE EXISTS on the status); the fixture
     // does what the WHERE does.
     const open = world.flock && typeof world.flock.status === 'string'
-      && world.flock.status !== 'completed' && world.flock.status !== 'cancelled';
+      && !['completed', 'cancelled', 'confirmed', 'locked'].includes(world.flock.status);
     if (/WHERE EXISTS \(SELECT 1 FROM flocks WHERE id = \$1::int AND status NOT IN/.test(flat) && !open) {
       return { rows: [], rowCount: 0 };
     }
@@ -231,7 +231,7 @@ test('a vote on a plan cancelled between the closure check and the write records
     'the vote the caller had did not survive the refused one');
   const insert = log.find((q) => /^INSERT INTO venue_votes/.test(q.sql));
   assert.ok(insert, 'the write is what decides, so it must run');
-  assert.match(insert.sql, /WHERE EXISTS \(SELECT 1 FROM flocks WHERE id = \$1::int AND status NOT IN \('completed', 'cancelled'\)\)/);
+  assert.match(insert.sql, /WHERE EXISTS \(SELECT 1 FROM flocks WHERE id = \$1::int AND status NOT IN \('completed', 'cancelled', 'confirmed', 'locked'\)\)/);
   assert.ok(log.some((q) => /^ROLLBACK/i.test(q.sql)), 'a write that did not land must be rolled back');
   assert.ok(!log.some((q) => /^COMMIT/i.test(q.sql)), 'and never committed');
   assertQueriesUnderstood();
@@ -318,17 +318,23 @@ test('FIXED U2: a vote cannot be withdrawn after the plan is over, so the losing
   assertQueriesUnderstood();
 });
 
-test('FIXED U3: a plan that is still a plan is untouched, confirmed included', async () => {
+test('FIXED U3: a plan that is still a plan is untouched; a place locked in closes the vote', async () => {
   as(1, 'Ava'); as(2, 'Bo');
   world.members.push({ user_id: 1, status: 'accepted' }, { user_id: 2, status: 'accepted' });
 
-  for (const status of ['planning', 'confirmed']) {
-    world.votes = [];
-    world.flock.status = status;
-    as(1, 'Ava');
-    assert.strictEqual((await vote('Late Change Of Heart')).status, 201, `${status} refused a vote`);
-    assert.strictEqual((await call('DELETE', `/api/flocks/${FLOCK}/vote`)).status, 200, `${status} refused an un-vote`);
-  }
+  world.flock.status = 'planning';
+  as(1, 'Ava');
+  assert.strictEqual((await vote('Late Change Of Heart')).status, 201, 'planning refused a vote');
+  assert.strictEqual((await call('DELETE', `/api/flocks/${FLOCK}/vote`)).status, 200, 'planning refused an un-vote');
+
+  // Locked in: a vote after it would put another place ahead of the one the plan is going to.
+  world.votes = [{ user_id: 1, venue_name: 'The Chosen Bar', venue_id: null }];
+  world.flock.status = 'confirmed';
+  const late = await vote('Late Change Of Heart');
+  assert.strictEqual(late.status, 409, late.text);
+  assert.strictEqual(late.body.error, 'The place is locked in, so the venue vote is closed');
+  assert.strictEqual((await call('DELETE', `/api/flocks/${FLOCK}/vote`)).status, 409, 'a locked plan let a vote be taken back');
+  assert.deepStrictEqual(world.votes.map((v) => v.venue_name), ['The Chosen Bar'], 'the vote behind the lock stays');
   assertQueriesUnderstood();
 });
 
@@ -364,7 +370,7 @@ test('FIXED U5: an un-vote on a plan closed between the check and the delete rem
     'the record of the finished night keeps the vote');
   const del = log.find((q) => /^DELETE FROM venue_votes WHERE flock_id = \$1::int/.test(q.sql));
   assert.ok(del, 'the delete is what decides, so it must run');
-  assert.match(del.sql, /AND EXISTS \(SELECT 1 FROM flocks WHERE id = \$1::int AND status NOT IN \('completed', 'cancelled'\)\)/);
+  assert.match(del.sql, /AND EXISTS \(SELECT 1 FROM flocks WHERE id = \$1::int AND status NOT IN \('completed', 'cancelled', 'confirmed', 'locked'\)\)/);
   assertQueriesUnderstood();
 });
 

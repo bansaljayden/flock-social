@@ -1093,7 +1093,8 @@ test('a plan already locked in, or voted on only by its host, sends nothing', as
     const gus = await mkUser('Gus Thirteen');
     const locked = await mkFlock(host, { status: 'confirmed' });
     await addMember(locked, gus, 'accepted');
-    await vote(gus, locked, 'Kome');
+    const refused = await call('POST', `/api/flocks/${locked}/vote`, { token: gus.token, body: { venue_name: 'Kome' } });
+    assert.strictEqual(refused.status, 409, 'a plan locked in takes no vote');
 
     // The host voting on a plan whose only other member has not.
     const hal = await mkUser('Hal Thirteen');

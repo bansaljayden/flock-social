@@ -588,7 +588,7 @@ test('vote_venue: a plan cancelled between the closure check and the write recor
     assert.ok(!txn.includes('COMMIT'), 'and never committed');
     const insert = calls.find((c) => /INSERT INTO venue_votes/.test(c.text));
     assert.ok(insert, 'the write is what decides, so it must run');
-    assert.match(insert.text, /WHERE EXISTS \(SELECT 1 FROM flocks WHERE id = \$1::int AND status NOT IN \('completed', 'cancelled'\)\)/);
+    assert.match(insert.text, /WHERE EXISTS \(SELECT 1 FROM flocks WHERE id = \$1::int AND status NOT IN \('completed', 'cancelled', 'confirmed', 'locked'\)\)/);
     assert.strictEqual(io.emitted.filter((e) => e.event === 'new_vote').length, 0,
       'a vote that was not recorded must not be announced');
     assert.ok(!calls.some((c) => /FROM venue_votes vv/.test(c.text)), 'no tally is read for a refused vote');

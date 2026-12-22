@@ -52,17 +52,23 @@ async function verifyFlockMember(flockId, userId) {
 }
 
 // The tally has a closing time (game-rule abuse round)
-const VOTING_CLOSED = new Set(['completed', 'cancelled']);
+// A place locked in closes it too, or a vote cast after the lock puts another place ahead of the
+// one the plan is going to. Every vote write checks the same list in its own statement.
+const VOTING_CLOSED = new Set(['completed', 'cancelled', 'confirmed', 'locked']);
+
+// Null when a plan with this status takes votes, or the message saying why it does not.
+function votingClosedFor(status) {
+  if (!VOTING_CLOSED.has(status)) return null;
+  if (status === 'cancelled') return 'This plan was cancelled, so its venue vote is closed';
+  if (status === 'completed') return 'This plan is finished, so its venue vote is closed';
+  return 'The place is locked in, so the venue vote is closed';
+}
 
 // Returns null when the flock is open to votes, or the message explaining why it is not.
 async function votingClosedReason(flockId, db = pool) {
   const flock = await db.query('SELECT status FROM flocks WHERE id = $1', [flockId]);
   if (flock.rows.length === 0) return 'Flock not found';
-  const status = flock.rows[0].status;
-  if (!VOTING_CLOSED.has(status)) return null;
-  return status === 'cancelled'
-    ? 'This plan was cancelled, so its venue vote is closed'
-    : 'This plan is finished, so its venue vote is closed';
+  return votingClosedFor(flock.rows[0].status);
 }
 
 // Taken before any vote row. Switching a vote deletes one row and inserts another, and deleting
@@ -355,7 +361,7 @@ router.post('/:id/vote',
         const upsert = await client.query(
           `INSERT INTO venue_votes (flock_id, user_id, venue_name, venue_id)
            SELECT $1::int, $2::int, $3::text, $4::text
-            WHERE EXISTS (SELECT 1 FROM flocks WHERE id = $1::int AND status NOT IN ('completed', 'cancelled'))
+            WHERE EXISTS (SELECT 1 FROM flocks WHERE id = $1::int AND status NOT IN ('completed', 'cancelled', 'confirmed', 'locked'))
            ON CONFLICT (flock_id, user_id, venue_name)
            DO UPDATE SET venue_id = COALESCE(EXCLUDED.venue_id, venue_votes.venue_id)
            RETURNING *`,
@@ -434,7 +440,7 @@ router.delete('/:id/vote', flockIdParam(), async (req, res) => {
       removed = await client.query(
         `DELETE FROM venue_votes
           WHERE flock_id = $1::int AND user_id = $2::int
-            AND EXISTS (SELECT 1 FROM flocks WHERE id = $1::int AND status NOT IN ('completed', 'cancelled'))
+            AND EXISTS (SELECT 1 FROM flocks WHERE id = $1::int AND status NOT IN ('completed', 'cancelled', 'confirmed', 'locked'))
           RETURNING venue_name`,
         [flockId, req.user.id]
       );
@@ -533,6 +539,7 @@ module.exports.tailorVotes = tailorVotes;
 // producers of `new_vote` tell a member the same thing about a deal.
 module.exports.voteDealsFor = voteDealsFor;
 module.exports.votingClosedReason = votingClosedReason;
+module.exports.votingClosedFor = votingClosedFor;
 module.exports.VOTE_PLAN_LOCK_SQL = VOTE_PLAN_LOCK_SQL;
 // The host's "votes are in" push, for the socket vote path, which writes the
 // same venue_votes rows and so can finish the same vote.
