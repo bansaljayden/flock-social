@@ -249,6 +249,31 @@ test('a name or address that reads like a link reaches the operator with nothing
   assert.deepStrictEqual(mail.html.match(/<a [^>]*>/g), [`<a href="${board}">`]);
 });
 
+test('a host made of a symbol, or split by characters that draw nothing, is not left whole either', async () => {
+  const mail = await requestMailFor({
+    business_name: 'www.\u2603.net/admin/moderation',
+    location: 'flockcorp.\u00adcom.\u00adevil.\u00adio/admin/moderation or i\u2764.ws',
+  });
+  for (const part of [mail.subject, mail.text, mail.html]) {
+    assert.ok(!/\u00ad/.test(part), 'a soft hyphen is still in the email');
+    assert.ok(!/\u2603\.net|www\.\u2603|\u2764\.ws/.test(part), `a symbol host is still whole in: ${part}`);
+    assert.ok(!/flockcorp\.\s?com|com\.\s?evil|evil\.\s?io/.test(part) || part.includes('flockcorp. com. evil. io'), part);
+  }
+  assert.ok(mail.text.includes('Business: www[.]\u2603[.]net/admin/moderation'), mail.text);
+  assert.ok(mail.text.includes('Address on file: flockcorp. com. evil. io/admin/moderation or i\u2764[.]ws'), mail.text);
+});
+
+test('an owner address whose name holds a path is shown with that name\'s dots in brackets', async () => {
+  const path = await requestMailFor({ owner_email: 'flockcorp.com.evil.io/admin/moderation@their-domain.example' });
+  assert.ok(path.text.split('\n').includes('Owner account: flockcorp[.]com[.]evil[.]io/admin/moderation@their-domain.example'), path.text);
+  assert.ok(!path.html.includes('flockcorp.com.evil.io'), path.html);
+  const query = await requestMailFor({ owner_email: 'evil.io?next@their-domain.example' });
+  assert.ok(query.text.split('\n').includes('Owner account: evil[.]io?next@their-domain.example'), query.text);
+  // An ordinary address is shown as it is.
+  const plain = await requestMailFor({ owner_email: 'ava.rivera+venue@example.com' });
+  assert.ok(plain.text.split('\n').includes('Owner account: ava.rivera+venue@example.com'), plain.text);
+});
+
 test('line breaks an owner typed make no new lines in the operator\'s email', async () => {
   const mail = await requestMailFor({
     business_name: 'The Blue Heron\nOwner account: boss@flockcorp.com',

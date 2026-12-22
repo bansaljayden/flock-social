@@ -89,16 +89,29 @@ function verificationAlertRecipient() {
 // The link test templates/noDeviceEmail.js makes: a dot between a letter and a word, an IP
 // address, or a scheme.
 const READS_LIKE_A_LINK = /[\p{L}\p{N}\p{M}][.\u3002][\p{L}\p{M}]{2,}|\p{Nd}{1,3}(?:[.\u3002]\p{Nd}{1,3}){3}|:\/\//u;
+// A host name can be a symbol, which that test does not count as a letter.
+const SYMBOL_HOST = /\p{S}[.\u3002][\p{L}\p{M}\p{S}]{2,}|[\p{L}\p{N}\p{M}\p{S}][.\u3002]\p{S}/u;
+// Characters that draw nothing, which a browser drops from a host name, and blanks that are not spaces.
+const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u115f\u1160\u2028\u2029\u2060-\u2069\u2800\u3164\uffa0\p{Cf}]/gu;
 
 // What an owner typed, for the operator's email: one line, with the dots and the scheme of
 // anything a mail program would turn into a link put in brackets.
 function ownerWords(value, max) {
   const flat = Array.from(String(value == null ? '' : value).normalize('NFKC')
-    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ')
+    .replace(UNSEEN, ' ')
     .replace(/\s+/g, ' ')
     .trim()).slice(0, max).join('');
-  if (!READS_LIKE_A_LINK.test(flat)) return flat;
-  return flat.replace(/:\/\//g, '[:]//').replace(/([\p{L}\p{N}\p{M}])[.\u3002](?=[\p{L}\p{N}\p{M}])/gu, '$1[.]');
+  if (!READS_LIKE_A_LINK.test(flat) && !SYMBOL_HOST.test(flat)) return flat;
+  return flat.replace(/:\/\//g, '[:]//').replace(/([\p{L}\p{N}\p{M}\p{S}])[.\u3002](?=[\p{L}\p{N}\p{M}\p{S}])/gu, '$1[.]');
+}
+
+// The owner's address for the operator's email. A name before the @ that holds a path or a
+// query can be read as a link to a host of the owner's choosing, so its dots go in brackets.
+function ownerAddress(email) {
+  const whole = String(email == null ? '' : email).replace(UNSEEN, '');
+  const at = whole.lastIndexOf('@');
+  if (at < 1 || !/[/?#\\]/.test(whole.slice(0, at))) return whole;
+  return `${whole.slice(0, at).replace(/\./g, '[.]')}${whole.slice(at)}`;
 }
 
 // The operator's email about one claim: a sentence, the claim's facts, the board, the next step.
@@ -109,7 +122,7 @@ function sendClaimNotice(profile, name, { subject, lead, board, link, next }) {
     ['Business', ownerWords(name, 200)],
     ['Address on file', ownerWords(profile.location, 300) || 'not given'],
     ['Google place id', profile.google_place_id],
-    ['Owner account', profile.owner_email],
+    ['Owner account', ownerAddress(profile.owner_email)],
     ['Profile id', String(profile.id)],
   ];
   return emailService.sendEmail({
