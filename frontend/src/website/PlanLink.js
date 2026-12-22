@@ -159,7 +159,7 @@ export default function PlanLink() {
     <main className="pl">
       <style>{CSS}</style>
       <div className="pl-wrap">
-        <a className="pl-mark" href="/">Flock</a>
+        <a className="pl-mark hit44" href="/">Flock</a>
         <BirdieStill bird={WARM_BIRD} size={72} eager />
         {placeId ? (
           <>

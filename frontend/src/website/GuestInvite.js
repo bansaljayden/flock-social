@@ -264,7 +264,7 @@ function Shell({ children }) {
       <a className="gi-skip" href="#gi-content">Skip to the invitation</a>
       <div className="gi-wrap">
         <p className="gi-brand">
-          <a className="gi-mark" href="/">
+          <a className="gi-mark hit44" href="/">
             {/* The 3.5 KB mark, not the 32.5 KB logo192.png. */}
             <img src="/marks/logo-64.png?v=2" width="24" height="24" alt="" aria-hidden="true" />
             Flock
@@ -1239,7 +1239,7 @@ export default function GuestInvite() {
                 </p>
                 <p className="gi-join-alt">
                   Already on this plan?{' '}
-                  <button type="button" className="gi-join-link" onClick={() => joinWhenAnswered('/app')}>
+                  <button type="button" className="gi-join-link hit44" onClick={() => joinWhenAnswered('/app')}>
                     Sign in and open it
                   </button>
                 </p>
@@ -1258,7 +1258,7 @@ export default function GuestInvite() {
                 </button>
                 <p className="gi-join-alt">
                   Already have Flock?{' '}
-                  <button type="button" className="gi-join-link" onClick={() => joinWhenAnswered('/app')}>
+                  <button type="button" className="gi-join-link hit44" onClick={() => joinWhenAnswered('/app')}>
                     Sign in and join
                   </button>
                 </p>

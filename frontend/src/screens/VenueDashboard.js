@@ -1595,7 +1595,8 @@ export default function VenueDashboard({
                         ) : null}
                         <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: 0 }}>{promo.time_slot || promo.time} · {promo.days}</p>
                       </div>
-                      <div style={{ display: 'flex', gap: '6px' }}>
+                      {/* 18px apart, so the two icons' 44px tap boxes sit side by side. */}
+                      <div style={{ display: 'flex', gap: '18px' }}>
                         {/* No Edit on a hidden promotion. */}
                         {!hidden && (
                           <button aria-label={promo.title ? `Edit ${promo.title}` : 'Edit this deal'} className="hit44" onClick={() => openPromoModal(promo)} style={{ padding: '6px', borderRadius: 'var(--r-xs)', border: 'none', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer' }}>{Icons.edit(colors.navy, 14)}</button>
@@ -1762,7 +1763,7 @@ export default function VenueDashboard({
                           <p data-status={event.public_status} style={{ fontSize: 'var(--t-meta)', fontWeight: event.public_status === 'shown' ? '600' : '500', color: event.public_status === 'shown' ? colors.steel : 'var(--text-tertiary)', margin: '4px 0 0', lineHeight: 1.4 }}>{statusLine}</p>
                         ) : null}
                       </div>
-                      <div style={{ display: 'flex', gap: '6px' }}>
+                      <div style={{ display: 'flex', gap: '18px' }}>
                         {/* Same rule as the promotions list: PUT /events/:id answers 409
                             CONTENT_HIDDEN on a taken-down event, so an Edit button on one
                             cannot succeed and does not render. */}
