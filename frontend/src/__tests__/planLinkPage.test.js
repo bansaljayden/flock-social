@@ -58,18 +58,16 @@ describe("the website's page for a venue's link", () => {
     expect(keptPlanPlace()).toBeNull();
   });
 
-  test('both ways in keep the place for this tab first, then go to sign-up or sign-in', () => {
+  test('both ways in keep the place first, then go to sign-up or sign-in', () => {
     const { assign } = at(`/plan/${PLACE}`);
     render(React.createElement(PlanLink));
     fireEvent.click(screen.getByRole('button', { name: 'Start a plan here' }));
     expect(keptPlanPlace()).toBe(PLACE);
     expect(assign).toHaveBeenLastCalledWith('/signup');
-    sessionStorage.removeItem(KEPT_PLAN_KEY);
+    localStorage.removeItem(KEPT_PLAN_KEY);
     fireEvent.click(screen.getByRole('button', { name: 'I already have an account' }));
     expect(keptPlanPlace()).toBe(PLACE);
     expect(assign).toHaveBeenLastCalledWith('/app');
-    // This tab alone: nothing in the browser's shared storage.
-    expect(localStorage.length).toBe(0);
   });
 
   test('a browser already signed in keeps the place and goes straight to the app', () => {
@@ -222,7 +220,7 @@ describe('in the app', () => {
     expect(getVenueDetails).toHaveBeenCalledWith(PLACE);
     expect(named(app.calls, 'setCurrentScreen')).toEqual(['create']);
     expect(named(app.calls, 'setSelectedVenueForCreate')[0].place_id).toBe(PLACE);
-    expect(sessionStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
+    expect(localStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
   });
 
   test('a bad id says the place could not be found, and asks nothing', () => {
