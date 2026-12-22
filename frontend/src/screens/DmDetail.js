@@ -589,7 +589,7 @@ export default function DmDetail({
       {/* The system prompt is reached from the button and from nothing else. */}
       {dmSentOne && !dmBlocked[String(selectedDmId)] && !dmNotConnected[selectedDmId]
         && notifStatus !== 'granted' && notifStatus !== 'denied'
-        && notifStatus !== 'unsupported' && !notifAskDismissed && (
+        && notifStatus !== 'unsupported' && !notifAskDismissed && keyboard.bottomInset === 0 && (
         <div style={{ padding: '10px 14px', background: 'var(--bg-primary)', borderBottom: `1px solid ${colors.creamDark}`, flexShrink: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
           <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             {Icons.bell(colors.navy, 18)}

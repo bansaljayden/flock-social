@@ -27,6 +27,11 @@
   --chat-composer-camera: 38px;
 }
 
+/* On a short phone the keys cover nearly half the screen. */
+@media (max-height: 699px) {
+  :root { --chat-composer-pill-max-h: 80px; }
+}
+
 [data-theme="dark"] {
   --chat-input-fill: var(--bg-tertiary);
   --chat-camera-fill: var(--bg-hover);
