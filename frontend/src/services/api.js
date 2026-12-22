@@ -23,6 +23,7 @@ import { clearFlockDrafts } from '../lib/flockDrafts';
 // A Google photo link in a reply is read as no avatar (lib/avatarImage.js). See parseBody.
 import { withoutGooglePhotoLinks } from '../lib/avatarImage';
 import { changesTo, noteChange, readUntilQuiet } from '../lib/readUntilQuiet';
+import { withReadableTimes } from '../lib/venueTime';
 
 // api.flockcorp.com, because school and work filters block *.railway.app. The old domain still
 // answers, for older builds. The Apple sign-in redirectURI keeps it too: that exact URI is
@@ -1614,7 +1615,7 @@ export async function checkVenueClaim(placeId) {
 }
 
 export async function createVenueProfile(data) {
-  const created = await request('/api/venue-profile', { method: 'POST', body: JSON.stringify(data) });
+  const created = await request('/api/venue-profile', { method: 'POST', body: JSON.stringify(withReadableTimes(data)) });
   // The request field is `googlePlaceId` (the onboarding state in App.js and
   // the validator in backend/routes/venueProfile.js both use that spelling);
   // `google_place_id` is the COLUMN. Reading the column name off the request
@@ -1629,8 +1630,9 @@ export async function getVenueProfile() {
   return request('/api/venue-profile');
 }
 
+// Times go as the HH:MM the server takes, so one typed as "9pm" cannot fail the save.
 export async function updateVenueProfile(data) {
-  return request('/api/venue-profile', { method: 'PUT', body: JSON.stringify(data) });
+  return request('/api/venue-profile', { method: 'PUT', body: JSON.stringify(withReadableTimes(data)) });
 }
 
 // The owner's half of verification.

@@ -56,6 +56,7 @@ import { onVenuePhotoError } from './lib/venuePhoto';
 import { GoogleMapsMark } from './components/ui/GoogleCredit';
 import { lsGet, lsSet, lsRemove } from './lib/storage';
 import { blankVenueOnboarding, readVenueDraft, saveVenueDraft, VENUE_ONBOARDING_LAST_STEP } from './lib/venueOnboardingDraft';
+import { normalizeVenueTime, VENUE_TIME_HINT } from './lib/venueTime';
 import { glideFabHome, stopFabGlide } from './lib/fabGlide';
 import { AVATAR_EDGE, AVATAR_REFIT_MARKER_KEY, encodeAvatar, dataUrlToBlob, needsAvatarRefit, refitAvatar } from './lib/avatarImage';
 // `process.env.REACT_APP_PURCHASES !== 'off'` below is whether this build
@@ -15628,12 +15629,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Plain functions that return jsx, called directly, exactly like the `steps` array
   // below.
   const venueIntakeTone = (dark) => (dark ? {
-    label: '#f0ead8', hint: 'rgba(148,163,184,0.6)',
+    label: '#f0ead8', hint: 'rgba(148,163,184,0.6)', error: '#fca5a5',
     field: { backgroundColor: 'rgba(255,255,255,0.06)', border: '1.5px solid rgba(148,163,184,0.15)', color: 'white' },
     chipOn: { border: '2px solid #f0ead8', backgroundColor: 'rgba(240,234,216,0.12)', color: '#f0ead8' },
     chipOff: { border: '1.5px solid rgba(148,163,184,0.15)', backgroundColor: 'rgba(255,255,255,0.04)', color: 'rgba(148,163,184,0.7)' },
   } : {
-    label: 'var(--text)', hint: 'var(--text-muted)',
+    label: 'var(--text)', hint: 'var(--text-muted)', error: colors.redText,
     field: { backgroundColor: 'var(--surface)', border: '1.5px solid var(--border)', color: 'var(--text)' },
     chipOn: { border: '2px solid var(--navy)', backgroundColor: 'var(--navy-soft, rgba(26,39,68,0.08))', color: 'var(--navy)' },
     chipOff: { border: '1.5px solid var(--border)', backgroundColor: 'transparent', color: 'var(--text-muted)' },
@@ -15698,12 +15699,17 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   const renderVenueTime = ({ value, onChange, ariaLabel, dark = true }) => {
     const t = venueIntakeTone(dark);
+    const unreadable = normalizeVenueTime(value) === null;
     return (
-      <input
-        type="time" aria-label={ariaLabel} value={value || ''}
-        onChange={(e) => onChange(e.target.value)}
-        style={{ padding: '12px 14px', borderRadius: 'var(--r-md)', fontSize: 'var(--t-body)', fontWeight: '500', outline: 'none', boxSizing: 'border-box', ...t.field }}
-      />
+      <>
+        <input
+          type="time" aria-label={ariaLabel} value={value || ''} aria-invalid={unreadable || undefined}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={(e) => { const read = normalizeVenueTime(e.target.value); if (read !== null && read !== e.target.value) onChange(read); }}
+          style={{ padding: '12px 14px', borderRadius: 'var(--r-md)', fontSize: 'var(--t-body)', fontWeight: '500', outline: 'none', boxSizing: 'border-box', ...t.field }}
+        />
+        {unreadable && <p role="alert" style={{ fontSize: 'var(--t-meta)', color: t.error, margin: '6px 0 0', lineHeight: 1.4 }}>{VENUE_TIME_HINT}</p>}
+      </>
     );
   };
 
@@ -17945,6 +17951,13 @@ const FlockApp = () => {
       })
       .catch(() => { /* the original note stays, and the banner's Send the link still works */ });
   }, [authUser]);
+  // "Confirmed" is news once. With a session running it goes after a few seconds instead of
+  // riding along on every screen that follows.
+  useEffect(() => {
+    if (!authUser || linkNote !== EMAIL_VERIFIED_COPY[1]) return undefined;
+    const timer = setTimeout(() => setLinkNote(''), 6000);
+    return () => clearTimeout(timer);
+  }, [authUser, linkNote]);
   // Latched for the life of one session so the teardown runs exactly once.
   const sessionEndedRef = useRef(false);
   // A stray revoke arriving after a deliberate sign-out must not put a message on a
@@ -17967,6 +17980,8 @@ const FlockApp = () => {
     // Whether a session ran in this page load, read before it is cleared
     // below. The notifications and the auth screen both turn on it.
     const ranHere = sessionLiveRef.current;
+    // Read before logout() wipes it: a venue owner goes back to the venue portal.
+    const wasVenue = lsGet('flockUserMode') === 'venue';
     unregisterPushToken().catch(() => {});
     // A session that ran takes its notifications with it: the ones still in
     // the tray and any tap still waiting to be routed. Left behind, the last
@@ -17984,8 +17999,9 @@ const FlockApp = () => {
     // A boot that found the session already dead keeps both.
     setInviteNote((note) => (note === SIGNED_OUT_LINK_NOTES.addFriend && !pendingFriendCode() ? '' : note));
     setAuthUser(null);
-    // The expiry note still shows over it.
-    if (ranHere) setAuthScreen('login');
+    // The expiry note still shows over it. The email link's note belonged to the session
+    // that just ended, and can name its address.
+    if (ranHere) { setAuthScreen(wasVenue ? 'venue-login' : 'login'); setLinkNote(''); }
     setVenueLoginFlag(false);
     setSessionNote(note || '');
   }, []);

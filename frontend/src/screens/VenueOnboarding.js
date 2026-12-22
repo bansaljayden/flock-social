@@ -4,6 +4,7 @@ import { checkVenueClaim, createVenueProfile, getVenueDetails, searchVenues, use
 import { forgetVenueIntent } from '../services/venueIntent';
 import { lsSet } from '../lib/storage';
 import { clearVenueDraft } from '../lib/venueOnboardingDraft';
+import { venueClosingAsks, venueTimesReadable } from '../lib/venueTime';
 import { queueSync } from '../services/userSettings';
 import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
@@ -227,7 +228,7 @@ export default function VenueOnboarding({
       // Step 4: Goals
       () => (
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', padding: '24px' }}>
-          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>What are your goals?</h2>
+          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>What are your goals? Pick at least one.</h2>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {venueGoals.map(goal => {
               const selected = venueOnboardingData.goals.includes(goal);
@@ -259,7 +260,7 @@ export default function VenueOnboarding({
           <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>How big is the room?</h2>
           {renderVenueField({
             label: 'How many people fit comfortably',
-            children: renderVenueNumber({ value: venueOnboardingData.capacity, onChange: (v) => setVenueOnboardingData(d => ({ ...d, capacity: v })), min: 1, max: 20000, placeholder: '220', ariaLabel: 'Capacity', suffix: 'people' }),
+            children: renderVenueNumber({ value: venueOnboardingData.capacity, onChange: (v) => setVenueOnboardingData(d => ({ ...d, capacity: v })), min: 1, max: 20000, placeholder: 'e.g. 220', ariaLabel: 'Capacity', suffix: 'people' }),
           })}
           {renderVenueField({
             label: 'How people are served',
@@ -286,52 +287,52 @@ export default function VenueOnboarding({
           })}
           {renderVenueField({
             label: 'Biggest group you will seat without a booking',
-            children: renderVenueNumber({ value: venueOnboardingData.largestWalkinGroup, onChange: (v) => setVenueOnboardingData(d => ({ ...d, largestWalkinGroup: v })), min: 1, max: 200, placeholder: '6', ariaLabel: 'Largest walk-in group', suffix: 'people' }),
+            children: renderVenueNumber({ value: venueOnboardingData.largestWalkinGroup, onChange: (v) => setVenueOnboardingData(d => ({ ...d, largestWalkinGroup: v })), min: 1, max: 200, placeholder: 'e.g. 6', ariaLabel: 'Largest walk-in group', suffix: 'people' }),
           })}
           {renderVenueField({
             label: 'How long a group usually stays',
-            children: renderVenueNumber({ value: venueOnboardingData.typicalDwellMinutes, onChange: (v) => setVenueOnboardingData(d => ({ ...d, typicalDwellMinutes: v })), min: 10, max: 600, placeholder: '90', ariaLabel: 'Typical visit length in minutes', suffix: 'minutes' }),
+            children: renderVenueNumber({ value: venueOnboardingData.typicalDwellMinutes, onChange: (v) => setVenueOnboardingData(d => ({ ...d, typicalDwellMinutes: v })), min: 10, max: 600, placeholder: 'e.g. 90', ariaLabel: 'Typical visit length in minutes', suffix: 'minutes' }),
           })}
           {renderVenueField({
             label: 'Typical spend per person',
-            children: renderVenueNumber({ value: venueOnboardingData.typicalSpendPerPerson, onChange: (v) => setVenueOnboardingData(d => ({ ...d, typicalSpendPerPerson: v })), min: 1, max: 1000, placeholder: '35', ariaLabel: 'Typical spend per person in dollars', suffix: 'dollars' }),
+            children: renderVenueNumber({ value: venueOnboardingData.typicalSpendPerPerson, onChange: (v) => setVenueOnboardingData(d => ({ ...d, typicalSpendPerPerson: v })), min: 1, max: 1000, placeholder: 'e.g. 35', ariaLabel: 'Typical spend per person in dollars', suffix: 'dollars' }),
           })}
         </div>
       ),
-      // Step 8: the clock the front door does not show
-      () => (
+      // Step 8: the clock the front door does not show, asked only where it fits the venue type
+      () => { const asks = venueClosingAsks(venueOnboardingData); return (
         <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
-          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>What closes before you do?</h2>
-          {renderVenueField({
+          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>{asks.heading}</h2>
+          {asks.kitchen && renderVenueField({
             label: 'Kitchen stops taking orders at',
             children: renderVenueTime({ value: venueOnboardingData.kitchenLastOrder, onChange: (v) => setVenueOnboardingData(d => ({ ...d, kitchenLastOrder: v })), ariaLabel: 'Kitchen last order' }),
           })}
-          {renderVenueField({
+          {asks.lastCall && renderVenueField({
             label: 'Last call at',
             children: renderVenueTime({ value: venueOnboardingData.lastCall, onChange: (v) => setVenueOnboardingData(d => ({ ...d, lastCall: v })), ariaLabel: 'Last call' }),
           })}
           {renderVenueField({
-            label: 'Who you let in',
+            label: 'Ages you allow',
             children: renderVenueChips({ label: 'Age policy', options: venueAgePolicies, value: venueOnboardingData.agePolicy, onChange: (v) => setVenueOnboardingData(d => ({ ...d, agePolicy: v, ageRestrictedAfter: v === 'all_ages' ? '' : d.ageRestrictedAfter })) }),
           })}
-          {venueOnboardingData.agePolicy && venueOnboardingData.agePolicy !== 'all_ages' && renderVenueField({
+          {asks.ageTime && renderVenueField({
             label: 'From what time',
             children: renderVenueTime({ value: venueOnboardingData.ageRestrictedAfter, onChange: (v) => setVenueOnboardingData(d => ({ ...d, ageRestrictedAfter: v })), ariaLabel: 'Age restriction start time' }),
           })}
         </div>
-      ),
+      ); },
       // Step 9: the week
       () => (
         <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
           <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>How does your week go?</h2>
           {renderVenueField({
-            label: 'Nights you run something',
+            label: 'Nights with an event or special',
             children: renderVenueChips({ label: 'Event nights', options: venueWeekdays, value: venueOnboardingData.eventNights, onChange: (v) => setVenueOnboardingData(d => ({ ...d, eventNights: v })), multi: true }),
           })}
-          {venueOnboardingData.eventNights.length > 0 && renderVenueField({
-            label: 'What runs on those nights',
+          {renderVenueField({
+            label: "What's on those nights",
             children: (
-              <SearchInputLocal aria-label="What runs on those nights" maxLength={120} initialValue={venueOnboardingData.eventNote}
+              <SearchInputLocal aria-label="What's on those nights" maxLength={120} initialValue={venueOnboardingData.eventNote}
                 onCommit={(v) => setVenueOnboardingData(d => ({ ...d, eventNote: v }))}
                 placeholder="e.g. Trivia at 8, live band after 10"
                 autoComplete="off" data-lpignore="true" data-form-type="other"
@@ -395,6 +396,7 @@ export default function VenueOnboarding({
       if (venueOnboardingStep === 2) return venueOnboardingData.category !== '';
       if (venueOnboardingStep === 3) return venueOnboardingData.location.trim().length > 0;
       if (venueOnboardingStep === 4) return venueOnboardingData.goals.length > 0;
+      if (venueOnboardingStep === 8) return venueTimesReadable(venueOnboardingData);
       return true;
     };
 
