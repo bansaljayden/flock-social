@@ -117,7 +117,9 @@ export const returnGoesOn = (e, ids) => {
 /* .auth-col is padded by the analytics bar's height (--cb-height) and the keyboard's (--kb-pad,
    useKeyboardPad and useAppKeys), both zero most of the time, so "Create an account" stays above them.
    .auth-field[type="date"]: an empty required date is :invalid, so its mm/dd/yyyy can be dimmed to
-   the placeholder colour instead of reading as already answered. */
+   the placeholder colour instead of reading as already answered.
+   .auth-hero has no minimum height: on a form taller than the screen it is only as tall as its
+   own words, and the form gets the rest. */
 const AUTH_CSS = `
 .auth-root {
   position: relative;
@@ -147,7 +149,6 @@ const AUTH_CSS = `
   position: relative;
   flex: 1 1 auto;
   display: flex; flex-direction: column; justify-content: flex-end;
-  min-height: 210px;
   padding: calc(var(--safe-top) + 36px) 24px 30px;
 }
 .auth-mark, .auth-h1, .auth-sub { position: relative; z-index: 1; }
