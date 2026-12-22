@@ -1409,6 +1409,35 @@ describe('the folder as a whole', () => {
     });
   });
 
+  test('the light vote bar is a tint of the accent, and the words on it clear 4.5:1', () => {
+    const css = readCard('cards.css');
+    const light = css.slice(css.indexOf(':root {'), css.indexOf('[data-theme="dark"]'));
+    const index = fs.readFileSync(path.join(CARDS_DIR, '../../../index.css'), 'utf8');
+    const rootBlock = index.slice(index.indexOf(':root {'), index.indexOf('[data-theme="dark"]'));
+    const hexOf = (block, token) => (block.match(new RegExp(`${token}:\\s*(#[0-9a-fA-F]{6})\\b`)) || [])[1];
+    const lum = (hex) => {
+      const ch = (i) => {
+        const v = parseInt(hex.substr(i, 2), 16) / 255;
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5);
+    };
+    const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+
+    const fill = hexOf(light, '--chat-vote-fill');
+    expect(fill).toBeTruthy();
+    // Bluer than it is red: a grey bar read as a switched-off row.
+    expect(parseInt(fill.substr(5, 2), 16) - parseInt(fill.substr(1, 2), 16)).toBeGreaterThanOrEqual(12);
+    [
+      hexOf(light, '--chat-accent'),
+      hexOf(rootBlock, '--text-secondary'),
+      hexOf(rootBlock, '--text-primary'),
+    ].forEach((fg) => {
+      expect(fg).toBeTruthy();
+      expect({ fg, ok: ratio(fg, fill) >= 4.5 }).toEqual({ fg, ok: true });
+    });
+  });
+
   test('the leaving nudge gives up its pointer events, under either motion setting', () => {
     // The dismiss is a fade, and a fade leaves the box exactly where it was.
     // Without this the row was invisible and still interactive.
