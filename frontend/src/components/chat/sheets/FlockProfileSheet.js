@@ -107,6 +107,7 @@ export function ChatSheet({
   subtitle,
   children,
   maxHeight = '86%',
+  className = '',
   DialogBehavior = null,
   testId,
 }) {
@@ -125,7 +126,7 @@ export function ChatSheet({
     >
       <div
         ref={sheetRef}
-        className="cs-sheet"
+        className={className ? `cs-sheet ${className}` : 'cs-sheet'}
         data-testid={testId}
         role={DialogBehavior ? undefined : 'dialog'}
         aria-modal={DialogBehavior ? undefined : 'true'}

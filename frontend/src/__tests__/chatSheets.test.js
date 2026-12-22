@@ -220,6 +220,29 @@ describe('the DM sheet and the flock sheet differ in the right rows', () => {
   });
 });
 
+describe('the "+" sheet on a short phone', () => {
+  test('it can grow to just under the status bar, and the plan sheet keeps its own height', () => {
+    const plus = render(<ComposerPlusSheet {...composerProps()} />);
+    const sheet = plus.getByTestId('composer-plus-sheet');
+    expect(sheet).toHaveClass('cs-sheet', 'cs-sheet-fit');
+    expect(sheet.getAttribute('style')).toContain('max-height: calc(100% - var(--safe-top) - 16px)');
+    plus.unmount();
+
+    const profile = render(<FlockProfileSheet {...flockProps()} />);
+    const plan = profile.getByRole('dialog');
+    expect(plan.className).toBe('cs-sheet');
+    expect(plan.getAttribute('style')).toContain('max-height: 86%');
+  });
+
+  test('past that height the tiles scroll under a header that stays, above the home indicator', () => {
+    expect(CSS).toMatch(/\.cs-sheet\.cs-sheet-fit\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*overflow:\s*hidden;/);
+    expect(CSS).toMatch(/\.cs-sheet-fit > \.cs-grabber,\s*\.cs-sheet-fit > \.cs-head\s*\{[^}]*flex-shrink:\s*0;/);
+    expect(CSS).toMatch(/\.cs-sheet-fit > \.cs-body\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/);
+    // The inset stays in the sheet's own bottom padding, below the part that scrolls.
+    expect(CSS).toMatch(/\.cs-sheet\s*\{[^}]*padding:\s*8px 0 calc\(12px \+ var\(--safe-bottom\)\);/);
+  });
+});
+
 describe('PinStrip renders exactly one model', () => {
   test('no model renders nothing at all', () => {
     const { container } = render(<PinStrip model={null} onOpen={jest.fn()} />);
