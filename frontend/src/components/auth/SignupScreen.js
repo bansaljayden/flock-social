@@ -8,7 +8,7 @@ import BirthYearField, { birthYearToDob } from './BirthYearField';
 import useConfirmWait from './useConfirmWait';
 import Icons from '../ui/Icons';
 import { asksForAge } from '../../lib/nativeShell';
-import { forgetGuestName, pendingGuestName } from '../../services/inviteHandoff';
+import { forgetGuestName, pendingGuestName, pendingInvite } from '../../services/inviteHandoff';
 // The support address in a sentence, as a link and text that copies.
 import { withSupportAddress } from '../ui/SupportAddress';
 
@@ -19,6 +19,8 @@ const GUIDELINES_URL = 'https://www.flockcorp.com/guidelines';
 
 const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, initialEmail }) => {
   const [name, setName] = useState(pendingGuestName);
+  // The plan an invite is being kept for, which the app joins once the account is confirmed.
+  const [joining] = useState(() => pendingInvite()?.flockName || null);
   useEffect(() => { forgetGuestName(); }, []);
   const [email, setEmail] = useState(() => (typeof initialEmail === 'string' ? initialEmail : ''));
   const [password, setPassword] = useState('');
@@ -241,7 +243,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, initialEmail }) => {
             <img className="auth-mark" src="/logo192.png" alt="" aria-hidden="true" />
             <h1 className="auth-h1">Confirm your email</h1>
             {linkSent
-              ? <p className="auth-sub" style={{ maxWidth: 'none' }}>We sent a link to {email}. Open it and you are in.</p>
+              ? <p className="auth-sub" style={{ maxWidth: 'none' }}>We sent a link to {email}. {joining ? `Open it to join ${joining}.` : 'Open it and you are in.'}</p>
               : <p className="auth-sub" style={{ maxWidth: 'none' }}>The link to {email} did not go out. Ask for it below.</p>}
           </>
         )}
