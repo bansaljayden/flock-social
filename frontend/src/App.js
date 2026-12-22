@@ -5617,6 +5617,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       const res = await inviteToFlock(selectedFlockId, userIds);
       const asked = userIds.length;
       const sent = Array.isArray(res?.invited) ? res.invited.length : asked;
+      // The Nest stops asking this plan for people.
+      if (sent > 0) setFlocks((prev) => prev.map((f) => (f.id === selectedFlockId ? { ...f, invitesOut: true } : f)));
       let note;
       if (res?.closed) {
         // nor "already in this flock" would be the truth.
@@ -6205,6 +6207,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           // going_count includes guests who RSVPed through the share link;
           // member_count is accounts only and stays as the fallback.
           memberCount: f.going_count ?? f.member_count ?? 1,
+          invitesOut: f.invites_out === true,
           // What a bill actually divides by.
           billableCount: f.billable_count ?? f.member_count ?? null,
           time: formatEventTime(f.event_time),
@@ -6530,6 +6533,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const here = hereRef.current;
     try {
       const data = await rerunFlock(pf.id, { event_time: eventTime });
+      const rerunInvited = Array.isArray(data.invited_user_ids) && data.invited_user_ids.length > 0;
       if (data.closed) {
         // Opening it as tonight's plan would show it open; the next load of the list
         // shows it as what it is.
@@ -6547,6 +6551,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         members: [],
         memberPreviews: [],
         memberCount: f.going_count ?? f.member_count ?? 1,
+        invitesOut: rerunInvited,
         // What a bill actually divides by.
         billableCount: f.billable_count ?? f.member_count ?? null,
         time: formatEventTime(f.event_time || eventTime),

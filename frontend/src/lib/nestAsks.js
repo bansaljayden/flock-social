@@ -5,11 +5,11 @@
 
 const LIVE = (f) => f.status !== 'completed' && f.status !== 'cancelled';
 
-/** A plan still choosing with only the reader on it. */
-export const justYou = (f) => !!f && f.status === 'voting' && f.timePassed !== true && f.memberCount != null && Number(f.memberCount) <= 1;
+/** A plan still choosing with only the reader on it and no invitation waiting on an answer. */
+export const justYou = (f) => !!f && f.status === 'voting' && f.timePassed !== true && f.memberCount != null && Number(f.memberCount) <= 1 && f.invitesOut !== true;
 
 /* A plan with only the reader on it asks for people (`bring`), and its vote waits until
-   there is someone to vote with. */
+   somebody has been asked. */
 export function nestAsks(flocks, voteAsks = [], bringAsks = []) {
   const list = Array.isArray(flocks) ? flocks : [];
   const owe = list.filter((f) => f && f.iOwe === true);
