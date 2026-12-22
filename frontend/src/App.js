@@ -18,6 +18,8 @@ import { cancelFriendRequest, removeFriend, getFriendshipStatus, getFriendByCode
 import { friendCodeFrom, friendCodeLink, friendQrText, rememberFriendCode, pendingFriendCode, forgetFriendCode, shareFriendCode } from './lib/friendCode';
 // The sheet a friend's /add/ link raises: who the code is for, and one button.
 import FriendCodeSheet from './components/FriendCodeSheet';
+import PlanLinkSheet, { planVenueFrom } from './components/PlanLinkSheet';
+import { isPlaceId, forgetPlanPlace } from './lib/planLink';
 import { hapticTap, hapticSuccess, hapticLocked, hapticSelection, hapticRefused, hapticAlarm } from './services/haptics';
 import { setStatusBarOverDark, screenTopIsNavy } from './services/systemBars';
 // Location goes through this shim, never the browser API directly.
@@ -4682,6 +4684,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // The friend's code a link brought in, while its sheet is up: { code, phase: 'loading'
   // | 'ready' | 'missing' | 'error', user, status, busy }, or null.
   const [friendLinkSheet, setFriendLinkSheet] = useState(null);
+  // A venue's /plan/ link while its place loads, or once it can't: { placeId, phase:
+  // 'loading' | 'missing' | 'error' }, or null.
+  const [planLinkSheet, setPlanLinkSheet] = useState(null);
 
   // The header's friend count, read again after a change that moved it.
   const friendCountSeqRef = useRef(0);
@@ -5484,6 +5489,55 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const code = pendingFriendCode();
     if (code) openFriendLink(code);
   }, [openFriendLink]);
+
+  // A venue's /plan/ link opens Start a flock with that place set. The place the website kept
+  // for the tab (lib/planLink.js) goes once it is used, and waits through a read that failed.
+  const planLinkSeqRef = useRef(0);
+  const planLinkSheetRef = useRef(planLinkSheet);
+  planLinkSheetRef.current = planLinkSheet;
+  const openPlanLink = useCallback((placeId) => {
+    const mine = ++planLinkSeqRef.current;
+    const missing = () => {
+      forgetPlanPlace();
+      setPlanLinkSheet({ placeId: null, phase: 'missing' });
+    };
+    if (!isPlaceId(placeId)) {
+      missing();
+      return;
+    }
+    setPlanLinkSheet({ placeId, phase: 'loading' });
+    getVenueDetails(placeId)
+      .then((data) => {
+        if (mine !== planLinkSeqRef.current) return;
+        const venue = planVenueFrom(data && data.venue, placeId);
+        if (!venue) {
+          missing();
+          return;
+        }
+        forgetPlanPlace();
+        setPlanLinkSheet(null);
+        setSelectedVenueForCreate(venue);
+        setCurrentTab('home');
+        setCurrentScreen('create');
+      })
+      .catch((err) => {
+        if (mine !== planLinkSeqRef.current) return;
+        if (err?.status === 404 || err?.status === 400) missing();
+        else setPlanLinkSheet({ placeId, phase: 'error' });
+      });
+  }, []);
+  // For the push router, whose subscription is keyed on the account alone.
+  const openPlanLinkRef = useRef(openPlanLink);
+  openPlanLinkRef.current = openPlanLink;
+  const closePlanLink = useCallback(() => {
+    planLinkSeqRef.current += 1;
+    forgetPlanPlace();
+    setPlanLinkSheet(null);
+  }, []);
+  const retryPlanLink = useCallback(() => {
+    const sheet = planLinkSheetRef.current;
+    if (sheet && sheet.placeId) openPlanLink(sheet.placeId);
+  }, [openPlanLink]);
   // And again the moment an unconfirmed address is confirmed, for a code
   // whose add was refused for it.
   const wasUnconfirmedRef = useRef(emailUnconfirmed);
@@ -7194,6 +7248,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setNfcPlaceId(intent.placeId);
       setNfcSig(intent.sig || null);
       setCurrentScreen('nfcCheckin');
+    } else if (intent.screen === 'plan') {
+      // From a universal link, or the website's page through a sign-in.
+      openPlanLinkRef.current(intent.placeId);
     } else if (intent.screen === 'admin') {
       // The role check is the same one renderScreen and the redirect effect
       // apply. A non-admin tap is not an error, it just has nowhere to go.
@@ -13662,6 +13719,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setEventDetail(null);
     // One friend link can arrive twice a moment apart: openFriendLink keeps the sheet it has.
     if (friendLinkSheetRef.current && asked !== 'addFriend') closeFriendLink();
+    if (asked !== 'plan') closePlanLink();
     setVerifyPrompt(null);
     setQrScannerOpen(false);
     closeCameraViewfinder();
@@ -17341,6 +17399,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         onDone={closeFriendLink}
         onNotNow={closeFriendLink}
         onRetry={retryFriendLink}
+      />
+      <PlanLinkSheet
+        DialogBehavior={DialogBehavior}
+        sheet={planLinkSheet}
+        isDark={isDark}
+        onClose={closePlanLink}
+        onRetry={retryPlanLink}
       />
       <VerifyEmailSheet {...verifyEmailSheetProps} />
 
