@@ -531,7 +531,11 @@ const INTENT_PLANS = {
     const rows = p.corpus_baseline_rows != null ? Number(p.corpus_baseline_rows) : null;
     // The column comes back as a Date, and a Date as a string starts with a weekday.
     const checkedAt = p.corpus_checked_at ? new Date(p.corpus_checked_at) : null;
-    const checked = checkedAt && !Number.isNaN(checkedAt.getTime()) ? checkedAt.toISOString().slice(0, 10) : null;
+    // The day on the venue's own clock: an evening check is a day ahead in UTC.
+    const offset = checkedAt && !Number.isNaN(checkedAt.getTime())
+      ? advisorFacts.tzOffsetMinutes(advisorFacts.venueTimeZone(b.ctx), checkedAt) : null;
+    const checked = checkedAt && !Number.isNaN(checkedAt.getTime())
+      ? new Date(checkedAt.getTime() + (offset === null ? 0 : offset) * 60000).toISOString().slice(0, 10) : null;
     return [advisorFacts.makeFact({
       id: 'corpus_status',
       // advisorPhrasing's enum vocabulary now renders it, and the key is named so the

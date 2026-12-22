@@ -1046,6 +1046,13 @@ test('the data status answer says what we hold in plain words', async () => {
   assert.strictEqual(asDate[0].label, held[0].label);
   assert.strictEqual(asDate[0].asOf, '2026-08-18');
   assert.strictEqual(asDate[0].value.checkedAt, '2026-08-18');
+  // A check made in the evening is that evening's day on the venue's clock, not UTC's next one.
+  const evening = await PLANS.data_status({
+    ctx: { profile: profileRow({ corpus_baseline_rows: 96, corpus_checked_at: '2026-12-23T01:00:00.000Z' }) },
+  });
+  assert.strictEqual(evening[0].value.checkedAt, '2026-12-22');
+  assert.strictEqual(evening[0].asOf, '2026-12-22');
+  assert.ok(evening[0].label.includes('last checked 2026-12-22.'), evening[0].label);
   const unreadable = await PLANS.data_status({
     ctx: { profile: profileRow({ corpus_baseline_rows: 96, corpus_checked_at: 'soon' }) },
   });

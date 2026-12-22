@@ -1595,7 +1595,7 @@ function roomWords(venue, serviceStyle) {
 
 let saysIds = null;
 const SAYS_IDS = () => (saysIds = saysIds
-  || new Set([weekendMarks().WEEKEND_CLOSED_ID, weekendMarks().TODAY_CLOSED_ID, weekendMarks().PAST_FORECAST_ID]));
+  || new Set([weekendMarks().WEEKEND_CLOSED_ID, weekendMarks().TODAY_CLOSED_ID, weekendMarks().PAST_FORECAST_ID, 'corpus_status']));
 
 // Each fact in a payload carries `reads`, the exact words its placeholder turns into,
 // wherever those differ from the stored value.
@@ -1722,7 +1722,7 @@ async function phrase(block, { venueUserId, question } = {}) {
   // The twin prints the owner's words verbatim, which is the right answer anyway.
   if (substitutable.length === 0) return template;
   // Nor is a block of facts whose whole meaning is their own sentence (SAYS_IDS above):
-  // today shut, a weekend shut, next weekend's days past the forecast.
+  // today shut, a weekend shut, next weekend's days past the forecast, what crowd history we hold.
   if (substitutable.every((f) => SAYS_IDS().has(String(f.sourceId || f.id)))) return template;
 
   // Digit-free ids, scalar values: the shape the placeholder contract needs.

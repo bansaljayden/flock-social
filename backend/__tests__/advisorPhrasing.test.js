@@ -914,3 +914,20 @@ test('a "not found" message only swaps the model on a client error', () => {
   assert.strictEqual(isModelNotFound(new Error('resource not found')), false);
   assert.strictEqual(isModelNotFound(Object.assign(new Error('quota exceeded'), { status: 400 })), false);
 });
+
+test('what crowd history we hold is answered in its own written sentence, with no model call', async () => {
+  resetAll({ flag: true });
+  allowGlobalSpend();
+  nextModelReply = new Error('the model must not be reached');
+  const says = 'We have crowd history for 96 of the hours in a week here, last checked 2026-08-18. Forecast answers are on. '
+    + 'Your own slider readings add history we cannot.';
+  const out = await advisorPhrasing.phrase({
+    intent: 'data_status',
+    facts: [{ id: 'corpus_status', value: { status: 'baselines', baselineRows: 96, checkedAt: '2026-08-18' }, source: 'google_baseline', asOf: '2026-08-18', label: says }],
+    refusals: [],
+  }, { venueUserId: 7, question: 'What data do you have on us?' });
+  assert.strictEqual(out.mode, 'template');
+  assert.strictEqual(modelCalls.length, 0);
+  assert.ok(out.text.includes(says), out.text);
+  assert.ok(!/collected|baselineRows|corpus/.test(out.text), out.text);
+});
