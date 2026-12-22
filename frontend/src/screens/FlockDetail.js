@@ -483,7 +483,7 @@ export default function FlockDetail({
               }
             }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', marginBottom: '12px', borderRadius: 'var(--r-md)', border: '1.5px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer', textAlign: 'left' }}>
               {Icons.mapPin(colors.navyMid, 16)}
-              <span style={{ flex: 1, minWidth: 0, color: colors.navy, fontWeight: '600', fontSize: 'var(--t-label)' }}>{isCreator ? (hasVenue ? 'Change the venue' : 'Pick a venue') : 'Vote on venues'}</span>
+              <span style={{ flex: 1, minWidth: 0, color: colors.navy, fontWeight: '600', fontSize: 'var(--t-label)' }}>{isCreator ? (hasVenue ? 'Change the venue' : 'Pick a venue') : (isConfirmed ? 'Venue votes' : 'Vote on venues')}</span>
               {Icons.chevronRight('var(--text-tertiary)', 14)}
             </button>
           )}
