@@ -25,7 +25,7 @@ test('the helpers behave', () => {
   const block = src.slice(start, endOfChip);
   // The lifted source formats dates through lib/localeFormat and reads times through
   // lib/planTime, which the module imports.
-  const api = new Function('localeTime', 'localeDate', 'localeDateTime', 'timeOfChoice', 'timeChoiceOf', 'hourChoicesWith', `${block}; return { isDateKey, dateKeyOf, resolveEditTime, dayChipLabel, dayChipFor, timeOfChoice, timeChoiceOf, hourChoicesWith };`)(localeTime, localeDate, localeDateTime, timeOfChoice, timeChoiceOf, hourChoicesWith);
+  const api = new Function('localeTime', 'localeDate', 'localeDateTime', 'timeOfChoice', 'timeChoiceOf', 'hourChoicesWith', `${block}; return { isDateKey, dateKeyOf, resolveEditTime, dayChipLabel, dayChipFor, dayAfterHourPick, timeOfChoice, timeChoiceOf, hourChoicesWith };`)(localeTime, localeDate, localeDateTime, timeOfChoice, timeChoiceOf, hourChoicesWith);
   expect(api.isDateKey('2026-09-12')).toBe(true);
   expect(api.isDateKey('Tonight')).toBe(false);
   const d = api.resolveEditTime(() => { throw new Error('not called'); }, '2026-09-12', '10 PM');
@@ -68,6 +68,28 @@ test('the helpers behave', () => {
   expect([rolled.getDate(), rolled.getHours(), rolled.getMinutes()]).toEqual([4, 18, 30]);
   const tomorrow = api.resolveEditTime(real, 'Tomorrow', '7:30 PM', at615);
   expect([tomorrow.getDate(), tomorrow.getHours(), tomorrow.getMinutes()]).toEqual([4, 19, 30]);
+  // A plan made for tomorrow morning and opened this afternoon sits on Tomorrow. Tonight
+  // at an hour that has gone by lands on tomorrow too, and a plan opened on it moved to
+  // today with the next hour picked.
+  const at520 = new Date(2026, 8, 3, 17, 20, 0);
+  const WORDS = ['Tonight', 'Tomorrow'];
+  expect(api.dayChipFor(real, WORDS, new Date(2026, 8, 4, 11, 30), '11:30 AM', at520)).toBe('Tomorrow');
+  expect(api.dayChipFor(real, WORDS, new Date(2026, 8, 4, 0, 30), '12:30 AM', at520)).toBe('Tomorrow');
+  expect(api.dayChipFor(real, WORDS, new Date(2026, 8, 4, 19, 0), '7 PM', new Date(2026, 8, 3, 20, 0, 0))).toBe('Tomorrow');
+  expect(api.dayChipFor(real, WORDS, new Date(2026, 8, 3, 21, 0), '9 PM', at520)).toBe('Tonight');
+  expect(api.dayChipFor(real, WORDS, new Date(2026, 8, 3, 17, 45), '5:45 PM', at520)).toBe('Tonight');
+  // Tonight's plan at an hour already gone by is on no word.
+  expect(api.dayChipFor(real, WORDS, new Date(2026, 8, 3, 17, 0), '5 PM', at520)).toBe('2026-09-03');
+  const chip = api.dayChipFor(real, WORDS, new Date(2026, 8, 4, 11, 30), '11:30 AM', at520);
+  const moved = api.resolveEditTime(real, chip, '5:45 PM', at520);
+  expect([moved.getDate(), moved.getHours(), moved.getMinutes()]).toEqual([4, 17, 45]);
+  // Tonight with an hour that has gone by shows as Tomorrow; any other pick keeps its day.
+  expect(api.dayAfterHourPick(real, 'Tonight', '6 AM', at520)).toBe('Tomorrow');
+  expect(api.dayAfterHourPick(real, 'Tonight', '5:10 PM', at520)).toBe('Tomorrow');
+  expect(api.dayAfterHourPick(real, 'Tonight', '5:45 PM', at520)).toBe('Tonight');
+  expect(api.dayAfterHourPick(real, 'Tonight', '9 PM', at520)).toBe('Tonight');
+  expect(api.dayAfterHourPick(real, 'Tomorrow', '6 AM', at520)).toBe('Tomorrow');
+  expect(api.dayAfterHourPick(real, '2026-09-12', '6 AM', at520)).toBe('2026-09-12');
   // The plan's own time sits among the chips in clock order, and a time
   // already on a chip adds nothing.
   const CHIPS = ['7 PM', '8 PM', '9 PM', '10 PM', '11 PM'];
@@ -85,5 +107,40 @@ test('the editor opens on the plan\'s own time and offers it as a chip', () => {
   expect(src).toMatch(/\{hourChoicesWith\(hourChoicesWith\(FLOCK_HOUR_CHOICES, ownTimeChoice\), timeEditHour\)\.map\(t => \(/);
   expect(src).toContain("import { hourChoicesWith, timeChoiceOf, timeOfChoice } from '../lib/planTime';");
   // The day chip is found with the same resolver the save uses.
-  expect(src).toMatch(/dayChoices\.find\(\(d\) => sameLocalDay\(resolveEditTime\(resolveEventTime, d, hourLabel\), when\)\)/);
+  expect(src).toMatch(/dayChoices\.find\(\(d\) => sameLocalDay\(resolveEventTime\(d, '11 PM', dawn\), when\)\s+&& sameLocalDay\(resolveEditTime\(resolveEventTime, d, hourLabel, now\), when\)\)/);
+  // Every hour picked in the sheet goes through the one handler.
+  expect(src).toContain('setTimeEditDay(dayAfterHourPick(resolveEventTime, timeEditDay, t));');
+  expect(src).not.toMatch(/onClick=\{\(\) => setTimeEditHour\(t\)\}|onPick=\{setTimeEditHour\}/);
+});
+
+test('with the app\'s own days, a plan for tomorrow keeps its day through any hour picked', () => {
+  const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
+  const lift = (name) => {
+    const at = app.indexOf(`const ${name} = (`);
+    expect(at).toBeGreaterThan(-1);
+    return app.slice(at, app.indexOf('\n};\n', at) + 3);
+  };
+  const resolveEventTime = new Function(`${lift('parseHourChoice')}\n${lift('resolveEventTime')}\nreturn resolveEventTime;`)();
+  const start = src.indexOf('const DATE_KEY_RE');
+  const block = src.slice(start, src.indexOf('};', src.indexOf('const dayChipFor')) + 2);
+  const api = new Function('localeDate', 'timeOfChoice', 'timeChoiceOf', `${block}; return { resolveEditTime, dayChipFor };`)(localeDate, timeOfChoice, timeChoiceOf);
+  const DAYS = ['Tonight', 'Tomorrow', 'This Weekend', 'Next Week'];
+  const day = (d) => [d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()];
+  // Tuesday Dec 22, 5:20 PM: plans for Wednesday morning, and for half past midnight.
+  const tuesday = new Date(2026, 11, 22, 17, 20, 0);
+  for (const [when, label] of [[new Date(2026, 11, 23, 11, 30), '11:30 AM'], [new Date(2026, 11, 23, 0, 30), '12:30 AM'], [new Date(2026, 11, 23, 9, 0), '9 AM']]) {
+    const chip = api.dayChipFor(resolveEventTime, DAYS, when, label, tuesday);
+    expect(chip).toBe('Tomorrow');
+    expect(day(api.resolveEditTime(resolveEventTime, chip, '5:45 PM', tuesday))).toEqual([11, 23, 17, 45]);
+    expect(day(api.resolveEditTime(resolveEventTime, chip, '8 PM', tuesday))).toEqual([11, 23, 20, 0]);
+  }
+  expect(api.dayChipFor(resolveEventTime, DAYS, new Date(2026, 11, 22, 21, 0), '9 PM', tuesday)).toBe('Tonight');
+  // Sunday evening: next Saturday is not "This Weekend" from here, whatever the hour.
+  const sunday = new Date(2026, 11, 20, 20, 0, 0);
+  const saturday = api.dayChipFor(resolveEventTime, DAYS, new Date(2026, 11, 26, 19, 0), '7 PM', sunday);
+  expect(saturday).toBe('2026-12-26');
+  expect(day(api.resolveEditTime(resolveEventTime, saturday, '10 PM', sunday))).toEqual([11, 26, 22, 0]);
+  // A weekday's "This Weekend" is Saturday at every hour.
+  expect(api.dayChipFor(resolveEventTime, DAYS, new Date(2026, 11, 26, 11, 0), '11 AM', tuesday)).toBe('This Weekend');
+  expect(api.dayChipFor(resolveEventTime, DAYS, new Date(2026, 11, 29, 21, 0), '9 PM', tuesday)).toBe('Next Week');
 });

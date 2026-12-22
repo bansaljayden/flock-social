@@ -44,7 +44,7 @@ const resolveEditTime = (resolveEventTime, day, hour, now = new Date()) => {
   const { h, min } = timeOfChoice(hour);
   const m = DATE_KEY_RE.exec(String(day || ''));
   if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), h, min, 0, 0);
-  if (!min) return resolveEventTime(day, hour);
+  if (!min) return resolveEventTime(day, hour, now);
   // resolveEventTime reads whole hours, and decides "that slot has gone by" against the
   // hour.
   const earlier = new Date(now.getTime() - min * 60000);
@@ -57,9 +57,16 @@ const dayChipLabel = (day) => {
   if (!m) return day;
   return localeDate(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])), 'en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 };
-// The chip that lands on the plan's own day at this hour, else the day itself.
-const dayChipFor = (resolveEventTime, dayChoices, when, hourLabel) => {
-  const hit = dayChoices.find((d) => sameLocalDay(resolveEditTime(resolveEventTime, d, hourLabel), when));
+// Tonight at an hour that has gone by is tomorrow, and the chip says so.
+const dayAfterHourPick = (resolveEventTime, day, hour, now = new Date()) => (
+  day === 'Tonight' && !sameLocalDay(resolveEditTime(resolveEventTime, day, hour, now), now) ? 'Tomorrow' : day
+);
+// The chip whose own day is the plan's, else the day itself. A word's own day is read at the
+// start of today, because Tonight at an hour that has gone by lands on tomorrow as well.
+const dayChipFor = (resolveEventTime, dayChoices, when, hourLabel, now = new Date()) => {
+  const dawn = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const hit = dayChoices.find((d) => sameLocalDay(resolveEventTime(d, '11 PM', dawn), when)
+    && sameLocalDay(resolveEditTime(resolveEventTime, d, hourLabel, now), when));
   return hit || dateKeyOf(when);
 };
 
@@ -230,6 +237,10 @@ export default function FlockDetail({
         setTimeEditDay('Tonight');
       }
       setShowTimeEditor(flock.id);
+    };
+    const pickTimeEditHour = (t) => {
+      setTimeEditHour(t);
+      setTimeEditDay(dayAfterHourPick(resolveEventTime, timeEditDay, t));
     };
     // Everyone asked, whatever they answered: members of every status and every guest,
     // less the people this reader blocked.
@@ -804,9 +815,9 @@ export default function FlockDetail({
               <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px' }}>Time</label>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}>
                 {hourChoicesWith(hourChoicesWith(FLOCK_HOUR_CHOICES, ownTimeChoice), timeEditHour).map(t => (
-                  <button className="hit44" key={t} onClick={() => setTimeEditHour(t)} style={{ padding: '6px 14px', borderRadius: 'var(--r-pill)', border: timeEditHour === t ? `2px solid ${colors.steel}` : '1.5px solid var(--border-default)', backgroundColor: timeEditHour === t ? 'rgba(45,90,135,0.12)' : 'var(--bg-card-solid)', color: 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>{t}</button>
+                  <button className="hit44" key={t} onClick={() => pickTimeEditHour(t)} style={{ padding: '6px 14px', borderRadius: 'var(--r-pill)', border: timeEditHour === t ? `2px solid ${colors.steel}` : '1.5px solid var(--border-default)', backgroundColor: timeEditHour === t ? 'rgba(45,90,135,0.12)' : 'var(--bg-card-solid)', color: 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>{t}</button>
                 ))}
-                <AnotherTime value={timeEditHour} onPick={setTimeEditHour} style={{ padding: '6px 14px', borderRadius: 'var(--r-pill)' }} />
+                <AnotherTime value={timeEditHour} onPick={pickTimeEditHour} style={{ padding: '6px 14px', borderRadius: 'var(--r-pill)' }} />
               </div>
               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 16px', fontWeight: '500' }}>
                 {localeDateTime(resolveEditTime(resolveEventTime, timeEditDay, timeEditHour), 'en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
