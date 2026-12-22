@@ -650,6 +650,15 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
     );
   }
 
+  const switchLine = (className) => (
+    <p className={className}>
+      {isSignup ? 'Already registered?' : 'New venue?'}
+      <button type="button" className="auth-textbtn" onClick={switchMode}>
+        {isSignup ? 'Sign in' : 'Create an account'}
+      </button>
+    </p>
+  );
+
   return (
     <AuthShell hero={hero} actions={actions}>
       {/* The order (providersFirst above): Apple, Google, then the email form wherever
@@ -693,17 +702,15 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
         </button>
       ) : providersFirst && (
         <>
+          {/* Under the Apple button, as on the user sign-in: at the foot it sat below the
+              Sign in bar, so a new venue saw only Sign in. */}
+          {switchLine('auth-foot auth-foot-early')}
           <AuthRule label={isSignup ? 'or sign up with email' : 'or sign in with email'} />
           {form}
         </>
       )}
 
-      <p className="auth-foot">
-        {isSignup ? 'Already registered?' : 'New venue?'}
-        <button type="button" className="auth-textbtn" onClick={switchMode}>
-          {isSignup ? 'Sign in' : 'Create an account'}
-        </button>
-      </p>
+      {!(providersFirst && !stepOpen) && switchLine('auth-foot')}
 
       <button type="button" className="auth-venue" onClick={onSwitchToUserLogin}>
         Not a venue? <span>Back to user login</span>
