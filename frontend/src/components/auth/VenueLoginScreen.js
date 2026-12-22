@@ -6,6 +6,7 @@ import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
 import AuthShell, {
   ageFromDob, AUTH, AuthError, AuthLabelRow, AuthRule, formatDob, GoogleG, MIN_AGE, PasswordEye,
+  returnGoesOn,
 } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
 import { ForgotPasswordScreen } from './PasswordReset';
@@ -329,7 +330,12 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
   const form = (
     <>
       {/* noValidate: see the signup screen. */}
-      <form id="venue-form" onSubmit={handleSubmit} noValidate>
+      <form
+        id="venue-form"
+        onSubmit={handleSubmit}
+        onKeyDown={(e) => returnGoesOn(e, ['venue-name', 'venue-dob', 'venue-email', 'venue-password'])}
+        noValidate
+      >
         <AuthError>{error}</AuthError>
 
         {isSignup && (
@@ -343,6 +349,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
               onChange={(e) => setName(e.target.value)}
               placeholder="Who we should ask for"
               autoComplete="name"
+              enterKeyHint="next"
               required
             />
           </div>
@@ -427,6 +434,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
             // asks the manager for an address to fill, not for the saved credential whose
             // username this is.
             autoComplete={isSignup ? 'email' : 'username'}
+            enterKeyHint="next"
             autoCapitalize="none"
             spellCheck="false"
             required
@@ -459,6 +467,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
               onChange={(e) => setPassword(e.target.value)}
               placeholder={isSignup ? 'At least 8 characters' : 'Your password'}
               autoComplete={isSignup ? 'new-password' : 'current-password'}
+              enterKeyHint="go"
               minLength={isSignup ? 8 : undefined}
               aria-describedby={isSignup ? 'venue-pw-rules' : undefined}
               required

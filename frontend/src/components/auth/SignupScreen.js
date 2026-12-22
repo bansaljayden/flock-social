@@ -3,7 +3,7 @@ import { signup, resendVerificationEmail, trackAuthScreen, getCurrentUser, userM
 import useGoogleAuth, { GOOGLE_BLOCKED_HINT, isGoogleSignInAvailable } from './useGoogleAuth';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
-import AuthShell, { AUTH, AuthError, AuthRule, GoogleG, PasswordEye } from './AuthShell';
+import AuthShell, { AUTH, AuthError, AuthRule, GoogleG, PasswordEye, returnGoesOn } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
 import Icons from '../ui/Icons';
 import { asksForAge } from '../../lib/nativeShell';
@@ -307,7 +307,12 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
   const form = (
     <>
       {/* noValidate, and this is the most load-bearing attribute on the screen. */}
-      <form id="signup-form" onSubmit={handleSubmit} noValidate>
+      <form
+        id="signup-form"
+        onSubmit={handleSubmit}
+        onKeyDown={(e) => returnGoesOn(e, ['signup-name', 'signup-email', 'signup-dob', 'signup-password'])}
+        noValidate
+      >
         <AuthError>{error}</AuthError>
 
         <div className="auth-field-row">
@@ -320,6 +325,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
             onChange={(e) => setName(e.target.value)}
             placeholder="What your friends call you"
             autoComplete="name"
+            enterKeyHint="next"
             required
           />
         </div>
@@ -335,6 +341,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
             autoComplete="email"
+            enterKeyHint="next"
             autoCapitalize="none"
             spellCheck="false"
             required
@@ -364,6 +371,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="At least 8 characters"
               autoComplete="new-password"
+              enterKeyHint="go"
               minLength={8}
               aria-describedby="signup-pw-rules"
               required
