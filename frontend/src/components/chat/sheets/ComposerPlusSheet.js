@@ -62,7 +62,7 @@ export default function ComposerPlusSheet({
     /* Two sizes under the bird, and only under the bird. */
     { key: 'birdie', glyph: Icons.birdie, label: 'Ask Birdie', onClick: onAskBirdie, size: 20 },
     { key: 'votes', glyph: Icons.vote, label: 'Venue votes', onClick: onVenueVotes },
-    { key: 'pool', glyph: Icons.nestEgg, label: 'Cash pool', onClick: onCashPool },
+    { key: 'pool', glyph: Icons.nestEgg, label: 'Group budget', onClick: onCashPool },
     { key: 'invite', glyph: Icons.userPlus, label: 'Invite friends', onClick: onInviteFriends },
     { key: 'search', glyph: Icons.search, label: 'Search chat', onClick: onSearchMessages },
     { key: 'checkin', glyph: Icons.checkCircle, label: 'Check in', onClick: onCheckIn },

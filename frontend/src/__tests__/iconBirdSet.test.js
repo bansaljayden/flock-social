@@ -461,7 +461,7 @@ describe('where the set is drawn', () => {
   test('a flock\'s money: the cash pool and the budget are a nest egg, the bill a torn receipt', () => {
     const composer = read('components', 'chat', 'sheets', 'ComposerPlusSheet.js');
     expect(composer).toContain("const moneyGlyph = isDm ? Icons.dollar : Icons.splitBill;");
-    expect(composer).toContain("{ key: 'pool', glyph: Icons.nestEgg, label: 'Cash pool', onClick: onCashPool },");
+    expect(composer).toContain("{ key: 'pool', glyph: Icons.nestEgg, label: 'Group budget', onClick: onCashPool },");
     const profile = read('components', 'chat', 'sheets', 'FlockProfileSheet.js');
     expect(profile).toMatch(/glyph=\{Icons\.nestEgg\}\s*label=\{pool\.line\}/);
     expect(profile).toMatch(/glyph=\{Icons\.splitBill\}\s*label=\{bill\.line\}/);

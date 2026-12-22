@@ -393,7 +393,7 @@ describe('a payerless shell shows the per-person estimate and nothing owed', () 
     expect(container.textContent).not.toMatch(/160/);
     expect(screen.queryByText('Owes')).toBeNull();
     // The row still says what it is, on the sheet and on the card in the stream.
-    expect(screen.getAllByText('Pre-committed').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Promised').length).toBeGreaterThan(0);
   });
 
   test('the estimate is the live settled number when a committed row is older than it', () => {
@@ -495,7 +495,7 @@ describe('a quarantined bill shows who was on it and no figure, count or action'
     // No "0/3": the settled flags are withheld, so there is nothing to count.
     expect(screen.getByLabelText('Open bill split details').textContent).toBe('Bill');
     expect(container.querySelector('[data-bill-quarantined="true"]')).not.toBeNull();
-    expect(container.textContent).not.toMatch(/\$|undefined|NaN|null|Owes|Pre-committed|All settled up|of 3 settled|no group number|Estimated share/);
+    expect(container.textContent).not.toMatch(/\$|undefined|NaN|null|Owes|Promised|All settled up|of 3 settled|no group number|Estimated share/);
   });
 
   test('nobody is offered a way to settle, mark paid or take a payment back, their own row included', () => {
@@ -885,15 +885,24 @@ describe('the composer\'s Split the bill tile', () => {
     expect(screen.getByText('Who paid?')).toBeTruthy();
   });
 
-  test('Cash pool opens on the pool, not on a bill form left up from before', () => {
+  test('Group budget opens on the budget, not on a bill form left up from before', () => {
     // The state the old tile left behind: the flag up and the sheet shut.
     render(React.createElement(MoneyState, {
       startWithForm: true, billSplit: null, getSelectedFlock: () => budgetPlan, budgetStatus: openBudget,
     }));
-    tap('Cash pool');
+    tap('Group budget');
     expect(screen.getByText('Group budget')).toBeTruthy();
     expect(screen.getByText('What\'s your budget tonight?')).toBeTruthy();
     expect(screen.queryByText('Who paid?')).toBeNull();
+  });
+
+  test('a plan without a budget has no Group budget tile, only Split the bill', () => {
+    // Fails without the fix: the tile opened a sheet holding nothing but a Split the bill button.
+    render(React.createElement(MoneyState, { billSplit: null, getSelectedFlock: () => planning }));
+    fireEvent.click(screen.getByLabelText('More to send'));
+    const sheet = within(screen.getByTestId('composer-plus-sheet'));
+    expect(sheet.queryByRole('button', { name: 'Group budget' })).toBeNull();
+    expect(sheet.getByRole('button', { name: 'Split the bill' })).toBeTruthy();
   });
 });
 
@@ -1072,10 +1081,10 @@ describe('a budget plan that has ended', () => {
     expect(screen.queryByText(QUESTION)).toBeNull();
   });
 
-  test('Cash pool offers Split the bill there, and no budget question to be refused', () => {
+  test('Group budget offers Split the bill there, and no budget question to be refused', () => {
     // Fails without the fix: Submit and Skip rendered, and no Split the Bill.
     render(React.createElement(MoneyState, { billSplit: null, getSelectedFlock: budgetPlan('completed'), budgetStatus: unanswered }));
-    tap('Cash pool');
+    tap('Group budget');
     expect(screen.queryByText(QUESTION)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Submit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Skip, any budget works' })).toBeNull();
@@ -1139,7 +1148,7 @@ describe('a budget plan that has ended', () => {
     });
     const settledBudget = { ...unanswered, budgetLocked: true, ceiling: 40, isReady: true, submissionCount: 3, userSubmitted: true, userAmount: 40 };
     const live = mount(shell, { getSelectedFlock: budgetPlan('confirmed'), budgetStatus: settledBudget, showChatPool: false });
-    expect(within(live.container.querySelector('[data-card="bill"]')).getByRole('button', { name: 'Commit $40' })).toBeTruthy();
+    expect(within(live.container.querySelector('[data-card="bill"]')).getByRole('button', { name: 'Promise to pay $40' })).toBeTruthy();
     live.unmount();
     const over = mount(shell, { getSelectedFlock: budgetPlan('completed'), budgetStatus: settledBudget, showChatPool: false });
     expect(within(over.container.querySelector('[data-card="bill"]')).queryByRole('button', { name: /Commit/ })).toBeNull();
