@@ -1141,10 +1141,12 @@ router.post('/:flockId/remind',
         return res.status(403).json({ error: 'Only the person who paid can send reminders' });
       }
 
+      // A banned account cannot sign in to pay, and the bill does not count its share.
       const owing = await pool.query(
         `SELECT bss.user_id
            FROM bill_split_shares bss
            JOIN flock_members fm ON fm.flock_id = $2 AND fm.user_id = bss.user_id AND fm.status = 'accepted'
+           JOIN users u ON u.id = bss.user_id AND u.is_banned IS NOT TRUE
           WHERE bss.bill_id = $1 AND bss.settled IS NOT TRUE AND bss.user_id <> $3
             AND bss.amount > COALESCE(bss.paid_amount, 0)`,
         [bill.id, flockId, userId]
