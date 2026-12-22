@@ -193,6 +193,12 @@ describe('the one button', () => {
     expect(heroAction(vote, nestAsks([vote], [vote]))).toEqual({ kind: 'vote', label: 'Vote on a place' });
   });
 
+  test('a plan with only the reader on it leads with inviting, whether or not the reader has voted', () => {
+    const alone = { ...f, status: 'voting', memberCount: 1 };
+    expect(heroAction(alone, nestAsks([alone], [alone], [alone]))).toEqual({ kind: 'bring', label: 'Invite friends' });
+    expect(heroAction(alone, nestAsks([alone], [], [alone]))).toEqual({ kind: 'bring', label: 'Invite friends' });
+  });
+
   test('the hero never asks how the night was: the night is still on while a plan is the hero', () => {
     // It asked "How was The Copper Finch?" an hour in. The Needs you row asks
     // the morning after (lib/planNight.js nestAsksHowItWas).

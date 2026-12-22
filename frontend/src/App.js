@@ -110,7 +110,7 @@ import { nestAsksHowItWas } from './lib/planNight';
 import { askedMemberIds, notGoingPeople, withMoreAsked } from './lib/planAsked';
 import { readUntilQuiet } from './lib/readUntilQuiet';
 import { tablePartyForFlockId } from './lib/tableSummaries';
-import { nestAsks, nestRows, owesOnBill } from './lib/nestAsks';
+import { justYou, nestAsks, nestRows, owesOnBill } from './lib/nestAsks';
 // The Nest's own pieces (components/nest/). Module components fed by props,
 // mounted as JSX: HomeScreen is called, not mounted, so it cannot hold a hook,
 // and a piece that needs one (the day line's clock) keeps it to itself.
@@ -14208,11 +14208,19 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const iHaveVoted = (f) => (votesLoadedRef.current.has(f.id) ? hasCastMyVote(f) : f.iVoted === true);
     // And the money: a share still owed on a bill somebody else paid, or a budget still
     // missing this reader's answer (lib/nestAsks.js has the order and why).
-    const nestAskList = nestAsks(flocks, needsAction);
+    const nestAskList = nestAsks(flocks, needsAction, liveFlocks.filter(justYou));
     const openNestAsk = (flockId, kind) => {
       setSelectedFlockId(flockId);
       if (kind === 'vote' || kind === 'how') { setCurrentScreen('detail'); return; }
       setCurrentScreen('chatDetail');
+      // The chat's own invite sheet, which leads with the link.
+      if (kind === 'bring') {
+        setCopiedInviteUrl('');
+        setFlockInviteSelected([]);
+        setFlockInviteSearch('');
+        setShowFlockInviteModal(true);
+        return;
+      }
       setShowChatPool(true);
     };
     const openPlan = (flockId) => { setSelectedFlockId(flockId); setCurrentScreen('detail'); };

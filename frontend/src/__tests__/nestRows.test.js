@@ -181,6 +181,10 @@ describe('NestRows', () => {
     for (const d of votePaths) expect(rowPaths).toContain(d);
     const SRC = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'nest', 'NestRows.js'), 'utf8');
     expect(SRC).toContain("const ICON = { owe: 'nestEgg', budget: 'nestEgg', vote: 'vote',");
+    // Every ask a row can carry has a glyph: a kind without one would throw on draw.
+    const { NEST_ROW_TITLE } = require('../lib/nestAsks');
+    const glyphs = SRC.match(/const ICON = \{([^}]+)\}/)[1];
+    Object.keys(NEST_ROW_TITLE).forEach((kind) => expect(glyphs).toMatch(new RegExp(`\\b${kind}: '`)));
   });
 
   test('one tap closes the loop: the row calls its own target', () => {
