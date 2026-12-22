@@ -35,6 +35,32 @@ const {
 } = require('../services/venueCorpus');
 
 const router = express.Router();
+
+// GET /api/venue-profile/public-name/:placeId, before the sign-in gate: the name a venue goes
+// by, for the website's /plan/<place id> page, which a stranger opens from the venue's QR code.
+// Verified venues only, since an unchecked claim's name is the claimant's word. No Places call.
+router.get('/public-name/:placeId', async (req, res) => {
+  const { placeId } = req.params;
+  if (!isPlaceIdShaped(placeId)) return res.status(404).json({ error: 'Not found' });
+  try {
+    const { rows } = await pool.query(
+      `SELECT vp.business_name FROM venue_profiles vp
+         JOIN users u ON u.id = vp.user_id AND u.is_banned IS NOT TRUE
+        WHERE vp.google_place_id = $1 AND vp.verified = true
+        ORDER BY vp.id DESC
+        LIMIT 1`,
+      [placeId],
+    );
+    const name = rows.length ? String(rows[0].business_name || '').replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+    if (!name) return res.status(404).json({ error: 'Not found' });
+    res.set('Cache-Control', 'public, max-age=300');
+    return res.json({ name });
+  } catch (err) {
+    console.error('Venue public name error:', err);
+    return res.status(500).json({ error: 'Could not load this venue' });
+  }
+});
+
 router.use(authenticate);
 
 // freeText on the four prose fields, so nothing stored here can be markup. No profanity check,
