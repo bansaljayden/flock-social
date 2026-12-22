@@ -108,7 +108,7 @@ import { owedOn } from './lib/billShares';
 import { mergeBudgetUpdate } from './lib/budgetStatus';
 import { nestAsksHowItWas } from './lib/planNight';
 import { askedMemberIds, notGoingPeople, withMoreAsked } from './lib/planAsked';
-import { readUntilQuiet } from './lib/readUntilQuiet';
+import { readUntilQuiet, spacedReads } from './lib/readUntilQuiet';
 import { tablePartyForFlockId } from './lib/tableSummaries';
 import { justYou, nestAsks, nestRows, owesOnBill } from './lib/nestAsks';
 // The Nest's own pieces (components/nest/). Module components fed by props,
@@ -1620,6 +1620,8 @@ const removeFailedFlockMessage = (flockId, id) => {
 // catch-up in App for why liveness is polled rather than subscribed to.
 const SOCKET_SAMPLE_MS = 2000;
 const CATCHUP_MIN_GAP_MS = 12000;
+// How close together two roster reads of the SAME plan may be when live invite news starts them.
+const ROSTER_REREAD_GAP_MS = 5000;
 
 // The typist says "typing" again every TYPING_REFRESH_MS while they keep going, and a
 // name nobody has refreshed for TYPING_EXPIRE_MS comes off the screen on its own.
@@ -10942,11 +10944,18 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   // Somebody else in the plan asked more people, so "Going (3 of 5)" counts them. The event
   // carries ids alone: a plan whose roster was read is read again for their names and faces.
-  useEffect(() => onFlockMembersInvited((data) => {
-    setFlocks(prev => prev.map(f => (f.id === data.flockId ? withMoreAsked(f, data.invitedUserIds, blockedIdsRef.current) : f)));
-    const held = flocksRef.current.find(f => f.id === data.flockId);
-    if (held && Array.isArray(held.askedIds)) refreshFlockRosterRef.current?.(data.flockId);
-  }), []);
+  // The event can repeat as fast as a socket sends, so those reads keep a gap.
+  useEffect(() => {
+    const reread = spacedReads((flockId) => refreshFlockRosterRef.current?.(flockId), ROSTER_REREAD_GAP_MS);
+    const off = onFlockMembersInvited((data) => {
+      setFlocks(prev => prev.map(f => (f.id === data.flockId ? withMoreAsked(f, data.invitedUserIds, blockedIdsRef.current) : f)));
+      // An event that names nobody brings no face to read.
+      if (!Array.isArray(data.invitedUserIds) || data.invitedUserIds.length === 0) return;
+      const held = flocksRef.current.find(f => f.id === data.flockId);
+      if (held && Array.isArray(held.askedIds)) reread(data.flockId);
+    });
+    return () => { off(); reread.stop(); };
+  }, []);
 
   // Typing indicator — throttled: emit once, suppress until stopped
   const typingTimeoutRef = useRef(null);
