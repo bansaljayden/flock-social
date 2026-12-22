@@ -89,7 +89,9 @@ test('an unchecked claim gets the same answer as no venue at all', async () => {
   assert.strictEqual(claimed.status, 404);
   assert.deepStrictEqual(claimed.body, nothing.body);
   assert.strictEqual(nothing.status, 404);
-  assert.strictEqual(claimed.cache, null);
+  // Not kept either, so a venue checked a minute later is named on the next scan.
+  assert.strictEqual(claimed.cache, 'no-store');
+  assert.strictEqual(nothing.cache, 'no-store');
 });
 
 test('a banned owner\'s venue is not named', async () => {
@@ -103,6 +105,7 @@ test('a malformed place id never reaches the database', async () => {
   for (const bad of ['abc', 'x'.repeat(129), 'Ch%20IJ%27--', 'ChIJ..%2F..%2Fetc']) {
     const r = await get(`/api/venues/public-name/${bad}`);
     assert.strictEqual(r.status, 404, bad);
+    assert.strictEqual(r.cache, 'no-store', bad);
   }
   assert.deepStrictEqual(queries, []);
 });
@@ -121,6 +124,7 @@ test('a database failure says nothing about the database', async () => {
   failNext = true;
   const r = await get(`/api/venues/public-name/${PLACE}`);
   assert.strictEqual(r.status, 500);
+  assert.strictEqual(r.cache, 'no-store');
   assert.ok(!JSON.stringify(r.body).includes('db.internal'));
 });
 
@@ -146,9 +150,14 @@ test('signed-out name lookups have their own rate limit, and leave the searches\
   assert.ok(own > 0 && own < venues);
   const limiter = server.slice(server.indexOf('const venueSearchLimiter = '), server.indexOf('const venueNameLimiter = '));
   assert.match(limiter, /skip: \(req\) => VENUE_NAME_ROUTE\.test\(req\.originalUrl \|\| ''\),/);
-  const VENUE_NAME_ROUTE = new RegExp(server.match(/const VENUE_NAME_ROUTE = \/(.+)\/;/)[1]);
+  const [, source, flags] = server.match(/const VENUE_NAME_ROUTE = \/(.+)\/([a-z]*);/);
+  assert.strictEqual(flags, 'i');
+  const VENUE_NAME_ROUTE = new RegExp(source, flags);
   assert.ok(VENUE_NAME_ROUTE.test('/api/venues/public-name/ChIJN1t_tDeuEmsRUsoyG83frY4'));
   assert.ok(VENUE_NAME_ROUTE.test('/api/venues/public-name/ChIJN1t_tDeuEmsRUsoyG83frY4?x=1'));
+  // Express routes these whatever their case, so the search bucket skips them the same way.
+  assert.ok(VENUE_NAME_ROUTE.test('/api/venues/Public-Name/ChIJN1t_tDeuEmsRUsoyG83frY4'));
+  assert.ok(VENUE_NAME_ROUTE.test('/API/VENUES/PUBLIC-NAME/ChIJN1t_tDeuEmsRUsoyG83frY4'));
   for (const other of ['/api/venues/search?query=bar', '/api/venues/photo/abc', '/api/venues/public-names']) {
     assert.ok(!VENUE_NAME_ROUTE.test(other), other);
   }

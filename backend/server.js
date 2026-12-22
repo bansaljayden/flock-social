@@ -536,7 +536,8 @@ const authLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
 
 // The website's QR page asks for a venue's name signed out. It has its own bucket, so a crowd on
 // one venue's Wi-Fi never spends the signed-in searches' allowance.
-const VENUE_NAME_ROUTE = /^\/api\/venues\/public-name\//;
+// Express matches paths without regard to case, so this does too.
+const VENUE_NAME_ROUTE = /^\/api\/venues\/public-name\//i;
 const venueSearchLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: 60 * 1000,
   max: 120,
