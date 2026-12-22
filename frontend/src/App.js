@@ -15631,12 +15631,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const venueIntakeTone = (dark) => (dark ? {
     label: '#f0ead8', hint: 'rgba(148,163,184,0.6)', error: '#fca5a5',
     field: { backgroundColor: 'rgba(255,255,255,0.06)', border: '1.5px solid rgba(148,163,184,0.15)', color: 'white' },
-    chipOn: { border: '2px solid #f0ead8', backgroundColor: 'rgba(240,234,216,0.12)', color: '#f0ead8' },
+    // On and off keep the same border width, so picking a chip never moves the rows below;
+    // the inset shadow draws the heavier ring.
+    chipOn: { border: '1.5px solid #f0ead8', boxShadow: 'inset 0 0 0 0.5px #f0ead8', backgroundColor: 'rgba(240,234,216,0.12)', color: '#f0ead8' },
     chipOff: { border: '1.5px solid rgba(148,163,184,0.15)', backgroundColor: 'rgba(255,255,255,0.04)', color: 'rgba(148,163,184,0.7)' },
   } : {
     label: 'var(--text)', hint: 'var(--text-muted)', error: colors.redText,
     field: { backgroundColor: 'var(--surface)', border: '1.5px solid var(--border)', color: 'var(--text)' },
-    chipOn: { border: '2px solid var(--navy)', backgroundColor: 'var(--navy-soft, rgba(26,39,68,0.08))', color: 'var(--navy)' },
+    chipOn: { border: '1.5px solid var(--navy)', boxShadow: 'inset 0 0 0 0.5px var(--navy)', backgroundColor: 'var(--navy-soft, rgba(26,39,68,0.08))', color: 'var(--navy)' },
     chipOff: { border: '1.5px solid var(--border)', backgroundColor: 'transparent', color: 'var(--text-muted)' },
   });
 
