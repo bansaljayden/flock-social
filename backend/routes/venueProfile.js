@@ -30,7 +30,7 @@ const { digestEnabled } = require('../services/venueDigest');
 // The verification request has to reach a person, not just a column.
 const emailService = require('../services/emailService');
 // A request whose owner's confirmed address is on the listing's own website is decided at once.
-const { autoVerifyClaim, notifyVerifiedAutomatically, sendClaimNotice } = require('../services/venueClaimDecision');
+const { autoVerifyClaim, notifyVerifiedAutomatically, sendClaimNotice, ownerWords } = require('../services/venueClaimDecision');
 // Is the claimed place in the corpus the model runs on?
 const {
   checkCorpusMembership, corpusSummary, hasModelBackedData, CORPUS_TTL_MS,
@@ -189,7 +189,7 @@ function profileView(row) {
 
 // A log line always, and an email when RESEND_API_KEY is set.
 async function notifyVerificationRequested(profile) {
-  const name = String(profile.business_name || 'A venue').slice(0, 200);
+  const name = ownerWords(profile.business_name, 200) || 'A venue';
   console.log(
     `[venue-verification] profile #${profile.id} (${name}) requested verification. `
     + `Place ${profile.google_place_id}, owner ${emailService.maskAddress(profile.owner_email)}. `
