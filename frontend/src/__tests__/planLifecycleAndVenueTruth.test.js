@@ -192,8 +192,8 @@ describe('the group budget', () => {
   });
 
   test('a flock too small to reach three is told so, not left waiting', () => {
-    expect(APP_SRC).toMatch(/No group number for a flock this size/);
-    expect(APP_SRC).toMatch(/No group number in a flock this size/);
+    expect(APP_SRC).toMatch(/>No group number yet</);
+    expect(APP_SRC).toMatch(/'A group number needs three in the chat'/);
     expect(APP).not.toMatch(/Waiting for budgets/);
     expect(APP).not.toMatch(/Waiting for more responses to set group budget/);
   });

@@ -55,6 +55,7 @@ import useKeyboardComposer from '../hooks/useKeyboardComposer';
 import { holdStatusBarOverDark } from '../services/systemBars';
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 import useSheetDrag from '../hooks/useSheetDrag';
+import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
 import useMenuKeys from '../hooks/useMenuKeys';
 import { hapticSuccess, hapticSelection } from '../services/haptics';
 
@@ -428,6 +429,9 @@ export default function ChatDetail({
     // A pull down on the grabber or header of a sheet closes it with the same close its X
     // and Escape use (hooks/useSheetDrag.js).
     const poolSheetDrag = useSheetDrag(() => { setShowChatPool(false); setShowCreateBill(false); });
+    // The Amount and Bill total fields have Submit under them, so the sheet keeps them above the keys.
+    const poolRoomRef = React.useRef(null);
+    useScrollBoxKeyboard(poolSheetDrag.sheetRef, poolRoomRef);
     const voteSheetDrag = useSheetDrag(() => setShowVotePanel(false));
     const inviteSheetDrag = useSheetDrag(() => setShowFlockInviteModal(false));
     const flockMenuRef = React.useRef(null);
@@ -962,8 +966,15 @@ export default function ChatDetail({
 
     // `listRows` is the same list dressed for the stream, and a dressed row's `text` can
     // be an array of highlight nodes, which is not a thing to send to a server.
-    /* The sheet stays for browsing and suggesting. */
-    const pollVoteRows = flock.votes || [];
+    /* The sheet stays for browsing and suggesting. The place the plan was made with is one of the
+       options before anyone votes for it, as it is in the vote panel. */
+    const pollVoteRows = (() => {
+      const rows = flock.votes || [];
+      const assigned = flock.venue && flock.venue !== 'TBD' ? flock.venue : null;
+      return assigned && rows.length > 0 && !rows.some(v => v.venue === assigned)
+        ? [...rows, { venue: assigned, type: 'Assigned', voters: [], guestCount: 0 }]
+        : rows;
+    })();
     const pollLockedName = (flock.status === 'confirmed' || flock.status === 'completed')
       ? (flock.venue && flock.venue !== 'TBD' ? flock.venue : null)
       : null;
@@ -1910,7 +1921,7 @@ export default function ChatDetail({
                        it), even with its budget still open. */
                     ? 'Budget closed · no group number to show'
                     : budgetCrowdSize(budgetStatus) > 0 && budgetCrowdSize(budgetStatus) < 3
-                      ? 'No group number in a flock this size'
+                      ? 'A group number needs three in the chat'
                       : `Waiting on amounts · ${budgetStatus.submissionCount || 0} of ${budgetStatus.totalMembers || '?'} answered`}
                 </p>
               )}
@@ -2167,6 +2178,7 @@ export default function ChatDetail({
                         </button>
                       ))}
                     </div>
+                    <div data-kb-keep="">
                     <div style={{ marginBottom: '14px' }}>
                       <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 6px' }}>Or enter a custom amount</p>
                       <div style={{ position: 'relative' }}>
@@ -2230,6 +2242,7 @@ export default function ChatDetail({
                     }} className="hit44 glass-btn glass-secondary" style={{ width: '100%', padding: '12px', marginTop: '8px', border: 'none', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: budgetSubmitting || budgetBusy ? 'default' : 'pointer', opacity: budgetSubmitting || budgetBusy ? 0.6 : 1 }}>
                       {budgetBusy === 'skip' ? 'Skipping...' : 'Skip, any budget works'}
                     </button>
+                    </div>
                   </div>
                 )}
 
@@ -2260,7 +2273,7 @@ export default function ChatDetail({
                       <div style={{ padding: '14px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-primary)', marginBottom: '14px' }}>
                         {budgetCrowdSize(budgetStatus) > 0 && budgetCrowdSize(budgetStatus) < 3 ? (
                           <>
-                            <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>No group number for a flock this size</p>
+                            <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>No group number yet</p>
                             <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '4px 0 0', lineHeight: 1.5 }}>
                               It takes three amounts from people in the group chat before Flock can show one, because with fewer than that the number would give away what somebody answered. There {budgetCrowdSize(budgetStatus) === 1 ? 'is' : 'are'} {budgetCrowdSize(budgetStatus)} of you in the chat.{(Number(budgetStatus?.totalMembers) || 0) > budgetCrowdSize(budgetStatus) ? ' Guest answers from the link do not count toward the three.' : ''} Invite one more person to join, or just talk about it.
                             </p>
@@ -2581,6 +2594,8 @@ export default function ChatDetail({
                     )}
                   </div>
                 )}
+                {/* Room for the keyboard, sized by useScrollBoxKeyboard. Last in the sheet. */}
+                <div ref={poolRoomRef} aria-hidden="true" />
               </div>
             </div>
           );
@@ -2677,7 +2692,7 @@ export default function ChatDetail({
                               at 320 left "The Copper Finch" a column of
                               single letters. */}
                           <div style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 10px' }}>
-                            <button type="button" disabled={voteClosed} aria-pressed={isMyVote} aria-label={`${v.venue}, ${count} vote${count === 1 ? '' : 's'}${tableLine ? `, ${tableLine}` : ''}${dealSaid ? `, ${dealSaid}` : ''}`} className="hit44" onClick={(e) => { confirmClick(e); isMyVote ? handleUnvote() : handleQuickVote(v.venue, v.type, v.place_id); }} style={{ flex: '1 1 180px', minWidth: 0, display: 'flex', alignItems: 'center', gap: '10px', padding: 0, border: 'none', background: 'none', textAlign: 'left', cursor: 'pointer', color: 'inherit', font: 'inherit' }}>
+                            <button type="button" aria-pressed={isMyVote} aria-label={`${v.venue}, ${count} vote${count === 1 ? '' : 's'}${tableLine ? `, ${tableLine}` : ''}${dealSaid ? `, ${dealSaid}` : ''}`} className="hit44" disabled={voteClosed} onClick={(e) => { confirmClick(e); isMyVote ? handleUnvote() : handleQuickVote(v.venue, v.type, v.place_id); }} style={{ flex: '1 1 180px', minWidth: 0, display: 'flex', alignItems: 'center', gap: '10px', padding: 0, border: 'none', background: 'none', textAlign: 'left', cursor: 'pointer', color: 'inherit', font: 'inherit' }}>
                             <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', background: iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                               {isAssigned ? Icons.mapPin('white', 16) : isLeading ? Icons.flame('#fff', 18) : Icons.mapPin(colors.navy, 16)}
                             </div>

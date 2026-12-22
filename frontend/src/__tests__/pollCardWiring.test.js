@@ -160,8 +160,18 @@ describe('a place locked in closes the vote in chat', () => {
     expect(CHAT).toContain('closed: voteClosed };');
     expect(CHAT).toContain('poll: { rows: pollVoteRows, lockedName: pollLockedName, closed: voteClosed } }');
     expect(CHAT).toContain('onOpenVote={voteClosed ? undefined : () =>');
-    expect(CHAT).toContain('<button type="button" disabled={voteClosed} aria-pressed={isMyVote}');
+    expect(CHAT).toContain('className="hit44" disabled={voteClosed} onClick={(e) => { confirmClick(e); isMyVote ? handleUnvote()');
     // The bill keeps its own rule: a locked plan still settles up.
     expect(CHAT).toContain('bill: billForCard, closed: planClosed');
+  });
+});
+
+describe('the chat poll lists the place the plan was made with', () => {
+  const CHAT = require('fs').readFileSync(require('path').join(__dirname, '../screens/ChatDetail.js'), 'utf8').replace(/\r\n/g, '\n');
+
+  test('as an option with no votes until someone picks it, the way the vote panel shows it', () => {
+    expect(CHAT).toContain("? [...rows, { venue: assigned, type: 'Assigned', voters: [], guestCount: 0 }]");
+    // Only beside other options: with no votes at all there is no poll, as before.
+    expect(CHAT).toContain('return assigned && rows.length > 0 && !rows.some(v => v.venue === assigned)');
   });
 });
