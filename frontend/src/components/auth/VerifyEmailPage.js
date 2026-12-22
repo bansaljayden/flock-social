@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import request, { userMessage } from '../../services/api';
+import request, { isLoggedIn, userMessage } from '../../services/api';
 import AuthShell, { AuthError } from './AuthShell';
 
 /* Confirm your email — where the link in the signup email lands. */
@@ -27,7 +27,10 @@ export function readVenueFlag() {
 // A replace, not an assign: Back from the result must not land on a page whose
 // token has already been spent.
 function landOn(outcome, forVenue) {
-  window.location.replace(`/?email_verified=${outcome}${forVenue ? '&venue=true' : ''}`);
+  // The flag is for a browser with no session, where it opens the venue sign-in. A browser that
+  // is signed in may hold a different account, which stays in the mode it is in.
+  const venue = forVenue && !isLoggedIn();
+  window.location.replace(`/?email_verified=${outcome}${venue ? '&venue=true' : ''}`);
 }
 
 const VerifyEmailPage = () => {
