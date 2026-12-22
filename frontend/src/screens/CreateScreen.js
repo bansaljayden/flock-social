@@ -82,6 +82,7 @@ export default function CreateScreen({
   selectedVenueForCreate,
   // The plan, said in the direct message a one-person plan becomes.
   sendPlanToDm,
+  setCopiedInviteUrl,
   setCurrentScreen,
   setCurrentTab,
   setFlockBudgetContext,
@@ -89,6 +90,8 @@ export default function CreateScreen({
   setFlockDate,
   setFlockFriends,
   setFlockGhostMode,
+  setFlockInviteSearch,
+  setFlockInviteSelected,
   setFlockName,
   setFlockNameError,
   setFlockTime,
@@ -99,6 +102,7 @@ export default function CreateScreen({
   setPickingVenueForCreate,
   setSelectedFlockId,
   setSelectedVenueForCreate,
+  setShowFlockInviteModal,
   showToast,
   startNewDmWithUser,
   styles,
@@ -420,12 +424,17 @@ export default function CreateScreen({
           // fall through to the clipboard
         }
       }
-      // Copying can fail on an insecure origin or a denied permission.
+      // Copying can fail on an insecure origin or a denied permission. The chat then
+      // opens on its invite sheet with the link on show, to copy by hand.
       try {
         await navigator.clipboard.writeText(url);
         showToast('Invite link copied');
       } catch {
-        showToast("Couldn't copy the link. It's under Invite friends in the chat.", 'error');
+        setFlockInviteSelected([]);
+        setFlockInviteSearch('');
+        setCopiedInviteUrl(url);
+        setShowFlockInviteModal(true);
+        showToast("Couldn't copy the link. It's here to copy.", 'error');
       }
       goToChat();
     };

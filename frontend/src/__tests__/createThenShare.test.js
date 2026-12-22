@@ -80,6 +80,25 @@ test('the share ladder is the chat\'s: Web Share, a decline is an answer, the cl
   expect(after).toContain('goToChat();');
 });
 
+test('a copy the browser refuses opens the chat on its invite sheet, with the link on show', () => {
+  const step = madeStep();
+  const refused = step.slice(step.indexOf("showToast('Invite link copied');"));
+  expect(refused).toMatch(/^showToast\('Invite link copied'\);\s*\} catch \{\s*setFlockInviteSelected\(\[\]\);\s*setFlockInviteSearch\(''\);\s*setCopiedInviteUrl\(url\);\s*setShowFlockInviteModal\(true\);\s*showToast\("Couldn't copy the link\. It's here to copy\.", 'error'\);\s*\}\s*goToChat\(\);/);
+  // The sheet is the chat's, so the four setters are the ones App.js hands the chat.
+  const app = read('App.js');
+  const from = app.indexOf('const createScreenProps = {');
+  const handed = app.slice(from, app.indexOf('};', from));
+  const params = create.slice(create.indexOf('export default function CreateScreen({'), create.indexOf('}) {', create.indexOf('export default function CreateScreen({')));
+  for (const name of ['setCopiedInviteUrl', 'setFlockInviteSearch', 'setFlockInviteSelected', 'setShowFlockInviteModal']) {
+    expect(handed).toMatch(new RegExp(`\\n\\s*${name},`));
+    expect(params).toMatch(new RegExp(`\\n\\s*${name},`));
+  }
+  // The sheet shows a held link whether or not it was copied (ChatDetail.js).
+  const chat = read('screens/ChatDetail.js');
+  expect(chat).toContain('{copiedInviteUrl && (');
+  expect(chat).toContain("'Here is the link. Anyone with it can see the plan, answer, vote, and join this flock.");
+});
+
 test('the share text is one line: the name, the time only when one is set, and what the link does', () => {
   const step = madeStep();
   // 'TBD' is what formatEventTime answers for no time; the chat header reads
