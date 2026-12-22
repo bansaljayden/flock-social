@@ -433,6 +433,8 @@ function endNativePurchasesSession() {
 // Set by the standalone /reset-password page on its way to /app, read and cleared by
 // LoginScreen.
 export const RESET_DONE_KEY = 'flock_password_reset_done';
+// The address that reset was for, so the sign-in form opens with it filled in.
+export const RESET_EMAIL_KEY = 'flock_password_reset_email';
 
 /**
  * The invite handoff, which website/GuestInvite.js writes just before sending somebody to sign in,

@@ -16,10 +16,10 @@ const TERMS_URL = 'https://www.flockcorp.com/terms';
 const PRIVACY_URL = 'https://www.flockcorp.com/privacy';
 const GUIDELINES_URL = 'https://www.flockcorp.com/guidelines';
 
-const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
+const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, initialEmail }) => {
   const [name, setName] = useState(pendingGuestName);
   useEffect(() => { forgetGuestName(); }, []);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => (typeof initialEmail === 'string' ? initialEmail : ''));
   const [password, setPassword] = useState('');
   const [birthYear, setBirthYear] = useState('');
   // The field, the December-31 derivation and the reasoning for both live in
@@ -288,7 +288,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
         )}
         <p className="auth-foot">
           Signed up before?
-          <button type="button" className="auth-textbtn" onClick={onSwitchToLogin}>Sign in</button>
+          <button type="button" className="auth-textbtn" onClick={() => onSwitchToLogin(email)}>Sign in</button>
         </p>
       </AuthShell>
     );
@@ -536,7 +536,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
   const foot = (
       <p className="auth-foot">
         Already have an account?
-        <button type="button" className="auth-textbtn" onClick={onSwitchToLogin}>Sign in</button>
+        <button type="button" className="auth-textbtn" onClick={() => onSwitchToLogin(email)}>Sign in</button>
       </p>
   );
 

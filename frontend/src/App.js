@@ -17943,6 +17943,8 @@ const FlockApp = () => {
     if (new URLSearchParams(window.location.search || '').get('venue') === 'true') return 'venue-login';
     return 'login';
   });
+  // The address typed on one sign-in screen, for the screen opened in its place.
+  const [authEmail, setAuthEmail] = useState('');
   const [authChecking, setAuthChecking] = useState(true);
   // A cold start that has a stored session but cannot reach the server.
   const [bootUnreachable, setBootUnreachable] = useState(false);
@@ -18068,6 +18070,7 @@ const FlockApp = () => {
     sessionEndedByRevokeRef.current = false;
     sessionLiveRef.current = true;
     setSessionNote('');
+    setAuthEmail('');
     setAuthUser(user);
     // A place this tab's /plan/ page kept is now this account's, for a confirm link opened in another tab.
     bindPlanPlace(user && user.id);
@@ -18251,7 +18254,8 @@ const FlockApp = () => {
     const authScreenEl = authScreen === 'signup' ? (
       <SignupScreen
         onSignupSuccess={beginSession}
-        onSwitchToLogin={() => setAuthScreen('login')}
+        onSwitchToLogin={(typed) => { setAuthEmail(typeof typed === 'string' ? typed : ''); setAuthScreen('login'); }}
+        initialEmail={authEmail}
       />
     ) : authScreen === 'venue-login' ? (
       <React.Suspense fallback={<div className="auth-root" />}>
@@ -18266,8 +18270,9 @@ const FlockApp = () => {
     ) : (
       <LoginScreen
         onLoginSuccess={beginSession}
-        onSwitchToSignup={() => setAuthScreen('signup')}
+        onSwitchToSignup={(typed) => { setAuthEmail(typeof typed === 'string' ? typed : ''); setAuthScreen('signup'); }}
         onSwitchToVenueLogin={() => setAuthScreen('venue-login')}
+        initialEmail={authEmail}
       />
     );
 

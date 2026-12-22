@@ -451,7 +451,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
               <button
                 type="button"
                 className="auth-link hit44"
-                onClick={() => { setError(''); setView('forgot'); }}
+                onClick={() => { setError(''); setPassword(''); setView('forgot'); }}
               >
                 Forgot password?
               </button>
