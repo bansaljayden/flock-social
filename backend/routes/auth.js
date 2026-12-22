@@ -188,17 +188,17 @@ async function issueVerification(user, ip, db = pool) {
   return token;
 }
 
-async function sendVerification(user, ip) {
+async function sendVerification(user, ip, { venue = false } = {}) {
   if (!isMailableAddress(user.email)) {
     return { sent: false, skipped: true, reason: 'unreachable-address' };
   }
   const token = await issueVerification(user, ip);
-  return mailVerificationLink(user, token);
+  return mailVerificationLink(user, token, { venue });
 }
 
 // The mail half of sendVerification, for a link already issued.
-async function mailVerificationLink(user, token) {
-  const link = verificationLink(token);
+async function mailVerificationLink(user, token, { venue = false } = {}) {
+  const link = verificationLink(token, { venue });
   const result = await sendVerificationEmail({
     to: user.email,
     name: user.name,
@@ -1454,7 +1454,7 @@ router.post('/signup', signupValidation, async (req, res) => {
       if (budget.ipHour >= RESEND_MAX_PER_HOUR_IP) {
         console.warn(`[auth] verification mail budget exhausted for ip ${req.ip} — skipping send for user ${user.id}`);
       } else {
-        const sendResult = await sendVerification(user, req.ip);
+        const sendResult = await sendVerification(user, req.ip, { venue: req.body.venue === true });
         verificationSent = sendResult.sent === true;
         mailRefused = sendResult.suppressed === true;
       }
@@ -1558,7 +1558,7 @@ router.post('/resend-verification', authenticate, async (req, res) => {
         : `We just sent one. Check your inbox, then try again ${waitPhrase(ms)}.`));
     }
 
-    const sendResult = await mailVerificationLink(user, claim.token);
+    const sendResult = await mailVerificationLink(user, claim.token, { venue: Boolean(req.body) && req.body.venue === true });
     const sent = sendResult.sent === true;
     // mailRefused is the do-not-mail list only, for the reason given at signup.
     const mailRefused = sendResult.suppressed === true;

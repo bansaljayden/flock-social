@@ -15,15 +15,25 @@ export function readVerifyToken() {
   return String(fromHash || fromQuery || '').trim();
 }
 
+// A venue sign-up's link carries venue=1, so a device that never saw the sign-up
+// still opens on the venue sign-in.
+export function readVenueFlag() {
+  if (typeof window === 'undefined') return false;
+  const fromHash = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('venue');
+  const fromQuery = new URLSearchParams(window.location.search).get('venue');
+  return (fromHash || fromQuery) === '1';
+}
+
 // A replace, not an assign: Back from the result must not land on a page whose
 // token has already been spent.
-function landOn(outcome) {
-  window.location.replace(`/?email_verified=${outcome}`);
+function landOn(outcome, forVenue) {
+  window.location.replace(`/?email_verified=${outcome}${forVenue ? '&venue=true' : ''}`);
 }
 
 const VerifyEmailPage = () => {
   // Captured once, at mount, BEFORE the address bar is cleaned below.
   const [token] = useState(readVerifyToken);
+  const [forVenue] = useState(readVenueFlag);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
 
@@ -40,8 +50,8 @@ const VerifyEmailPage = () => {
   // A link a mail app cut in half cannot be confirmed by pressing anything, so
   // it goes straight to the answer the button would have got.
   useEffect(() => {
-    if (!TOKEN_RE.test(token)) landOn('invalid');
-  }, [token]);
+    if (!TOKEN_RE.test(token)) landOn('invalid', forVenue);
+  }, [token, forVenue]);
 
   const confirm = async () => {
     setError('');
@@ -51,11 +61,11 @@ const VerifyEmailPage = () => {
         method: 'POST',
         body: JSON.stringify({ token }),
       });
-      landOn('1');
+      landOn('1', forVenue);
     } catch (err) {
       // A 400 is the server's verdict on the link, and it names which one.
       if (err && err.status === 400) {
-        landOn(err.data && err.data.reason === 'expired' ? 'expired' : 'invalid');
+        landOn(err.data && err.data.reason === 'expired' ? 'expired' : 'invalid', forVenue);
         return;
       }
       // Anything else is the wire, not the link. Stay, so pressing the button

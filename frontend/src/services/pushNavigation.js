@@ -348,9 +348,12 @@ export function emailLinkFromUrl(rawUrl) {
   if (url.protocol !== 'https:' || !EMAIL_LINK_HOSTS.has(url.hostname)) return null;
   const path = url.pathname.replace(/\/$/, '');
   if (!EMAIL_LINK_PATHS.has(path)) return null;
-  const token = new URLSearchParams(url.hash.replace(/^#/, '')).get('token') || url.searchParams.get('token') || '';
+  const fragment = new URLSearchParams(url.hash.replace(/^#/, ''));
+  const token = fragment.get('token') || url.searchParams.get('token') || '';
   const match = EMAIL_LINK_TOKEN.exec(token);
-  return match ? { href: `${path}#token=${encodeURIComponent(token)}`, selector: match[1] } : null;
+  // A venue sign-up's confirm link keeps its flag for the page that reads it.
+  const venue = path === '/verify-email' && fragment.get('venue') === '1' ? '&venue=1' : '';
+  return match ? { href: `${path}#token=${encodeURIComponent(token)}${venue}`, selector: match[1] } : null;
 }
 
 /* Open an email link inside the app. */

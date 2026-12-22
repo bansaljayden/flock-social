@@ -576,8 +576,9 @@ function noteSendFailure(message) {
 
 // Where a verification link points: a page on the WEB app, with the token in the
 // fragment, whose button is the only thing that spends it (POST /api/auth/verify-email).
-function verificationLink(token) {
-  return `${baseWebUrl()}/verify-email#token=${encodeURIComponent(token)}`;
+// A venue sign-up's link says so, for a device that opens it without the sign-up's storage.
+function verificationLink(token, { venue = false } = {}) {
+  return `${baseWebUrl()}/verify-email#token=${encodeURIComponent(token)}${venue === true ? '&venue=1' : ''}`;
 }
 
 // Where a reset link points.

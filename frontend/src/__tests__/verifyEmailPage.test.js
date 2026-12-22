@@ -88,3 +88,42 @@ test('a link with no usable token goes straight to "did not work" and never asks
   await waitFor(() => expect(replaced).toEqual(['/?email_verified=invalid']));
   expect(request).not.toHaveBeenCalled();
 });
+
+describe("a venue sign-up's link", () => {
+  test('lands on the venue sign-in with the result, on a device that never saw the sign-up', async () => {
+    landOnPage(`#token=${TOKEN}&venue=1`);
+    const { getByRole } = render(React.createElement(VerifyEmailPage));
+    request.mockResolvedValueOnce({ message: 'Email confirmed.', email_verified: true });
+    fireEvent.click(getByRole('button', { name: 'Confirm my email' }));
+    await waitFor(() => expect(replaced).toEqual(['/?email_verified=1&venue=true']));
+    expect(request).toHaveBeenCalledWith('/api/auth/verify-email', {
+      method: 'POST',
+      body: JSON.stringify({ token: TOKEN }),
+    });
+  });
+
+  test('keeps the flag when the link is refused, and when it was cut in half', async () => {
+    landOnPage(`#token=${TOKEN}&venue=1`);
+    const first = render(React.createElement(VerifyEmailPage));
+    request.mockRejectedValueOnce(Object.assign(new Error('expired'), { status: 400, data: { reason: 'expired' } }));
+    fireEvent.click(first.getByRole('button', { name: 'Confirm my email' }));
+    await waitFor(() => expect(replaced).toEqual(['/?email_verified=expired&venue=true']));
+    first.unmount();
+
+    landOnPage('#token=short&venue=1');
+    render(React.createElement(VerifyEmailPage));
+    await waitFor(() => expect(replaced).toEqual(['/?email_verified=invalid&venue=true']));
+  });
+
+  test('only venue=1 is the flag', async () => {
+    for (const hash of [`#token=${TOKEN}`, `#token=${TOKEN}&venue=true`, `#token=${TOKEN}&venue=0`, `#token=${TOKEN}&venue=`]) {
+      landOnPage(hash);
+      const page = render(React.createElement(VerifyEmailPage));
+      request.mockResolvedValueOnce({ message: 'Email confirmed.', email_verified: true });
+      fireEvent.click(page.getByRole('button', { name: 'Confirm my email' }));
+      // eslint-disable-next-line no-await-in-loop
+      await waitFor(() => expect(replaced).toEqual(['/?email_verified=1']));
+      page.unmount();
+    }
+  });
+});
