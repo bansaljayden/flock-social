@@ -1,7 +1,7 @@
 /** A venue's link, https://flockcorp.com/plan/<Google place id>: what it says, and the place kept through sign-up. */
 import {
   isPlaceId, planLinkFor, planFromPath, keepPlanPlace, keptPlanPlace, keptPlanEntry, keptPlanFits, keptPlanStillFits, bindPlanPlace, forgetPlanPlace,
-  KEPT_PLAN_KEY, PLAN_FOR_KEY,
+  KEPT_PLAN_KEY, PLAN_FOR_KEY, PLAN_USED_KEY,
 } from '../lib/planLink';
 import { intentFromUrl } from '../services/pushNavigation';
 import { clearLocalSession, signup } from '../services/api';
@@ -204,6 +204,25 @@ describe('whose plan a kept place opens in', () => {
     expect(keptPlanStillFits(queued, { id: 7 })).toBe(false);
     expect(keptPlanStillFits(keptPlanEntry(), { id: 7 })).toBe(true);
     expect(keptPlanStillFits(null, { id: 7 })).toBe(false);
+  });
+
+  test('a place opened or put away in one tab does not open again in another', () => {
+    keepPlanPlace(PLACE);
+    bindPlanPlace(42);
+    const first = keptPlanEntry();
+    const own = sessionStorage.getItem(KEPT_PLAN_KEY);
+    // The confirm tab has the account's copy only, and opens the place there.
+    sessionStorage.clear();
+    expect(keptPlanStillFits(keptPlanEntry(), { id: 42 })).toBe(true);
+    forgetPlanPlace(first.id);
+    expect(localStorage.getItem(PLAN_USED_KEY)).toBe(first.id);
+    // Back in the first tab, whose own copy is still there.
+    sessionStorage.setItem(KEPT_PLAN_KEY, own);
+    expect(keptPlanEntry()).toBeNull();
+    expect(keptPlanStillFits(first, { id: 42 })).toBe(false);
+    // A new scan there is a new place to keep.
+    keepPlanPlace(PLACE);
+    expect(keptPlanStillFits(keptPlanEntry(), { id: 42 })).toBe(true);
   });
 
   test('a sign-up left half done leaves nothing for another tab', () => {

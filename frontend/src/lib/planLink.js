@@ -29,6 +29,7 @@ export function planFromPath(pathname) {
 // id once used, so another tab's or another account's place is never touched.
 export const KEPT_PLAN_KEY = 'flock_plan_place';
 export const PLAN_FOR_KEY = 'flock_plan_place_for';
+export const PLAN_USED_KEY = 'flock_plan_place_used';
 const KEPT_TTL_MS = 24 * 60 * 60 * 1000;
 
 const store = (kind) => {
@@ -69,15 +70,18 @@ export function bindPlanPlace(userId) {
 /** This tab's kept place, else one an account here took: { id, placeId, at[, userId] }, or null. Stale entries go. */
 export function keptPlanEntry() {
   const tab = store('tab');
+  const local = store('local');
+  let used = null;
+  try { used = local ? local.getItem(PLAN_USED_KEY) : null; } catch { /* storage blocked */ }
   const mine = read(tab, KEPT_PLAN_KEY);
-  if (fresh(mine) && mine.userId === undefined) return { id: mine.id, placeId: mine.placeId, at: Number(mine.at) };
-  if (fresh(mine) && typeof mine.userId === 'string' && mine.userId) {
+  const mineLive = fresh(mine) && mine.id !== used;
+  if (mineLive && mine.userId === undefined) return { id: mine.id, placeId: mine.placeId, at: Number(mine.at) };
+  if (mineLive && typeof mine.userId === 'string' && mine.userId) {
     return { id: mine.id, placeId: mine.placeId, at: Number(mine.at), userId: mine.userId };
   }
   if (mine !== null || (tab && tab.getItem(KEPT_PLAN_KEY) !== null)) drop(tab, KEPT_PLAN_KEY);
-  const local = store('local');
   const theirs = read(local, PLAN_FOR_KEY);
-  if (fresh(theirs) && typeof theirs.userId === 'string' && theirs.userId) {
+  if (fresh(theirs) && theirs.id !== used && typeof theirs.userId === 'string' && theirs.userId) {
     return { id: theirs.id, placeId: theirs.placeId, at: Number(theirs.at), userId: theirs.userId };
   }
   if (theirs !== null || (local && local.getItem(PLAN_FOR_KEY) !== null)) drop(local, PLAN_FOR_KEY);
@@ -103,8 +107,12 @@ export function keptPlanStillFits(kept, user) {
   return Boolean(kept && live) && live.id === kept.id && keptPlanFits(live, user);
 }
 
-/** Forgets the kept place with this id, in this tab and the account's copy; with no id, both. */
+/** Forgets the kept place with this id, in every tab of this browser; with no id, this tab's and the account's copy. */
 export function forgetPlanPlace(...only) {
+  // Another tab's own copy is out of reach, so it learns here that this place was used or put away.
+  if (typeof only[0] === 'string' && only[0]) {
+    try { store('local').setItem(PLAN_USED_KEY, only[0]); } catch { /* storage blocked */ }
+  }
   for (const [s, key] of [[store('tab'), KEPT_PLAN_KEY], [store('local'), PLAN_FOR_KEY]]) {
     if (!only.length) {
       drop(s, key);
