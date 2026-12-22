@@ -78,7 +78,7 @@ const PAGE_BLOCKS = {
     ["p", "Call 911 for you. That’s why it’s the first button on the sheet."],
     ["li", "No background tracking, ever"],
     ["li", "Report and block on any message or profile"],
-    ["h2", "Run a bar or a restaurant?"],
+    ["h2", "Run a venue?"],
     ["p", "Once your venue is verified, a free account shows which flocks have you in their vote this week, and you can put a deal on your venue’s card while they decide."],
     ["h2", "Free for your friend group."],
     ["p", "Planning with your friends is free, with no ads. Venues are where Flock will make its money."],
