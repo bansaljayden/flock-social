@@ -41,16 +41,10 @@ const sameLocalDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth
 // The plan's own time is a choice too, written the way the chips are ('6:30 PM', '6 PM'), so
 // changing only its day never moves the hour (lib/planTime.js).
 const resolveEditTime = (resolveEventTime, day, hour, now = new Date()) => {
-  const { h, min } = timeOfChoice(hour);
   const m = DATE_KEY_RE.exec(String(day || ''));
-  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), h, min, 0, 0);
-  if (!min) return resolveEventTime(day, hour, now);
-  // resolveEventTime reads whole hours, and decides "that slot has gone by" against the
-  // hour.
-  const earlier = new Date(now.getTime() - min * 60000);
-  const at = resolveEventTime(day, timeChoiceOf(new Date(2000, 0, 1, h)), sameLocalDay(earlier, now) ? earlier : now);
-  at.setMinutes(min);
-  return at;
+  if (!m) return resolveEventTime(day, hour, now);
+  const { h, min } = timeOfChoice(hour);
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), h, min, 0, 0);
 };
 const dayChipLabel = (day) => {
   const m = DATE_KEY_RE.exec(String(day || ''));
@@ -61,6 +55,13 @@ const dayChipLabel = (day) => {
 const dayAfterHourPick = (resolveEventTime, day, hour, now = new Date()) => (
   day === 'Tonight' && !sameLocalDay(resolveEditTime(resolveEventTime, day, hour, now), now) ? 'Tomorrow' : day
 );
+// The same, remembering a day it moved (`moved`): that one comes back to Tonight when the hour
+// picked next is still ahead, where a Tomorrow the person tapped stays.
+const editDayAfterHour = (resolveEventTime, { day, moved }, hour, now = new Date()) => {
+  const from = moved && day === 'Tomorrow' ? 'Tonight' : day;
+  const next = dayAfterHourPick(resolveEventTime, from, hour, now);
+  return { day: next, moved: from === 'Tonight' && next === 'Tomorrow' };
+};
 // The chip whose own day is the plan's, else the day itself. A word's own day is read at the
 // start of today, because Tonight at an hour that has gone by lands on tomorrow as well.
 const dayChipFor = (resolveEventTime, dayChoices, when, hourLabel, now = new Date()) => {
@@ -144,6 +145,7 @@ export default function FlockDetail({
     // The grabber on the time editor pulls the sheet down to close it
     // (hooks/useSheetDrag.js), with the close its backdrop and Escape use.
     const timeSheetDrag = useSheetDrag(() => setShowTimeEditor(false));
+    const timeDayMovedRef = React.useRef(false);
     const flock = getSelectedFlock();
     // The table line at the plan's venue, for everyone going.
     const tableParty = tablePartyFor(flock);
@@ -236,11 +238,18 @@ export default function FlockDetail({
         setTimeEditHour('9 PM');
         setTimeEditDay('Tonight');
       }
+      timeDayMovedRef.current = false;
       setShowTimeEditor(flock.id);
     };
     const pickTimeEditHour = (t) => {
       setTimeEditHour(t);
-      setTimeEditDay(dayAfterHourPick(resolveEventTime, timeEditDay, t));
+      const next = editDayAfterHour(resolveEventTime, { day: timeEditDay, moved: timeDayMovedRef.current }, t);
+      timeDayMovedRef.current = next.moved;
+      setTimeEditDay(next.day);
+    };
+    const pickTimeEditDay = (d) => {
+      timeDayMovedRef.current = false;
+      setTimeEditDay(d);
     };
     // Everyone asked, whatever they answered: members of every status and every guest,
     // less the people this reader blocked.
@@ -808,7 +817,7 @@ export default function FlockDetail({
               <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px' }}>Day</label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginBottom: '14px' }}>
                 {[...FLOCK_DAY_CHOICES, ...(isDateKey(timeEditDay) ? [timeEditDay] : [])].map(d => (
-                  <button className="hit44" key={d} onClick={() => setTimeEditDay(d)} style={{ padding: '10px', borderRadius: 'var(--r-sm)', border: timeEditDay === d ? `2px solid ${colors.steel}` : '1.5px solid var(--border-default)', backgroundColor: timeEditDay === d ? 'rgba(45,90,135,0.12)' : 'var(--bg-card-solid)', color: 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>{dayChipLabel(d)}</button>
+                  <button className="hit44" key={d} onClick={() => pickTimeEditDay(d)} style={{ padding: '10px', borderRadius: 'var(--r-sm)', border: timeEditDay === d ? `2px solid ${colors.steel}` : '1.5px solid var(--border-default)', backgroundColor: timeEditDay === d ? 'rgba(45,90,135,0.12)' : 'var(--bg-card-solid)', color: 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>{dayChipLabel(d)}</button>
                 ))}
               </div>
 
