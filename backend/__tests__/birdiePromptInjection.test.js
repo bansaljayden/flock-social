@@ -1228,6 +1228,14 @@ test('a plan the caller is not in, or one already finished, stages nothing', asy
   res = await chat();
   assert.strictEqual(res.body.vote_stage, undefined, 'a finished plan takes no new votes');
   assert.strictEqual(stagingResult().error, 'The plan "Old Night" already finished.');
+
+  for (const status of ['confirmed', 'locked']) {
+    dbVoteMembership = [{ name: 'Friday', status }];
+    sendCalls = [];
+    res = await chat();
+    assert.strictEqual(res.body.vote_stage, undefined, `a ${status} plan offers no vote the server would refuse`);
+    assert.strictEqual(stagingResult().error, 'The place for "Friday" is locked in, so its vote is closed.');
+  }
 });
 
 // The plan's name is its creator's text, and the person asking Birdie to add a venue to

@@ -56,6 +56,7 @@ const {
 // monthly allowance run out" is precisely how this route ended up serving the
 // gated forecast for free while routes/crowd.js metered it.
 const { forecastAccess, confidenceMeasurementFor, feedbackWindow } = require('./crowd');
+const { votingClosedFor } = require('./venues');
 const { allowPlacesSearch } = require('../utils/placesBudget');
 // Birdie's crowd tool reads the card's Place Details payload rather than
 // buying its own. See get_crowd_prediction.
@@ -1617,6 +1618,9 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
       const flockName = promptSafe(membership.rows[0].name, MAX_CONTEXT_CHARS);
       if (membership.rows[0].status === 'completed' || membership.rows[0].status === 'cancelled') {
         return { error: `The plan "${dataName(flockName)}" already finished.` };
+      }
+      if (votingClosedFor(membership.rows[0].status)) {
+        return { error: `The place for "${dataName(flockName)}" is locked in, so its vote is closed.` };
       }
       return {
         staged: true,
