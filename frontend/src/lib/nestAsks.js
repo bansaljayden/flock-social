@@ -5,14 +5,22 @@
 
 const LIVE = (f) => f.status !== 'completed' && f.status !== 'cancelled';
 
-export function nestAsks(flocks, voteAsks = []) {
+/** A plan still choosing with only the reader on it. */
+export const justYou = (f) => !!f && f.status === 'voting' && f.timePassed !== true && f.memberCount != null && Number(f.memberCount) <= 1;
+
+/* A plan with only the reader on it asks for people (`bring`), and its vote waits until
+   there is someone to vote with. */
+export function nestAsks(flocks, voteAsks = [], bringAsks = []) {
   const list = Array.isArray(flocks) ? flocks : [];
   const owe = list.filter((f) => f && f.iOwe === true);
   const budget = list.filter((f) => f && f.iBudgetOpen === true && f.budgetLocked !== true && LIVE(f));
+  const bring = (Array.isArray(bringAsks) ? bringAsks : []).filter(Boolean);
+  const alone = new Set(bring.map((f) => f.id));
   return [
     ...owe.map((flock) => ({ flock, kind: 'owe' })),
     ...budget.map((flock) => ({ flock, kind: 'budget' })),
-    ...(Array.isArray(voteAsks) ? voteAsks : []).map((flock) => ({ flock, kind: 'vote' })),
+    ...bring.map((flock) => ({ flock, kind: 'bring' })),
+    ...(Array.isArray(voteAsks) ? voteAsks : []).filter((flock) => flock && !alone.has(flock.id)).map((flock) => ({ flock, kind: 'vote' })),
   ];
 }
 
@@ -22,6 +30,7 @@ const firstName = (name) => String(name || '').trim().split(/\s+/)[0];
 export const NEST_ROW_TITLE = {
   owe: (f) => `Pay your share for ${f.name}`,
   budget: (f) => `Add your budget for ${f.name}`,
+  bring: (f) => `Invite friends to ${f.name}`,
   vote: (f) => `Vote on ${f.name}`,
   invite: (f) => (f.host && f.host !== 'Unknown' ? `${firstName(f.host)} invited you to ${f.name}` : `You're invited to ${f.name}`),
   how: (f) => `How was ${f.venue}?`,

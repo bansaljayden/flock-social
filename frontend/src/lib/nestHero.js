@@ -39,11 +39,12 @@ export function heroStatus(flock) {
 
 /**
  * The one button, or null: the first ask the plan has (lib/nestAsks.js, in its order:
- * owe, budget, vote).
+ * owe, budget, bring, vote).
  */
 export const HERO_ACTION_LABEL = {
   owe: 'Pay your share of the bill',
   budget: 'Add your budget',
+  bring: 'Invite friends',
   vote: 'Vote on a place',
 };
 

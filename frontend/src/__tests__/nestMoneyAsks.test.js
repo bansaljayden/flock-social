@@ -2,7 +2,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { nestAsks, nestRows, NEST_ROWS_CAP, owesOnBill } from '../lib/nestAsks';
+import { justYou, nestAsks, nestRows, NEST_ROWS_CAP, owesOnBill } from '../lib/nestAsks';
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = read('App.js');
@@ -39,6 +39,31 @@ describe('what the Nest asks for, and in what order', () => {
     expect(nestAsks([plan(10), plan(11, { iOwe: undefined, iBudgetOpen: undefined })])).toEqual([]);
     expect(nestAsks([plan(12, { iOwe: false, iBudgetOpen: false })])).toEqual([]);
     expect(nestAsks(null, null)).toEqual([]);
+  });
+
+  test('a plan with only the reader on it asks for people, and its vote waits', () => {
+    const alone = plan(20, { status: 'voting', memberCount: 1, name: 'Friday night out' });
+    const group = plan(21, { status: 'voting', memberCount: 3 });
+    const live = [alone, group];
+    const asks = nestAsks(live, live, live.filter(justYou));
+    expect(asks.map((a) => [a.flock.id, a.kind])).toEqual([[20, 'bring'], [21, 'vote']]);
+    expect(nestRows({ asks }).map((r) => r.title)).toEqual(['Invite friends to Friday night out', 'Vote on Plan 21']);
+  });
+
+  test('it asks for people whether or not the reader has voted, after money and a budget', () => {
+    const alone = plan(22, { status: 'voting', memberCount: 1, iBudgetOpen: true });
+    expect(nestAsks([alone], [], [alone]).map((a) => a.kind)).toEqual(['budget', 'bring']);
+  });
+
+  test('only the reader on it: still choosing, its time not gone by, a head count of one', () => {
+    expect(justYou(plan(23, { status: 'voting', memberCount: 1 }))).toBe(true);
+    expect(justYou(plan(24, { status: 'voting', memberCount: '1' }))).toBe(true);
+    expect(justYou(plan(25, { status: 'voting', memberCount: 2 }))).toBe(false);
+    expect(justYou(plan(26, { status: 'confirmed', memberCount: 1 }))).toBe(false);
+    expect(justYou(plan(27, { status: 'voting', memberCount: 1, timePassed: true }))).toBe(false);
+    // A head count nobody sent is not a count of one.
+    expect(justYou(plan(28, { status: 'voting' }))).toBe(false);
+    expect(justYou(null)).toBe(false);
   });
 });
 
@@ -110,14 +135,14 @@ describe('App.js reads the flags, and the card uses them', () => {
     const home = APP.slice(at, at + 40000);
     // The vote half is untouched, so nestCardTruth's lift still runs it.
     expect(home).toMatch(/const needsAction = liveFlocks\.filter\(f => f\.status === 'voting' && !f\.timePassed && needsMyVote\(f\)\);/);
-    expect(home).toMatch(/const nestAskList = nestAsks\(flocks, needsAction\);/);
+    expect(home).toMatch(/const nestAskList = nestAsks\(flocks, needsAction, liveFlocks\.filter\(justYou\)\);/);
     expect(home).toMatch(/const nestOpenRows = nestRows\(\{ asks: nestAskList, invites: pendingFlockInvites, friendRequests: pendingRequests, howWasIt: nestRateList, excludeKeys: heroAsk \? \[`\$\{heroAsk\.kind\}:\$\{heroFlock\.id\}`\] : \[\] \}\)/);
     // An invite lands on its own card in Messages (highlightedInviteId).
     expect(home).toMatch(/onClick: r\.kind === 'invite' \? \(\) => \{ setHighlightedInviteId\(r\.flockId\); setCurrentTab\('chat'\); \}\n\s+: r\.kind === 'friends' \? openAddFriendsFromNest\n\s+: \(\) => openNestAsk\(r\.flockId, r\.kind\),/);
     expect(home).toMatch(/<NestRows rows=\{nestOpenRows\} \/>/);
     // The hero's button goes to the same places: money to the money sheet,
     // a vote and a night to rate to the plan.
-    expect(home).toMatch(/const openNestAsk = \(flockId, kind\) => \{\s+setSelectedFlockId\(flockId\);\s+if \(kind === 'vote' \|\| kind === 'how'\) \{ setCurrentScreen\('detail'\); return; \}\s+setCurrentScreen\('chatDetail'\);\s+setShowChatPool\(true\);\s+\};/);
+    expect(home).toMatch(/const openNestAsk = \(flockId, kind\) => \{\s+setSelectedFlockId\(flockId\);\s+if \(kind === 'vote' \|\| kind === 'how'\) \{ setCurrentScreen\('detail'\); return; \}\s+setCurrentScreen\('chatDetail'\);\s+\/\/ [^\n]+\n\s+if \(kind === 'bring'\) \{\s+setCopiedInviteUrl\(''\);\s+setFlockInviteSelected\(\[\]\);\s+setFlockInviteSearch\(''\);\s+setShowFlockInviteModal\(true\);\s+return;\s+\}\s+setShowChatPool\(true\);\s+\};/);
     expect(home).toMatch(/onAction=\{\(\) => heroAsk && openNestAsk\(heroFlock\.id, heroAsk\.kind\)\}/);
   });
 });
