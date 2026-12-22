@@ -987,6 +987,29 @@ test('flock_invite relays nothing for a plan that has ended, whatever invited ro
   } finally { restore(); }
 });
 
+test('flock_invite that names nobody with an invite tells the room nothing', async () => {
+  // Each echo sends every member with the plan open back to the server for its roster.
+  __resetRateLimiters();
+  const calls = [];
+  const restore = mockPool([
+    [/status = 'invited'/, []],
+    [MEMBERSHIP, [{ id: 1 }]],
+    [/SELECT id, name, status FROM flocks WHERE id = \$1/, [{ id: 4309, name: 'Trip', status: 'planning' }]],
+    [BLOCK_PAIR, []],
+    [INVISIBLE, []],
+  ], calls);
+  try {
+    const io = fakeIo();
+    const s = fakeSocket('inviter-nobody', { id: 1500, name: 'Host' }, io);
+    registerHandlers(io, s);
+    await fire(s, 'flock_invite', { flockId: 4309, invitedUserIds: [1] });
+    assert.strictEqual(io.emitted.filter((e) => e.event === 'flock_invite_received').length, 0);
+    assert.strictEqual(s.emitted.filter((e) => e.event === 'flock_members_invited').length, 0,
+      'the room was told about an invite nobody got');
+    assert.deepStrictEqual(errorsOf(s), []);
+  } finally { restore(); }
+});
+
 // --- 10. crowd_update: verified claim on the exact venue, pinned ------------
 
 test('crowd_update refuses an unverified account even with a venue_owner role', async () => {
