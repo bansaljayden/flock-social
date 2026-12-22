@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { getCurrentUser, login, signup, resendVerificationEmail, userMessage } from '../../services/api';
+import React, { useState } from 'react';
+import { login, signup, resendVerificationEmail, userMessage } from '../../services/api';
 import { rememberVenueIntent } from '../../services/venueIntent';
 import useGoogleAuth, { isGoogleSignInAvailable } from './useGoogleAuth';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
@@ -9,7 +9,7 @@ import AuthShell, {
   returnGoesOn,
 } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
-import useConfirmedOnReturn from './useConfirmedOnReturn';
+import useConfirmWait from './useConfirmWait';
 import { ForgotPasswordScreen } from './PasswordReset';
 import Icons from '../ui/Icons';
 import { asksForAge } from '../../lib/nativeShell';
@@ -58,6 +58,8 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
   const [dobConfirmed, setDobConfirmed] = useState('');
   // Signup sends a confirmation link and the account cannot do much until it is clicked.
   const [awaitingVerification, setAwaitingVerification] = useState(false);
+  // The account that sign-up made, when the server named it.
+  const [pendingId, setPendingId] = useState(null);
   // Did the mail actually go out.
   const [linkSent, setLinkSent] = useState(true);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -70,33 +72,14 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
     return () => clearTimeout(t);
   }, [resendCooldown]);
 
-  const [confirmChecking, setConfirmChecking] = useState(false);
-  const wentOn = useRef(false);
-  // quiet: asked by coming back to the screen, so it speaks only when the answer is yes.
-  const handleConfirmed = async (quiet = false) => {
-    if (confirmChecking && !quiet) return;
-    if (!quiet) {
-      setConfirmChecking(true);
-      setResendNote('');
-    }
-    try {
-      const me = await getCurrentUser();
-      const user = me?.user || me;
-      if (user?.email_verified) {
-        if (!wentOn.current) {
-          wentOn.current = true;
-          onLoginSuccess(user);
-        }
-        return;
-      }
-      if (!quiet) setResendNote('Not confirmed yet. Open the link in the email, then come back and tap this again.');
-    } catch (err) {
-      if (!quiet) setResendNote(userMessage(err, 'Could not check just now. Try again in a moment.'));
-    } finally {
-      if (!quiet) setConfirmChecking(false);
-    }
-  };
-  useConfirmedOnReturn(awaitingVerification, () => handleConfirmed(true));
+  const confirm = useConfirmWait({
+    waiting: awaitingVerification,
+    accountId: pendingId,
+    onConfirmed: onLoginSuccess,
+    setNote: setResendNote,
+  });
+  const confirmChecking = confirm.checking;
+  const handleConfirmed = confirm.check;
 
   const handleResend = async () => {
     if (resendCooldown > 0) return;
@@ -242,6 +225,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
           // that is treated as sent. Only an explicit false is a failed send.
           setLinkSent(data.verificationSent !== false);
           if (data.mailRefused) setMailRefused(true);
+          setPendingId(data.user?.id ?? null);
           // The link in that email loads the app afresh, already signed in.
           // This is what tells that load the account came to run a venue.
           rememberVenueIntent();
@@ -316,10 +300,16 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
           </>
         )}
         /* The way forward is the filled button, in the actions bar with every other auth
-           screen's. */
-        actions={(
+           screen's. Until a link has gone out, that is asking for one. */
+        actions={linkSent ? (
           <button type="button" onClick={() => handleConfirmed()} disabled={confirmChecking} className="auth-primary">
             {confirmChecking ? 'Checking' : 'I opened the link, continue'}
+          </button>
+        ) : (
+          <button type="button" onClick={handleResend} disabled={resendCooldown > 0 || mailRefused} className="auth-primary">
+            {mailRefused
+              ? 'We cannot mail that address'
+              : resendCooldown > 0 ? `Try again in ${resendCooldown}s` : 'Send the link'}
           </button>
         )}
       >
@@ -327,20 +317,19 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
           <p role="status" className="auth-hint" style={{ margin: '0 0 12px' }}>{withSupportAddress('We cannot mail this address: mail to it bounced or was reported as spam before. Email social@flockcorp.com from it and we will clear that.')}</p>
         )}
         {resendNote && <p role="status" className="auth-hint" style={{ margin: '0 0 12px' }}>{withSupportAddress(resendNote)}</p>}
-        <button
-          type="button"
-          onClick={handleResend}
-          disabled={resendCooldown > 0 || mailRefused}
-          className="auth-secondary"
-        >
-          {/* "again" is a claim too. Nothing was sent the first time when
-              linkSent is false. */}
-          {mailRefused
-            ? 'We cannot mail that address'
-            : resendCooldown > 0
-              ? `Try again in ${resendCooldown}s`
-              : (linkSent ? 'Send the link again' : 'Send the link')}
-        </button>
+        {/* "again" is a claim too, so this one is drawn only once a link has gone out. */}
+        {linkSent && (
+          <button
+            type="button"
+            onClick={handleResend}
+            disabled={resendCooldown > 0 || mailRefused}
+            className="auth-secondary"
+          >
+            {mailRefused
+              ? 'We cannot mail that address'
+              : resendCooldown > 0 ? `Try again in ${resendCooldown}s` : 'Send the link again'}
+          </button>
+        )}
         <p className="auth-foot">
           Signed up before?
           <button type="button" className="auth-textbtn" onClick={() => { setAwaitingVerification(false); setIsSignup(false); }}>Sign in</button>
