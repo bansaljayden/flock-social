@@ -107,6 +107,7 @@ const DOORS = [
     // The consumer screen names its intent (opts.intent in services/api.js);
     // the venue portal sends none.
     sends: { intent: 'create' },
+    signupExtra: [],
     open: () => {
       const onCreated = jest.fn();
       const utils = render(
@@ -122,6 +123,8 @@ const DOORS = [
     hintId: 'venue-dob-hint',
     nameLabel: 'Your name',
     sends: {},
+    // The portal marks its sign-ups, so the confirm link opens the venue sign-in.
+    signupExtra: [{ venue: true }],
     open: () => {
       const onCreated = jest.fn();
       const utils = render(
@@ -191,7 +194,7 @@ DOORS.forEach((door) => {
       submit(utils);
 
       await waitFor(() => expect(api.signup).toHaveBeenCalledTimes(1));
-      expect(api.signup).toHaveBeenCalledWith('Sam', 'sam@example.com', 'Password1', dob);
+      expect(api.signup).toHaveBeenCalledWith('Sam', 'sam@example.com', 'Password1', dob, ...door.signupExtra);
       await waitFor(() => expect(utils.onCreated).toHaveBeenCalledWith({ id: 7, name: 'Sam' }));
     });
 
@@ -230,7 +233,7 @@ DOORS.forEach((door) => {
 
       // The date leaves the device exactly as typed.
       await waitFor(() => expect(api.signup).toHaveBeenCalledTimes(1));
-      expect(api.signup).toHaveBeenCalledWith('Sam', 'sam@example.com', 'Password1', dob);
+      expect(api.signup).toHaveBeenCalledWith('Sam', 'sam@example.com', 'Password1', dob, ...door.signupExtra);
       await waitFor(() => expect(utils.getByRole('alert').textContent).toBe(UNDERAGE_MSG));
     });
 

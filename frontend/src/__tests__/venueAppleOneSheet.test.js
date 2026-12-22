@@ -231,7 +231,7 @@ describe('the venue sign-up half', () => {
     fireEvent.change(utils.getByLabelText('Password'), { target: { value: 'Password1' } });
     api.signup.mockResolvedValueOnce({ user: { id: 87 } });
     fireEvent.submit(utils.container.querySelector('form'));
-    await waitFor(() => expect(api.signup).toHaveBeenCalledWith('Robin', 'owner@example.com', 'Password1', undefined));
+    await waitFor(() => expect(api.signup).toHaveBeenCalledWith('Robin', 'owner@example.com', 'Password1', undefined, { venue: true }));
   });
 });
 
