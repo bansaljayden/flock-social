@@ -727,7 +727,14 @@ router.put('/profile',
         return res.status(401).json({ error: 'Session expired, please sign in again' });
       }
 
-      if (user.password) {
+      // A name, bio or interests edit saves on the session, as it already did for a Google or Apple
+      // account. The password is asked for when the address, the phone number or the password moves,
+      // and checked whenever one is sent.
+      const movesAddress = Boolean(email) && String(email).trim() !== sanitizedAddress(user.email);
+      const movesPhone = (req.body.phone === null && Boolean(user.phone))
+        || (Boolean(phone) && canonicalPhone(phone) !== canonicalPhone(user.phone));
+      const passwordSent = typeof current_password === 'string' && current_password.length > 0;
+      if (user.password && (movesAddress || movesPhone || new_password || passwordSent)) {
         // Bounded. See proofFailures above — this is a password
         // guessing surface for anyone holding a token, and it counted nothing.
         const lockedMs = proofFailures.lockedFor(user.id);
@@ -743,7 +750,7 @@ router.put('/profile',
           return res.status(401).json({ error: 'Current password is incorrect', reauthRequired: 'password' });
         }
         proofFailures.clear(user.id);
-      } else if (new_password) {
+      } else if (!user.password && new_password) {
         return res.status(400).json({ error: 'This account signs in with Google or Apple and has no password.' });
       }
 

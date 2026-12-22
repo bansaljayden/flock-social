@@ -1376,3 +1376,45 @@ test('a derived date on a NEW account is still the creation path and is accepted
   assert.strictEqual(db.users.length, 1);
   assert.strictEqual(db.users[0].date_of_birth, '2004-12-31', 'creation keeps the conservative date');
 });
+
+test('a name or bio edit on a password account saves without the password, as it does for a Google account', async () => {
+  reset();
+  const row = addUser({
+    id: 40, email: 'bio40@example.com', name: 'Bo', password: PASSWORD_HASH,
+    email_verified: true, verified_email: 'bio40@example.com',
+  });
+  const res = await call('PUT', '/api/users/profile', { name: 'Bo Again', email: 'bio40@example.com', bio: 'Tacos on Fridays' }, signUserToken(row));
+  const body = await res.json();
+  assert.strictEqual(res.status, 200, JSON.stringify(body));
+  assert.strictEqual(userById(40).name, 'Bo Again');
+  assert.strictEqual(userById(40).bio, 'Tacos on Fridays');
+  assert.strictEqual(userById(40).email_verified, true);
+});
+
+test('a new address, phone number or password still needs the current password', async () => {
+  reset();
+  const row = addUser({
+    id: 41, email: 'pw41@example.com', name: 'P', password: PASSWORD_HASH,
+    email_verified: true, verified_email: 'pw41@example.com', phone: '6105550141',
+  });
+  const token = signUserToken(row);
+  for (const change of [{ email: 'moved41@example.com' }, { phone: '6105550199' }, { phone: null }, { new_password: 'BrandNew1' }]) {
+    const res = await call('PUT', '/api/users/profile', { name: 'P', ...change }, token);
+    const body = await res.json();
+    assert.strictEqual(res.status, 401, `${JSON.stringify(change)}: ${JSON.stringify(body)}`);
+    assert.strictEqual(body.reauthRequired, 'password');
+  }
+  assert.strictEqual(userById(41).email, 'pw41@example.com');
+  assert.strictEqual(userById(41).phone, '6105550141');
+});
+
+test('a password sent with a bio edit is still checked', async () => {
+  reset();
+  const row = addUser({
+    id: 42, email: 'pw42@example.com', name: 'Q', password: PASSWORD_HASH,
+    email_verified: true, verified_email: 'pw42@example.com', bio: 'before',
+  });
+  const res = await call('PUT', '/api/users/profile', { bio: 'after', current_password: 'WrongHorse1' }, signUserToken(row));
+  assert.strictEqual(res.status, 401);
+  assert.strictEqual(userById(42).bio, 'before');
+});
