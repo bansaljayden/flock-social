@@ -670,6 +670,35 @@ test('the same venue sent again with less than the plan has keeps what the plan 
   assert.strictEqual((await venueOf(flockId)).venue_latitude, 40.7);
 });
 
+test('locking in the venue the plan is at with an empty address keeps the address it has', async () => {
+  const host = await mkUser('Host TwentyEight');
+  const flockId = await atKome(host);
+  // What the vote sheet sends for the plan's own place when no card or pin gave it an address.
+  const byId = await call('PUT', `/api/flocks/${flockId}`, {
+    token: host.token,
+    body: { venue_name: 'Kome', venue_address: '', venue_id: 'ChIJkome000001', status: 'confirmed' },
+  });
+  assert.strictEqual(byId.status, 200, JSON.stringify(byId.body));
+  assert.strictEqual(byId.body.flock.venue_address, '1 Kome St', 'the host is answered with it');
+  const byName = await call('PUT', `/api/flocks/${flockId}`, {
+    token: host.token,
+    body: { venue_name: 'Kome', venue_address: '' },
+  });
+  assert.strictEqual(byName.status, 200, JSON.stringify(byName.body));
+  assert.deepStrictEqual(await venueOf(flockId), {
+    venue_name: 'Kome', venue_address: '1 Kome St', venue_id: 'ChIJkome000001',
+    venue_latitude: 40.7, venue_longitude: -74.0, venue_rating: 4.5, venue_photo_url: KOME_PHOTO,
+  });
+
+  // A new address for the same place is still taken.
+  const moved = await call('PUT', `/api/flocks/${flockId}`, {
+    token: host.token,
+    body: { venue_name: 'Kome', venue_address: '2 Kome St', venue_id: 'ChIJkome000001' },
+  });
+  assert.strictEqual(moved.status, 200, JSON.stringify(moved.body));
+  assert.strictEqual((await venueOf(flockId)).venue_address, '2 Kome St');
+});
+
 // A vote holds a place's name and id and nothing else, so the rest is asked of Google.
 async function withGoogle(answer, run) {
   const realFetch = global.fetch;

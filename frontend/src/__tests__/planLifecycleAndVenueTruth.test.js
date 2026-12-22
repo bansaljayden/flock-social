@@ -63,7 +63,8 @@ describe('confirming a plan', () => {
     // either, since the same request carries both.
     expect(handler).toMatch(/status: 'confirmed',/);
     expect(handler).not.toMatch(/confirmFlockPlan\(/);
-    expect(handler).toMatch(/place_id: rowPlaceId \|\| card\?\.place_id \|\| pin\?\.place_id \|\| null,/);
+    expect(handler).toMatch(/const placeId = rowPlaceId \|\| card\?\.place_id \|\| pin\?\.place_id \|\| null;/);
+    expect(handler).toMatch(/place_id: placeId \|\| own\.venueId \|\| null,/);
   });
 
   test('a venue write that fails reports false rather than resolving quietly', () => {
