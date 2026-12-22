@@ -166,7 +166,7 @@ describe('the invite sheet lists friends already on the plan', () => {
     const row = region(APP, 'const renderFlockInviteRow = useCallback', '}, [friendsPulses, colors]);');
     expect(row).toContain("friend.onPlan === 'accepted' ? 'Going'");
     expect(row).toContain(`friend.onPlan === 'declined' ? "Can't go" : 'Invited'`);
-    expect(row).toContain('onClick={onPlan ? undefined :');
+    expect(row).toContain('? <div key={friend.id} style={rowStyle}>{inner}</div>');
   });
 
   test('typing their name finds them there too', () => {
