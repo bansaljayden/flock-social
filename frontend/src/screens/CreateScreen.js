@@ -1,5 +1,5 @@
 // Start a flock: the name, the place, the time and who to invite.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChoiceChip, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES, FormGroup, FormRow } from '../components/ui/FormBits';
 import { createFlock as apiCreateFlock, createFlockInviteLink, sendMessage as apiSendMessage, userMessage } from '../services/api';
 import { hapticSuccess } from '../services/haptics';
@@ -173,6 +173,10 @@ export default function CreateScreen({
     // Who the server took an invite for, so the made step names them.
     const [madeInvited, setMadeInvited] = useState([]);
     const [sending, setSending] = useState(false);
+    // The send in flight: a second tap finds it set and starts nothing. A layout effect ends it,
+    // so it also ends when this screen is only hidden while the next one loads.
+    const sendRef = useRef(null);
+    useLayoutEffect(() => () => { sendRef.current = null; setSending(false); }, [made]);
     const inviteLinkRef = useRef(null);
     // False once the person has left this screen: a plan that finishes being made after that
     // must not take the place of the one they have open.
@@ -388,7 +392,11 @@ export default function CreateScreen({
     };
 
     const sendLink = async () => {
-      if (!made || sending) return;
+      if (!made || sendRef.current) return;
+      const send = {};
+      sendRef.current = send;
+      // True once this plan's made step has gone: an answer that comes back then does nothing.
+      const late = () => sendRef.current !== send;
       // On the usual path the mint that started with the create has long settled, and the
       // first tap shares.
       const held = inviteLinkRef.current;
@@ -398,12 +406,16 @@ export default function CreateScreen({
         try {
           await inviteUrlFor(made);
         } catch (err) {
+          if (late()) return;
           // The step stays up: the plan is made, the link is not, and the
           // button is still the way to try again.
+          sendRef.current = null;
           setSending(false);
           showToast(userMessage(err, "Couldn't make an invite link. Try again."), 'error');
           return;
         }
+        if (late()) return;
+        sendRef.current = null;
         setSending(false);
         showToast('Link ready. Tap Send the link again.');
         return;
@@ -417,9 +429,11 @@ export default function CreateScreen({
       if (typeof navigator.share === 'function') {
         try {
           await navigator.share({ title: made.name, text, url });
+          if (late()) return;
           goToChat();
           return;
         } catch (e) {
+          if (late()) return;
           if (e?.name === 'AbortError') { goToChat(); return; }
           // fall through to the clipboard
         }
@@ -428,8 +442,10 @@ export default function CreateScreen({
       // opens on its invite sheet with the link on show, to copy by hand.
       try {
         await navigator.clipboard.writeText(url);
+        if (late()) return;
         showToast('Invite link copied');
       } catch {
+        if (late()) return;
         setFlockInviteSelected([]);
         setFlockInviteSearch('');
         setCopiedInviteUrl(url);
