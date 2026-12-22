@@ -79,7 +79,7 @@ async function dispatch(sql, params = []) {
   if (/^ROLLBACK/.test(flat)) { if (txn) votes = txn; txn = null; return out([]); }
   if (/^COMMIT/.test(flat)) { txn = null; return out([]); }
   if (/pg_advisory_xact_lock/.test(flat)) return out([]);
-  if (/^SELECT id FROM flocks WHERE id = \$1 FOR KEY SHARE$/.test(flat)) return out([{ id: FLOCK }]);
+  if (/^SELECT id FROM flocks WHERE id = \$1 FOR SHARE$/.test(flat)) return out([{ id: FLOCK }]);
   if (/^SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2 AND status = 'accepted'$/.test(flat)) {
     return PEOPLE.some((p) => p.id === Number(params[1])) ? out([{ id: 1 }]) : out([]);
   }

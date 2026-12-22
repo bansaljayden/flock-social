@@ -193,9 +193,9 @@ describe('theme parity and copy hygiene', () => {
     // voted and unvoted states identically there.
     const votes = R.slice(R.indexOf('Venue votes</h4>'), R.indexOf('{isCreator && !isConfirmed && !isCompleted && ('));
     expect(votes).toContain('backgroundColor: isMyVote ? colors.navyMidBg');
-    // The row is a button only while the plan is open.
+    // The row is a button only while the plan is still deciding.
     expect(votes).toContain("'aria-pressed': isMyVote");
-    expect(votes).toContain("const VoteRow = isCompleted ? 'div' : 'button'");
+    expect(votes).toContain("const VoteRow = isCompleted || isConfirmed ? 'div' : 'button'");
     expect(votes).toMatch(/isMyVote && Icons\.check\(colors\.steel, 12\)/);
   });
 
