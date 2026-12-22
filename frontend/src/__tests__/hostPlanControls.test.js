@@ -503,7 +503,7 @@ describe('Make a new link, in the invite sheet', () => {
       fireEvent.click(within(dialogTitled('Make a new link?')).getByRole('button', { name: 'Make a new link' }));
       await waitFor(() => expect(p.setCopiedInviteUrl).toHaveBeenCalledWith('https://flockcorp.com/i/new'));
       fireEvent.click(screen.getByRole('button', { name: /Share invite link/ }));
-      expect(navigator.share).toHaveBeenCalledWith({ title: 'Join my flock', url: 'https://flockcorp.com/i/new' });
+      expect(navigator.share).toHaveBeenCalledWith({ title: 'Join my flock', text: "Friday. Say if you're in, no app needed.", url: 'https://flockcorp.com/i/new' });
       await act(async () => {});
     } finally {
       restore();
@@ -565,7 +565,7 @@ describe('Share invite link, in the invite sheet', () => {
       await linkHeld();
       fireEvent.click(screen.getByRole('button', { name: /Share invite link/ }));
       // Synchronously, inside the click: the tap's activation is still there.
-      expect(navigator.share).toHaveBeenCalledWith({ title: 'Join my flock', url: 'https://flockcorp.com/i/old' });
+      expect(navigator.share).toHaveBeenCalledWith(expect.objectContaining({ title: 'Join my flock', url: 'https://flockcorp.com/i/old' }));
       // And nothing asked the network in front of it.
       expect(api.createFlockInviteLink).toHaveBeenCalledTimes(1);
       await act(async () => {});
@@ -592,7 +592,7 @@ describe('Share invite link, in the invite sheet', () => {
       const { p, rerender } = openSheet();
       await linkHeld();
       fireEvent.click(screen.getByRole('button', { name: /Share invite link/ }));
-      expect(navigator.share).toHaveBeenLastCalledWith({ title: 'Join my flock', url: 'https://flockcorp.com/i/old' });
+      expect(navigator.share).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Join my flock', url: 'https://flockcorp.com/i/old' }));
       await waitFor(() => expect(p.setCopiedInviteUrl).toHaveBeenCalledWith('https://flockcorp.com/i/new'));
       expect(p.showToast).toHaveBeenCalledWith(
         'That link was just replaced and no longer works. Tap Share invite link to send the new one.', 'error',
@@ -602,7 +602,7 @@ describe('Share invite link, in the invite sheet', () => {
       expect(panel).toContain('New link made. The old one no longer works.');
       expect(panel).not.toContain('Copied.');
       fireEvent.click(screen.getByRole('button', { name: /Share invite link/ }));
-      expect(navigator.share).toHaveBeenLastCalledWith({ title: 'Join my flock', url: 'https://flockcorp.com/i/new' });
+      expect(navigator.share).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Join my flock', url: 'https://flockcorp.com/i/new' }));
       await act(async () => {});
     } finally {
       restore();
@@ -630,7 +630,7 @@ describe('Share invite link, in the invite sheet', () => {
       await waitFor(() => expect(p.setCopiedInviteUrl).toHaveBeenCalledWith(NEW));
       await act(async () => { answerRecheck({ url: OLD }); });
       fireEvent.click(screen.getByRole('button', { name: /Share invite link/ }));
-      expect(navigator.share).toHaveBeenLastCalledWith({ title: 'Join my flock', url: NEW });
+      expect(navigator.share).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Join my flock', url: NEW }));
       await act(async () => {});
       expect(p.setCopiedInviteUrl).not.toHaveBeenCalledWith(OLD);
       expect(p.showToast).not.toHaveBeenCalledWith(expect.stringContaining('just replaced'), 'error');
@@ -653,7 +653,7 @@ describe('Share invite link, in the invite sheet', () => {
       expect(api.createFlockInviteLink.mock.calls).toEqual([[1, false, { quiet: true }], [1, false, { quiet: true }]]);
       await waitFor(() => expect(p.setCopiedInviteUrl).toHaveBeenCalledWith('https://flockcorp.com/i/new'));
       fireEvent.click(screen.getByRole('button', { name: /Share invite link/ }));
-      expect(navigator.share).toHaveBeenCalledWith({ title: 'Join my flock', url: 'https://flockcorp.com/i/new' });
+      expect(navigator.share).toHaveBeenCalledWith(expect.objectContaining({ title: 'Join my flock', url: 'https://flockcorp.com/i/new' }));
       await act(async () => {});
     } finally {
       restoreVisible();
@@ -674,7 +674,7 @@ describe('Share invite link, in the invite sheet', () => {
       expect(api.createFlockInviteLink).toHaveBeenCalledTimes(2);
       expect(p.setCopiedInviteUrl).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole('button', { name: /Share invite link/ }));
-      expect(navigator.share).toHaveBeenCalledWith({ title: 'Join my flock', url: 'https://flockcorp.com/i/new' });
+      expect(navigator.share).toHaveBeenCalledWith(expect.objectContaining({ title: 'Join my flock', url: 'https://flockcorp.com/i/new' }));
       await act(async () => {});
     } finally {
       restoreVisible();
@@ -731,7 +731,7 @@ describe('Share invite link, in the invite sheet', () => {
       expect(screen.getByRole('status').textContent).not.toContain('Copied.');
       // The next tap shares it, straight away.
       fireEvent.click(screen.getByRole('button', { name: /Share invite link/ }));
-      expect(navigator.share).toHaveBeenCalledWith({ title: 'Join my flock', url: 'https://flockcorp.com/i/old' });
+      expect(navigator.share).toHaveBeenCalledWith(expect.objectContaining({ title: 'Join my flock', url: 'https://flockcorp.com/i/old' }));
       await act(async () => {});
     } finally {
       restore();
