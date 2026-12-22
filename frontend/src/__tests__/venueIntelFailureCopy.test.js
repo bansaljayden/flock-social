@@ -94,8 +94,164 @@ describe('both readers go through it', () => {
   });
 
   test('the effect and the retry both call it', () => {
-    expect(APP).toMatch(/getVenueIntelligence\(\)\.then\(\(d\) => \{ if \(!cancelled\) setVenueIntel\(d\); \}\)\.catch\(\(e\) => \{ if \(!cancelled\) setVenueIntel\(intelFailure\(e\)\); \}\);/);
+    expect(APP).toMatch(/getVenueIntelligence\(\)\.then\(\(d\) => \{ if \(venueIntelSeqRef\.current === intelSeq\) setVenueIntel\(d\); \}\)\.catch\(\(e\) => \{ if \(venueIntelSeqRef\.current === intelSeq\) setVenueIntel\(intelFailure\(e\)\); \}\);/);
     const retry = APP.slice(APP.indexOf('const retryVenueIntel = () => {'));
-    expect(retry.slice(0, retry.indexOf('};'))).toMatch(/\.catch\(\(e\) => setVenueIntel\(intelFailure\(e\)\)\)/);
+    expect(retry.slice(0, retry.indexOf('};'))).toMatch(/\.catch\(\(e\) => \{ if \(venueIntelSeqRef\.current === intelSeq\) setVenueIntel\(intelFailure\(e\)\); \}\)/);
+  });
+});
+
+/* One brace-matched block starting at the first `{` at or after `from`, skipping strings and
+   comments (busyNowExpires.test.js's helper). */
+function blockFrom(source, from) {
+  if (from === -1) throw new Error('blockFrom: the block moved');
+  let i = source.indexOf('{', from);
+  let depth = 0;
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (ch === '/' && next === '/') { i = source.indexOf('\n', i); if (i === -1) break; continue; }
+    if (ch === '/' && next === '*') { const end = source.indexOf('*/', i + 2); i = end === -1 ? source.length : end + 2; continue; }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch;
+      i += 1;
+      while (i < source.length) {
+        if (source[i] === '\\') { i += 2; continue; }
+        if (source[i] === quote) { i += 1; break; }
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return source.slice(source.indexOf('{', from), i + 1);
+    }
+    i += 1;
+  }
+  throw new Error('blockFrom: unterminated block');
+}
+
+describe('of two forecast answers, only the newest is drawn', () => {
+  // The tab's effect and the Try again handler, run as written against reads answered by hand.
+  const TAB_EFFECT = blockFrom(APP, APP.lastIndexOf('useEffect(() => {', APP.indexOf("if ((venueTab !== 'analytics' && venueTab !== 'map') || !venueProfile) return;")));
+  const TRY_AGAIN = blockFrom(APP, APP.indexOf('const retryVenueIntel = () => {'));
+  const run = (block, scope) => new Function(...Object.keys(scope), block)(...Object.values(scope));
+
+  const FORECAST = { available: true, week: [] };
+  const REFUSAL = { available: false, unverified: true, reason: 'Not verified yet.' };
+  const never = () => new Promise(() => {});
+  const flush = async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); };
+
+  function dashboard() {
+    const d = { intel: 'the failure card', seq: { current: 0 }, asked: [] };
+    d.setVenueIntel = (v) => { d.intel = v; };
+    d.getVenueIntelligence = () => new Promise((resolve, reject) => { d.asked.push({ resolve, reject }); });
+    return d;
+  }
+  // One run of the effect, which React makes when the tab, place, status or plan changes.
+  const tabReads = (d, over = {}) => run(TAB_EFFECT, {
+    venueTab: 'analytics', venueProfile: { google_place_id: 'P' }, venueTier: 'pro', venueTierKnown: true,
+    busyNowSeqRef: { current: 0 }, venueIntelSeqRef: d.seq,
+    getVenueBusyNow: never, getVenueIntelligence: d.getVenueIntelligence, getVenueStrip: never, getVenueThisWeek: never,
+    setVenueBusyNow: () => {}, setVenueIntel: d.setVenueIntel, setVenueStrip: () => {}, setVenueThisWeek: () => {},
+    intelFailure,
+    ...over,
+  });
+  const triesAgain = (d) => run(TRY_AGAIN, {
+    setVenueIntel: d.setVenueIntel, getVenueIntelligence: d.getVenueIntelligence, intelFailure, venueIntelSeqRef: d.seq,
+  });
+
+  test('Try again puts the loading line back, then draws its own answer or its own failure', async () => {
+    const d = dashboard();
+    triesAgain(d);
+    expect(d.intel).toBeNull();
+    d.asked[0].resolve(FORECAST);
+    await flush();
+    expect(d.intel).toEqual(FORECAST);
+
+    triesAgain(d);
+    d.asked[1].reject(Object.assign(new Error('No connection.'), { isOffline: true }));
+    await flush();
+    expect(d.intel).toMatchObject({ available: false, code: 'load_failed' });
+  });
+
+  test('a Try again still out when the tab reads again cannot overwrite the newer answer', async () => {
+    const d = dashboard();
+    triesAgain(d);
+    tabReads(d);
+    d.asked[1].resolve(FORECAST);
+    await flush();
+    expect(d.intel).toEqual(FORECAST);
+    d.asked[0].resolve(REFUSAL);
+    await flush();
+    expect(d.intel).toEqual(FORECAST);
+  });
+
+  test('nor can it by failing late', async () => {
+    const d = dashboard();
+    triesAgain(d);
+    tabReads(d);
+    d.asked[1].resolve(FORECAST);
+    await flush();
+    d.asked[0].reject(Object.assign(new Error('No connection.'), { isOffline: true }));
+    await flush();
+    expect(d.intel).toEqual(FORECAST);
+  });
+
+  test('answering first, it is not drawn in the newer read\'s place', async () => {
+    const d = dashboard();
+    triesAgain(d);
+    tabReads(d);
+    d.asked[0].resolve(REFUSAL);
+    await flush();
+    expect(d.intel).toBeNull();
+    d.asked[1].resolve(FORECAST);
+    await flush();
+    expect(d.intel).toEqual(FORECAST);
+  });
+
+  test('the tab\'s read still out when Try again is tapped gives way to it', async () => {
+    const d = dashboard();
+    tabReads(d);
+    triesAgain(d);
+    d.asked[0].resolve(REFUSAL);
+    await flush();
+    expect(d.intel).toBeNull();
+    d.asked[1].resolve(FORECAST);
+    await flush();
+    expect(d.intel).toEqual(FORECAST);
+  });
+
+  test('a change the tab reads no forecast for drops it too', async () => {
+    const d = dashboard();
+    triesAgain(d);
+    tabReads(d, { venueTab: 'settings' });
+    expect(d.asked).toHaveLength(1);
+    d.asked[0].resolve(REFUSAL);
+    await flush();
+    expect(d.intel).toBeNull();
+  });
+
+  test('of two taps on Try again, the first answering last does not win', async () => {
+    const d = dashboard();
+    triesAgain(d);
+    triesAgain(d);
+    d.asked[1].resolve(FORECAST);
+    await flush();
+    d.asked[0].resolve(REFUSAL);
+    await flush();
+    expect(d.intel).toEqual(FORECAST);
+  });
+
+  test('the tab\'s own read is dropped once the tab has read again', async () => {
+    const d = dashboard();
+    const stop = tabReads(d);
+    stop();
+    tabReads(d);
+    d.asked[1].resolve(FORECAST);
+    await flush();
+    d.asked[0].resolve(REFUSAL);
+    await flush();
+    expect(d.intel).toEqual(FORECAST);
   });
 });

@@ -1165,12 +1165,57 @@ describe('App.js reads the tables for the dashboard and hands them down', () => 
   test('only while the owner\'s dashboard is open, starting each visit from the memory and nothing else, before the first paint', () => {
     // The reset is a layout effect: the bar is drawn from the memory once, never six tabs
     // and then seven.
-    expect(effect).toMatch(/React\.useLayoutEffect\(\(\) => \{\s*setOwnerTables\(undefined\);\s*setOwnerTableHours\(undefined\);\s*(?:setOwnerTable\w+\(undefined\);\s*|ownerTableStatsReadFor\.current = null;\s*)*setOwnerTablesLocked\(false\);\s*setOwnerTablesSeen\(currentScreen === 'venueDashboard' && tablesRemembered\(ownerVenuePlaceId\)\);\s*\}, \[ownerVenuePlaceId, currentScreen, venueTier\]\);/);
+    expect(effect).toMatch(/React\.useLayoutEffect\(\(\) => \{\s*setOwnerTables\(undefined\);\s*setOwnerTableHours\(undefined\);\s*(?:setOwnerTable\w+\(undefined\);\s*|ownerTableStatsReadFor\.current = null;\s*)*setOwnerTablesLocked\(false\);\s*setOwnerTablesSeen\(currentScreen === 'venueDashboard' && tablesRemembered\(ownerVenuePlaceId\)\);\s*\}, \[ownerVenuePlaceId, currentScreen, venueTier, venueProfile\?\.verification_status\]\);/);
     expect(effect).toMatch(/React\.useEffect\(\(\) => \{\s*const pid = ownerVenuePlaceId;\s*if \(!pid \|\| currentScreen !== 'venueDashboard'\) return undefined;/);
   });
 
   test('read again when the plan changes, as the Analytics reads are, so a lock never outlasts a purchase', () => {
-    expect(effect.match(/\}, \[ownerVenuePlaceId, currentScreen, venueTier\]\);/g)).toHaveLength(2);
+    expect(effect.match(/\}, \[ownerVenuePlaceId, currentScreen, venueTier, venueProfile\?\.verification_status\]\);/g)).toHaveLength(2);
+  });
+
+  test('and when the claim\'s status changes, so the refusal an unverified owner got does not outlast the verification', () => {
+    // The reset and the reading as written, run by React in a bare component.
+    const closes = [...effect.matchAll(/\n {2}\}, \[[^\]]*\]\);/g)];
+    const source = effect.slice(0, closes[1].index + closes[1][0].length);
+    const readings = [];
+    const cleared = jest.fn();
+    const scope = {
+      React,
+      ownerTableStatsReadFor: { current: null },
+      tablesRemembered: () => false,
+      rememberTables: () => {},
+      forgetTables: () => {},
+      nextTablesState: () => null,
+      getSensorTables: () => {},
+      getSensorTableHours: () => {},
+      startTableHoursReading: () => ({ stop() {}, turn() {} }),
+      startTablesReading: () => {
+        const reading = { stopped: false };
+        readings.push(reading);
+        return () => { reading.stopped = true; };
+      },
+    };
+    for (const setter of new Set(source.match(/\bsetOwner\w+/g))) scope[setter] = setter === 'setOwnerTables' ? cleared : () => {};
+    const Probe = new Function(
+      ...Object.keys(scope),
+      `return function Probe({ ownerVenuePlaceId, currentScreen, venueTier, venueProfile }) { ${source} return null; };`,
+    )(...Object.values(scope));
+    const dashboardOf = (status) => (
+      <Probe ownerVenuePlaceId="place_1" currentScreen="venueDashboard" venueTier="pro" venueProfile={{ verification_status: status }} />
+    );
+
+    const view = render(dashboardOf('unverified'));
+    expect(readings).toHaveLength(1);
+    // Nothing the reading is keyed on changed, so it is left alone.
+    view.rerender(dashboardOf('unverified'));
+    expect(readings).toHaveLength(1);
+
+    view.rerender(dashboardOf('verified'));
+    expect(readings[0].stopped).toBe(true);
+    expect(readings).toHaveLength(2);
+    expect(readings[1].stopped).toBe(false);
+    // The board is cleared again first, so the new reading starts from nothing.
+    expect(cleared.mock.calls.filter(([value]) => value === undefined)).toHaveLength(2);
   });
 
   test('the tables on the loop, the hours once and again while failed, and both stopped on the way out', () => {

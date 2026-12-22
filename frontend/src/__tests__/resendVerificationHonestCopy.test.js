@@ -154,7 +154,7 @@ test('the in-app verify sheet reads both flags, and retires the button on a refu
   const app = read('frontend', 'src', 'App.js');
   const sheet = read('frontend', 'src', 'components', 'VerifyEmailSheet.js');
   // A 200 is not a send.
-  expect(app).toMatch(/const data = await resendVerificationEmail\(\);\s*const sent = data\?\.verificationSent !== false;/);
+  expect(app).toMatch(/const data = await resendVerificationEmail\(.*\);\s*const sent = data\?\.verificationSent !== false;/);
   expect(app).toMatch(/if \(data\?\.mailRefused\) setVerifyRefused\(true\);/);
   expect(app).toMatch(/setVerifyNote\(data\?\.mailRefused/);
   expect(app).toMatch(/That one did not go out either\./);

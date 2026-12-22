@@ -503,6 +503,10 @@ export default function VenueDashboard({
     const pageRef = React.useRef(null);
     const kbSpacerRef = React.useRef(null);
     useScrollBoxKeyboard(pageRef, kbSpacerRef);
+    // Every tab is drawn in that one scroll box, so each opens at its top.
+    React.useLayoutEffect(() => {
+      if (pageRef.current) pageRef.current.scrollTop = 0;
+    }, [venueTab]);
     const hoursBoxRef = React.useRef(null);
     const hoursRoomRef = React.useRef(null);
     useScrollBoxKeyboard(hoursBoxRef, hoursRoomRef);

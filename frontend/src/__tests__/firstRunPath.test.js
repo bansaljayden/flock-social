@@ -143,13 +143,14 @@ describe('the confirmation link says what happened', () => {
 
   it('a dead link asks for a live one itself, once, for an unconfirmed session only', () => {
     const app = codeOnly(APP);
-    const effect = region(app, 'const deadLinkResentRef = useRef(false);', '}, [authUser]);');
+    const effect = region(app, 'const deadLinkResentRef = useRef(false);', '}, [authUser, venueLoginFlag]);');
     // Only the two outcomes that mean "this link is no good".
     expect(effect).toMatch(/EMAIL_VERIFIED_OUTCOME !== 'expired' && EMAIL_VERIFIED_OUTCOME !== 'invalid'/);
     // Only for a session that is still unconfirmed, and only once a page load.
     expect(effect).toMatch(/authUser\.email_verified !== false/);
     expect(effect).toMatch(/deadLinkResentRef\.current = true/);
-    expect(effect).toMatch(/resendVerificationEmail\(\)/);
+    // A venue link for a load that came to run a venue (venueLinkResend.test.js runs it).
+    expect(effect).toMatch(/resendVerificationEmail\(\{ venue: venueLoginFlag \|\| hasVenueIntent\(\) \}\)/);
     // A refused or unsent mail never claims a link is on its way.
     expect(effect).toMatch(/mailRefused \|\| data\?\.verificationSent === false\) return/);
     // And the signed-out sentence says what to do rather than "ask Flock".

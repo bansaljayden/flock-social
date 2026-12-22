@@ -9,7 +9,7 @@ const body = APP.slice(at, APP.indexOf('  }, [verifyCooldown, verifyRefused, pat
 
 test('the wait starts before the request, so a double tap cannot send two', () => {
   expect(at).toBeGreaterThan(-1);
-  expect(body.indexOf('setVerifyCooldown(60);')).toBeLessThan(body.indexOf('await resendVerificationEmail()'));
+  expect(body.indexOf('setVerifyCooldown(60);')).toBeLessThan(body.indexOf('await resendVerificationEmail('));
 });
 
 test('a connection that failed before the server answered lifts the wait; a timeout or a lost reply keeps it', () => {
