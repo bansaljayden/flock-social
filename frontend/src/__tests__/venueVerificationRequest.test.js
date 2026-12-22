@@ -157,8 +157,15 @@ describe('A request the server settles at once', () => {
   });
 
   test("Roost's cards and questions mount again when the venue's verified state changes", () => {
-    expect(DASH).toMatch(/<VenueInsightCards\n\s*key=\{venueIsVerified \? 'verified' : 'unverified'\}\n\s*fetchCards=\{getVenueAdvisorCards\}/);
-    expect(DASH).toContain("<VenueAdvisorChat key={venueIsVerified ? 'verified' : 'unverified'} fetchQuestions={getAdvisorQuestions}");
+    expect(DASH).toMatch(/<VenueInsightCards\n\s*key=\{venueIsVerified \? 'cards-verified' : 'cards-unverified'\}\n\s*fetchCards=\{getVenueAdvisorCards\}/);
+    expect(DASH).toContain("<VenueAdvisorChat key={venueIsVerified ? 'questions-verified' : 'questions-unverified'} fetchQuestions={getAdvisorQuestions}");
+  });
+
+  // Drawn for real in venueRoostBoxesOneEach.test.js: neighbours sharing a key pile up on screen.
+  test('the two boxes never share a key', () => {
+    const keyed = [...DASH.matchAll(/key=\{venueIsVerified \? '([^']+)' : '([^']+)'\}/g)].flatMap((m) => [m[1], m[2]]);
+    expect(keyed).toHaveLength(4);
+    expect(new Set(keyed).size).toBe(4);
   });
 
   test('a mount under the new key reads again instead of drawing the refusal', async () => {
