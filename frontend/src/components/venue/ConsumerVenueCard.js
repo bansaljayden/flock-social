@@ -1223,6 +1223,8 @@ export default function ConsumerVenueCard({
                       setSelectedVenueForCreate(venueData);
                       setActiveVenue(null);
                       setPickingVenueForCreate(false);
+                      // Back under the form goes the Nest, not Discover with this search still up.
+                      setCurrentTab('home');
                       setCurrentScreen('create');
                     }
                   }} className="hit44 glass-btn glass-primary" style={{ width: '100%', padding: '9px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: colors.steel, color: 'white', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>{Icons.check('currentColor', 14)} {pickSuggests ? 'Suggest to flock' : 'Select Venue'}</button>

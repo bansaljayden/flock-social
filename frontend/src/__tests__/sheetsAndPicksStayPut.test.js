@@ -35,6 +35,14 @@ describe('a venue pick ends when Discover is left', () => {
     expect(leave('explore', 'create')).toEqual([['create', false], ['flock', null], ['dm', false]]);
   });
 
+  test('a pick for a new plan hands back to the form over the Nest, picked or cancelled', () => {
+    // Backing out of the new plan's chat showed Discover with the picker's search still up.
+    const CARD = read('components', 'venue', 'ConsumerVenueCard.js');
+    const EXPLORE = read('screens', 'ExploreScreen.js');
+    expect(CARD).toMatch(/setSelectedVenueForCreate\(venueData\);\s+setActiveVenue\(null\);\s+setPickingVenueForCreate\(false\);\s+\/\/ [^\n]+\n\s+setCurrentTab\('home'\);\s+setCurrentScreen\('create'\);/);
+    expect(EXPLORE).toContain("} else { setCurrentTab('home'); setCurrentScreen('create'); } }}");
+  });
+
   test('every place that starts a pick moves to Discover in the same tap', () => {
     const sources = [read('screens', 'ChatDetail.js'), read('screens', 'DmDetail.js'), read('screens', 'FlockDetail.js'), read('screens', 'CreateScreen.js')];
     let starts = 0;
