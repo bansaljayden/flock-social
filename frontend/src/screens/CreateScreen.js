@@ -1,6 +1,7 @@
 // Start a flock: the name, the place, the time and who to invite.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChoiceChip, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES, FormGroup, FormRow } from '../components/ui/FormBits';
+import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES, FormGroup, FormRow } from '../components/ui/FormBits';
+import { hourChoicesWith } from '../lib/planTime';
 import { createFlock as apiCreateFlock, createFlockInviteLink, sendMessage as apiSendMessage, userMessage } from '../services/api';
 import { hapticSuccess } from '../services/haptics';
 import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
@@ -150,6 +151,8 @@ export default function CreateScreen({
     const nowAt = new Date();
     const hourGone = (t) => atHourOf(t, nowAt) <= nowAt;
     const tonightLeft = FLOCK_HOUR_CHOICES.filter((t) => !hourGone(t));
+    // A time picked from the clock rather than from a chip.
+    const ownTime = !FLOCK_HOUR_CHOICES.includes(flockTime);
     // The day and hour the screen moved on to by itself, which the person did not pick.
     const autoWhenRef = useRef(null);
     // Did the person pick the day or the hour?
@@ -348,11 +351,12 @@ export default function CreateScreen({
     const fixedEventAt = fixedEventIso && !Number.isNaN(new Date(fixedEventIso).getTime()) ? new Date(fixedEventIso) : null;
     const eventAt = fixedEventAt || resolveEventTime(flockDate, flockTime);
     // Tonight at an hour already gone moves on to the next hour still ahead tonight, or to
-    // tomorrow when none is left, so the chips never say tonight for tomorrow.
+    // tomorrow when none is left, so the chips never say tonight for tomorrow. A time picked
+    // from the clock keeps its time and moves to tomorrow, and it is still the person's pick.
     useEffect(() => {
       if (fixedEventAt || flockDate !== 'Tonight' || !hourGone(flockTime)) return;
-      const next = tonightLeft.length > 0 ? { date: 'Tonight', time: tonightLeft[0] } : { date: 'Tomorrow', time: flockTime };
-      autoWhenRef.current = next;
+      const next = !ownTime && tonightLeft.length > 0 ? { date: 'Tonight', time: tonightLeft[0] } : { date: 'Tomorrow', time: flockTime };
+      autoWhenRef.current = ownTime ? null : next;
       if (next.date !== flockDate) setFlockDate(next.date);
       if (next.time !== flockTime) setFlockTime(next.time);
     });
@@ -619,7 +623,7 @@ export default function CreateScreen({
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 8px' }}>Which day?</p>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                 {FLOCK_DAY_CHOICES.map(d => (
-                  <ChoiceChip key={d} selected={flockDate === d} disabled={d === 'Tonight' && tonightLeft.length === 0} onClick={() => setFlockDate(d)}>{d}</ChoiceChip>
+                  <ChoiceChip key={d} selected={flockDate === d} disabled={d === 'Tonight' && tonightLeft.length === 0 && !(ownTime && !hourGone(flockTime))} onClick={() => setFlockDate(d)}>{d}</ChoiceChip>
                 ))}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', marginTop: '6px' }}>
@@ -650,9 +654,11 @@ export default function CreateScreen({
             <FormRow divided>
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 8px' }}>What time?</p>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {FLOCK_HOUR_CHOICES.map(t => (
+                {hourChoicesWith(FLOCK_HOUR_CHOICES, flockTime).map(t => (
                   <ChoiceChip key={t} selected={flockTime === t} disabled={flockDate === 'Tonight' && hourGone(t)} onClick={() => setFlockTime(t)} style={{ flex: '1 1 auto', padding: '9px 10px', fontSize: 'var(--t-meta)' }}>{t}</ChoiceChip>
                 ))}
+                {/* Any other time, a morning included, from the phone's own clock picker. */}
+                <AnotherTime value={flockTime} onPick={setFlockTime} style={{ flex: '1 1 auto' }} />
               </div>
             </FormRow>
             </>)}

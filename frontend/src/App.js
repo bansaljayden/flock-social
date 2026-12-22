@@ -1763,11 +1763,11 @@ const memberCountLabel = (flock) => {
 };
 
 /* When. The create screen and the plan's "Details" pick a day from a relative chip ("Tonight",
-   "This Weekend") and an hour from a chip ("9 PM"). These turn the two into the time the server
-   stores. */
+   "This Weekend") and an hour from a chip ("9 PM") or from the clock ("5:30 PM"). These turn
+   the two into the time the server stores. */
 
 const parseHourChoice = (label) => {
-  const m = /^\s*(\d{1,2})\s*(AM|PM)\s*$/i.exec(String(label || ''));
+  const m = /^\s*(\d{1,2})(?::[0-5]\d)?\s*(AM|PM)\s*$/i.exec(String(label || ''));
   if (!m) return 21;
   const h = parseInt(m[1], 10) % 12;
   return /pm/i.test(m[2]) ? h + 12 : h;
@@ -1778,14 +1778,16 @@ const parseHourChoice = (label) => {
 const fmtMoney = (n) => (Number.isInteger(n) ? String(n) : Number(n).toFixed(2));
 
 const resolveEventTime = (dayLabel, hourLabel, now = new Date()) => {
+  // A time picked from the clock carries minutes ('5:30 PM'); an hour chip has none.
+  const minute = Number((/^\s*\d{1,2}:([0-5]\d)\s*(?:AM|PM)\s*$/i.exec(String(hourLabel || '')) || [])[1] || 0);
   // A day picked by its date ('2026-12-25') rather than by a word.
   const dateKey = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dayLabel || ''));
   if (dateKey) {
-    const day = new Date(Number(dateKey[1]), Number(dateKey[2]) - 1, Number(dateKey[3]), parseHourChoice(hourLabel), 0, 0, 0);
+    const day = new Date(Number(dateKey[1]), Number(dateKey[2]) - 1, Number(dateKey[3]), parseHourChoice(hourLabel), minute, 0, 0);
     // A picked day that has come round is Tonight, as the form makes it.
     return day >= new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) ? day : resolveEventTime('Tonight', hourLabel, now);
   }
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseHourChoice(hourLabel), 0, 0, 0);
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseHourChoice(hourLabel), minute, 0, 0);
   switch (dayLabel) {
     case 'Tomorrow':
       d.setDate(d.getDate() + 1);

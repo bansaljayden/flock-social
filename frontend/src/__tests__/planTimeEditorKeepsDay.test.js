@@ -1,5 +1,6 @@
 // Changing a plan's HOUR must not move its DAY.
 const { localeTime, localeDate, localeDateTime } = require('../lib/localeFormat');
+const { hourChoicesWith, timeChoiceOf, timeOfChoice } = require('../lib/planTime');
 const fs = require('fs');
 const path = require('path');
 
@@ -22,8 +23,9 @@ test('the helpers behave', () => {
   const end = src.indexOf('const dayChipFor');
   const endOfChip = src.indexOf('};', end) + 2;
   const block = src.slice(start, endOfChip);
-  // The lifted source formats dates through lib/localeFormat, which the module imports.
-  const api = new Function('localeTime', 'localeDate', 'localeDateTime', `${block}; return { isDateKey, dateKeyOf, resolveEditTime, dayChipLabel, dayChipFor, timeOfChoice, timeChoiceOf, hourChoicesWith };`)(localeTime, localeDate, localeDateTime);
+  // The lifted source formats dates through lib/localeFormat and reads times through
+  // lib/planTime, which the module imports.
+  const api = new Function('localeTime', 'localeDate', 'localeDateTime', 'timeOfChoice', 'timeChoiceOf', 'hourChoicesWith', `${block}; return { isDateKey, dateKeyOf, resolveEditTime, dayChipLabel, dayChipFor, timeOfChoice, timeChoiceOf, hourChoicesWith };`)(localeTime, localeDate, localeDateTime, timeOfChoice, timeChoiceOf, hourChoicesWith);
   expect(api.isDateKey('2026-09-12')).toBe(true);
   expect(api.isDateKey('Tonight')).toBe(false);
   const d = api.resolveEditTime(() => { throw new Error('not called'); }, '2026-09-12', '10 PM');
@@ -80,7 +82,8 @@ test('the editor opens on the plan\'s own time and offers it as a chip', () => {
   expect(src).toMatch(/const hourLabel = timeChoiceOf\(when\);\s*setTimeEditHour\(hourLabel\);/);
   expect(src).not.toMatch(/FLOCK_HOUR_CHOICES\.includes\(label\) \? label : '9 PM'/);
   expect(src).toMatch(/const ownTimeChoice = flock\.eventTime && !isNaN\(new Date\(flock\.eventTime\)\.getTime\(\)\) \? timeChoiceOf\(new Date\(flock\.eventTime\)\) : null;/);
-  expect(src).toMatch(/\{hourChoicesWith\(FLOCK_HOUR_CHOICES, ownTimeChoice\)\.map\(t => \(/);
+  expect(src).toMatch(/\{hourChoicesWith\(hourChoicesWith\(FLOCK_HOUR_CHOICES, ownTimeChoice\), timeEditHour\)\.map\(t => \(/);
+  expect(src).toContain("import { hourChoicesWith, timeChoiceOf, timeOfChoice } from '../lib/planTime';");
   // The day chip is found with the same resolver the save uses.
   expect(src).toMatch(/dayChoices\.find\(\(d\) => sameLocalDay\(resolveEditTime\(resolveEventTime, d, hourLabel\), when\)\)/);
 });
