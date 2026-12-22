@@ -36,10 +36,13 @@ export function dealSpokenText(deal) {
   return d ? `Deal: ${[d.title, d.time_slot, d.days].filter(Boolean).join(', ')}` : '';
 }
 
+// "5 PM" stays on one line when the deal wraps.
+const keepTimesWhole = (s) => s.replace(/(\d)\s+([AaPp]\.?[Mm]\b\.?)/g, '$1\u00a0$2');
+
 export default function VenueDealLine({ deal, iconColor = 'currentColor', style, className }) {
   const d = dealOf(deal);
   if (!d) return null;
-  const when = dealWhen(d);
+  const when = keepTimesWhole(dealWhen(d));
   // Two lines at most, so the days it runs still show beside a long title.
   return (
     <span
