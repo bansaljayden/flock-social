@@ -1,6 +1,7 @@
 import React from 'react';
 import { hapticSelection } from '../../services/haptics';
 import { PRESS_TRANSITION } from '../../lib/press';
+import { choiceOfClock, clockOfChoice } from '../../lib/planTime';
 
 /** The settings-form primitives, and the two plan-time choice lists. */
 
@@ -52,4 +53,23 @@ export const ChoiceChip = ({ selected, onClick, children, style, disabled, ...re
   >
     {children}
   </button>
+);
+
+// Any other time, from the phone's own clock picker. It answers with a choice ('5:30 PM').
+export const AnotherTime = ({ value, onPick, style }) => (
+  <label className="hit44" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '9px 10px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer', ...style }}>
+    Another time
+    <input
+      type="time"
+      aria-label="Pick another time"
+      value={clockOfChoice(value)}
+      // Desktop browsers open a time input's picker only from its own icon.
+      onClick={(e) => { try { if (e.currentTarget.showPicker) e.currentTarget.showPicker(); } catch { /* the field still takes a typed time */ } }}
+      onChange={(e) => {
+        const choice = choiceOfClock(e.target.value);
+        if (choice) onPick(choice);
+      }}
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', margin: 0 }}
+    />
+  </label>
 );
