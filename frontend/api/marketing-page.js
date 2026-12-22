@@ -93,6 +93,7 @@ const PAGE_BLOCKS = {
     ["li", "Put deals on your card"],
     ["li", "List your events there too"],
     ["li", "Reply to reviews from people who went"],
+    ["li", "Print a QR code that starts a plan with you"],
     ["p", "Already set up? Sign in. Questions? Email us"],
     ["h2", "Give the next plan a fighting chance."],
     ["p", "Flock is on the App Store, free for iPhone."],
