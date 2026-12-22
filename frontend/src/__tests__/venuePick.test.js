@@ -1,7 +1,8 @@
 /** @jest-environment jsdom */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { onlySuggests, withMyVoteOn } from '../lib/venuePick';
+import { onlySuggests, plansTakingAPlace, withMyVoteOn } from '../lib/venuePick';
+import PlanChooserHost, { closePlanChooser, openPlanChooser } from '../components/ui/PlanChooser';
 import VenueDetailSheet from '../components/overlays/VenueDetailSheet';
 import ConsumerVenueCard from '../components/venue/ConsumerVenueCard';
 
@@ -148,4 +149,82 @@ test('a host\'s pick is saved, and a member\'s is a card in the chat with their 
   expect(member.map((c) => c[0])).toEqual(['share', 'vote', 'toast']);
   expect(member[1][2].map((v) => v.voters)).toEqual([[], ['You']]);
   expect(member[2][1]).toBe('The Copper Finch is on the table, with your vote.');
+});
+
+test('a place found on Discover can go into a plan that is still deciding', () => {
+  const plans = [
+    { id: 1, name: 'Friday dinner', status: 'planning' },
+    { id: 2, name: 'Locked', status: 'confirmed' },
+    { id: 3, name: 'Done', status: 'completed' },
+    { id: 4, name: 'Off', status: 'cancelled' },
+    { id: 5, name: 'Last week', status: 'planning', finished: true },
+    null,
+  ];
+  expect(plansTakingAPlace(plans).map((f) => f.id)).toEqual([1]);
+  expect(plansTakingAPlace(undefined)).toEqual([]);
+});
+
+describe('Add to Flock on a place found on Discover', () => {
+  const plans = [
+    { id: 11, name: 'Friday dinner', status: 'planning', time: 'Fri 7:00 PM' },
+    { id: 12, name: 'Birthday', status: 'planning', time: 'TBD' },
+    { id: 13, name: 'Saturday', status: 'confirmed', time: 'Sat 8:00 PM' },
+  ];
+  const fromDiscover = (flocks) => sheet({ pickingVenueForFlockId: null, pickingVenueForCreate: false, pickSuggests: false, flocks });
+  const open = (p) => {
+    render(<><PlanChooserHost /><VenueDetailSheet {...p} /></>);
+    fireEvent.click(screen.getByRole('button', { name: /Add to Flock/ }));
+  };
+
+  test('with no plan deciding, it starts a new plan as it did', () => {
+    const p = fromDiscover([plans[2]]);
+    open(p);
+    expect(screen.queryByText('A new plan')).toBeNull();
+    expect(p.setSelectedVenueForCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'The Copper Finch', place_id: 'ChIJcopper' }));
+    expect(p.setCurrentScreen).toHaveBeenCalledWith('create');
+  });
+
+  test('the plans still deciding are offered, and the one picked gets the place', () => {
+    const p = fromDiscover(plans);
+    open(p);
+    expect(screen.getByText('Add The Copper Finch to')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Saturday/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Birthday/ }).textContent).toContain('Time still open');
+    fireEvent.click(screen.getByRole('button', { name: /Friday dinner/ }));
+    expect(p.pickVenueForFlock).toHaveBeenCalledTimes(1);
+    expect(p.pickVenueForFlock).toHaveBeenCalledWith(11, expect.objectContaining({
+      name: 'The Copper Finch', addr: '214 Main St', place_id: 'ChIJcopper', price_level: 2, location: WHERE,
+    }));
+    expect(p.setSelectedFlockId).toHaveBeenCalledWith(11);
+    expect(p.setCurrentScreen).toHaveBeenCalledWith('chatDetail');
+    expect(p.setSelectedVenueForCreate).not.toHaveBeenCalled();
+    expect(screen.queryByText('A new plan')).toBeNull();
+  });
+
+  test('Cancel leaves the place open, and a new plan is still one tap away', () => {
+    const p = fromDiscover(plans);
+    open(p);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText('A new plan')).toBeNull();
+    expect(p.pickVenueForFlock).not.toHaveBeenCalled();
+    expect(p.setCurrentScreen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Add to Flock/ }));
+    fireEvent.click(screen.getByRole('button', { name: /A new plan/ }));
+    expect(p.pickVenueForFlock).not.toHaveBeenCalled();
+    expect(p.setCurrentScreen).toHaveBeenCalledWith('create');
+  });
+
+  test('with no chooser mounted the button still starts a plan', () => {
+    const onNew = jest.fn();
+    openPlanChooser({ venueName: 'The Copper Finch', plans: [{ id: 1, name: 'Friday dinner', when: 'Fri' }], onPick: jest.fn(), onNew });
+    expect(onNew).toHaveBeenCalledTimes(1);
+    expect(() => closePlanChooser()).not.toThrow();
+  });
+
+  test('the app mounts the chooser and closes it wherever it closes the maps sheet', () => {
+    const app = source('App.js');
+    expect(app).toContain('<PlanChooserHost DialogBehavior={DialogBehavior} />');
+    const count = (re) => (app.match(re) || []).length;
+    expect(count(/closePlanChooser\(\);/g)).toBe(count(/closeMapsChooser\(\);/g));
+  });
 });

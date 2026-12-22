@@ -5,6 +5,8 @@
 import React from 'react';
 import Icons from '../ui/Icons';
 import { openMapsChooser } from '../ui/MapsChooser';
+import { openPlanChooser } from '../ui/PlanChooser';
+import { plansTakingAPlace } from '../../lib/venuePick';
 import StaticVenueMap, { paletteIsDark } from '../map/StaticVenueMap';
 import { BirdNote, WARM_BIRD } from '../ui/BirdieBird';
 import { isPlaceholder, onVenuePhotoError } from '../../lib/venuePhoto';
@@ -661,9 +663,39 @@ const VenueDetailSheet = ({
                 } else if (venueDetailReturnTo) {
                   returnToChat();
                 } else {
-                  setSelectedVenueForCreate({ name: venueDetailModal.name, addr: venueDetailModal.formatted_address, place_id: venueDetailModal.place_id, rating: venueDetailModal.rating, stars: venueDetailModal.rating, price_level: venueDetailModal.price_level, price: venueDetailModal.price_level ? '$'.repeat(venueDetailModal.price_level) : null, photo_url: photoUrl, photo_attribution: photoCredit, type: venueDetailModal.types?.[0]?.replace(/_/g, ' ')?.replace(/\b\w/g, c => c.toUpperCase()) || 'Venue', crowd: (typeof sheetCrowdData?.score === 'number' ? sheetCrowdData.score : null), crowdLabel: sheetCrowdData?.label || null, lat: venueDetailModal.location?.latitude, lng: venueDetailModal.location?.longitude });
-                  setVenueDetailModal(null);
-                  setCurrentScreen('create');
+                  // A place found here can also go into a plan that is still deciding, as it does
+                  // when that plan sent you here.
+                  const deciding = plansTakingAPlace(flocks);
+                  const startPlanHere = () => {
+                    setSelectedVenueForCreate({ name: venueDetailModal.name, addr: venueDetailModal.formatted_address, place_id: venueDetailModal.place_id, rating: venueDetailModal.rating, stars: venueDetailModal.rating, price_level: venueDetailModal.price_level, price: venueDetailModal.price_level ? '$'.repeat(venueDetailModal.price_level) : null, photo_url: photoUrl, photo_attribution: photoCredit, type: venueDetailModal.types?.[0]?.replace(/_/g, ' ')?.replace(/\b\w/g, c => c.toUpperCase()) || 'Venue', crowd: (typeof sheetCrowdData?.score === 'number' ? sheetCrowdData.score : null), crowdLabel: sheetCrowdData?.label || null, lat: venueDetailModal.location?.latitude, lng: venueDetailModal.location?.longitude });
+                    setVenueDetailModal(null);
+                    setCurrentScreen('create');
+                  };
+                  if (deciding.length === 0) { startPlanHere(); return; }
+                  openPlanChooser({
+                    venueName: venueDetailModal.name,
+                    plans: deciding.slice(0, 6).map((f) => ({ id: f.id, name: f.name, when: f.time && f.time !== 'TBD' ? f.time : 'Time still open' })),
+                    onPick: (flockId) => {
+                      pickVenueForFlock(flockId, {
+                        name: venueDetailModal.name,
+                        addr: venueDetailModal.formatted_address,
+                        place_id: venueDetailModal.place_id,
+                        type: venueDetailModal.category || null,
+                        rating: venueDetailModal.rating,
+                        stars: venueDetailModal.rating,
+                        price_level: venueDetailModal.price_level,
+                        photo_url: photoUrl,
+                        photo_attribution: photoCredit,
+                        location: { latitude: venueMapAt.lat, longitude: venueMapAt.lng },
+                      });
+                      setVenueDetailModal(null);
+                      setPickingVenueForCreate(false);
+                      setSelectedFlockId(flockId);
+                      setCurrentTab('chat');
+                      setCurrentScreen('chatDetail');
+                    },
+                    onNew: startPlanHere,
+                  });
                 }
               }} className={directionsIsPrimary ? 'hit44 glass-btn' : 'hit44 glass-btn glass-primary'} style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-md)', border: `2px solid ${directionsIsPrimary ? colors.navy : colors.navyBg}`, background: directionsIsPrimary ? 'var(--bg-card-solid)' : colors.navyBg, color: directionsIsPrimary ? colors.navy : 'white', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', boxShadow: directionsIsPrimary ? 'none' : '0 4px 12px rgba(13,40,71,0.10)', position: 'relative', overflow: 'hidden' }}>
                 {pickingVenueForDm ? Icons.pin(directionsIsPrimary ? colors.navy : 'white', 16) : venueDetailReturnTo ? Icons.arrowLeft(directionsIsPrimary ? colors.navy : 'white', 16) : Icons.plus('white', 16)} {pickingVenueForDm ? 'Pin to DM' : venueDetailReturnTo ? 'Back to chat' : pickSuggests ? 'Suggest to flock' : 'Add to Flock'}

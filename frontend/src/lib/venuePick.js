@@ -15,3 +15,10 @@ export function withMyVoteOn(votes, { name, type, place_id: placeId }) {
   }
   return moved;
 }
+
+// The plans a place found on Discover can still go into: not finished, and not Locked in, Done
+// or Called off.
+export function plansTakingAPlace(flocks) {
+  return (Array.isArray(flocks) ? flocks : []).filter((f) => f && !f.finished
+    && f.status !== 'confirmed' && f.status !== 'completed' && f.status !== 'cancelled');
+}
