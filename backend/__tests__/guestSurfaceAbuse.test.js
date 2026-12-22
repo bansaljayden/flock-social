@@ -245,10 +245,33 @@ test('a plan that closes between the link check and the vote write records nothi
   assert.strictEqual(res.body.error, 'This plan is no longer taking votes');
   const ins = ran(/INSERT INTO guest_votes/)[0];
   assert.ok(ins, 'the write is what decides, so it must run');
-  assert.match(ins.sql, /WHERE EXISTS \(SELECT 1 FROM flocks WHERE id = \$1::int AND status NOT IN \('completed', 'cancelled'\)\)/);
+  assert.match(ins.sql, /WHERE EXISTS \(SELECT 1 FROM flocks WHERE id = \$1::int AND status NOT IN \('completed', 'cancelled', 'confirmed', 'locked'\)\)/);
   assert.ok(ran(/^ROLLBACK/).length >= 1, 'the delete of the old vote goes back with the refused write');
   assert.strictEqual(ran(/^COMMIT/).length, 0);
   assert.strictEqual(emits.filter((e) => e.event === 'new_vote').length, 0, 'members are not told about a vote that was not recorded');
+});
+
+test('a place locked in closes the guest vote, before the write and while it waits', async () => {
+  // Locked when the link is read: nothing is opened or written.
+  on(/FROM flock_invite_links/, () => ({ rows: [link({ status: 'confirmed' })] }));
+  scriptVote({ currentVotes: 1, currentVenue: 'Somewhere Else' });
+  const early = await call('POST', `/api/guest/${LINK_TOKEN}/vote`, { guestToken: GUEST_TOKEN, venueName: 'The Bar' });
+  assert.strictEqual(early.status, 409, JSON.stringify(early.body));
+  assert.deepStrictEqual(early.body, { code: 'LOCKED', error: 'The place is locked in, so the venue vote is closed' });
+  assert.strictEqual(ran(/guest_votes/).length, 0);
+  assert.strictEqual(poolCheckouts, 0);
+});
+
+test('a plan locked between the link check and the vote write keeps the vote the guest had', async () => {
+  on(/INSERT INTO guest_votes/, () => ({ rows: [], rowCount: 0 }));
+  on(/SELECT status FROM flocks WHERE id = \$1/, () => ({ rows: [{ status: 'confirmed' }], rowCount: 1 }));
+  scriptVote({ currentVotes: 1, currentVenue: 'Somewhere Else' });
+  const res = await call('POST', `/api/guest/${LINK_TOKEN}/vote`, { guestToken: GUEST_TOKEN, venueName: 'The Bar' });
+  assert.strictEqual(res.status, 409, JSON.stringify(res.body));
+  assert.strictEqual(res.body.code, 'LOCKED');
+  assert.ok(ran(/^ROLLBACK/).length >= 1, 'the delete of the old vote goes back with the refused write');
+  assert.strictEqual(ran(/^COMMIT/).length, 0);
+  assert.strictEqual(emits.filter((e) => e.event === 'new_vote').length, 0);
 });
 
 test('a guest CHANGING their vote still writes and still announces', async () => {

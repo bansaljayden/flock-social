@@ -1538,7 +1538,7 @@ function registerHandlers(io, socket) {
           // itself; an empty write is read back below.
           `INSERT INTO venue_votes (flock_id, user_id, venue_name, venue_id)
            SELECT $1::int, $2::int, $3::text, $4::text
-            WHERE EXISTS (SELECT 1 FROM flocks WHERE id = $1::int AND status NOT IN ('completed', 'cancelled'))
+            WHERE EXISTS (SELECT 1 FROM flocks WHERE id = $1::int AND status NOT IN ('completed', 'cancelled', 'confirmed', 'locked'))
            ON CONFLICT (flock_id, user_id, venue_name)
            DO UPDATE SET venue_id = COALESCE(EXCLUDED.venue_id, venue_votes.venue_id)`,
           [flockId, user.id, venue_name, venue_id]
