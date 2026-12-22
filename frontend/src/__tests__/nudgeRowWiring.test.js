@@ -19,6 +19,10 @@ const condition = (() => {
 })();
 
 describe('the gates', () => {
+  test('a place set when the plan was made counts as picked', () => {
+    expect(condition).toMatch(/pollVoteRows\.length === 0[\s\S]{0,120}&& !flock\.venue\n/);
+  });
+
   test('it fires only when the plan is stuck at step one', () => {
     // No venue suggested at all is the failure the whole product is about.
     expect(condition).toMatch(/pollVoteRows\.length === 0/);

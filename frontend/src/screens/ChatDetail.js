@@ -1076,6 +1076,8 @@ export default function ChatDetail({
     const nudgeKey = `${flock.id}:no_venue`;
     const nudgeForCard = (
       pollVoteRows.length === 0
+      // A place set when the plan was made is a pick, votes or not.
+      && !flock.venue
       && flock.status !== 'confirmed'
       && flock.status !== 'completed'
       && flock.status !== 'cancelled'
