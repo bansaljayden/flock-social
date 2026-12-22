@@ -22,15 +22,17 @@ export function planFromPath(pathname) {
   return { placeId: isPlaceId(id) ? id : null };
 }
 
-// The place kept for this tab alone. The app reads it back at boot into the queue a /plan/
-// universal link waits in (services/pushNavigation.js), and forgets it once it is used.
+// The place kept on this browser for a day, so it outlives the sign-up and the email confirm,
+// whose link can open in another tab (the pending invite does the same, services/inviteHandoff.js).
+// The app reads it back at boot into the queue a /plan/ universal link waits in
+// (services/pushNavigation.js), and forgets it once it is used.
 export const KEPT_PLAN_KEY = 'flock_plan_place';
 const KEPT_TTL_MS = 24 * 60 * 60 * 1000;
 
 export function keepPlanPlace(placeId) {
   if (!isPlaceId(placeId)) return false;
   try {
-    window.sessionStorage.setItem(KEPT_PLAN_KEY, JSON.stringify({ placeId, at: Date.now() }));
+    window.localStorage.setItem(KEPT_PLAN_KEY, JSON.stringify({ placeId, at: Date.now() }));
     return true;
   } catch {
     return false;
@@ -38,14 +40,14 @@ export function keepPlanPlace(placeId) {
 }
 
 export function forgetPlanPlace() {
-  try { window.sessionStorage.removeItem(KEPT_PLAN_KEY); } catch { /* storage blocked */ }
+  try { window.localStorage.removeItem(KEPT_PLAN_KEY); } catch { /* storage blocked */ }
 }
 
 /** The kept place id, or null. An expired or unreadable entry goes on the way out. */
 export function keptPlanPlace() {
   let saved = null;
   try {
-    const raw = window.sessionStorage.getItem(KEPT_PLAN_KEY);
+    const raw = window.localStorage.getItem(KEPT_PLAN_KEY);
     if (raw === null) return null;
     saved = JSON.parse(raw);
   } catch {

@@ -1,4 +1,4 @@
-/** A venue's link, https://flockcorp.com/plan/<Google place id>: what it says, and the place kept for the tab. */
+/** A venue's link, https://flockcorp.com/plan/<Google place id>: what it says, and the place kept through sign-up. */
 import {
   isPlaceId, planLinkFor, planFromPath, keepPlanPlace, keptPlanPlace, forgetPlanPlace, KEPT_PLAN_KEY,
 } from '../lib/planLink';
@@ -56,21 +56,20 @@ describe('reading the link', () => {
   });
 });
 
-describe('the place kept for this tab', () => {
-  test('kept in this tab alone, read back, and forgotten', () => {
+describe('the place kept through sign-up', () => {
+  test('kept on this browser, read back, and forgotten', () => {
     expect(keepPlanPlace(PLACE)).toBe(true);
     expect(keptPlanPlace()).toBe(PLACE);
-    expect(JSON.parse(sessionStorage.getItem(KEPT_PLAN_KEY)).placeId).toBe(PLACE);
-    expect(localStorage.length).toBe(0);
+    expect(JSON.parse(localStorage.getItem(KEPT_PLAN_KEY)).placeId).toBe(PLACE);
     forgetPlanPlace();
     expect(keptPlanPlace()).toBeNull();
-    expect(sessionStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
+    expect(localStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
   });
 
   test('nothing that is not a place id is kept', () => {
     expect(keepPlanPlace('not a place')).toBe(false);
     expect(keepPlanPlace(null)).toBe(false);
-    expect(sessionStorage.length).toBe(0);
+    expect(localStorage.length).toBe(0);
   });
 
   test('an old, future, unreadable or wrong entry reads as nothing and goes', () => {
@@ -82,16 +81,16 @@ describe('the place kept for this tab', () => {
       JSON.stringify({ placeId: 'not a place', at: Date.now() }),
       '{not json',
     ]) {
-      sessionStorage.setItem(KEPT_PLAN_KEY, raw);
+      localStorage.setItem(KEPT_PLAN_KEY, raw);
       expect([raw, keptPlanPlace()]).toEqual([raw, null]);
-      expect([raw, sessionStorage.getItem(KEPT_PLAN_KEY)]).toEqual([raw, null]);
+      expect([raw, localStorage.getItem(KEPT_PLAN_KEY)]).toEqual([raw, null]);
     }
   });
 
-  test('a sign-out takes it, with everything else the account left in the tab', () => {
+  test('a sign-out takes it, with everything else the account left on the browser', () => {
     keepPlanPlace(PLACE);
     clearLocalSession();
-    expect(sessionStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
+    expect(localStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
   });
 });
 
@@ -119,9 +118,17 @@ describe('the app reads the kept place back when it starts', () => {
     keepPlanPlace(PLACE);
     startAt('/signup');
     expect(nav.peekPendingNavigation()).toEqual({ screen: 'plan', placeId: PLACE, type: 'link' });
-    // A stored session the boot finds dead sweeps the tab's flock keys before anyone signs in.
-    sessionStorage.clear();
+    // A stored session the boot finds dead sweeps the flock keys before anyone signs in.
+    clearLocalSession();
     expect(await firstScreenSeen()).toEqual([{ screen: 'plan', placeId: PLACE, type: 'link' }]);
+  });
+
+  test('the email confirm opened in a new tab still finds it', () => {
+    keepPlanPlace(PLACE);
+    // A new tab starts with none of the first tab's own storage.
+    sessionStorage.clear();
+    startAt('/verify-email');
+    expect(nav.peekPendingNavigation()).toEqual({ screen: 'plan', placeId: PLACE, type: 'link' });
   });
 
   test('read again on a reload before the sign-in, since only using it forgets it', () => {
