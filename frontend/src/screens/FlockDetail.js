@@ -1,6 +1,7 @@
 // A plan's page: roster, RSVPs, venue, votes, time, check-in and the recap.
 import React from 'react';
-import { FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES } from '../components/ui/FormBits';
+import { AnotherTime, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES } from '../components/ui/FormBits';
+import { hourChoicesWith, timeChoiceOf, timeOfChoice } from '../lib/planTime';
 import { submitVenueFeedback, userMessage } from '../services/api';
 import { lsGet } from '../lib/storage';
 import { isNightOver, reportWindowWords } from '../lib/planNight';
@@ -38,26 +39,7 @@ const isDateKey = (day) => DATE_KEY_RE.test(String(day || ''));
 const dateKeyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const sameLocalDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 // The plan's own time is a choice too, written the way the chips are ('6:30 PM', '6 PM'), so
-// changing only its day never moves the hour.
-const timeOfChoice = (label) => {
-  const m = /^\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\s*$/i.exec(String(label || ''));
-  if (!m) return { h: 21, min: 0 };
-  const h = parseInt(m[1], 10) % 12;
-  return { h: /pm/i.test(m[3]) ? h + 12 : h, min: m[2] ? Math.min(59, parseInt(m[2], 10)) : 0 };
-};
-const timeChoiceOf = (d) => {
-  const h = d.getHours();
-  const min = d.getMinutes();
-  return `${((h + 11) % 12) + 1}${min ? `:${String(min).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
-};
-// The chips in clock order for an evening: the small hours come after 11 PM.
-const eveningOrder = (label) => {
-  const { h, min } = timeOfChoice(label);
-  return (h < 5 ? h + 24 : h) * 60 + min;
-};
-const hourChoicesWith = (choices, own) => (
-  own && !choices.includes(own) ? [...choices, own].sort((a, b) => eveningOrder(a) - eveningOrder(b)) : choices
-);
+// changing only its day never moves the hour (lib/planTime.js).
 const resolveEditTime = (resolveEventTime, day, hour, now = new Date()) => {
   const { h, min } = timeOfChoice(hour);
   const m = DATE_KEY_RE.exec(String(day || ''));
@@ -821,9 +803,10 @@ export default function FlockDetail({
 
               <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px' }}>Time</label>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}>
-                {hourChoicesWith(FLOCK_HOUR_CHOICES, ownTimeChoice).map(t => (
+                {hourChoicesWith(hourChoicesWith(FLOCK_HOUR_CHOICES, ownTimeChoice), timeEditHour).map(t => (
                   <button className="hit44" key={t} onClick={() => setTimeEditHour(t)} style={{ padding: '6px 14px', borderRadius: 'var(--r-pill)', border: timeEditHour === t ? `2px solid ${colors.steel}` : '1.5px solid var(--border-default)', backgroundColor: timeEditHour === t ? 'rgba(45,90,135,0.12)' : 'var(--bg-card-solid)', color: 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>{t}</button>
                 ))}
+                <AnotherTime value={timeEditHour} onPick={setTimeEditHour} style={{ padding: '6px 14px', borderRadius: 'var(--r-pill)' }} />
               </div>
               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 16px', fontWeight: '500' }}>
                 {localeDateTime(resolveEditTime(resolveEventTime, timeEditDay, timeEditHour), 'en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
