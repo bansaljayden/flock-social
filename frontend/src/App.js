@@ -3993,6 +3993,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [verifyLinkSent, setVerifyLinkSent] = useState(false);
   useEffect(() => { setVerifyLinkSent(false); }, [authUser?.email]);
 
+  // Whether a venue screen is up. A link asked for from one is a venue link, on a device with
+  // no stored intent too.
+  const venueScreenUpRef = useRef(false);
+  venueScreenUpRef.current = showVenueOnboarding || currentScreen === 'venueDashboard';
+
   const resendVerification = useCallback(async () => {
     if (verifyCooldown > 0 || verifyRefused) return;
     setVerifyNote('');
@@ -4000,7 +4005,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // every 60 seconds and five an hour.
     setVerifyCooldown(60);
     try {
-      const data = await resendVerificationEmail();
+      const data = await resendVerificationEmail({ venue: venueScreenUpRef.current || hasVenueIntent() });
       const sent = data?.verificationSent !== false;
       if (data?.email_verified === true) {
         setVerifyCooldown(0);
@@ -14784,6 +14789,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Real model-powered intelligence (replaces the old hardcoded demo numbers).
   // null = loading, {available:false} = no linked Google listing yet.
   const [venueIntel, setVenueIntel] = useState(null);
+  // WHICH forecast answer is newest, for the tab's own read and its Try again.
+  const venueIntelSeqRef = useRef(0);
   const [venueStrip, setVenueStrip] = useState(null);
   // The owner's live 0-100 number.
   const [venueBusyNow, setVenueBusyNow] = useState(null);
@@ -14854,6 +14861,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [venueTab, venueProfile?.google_place_id]);
   useEffect(() => {
+    // A new run outdates a forecast answer still out, the Try again button's included.
+    const intelSeq = ++venueIntelSeqRef.current;
     if ((venueTab !== 'analytics' && venueTab !== 'map') || !venueProfile) return;
     let cancelled = false;
     // The live number is free at every tier and the Map tab's slider needs
@@ -14864,7 +14873,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // Only for a plan the server has named as Roost (VenueDashboard.js onRoost, the same
     // two stored words).
     if (venueTab === 'analytics' && venueTierKnown && (venueTier === 'pro' || venueTier === 'premium')) {
-    getVenueIntelligence().then((d) => { if (!cancelled) setVenueIntel(d); }).catch((e) => { if (!cancelled) setVenueIntel(intelFailure(e)); });
+    getVenueIntelligence().then((d) => { if (venueIntelSeqRef.current === intelSeq) setVenueIntel(d); }).catch((e) => { if (venueIntelSeqRef.current === intelSeq) setVenueIntel(intelFailure(e)); });
     getVenueStrip().then((d) => { if (!cancelled) setVenueStrip(d); }).catch(() => { if (!cancelled) setVenueStrip({ available: false }); });
     // A refusal is not a failed read: this-week sits behind the Pro gate, so a
     // 403 renders as locked, not as "try again".
@@ -14908,9 +14917,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Clearing the state first puts the loading line back, so the tap visibly does something.
   const retryVenueIntel = () => {
     setVenueIntel(null);
+    const intelSeq = ++venueIntelSeqRef.current;
     getVenueIntelligence()
-      .then((d) => setVenueIntel(d))
-      .catch((e) => setVenueIntel(intelFailure(e)));
+      .then((d) => { if (venueIntelSeqRef.current === intelSeq) setVenueIntel(d); })
+      .catch((e) => { if (venueIntelSeqRef.current === intelSeq) setVenueIntel(intelFailure(e)); });
   };
 
   // The one place a verification request is made, shared by both surfaces that offer the
@@ -14922,10 +14932,19 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (verifiedNow) {
       // What the tab read while the venue was unverified says so. It goes, and the reads
       // above run again on the new status.
+      venueIntelSeqRef.current += 1;
       setVenueIntel(null);
       setVenueBusyNow(null);
       setVenueStrip(null);
       setVenueThisWeek(null);
+      // The lists were read as unverified too. The flocks feed goes back to loading, and each
+      // event's status, the owner's own replies and the sensor card are read again.
+      setVenueListLoaded((prev) => (prev.incomingFlocks ? { ...prev, incomingFlocks: false } : prev));
+      setVenueListErrors((prev) => (prev.incomingFlocksUnverified ? { ...prev, incomingFlocksUnverified: false } : prev));
+      loadIncomingFlocks();
+      loadVenueEvents();
+      loadVenueReviews();
+      ownerSensorRereadRef.current?.(true);
       showToast(res?.message || 'Your venue is verified.');
     }
     setVenueProfile((prev) => (prev ? {
@@ -15149,14 +15168,19 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, []);
 
+  // WHICH flocks-feed answer is newest: one asked for before a verification can land after
+  // the one asked for since.
+  const incomingFlocksSeqRef = useRef(0);
   // The feed is free on every plan now and its route has no gate, but the two
   // failures stay apart here: a 403 UPGRADE_REQUIRED would be the server
   // saying "your plan does not include this", which is permanent until the
   // plan changes, and anything else is a read that might work on the next
   // tap. Both are cleared on a successful read.
   const loadIncomingFlocks = React.useCallback(async () => {
+    const seq = ++incomingFlocksSeqRef.current;
     try {
       const d = await getIncomingFlocks();
+      if (incomingFlocksSeqRef.current !== seq) return false;
       setRealIncomingFlocks(d?.flocks || []);
       setVenueListLoaded(prev => (prev.incomingFlocks ? prev : { ...prev, incomingFlocks: true }));
       // The route answers 200 { flocks: [], unverified: true } for a venue it will not serve yet,
@@ -15169,6 +15193,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       ));
       return true;
     } catch (err) {
+      if (incomingFlocksSeqRef.current !== seq) return false;
       const locked = err?.code === 'UPGRADE_REQUIRED' && err?.data?.reason !== 'ENTITLEMENT_UNAVAILABLE';
       setVenueListErrors(prev => (
         (prev.incomingFlocks === !locked && prev.incomingFlocksLocked === locked)
@@ -15513,7 +15538,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // never two at once (lib/venueTablesReading.js). The hours are read once per open, and after
   // every 20th good tables answer while that has failed. A refusal (401, or 403 for anyone but the
   // verified owner or for a plan below Roost) ends the reading for this open; a plan check the
-  // server could not run is asked again (planCheckFailed).
+  // server could not run is asked again (planCheckFailed). A new plan or a new claim status starts
+  // it again, since either can turn that refusal into an answer.
   React.useLayoutEffect(() => {
     setOwnerTables(undefined);
     setOwnerTableHours(undefined);
@@ -15525,7 +15551,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     ownerTableStatsReadFor.current = null;
     setOwnerTablesLocked(false);
     setOwnerTablesSeen(currentScreen === 'venueDashboard' && tablesRemembered(ownerVenuePlaceId));
-  }, [ownerVenuePlaceId, currentScreen, venueTier]);
+  }, [ownerVenuePlaceId, currentScreen, venueTier, venueProfile?.verification_status]);
   React.useEffect(() => {
     const pid = ownerVenuePlaceId;
     if (!pid || currentScreen !== 'venueDashboard') return undefined;
@@ -15552,7 +15578,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       hoursReading.stop();
       stopReading();
     };
-  }, [ownerVenuePlaceId, currentScreen, venueTier]);
+  }, [ownerVenuePlaceId, currentScreen, venueTier, venueProfile?.verification_status]);
 
   // The tables tab's own reads, while it is on screen with tables on the board (ownerTablesLive).
   // The walk-in waits go on the tables' own cadence (startTableWaitsReading), the incoming flocks
@@ -18048,7 +18074,8 @@ const FlockApp = () => {
     if (EMAIL_VERIFIED_OUTCOME !== 'expired' && EMAIL_VERIFIED_OUTCOME !== 'invalid') return;
     if (!authUser || authUser.email_verified !== false) return;
     deadLinkResentRef.current = true;
-    resendVerificationEmail()
+    // A load that came to run a venue gets a venue link, on a device with no stored intent too.
+    resendVerificationEmail({ venue: venueLoginFlag || hasVenueIntent() })
       .then((data) => {
         // A link that "did not work" because it had already been used: the
         // address is confirmed, and no new link is coming.
@@ -18062,7 +18089,7 @@ const FlockApp = () => {
         setLinkNote(`That link had ${EMAIL_VERIFIED_OUTCOME === 'expired' ? 'expired' : 'stopped working'}, so a new one is on its way${where}. It lasts 24 hours.`);
       })
       .catch(() => { /* the original note stays, and the banner's Send the link still works */ });
-  }, [authUser]);
+  }, [authUser, venueLoginFlag]);
   // "Confirmed" is news once. With a session running it goes after a few seconds instead of
   // riding along on every screen that follows.
   useEffect(() => {

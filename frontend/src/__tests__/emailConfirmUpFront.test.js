@@ -165,13 +165,14 @@ describe('the flag behind "again" is set by a real send only', () => {
     const calls = { linkSent: [], refused: [], note: [], cooldown: [], patch: [], prompt: [], toast: [] };
     const fn = new Function(
       'verifyCooldown', 'verifyRefused', 'setVerifyNote', 'setVerifyCooldown', 'setVerifyRefused', 'setVerifyLinkSent', 'resendVerificationEmail', 'userMessage',
-      'patchSessionUser', 'setVerifyPrompt', 'showToast',
+      'patchSessionUser', 'setVerifyPrompt', 'showToast', 'venueScreenUpRef', 'hasVenueIntent',
       `return (${RESEND_BODY});`,
     )(
       cooldown, refused,
       (n) => calls.note.push(n), (n) => calls.cooldown.push(n), (v) => calls.refused.push(v), (v) => calls.linkSent.push(v),
       answer, (e, fallback) => fallback,
       (p) => calls.patch.push(p), (v) => calls.prompt.push(v), (m) => calls.toast.push(m),
+      { current: false }, () => false,
     );
     await fn();
     return calls;

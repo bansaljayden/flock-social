@@ -1121,9 +1121,10 @@ async function makeRequest(endpoint, options, trip) {
 }
 
 // Auth Re-send the signup confirmation link.
-export async function resendVerificationEmail() {
-  // A venue sign-up's new link says so, as its first one did.
-  return request('/api/auth/resend-verification', hasVenueIntent()
+export async function resendVerificationEmail({ venue = hasVenueIntent() } = {}) {
+  // A venue sign-up's new link says so, as its first one did. A caller that knows the load
+  // came to run a venue passes `venue`; without it the stored intent decides.
+  return request('/api/auth/resend-verification', venue
     ? { method: 'POST', body: JSON.stringify({ venue: true }) }
     : { method: 'POST' });
 }

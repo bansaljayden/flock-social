@@ -75,5 +75,6 @@ test('the venue sign-up tells the server, the plain one does not, and a resend f
   expect(read('components/auth/SignupScreen.js')).toContain('await signup(name, email, password, askAge ? dob : undefined);');
   const api = read('services/api.js');
   expect(api).toMatch(/export async function signup\(name, email, password, dateOfBirth, \{ venue = false \} = \{\}\) \{\s*const body = \{ name, email, password \};[\s\S]{0,160}?if \(venue\) body\.venue = true;/);
-  expect(api).toMatch(/request\('\/api\/auth\/resend-verification', hasVenueIntent\(\)\s*\? \{ method: 'POST', body: JSON\.stringify\(\{ venue: true \}\) \}\s*: \{ method: 'POST' \}\);/);
+  // The stored intent is the default; a caller can say which link it is (venueLinkResend.test.js).
+  expect(api).toMatch(/export async function resendVerificationEmail\(\{ venue = hasVenueIntent\(\) \} = \{\}\) \{[\s\S]{0,300}?request\('\/api\/auth\/resend-verification', venue\s*\? \{ method: 'POST', body: JSON\.stringify\(\{ venue: true \}\) \}\s*: \{ method: 'POST' \}\);/);
 });
