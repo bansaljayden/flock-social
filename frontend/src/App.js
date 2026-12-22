@@ -19,7 +19,7 @@ import { friendCodeFrom, friendCodeLink, friendQrText, rememberFriendCode, pendi
 // The sheet a friend's /add/ link raises: who the code is for, and one button.
 import FriendCodeSheet from './components/FriendCodeSheet';
 import PlanLinkSheet, { planVenueFrom } from './components/PlanLinkSheet';
-import { isPlaceId, forgetPlanPlace } from './lib/planLink';
+import { isPlaceId, forgetPlanPlace, keptPlanFits } from './lib/planLink';
 import { hapticTap, hapticSuccess, hapticLocked, hapticSelection, hapticRefused, hapticAlarm } from './services/haptics';
 import { setStatusBarOverDark, screenTopIsNavy } from './services/systemBars';
 // Location goes through this shim, never the browser API directly.
@@ -5497,7 +5497,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const openPlanLink = useCallback((placeId) => {
     const mine = ++planLinkSeqRef.current;
     const missing = () => {
-      forgetPlanPlace();
+      forgetPlanPlace(placeId);
       setPlanLinkSheet({ placeId: null, phase: 'missing' });
     };
     if (!isPlaceId(placeId)) {
@@ -5513,7 +5513,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           missing();
           return;
         }
-        forgetPlanPlace();
+        forgetPlanPlace(placeId);
         setPlanLinkSheet(null);
         setSelectedVenueForCreate(venue);
         setCurrentTab('home');
@@ -5530,7 +5530,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   openPlanLinkRef.current = openPlanLink;
   const closePlanLink = useCallback(() => {
     planLinkSeqRef.current += 1;
-    forgetPlanPlace();
+    forgetPlanPlace(planLinkSheetRef.current ? planLinkSheetRef.current.placeId : null);
     setPlanLinkSheet(null);
   }, []);
   const retryPlanLink = useCallback(() => {
@@ -7248,7 +7248,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setNfcSig(intent.sig || null);
       setCurrentScreen('nfcCheckin');
     } else if (intent.screen === 'plan') {
-      openPlanLinkRef.current(intent.placeId);
+      // A place the website kept in another tab opens only for an account made after it.
+      if (!intent.kept || keptPlanFits(intent.kept, meRef.current)) openPlanLinkRef.current(intent.placeId);
     } else if (intent.screen === 'admin') {
       // The role check is the same one renderScreen and the redirect effect
       // apply. A non-admin tap is not an error, it just has nowhere to go.

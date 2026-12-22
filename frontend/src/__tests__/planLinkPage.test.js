@@ -103,6 +103,12 @@ describe("the website's page for a venue's link", () => {
     expect(assign).toHaveBeenCalledWith('/signup');
   });
 
+  test('only the headline waits for the name, in room kept for three lines, and nothing is hidden from a screen reader', () => {
+    const src = read('website', 'PlanLink.js');
+    expect(src).toContain('.pl-title { min-height: calc(3 * 1.15em); opacity: 0; }');
+    expect(src).not.toMatch(/visibility:\s*hidden|aria-hidden|aria-busy/);
+  });
+
   test("the one thing the page asks for is the venue's name, from Flock's own server", () => {
     const src = read('website', 'PlanLink.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     expect(src).not.toMatch(/services\/api|XMLHttpRequest|googleapis/);
@@ -144,19 +150,21 @@ describe("the website's page for a venue's link", () => {
       }
     });
 
-    test('a slow answer does not hold the page, and a name that comes later moves nothing', async () => {
+    test('a slow answer holds only the headline, and a name that comes later moves nothing', async () => {
       jest.useFakeTimers();
       let reply;
       global.fetch = jest.fn(() => new Promise((resolve) => { reply = resolve; }));
       at(`/plan/${PLACE}`);
       render(React.createElement(PlanLink));
-      // Nothing to tap until the headline is settled.
-      expect(screen.queryByRole('button', { name: 'Start a plan here' })).toBeNull();
-      expect(screen.getByRole('heading', { level: 1, hidden: true })).toBeTruthy();
+      // Both buttons can be reached and tapped from the first paint; the headline is in the page, unseen.
+      for (const name of ['Start a plan here', 'I already have an account']) {
+        expect(screen.getByRole('button', { name }).disabled).toBe(false);
+      }
+      expect(screen.getByRole('heading', { level: 1, name: 'Plan a night here with your friends' }).className).toBe('pl-title');
       act(() => { jest.advanceTimersByTime(699); });
-      expect(screen.queryByRole('button', { name: 'Start a plan here' })).toBeNull();
+      expect(screen.getByRole('heading', { level: 1 }).className).toBe('pl-title');
       act(() => { jest.advanceTimersByTime(1); });
-      expect(screen.getByRole('button', { name: 'Start a plan here' })).toBeTruthy();
+      expect(screen.getByRole('heading', { level: 1 }).className).toBe('pl-title is-ready');
       expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
       await act(async () => { reply({ ok: true, status: 200, json: () => Promise.resolve({ name: 'Copper Kettle Tap Room' }) }); });
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Plan a night here with your friends');
@@ -227,7 +235,7 @@ describe('in the app', () => {
       getVenueDetails,
       isPlaceId,
       planVenueFrom,
-      forgetPlanPlace: () => { calls.push(['forgetPlanPlace']); forgetPlanPlace(); },
+      forgetPlanPlace: (...only) => { calls.push(['forgetPlanPlace', ...only]); forgetPlanPlace(...only); },
       setPlanLinkSheet: spy('setPlanLinkSheet'),
       setSelectedVenueForCreate: spy('setSelectedVenueForCreate'),
       setCurrentTab: spy('setCurrentTab'),
@@ -244,8 +252,11 @@ describe('in the app', () => {
     const start = APP.indexOf('useEffect(() => onPushNavigate((intent) => {');
     const handler = APP.slice(start, APP.indexOf('}), [showToast, loadFlocks, authUser?.id]);', start));
     const branch = handler.slice(handler.indexOf("} else if (intent.screen === 'plan') {"), handler.indexOf("} else if (intent.screen === 'admin') {"));
-    expect(branch).toContain('openPlanLinkRef.current(intent.placeId);');
+    expect(branch).toContain('if (!intent.kept || keptPlanFits(intent.kept, meRef.current)) openPlanLinkRef.current(intent.placeId);');
     expect(handler.indexOf("intent.screen === 'checkin'")).toBeLessThan(handler.indexOf("intent.screen === 'plan'"));
+    // The signed-in account the check reads is set before the router subscribes.
+    expect(APP.indexOf('  meRef.current = authUser;')).toBeGreaterThan(-1);
+    expect(APP.indexOf('  meRef.current = authUser;')).toBeLessThan(start);
   });
 
   test('signed in, the link opens Start a flock with that place set, the way the place sheet does', async () => {
@@ -289,17 +300,30 @@ describe('in the app', () => {
     expect(localStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
   });
 
-  test('a bad id says the place could not be found, and asks nothing', () => {
+  test('a bad id says the place could not be found, asks nothing, and leaves a place kept by another link', () => {
     keepPlanPlace(PLACE);
     const getVenueDetails = jest.fn();
     const app = planLinkHandlers({ getVenueDetails });
-    for (const bad of [null, '', 'not a place']) app.openPlanLink(bad);
+    for (const bad of [null, '', 'not a place', undefined]) app.openPlanLink(bad);
     expect(getVenueDetails).not.toHaveBeenCalled();
     expect(named(app.calls, 'setPlanLinkSheet')).toEqual([
-      { placeId: null, phase: 'missing' }, { placeId: null, phase: 'missing' }, { placeId: null, phase: 'missing' },
+      { placeId: null, phase: 'missing' }, { placeId: null, phase: 'missing' }, { placeId: null, phase: 'missing' }, { placeId: null, phase: 'missing' },
     ]);
     expect(named(app.calls, 'setCurrentScreen')).toEqual([]);
-    expect(keptPlanPlace()).toBeNull();
+    expect(keptPlanPlace()).toBe(PLACE);
+  });
+
+  test('a place opened while another is kept forgets only itself', async () => {
+    const OTHER = 'ChIJOtherPlace0001';
+    keepPlanPlace(OTHER);
+    const app = planLinkHandlers({ getVenueDetails: jest.fn().mockResolvedValue({ venue: DETAILS }) });
+    app.openPlanLink(PLACE);
+    await settle();
+    expect(named(app.calls, 'setCurrentScreen')).toEqual(['create']);
+    expect(keptPlanPlace()).toBe(OTHER);
+    app.planLinkSheetRef.current = { placeId: PLACE, phase: 'error' };
+    app.closePlanLink();
+    expect(keptPlanPlace()).toBe(OTHER);
   });
 
   test('an id the server does not know says the same, and the kept place goes', async () => {

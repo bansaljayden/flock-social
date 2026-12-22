@@ -77,9 +77,9 @@ const CSS = `
 }
 .pl-btn-primary { background: var(--pl-accent); color: var(--pl-accent-ink); border: 1px solid var(--pl-accent); }
 .pl-btn-quiet { background: transparent; color: var(--pl-ink); border: 1px solid var(--pl-rule); margin-top: 10px; }
-.pl-body { visibility: hidden; opacity: 0; }
-.pl-body.is-ready { visibility: visible; opacity: 1; transition: opacity 160ms ease; }
-@media (prefers-reduced-motion: reduce) { .pl-body.is-ready { transition: none; } }
+.pl-title { min-height: calc(3 * 1.15em); opacity: 0; }
+.pl-title.is-ready { opacity: 1; transition: opacity 160ms ease; }
+@media (prefers-reduced-motion: reduce) { .pl-title.is-ready { transition: none; } }
 `;
 
 // The name a verified venue goes by, from Flock's own server. Null for any other place, or
@@ -122,8 +122,8 @@ export default function PlanLink() {
     window.location.replace('/app');
   }, [placeId, signedIn]);
 
-  // The headline and buttons appear once, with the name or without it, so nothing moves under
-  // a thumb. A name that comes back after that is not used.
+  // The headline appears once, with the name or without it, in room kept for three lines, so the
+  // buttons below it never move. A name that comes back after that is not used.
   useEffect(() => {
     if (!placeId || signedIn) return undefined;
     const controller = new AbortController();
@@ -162,11 +162,11 @@ export default function PlanLink() {
         <a className="pl-mark" href="/">Flock</a>
         <BirdieStill bird={WARM_BIRD} size={72} eager />
         {placeId ? (
-          <div className={ready ? 'pl-body is-ready' : 'pl-body'} aria-busy={!ready}>
-            <h1>{name ? `Plan a night at ${name} with your friends` : 'Plan a night here with your friends'}</h1>
+          <>
+            <h1 className={ready ? 'pl-title is-ready' : 'pl-title'}>{name ? `Plan a night at ${name} with your friends` : 'Plan a night here with your friends'}</h1>
             <button type="button" className="pl-btn pl-btn-primary" onClick={() => go('/signup')}>Start a plan here</button>
             <button type="button" className="pl-btn pl-btn-quiet" onClick={() => go('/app')}>I already have an account</button>
-          </div>
+          </>
         ) : (
           <>
             <h1>We couldn't find that place</h1>
