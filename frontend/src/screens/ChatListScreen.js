@@ -255,12 +255,14 @@ export default function ChatListScreen({
                         : <>{f.time && f.time !== 'TBD' ? f.time : 'Time still open'} · {f.venue && f.venue !== 'TBD' ? f.venue : 'Venue still open'} · {f.memberCount || 1} going</>}
                     </p>
                   </div>
-                  <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
-                    <button aria-label="Decline invite" className="hit44" disabled={inviteBusy} onClick={() => handleDeclineFlockInvite(f.id)} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', cursor: inviteBusy ? 'default' : 'pointer', opacity: inviteBusy ? 0.5 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      {Icons.x(colors.textTertiary, 14)}
+                  {/* Stacked, because side by side the two words leave the details too
+                      narrow on a 320px phone. The 12px gap keeps the 44px targets apart. */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', flexShrink: 0 }}>
+                    <button aria-label={`Join ${f.name}`} className="hit44" disabled={inviteBusy} onClick={() => handleAcceptFlockInvite(f.id)} style={{ height: '32px', padding: '0 12px', borderRadius: 'var(--r-pill)', border: 'none', background: colors.navyBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', whiteSpace: 'nowrap', cursor: joining ? 'wait' : inviteBusy ? 'default' : 'pointer', opacity: inviteBusy && !joining ? 0.5 : joining ? 0.7 : 1 }}>
+                      Join
                     </button>
-                    <button aria-label="Accept invite" className="hit44" disabled={inviteBusy} onClick={() => handleAcceptFlockInvite(f.id)} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyBg, cursor: joining ? 'wait' : inviteBusy ? 'default' : 'pointer', opacity: inviteBusy && !joining ? 0.5 : joining ? 0.7 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      {Icons.check('white', 14)}
+                    <button aria-label={`Decline ${f.name}`} className="hit44" disabled={inviteBusy} onClick={() => handleDeclineFlockInvite(f.id)} style={{ height: '32px', padding: '0 12px', borderRadius: 'var(--r-pill)', border: '1.5px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', fontWeight: '600', whiteSpace: 'nowrap', cursor: inviteBusy ? 'default' : 'pointer', opacity: inviteBusy ? 0.5 : 1 }}>
+                      Decline
                     </button>
                   </div>
                 </div>

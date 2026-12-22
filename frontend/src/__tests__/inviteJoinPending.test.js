@@ -78,13 +78,29 @@ test('the parameter list was read, and it takes the join in flight', () => {
 test('with nothing in flight, both invites can be answered', () => {
   const p = listProps();
   render(React.createElement(ChatListScreen, p));
-  const accepts = screen.getAllByRole('button', { name: 'Accept invite' });
-  const declines = screen.getAllByRole('button', { name: 'Decline invite' });
+  const accepts = screen.getAllByRole('button', { name: /^Join / });
+  const declines = screen.getAllByRole('button', { name: /^Decline / });
   expect(accepts).toHaveLength(2);
   for (const b of [...accepts, ...declines]) expect(b).not.toBeDisabled();
   fireEvent.click(accepts[0]);
   expect(p.handleAcceptFlockInvite).toHaveBeenCalledWith(41);
   expect(screen.queryByText('Joining…')).toBeNull();
+});
+
+test('an invite says Join and Decline in words, each named for its plan', () => {
+  const p = listProps();
+  render(React.createElement(ChatListScreen, p));
+  const join = screen.getByRole('button', { name: 'Join Budget night' });
+  const decline = screen.getByRole('button', { name: 'Decline Budget night' });
+  expect(join).toHaveTextContent(/^Join$/);
+  expect(decline).toHaveTextContent(/^Decline$/);
+  for (const b of [join, decline]) {
+    expect(b.querySelector('svg')).toBeNull();
+    expect(b).toHaveClass('hit44');
+  }
+  fireEvent.click(decline);
+  expect(p.handleDeclineFlockInvite).toHaveBeenCalledWith(41);
+  expect(p.handleAcceptFlockInvite).not.toHaveBeenCalled();
 });
 
 test('the tapped card says it is joining, in place of its details', () => {
@@ -101,8 +117,8 @@ test('no invite button takes a tap while a join is out', () => {
   const p = listProps({ acceptingInviteId: 41 });
   render(React.createElement(ChatListScreen, p));
   const buttons = [
-    ...screen.getAllByRole('button', { name: 'Accept invite' }),
-    ...screen.getAllByRole('button', { name: 'Decline invite' }),
+    ...screen.getAllByRole('button', { name: /^Join / }),
+    ...screen.getAllByRole('button', { name: /^Decline / }),
   ];
   expect(buttons).toHaveLength(4);
   for (const b of buttons) {

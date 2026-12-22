@@ -394,6 +394,15 @@ describe('Requests', () => {
     expect(screen.getAllByRole('button', { name: 'Accept friend request' })).toHaveLength(2);
   });
 
+  test('Decline is a word beside Accept, not a lone X', () => {
+    draw({ addFriendsTab: 'requests', pendingRequests: [{ id: 1, name: 'Priya Shah' }] });
+    const decline = screen.getByRole('button', { name: 'Decline friend request' });
+    expect(decline).toHaveTextContent(/^Decline$/);
+    expect(decline.querySelector('svg')).toBeNull();
+    expect(decline).toHaveClass('hit44');
+    expect(screen.getByRole('button', { name: 'Accept friend request' })).toHaveTextContent(/^Accept$/);
+  });
+
   test('Accept and Decline answer on the tap', () => {
     const { p } = draw({ addFriendsTab: 'requests', pendingRequests: [{ id: 1, name: 'Priya Shah' }] });
     fireEvent.click(screen.getByRole('button', { name: 'Accept friend request' }));

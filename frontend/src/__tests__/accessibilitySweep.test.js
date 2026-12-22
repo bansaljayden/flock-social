@@ -212,8 +212,6 @@ describe('icon-only controls on the hot paths are named', () => {
   // Discover, the calendar and the profile.
   const HANDLERS = [
     ['setShowNewDmModal(true)', 'New message'],
-    ['handleAcceptFlockInvite(f.id)', 'Accept invite'],
-    ['handleDeclineFlockInvite(f.id)', 'Decline invite'],
     ['onClick={sendAiMessage}', 'Send'],
     ['setShowFlockMenu(!showFlockMenu)', 'More options'],
     ['setShowPicModal(true)', 'Change your profile photo'],
@@ -301,7 +299,7 @@ describe('icon-only controls on the hot paths are named', () => {
   it('the scan finds the icon-only buttons rather than an empty set', () => {
     // Without this, every assertion below passes on a scan that matched nothing, which is
     // how a sweep survives the code moving out from under it.
-    expect(iconOnlyButtons.length).toBeGreaterThanOrEqual(78);
+    expect(iconOnlyButtons.length).toBeGreaterThanOrEqual(77);
   });
 
   it('every button whose only child is an icon carries a name', () => {
