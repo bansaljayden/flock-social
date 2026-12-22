@@ -1,0 +1,147 @@
+/** A venue's link, https://flockcorp.com/plan/<Google place id>: what it says, and the place kept for the tab. */
+import {
+  isPlaceId, planLinkFor, planFromPath, keepPlanPlace, keptPlanPlace, forgetPlanPlace, KEPT_PLAN_KEY,
+} from '../lib/planLink';
+import { intentFromUrl } from '../services/pushNavigation';
+import { clearLocalSession } from '../services/api';
+
+const PLACE = 'ChIJN1t_tDeuEmsRUsoyG83frY4';
+
+beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+});
+
+describe('reading the link', () => {
+  test('the place id comes out as it was written, with or without a slash after it', () => {
+    expect(planFromPath(`/plan/${PLACE}`)).toEqual({ placeId: PLACE });
+    expect(planFromPath(`/plan/${PLACE}/`)).toEqual({ placeId: PLACE });
+    // Place ids are case sensitive; only the word plan may come in capitals.
+    expect(planFromPath(`/PLAN/${PLACE}`)).toEqual({ placeId: PLACE });
+    expect(planFromPath(`/plan/${encodeURIComponent(PLACE).replace('C', '%43')}`)).toEqual({ placeId: PLACE });
+  });
+
+  test('a /plan/ link without a place id in it names no place', () => {
+    for (const bad of ['/plan/', '/plan/abc', '/plan/not%20a%20place', '/plan/a/b', '/plan/%E0%A4%A', `/plan/${'x'.repeat(129)}`, '/plan/ChIJ<script>']) {
+      expect([bad, planFromPath(bad)]).toEqual([bad, { placeId: null }]);
+    }
+  });
+
+  test('any other path is not a /plan/ link at all', () => {
+    for (const other of ['/plan', '/plans/x', '/planner/ChIJabc123', `/checkin/${PLACE}`, '/', '', null, undefined]) {
+      expect([other, planFromPath(other)]).toEqual([other, null]);
+    }
+  });
+
+  test('the link for a place, and none for anything else', () => {
+    expect(planLinkFor(PLACE)).toBe(`https://flockcorp.com/plan/${PLACE}`);
+    expect(planLinkFor(PLACE, 'http://localhost:3000/')).toBe(`http://localhost:3000/plan/${PLACE}`);
+    for (const bad of [null, undefined, '', 'abc', 'two words here', 42]) {
+      expect([bad, planLinkFor(bad)]).toEqual([bad, '']);
+      expect(isPlaceId(bad)).toBe(false);
+    }
+    expect(isPlaceId(PLACE)).toBe(true);
+  });
+
+  test('the app reads it as an intent, from the web, a universal link or its own scheme', () => {
+    const want = { screen: 'plan', placeId: PLACE, type: 'link' };
+    expect(intentFromUrl(`https://flockcorp.com/plan/${PLACE}`)).toEqual(want);
+    expect(intentFromUrl(`https://www.flockcorp.com/plan/${PLACE}/`)).toEqual(want);
+    expect(intentFromUrl(`flock://plan/${PLACE}`)).toEqual(want);
+    // A bad id still opens the app, which says it couldn't find that place.
+    expect(intentFromUrl('https://flockcorp.com/plan/not%20a%20place')).toEqual({ screen: 'plan', placeId: null, type: 'link' });
+    // The paths beside it are untouched.
+    expect(intentFromUrl(`https://flockcorp.com/checkin/${PLACE}`)).toEqual({ screen: 'checkin', placeId: PLACE, sig: null, type: 'link' });
+    expect(intentFromUrl('https://flockcorp.com/plans')).toBeNull();
+  });
+});
+
+describe('the place kept for this tab', () => {
+  test('kept in this tab alone, read back, and forgotten', () => {
+    expect(keepPlanPlace(PLACE)).toBe(true);
+    expect(keptPlanPlace()).toBe(PLACE);
+    expect(JSON.parse(sessionStorage.getItem(KEPT_PLAN_KEY)).placeId).toBe(PLACE);
+    expect(localStorage.length).toBe(0);
+    forgetPlanPlace();
+    expect(keptPlanPlace()).toBeNull();
+    expect(sessionStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
+  });
+
+  test('nothing that is not a place id is kept', () => {
+    expect(keepPlanPlace('not a place')).toBe(false);
+    expect(keepPlanPlace(null)).toBe(false);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  test('an old, future, unreadable or wrong entry reads as nothing and goes', () => {
+    const day = 24 * 60 * 60 * 1000;
+    for (const raw of [
+      JSON.stringify({ placeId: PLACE, at: Date.now() - day - 1000 }),
+      JSON.stringify({ placeId: PLACE, at: Date.now() + 10 * 60 * 1000 }),
+      JSON.stringify({ placeId: PLACE }),
+      JSON.stringify({ placeId: 'not a place', at: Date.now() }),
+      '{not json',
+    ]) {
+      sessionStorage.setItem(KEPT_PLAN_KEY, raw);
+      expect([raw, keptPlanPlace()]).toEqual([raw, null]);
+      expect([raw, sessionStorage.getItem(KEPT_PLAN_KEY)]).toEqual([raw, null]);
+    }
+  });
+
+  test('a sign-out takes it, with everything else the account left in the tab', () => {
+    keepPlanPlace(PLACE);
+    clearLocalSession();
+    expect(sessionStorage.getItem(KEPT_PLAN_KEY)).toBeNull();
+  });
+});
+
+describe('the app reads the kept place back when it starts', () => {
+  let nav;
+  const startAt = (pathname) => {
+    window.history.replaceState({}, '', pathname);
+    jest.resetModules();
+    nav = require('../services/pushNavigation');
+    nav.startPushNavigation();
+  };
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const firstScreenSeen = async () => {
+    const seen = [];
+    nav.onPushNavigate((intent) => seen.push(intent));
+    await flush();
+    return seen;
+  };
+
+  afterEach(() => {
+    window.history.replaceState({}, '', '/');
+  });
+
+  test('it waits in the queue a universal link waits in, and a dead session swept at boot does not lose it', async () => {
+    keepPlanPlace(PLACE);
+    startAt('/signup');
+    expect(nav.peekPendingNavigation()).toEqual({ screen: 'plan', placeId: PLACE, type: 'link' });
+    // A stored session the boot finds dead sweeps the tab's flock keys before anyone signs in.
+    sessionStorage.clear();
+    expect(await firstScreenSeen()).toEqual([{ screen: 'plan', placeId: PLACE, type: 'link' }]);
+  });
+
+  test('read again on a reload before the sign-in, since only using it forgets it', () => {
+    keepPlanPlace(PLACE);
+    startAt('/app');
+    startAt('/app');
+    expect(nav.peekPendingNavigation()).toEqual({ screen: 'plan', placeId: PLACE, type: 'link' });
+    expect(keptPlanPlace()).toBe(PLACE);
+  });
+
+  test('a URL that brought its own link wins, and the kept place goes', async () => {
+    keepPlanPlace(PLACE);
+    startAt('/f/12');
+    expect(await firstScreenSeen()).toEqual([{ screen: 'flock', flockId: 12, type: 'link' }]);
+    expect(keptPlanPlace()).toBeNull();
+  });
+
+  test('nothing kept, nothing waiting', async () => {
+    startAt('/app');
+    expect(nav.peekPendingNavigation()).toBeNull();
+    expect(await firstScreenSeen()).toEqual([]);
+  });
+});
