@@ -1,7 +1,7 @@
 /** It is what a venue-mode login lands on the first time, before the dashboard exists. */
 import React, { useEffect, useRef, useState } from 'react';
 import { checkVenueClaim, createVenueProfile, getVenueDetails, searchVenues, userMessage } from '../services/api';
-import { forgetVenueIntent } from '../services/venueIntent';
+import { forgetVenueFind, forgetVenueIntent, venueFind } from '../services/venueIntent';
 import { lsSet } from '../lib/storage';
 import { clearVenueDraft } from '../lib/venueOnboardingDraft';
 import { venueClosingAsks, venueTimesReadable } from '../lib/venueTime';
@@ -108,6 +108,38 @@ export default function VenueOnboarding({
       };
     }, []);
 
+    // The backend caches each distinct query for five minutes, so backspacing costs nothing.
+    const searchFor = (val, wait) => {
+      setVenueSearchQuery(val);
+      setVenueOnboardingData(d => ({ ...d, businessName: val }));
+      if (venueSearchTimer.current) clearTimeout(venueSearchTimer.current);
+      if (val.length < 2) { setVenueSearchResults([]); setVenueSearchState('idle'); setVenueSearchError(''); return; }
+      setVenueSearchState('searching');
+      setVenueSearchError('');
+      venueSearchTimer.current = setTimeout(async () => {
+        try {
+          const loc = userLocation ? `${userLocation.lat},${userLocation.lng}` : null;
+          const data = await searchVenues(val, loc);
+          const found = (data.venues || []).slice(0, 5);
+          setVenueSearchResults(found);
+          setVenueSearchState(found.length > 0 ? 'idle' : 'none');
+        } catch (e) {
+          // A throttle or an outage is not "your venue does not exist",
+          // and it is not nothing either. Say which it was.
+          setVenueSearchResults([]);
+          setVenueSearchState('idle');
+          setVenueSearchError(userMessage(e, 'Search is not responding. Try again in a moment.'));
+        }
+      }, wait);
+    };
+
+    // A set-up link that named the venue arrives at its results already.
+    useEffect(() => {
+      if (venueOnboardingStep !== 1 || venueOnboardingData.googlePlaceId || venueSearchQuery) return;
+      const named = venueFind();
+      if (named) searchFor(named, 0);
+    }, [venueOnboardingStep]); // eslint-disable-line react-hooks/exhaustive-deps
+
     const words = venueWords(venueOnboardingData.category);
 
     // Every step starts at the top, under the progress bar.
@@ -146,30 +178,8 @@ export default function VenueOnboarding({
           ) : (
           <div style={{ position: 'relative' }}>
             <input aria-label="Venue name" maxLength={255} value={venueSearchQuery} onChange={(e) => {
-              const val = e.target.value;
-              setVenueSearchQuery(val);
-              setVenueOnboardingData(d => ({ ...d, businessName: val }));
-              if (venueSearchTimer.current) clearTimeout(venueSearchTimer.current);
-              if (val.length < 2) { setVenueSearchResults([]); setVenueSearchState('idle'); setVenueSearchError(''); return; }
-              setVenueSearchState('searching');
-              setVenueSearchError('');
-              // The backend also caches each distinct query for five minutes, so
-              // backspacing costs nothing.
-              venueSearchTimer.current = setTimeout(async () => {
-                try {
-                  const loc = userLocation ? `${userLocation.lat},${userLocation.lng}` : null;
-                  const data = await searchVenues(val, loc);
-                  const found = (data.venues || []).slice(0, 5);
-                  setVenueSearchResults(found);
-                  setVenueSearchState(found.length > 0 ? 'idle' : 'none');
-                } catch (e) {
-                  // A throttle or an outage is not "your venue does not exist",
-                  // and it is not nothing either. Say which it was.
-                  setVenueSearchResults([]);
-                  setVenueSearchState('idle');
-                  setVenueSearchError(userMessage(e, 'Search is not responding. Try again in a moment.'));
-                }
-              }, 300);
+              forgetVenueFind();
+              searchFor(e.target.value, 300);
             }}
             placeholder="e.g. The Blue Heron"
             autoComplete="off" data-lpignore="true" data-form-type="other"
@@ -179,6 +189,7 @@ export default function VenueOnboarding({
               <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '4px', borderRadius: 'var(--r-md)', overflow: 'hidden', border: '1px solid rgba(148,163,184,0.15)', backgroundColor: 'rgba(15,23,42,0.95)', zIndex: 10 }}>
                 {venueSearchResults.map((v, i) => (
                   <button className="hit44" key={v.place_id || i} onClick={() => {
+                    forgetVenueFind();
                     const matchedCat = listingCategory(v.types);
                     setVenueOnboardingData(d => ({
                       ...d,
@@ -510,7 +521,12 @@ export default function VenueOnboarding({
             )}
             {/* Visible skip on every optional step. */}
             {skippableSteps.has(venueOnboardingStep) && venueOnboardingStep < steps.length - 1 && (
-              <button className="hit44" onClick={() => setVenueOnboardingStep(s => s + 1)} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Skip</button>
+              <div style={{ display: 'flex', gap: '20px' }}>
+                {venueOnboardingStep < steps.length - 2 && (
+                  <button className="hit44" onClick={() => setVenueOnboardingStep(steps.length - 1)} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Skip the rest</button>
+                )}
+                <button className="hit44" onClick={() => setVenueOnboardingStep(s => s + 1)} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Skip</button>
+              </div>
             )}
           </div>
         </div>

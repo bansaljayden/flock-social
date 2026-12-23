@@ -180,6 +180,18 @@ describe('the screen goes on once', () => {
     expect(utils.onSignupSuccess).toHaveBeenCalledTimes(1);
   });
 
+  it('the venue portal offers Continue for now too, once, for the account it made', async () => {
+    const utils = await toVenueWait();
+    const go = utils.getByRole('button', { name: 'Continue for now, confirm later' });
+    fireEvent.click(go);
+    fireEvent.click(go);
+    expect(utils.onLoginSuccess).toHaveBeenCalledTimes(1);
+    expect(utils.onLoginSuccess).toHaveBeenCalledWith({ id: 6 });
+    utils.unmount();
+    const unnamed = await toVenueWait({ reply: { user: undefined } });
+    expect(unnamed.queryByRole('button', { name: 'Continue for now, confirm later' })).toBeNull();
+  });
+
   it('Continue for now a second time does nothing', async () => {
     const utils = await toSignupWait();
     const go = utils.getByRole('button', { name: 'Continue for now, confirm later' });
