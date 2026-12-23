@@ -27,7 +27,7 @@ import VenueDealLine from '../components/venue/VenueDealLine';
 // Places data off a Google map (components/ui/GoogleCredit.js).
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { initialOf } from '../lib/initialOf';
-import { withMyVoteOn, withPlansPlace } from '../lib/venuePick';
+import { withMyVoteOn, withPlansPlace, outvotedPlace } from '../lib/venuePick';
 
 // The "How was it?" card's empty draft, as App.js starts it.
 const NO_FEEDBACK = { crowdLevel: null, priceWorth: null, rating: null };
@@ -190,6 +190,7 @@ export default function FlockDetail({
     const hasVenue = flock.venue && flock.venue !== 'TBD';
     // The chat's poll lists the same rows.
     const voteRows = withPlansPlace(flock.votes, flock.venue, flock.venueId);
+    const lockNames = outvotedPlace(voteRows, flock.venue, flock.venueId, voteTotal);
     // PUT /api/flocks/:id is creator-only, so only the creator gets the control.
     const isCreator = String(flock.creatorId) === String(authUser?.id);
     // Exactly one person is in, that person is you, and nobody else was asked.
@@ -791,8 +792,8 @@ export default function FlockDetail({
                   confirmClick(e);
                   setConfirmingPlan(true);
                   try { await confirmFlockPlan(flock.id); } finally { setConfirmingPlan(false); }
-                }} style={{ flex: 1, padding: '10px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer', opacity: confirmingPlan ? 0.6 : 1 }}>
-                  {confirmingPlan ? 'Locking...' : 'Lock it in'}
+                }} style={{ flex: 1, minWidth: 0, padding: '10px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer', opacity: confirmingPlan ? 0.6 : 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {confirmingPlan ? 'Locking...' : (lockNames ? `Lock in ${lockNames}` : 'Lock it in')}
                 </button>
               )}
             </div>
