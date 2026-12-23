@@ -903,7 +903,7 @@ export default function GuestInvite() {
     const next = { ...guest, vote: venueName };
     setGuest(next);
     writeStore(storageKey, next);
-    say('vote', `Counted. You picked ${venueName}.`);
+    say('vote', `Counted. You picked ${String(venueName).replace(/\.+$/, '')}.`);
     // EVERY successful write starts a quiet refresh.
     load({ quiet: true });
   };
