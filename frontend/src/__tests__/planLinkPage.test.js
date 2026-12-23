@@ -58,12 +58,12 @@ describe("the website's page for a venue's link", () => {
     expect(keptPlanPlace()).toBeNull();
   });
 
-  test('both ways in keep the place first, then go to sign-up or sign-in', async () => {
+  test('both ways in keep the place first, then go to the start form or sign-in', async () => {
     const { assign } = at(`/plan/${PLACE}`);
     render(React.createElement(PlanLink));
     fireEvent.click(await screen.findByRole('button', { name: 'Start a plan here' }));
     expect(keptPlanPlace()).toBe(PLACE);
-    expect(assign).toHaveBeenLastCalledWith('/signup');
+    expect(assign).toHaveBeenLastCalledWith('/start');
     forgetPlanPlace();
     fireEvent.click(screen.getByRole('button', { name: 'I already have an account' }));
     expect(keptPlanPlace()).toBe(PLACE);
@@ -100,7 +100,7 @@ describe("the website's page for a venue's link", () => {
     render(React.createElement(PlanLink));
     fireEvent.click(await screen.findByRole('button', { name: 'Start a plan here' }));
     expect(keptPlanPlace()).toBe(PLACE);
-    expect(assign).toHaveBeenCalledWith('/signup');
+    expect(assign).toHaveBeenCalledWith('/start');
   });
 
   test('only the headline waits for the name, in room kept for three lines, and nothing is hidden from a screen reader', () => {

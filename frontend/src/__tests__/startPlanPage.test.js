@@ -783,12 +783,12 @@ describe('where the page lives', () => {
     expect(rules.filter((l) => l.startsWith('/start'))).toEqual([]);
   });
 
-  test('nothing links to it yet', () => {
-    expect(read('src', 'website', 'LandingPage.js')).toContain('<a className="lp-btn lp-btn-cream lp-btn-lg" href="/signup">Start a plan</a>');
-    expect(read('src', 'website', 'PlanLink.js')).toContain("onClick={() => go('/signup')}>Start a plan here</button>");
-    const linked = /["'`]\/start["'`/?#]/;
-    for (const file of ['LandingPage.js', 'PlanLink.js', 'SiteNav.js', 'SiteFooter.js', 'GuestInvite.js', 'FriendLink.js']) {
-      expect([file, linked.test(read('src', 'website', file))]).toEqual([file, false]);
+  test("the landing page's Start a plan and a venue's Start a plan here lead to it, nothing else does, and search is not sent to it", () => {
+    expect(read('src', 'website', 'LandingPage.js')).toContain('<a className="lp-btn lp-btn-cream lp-btn-lg" href="/start">Start a plan</a>');
+    expect(read('src', 'website', 'PlanLink.js')).toContain("onClick={() => go('/start')}>Start a plan here</button>");
+    const linked = /["'`]\/start["'`/?#]/g;
+    for (const [file, times] of [['LandingPage.js', 1], ['PlanLink.js', 1], ['SiteNav.js', 0], ['SiteFooter.js', 0], ['GuestInvite.js', 0], ['FriendLink.js', 0]]) {
+      expect([file, (read('src', 'website', file).match(linked) || []).length]).toEqual([file, times]);
     }
     expect(read('public', 'sitemap.xml')).not.toMatch(/\/start</);
     expect(read('public', 'llms.txt')).not.toMatch(/flockcorp\.com\/start\b/);

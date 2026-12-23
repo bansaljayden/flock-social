@@ -412,7 +412,7 @@ describe('structural fingerprint', () => {
     expect((hero.match(/className="lp-btn\b/g) || []).length).toBe(1);
     expect(hero).not.toMatch(/lp-btn-ghost|lp-hero-cta/);
     const row = hero.slice(hero.indexOf('className="lp-hero-actions"'), hero.indexOf('className="lp-hero-code"'));
-    expect(row).toMatch(/href="\/signup">Start a plan</);
+    expect(row).toMatch(/href="\/start">Start a plan</);
     expect(row).toMatch(/<AppStoreBadge className="lp-appstore" \/>/);
     expect(hero).toMatch(/<p className="lp-hero-code">\s*<a href=\{GITHUB_URL\} target="_blank" rel="noopener noreferrer">Want to know the code\?<\/a>/);
     expect(CSS).not.toMatch(/\.lp-hero-cta\b/);
