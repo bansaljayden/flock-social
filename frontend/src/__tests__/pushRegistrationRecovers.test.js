@@ -49,14 +49,15 @@ const registrations = () => global.fetch.mock.calls
   .filter(([url]) => String(url).includes('/api/notifications/register'))
   .map(([, opts]) => [opts.headers.Authorization, JSON.parse(opts.body).token]);
 
+// Turns of the event loop, counted and never timed: all that is waited for here moves on promises.
+const { setImmediate: nextTurn } = require('timers');
 const flush = async (n = 30) => {
   for (let i = 0; i < n; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => nextTurn(resolve));
   }
 };
 const until = async (done) => {
-  const deadline = Date.now() + 10000;
-  while (!done() && Date.now() < deadline) await flush(1);
+  for (let i = 0; i < 1000 && !done(); i += 1) await flush(1);
   await flush();
 };
 
@@ -74,11 +75,20 @@ const holdClocks = (ms) => {
 const ringClocks = () => clocks.splice(0).forEach((fn) => fn());
 
 // Every watcher a test starts ends with it, or it would go on registering in the next one.
-const polls = new Set();
+// Its poll never runs on the real clock: a test ticks it, so no tick lands where none is meant.
+const polls = new Map();
 const listening = [];
 const real = { setInterval: global.setInterval, clearInterval: global.clearInterval };
-let pollEvery;
-const pollStopped = () => until(() => polls.size === 0);
+let lastPoll = 0;
+const tickPoll = () => [...polls.values()].forEach((fn) => fn());
+const pollStopped = async () => {
+  for (let i = 0; i < 10 && polls.size > 0; i += 1) {
+    await flush();
+    tickPoll();
+  }
+  await flush();
+  expect(polls.size).toBe(0);
+};
 const watch = (target) => {
   const add = target.addEventListener;
   jest.spyOn(target, 'addEventListener').mockImplementation((...args) => {
@@ -88,9 +98,8 @@ const watch = (target) => {
 };
 
 beforeEach(() => {
-  pollEvery = null;
-  global.setInterval = (fn, wait) => { const id = real.setInterval(fn, pollEvery ?? wait); polls.add(id); return id; };
-  global.clearInterval = (id) => { polls.delete(id); real.clearInterval(id); };
+  global.setInterval = (fn) => { lastPoll += 1; polls.set(lastPoll, fn); return lastPoll; };
+  global.clearInterval = (id) => { polls.delete(id); };
   watch(window);
   watch(document);
   jest.resetModules();
@@ -104,7 +113,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   if (realSetTimeout) { global.setTimeout = realSetTimeout; realSetTimeout = null; }
-  polls.forEach((id) => real.clearInterval(id));
   polls.clear();
   Object.assign(global, real);
   jest.restoreAllMocks();
@@ -238,6 +246,7 @@ describe('a sign-in is registered by its own request', () => {
     answer();
     await flush();
     expect(localStorage.getItem('flock_push_token')).toBeNull();
+    tickPoll();
     await until(() => localStorage.getItem('flock_push_token') === 'token-two');
     expect(registrations().pop()).toEqual([`Bearer ${second}`, 'token-two']);
   }, 30000);
@@ -254,6 +263,7 @@ describe('a sign-in is registered by its own request', () => {
     global.fetch.mockClear();
     const second = tokenFor(8);
     localStorage.setItem('flockToken', second);
+    tickPoll();
     await until(() => registrations().length > 0);
     expect(registrations()).toContainEqual([`Bearer ${second}`, 'token-one']);
   }, 30000);
@@ -331,7 +341,6 @@ describe('a sign-in is registered by its own request', () => {
   }, 30000);
 
   test('a first token that comes after the tries have run out is registered', async () => {
-    pollEvery = 10;
     const session = tokenFor(7);
     localStorage.setItem('flockToken', session);
     let asked = 0;
