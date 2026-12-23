@@ -107,7 +107,7 @@ export default function PlanLink() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    document.title = placeId ? 'Plan a night | Flock' : 'Place not found | Flock';
+    document.title = placeId ? 'Plan a meetup | Flock' : 'Place not found | Flock';
     const meta = document.createElement('meta');
     meta.name = 'robots';
     meta.content = 'noindex';
@@ -163,7 +163,7 @@ export default function PlanLink() {
         <BirdieStill bird={WARM_BIRD} size={72} eager />
         {placeId ? (
           <>
-            <h1 className={ready ? 'pl-title is-ready' : 'pl-title'}>{name ? `Plan a night at ${name} with your friends` : 'Plan a night here with your friends'}</h1>
+            <h1 className={ready ? 'pl-title is-ready' : 'pl-title'}>{name ? `Plan a meetup at ${name} with your friends` : 'Plan a meetup here with your friends'}</h1>
             <button type="button" className="pl-btn pl-btn-primary" onClick={() => go('/signup')}>Start a plan here</button>
             <button type="button" className="pl-btn pl-btn-quiet" onClick={() => go('/app')}>I already have an account</button>
           </>
