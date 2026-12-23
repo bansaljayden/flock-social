@@ -244,6 +244,13 @@ const eventTimeField = (chain) => scalarOnly(chain, 'event time')
   .custom((v) => toEventInstant(v) !== null).withMessage('Invalid event time')
   .customSanitizer(toEventInstant);
 
+// When a new link stops working, computed in SQL from the plan `f`'s own event_time so the
+// deadline follows the plan rather than the moment somebody pressed share.
+const LINK_EXPIRES_AT_SQL = `GREATEST(
+                  NOW() + INTERVAL '14 days',
+                  COALESCE(f.event_time AT TIME ZONE 'UTC', NOW()) + INTERVAL '7 days'
+                )`;
+
 // WHY BOTH. The deny list matches `POST /api/flocks/:id/join`. Rename that
 // route to `/accept`, mount this router under a second prefix, or add a new way
 // to become a member, and the pattern quietly stops matching while the routes
@@ -1506,14 +1513,9 @@ router.post('/:id/invite-link', requireVerified, param('id').isInt({ min: 1, max
     if (!token) {
       const { newLinkToken } = require('./guest');
       token = newLinkToken();
-      // expires_at is computed in SQL from the flock's own event_time so the deadline
-      // follows the plan rather than the moment somebody pressed share.
       const inserted = await pool.query(
         `INSERT INTO flock_invite_links (token, flock_id, created_by, expires_at)
-         SELECT $1, f.id, $3, GREATEST(
-                  NOW() + INTERVAL '14 days',
-                  COALESCE(f.event_time AT TIME ZONE 'UTC', NOW()) + INTERVAL '7 days'
-                )
+         SELECT $1, f.id, $3, ${LINK_EXPIRES_AT_SQL}
          FROM flocks f
           WHERE f.id = $2
             AND f.status NOT IN ('completed', 'cancelled')
@@ -2817,6 +2819,11 @@ module.exports = router;
 // property on the router for the same reason __testables below is: this module
 // exports an express router, and that is the only place to hang anything.
 module.exports.claimRsvpPush = claimRsvpPush;
+// The plan a visitor starts on the website (routes/guest.js POST /) is checked by these.
+module.exports.eventTimeField = eventTimeField;
+module.exports.VENUE_NAME_MAX = VENUE_NAME_MAX;
+module.exports.VENUE_ADDRESS_MAX = VENUE_ADDRESS_MAX;
+module.exports.LINK_EXPIRES_AT_SQL = LINK_EXPIRES_AT_SQL;
 
 module.exports.__testables = { pushInvitesToOffline, claimRsvpPush, flushRsvpWindow };
 

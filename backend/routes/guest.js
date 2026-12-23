@@ -3,14 +3,14 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { body, param, validationResult } = require('express-validator');
 const pool = require('../config/database');
-const { rejectIfProfane } = require('../utils/moderation');
+const { rejectIfProfane, rejectIfProfaneVenue, readsLikeContact, readsLikeLink } = require('../utils/moderation');
 // carryGuestVote is the one-vote rule for a guest who becomes a member; the
 // join route below uses it on both of its paths, and routes/flocks.js on the
 // in-app accept. RETIRE_ON_LINK_JOIN_SQL is which guest row that join may
 // retire (whose name it has to carry), and lockVoteSlot the lock it takes
 // first; utils/guestRsvp.js has why for both.
 const {
-  guestEntryId, carryGuestVote, lockVoteSlot, RETIRE_ON_LINK_JOIN_SQL, goingCount,
+  guestEntryId, carryGuestVote, lockVoteSlot, RETIRE_ON_LINK_JOIN_SQL, RETIRE_HOST_ON_CLAIM_SQL, goingCount,
 } = require('../utils/guestRsvp');
 // Shape before content — see validators/shape.js.
 const { scalarOnly, freeText } = require('../validators/shape');
@@ -40,6 +40,11 @@ const { reconfirmState, RECONFIRM_GUEST_WRITE_SQL, answeredWindow } = require('.
 // ask anyone what happened, so the window it names has to be the real one.
 const { waitPhrase, refusalBody } = require('../utils/retryAfter');
 const { ownAvatar } = require('../utils/ownAvatar');
+// A plan started on the website takes the checks, the link expiry and the link address a plan
+// made in the app takes.
+const { eventTimeField, VENUE_NAME_MAX, VENUE_ADDRESS_MAX, LINK_EXPIRES_AT_SQL } = require('./flocks');
+const { isPlaceIdShaped } = require('../utils/places');
+const { inviteBase } = require('../utils/inviteBase');
 
 const router = express.Router();
 
@@ -240,17 +245,23 @@ async function nameInUse(run, flockId, name) {
 // Resolve a link token to its live flock, or null.
 async function resolveLink(token) {
   // creator_id is read for the preview's host line, which a signed-in viewer with a block
-  // against the host does not get (GET /:token).
+  // against the host does not get (GET /:token). A plan started on the website (POST /) has no
+  // creator until an account keeps it, and its host is the guest row marked is_host.
   const r = await pool.query(
     `SELECT il.flock_id, f.name, f.event_time, f.venue_name,
-            f.status, f.creator_id, u.name AS host_name,
+            f.status, f.creator_id,
+            COALESCE(u.name, hg.name, '') AS host_name,
+            (f.creator_id IS NULL) AS unclaimed, hg.id AS host_guest_id,
             f.budget_enabled, f.budget_context, f.budget_locked,
             f.reconfirm_opened_at
      FROM flock_invite_links il
      JOIN flocks f ON f.id = il.flock_id
-     JOIN users u ON u.id = f.creator_id
+     LEFT JOIN users u ON u.id = f.creator_id
+     LEFT JOIN guest_rsvps hg ON hg.flock_id = f.id AND hg.is_host AND f.creator_id IS NULL
+                             AND COALESCE(hg.is_hidden, false) = false
      WHERE il.token = $1 AND il.revoked = false
-       AND il.expires_at > NOW()`,
+       AND il.expires_at > NOW()
+       AND (u.id IS NOT NULL OR f.web_ip_hash IS NOT NULL)`,
     [token]
   );
   return r.rows[0] || null;
@@ -387,7 +398,8 @@ async function announceGuestRsvp(req, link, { guestId, name, status, isNew }) {
     // point of sharing it.
     if (isNew && status === 'in') {
       const host = await pool.query('SELECT creator_id, name FROM flocks WHERE id = $1', [link.flock_id]);
-      if (host.rows.length) {
+      // A plan nobody has kept yet has no account to push to.
+      if (host.rows.length && host.rows[0].creator_id != null) {
         // That is verbatim the defect routes/flocks.js built the RSVP digest to
         // stop, and POST /:token/join below was already moved onto it; the guest
         // half of the same link was left behind.
@@ -447,6 +459,197 @@ async function guestBudgetSummary(link) {
   };
 }
 
+// A plan started on the website, before its host has an account. The plan has no creator and no
+// members: its host is a guest row marked is_host, and an account keeps the plan later through
+// POST /:token/join. Off unless WEB_PLAN_START is exactly "on".
+const WEB_PLAN_TITLE_MAX = 60;
+const WEB_PLAN_MAX_DAYS_AHEAD = 60;
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Counted in the flocks table, so a deploy does not hand anybody a fresh allowance.
+const WEB_PLANS_PER_ADDRESS_PER_HOUR = 5;
+const WEB_PLANS_PER_ADDRESS_PER_DAY = 15;
+const WEB_PLANS_PER_DAY = 300;
+
+// What a kept plan carries in place of the address digest: its members read the whole row
+// (routes/flocks.js selects f.*), and the digest is only for counting plans no account answers for.
+const KEPT_WEB_PLAN = 'kept';
+
+const webPlanStartOn = () => process.env.WEB_PLAN_START === 'on';
+
+function requireWebPlanStart(req, res, next) {
+  if (!webPlanStartOn()) return res.status(404).json({ error: 'Not found' });
+  return next();
+}
+
+// The address is kept as a keyed digest, the one a ban tombstone uses (routes/users.js).
+function webAddressHash(ip) {
+  const { identityDigest } = require('./users');
+  return identityDigest('web-plan-address', String(ip || 'unknown')) || 'unknown';
+}
+
+// $1 the address digest. Each *_frees_ms is how long until the oldest plan counted leaves its
+// window, which is when a full window has room again.
+const WEB_PLAN_BUDGET_SQL = `SELECT
+    COUNT(*) FILTER (WHERE web_ip_hash = $1 AND created_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 hour')::int AS address_hour,
+    COUNT(*) FILTER (WHERE web_ip_hash = $1)::int AS address_day,
+    COUNT(*)::int AS all_day,
+    EXTRACT(EPOCH FROM MIN(created_at) FILTER (WHERE web_ip_hash = $1 AND created_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 hour')
+            + INTERVAL '1 hour' - (NOW() AT TIME ZONE 'UTC')) * 1000 AS address_hour_frees_ms,
+    EXTRACT(EPOCH FROM MIN(created_at) FILTER (WHERE web_ip_hash = $1)
+            + INTERVAL '1 day' - (NOW() AT TIME ZONE 'UTC')) * 1000 AS address_day_frees_ms,
+    EXTRACT(EPOCH FROM MIN(created_at) + INTERVAL '1 day' - (NOW() AT TIME ZONE 'UTC')) * 1000 AS all_day_frees_ms
+  FROM flocks
+ WHERE web_ip_hash IS NOT NULL
+   AND created_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 day'`;
+
+// Which limit a reading is over, and the sentence for it, or null.
+function webPlanRefusal(used) {
+  const ms = (v) => Math.max(1000, Number(v) || 0);
+  if (used.address_hour >= WEB_PLANS_PER_ADDRESS_PER_HOUR) {
+    const wait = ms(used.address_hour_frees_ms);
+    return { ms: wait, error: `${WEB_PLANS_PER_ADDRESS_PER_HOUR} plans have been started from this connection in the last hour. You can start another ${waitPhrase(wait)}.` };
+  }
+  if (used.address_day >= WEB_PLANS_PER_ADDRESS_PER_DAY) {
+    const wait = ms(used.address_day_frees_ms);
+    return { ms: wait, error: `${WEB_PLANS_PER_ADDRESS_PER_DAY} plans have been started from this connection in the last day. You can start another ${waitPhrase(wait)}.` };
+  }
+  if (used.all_day >= WEB_PLANS_PER_DAY) {
+    const wait = ms(used.all_day_frees_ms);
+    return { ms: wait, error: `A lot of plans have been started here in the last day. You can start yours ${waitPhrase(wait)}.` };
+  }
+  return null;
+}
+
+// The plan a guest token already started, with its live link. The page keeps its token until an
+// answer comes back, so a request sent twice is answered with the plan the first one made.
+const WEB_PLAN_HELD_SQL = `SELECT f.name, f.event_time, f.venue_name, f.status, gr.name AS host_name,
+         (gr.is_host AND f.creator_id IS NULL AND COALESCE(gr.is_hidden, false) = false) AS is_open_host,
+         (SELECT il.token FROM flock_invite_links il
+           WHERE il.flock_id = f.id AND il.revoked = false AND il.expires_at > NOW()
+           ORDER BY il.created_at DESC LIMIT 1) AS token
+    FROM guest_rsvps gr
+    JOIN flocks f ON f.id = gr.flock_id
+   WHERE gr.guest_token = $1`;
+
+function webPlanAnswer(plan, token, hostName, guestToken) {
+  return {
+    token,
+    url: `${inviteBase()}/i/${token}`,
+    guestToken,
+    flock: {
+      name: plan.name,
+      when: plan.event_time || null,
+      chosenVenue: plan.venue_name || null,
+      status: plan.status,
+    },
+    host: firstNameOnly(hostName),
+    unclaimed: true,
+  };
+}
+
+// POST /api/guest — { name, title, eventTime, venue?: { placeId?, name, address? }, guestToken }
+router.post('/',
+  requireWebPlanStart,
+  [
+    freeText(body('name'), 'name').isLength({ min: 1, max: 60 }).withMessage('Tell them who you are'),
+    freeText(body('title'), 'plan name').isLength({ min: 1 }).withMessage('Give the plan a name')
+      .isLength({ max: WEB_PLAN_TITLE_MAX }).withMessage(`Plan name is too long (${WEB_PLAN_TITLE_MAX} characters max)`)
+      .custom((v) => !readsLikeContact(v)).withMessage('A plan name cannot have a link, a handle or a phone number in it'),
+    eventTimeField(body('eventTime').exists({ values: 'falsy' }).withMessage('Pick a day and a time')),
+    body('venue').optional({ values: 'null' })
+      .custom((v) => typeof v === 'object' && !Array.isArray(v)).withMessage('Invalid place'),
+    scalarOnly(body('venue.placeId').optional({ values: 'falsy' }), 'place id').trim().custom(isPlaceIdShaped).withMessage('Invalid place id'),
+    freeText(body('venue.name').optional(), 'place name').isLength({ max: VENUE_NAME_MAX }).withMessage('Place name is too long'),
+    freeText(body('venue.address').optional(), 'place address').isLength({ max: VENUE_ADDRESS_MAX }).withMessage('Place address is too long'),
+    // guest_rsvps.guest_token is a UUID column, and the page mints it.
+    scalarOnly(body('guestToken'), 'guest token').isUUID().withMessage('Invalid guest token'),
+  ],
+  async (req, res) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+
+      const { name, title, eventTime, guestToken } = req.body;
+      const venue = req.body.venue || null;
+      if (venue && !venue.name) return res.status(400).json({ error: 'Invalid place' });
+      const venueName = venue ? venue.name : null;
+      const placeId = venue && venue.placeId ? venue.placeId : null;
+      const venueAddress = venue && venue.address ? venue.address : null;
+
+      const at = new Date(eventTime).getTime();
+      if (at <= Date.now()) return res.status(400).json({ error: 'Pick a time that has not passed' });
+      if (at > Date.now() + WEB_PLAN_MAX_DAYS_AHEAD * DAY_MS) {
+        return res.status(400).json({ error: `Pick a time in the next ${WEB_PLAN_MAX_DAYS_AHEAD} days` });
+      }
+
+      if (rejectIfProfane(res, name)) return;
+      if (rejectIfProfane(res, title)) return;
+      if (venueName && rejectIfProfaneVenue(res, venueName, placeId)) return;
+      if (venueAddress && rejectIfProfaneVenue(res, venueAddress, placeId)) return;
+      if (readsLikeLink(venueName) || readsLikeLink(venueAddress)) {
+        return res.status(400).json({ error: 'A place cannot have a link in it' });
+      }
+
+      const addressHash = webAddressHash(req.ip);
+      const client = await pool.connect();
+      let made = null;
+      let held = null;
+      let refusal = null;
+      try {
+        await client.query('BEGIN');
+        // One at a time, so the counts below are the counts the insert commits against.
+        await client.query("SELECT pg_advisory_xact_lock(hashtext('web_plan_start'))");
+        held = (await client.query(WEB_PLAN_HELD_SQL, [guestToken])).rows[0] || null;
+        if (!held) {
+          refusal = webPlanRefusal((await client.query(WEB_PLAN_BUDGET_SQL, [addressHash])).rows[0]);
+        }
+        if (held || refusal) {
+          await client.query('ROLLBACK');
+        } else {
+          const plan = await client.query(
+            `INSERT INTO flocks (name, venue_name, venue_address, venue_id, event_time, web_ip_hash)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             RETURNING id, name, event_time, venue_name, status`,
+            [title, venueName, venueAddress, placeId, eventTime, addressHash]
+          );
+          await client.query(
+            `INSERT INTO guest_rsvps (flock_id, name, status, guest_token, is_host)
+             VALUES ($1, $2, 'in', $3, TRUE)`,
+            [plan.rows[0].id, name, guestToken]
+          );
+          const minted = await client.query(
+            `INSERT INTO flock_invite_links (token, flock_id, expires_at)
+             SELECT $1, f.id, ${LINK_EXPIRES_AT_SQL}
+               FROM flocks f WHERE f.id = $2
+             RETURNING token`,
+            [newLinkToken(), plan.rows[0].id]
+          );
+          await client.query('COMMIT');
+          made = { plan: plan.rows[0], token: minted.rows[0].token };
+        }
+      } catch (txErr) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw txErr;
+      } finally {
+        client.release();
+      }
+
+      if (refusal) return res.status(429).json(refusalBody(res, refusal.ms, refusal.error));
+      if (held) {
+        if (!held.is_open_host || !held.token) {
+          return res.status(409).json({ error: 'That did not go through. Reload the page and start again.' });
+        }
+        return res.json(webPlanAnswer(held, held.token, held.host_name, guestToken));
+      }
+      console.log('[Web plan] started plan', made.plan.id);
+      return res.status(201).json(webPlanAnswer(made.plan, made.token, name, guestToken));
+    } catch (err) {
+      console.error('Web plan start error:', err);
+      if (!res.headersSent) res.status(500).json({ error: 'Could not start this plan' });
+    }
+  }
+);
+
 // GET /:token is public and stays public: the link is the credential.
 async function viewerFrom(req) {
   const header = req.headers.authorization;
@@ -477,7 +680,10 @@ router.get('/:token',
       // page.
       const viewerId = await viewerFrom(req);
       const [hiddenIds, hostBlocked] = viewerId
-        ? await Promise.all([getInvisibleUserIds(viewerId), isBlockedBetween(viewerId, link.creator_id)])
+        ? await Promise.all([
+          getInvisibleUserIds(viewerId),
+          link.creator_id == null ? false : isBlockedBetween(viewerId, link.creator_id),
+        ])
         : [[], false];
 
       const [tallies, going, people, budget, reconfirm] = await Promise.all([
@@ -508,6 +714,8 @@ router.get('/:token',
         // First name only — the host invited these people, but the page is reachable by
         // anyone with the link, so keep it minimal.
         host: hostBlocked ? '' : firstNameOnly(link.host_name),
+        // Started on the website and not yet kept by an account: nobody can join it in the app.
+        unclaimed: link.unclaimed === true,
         going: going.rows[0].members + going.rows[0].guests,
         // A guest RSVP is NOT capped by this: guests have their own ceiling
         // and their own table, so the answer section below the join band keeps
@@ -1136,6 +1344,8 @@ router.post('/:token/me',
       res.json({
         name: g.name,
         status: g.status,
+        // The person who started this plan on the website, on the device that started it.
+        isHost: link.unclaimed === true && link.host_guest_id != null && g.id === link.host_guest_id,
         reconfirmed: windowOpen && answeredWindow(g.reconfirmed_at, link.reconfirm_opened_at),
         reconfirm: windowOpen ? reconfirm : null,
         budget,
@@ -1236,6 +1446,13 @@ router.post('/:token/reconfirm',
 
 // A leaked link must not be able to pack a flock.
 const LINK_JOIN_MEMBER_CAP = 50;
+
+// A plan started on the website has no members until its host keeps it, so nobody else can
+// join it yet.
+const UNCLAIMED_REFUSAL = {
+  code: 'unclaimed',
+  error: 'Whoever started this plan has not moved it into the app yet. Answer here with your name for now.',
+};
 
 // And one account cannot spend the route in a loop.
 const JOINS_PER_USER_PER_FLOCK = 10;
@@ -1364,6 +1581,8 @@ router.post('/:token/join',
       let overCap = false;
       let planOver = false;
       let refused = false;
+      let unclaimed = false;
+      let claiming = false;
       try {
         await client.query('BEGIN');
         // A join that may carry a guest vote takes the vote routes' flockvote:
@@ -1382,11 +1601,32 @@ router.post('/:token/join',
           await client.query('ROLLBACK');
         }
 
+        // Keeping a web plan: the caller holds its host row's token. Read under the row lock,
+        // so of two arriving together the second finds a creator and joins like anybody else.
+        if (!planOver && link.unclaimed) {
+          const owner = await client.query('SELECT creator_id FROM flocks WHERE id = $1', [link.flock_id]);
+          if (owner.rows[0] && owner.rows[0].creator_id == null) {
+            const host = guestUuid
+              ? await client.query(
+                `SELECT 1 FROM guest_rsvps
+                  WHERE flock_id = $1 AND guest_token = $2 AND is_host AND COALESCE(is_hidden, false) = false`,
+                [link.flock_id, guestUuid]
+              )
+              : { rows: [] };
+            if (host.rows.length > 0) {
+              claiming = true;
+            } else {
+              unclaimed = true;
+              await client.query('ROLLBACK');
+            }
+          }
+        }
+
         // Joining would hand over the venue, the time and the chat of a plan that has somebody in
         // it one of the two has blocked, while every read hides them from each other. A block that
         // let the person walk into the evening unseen would be worse than none, so the join is
         // refused.
-        if (!planOver) {
+        if (!planOver && !unclaimed) {
           const blocked = await client.query(ROSTER_BLOCK_SQL, [link.flock_id, req.user.id]);
           if (blocked.rows.length > 0) {
             refused = true;
@@ -1394,13 +1634,13 @@ router.post('/:token/join',
           }
         }
 
-        if (!planOver && !refused) {
+        if (!planOver && !unclaimed && !refused) {
           await client.query("SELECT pg_advisory_xact_lock(hashtext('flock_join:' || $1::text))", [String(link.flock_id)]);
         }
 
         // An already-invited account is not new weight on the flock: the host
         // put them there. Only a link walk-up is capped.
-        if (!planOver && !refused && !wasInvited) {
+        if (!planOver && !unclaimed && !refused && !wasInvited) {
           const count = await client.query(
             "SELECT COUNT(*)::int AS n FROM flock_members WHERE flock_id = $1 AND status = 'accepted'",
             [link.flock_id]
@@ -1411,7 +1651,22 @@ router.post('/:token/join',
           }
         }
 
-        if (!planOver && !refused && !overCap) {
+        if (claiming && !planOver && !refused && !overCap) {
+          // The same gate the member insert below carries, on the write that hands the plan over.
+          const kept = await client.query(
+            `UPDATE flocks SET creator_id = $2, web_ip_hash = $3, updated_at = NOW()
+              WHERE id = $1 AND creator_id IS NULL
+                AND EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND u.email_verified IS NOT FALSE)`,
+            [link.flock_id, req.user.id, KEPT_WEB_PLAN]
+          );
+          if (kept.rowCount === 0) {
+            unclaimed = true;
+            claiming = false;
+            await client.query('ROLLBACK');
+          }
+        }
+
+        if (!planOver && !unclaimed && !refused && !overCap) {
           // The last line of the unverified-account gate, at the write itself. requireVerified and
           // the middleware's deny list already refuse this request; this holds even if one of them
           // is not mounted. IS NOT FALSE, so a NULL reads as not gated (routes/flocks.js).
@@ -1429,7 +1684,9 @@ router.post('/:token/join',
           // HIDE, not delete: hidden rows keep their cap slot by the ledger's own rule,
           // and every read already filters is_hidden.
           if (guestUuid) {
-            const hid = await client.query(RETIRE_ON_LINK_JOIN_SQL, [link.flock_id, guestUuid, req.user.id]);
+            const hid = claiming
+              ? await client.query(RETIRE_HOST_ON_CLAIM_SQL, [link.flock_id, guestUuid, req.user.id])
+              : await client.query(RETIRE_ON_LINK_JOIN_SQL, [link.flock_id, guestUuid, req.user.id]);
             // Remembered for the fan-out after the response (see below).
             res.locals.hiddenGuestId = hid.rows.length ? hid.rows[0].id : null;
             // carryGuestVote keeps the newer pick, under the flockvote: lock, in this
@@ -1460,6 +1717,8 @@ router.post('/:token/join',
         return res.status(409).json({ error: 'This plan is over. Ask them to start a new one.' });
       }
 
+      if (unclaimed) return res.status(409).json(UNCLAIMED_REFUSAL);
+
       if (refused) {
         // The in-app accept's refusal, word for word (utils/blocks.js).
         return res.status(403).json(ROSTER_BLOCK_REFUSAL);
@@ -1472,7 +1731,7 @@ router.post('/:token/join',
         });
       }
 
-      res.json({ flockId: link.flock_id, flockName: link.name, joined });
+      res.json({ flockId: link.flock_id, flockName: link.name, joined, ...(claiming ? { claimed: true } : {}) });
 
       // Everything below is after the response: the membership is committed and
       // the joiner is not waiting on the rest of the flock finding out.

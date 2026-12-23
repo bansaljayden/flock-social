@@ -83,6 +83,14 @@ const RETIRE_ON_LINK_JOIN_SQL = `UPDATE guest_rsvps SET is_hidden = TRUE, retire
                         OR (strpos(n.said, ' ') > 0 AND left(n.account, length(n.said)) = n.said)))
   RETURNING id`;
 
+// The account that keeps a plan started on the website retires its host row whatever name the
+// row answered under: holding that row's token is the proof, where a link join has to match names.
+const RETIRE_HOST_ON_CLAIM_SQL = `UPDATE guest_rsvps SET is_hidden = TRUE, retired_at = NOW()
+  WHERE flock_id = $1 AND guest_token = $2 AND is_host AND COALESCE(is_hidden, false) = false
+    AND EXISTS (SELECT 1 FROM flocks f WHERE f.id = $1 AND f.creator_id = $3 AND f.status NOT IN ('completed', 'cancelled'))
+    AND EXISTS (SELECT 1 FROM flock_members fm WHERE fm.flock_id = $1 AND fm.user_id = $3 AND fm.status = 'accepted')
+  RETURNING id`;
+
 // The statuses that lock a plan's place in (routes/venues.js votingClosedFor).
 const LOCKED_IN = new Set(['confirmed', 'locked']);
 
@@ -199,4 +207,5 @@ module.exports = {
   lockVoteSlot,
   RETIRE_ON_INVITE_ACCEPT_SQL,
   RETIRE_ON_LINK_JOIN_SQL,
+  RETIRE_HOST_ON_CLAIM_SQL,
 };

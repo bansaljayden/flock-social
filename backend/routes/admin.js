@@ -355,7 +355,13 @@ router.get('/analytics', async (req, res) => {
       userStats,
       reliabilityDistribution,
     ] = await Promise.all([
-      pool.query('SELECT COUNT(*) AS count FROM flocks'),
+      // A plan started on the website is counted with the rest once an account has kept it.
+      pool.query(
+        `SELECT COUNT(*) FILTER (WHERE creator_id IS NOT NULL OR web_ip_hash IS NULL) AS count,
+        COUNT(*) FILTER (WHERE web_ip_hash IS NOT NULL) AS web_started,
+        COUNT(*) FILTER (WHERE web_ip_hash IS NOT NULL AND creator_id IS NOT NULL) AS web_kept
+       FROM flocks`
+      ),
 
       // A plan confirmed before migration 102 and then cancelled has no stamp, so it
       // still reads as unconfirmed.
@@ -363,7 +369,8 @@ router.get('/analytics', async (req, res) => {
         `SELECT
         COUNT(*) FILTER (WHERE status = 'completed' OR (status = 'cancelled' AND confirmed_at IS NOT NULL)) AS confirmed,
         COUNT(*) FILTER (WHERE status IN ('completed', 'cancelled')) AS terminal
-       FROM flocks`
+       FROM flocks
+       WHERE creator_id IS NOT NULL OR web_ip_hash IS NULL`
       ),
 
       pool.query(
@@ -446,6 +453,11 @@ router.get('/analytics', async (req, res) => {
 
     res.json({
       totalFlocks: parseInt(totalFlocks.rows[0].count),
+      // Plans started on the website that are still on file, and how many an account kept.
+      webPlans: {
+        started: parseInt(totalFlocks.rows[0].web_started) || 0,
+        kept: parseInt(totalFlocks.rows[0].web_kept) || 0,
+      },
       // No ended plan is no share, not 0%.
       completionRate: terminal > 0 ? Math.round(((parseInt(cr.confirmed) || 0) / terminal) * 100) : null,
       endedPlans: terminal,
@@ -1317,6 +1329,85 @@ router.put('/reports/:id', async (req, res) => {
   } catch (err) {
     console.error('Admin moderate error:', err);
     res.status(500).json({ error: 'Failed to apply action' });
+  }
+});
+
+// POST /api/admin/web-plans/:ref/takedown — take down a plan started on the website that no
+// account has kept. :ref is the plan's id or the token in its link. The link stops working and
+// the plan is cancelled; services/flockSweep.js deletes it 30 days after its time. Nobody is told:
+// the plan has no members, and its page answers 404 from here on.
+// A token carries a letter, so a number too large to be an id is never looked up as one.
+const WEB_PLAN_LINK_TOKEN = /^(?=.*[A-Za-z])[A-Za-z0-9]{8,64}$/;
+const NO_WEB_PLAN = 'Web plan not found';
+
+router.post('/web-plans/:ref/takedown', async (req, res) => {
+  try {
+    const { reason } = req.body || {};
+    if (reason !== undefined && reason !== null) {
+      if (typeof reason !== 'string') {
+        return res.status(400).json({ error: 'reason must be text' });
+      }
+      if (reason.length > 1000) {
+        return res.status(400).json({ error: 'reason is too long (max 1000 characters)' });
+      }
+    }
+
+    let flockId = serialId(req.params.ref);
+    if (flockId === null) {
+      const ref = String(req.params.ref);
+      if (!WEB_PLAN_LINK_TOKEN.test(ref)) return res.status(404).json({ error: NO_WEB_PLAN });
+      const viaLink = await pool.query('SELECT flock_id FROM flock_invite_links WHERE token = $1', [ref]);
+      if (viaLink.rows.length === 0) return res.status(404).json({ error: NO_WEB_PLAN });
+      flockId = viaLink.rows[0].flock_id;
+    }
+
+    // The link, the plan and the audit row commit together or not at all, as on a report.
+    const client = await pool.connect();
+    let refusal = null;
+    try {
+      await client.query('BEGIN');
+      // The row lock a claim takes, so a plan cannot be kept halfway through this.
+      const plan = await client.query(
+        'SELECT creator_id, web_ip_hash FROM flocks WHERE id = $1 FOR UPDATE',
+        [flockId]
+      );
+      const row = plan.rows[0];
+      if (!row || row.web_ip_hash == null) {
+        refusal = { status: 404, error: NO_WEB_PLAN };
+      } else if (row.creator_id != null) {
+        refusal = { status: 409, error: 'An account has kept that plan, so it is a plan in the app now. Act on a report about it instead.' };
+      } else {
+        const revoked = await client.query(
+          'UPDATE flock_invite_links SET revoked = true WHERE flock_id = $1 AND revoked = false',
+          [flockId]
+        );
+        const cancelled = await client.query(
+          "UPDATE flocks SET status = 'cancelled', updated_at = NOW() WHERE id = $1 AND status <> 'cancelled'",
+          [flockId]
+        );
+        if ((revoked.rowCount || 0) === 0 && (cancelled.rowCount || 0) === 0) {
+          refusal = { status: 409, error: 'That plan has already been taken down.' };
+        } else {
+          await client.query(
+            `INSERT INTO moderation_actions (moderator_id, action, content_type, content_id, reason)
+             VALUES ($1, 'content_hidden', 'web_plan', $2, $3)`,
+            [req.user.id, flockId, reason || null]
+          );
+        }
+      }
+      await client.query(refusal ? 'ROLLBACK' : 'COMMIT');
+    } catch (txErr) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw txErr;
+    } finally {
+      client.release();
+    }
+
+    if (refusal) return res.status(refusal.status).json({ error: refusal.error });
+    res.json({ message: 'Action applied', action: 'content_hidden', flockId });
+  } catch (err) {
+    console.error('Admin web plan takedown error:', err);
+    res.status(500).json({ error: 'Failed to take the plan down' });
   }
 });
 

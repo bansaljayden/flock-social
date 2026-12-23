@@ -144,6 +144,22 @@ function rejectIfProfaneVenue(res, text, placeId) {
   return false;
 }
 
+// A way to reach somebody outside the app: a link, an @handle or email address, or a phone
+// number. Nine digits, so a date typed as 12-25-2026 is not read as a number to call.
+const LINK_SHAPE = /https?:|:\/\/|www\.|[a-z0-9-]\.(?:com|net|org|io|co|me|app|ly|gg|tv|xyz|info|biz|link|site|shop|online|uk|us|ru|cn)\b|[a-z0-9-]\.[a-z]{2,}\//i;
+const HANDLE_SHAPE = /@[a-z0-9_.]{2,}/i;
+const PHONE_SHAPE = /(?:\d[\s().+-]*){9,}/;
+
+function readsLikeLink(text) {
+  return typeof text === 'string' && LINK_SHAPE.test(text.normalize('NFKC'));
+}
+
+function readsLikeContact(text) {
+  if (typeof text !== 'string') return false;
+  const plain = text.normalize('NFKC');
+  return LINK_SHAPE.test(plain) || HANDLE_SHAPE.test(plain) || PHONE_SHAPE.test(plain);
+}
+
 // A safety default has to be the DEFAULT.
 const IMAGE_MODERATION_REQUIRED =
   process.env.IMAGE_MODERATION_REQUIRED === 'true' ||
@@ -750,6 +766,8 @@ module.exports = {
   CHAT_BLOCKED,
   rejectIfProfaneVenue,
   moderateVenueText,
+  readsLikeLink,
+  readsLikeContact,
   VENUE_REJECTED_MESSAGE,
   PROVIDER_ALLOWED,
   moderateImage,

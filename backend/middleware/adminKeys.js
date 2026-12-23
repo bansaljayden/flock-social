@@ -64,6 +64,7 @@ const ADMIN_KEY_REFUSED_ROUTES = Object.freeze([
   { method: 'POST', path: '/api/admin/keys', why: 'Minting a key takes a person signed in. A key never makes another key.' },
   { method: 'GET', path: '/api/admin/keys', why: 'A key cannot list keys.' },
   { method: 'PUT', path: '/api/admin/reports/:id', why: 'Moderation decisions ban and unban accounts, which ends or restores their sessions, and hide or restore content. They stay with a person at the console.' },
+  { method: 'POST', path: '/api/admin/web-plans/:ref/takedown', why: 'Taking a plan down is a moderation decision, and those stay with a person at the console.' },
   { method: 'GET', path: '/api/admin/reports/:id/image', why: "Reported photos, which can come from a minor's camera roll, are opened by a person, and each opening is recorded against that person." },
   { method: 'GET', path: '/api/admin/reports/:id/content', why: 'Reported content in full, on the same rule as the photos.' },
   { method: 'PUT', path: '/api/admin/venues/:profileId/verify', why: 'Verification decides who may speak as a business, a permission on another account.' },

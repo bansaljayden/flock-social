@@ -20,6 +20,8 @@ const INCOMING_FLOCKS_SQL = `SELECT f.id, f.event_time, f.status,
                      AND vm.status = 'accepted'
                   WHERE vv.flock_id = f.id AND vv.venue_id = $1))
              )
+         -- A plan started on the website counts once an account has kept it.
+         AND f.creator_id IS NOT NULL
          AND f.event_time IS NOT NULL
          AND f.event_time > (NOW() AT TIME ZONE 'UTC') - INTERVAL '12 hours'
          AND f.event_time < (NOW() AT TIME ZONE 'UTC') + INTERVAL '7 days'
