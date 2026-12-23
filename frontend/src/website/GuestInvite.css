@@ -827,6 +827,7 @@
   font-weight: 600;
   color: var(--gi-invite-ink);
   overflow-wrap: anywhere;
+  text-wrap: balance;
   -webkit-user-select: all;
   user-select: all;
 }

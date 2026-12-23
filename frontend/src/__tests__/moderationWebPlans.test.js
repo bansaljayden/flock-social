@@ -102,7 +102,7 @@ describe('the section lists what the server returns', () => {
     const card = cardOf('Bowling night');
     expect(card.textContent).toContain('Lucky Strike');
     expect(card.textContent).toContain('host: Dana');
-    expect(card.textContent).toContain('3 guests');
+    expect(card.textContent).toContain('3 answers');
     expect(card.textContent).toContain(`for ${new Date('2026-12-24T23:00:00Z').toLocaleString('en-US')}`);
     expect(card.textContent).toContain(`made ${new Date('2026-12-22T15:30:00Z').toLocaleString('en-US')}`);
 
@@ -116,15 +116,15 @@ describe('the section lists what the server returns', () => {
     expect(calls.filter((c) => c.path === WEB_PLANS && c.method === 'GET')).toHaveLength(1);
   });
 
-  test('missing fields read as words, and one guest is not "1 guests"', async () => {
+  test('missing fields read as words, and one answer is not "1 answers"', async () => {
     serveWebPlans({ list: [aPlan({ title: 'Quiet one', placeName: null, hostName: null, eventTime: null, guestCount: 1, link: null })] });
     await renderConsole();
 
     const card = cardOf('Quiet one');
     expect(card.textContent).toContain('No place chosen');
     expect(card.textContent).toContain('host: no name given');
-    expect(card.textContent).toContain('1 guest');
-    expect(card.textContent).not.toContain('1 guests');
+    expect(card.textContent).toContain('1 answer');
+    expect(card.textContent).not.toContain('1 answers');
     expect(card.textContent).toContain('no time set');
     expect(card.textContent).toContain('Its link no longer works.');
     expect(card.textContent).not.toMatch(/undefined|\bnull\b|Invalid Date/);
