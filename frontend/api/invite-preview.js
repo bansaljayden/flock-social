@@ -24,6 +24,9 @@ const crypto = require('crypto');
 // LINK_TOKEN_PARAM_MAX 64 in backend/routes/guest.js.
 const TOKEN_RE = /^[A-Za-z0-9]{8,64}$/;
 
+// A venue's /plan/<place id> link: the shape in src/lib/planLink.js.
+const PLACE_RE = /^[A-Za-z0-9_-]{6,128}$/;
+
 const CANONICAL_HOST = 'https://www.flockcorp.com';
 
 // Absolute, on the canonical host, because several scrapers do not follow the apex -> www
@@ -239,7 +242,7 @@ function renderPage(opts) {
     : OG_IMAGE;
   const ogImageAlt = opts.card ? opts.card.name + ' on Flock' : OG_IMAGE_ALT;
   // A plan started on the website is shared as /w/<token>, a path the iPhone app does not claim.
-  const at = opts.path === 'w' ? '/w/' : '/i/';
+  const at = opts.path === 'w' ? '/w/' : opts.path === 'plan' ? '/plan/' : '/i/';
   const url = opts.token ? esc(CANONICAL_HOST + at + opts.token) : '';
   // Relative so it stays on whichever host served the page (www, or a preview
   // deployment).
@@ -276,7 +279,7 @@ function renderPage(opts) {
     + '<p class="ip-brand"><a href="/">Flock</a></p>\n'
     + '<h1>' + title + '</h1>\n'
     + '<p class="ip-meta">' + description + '</p>\n'
-    + '<p><a class="ip-cta" href="' + href + '">Open the invite</a></p>\n'
+    + '<p><a class="ip-cta" href="' + href + '">' + (opts.path === 'plan' ? 'Start a plan here' : 'Open the invite') + '</a></p>\n'
     + '<p class="ip-foot">Flock is a free app for sorting out where a group is going.</p>\n'
     + '</main>\n'
     + '</body>\n'
@@ -416,6 +419,40 @@ async function serve(req, res, path) {
   }
 }
 
+// The verified venue's name, or '' when there is none or the read fails.
+async function venueNameOf(place) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  try {
+    const upstream = await fetch(API_BASE + '/api/venues/public-name/' + encodeURIComponent(place), {
+      signal: controller.signal,
+      headers: { Accept: 'application/json', 'User-Agent': 'FlockInvitePreview/1.0 (+https://www.flockcorp.com)' },
+    });
+    if (upstream.status !== 200) return '';
+    const body = await upstream.json();
+    return clean(body && body.name, 55);
+  } catch (err) {
+    return '';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function venue(req, res) {
+  const raw = req && req.query ? req.query.place : '';
+  const place = typeof raw === 'string' && PLACE_RE.test(raw) ? raw : '';
+  if (!place) {
+    sendGeneric(res, '', 'plan');
+    return;
+  }
+  const name = await venueNameOf(place);
+  const copy = composed(
+    name ? 'Plan a meetup at ' + name + ' with your friends' : 'Plan a meetup here with your friends',
+    'Pick a time and send one link. Your friends answer and vote without downloading an app.'
+  );
+  send(res, renderPage({ title: copy.title, description: copy.description, token: place, path: 'plan' }), false);
+}
+
 function handler(req, res) {
   return serve(req, res, 'i');
 }
@@ -423,6 +460,8 @@ function handler(req, res) {
 module.exports = handler;
 // The same card for /w/<token> (functions/_middleware.js).
 module.exports.webPlan = (req, res) => serve(req, res, 'w');
+// A venue's /plan/<place id> link.
+module.exports.venue = venue;
 
 // Named handles for unit testing. Vercel treats the function itself as the
 // handler and ignores extra properties hung off it.

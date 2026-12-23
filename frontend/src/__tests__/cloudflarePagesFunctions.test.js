@@ -52,6 +52,11 @@ const UA = {
   imessage: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0',
   applebot: 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15 (Applebot/0.1)',
   googlebot: 'Mozilla/5.0 (compatible; Googlebot/2.1)',
+  snapchatIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 13_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0.4 Mobile/15E148 Safari/604.1 Snapchat/11.9.0.45 (like Safari/604.1)',
+  snapchatAndroid: 'Mozilla/5.0 (Linux; Android 12; Pixel 6 Pro; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/103.0 Mobile Safari/537.36Snapchat/11.83.0.31 (Pixel 6 Pro; Android 12)',
+  pinterestIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [Pinterest/iOS]',
+  snapPreview: 'Snap URL Preview Service; bot; snapchat; https://developers.snap.com/robots',
+  pinterestbot: 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 (compatible; Pinterestbot/1.0; +http://www.pinterest.com/bot.html)',
   gptbot: 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.3)',
 };
 
@@ -62,6 +67,7 @@ const PAYLOAD = {
   going: 4,
   venues: [],
 };
+const PLACE = 'ChIJFUTkSAAvxIkR_Ns7sFOyMBg';
 const CARD_PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), crypto.randomBytes(64)]);
 
 // The preview page the handler renders for PAYLOAD, built the handler's way.
@@ -80,6 +86,7 @@ function railway(u) {
   if (u.pathname.startsWith('/api/guest/')) {
     return u.pathname === '/api/guest/' + GOOD_TOKEN ? json(200, PAYLOAD) : json(404, { error: 'This invite link is no longer active' });
   }
+  if (u.pathname === '/api/venues/public-name/' + PLACE) return json(200, { name: 'Tom & Jo\'s Cafe' });
   if (u.pathname.startsWith('/api/public/demo/')) return json(200, { ok: true }, { 'Cache-Control': 'private, no-store' });
   if (u.pathname === '/api/og/invite') {
     return new Response(CARD_PNG, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' } });
@@ -398,6 +405,61 @@ describe('who gets what', () => {
     // Bare /w is its own file.
     const { context, res } = await run(SITE + '/w', { headers: { 'User-Agent': UA.twitterbot } });
     expect(res === context.staticAnswer).toBe(true);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  test("somebody in Snapchat's or Pinterest's own browser gets the page, and their preview bots get the card", async () => {
+    for (const route of ['/i/' + GOOD_TOKEN, '/w/' + GOOD_TOKEN, '/plan/' + PLACE]) {
+      for (const who of ['snapchatIphone', 'snapchatAndroid', 'pinterestIphone']) {
+        const shell = new Response(SHELL);
+        const { res } = await run(SITE + route, { headers: { 'User-Agent': UA[who] }, env: { ASSETS: { fetch: async () => shell } } });
+        expect([route, who, res === shell]).toEqual([route, who, true]);
+      }
+      for (const who of ['snapPreview', 'pinterestbot']) {
+        const { res } = await run(SITE + route, { headers: { 'User-Agent': UA[who] } });
+        expect([route, who, (await res.text()).includes('og:url" content="' + SITE + route + '"')]).toEqual([route, who, true]);
+      }
+    }
+  });
+
+  test("a venue's /plan/ link previews with the venue's name, escaped, and is never kept", async () => {
+    for (const ua of [UA.imessage, UA.snapPreview, UA.twitterbot]) {
+      const { res } = await run(SITE + '/plan/' + PLACE + '?fbclid=1', { headers: { 'User-Agent': ua } });
+      const html = await res.text();
+      expect(res.status).toBe(200);
+      expect(html).toContain('<meta property="og:title" content="Plan a meetup at Tom &amp; Jo&#39;s Cafe with your friends">');
+      expect(html).toContain('<meta property="og:url" content="' + SITE + '/plan/' + PLACE + '">');
+      expect(html).toContain('href="/plan/' + PLACE + '?open=1">Start a plan here</a>');
+      expect(html).not.toMatch(/Open the invite|\/i\//);
+      expect(res.headers.get('Cache-Control')).toBe('private, no-store, max-age=0');
+      expectSecurityHeaders(res, ['Referrer-Policy']);
+    }
+    expect(global.caches.default.store.size).toBe(0);
+  });
+
+  test('a place with no verified venue, or a backend that is down, previews without a name', async () => {
+    const title = async (place) => /og:title" content="([^"]*)"/.exec(await (await run(SITE + '/plan/' + place, { headers: { 'User-Agent': UA.twitterbot } })).res.text())[1];
+    expect(await title('ChIJnobodyClaimed')).toBe('Plan a meetup here with your friends');
+    backend = async () => { throw new Error('down'); };
+    expect(await title(PLACE)).toBe('Plan a meetup here with your friends');
+    const before = upstream.length;
+    for (const bad of ['abc', 'not%20a%20place', '%3Cscript%3E']) expect(await title(bad)).toBe('Flock | Nurturing friendship, one flock at a time');
+    expect(upstream).toHaveLength(before);
+  });
+
+  test('on /plan/, people, ?open and anything but one path segment get the page, from the /plan file', async () => {
+    const cases = [
+      ['/plan/' + PLACE, UA.person], ['/plan/' + PLACE, UA.safari], ['/plan/' + PLACE, UA.googlebot], ['/plan/' + PLACE, UA.gptbot],
+      ['/plan/' + PLACE + '?open=1', UA.imessage], ['/plan/', UA.twitterbot], ['/plan/' + PLACE + '/', UA.twitterbot],
+    ];
+    for (const [route, ua] of cases) {
+      const shell = new Response(SHELL);
+      const assets = jest.fn(async () => shell);
+      const { res } = await run(SITE + route, { headers: { 'User-Agent': ua, 'If-None-Match': '"abc"' }, env: { ASSETS: { fetch: assets } } });
+      expect([route, ua, res === shell]).toEqual([route, ua, true]);
+      const asked = assets.mock.calls[0][0];
+      expect([route, new URL(asked.url).pathname, asked.headers.get('If-None-Match')]).toEqual([route, '/plan', '"abc"']);
+    }
     expect(global.fetch).not.toHaveBeenCalled();
   });
 

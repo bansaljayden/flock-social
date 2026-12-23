@@ -137,7 +137,7 @@ describe('cloudflare/ is vercel.json, value for value', () => {
     expect(routes.exclude).toEqual([]);
     expect(new Set(routes.include)).toEqual(new Set([
       '/', '/landing', '/about', '/support', '/privacy', '/terms',
-      '/i/*', '/w/*', '/relay/public/*', '/api/*', '/bg-city.mp4', '/404', '/404.html',
+      '/i/*', '/w/*', '/plan/*', '/relay/public/*', '/api/*', '/bg-city.mp4', '/404', '/404.html',
     ]));
     // Every function file is under a routed path, and every api/ handler a
     // function wraps has one at its own /api/<name> URL, as on Vercel.
@@ -183,6 +183,14 @@ describe('cloudflare/ is vercel.json, value for value', () => {
     expect(routes.include).toContain('/w/*');
     const rules = read('cloudflare/_redirects').split(/\r?\n/).filter((l) => l.trim() && !l.trim().startsWith('#'));
     expect(rules.filter((l) => l.startsWith('/w') || l.startsWith('/i'))).toEqual([]);
+  });
+
+  test('/plan and /plan/* carry the same headers, /plan is a file the build writes, and the rewrite stays behind the middleware', () => {
+    const byPath = new Map(headerBlocks(read('cloudflare/_headers')).map((b) => [b.path, b.headers]));
+    expect(byPath.get('/plan')).toEqual(byPath.get('/plan/*'));
+    expect(byPath.get('/plan')).toEqual({ 'X-Robots-Tag': 'noindex', 'Cache-Control': 'public, max-age=0, must-revalidate' });
+    expect(build.APP_ROUTES).toContain('/plan');
+    expect(read('cloudflare/_redirects')).toMatch(/^\/plan\/\* \/ 200\r?$/m);
   });
 
   test('package.json runs the build as build:cloudflare and leaves build as it was', () => {
@@ -490,6 +498,7 @@ describe('finishing an output directory', () => {
       '/signup': app,
       '/i': style(files['guestinvite.css']),
       '/w': style(files['guestinvite.css']),
+      '/plan': script(files['planlink.js']),
     };
     expect(build.SHELL_CHUNKS.map((s) => s.route).sort()).toEqual(Object.keys(hints).sort());
     const check = () => {
@@ -508,10 +517,6 @@ describe('finishing an output directory', () => {
       }
     };
     check();
-    // /plan/<place> is answered with index.html, so its chunk is named in a header: at the
-    // main script's priority and without the display face, which would both be sent first.
-    expect(headerBlocks(page('_headers')).find((b) => b.path === '/plan/*').headers.Link)
-      .toBe('</static/js/planlink.3d3d3d3d.chunk.js>; rel=preload; as=script; fetchpriority=low');
     // A second run over the same output adds nothing twice.
     finish();
     check();

@@ -208,7 +208,11 @@ https://:version.:project.pages.dev/*
   Cache-Control: private, no-store
 
 # A venue's link (website/PlanLink.js). It names a public place, not a person, so it
-# carries the app shell's headers.
+# carries the app shell's headers. The middleware answers /plan/<place id> with the /plan file.
+/plan
+  X-Robots-Tag: noindex
+  Cache-Control: public, max-age=0, must-revalidate
+
 /plan/*
   X-Robots-Tag: noindex
   Cache-Control: public, max-age=0, must-revalidate
