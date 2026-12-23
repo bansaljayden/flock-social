@@ -637,7 +637,7 @@ html:has(.lp) body { overflow-x: clip; }
 /* The code on GitHub: a link, underlined, in the lead's own --cream-2. */
 /* 6px: the link's own 10px of padding makes the rest of the gap, and it
    reads as part of the row above it. */
-.lp-hero-code { margin-top: 6px; }
+.lp-hero-code { display: flex; flex-wrap: wrap; column-gap: clamp(12px, 3vw, 24px); margin-top: 6px; }
 .lp-hero-code a {
   display: inline-block;
   padding: 10px 0;

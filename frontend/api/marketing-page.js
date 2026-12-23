@@ -45,6 +45,7 @@ const PAGE_BLOCKS = {
     ["h1", "Nurturing friendship, one flock at a time."],
     ["p", "Flock is an app that helps a group of friends finalize plans by integrating artificial intelligence & industry-leading features while providing venues with insights into consumer demand."],
     ["p", "Now on the App Store"],
+    ["p", "Run a venue? Start here"],
     ["p", "Want to know the code?"],
     ["h2", "See how busy it will be before anyone leaves."],
     ["p", "Search any place below. Where Flock knows a place’s usual week, its crowd model, Starling, forecasts how far each hour will run above or below that week, based on things like the weather and the venues nearby. Everywhere else, Flock goes by what’s typical for that kind of place. Packed? It suggests a quieter spot nearby."],
