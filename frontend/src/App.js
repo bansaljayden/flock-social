@@ -6231,7 +6231,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         if (invite && invite.needsEmailVerification) {
           if (!inviteVerifyAskedRef.current) {
             inviteVerifyAskedRef.current = true;
-            setVerifyPrompt(invite.flockName ? `join ${invite.flockName}` : 'join this flock');
+            setVerifyPrompt(invite.flockName && pendingInvite()?.keep ? `keep ${invite.flockName}` : invite.flockName ? `join ${invite.flockName}` : 'join this flock');
             setVerifyNote('');
           }
         } else if (invite && invite.refused) {

@@ -209,6 +209,7 @@
 
 .gi-notice p { margin: 0; font-size: 15px; color: var(--gi-ink-2); }
 .gi-notice strong { color: var(--gi-ink); font-weight: 700; }
+.gi-notice .gi-row { margin-top: 12px; }
 
 /* ---------- sections ---------- */
 

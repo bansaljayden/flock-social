@@ -20,7 +20,10 @@ const GUIDELINES_URL = 'https://www.flockcorp.com/guidelines';
 const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, initialEmail }) => {
   const [name, setName] = useState(pendingGuestName);
   // The plan an invite is being kept for, which the app joins once the account is confirmed.
-  const [joining] = useState(() => pendingInvite()?.flockName || null);
+  const [invite] = useState(pendingInvite);
+  const joining = invite?.flockName || null;
+  // The plan's starter keeps it; anybody invited joins it.
+  const verb = invite?.keep ? 'keep' : 'join';
   useEffect(() => { forgetGuestName(); }, []);
   const [email, setEmail] = useState(() => (typeof initialEmail === 'string' ? initialEmail : ''));
   const [password, setPassword] = useState('');
@@ -243,8 +246,8 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, initialEmail }) => {
             <img className="auth-mark" src="/logo192.png" alt="" aria-hidden="true" />
             <h1 className="auth-h1">Confirm your email</h1>
             {linkSent
-              ? <p className="auth-sub" style={{ maxWidth: 'none' }}>We sent a link to {email}. {joining ? `Open it to join ${joining}.` : 'Open it and you are in.'}</p>
-              : <p className="auth-sub" style={{ maxWidth: 'none' }}>The link to {email} did not go out. {joining ? `Ask for it below to join ${joining}.` : 'Ask for it below.'}</p>}
+              ? <p className="auth-sub" style={{ maxWidth: 'none' }}>We sent a link to {email}. {joining ? `Open it to ${verb} ${joining}.` : 'Open it and you are in.'}</p>
+              : <p className="auth-sub" style={{ maxWidth: 'none' }}>The link to {email} did not go out. {joining ? `Ask for it below to ${verb} ${joining}.` : 'Ask for it below.'}</p>}
           </>
         )}
         /* The way forward is the filled button, in the actions bar with every other auth

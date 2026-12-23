@@ -20,7 +20,7 @@ const HOST = ['7'.repeat(8), '7'.repeat(4), `4${'7'.repeat(3)}`, `8${'7'.repeat(
 
 // What website/GuestInvite.js writes on Keep this plan (stashInvite).
 const stash = () => window.localStorage.setItem('flock_pending_invite', JSON.stringify({
-  token: TOKEN, at: Date.now(), flockName: 'Dinner Friday', guestToken: HOST,
+  token: TOKEN, at: Date.now(), flockName: 'Dinner Friday', guestToken: HOST, keep: true,
 }));
 
 function fail(status, data = {}) {
@@ -38,7 +38,7 @@ beforeEach(() => {
 
 test('the join carries the host token, and the plan it hands over is the one opened', async () => {
   stash();
-  expect(handoff.pendingInvite()).toEqual({ token: TOKEN, flockName: 'Dinner Friday', guestToken: HOST });
+  expect(handoff.pendingInvite()).toEqual({ token: TOKEN, flockName: 'Dinner Friday', guestToken: HOST, keep: true });
   joinFlockByInviteToken.mockResolvedValue({ flockId: 41, flockName: 'Dinner Friday', joined: true, claimed: true });
   const result = await handoff.redeemPendingInvite();
   expect(joinFlockByInviteToken).toHaveBeenCalledTimes(1);
@@ -60,7 +60,7 @@ test('an account whose email is not confirmed yet keeps the stash, host token an
   stash();
   joinFlockByInviteToken.mockRejectedValue(fail(403, { error: 'Confirm your email first', emailVerificationRequired: true }));
   expect(await handoff.redeemPendingInvite()).toEqual({ needsEmailVerification: true, flockName: 'Dinner Friday' });
-  expect(handoff.pendingInvite()).toEqual({ token: TOKEN, flockName: 'Dinner Friday', guestToken: HOST });
+  expect(handoff.pendingInvite()).toEqual({ token: TOKEN, flockName: 'Dinner Friday', guestToken: HOST, keep: true });
   // Confirmed: the same stash finishes the join.
   joinFlockByInviteToken.mockResolvedValue({ flockId: 41, flockName: 'Dinner Friday', joined: true, claimed: true });
   expect(await handoff.redeemPendingInvite()).toEqual({ flockId: 41, flockName: 'Dinner Friday', joined: true });
@@ -77,4 +77,23 @@ test('an account that is not the host is told so in the server\'s sentence, once
   // The app shows a refusal's sentence and opens the plan of a join that worked.
   const app = read('App.js');
   expect(app).toMatch(/\} else if \(invite && invite\.refused\) \{[\s\S]{0,300}?showToast\(invite\.message, 'error'\);\n\s*\} else if \(invite\) \{\n\s*openJoinedFlock\(invite\);/);
+});
+
+test('only the guest page\'s own true marks a stash as a keep', () => {
+  const kept = (keep) => {
+    window.localStorage.setItem('flock_pending_invite', JSON.stringify({
+      token: TOKEN, at: Date.now(), flockName: 'Dinner Friday', guestToken: null, ...(keep === undefined ? {} : { keep }),
+    }));
+    return handoff.pendingInvite();
+  };
+  expect(kept(true).keep).toBe(true);
+  for (const other of [undefined, false, 'true', 1]) expect(kept(other)).toEqual({ token: TOKEN, flockName: 'Dinner Friday', guestToken: null });
+  handoff.rememberInvite(TOKEN, { flockName: 'Dinner Friday' });
+  expect(handoff.pendingInvite()).not.toHaveProperty('keep');
+});
+
+test('the app\'s confirm sheet asks the starter to confirm to keep the plan, and anybody else to join it', () => {
+  const app = read('App.js');
+  expect(app).toContain("setVerifyPrompt(invite.flockName && pendingInvite()?.keep ? `keep ${invite.flockName}` : invite.flockName ? `join ${invite.flockName}` : 'join this flock');");
+  expect(read('components', 'VerifyEmailSheet.js')).toContain('Open it and you can {verifyPrompt} right away.');
 });
