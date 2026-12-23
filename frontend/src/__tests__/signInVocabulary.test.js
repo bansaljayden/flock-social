@@ -103,7 +103,8 @@ describe('sign in and sign out, everywhere', () => {
     expect(landing).toContain('Sign in');
     expect(footer).toContain('Sign in');
     expect(pro).toContain('Sign in to continue');
-    expect(login).toContain('Sign in here');
+    expect(login).toContain('Start here');
+    expect(login).not.toContain('Sign in here');
   });
 });
 
