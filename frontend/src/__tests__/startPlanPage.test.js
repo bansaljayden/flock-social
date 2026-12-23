@@ -1,6 +1,6 @@
 /** A plan started on the website with no account: the page at /start. */
 import React from 'react';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
 import StartPlan from '../website/StartPlan';
 import { keepPlanPlace, keptPlanPlace, bindPlanPlace } from '../lib/planLink';
 
@@ -43,10 +43,10 @@ let assign;
 
 // Every POST /api/guest the page sent, as the body it carried.
 let sent;
-const serve = (answers, venue = null) => {
+const serve = (answers, venue = null, more = {}) => {
   let n = 0;
   global.fetch = jest.fn((url, opts = {}) => {
-    if (String(url).includes('/api/venues/public-name/')) return venue ? reply(200, { name: venue }) : reply(404, {});
+    if (String(url).includes('/api/venues/public-name/')) return venue ? reply(200, { name: venue, ...more }) : reply(404, {});
     expect(String(url).endsWith('/api/guest')).toBe(true);
     expect(opts.method).toBe('POST');
     sent.push(JSON.parse(opts.body));
@@ -221,6 +221,47 @@ describe('a good submit', () => {
       venue: { placeId: PLACE, name: 'Copper Finch' },
     }]);
     expect(keptPlanPlace()).toBeNull();
+  });
+
+  describe('from a cafe\'s page', () => {
+    afterEach(() => jest.useRealTimers());
+    const openAt = async (h, min = 0) => {
+      jest.useFakeTimers('modern');
+      jest.setSystemTime(new Date(2026, 11, 23, h, min));
+      keepPlanPlace(PLACE);
+      serve([() => reply(201, made())], 'Corner Roasters', { daytime: true });
+      render(React.createElement(StartPlan));
+    };
+    const pressed = (name) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+
+    test('the hours are a cafe\'s and the day reads Today', async () => {
+      await openAt(8);
+      await waitFor(() => expect(pressed('11 AM')).toBe('true'));
+      expect(pressed('Today')).toBe('true');
+      for (const hour of ['9 AM', '10 AM', '1 PM', '3 PM']) expect(pressed(hour)).toBe('false');
+      for (const gone of ['Tonight', '7 PM', '9 PM', '11 PM']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
+      expect(screen.getByLabelText('What is the plan?').getAttribute('placeholder')).toBe('Coffee Saturday');
+    });
+
+    test('an hour already gone gives way to the next one, and an evening to tomorrow', async () => {
+      await openAt(11, 30);
+      await waitFor(() => expect(pressed('1 PM')).toBe('true'));
+      expect(pressed('Today')).toBe('true');
+      cleanup();
+      jest.useRealTimers();
+      await openAt(18);
+      await waitFor(() => expect(pressed('11 AM')).toBe('true'));
+      expect(pressed('Tomorrow')).toBe('true');
+    });
+
+    test('a time picked before the venue answered stays picked', async () => {
+      await openAt(8);
+      fireEvent.click(screen.getByRole('button', { name: 'Tomorrow' }));
+      fireEvent.click(screen.getByRole('button', { name: '8 PM' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: '9 AM' })).toBeTruthy());
+      expect(pressed('8 PM')).toBe('true');
+      expect(pressed('Tomorrow')).toBe('true');
+    });
   });
 
   test('typing another place over the kept one sends no id and leaves the kept place alone', async () => {

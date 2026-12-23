@@ -759,6 +759,7 @@ async function healDeadPhoto(deadRef, maxWidth, req) {
 // GET /api/venues/public-name/:placeId, before the sign-in gate: the name a venue goes by,
 // for the website's /plan/<place id> page, which a stranger opens from the venue's QR code.
 // Verified venues only, since an unchecked claim's name is the claimant's word. No Places call.
+// daytime is sent for a cafe alone, so the start form offers hours a cafe is open.
 router.get('/public-name/:placeId', async (req, res) => {
   // Never kept by a browser or a cache, found or not, so a check, a ban or a lost check shows at once.
   res.set('Cache-Control', 'no-store');
@@ -766,7 +767,7 @@ router.get('/public-name/:placeId', async (req, res) => {
   if (!isPlaceIdShaped(placeId)) return res.status(404).json({ error: 'Not found' });
   try {
     const { rows } = await pool.query(
-      `SELECT vp.business_name FROM venue_profiles vp
+      `SELECT vp.business_name, vp.category FROM venue_profiles vp
          JOIN users u ON u.id = vp.user_id AND u.is_banned IS NOT TRUE
         WHERE vp.google_place_id = $1 AND vp.verified = true
         ORDER BY vp.id DESC
@@ -775,7 +776,7 @@ router.get('/public-name/:placeId', async (req, res) => {
     );
     const name = rows.length ? String(rows[0].business_name || '').replace(/\s+/g, ' ').trim().slice(0, 80) : '';
     if (!name) return res.status(404).json({ error: 'Not found' });
-    return res.json({ name });
+    return res.json({ name, ...(rows[0].category === 'Cafe / Coffee' ? { daytime: true } : {}) });
   } catch (err) {
     console.error('Venue public name error:', err);
     return res.status(500).json({ error: 'Could not load this venue' });

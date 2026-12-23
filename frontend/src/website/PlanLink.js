@@ -82,15 +82,15 @@ const CSS = `
 @media (prefers-reduced-motion: reduce) { .pl-title.is-ready { transition: none; } }
 `;
 
-// The name a verified venue goes by, from Flock's own server. Null for any other place, or
-// when the answer fails.
-export async function venueName(placeId, signal) {
+// What Flock's own server says of a verified venue: its name, and whether it is a daytime
+// place. Null for any other place, or when the answer fails.
+export async function publicVenue(placeId, signal) {
   try {
     const res = await fetch(`${API}/api/venues/public-name/${encodeURIComponent(placeId)}`, { signal, credentials: 'omit' });
     if (!res.ok) return null;
     const body = await res.json();
     const name = typeof body?.name === 'string' ? body.name.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
-    return name || null;
+    return name ? { name, daytime: body.daytime === true } : null;
   } catch {
     return null;
   }
@@ -135,7 +135,7 @@ export default function PlanLink() {
       setReady(true);
     };
     const timer = setTimeout(() => { settle(null); controller.abort(); }, NAME_WAIT_MS);
-    venueName(placeId, controller.signal).then(settle);
+    publicVenue(placeId, controller.signal).then((venue) => settle(venue && venue.name));
     return () => { settled = true; clearTimeout(timer); controller.abort(); };
   }, [placeId, signedIn]);
 
