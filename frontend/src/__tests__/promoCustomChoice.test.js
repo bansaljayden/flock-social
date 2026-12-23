@@ -3,6 +3,7 @@ import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { PromoModal } from '../App';
 import { PROMO_CUSTOM, PROMO_CUSTOM_MAX, splitPromoChoice, joinPromoChoice } from '../lib/promoChoice';
+import { venueWords } from '../lib/venueWords';
 
 const fs = require('fs');
 const path = require('path');
@@ -114,7 +115,9 @@ describe('the Post a deal card', () => {
   });
 
   test('its example is a food deal, not a drink deal most people would not be shown', () => {
-    expect(card).toMatch(/placeholder="e\.g\., Half-price wings until 8pm"/);
-    expect(card).not.toMatch(/drinks until/);
+    expect(card).toMatch(/placeholder=\{words\.quickDeal\}/);
+    expect(venueWords('Bar / Nightclub').quickDeal).toBe('e.g., Half-price wings until 8pm');
+    expect(venueWords('Cafe / Coffee').quickDeal).toBe('e.g., 10% off for groups of four');
+    for (const kind of ['Bar / Nightclub', 'Cafe / Coffee']) expect(venueWords(kind).quickDeal).not.toMatch(/drink/i);
   });
 });

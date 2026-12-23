@@ -1,3 +1,5 @@
+import { venueWords } from './venueWords';
+
 // The venue's QR code as a card to print and stand by the register: what scanning does, the
 // venue's name and the code, large enough to print.
 const CARD_W = 1200;
@@ -6,9 +8,10 @@ const CARD_INK = '#16283d';
 const SIDE = 100;
 const QR_SIDE = 820;
 
-export function qrCardHeadline(venueName) {
+export function qrCardHeadline(venueName, category) {
   const place = String(venueName || '').replace(/\s+/g, ' ').trim().slice(0, 80).trim();
-  return place ? `Scan to plan your next night out at ${place}` : 'Scan to plan your next night out here';
+  const plan = venueWords(category).qrPlan;
+  return place ? `Scan to plan your next ${plan} at ${place}` : `Scan to plan your next ${plan} here`;
 }
 
 // Greedy word wrap; a word wider than the line keeps a line of its own.
@@ -62,7 +65,7 @@ function fontsReady() {
   return Promise.race([loads, new Promise((resolve) => setTimeout(resolve, 1500))]);
 }
 
-export async function qrCardFile(svgEl, { venueName = '', name = 'flock-qr.png' } = {}) {
+export async function qrCardFile(svgEl, { venueName = '', category = '', name = 'flock-qr.png' } = {}) {
   const [img] = await Promise.all([svgImage(svgEl), fontsReady()]);
   const canvas = document.createElement('canvas');
   canvas.width = CARD_W;
@@ -77,7 +80,7 @@ export async function qrCardFile(svgEl, { venueName = '', name = 'flock-qr.png' 
   const qrTop = CARD_H - 90 - 52 - 70 - QR_SIDE;
   const textTop = 90;
   const textRoom = qrTop - 50 - textTop;
-  const headline = qrCardHeadline(venueName);
+  const headline = qrCardHeadline(venueName, category);
   let size = 84;
   let lines = [];
   for (; size >= 40; size -= 4) {

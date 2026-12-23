@@ -5,6 +5,7 @@ import { forgetVenueIntent } from '../services/venueIntent';
 import { lsSet } from '../lib/storage';
 import { clearVenueDraft } from '../lib/venueOnboardingDraft';
 import { venueClosingAsks, venueTimesReadable } from '../lib/venueTime';
+import { venueWords, venueGoalLabel } from '../lib/venueWords';
 import { queueSync } from '../services/userSettings';
 import { listenForKeyboard } from '../hooks/useKeyboardInset';
 import { isTextField, keyboardHeightNow, KEYS_GAP } from '../hooks/useScrollBoxKeyboard';
@@ -107,6 +108,8 @@ export default function VenueOnboarding({
       };
     }, []);
 
+    const words = venueWords(venueOnboardingData.category);
+
     // Every step starts at the top, under the progress bar.
     const steps = [
       // Step 0: Welcome
@@ -168,7 +171,7 @@ export default function VenueOnboarding({
                 }
               }, 300);
             }}
-            placeholder="e.g. The Blue Heron Bar"
+            placeholder="e.g. The Blue Heron"
             autoComplete="off" data-lpignore="true" data-form-type="other"
             style={{ width: '100%', padding: '14px 16px', borderRadius: 'var(--r-md)', border: '1.5px solid rgba(148,163,184,0.15)', fontSize: 'var(--t-body)', fontWeight: '500', outline: 'none', boxSizing: 'border-box', backgroundColor: 'rgba(255,255,255,0.06)', color: 'white' }} autoFocus />
             {venueSearchResults.length > 0 && (
@@ -284,7 +287,7 @@ export default function VenueOnboarding({
                   <div style={{ width: '20px', height: '20px', borderRadius: 'var(--r-xs)', border: selected ? '2px solid #f0ead8' : '2px solid rgba(148,163,184,0.2)', backgroundColor: selected ? '#f0ead8' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     {selected && Icons.check('#0f172a', 14)}
                   </div>
-                  {goal}
+                  {venueGoalLabel(goal, venueOnboardingData.category)}
                 </button>
               );
             })}
@@ -295,7 +298,7 @@ export default function VenueOnboarding({
       () => (
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', padding: '24px' }}>
           <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>Describe your venue in a line</h2>
-          <SearchInputLocal as="textarea" aria-label="Venue description" maxLength={2000} initialValue={venueOnboardingData.description} onCommit={(v) => setVenueOnboardingData(d => ({ ...d, description: v }))} placeholder="e.g. Craft cocktail bar with live jazz on weekends" rows={3} autoComplete="off" data-lpignore="true" data-form-type="other" style={{ width: '100%', padding: '14px 16px', borderRadius: 'var(--r-md)', border: '1.5px solid rgba(148,163,184,0.15)', fontSize: 'var(--t-body)', fontWeight: '500', outline: 'none', boxSizing: 'border-box', backgroundColor: 'rgba(255,255,255,0.06)', color: 'white', resize: 'none', fontFamily: 'inherit' }} autoFocus />
+          <SearchInputLocal as="textarea" aria-label="Venue description" maxLength={2000} initialValue={venueOnboardingData.description} onCommit={(v) => setVenueOnboardingData(d => ({ ...d, description: v }))} placeholder={words.description} rows={3} autoComplete="off" data-lpignore="true" data-form-type="other" style={{ width: '100%', padding: '14px 16px', borderRadius: 'var(--r-md)', border: '1.5px solid rgba(148,163,184,0.15)', fontSize: 'var(--t-body)', fontWeight: '500', outline: 'none', boxSizing: 'border-box', backgroundColor: 'rgba(255,255,255,0.06)', color: 'white', resize: 'none', fontFamily: 'inherit' }} autoFocus />
         </div>
       ),
       // Everything below is context that no dataset holds and that turns a category-level
@@ -333,7 +336,7 @@ export default function VenueOnboarding({
             children: renderVenueChips({ label: 'Reservation policy', options: venueReservationPolicies, value: venueOnboardingData.reservationPolicy, onChange: (v) => setVenueOnboardingData(d => ({ ...d, reservationPolicy: v })) }),
           })}
           {renderVenueField({
-            label: 'Biggest group you will seat without a booking',
+            label: 'Biggest group you will take without a booking',
             children: renderVenueNumber({ value: venueOnboardingData.largestWalkinGroup, onChange: (v) => setVenueOnboardingData(d => ({ ...d, largestWalkinGroup: v })), min: 1, max: 200, placeholder: 'e.g. 6', ariaLabel: 'Largest walk-in group', suffix: 'people' }),
           })}
           {renderVenueField({
@@ -373,26 +376,26 @@ export default function VenueOnboarding({
         <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
           <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>How does your week go?</h2>
           {renderVenueField({
-            label: 'Nights with an event or special',
-            children: renderVenueChips({ label: 'Event nights', options: venueWeekdays, value: venueOnboardingData.eventNights, onChange: (v) => setVenueOnboardingData(d => ({ ...d, eventNights: v })), multi: true }),
+            label: words.eventDays,
+            children: renderVenueChips({ label: words.eventDaysShort, options: venueWeekdays, value: venueOnboardingData.eventNights, onChange: (v) => setVenueOnboardingData(d => ({ ...d, eventNights: v })), multi: true }),
           })}
           {renderVenueField({
-            label: "What's on those nights",
+            label: words.eventNote,
             children: (
-              <SearchInputLocal aria-label="What's on those nights" maxLength={120} initialValue={venueOnboardingData.eventNote}
+              <SearchInputLocal aria-label={words.eventNote} maxLength={120} initialValue={venueOnboardingData.eventNote}
                 onCommit={(v) => setVenueOnboardingData(d => ({ ...d, eventNote: v }))}
-                placeholder="e.g. Trivia at 8, live band after 10"
+                placeholder={words.eventNoteExampleLong}
                 autoComplete="off" data-lpignore="true" data-form-type="other"
                 style={{ width: '100%', padding: '12px 14px', borderRadius: 'var(--r-md)', border: '1.5px solid rgba(148,163,184,0.15)', fontSize: 'var(--t-body)', fontWeight: '500', outline: 'none', boxSizing: 'border-box', backgroundColor: 'rgba(255,255,255,0.06)', color: 'white' }} />
             ),
           })}
           {renderVenueField({
-            label: 'Nights you think are your busiest',
-            children: renderVenueChips({ label: 'Busy nights', options: venueWeekdays, value: venueOnboardingData.ownerBusyNights, onChange: (v) => setVenueOnboardingData(d => ({ ...d, ownerBusyNights: v })), multi: true }),
+            label: words.busyDays,
+            children: renderVenueChips({ label: words.busyDaysShort, options: venueWeekdays, value: venueOnboardingData.ownerBusyNights, onChange: (v) => setVenueOnboardingData(d => ({ ...d, ownerBusyNights: v })), multi: true }),
           })}
           {renderVenueField({
-            label: 'The one night you want fuller',
-            children: renderVenueChips({ label: 'Night you want fuller', options: venueWeekdays, value: venueOnboardingData.targetNight, onChange: (v) => setVenueOnboardingData(d => ({ ...d, targetNight: v })) }),
+            label: words.targetDay,
+            children: renderVenueChips({ label: words.targetDayShort, options: venueWeekdays, value: venueOnboardingData.targetNight, onChange: (v) => setVenueOnboardingData(d => ({ ...d, targetNight: v })) }),
           })}
         </div>
       ),

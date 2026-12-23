@@ -72,6 +72,9 @@ describe('the dates read on the reader\'s own calendar', () => {
     expect(eventDayLabel('2027-01-15', NOW)).toBe('Fri, Jan 15, 2027');
     // The server keeps an event until the morning after it.
     expect(eventDayLabel('2026-10-20', NOW)).toBe('Last night');
+    expect(eventDayLabel('2026-10-20', NOW, { nights: true })).toBe('Last night');
+    expect(eventDayLabel('2026-10-20', NOW, { nights: false })).toBe('Yesterday');
+    expect(eventWhenLine('2026-10-20', '10 AM', NOW, { nights: false })).toBe('Yesterday · 10 AM');
     expect(eventDayLabel('Friday', NOW)).toBeNull();
   });
 
