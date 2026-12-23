@@ -26,7 +26,7 @@ import { setStatusBarOverDark, screenTopIsNavy } from './services/systemBars';
 import { geolocationAvailable, getCurrentPosition, watchPosition, clearWatch } from './services/geolocation';
 import { connectSocket, disconnectSocket, getSocket, joinFlock, leaveFlock, sendMessage as socketSendMessage, startTyping, stopTyping, onNewMessage, onUserTyping, onUserStoppedTyping, emitLocation, stopSharingLocation as socketStopSharing, onLocationUpdate, onMemberStoppedSharing, socketSendDm, onNewDm, dmStartTyping, dmStopTyping, onDmUserTyping, onDmUserStoppedTyping, onDmReactionAdded, onDmReactionRemoved, onDmNewVote, dmShareLocation, dmStopSharingLocation, onDmLocationUpdate, onDmMemberStoppedSharing, dmPinVenue, onDmVenuePinned, onFlockInviteReceived, onFlockInviteResponded, onFriendRequestReceived, onFriendRequestResponded, onBudgetUpdated, onBudgetLocked, onBudgetReminder, onBillCreated, onShareSettled, onShareUnsettled, onBillTally, onBillFullySettled, onBillReminder, onGhostCommitted, onNewVote, onVenueSelected, onFlockReactionAdded, onFlockReactionRemoved, onFlockDeleted, onFlockUpdated, onFlockReconfirmOpened, onFlockReconfirmed, onFlockMemberLeft, onFlockMembersInvited, onReliabilityUpdated, onFlockMessageUnsent, onDmMessageUnsent, onGuestRsvp, onSafetyAlert, onSafetyAlertCancelled, sendDmAck, sendDmOpen, sendFlockAck, sendFlockOpen, onDmDelivered, onDmOpened, onFlockRead, onFlockPinsChanged, onSocketDisconnect } from './services/socket';
 import { syncPushRegistration, readNotificationPermission, pushSetupStatus, onForegroundMessage, onPushNavigate, unregisterPushToken, watchPendingNavigation, safetyIntentIsFor, noteSafetyStandDown, safetyAlarmWasStoodDown, standDownCovers, forgetDeliveredNotifications } from './services/firebase';
-import { hasVenueIntent } from './services/venueIntent';
+import { hasVenueIntent, rememberVenueIntent } from './services/venueIntent';
 import { resendVerificationEmail, trackPurchaseCompleted, hasRenewableSession, renewSession, primeBootReads, takeBootRead, currentAccount } from './services/api';
 // The reasoning, and everything the token has to survive, is in the service.
 import { redeemPendingInvite, openJoinedFlock, rememberInvite, storedGuestTokens, pendingInvite } from './services/inviteHandoff';
@@ -13984,6 +13984,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setShowModeSelection(false);
     setCurrentScreen('venueDashboard');
   }, []);
+  // For an account with no venue yet: the set-up a venue sign-up opens. Its first step has the way
+  // back, and saving it makes the account an owner's. Remembered, so the email's confirm link and
+  // a reload come back to it.
+  const openVenueSetup = useCallback(() => {
+    rememberVenueIntent();
+    venueRouteGenRef.current += 1;
+    setShowVenueOnboarding(true);
+  }, []);
   // The same door for the admin console.
   const openAdminDashboard = useCallback(() => {
     if (authUser?.role !== 'admin') return;
@@ -16761,6 +16769,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         // Every value the You tab reads, named once and in one place.
         const profileSettingsProps = {
           openVenueDashboard,
+          openVenueSetup,
           openAdminDashboard,
           onUserUpdated,
           DialogBehavior,
@@ -18316,6 +18325,7 @@ const FlockApp = () => {
         onSignupSuccess={beginSession}
         onSwitchToLogin={(typed) => { setAuthEmail(typeof typed === 'string' ? typed : ''); setAuthScreen('login'); }}
         initialEmail={authEmail}
+        onSwitchToVenueSignup={() => { setVenueSetupAsked(true); setAuthScreen('venue-login'); }}
       />
     ) : authScreen === 'venue-login' ? (
       <React.Suspense fallback={<div className="auth-root" />}>

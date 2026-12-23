@@ -97,6 +97,15 @@ test('the door back exists under You, and the website has one too', () => {
   expect(dash).toMatch(/renderVenueField\(\{ dark: false, label: 'Goals'/);
 });
 
+test('an owner with a guest account can set the venue up from it, and sign-up offers the venue form first', () => {
+  const signup = read('components/auth/SignupScreen.js');
+  expect(profile).toMatch(/authUser\?\.role === 'admin'\) \? \[\] : \[\{ l: 'Set up your venue', s: 'venue-setup', icon: Icons\.mapPin \}\]/);
+  expect(profile).toMatch(/if \(m\.s === 'venue-setup'\) \{ openVenueSetup\(\); return; \}/);
+  expect(app).toMatch(/const openVenueSetup = useCallback\(\(\) => \{\s*rememberVenueIntent\(\);\s*venueRouteGenRef\.current \+= 1;\s*setShowVenueOnboarding\(true\);/);
+  expect(signup).toMatch(/className="auth-venue" onClick=\{onSwitchToVenueSignup\}>\s*Run a venue\? <span>Start here<\/span>/);
+  expect(app).toMatch(/onSwitchToVenueSignup=\{\(\) => \{ setVenueSetupAsked\(true\); setAuthScreen\('venue-login'\); \}\}/);
+});
+
 test('an admin gets its own door back to the console under You', () => {
   // The welcome screen offers three modes; You reopened only the venue one.
   expect(app).toMatch(/const openAdminDashboard = useCallback\(\(\) => \{\s*if \(authUser\?\.role !== 'admin'\) return;/);

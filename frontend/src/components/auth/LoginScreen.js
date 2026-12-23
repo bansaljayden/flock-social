@@ -729,7 +729,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
       {!(providersFirst && !stepOpen) && newHere('auth-foot')}
 
       <button type="button" className="auth-venue" onClick={onSwitchToVenueLogin}>
-        Run a venue? <span>Sign in here</span>
+        Run a venue? <span>Start here</span>
       </button>
     </AuthShell>
   );

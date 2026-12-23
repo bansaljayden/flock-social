@@ -18,7 +18,7 @@ const TERMS_URL = 'https://www.flockcorp.com/terms';
 const PRIVACY_URL = 'https://www.flockcorp.com/privacy';
 const GUIDELINES_URL = 'https://www.flockcorp.com/guidelines';
 
-const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, initialEmail }) => {
+const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup, initialEmail }) => {
   const [name, setName] = useState(pendingGuestName);
   // The plan an invite is being kept for, which the app joins once the account is confirmed.
   const [invite] = useState(pendingInvite);
@@ -534,11 +534,17 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, initialEmail }) => {
     </p>
   );
 
+  // An account made here is a guest's, so an owner is shown the venue form before making one.
   const foot = (
+    <>
       <p className="auth-foot">
         Already have an account?
         <button type="button" className="auth-textbtn" onClick={() => onSwitchToLogin(email)}>Sign in</button>
       </p>
+      <button type="button" className="auth-venue" onClick={onSwitchToVenueSignup}>
+        Run a venue? <span>Start here</span>
+      </button>
+    </>
   );
 
   // While either step is open the email form steps aside, in either order: one year field
