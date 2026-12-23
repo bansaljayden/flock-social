@@ -1420,7 +1420,9 @@ const WEB_PLAN_LIST_LIMIT = 100;
 router.get('/web-plans', async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT f.id, f.name, f.venue_name, f.event_time, f.created_at, f.status,
+      `SELECT f.id, f.name, f.event_time, f.created_at, f.status,
+              COALESCE(f.venue_name, (SELECT string_agg(vo.venue_name, ' or ' ORDER BY vo.created_at, vo.id)
+                                        FROM flock_venue_options vo WHERE vo.flock_id = f.id)) AS place_name,
               (SELECT hg.name FROM guest_rsvps hg WHERE hg.flock_id = f.id AND hg.is_host LIMIT 1) AS host_name,
               (SELECT COUNT(*)::int FROM guest_rsvps g
                 WHERE g.flock_id = f.id AND COALESCE(g.is_hidden, false) = false) AS guest_count,
@@ -1437,7 +1439,7 @@ router.get('/web-plans', async (req, res) => {
       plans: rows.map((r) => ({
         id: r.id,
         title: r.name,
-        placeName: r.venue_name || null,
+        placeName: r.place_name || null,
         hostName: r.host_name || null,
         eventTime: r.event_time || null,
         createdAt: r.created_at,

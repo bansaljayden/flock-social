@@ -14,7 +14,9 @@ const {
   guestEntryId, carryGuestVote, lockVoteSlot, RETIRE_ON_LINK_JOIN_SQL, RETIRE_HOST_ON_CLAIM_SQL, goingCount,
   guestVotesFull,
 } = require('../utils/guestRsvp');
-const { PLACES_UP, listVenueOptions } = require('../utils/venueOptions');
+const {
+  PLACES_UP, listVenueOptions, distinctPlaces, putUpHostPlaces, handOverHostPlaces,
+} = require('../utils/venueOptions');
 // Shape before content — see validators/shape.js.
 const { scalarOnly, freeText } = require('../validators/shape');
 const { broadcastGuestRsvp, emitToFlockExcludingBlocked, emitToFlockMembers } = require('../sockets/handlers');
@@ -488,6 +490,7 @@ async function guestBudgetSummary(link) {
 // POST /:token/join. Off unless WEB_PLAN_START is exactly "on".
 const WEB_PLAN_TITLE_MAX = 60;
 const WEB_PLAN_PLACE_MAX = 80;
+const WEB_PLAN_PLACES = 4;
 const WEB_PLAN_MAX_DAYS_AHEAD = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Counted in web_plan_starts (migration 144), a row for each plan made: keeping a plan or taking
@@ -602,7 +605,9 @@ function webPlanAnswer(plan, token, hostName, guestToken) {
   };
 }
 
-// POST /api/guest — { name, title, eventTime, venue?: { placeId?, name, address? }, guestToken }
+// POST /api/guest — { name, title, eventTime, venue?: { placeId?, name, address? },
+//   otherPlaces?: [{ placeId?, name }], guestToken }
+// One place is where the plan goes. Two or more are put up for the vote and none is picked.
 router.post('/',
   requireWebPlanStart,
   [
@@ -618,6 +623,14 @@ router.post('/',
     freeText(body('venue.name').optional(), 'place name')
       .isLength({ max: WEB_PLAN_PLACE_MAX }).withMessage(`Place name is too long (${WEB_PLAN_PLACE_MAX} characters max)`),
     freeText(body('venue.address').optional(), 'place address').isLength({ max: VENUE_ADDRESS_MAX }).withMessage('Place address is too long'),
+    body('otherPlaces').optional({ values: 'null' })
+      .custom((v) => Array.isArray(v)).withMessage('Invalid place')
+      .bail()
+      .custom((v, { req }) => v.length + (req.body.venue ? 1 : 0) <= WEB_PLAN_PLACES)
+      .withMessage(`A plan can start with up to ${WEB_PLAN_PLACES} places`),
+    scalarOnly(body('otherPlaces.*.placeId').optional({ values: 'falsy' }), 'place id').trim().custom(isPlaceIdShaped).withMessage('Invalid place id'),
+    freeText(body('otherPlaces.*.name').optional(), 'place name')
+      .isLength({ max: WEB_PLAN_PLACE_MAX }).withMessage(`Place name is too long (${WEB_PLAN_PLACE_MAX} characters max)`),
     // guest_rsvps.guest_token is a UUID column, and the page mints it.
     scalarOnly(body('guestToken'), 'guest token').isUUID().withMessage('Invalid guest token'),
   ],
@@ -628,9 +641,10 @@ router.post('/',
 
       const { name, title, eventTime, guestToken } = req.body;
       const venue = req.body.venue || null;
-      if (venue && !venue.name) return res.status(400).json({ error: 'Invalid place' });
-      const venueName = venue ? venue.name : null;
-      const placeId = venue && venue.placeId ? venue.placeId : null;
+      const given = [...(venue ? [venue] : []), ...(req.body.otherPlaces || [])];
+      if (given.some((p) => !p || !p.name)) return res.status(400).json({ error: 'Invalid place' });
+      const places = distinctPlaces(given.map((p) => ({ name: p.name, placeId: p.placeId || null })));
+      const pinned = places.length === 1 ? places[0] : null;
       const venueAddress = venue && venue.address ? venue.address : null;
 
       const at = new Date(eventTime).getTime();
@@ -643,11 +657,11 @@ router.post('/',
       if (rejectIfProfane(res, title)) return;
       // The page shows this text to anybody with the link, and the place id beside it is whatever
       // the caller sent, so both take the full list and the contact check.
-      if (venueName && rejectIfProfaneVenue(res, venueName)) return;
+      for (const p of given) if (rejectIfProfaneVenue(res, p.name)) return;
       if (venueAddress && rejectIfProfaneVenue(res, venueAddress)) return;
       // A typed place is often a whole address, so the ZIP+4 allowance covers the name too.
       const sansZip = (text) => text && text.replace(ZIP_PLUS_FOUR, '$1 $2');
-      if (readsLikeContact(sansZip(venueName)) || readsLikeContact(sansZip(venueAddress))) {
+      if ([...given.map((p) => p.name), venueAddress].some((text) => readsLikeContact(sansZip(text)))) {
         return res.status(400).json({ error: 'A place cannot have a link, a handle or a phone number in it' });
       }
 
@@ -671,14 +685,17 @@ router.post('/',
             `INSERT INTO flocks (name, venue_name, venue_address, venue_id, event_time, web_ip_hash)
              VALUES ($1, $2, $3, $4, $5, $6)
              RETURNING id, name, event_time, venue_name, status`,
-            [title, venueName, venueAddress, placeId, eventTime, OPEN_WEB_PLAN]
+            [title, pinned && pinned.name, pinned && venueAddress, pinned && pinned.placeId, eventTime, OPEN_WEB_PLAN]
           );
           await client.query('INSERT INTO web_plan_starts (address_hash) VALUES ($1)', [addressHash]);
-          await client.query(
+          const hostRow = await client.query(
             `INSERT INTO guest_rsvps (flock_id, name, status, guest_token, is_host)
-             VALUES ($1, $2, 'in', $3, TRUE)`,
+             VALUES ($1, $2, 'in', $3, TRUE) RETURNING id`,
             [plan.rows[0].id, name, guestToken]
           );
+          if (places.length > 1) {
+            await putUpHostPlaces((q, p) => client.query(q, p), plan.rows[0].id, hostRow.rows[0].id, places);
+          }
           const minted = await client.query(
             `INSERT INTO flock_invite_links (token, flock_id, expires_at)
              SELECT $1, f.id, ${LINK_EXPIRES_AT_SQL}
@@ -1731,6 +1748,8 @@ router.post('/:token/join',
             unclaimed = true;
             claiming = false;
             await client.query('ROLLBACK');
+          } else {
+            await handOverHostPlaces((q, p) => client.query(q, p), link.flock_id, req.user.id);
           }
         }
 

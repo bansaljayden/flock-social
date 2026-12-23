@@ -158,6 +158,7 @@ test.before(async () => {
   app.use(express.json());
   app.use('/api/flocks', require('../routes/flocks'));
   app.use('/api/guest', guest.router);
+  app.use('/api/flocks', require('../routes/venues'));
   app.use('/api/admin', require('../routes/admin'));
   server = await new Promise((resolve) => {
     const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
@@ -877,4 +878,217 @@ test('the venue feed and the admin totals leave an unclaimed plan out', async ()
   const after = await call('GET', '/api/admin/analytics', { token: admin.token });
   assert.deepStrictEqual(after.body.webPlans, { started: 1, kept: 1 });
   assert.strictEqual(after.body.totalFlocks, before.body.totalFlocks + 1);
+});
+
+// Several places for the vote (flock_venue_options.added_by_guest, migration 147).
+const KOME = { name: 'Kome' };
+const BOLETE = { name: 'Bolete' };
+const TULUM = { name: 'Tulum' };
+const pageVenues = async (plan) => (await call('GET', `/api/guest/${plan.token}`)).body.venues;
+const names = (rows) => rows.map((v) => v.venue_name);
+const stored = async (flockId) => (await pool.query(
+  'SELECT venue_name, venue_id, added_by, added_by_guest FROM flock_venue_options WHERE flock_id = $1 ORDER BY created_at, id',
+  [flockId]
+)).rows;
+const guestIn = async (plan, name) => (
+  await call('POST', `/api/guest/${plan.token}/rsvp`, { body: { name, status: 'in' } })
+).body.guestToken;
+const guestVote = (plan, guestToken, venueName) => call('POST', `/api/guest/${plan.token}/vote`, {
+  body: { guestToken, venueName },
+});
+const nothingMade = async () => {
+  const left = await one(`SELECT (SELECT COUNT(*) FROM flocks WHERE web_ip_hash IS NOT NULL)::int AS plans,
+                                 (SELECT COUNT(*) FROM flock_venue_options)::int AS places`);
+  assert.deepStrictEqual(left, { plans: 0, places: 0 });
+  assert.strictEqual(await countedStarts(), 0);
+};
+
+test('one place is where the plan goes, sent with an empty list of others or none', async () => {
+  for (const over of [{}, { otherPlaces: [] }, { otherPlaces: null }, { venue: undefined, otherPlaces: [VENUE] }]) {
+    const plan = await started(over);
+    assert.strictEqual(plan.flock.chosenVenue, VENUE.name);
+    const row = await planRow(plan.flockId);
+    assert.strictEqual(row.venue_id, VENUE.placeId);
+    assert.deepStrictEqual(await stored(plan.flockId), []);
+    assert.strictEqual((await call('GET', `/api/guest/${plan.token}`)).body.flock.chosenVenue, VENUE.name);
+  }
+});
+
+test('two places and four go to the vote in the order typed, and none is picked', async () => {
+  for (const otherPlaces of [[KOME], [KOME, BOLETE, TULUM]]) {
+    const plan = await started({ otherPlaces });
+    assert.strictEqual(plan.flock.chosenVenue, null);
+    const row = await planRow(plan.flockId);
+    assert.deepStrictEqual([row.venue_name, row.venue_id, row.venue_address], [null, null, null]);
+    const host = await one('SELECT id FROM guest_rsvps WHERE guest_token = $1', [plan.guestToken]);
+    assert.deepStrictEqual(await stored(plan.flockId), [VENUE, ...otherPlaces].map((p) => ({
+      venue_name: p.name, venue_id: p.placeId || null, added_by: null, added_by_guest: host.id,
+    })));
+    const page = await call('GET', `/api/guest/${plan.token}`);
+    assert.strictEqual(page.body.flock.chosenVenue, null);
+    assert.deepStrictEqual(page.body.venues, [VENUE, ...otherPlaces].map((p) => ({ venue_name: p.name, votes: 0 })));
+  }
+  // The id stays with its own place wherever that place was typed.
+  const later = await started({ venue: KOME, otherPlaces: [{ name: VENUE.name, placeId: VENUE.placeId }] });
+  assert.deepStrictEqual((await stored(later.flockId)).map((o) => [o.venue_name, o.venue_id]),
+    [['Kome', null], [VENUE.name, VENUE.placeId]]);
+});
+
+test('five places are refused, and so is a list that is not one of places', async () => {
+  const five = await start({ otherPlaces: [KOME, BOLETE, TULUM, { name: 'The Bookstore' }] });
+  assert.strictEqual(five.status, 400);
+  assert.strictEqual(five.body.error, 'A plan can start with up to 4 places');
+  // Counted before repeats are dropped.
+  assert.strictEqual((await start({ otherPlaces: [KOME, KOME, KOME, KOME] })).status, 400);
+  assert.strictEqual((await start({ venue: undefined, otherPlaces: [KOME, BOLETE, TULUM, VENUE, { name: 'x' }] })).status, 400);
+  for (const otherPlaces of ['Kome', { name: 'Kome' }, 7, ['Kome'], [null], [{}], [{ name: '' }], [{ name: ['Kome'] }], [[KOME]],
+    [{ name: 'Kome', placeId: 'not a place' }], [{ name: 'Kome', placeId: { a: 1 } }]]) {
+    const res = await start({ otherPlaces });
+    assert.strictEqual(res.status, 400, JSON.stringify(otherPlaces));
+  }
+  await nothingMade();
+});
+
+test('a place given twice, whatever its case and spacing, is one place', async () => {
+  const three = await started({ venue: KOME, otherPlaces: [{ name: ' kome ' }, BOLETE, { name: 'BOLETE' }] });
+  assert.deepStrictEqual(names(await stored(three.flockId)), ['Kome', 'Bolete']);
+
+  const same = await started({
+    venue: { name: 'the copper  finch' },
+    otherPlaces: [{ name: VENUE.name, placeId: VENUE.placeId }],
+  });
+  assert.strictEqual(same.flock.chosenVenue, 'the copper  finch');
+  assert.strictEqual((await planRow(same.flockId)).venue_id, VENUE.placeId, 'the id came with one of the two');
+  assert.deepStrictEqual(await stored(same.flockId), []);
+});
+
+test('every other place takes the checks the first one takes, and a refusal writes nothing', async () => {
+  const { PROVIDER_ALLOWED, VENUE_REJECTED_MESSAGE } = require('../utils/moderation');
+  const cases = [
+    [{ name: `${PROVIDER_ALLOWED[0]} tavern` }, VENUE_REJECTED_MESSAGE],
+    [{ name: `${PROVIDER_ALLOWED[0]} tavern`, placeId: VENUE.placeId }, VENUE_REJECTED_MESSAGE],
+    [{ name: 'Text 555 123 4567' }, 'A place cannot have a link, a handle or a phone number in it'],
+    [{ name: 'finch.club' }, 'A place cannot have a link, a handle or a phone number in it'],
+    [{ name: 'ask @finch_bar' }, 'A place cannot have a link, a handle or a phone number in it'],
+    [{ name: 'd'.repeat(guest.WEB_PLAN_PLACE_MAX + 1) }, 'Place name is too long (80 characters max)'],
+  ];
+  for (const [bad, words] of cases) {
+    const res = await start({ otherPlaces: [KOME, bad] });
+    assert.strictEqual(res.status, 400, JSON.stringify(bad));
+    assert.strictEqual(res.body.error, words);
+  }
+  await nothingMade();
+  const zip = await started({ otherPlaces: [{ name: '<b>Finch</b>, 12 Main St, Bethlehem, PA 18015-3027' }] });
+  assert.deepStrictEqual(names(await stored(zip.flockId)), [VENUE.name, 'Finch, 12 Main St, Bethlehem, PA 18015-3027']);
+});
+
+test('a resend answers with the plan already made and puts nothing up twice', async () => {
+  const guestToken = crypto.randomUUID();
+  const body = { guestToken, eventTime: inDays(3), otherPlaces: [KOME] };
+  const [a, b] = await Promise.all([start(body), start(body)]);
+  assert.deepStrictEqual([a.status, b.status].sort(), [200, 201]);
+  const again = await start(body);
+  assert.strictEqual(again.status, 200);
+  assert.strictEqual(again.body.token, a.body.token);
+  assert.strictEqual(again.body.flock.chosenVenue, null);
+  const { flock_id: flockId } = await one('SELECT flock_id FROM flock_invite_links WHERE token = $1', [a.body.token]);
+  assert.deepStrictEqual(names(await stored(flockId)), [VENUE.name, 'Kome']);
+  assert.strictEqual((await one('SELECT COUNT(*)::int AS n FROM flock_venue_options')).n, 2);
+});
+
+test('guests vote on the places, and every place stays when the plan is kept', async () => {
+  const plan = await started({ otherPlaces: [KOME, BOLETE] });
+  const riley = await guestIn(plan, 'Riley');
+  assert.strictEqual((await guestVote(plan, riley, 'Nowhere')).status, 400);
+  const voted = await guestVote(plan, riley, 'Kome');
+  assert.strictEqual(voted.status, 201, JSON.stringify(voted.body));
+  const expected = [
+    { venue_name: 'Kome', votes: 1 }, { venue_name: VENUE.name, votes: 0 }, { venue_name: 'Bolete', votes: 0 },
+  ];
+  assert.deepStrictEqual(voted.body.venues, expected);
+
+  const maya = await mkUser('Maya Lopez');
+  assert.strictEqual((await join(maya, plan.token, plan.guestToken)).body.claimed, true);
+  assert.deepStrictEqual(await stored(plan.flockId), [VENUE, KOME, BOLETE].map((p) => ({
+    venue_name: p.name, venue_id: p.placeId || null, added_by: maya.id, added_by_guest: null,
+  })));
+  assert.deepStrictEqual(await pageVenues(plan), expected);
+  const members = await call('GET', `/api/flocks/${plan.flockId}/votes`, { token: maya.token });
+  assert.deepStrictEqual(members.body.votes.map((v) => [v.venue_name, v.venue_id, Number(v.vote_count)]),
+    [['Kome', null, 1], [VENUE.name, VENUE.placeId, 0], ['Bolete', null, 0]]);
+
+  await pool.query('DELETE FROM users WHERE id = $1', [maya.id]);
+  assert.deepStrictEqual(await stored(plan.flockId), [], 'they go with the account');
+});
+
+test('a claim that does not go through leaves the places with the guest', async () => {
+  const plan = await started({ otherPlaces: [KOME] });
+  const before = await stored(plan.flockId);
+  const stranger = await mkUser('Not The Host');
+  assert.strictEqual((await join(stranger, plan.token, crypto.randomUUID())).status, 409);
+  const unconfirmed = await mkUser('Maya Lopez', { verified: false });
+  assert.ok((await join(unconfirmed, plan.token, plan.guestToken)).status >= 400);
+  assert.deepStrictEqual(await stored(plan.flockId), before);
+});
+
+test('a host row taken down takes its places off the vote except one voted for, and they come back with it', async () => {
+  const admin = await mkUser('Row Admin', { role: 'admin' });
+  const reporter = await mkUser('Reporter Person');
+  const plan = await started({ otherPlaces: [KOME, BOLETE] });
+  const riley = await guestIn(plan, 'Riley');
+  await guestVote(plan, riley, 'Bolete');
+  const host = await one('SELECT id FROM guest_rsvps WHERE guest_token = $1', [plan.guestToken]);
+  const act = async (action) => {
+    const { id } = await one(
+      `INSERT INTO content_reports (reporter_id, content_type, content_id, reason)
+       VALUES ($1, 'guest_rsvp', $2, 'spam') RETURNING id`,
+      [reporter.id, host.id]
+    );
+    const res = await call('PUT', `/api/admin/reports/${id}`, { token: admin.token, body: { action } });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+  };
+
+  await act('hide');
+  assert.deepStrictEqual(await pageVenues(plan), [{ venue_name: 'Bolete', votes: 1 }]);
+  assert.strictEqual((await guestVote(plan, riley, 'Kome')).status, 400);
+  await act('unhide');
+  assert.deepStrictEqual(names(await pageVenues(plan)), ['Bolete', VENUE.name, 'Kome']);
+});
+
+test('the admin list names the places up for the vote', async () => {
+  const admin = await mkUser('Places Admin', { role: 'admin' });
+  await started({ venue: BOLETE, otherPlaces: [KOME] });
+  const res = await call('GET', '/api/admin/web-plans', { token: admin.token });
+  assert.deepStrictEqual(res.body.plans.map((p) => p.placeName), ['Bolete or Kome']);
+});
+
+test('the sweep takes the places with the plan', async () => {
+  const plan = await started({ otherPlaces: [KOME] });
+  await pool.query("UPDATE flocks SET event_time = (NOW() AT TIME ZONE 'UTC') - INTERVAL '31 days' WHERE id = $1", [plan.flockId]);
+  await sweep.runFlockCompletionSweep();
+  assert.strictEqual(await planRow(plan.flockId), undefined);
+  assert.deepStrictEqual(await stored(plan.flockId), []);
+});
+
+test('migration 147 replays, and holds with the server version before it still writing', async () => {
+  const { migrate } = require('../db/migrate');
+  await pool.query("DELETE FROM schema_migrations WHERE name = '147_flock_venue_options_guest.sql'");
+  await migrate(pool);
+
+  const plan = await started({ otherPlaces: [KOME] });
+  const maya = await mkUser('Maya Lopez');
+  // That version's write when a member votes for a place whose owner it cannot see.
+  const takeOver = (name) => pool.query(
+    `INSERT INTO flock_venue_options (flock_id, venue_name, added_by) VALUES ($1, $2, $3)
+     ON CONFLICT (flock_id, venue_name) DO UPDATE SET added_by = EXCLUDED.added_by, created_at = EXCLUDED.created_at`,
+    [plan.flockId, name, maya.id]
+  );
+  await takeOver('Kome');
+  assert.deepStrictEqual(names(await pageVenues(plan)), [VENUE.name], 'a row with an account on it is the account\'s');
+  assert.strictEqual((await join(maya, plan.token, plan.guestToken)).body.claimed, true);
+  assert.deepStrictEqual(names(await pageVenues(plan)), [VENUE.name, 'Kome']);
+  await assert.rejects(
+    pool.query("INSERT INTO flock_venue_options (flock_id, venue_name) VALUES ($1, 'Nobody')", [plan.flockId]),
+    /flock_venue_options_owned/
+  );
 });

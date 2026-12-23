@@ -579,6 +579,134 @@ describe('the keyboard', () => {
   });
 });
 
+describe('several places for the vote', () => {
+  const add = () => screen.queryByRole('button', { name: 'Add another place' });
+  const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  test('the button waits for a first place, and stops at four in all', () => {
+    serve([() => reply(201, made())]);
+    render(React.createElement(StartPlan));
+    expect(add()).toBeNull();
+    type('Where', '   ');
+    expect(add()).toBeNull();
+    type('Where', 'Kome');
+    for (const label of ['Place 2', 'Place 3', 'Place 4']) {
+      expect(screen.queryByLabelText(label)).toBeNull();
+      expect(add().getAttribute('type')).toBe('button');
+      fireEvent.click(add());
+      const box = screen.getByLabelText(label);
+      expect(document.activeElement).toBe(box);
+      expect(box.className).toBe(screen.getByLabelText('Where').className);
+      expect(box.getAttribute('maxlength')).toBe(screen.getByLabelText('Where').getAttribute('maxlength'));
+    }
+    expect(add()).toBeNull();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  test('a box can be taken off: the rest keep their words, and the focus stays in the form', () => {
+    serve([() => reply(201, made())]);
+    render(React.createElement(StartPlan));
+    type('Where', 'Kome');
+    for (const [label, value] of [['Place 2', 'Bolete'], ['Place 3', 'Tulum'], ['Place 4', 'The Bookstore']]) {
+      fireEvent.click(add());
+      type(label, value);
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Remove place 2' }));
+    expect(screen.getByLabelText('Place 2').value).toBe('Tulum');
+    expect(screen.getByLabelText('Place 3').value).toBe('The Bookstore');
+    expect(screen.queryByLabelText('Place 4')).toBeNull();
+    expect(document.activeElement).toBe(add());
+    // With no first place there is no button to land on.
+    type('Where', '');
+    expect(add()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove place 3' }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Where'));
+  });
+
+  test('Enter goes through the place boxes to the first name', () => {
+    serve([() => reply(201, made())]);
+    render(React.createElement(StartPlan));
+    type('Where', 'Kome');
+    fireEvent.click(add());
+    fireEvent.click(add());
+    const order = ['Where', 'Place 2', 'Place 3', 'Your first name'].map((l) => screen.getByLabelText(l));
+    order[0].focus();
+    for (let i = 0; i < 3; i += 1) {
+      expect(fireEvent.keyDown(order[i], { key: 'Enter' })).toBe(false);
+      expect(document.activeElement).toBe(order[i + 1]);
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Remove place 2' }));
+    order[0].focus();
+    fireEvent.keyDown(order[0], { key: 'Enter' });
+    expect(document.activeElement).toBe(order[2]);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  test('the places go in the order typed, with the empty boxes left out', async () => {
+    serve([() => reply(201, made())]);
+    render(React.createElement(StartPlan));
+    fill({ where: 'Kome' });
+    fireEvent.click(add());
+    fireEvent.click(add());
+    fireEvent.click(add());
+    type('Place 2', ' Bolete ');
+    type('Place 4', 'Tulum');
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/w/${LINK}`));
+    expect(sent).toEqual([{
+      name: 'Sam', title: 'Dinner Friday', eventTime: tomorrowAtEight(), guestToken: FIRST,
+      venue: { name: 'Kome' }, otherPlaces: [{ name: 'Bolete' }, { name: 'Tulum' }],
+    }]);
+  });
+
+  test('one place sends what it always sent: added boxes left empty, or the same place typed again', async () => {
+    serve([() => reply(400, { error: 'No.' })]);
+    render(React.createElement(StartPlan));
+    fill({ where: 'Kome' });
+    fireEvent.click(add());
+    send();
+    await waitFor(() => expect(problem()).toBe('No.'));
+    type('Place 2', ' kOME  ');
+    send();
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await waitFor(() => expect(problem()).toBe('No.'));
+    for (const body of sent) {
+      expect(body.venue).toEqual({ name: 'Kome' });
+      expect(Object.keys(body).sort()).toEqual(['eventTime', 'guestToken', 'name', 'title', 'venue']);
+    }
+    // The same plan, so the same identity.
+    expect(sent[1].guestToken).toBe(sent[0].guestToken);
+  });
+
+  test('the place from a venue\'s page keeps its id in whichever box it is, and is forgotten once sent', async () => {
+    keepPlanPlace(PLACE);
+    serve([() => reply(201, made())], 'Copper Finch');
+    render(React.createElement(StartPlan));
+    await waitFor(() => expect(screen.getByLabelText('Where').value).toBe('Copper Finch'));
+    fireEvent.click(add());
+    type('Place 2', 'Copper Finch');
+    fill({ where: 'Kome' });
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/w/${LINK}`));
+    expect(sent[0].venue).toEqual({ name: 'Kome' });
+    expect(sent[0].otherPlaces).toEqual([{ placeId: PLACE, name: 'Copper Finch' }]);
+    expect(keptPlanPlace()).toBeNull();
+  });
+
+  test('a place added after a lost reply is another plan, under another identity', async () => {
+    serve([lost, () => reply(201, made(SECOND))]);
+    render(React.createElement(StartPlan));
+    fill({ where: 'Kome' });
+    send();
+    await waitFor(() => expect(problem()).toBe(LOST));
+    fireEvent.click(add());
+    type('Place 2', 'Bolete');
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(sent.map((b) => b.guestToken)).toEqual([FIRST, SECOND]);
+  });
+});
+
 describe('a browser that will not keep the host\'s mark', () => {
   const realClipboard = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard');
   const realSet = Storage.prototype.setItem;

@@ -906,3 +906,7 @@
 .gi-chips-hours { display: flex; flex-wrap: wrap; margin-bottom: 0; }
 
 .gi-start .gi-row .gi-btn-strong { flex: 1 1 auto; max-width: 22rem; }
+
+/* A place box added under Where, and the button that takes it off again. */
+.gi-place-row { display: flex; align-items: center; gap: 12px; max-width: 22rem; }
+.gi-place-row .gi-input { flex: 1 1 0; min-width: 0; }
