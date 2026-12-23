@@ -46,11 +46,15 @@ const readStore = (key) => {
   }
 };
 
+// Whether the browser kept it: storage that is blocked may throw, or take the write and drop it.
 export const writeStore = (key, value) => {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    const kept = JSON.stringify(value);
+    window.localStorage.setItem(key, kept);
+    return window.localStorage.getItem(key) === kept;
   } catch {
     /* not remembering is survivable; crashing on the RSVP is not */
+    return false;
   }
 };
 
@@ -542,8 +546,11 @@ export default function GuestInvite() {
   const answered = !!(guest && guest.guestToken);
 
   // The page-view question would sit over the link the host came to send, and over the answer
-  // a guest came to give. It waits until they have answered.
-  const holdQuestion = !kept && !closed && (isHost || !answered);
+  // a guest came to give. It waits until they have answered, and only while an answer can be
+  // given: not on a link that shows no plan, and not once the guest list is full.
+  const noRoom = !!(data && data.guestsFull === true) && !answered;
+  const takesAnswers = phase === 'loading' || (phase === 'ready' && !closed && !noRoom);
+  const holdQuestion = !kept && takesAnswers && (isHost || !answered);
   useEffect(() => {
     holdConsentBar(holdQuestion);
     return () => holdConsentBar(false);

@@ -875,10 +875,11 @@ const page = isMarketingRoot ? LANDING_PAGE : PAGES.find((r) => r.test(path));
 
 // The page-view question would sit over the link a plan's host came to send and over the answer
 // a guest came to give, so the bar starts held back for the browser that started the plan and
-// for one that has not answered. The page keeps it in step from there.
+// for one that has not answered. A path with no token has no plan to answer. The page keeps it
+// in step from there, and lets it go when the link turns out to take no answers.
 if (page && page.id === 'guest-invite') {
   const { token } = guestLinkAt(rawPath);
-  if (startedPlanHere(token) || !answeredHere(token)) holdConsentBar(true);
+  if (token && (startedPlanHere(token) || !answeredHere(token))) holdConsentBar(true);
 }
 
 // The native shell must never 404 and never render a marketing page: whatever path the
