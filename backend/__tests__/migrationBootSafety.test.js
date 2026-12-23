@@ -1404,6 +1404,30 @@ test('098 stamps a guest row a join hid before it, leaves every row a moderator 
   await pool.query(`DELETE FROM users WHERE email LIKE '%098@example.com'`);
 });
 
+test('145 adds one nullable key to users and guesses nothing, and a replay adds no second key', async () => {
+  const flockId = (await pool.query(
+    `INSERT INTO flocks (name, creator_id) SELECT 'Boot145', id FROM users ORDER BY id LIMIT 1 RETURNING id`
+  )).rows[0]?.id ?? (await pool.query(
+    `WITH u AS (INSERT INTO users (email, password, name) VALUES ('host145@example.com', 'x', 'Host') RETURNING id)
+     INSERT INTO flocks (name, creator_id) SELECT 'Boot145', id FROM u RETURNING id`
+  )).rows[0].id;
+  await pool.query(
+    `INSERT INTO guest_rsvps (flock_id, name, is_hidden, retired_at) VALUES ($1, 'Sam', TRUE, NOW())`, [flockId]
+  );
+  await pool.query(`DELETE FROM schema_migrations WHERE name = '145_guest_rsvp_retired_user.sql'`);
+  await migrate(pool);
+  const keys = await pool.query(
+    `SELECT c.confdeltype FROM pg_constraint c
+       JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+      WHERE c.contype = 'f' AND c.conrelid = 'guest_rsvps'::regclass AND a.attname = 'retired_user_id'`
+  );
+  assert.deepEqual(keys.rows, [{ confdeltype: 'n' }]);
+  const row = await pool.query('SELECT retired_user_id FROM guest_rsvps WHERE flock_id = $1', [flockId]);
+  assert.equal(row.rows[0].retired_user_id, null);
+  await pool.query('DELETE FROM flocks WHERE id = $1', [flockId]);
+  await pool.query(`DELETE FROM users WHERE email = 'host145@example.com'`);
+});
+
 // A nullable column every row already on the list reads as NULL (a bill that renews), and
 // a CHECK that a one-time charge carries none.
 

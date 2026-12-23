@@ -84,6 +84,11 @@ const DE_ATTRIBUTED = {
     'belt and braces: user1_id/user2_id CASCADE, so the row goes anyway',
   'flock_invite_links.created_by':
     "an invite link somebody else's flock still holds stops saying who made it",
+  'guest_rsvps.retired_user_id':
+    'the account that joined a plan it had first answered by name on the link (migration 145). ' +
+    'The answer is hidden and goes with its plan. Emptied, it no longer points at anybody, and ' +
+    'what it holds is what it held before the account was recorded, so the delete-account and ' +
+    'privacy pages have nothing to add',
   'messages.sender_id':
     'the schema default, overridden: deleteAccount DELETEs the rows outright so no ' +
     'authored content is retained',
@@ -144,6 +149,28 @@ test("a venue owner's deletion empties the author of their replies and keeps the
   // A raw delete of the user row: the catalog empties the author and leaves the words.
   assert.equal(rows[0].venue_reply, 'Thanks for coming');
   await pool.query('DELETE FROM users WHERE id = $1', [reviewer]);
+});
+
+test('deleting an account that joined from a guest answer leaves the answer hidden and naming no account', async () => {
+  const mk = async (email) => (await pool.query(
+    "INSERT INTO users (email, password, name) VALUES ($1, 'x', 'Dana Reed') RETURNING id", [email]
+  )).rows[0].id;
+  const host = await mk('host145@example.com');
+  const joiner = await mk('joiner145@example.com');
+  const flock = (await pool.query("INSERT INTO flocks (name, creator_id) VALUES ('Plan', $1) RETURNING id", [host])).rows[0].id;
+  const row = (await pool.query(
+    `INSERT INTO guest_rsvps (flock_id, name, is_hidden, retired_at, retired_user_id)
+     VALUES ($1, 'Dana', TRUE, NOW(), $2) RETURNING id`, [flock, joiner]
+  )).rows[0].id;
+
+  await pool.query('DELETE FROM users WHERE id = $1', [joiner]);
+
+  const { rows } = await pool.query('SELECT is_hidden, retired_at, retired_user_id FROM guest_rsvps WHERE id = $1', [row]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].is_hidden, true);
+  assert.ok(rows[0].retired_at);
+  assert.equal(rows[0].retired_user_id, null);
+  await pool.query('DELETE FROM users WHERE id = $1', [host]);
 });
 
 test('the rows that survive a deletion de-attributed are exactly the ones we decided on', async () => {

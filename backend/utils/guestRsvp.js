@@ -60,7 +60,7 @@ function combineRsvpCounts(members = [], guests = []) {
 
 // A guest identity is a UUID the invite page keeps in the browser that answered
 // (`flock_guest_<link token>`), so holding one proves only that this device answered.
-const RETIRE_ON_INVITE_ACCEPT_SQL = `UPDATE guest_rsvps SET is_hidden = TRUE, retired_at = NOW()
+const RETIRE_ON_INVITE_ACCEPT_SQL = `UPDATE guest_rsvps SET is_hidden = TRUE, retired_at = NOW(), retired_user_id = $3
   WHERE flock_id = $1 AND guest_token = ANY($2::uuid[]) AND COALESCE(is_hidden, false) = false
     AND EXISTS (SELECT 1 FROM flocks f WHERE f.id = $1 AND f.status NOT IN ('completed', 'cancelled'))
     AND EXISTS (SELECT 1 FROM flock_members fm WHERE fm.flock_id = $1 AND fm.user_id = $3 AND fm.status = 'accepted')
@@ -70,7 +70,7 @@ const RETIRE_ON_INVITE_ACCEPT_SQL = `UPDATE guest_rsvps SET is_hidden = TRUE, re
                  WHERE u.id = $3 AND strpos(n.account, ' ') > 0 AND n.said = n.account)
   RETURNING id`;
 
-const RETIRE_ON_LINK_JOIN_SQL = `UPDATE guest_rsvps SET is_hidden = TRUE, retired_at = NOW()
+const RETIRE_ON_LINK_JOIN_SQL = `UPDATE guest_rsvps SET is_hidden = TRUE, retired_at = NOW(), retired_user_id = $3
   WHERE flock_id = $1 AND guest_token = $2 AND COALESCE(is_hidden, false) = false
     AND EXISTS (SELECT 1 FROM flocks f WHERE f.id = $1 AND f.status NOT IN ('completed', 'cancelled'))
     AND EXISTS (SELECT 1 FROM flock_members fm WHERE fm.flock_id = $1 AND fm.user_id = $3 AND fm.status = 'accepted')
@@ -85,7 +85,7 @@ const RETIRE_ON_LINK_JOIN_SQL = `UPDATE guest_rsvps SET is_hidden = TRUE, retire
 
 // The account that keeps a plan started on the website retires its host row whatever name the
 // row answered under: holding that row's token is the proof, where a link join has to match names.
-const RETIRE_HOST_ON_CLAIM_SQL = `UPDATE guest_rsvps SET is_hidden = TRUE, retired_at = NOW()
+const RETIRE_HOST_ON_CLAIM_SQL = `UPDATE guest_rsvps SET is_hidden = TRUE, retired_at = NOW(), retired_user_id = $3
   WHERE flock_id = $1 AND guest_token = $2 AND is_host AND COALESCE(is_hidden, false) = false
     AND EXISTS (SELECT 1 FROM flocks f WHERE f.id = $1 AND f.creator_id = $3 AND f.status NOT IN ('completed', 'cancelled'))
     AND EXISTS (SELECT 1 FROM flock_members fm WHERE fm.flock_id = $1 AND fm.user_id = $3 AND fm.status = 'accepted')

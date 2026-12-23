@@ -215,20 +215,31 @@ async function nameIsTakenDown(run, flockId, name) {
   return r.rows.length > 0;
 }
 
-// Did this identity's answer leave because its person joined the plan as a member?
+// Did this identity's answer leave because its person joined the plan as a member? The refusal
+// to send, or null when it did not. A row with no account recorded still reads as joined.
 const JOINED_IN_APP = {
   code: 'JOINED_IN_APP',
   error: 'You joined this plan in the app, so your answer and the chat are there now.',
 };
+// That person is no longer on the plan, so the page starts them over as a new guest.
+const LEFT_IN_APP = {
+  code: 'LEFT_IN_APP',
+  error: 'Your earlier answer is not on this plan anymore. Answer again if you are coming.',
+};
 async function retiredOnJoin(flockId, guestToken) {
   const r = await pool.query(
-    `SELECT 1 FROM guest_rsvps
+    `SELECT (retired_user_id IS NULL OR EXISTS (
+              SELECT 1 FROM flock_members fm
+               WHERE fm.flock_id = guest_rsvps.flock_id AND fm.user_id = guest_rsvps.retired_user_id
+                 AND fm.status = 'accepted')) AS still_member
+       FROM guest_rsvps
       WHERE guest_token = $1 AND flock_id = $2
         AND is_hidden IS TRUE AND retired_at IS NOT NULL
       LIMIT 1`,
     [guestToken, flockId]
   );
-  return r.rows.length > 0;
+  if (r.rows.length === 0) return null;
+  return r.rows[0].still_member === true ? JOINED_IN_APP : LEFT_IN_APP;
 }
 
 // Is this display name already answering on this plan, visibly?
@@ -824,9 +835,9 @@ router.post('/:token/rsvp',
           [guestToken, link.flock_id]
         );
         // Asked here and again under the lock below, with the same words.
-        const refuseHidden = async () => ((await retiredOnJoin(link.flock_id, guestToken))
-          ? res.status(403).json(JOINED_IN_APP)
-          : res.status(403).json({ error: 'This RSVP was removed and cannot be edited' }));
+        const refuseHidden = async () => res.status(403).json(
+          (await retiredOnJoin(link.flock_id, guestToken)) || { error: 'This RSVP was removed and cannot be edited' }
+        );
         if (existing.rows.length && existing.rows[0].is_hidden) {
           return refuseHidden();
         }
@@ -954,8 +965,9 @@ router.post('/:token/rsvp',
           // Answered the way the returning-guest path answers this row.
           await client.query('ROLLBACK');
           if (replay.is_hidden) {
-            if (await retiredOnJoin(link.flock_id, replay.guest_token)) return res.status(403).json(JOINED_IN_APP);
-            return res.status(403).json({ error: 'This RSVP was removed and cannot be edited' });
+            return res.status(403).json(
+              (await retiredOnJoin(link.flock_id, replay.guest_token)) || { error: 'This RSVP was removed and cannot be edited' }
+            );
           }
           return res.json({ guestToken: replay.guest_token, status: replay.status });
         }
@@ -1328,10 +1340,7 @@ router.post('/:token/me',
       if (!guest.rows.length) {
         // Still a 403, so a page from before this answer drops the identity
         // the way it always has; the code lets a current page say why.
-        if (await retiredOnJoin(link.flock_id, req.body.guestToken)) {
-          return res.status(403).json(JOINED_IN_APP);
-        }
-        return res.status(403).json({ error: 'RSVP first' });
+        return res.status(403).json((await retiredOnJoin(link.flock_id, req.body.guestToken)) || { error: 'RSVP first' });
       }
       const g = guest.rows[0];
       if (!allowGuestRead(g.id)) {

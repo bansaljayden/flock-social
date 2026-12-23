@@ -1280,8 +1280,8 @@ describe('GuestInvite: the budget and the still-in question, from the link', () 
     });
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
     await waitFor(() => expect(container.textContent).toMatch(/You joined this plan in the app, so your answer and the chat are there now\./));
-    // The retired identity goes, and nothing on the page reads as a problem.
-    expect(window.localStorage.getItem(KEY)).toBeNull();
+    // The retired identity is kept, marked as joined, and nothing on the page reads as a problem.
+    expect(stored()).toMatchObject({ guestToken: 'g-1', joined: true });
     expect([...container.querySelectorAll('[role="alert"]')].map((n) => n.textContent).join('')).toBe('');
     expect(container.textContent).not.toMatch(/not on this plan anymore/i);
     // Nor is there a form left to answer again on.
@@ -1298,9 +1298,9 @@ describe('GuestInvite: the budget and the still-in question, from the link', () 
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
     fireEvent.click(screen.getByRole('button', { name: /can't make it/i }));
     await waitFor(() => expect(container.textContent).toMatch(/You joined this plan in the app, so your answer and the chat are there now\./));
-    // It was this identity's answer that was sent, and that identity is gone.
+    // It was this identity's answer that was sent, and that identity is marked as joined.
     expect(sent).toEqual([{ path: '/rsvp', body: { name: 'Sam', status: 'out', guestToken: 'g-1' } }]);
-    expect(window.localStorage.getItem(KEY)).toBeNull();
+    expect(stored()).toMatchObject({ guestToken: 'g-1', joined: true });
     // A note, not a problem: nothing names a removal, and no other name is asked for.
     expect([...container.querySelectorAll('[role="alert"]')].map((n) => n.textContent).join('')).toBe('');
     expect(container.textContent).not.toMatch(/Joined\.|Try a different name|did not go through/);

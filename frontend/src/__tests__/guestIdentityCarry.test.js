@@ -59,6 +59,12 @@ describe('storedGuestTokens: the identities on this device that are this person\
     expect(storedGuestTokens({ name: 'Sam Rivera', linkToken: 'LinkTwo12345' })).toEqual([B]);
   });
 
+  test('leaves out an answer an earlier join already retired', () => {
+    keep('LinkOne12345', { guestToken: A, name: 'Sam Rivera', status: 'in', joined: true });
+    keep('LinkTwo12345', { guestToken: B, name: 'Sam Rivera', status: 'in' });
+    expect(storedGuestTokens({ name: 'Sam Rivera' })).toEqual([B]);
+  });
+
   test('shapeless or corrupt entries are skipped, spellings are one identity, and other keys are ignored', () => {
     window.localStorage.setItem('flock_guest_Broken12345', '{not json');
     keep('NoToken12345', { name: 'Sam Rivera', status: 'in' });
