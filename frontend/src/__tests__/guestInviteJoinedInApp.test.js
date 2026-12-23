@@ -348,6 +348,29 @@ describe('a tab still showing the form', () => {
     expect(text()).toMatch(/Answering as Dana\./);
   });
 
+  test.each([
+    ['/vote', /Morning Ridge Coffee House/],
+    ['/budget', 'Skip'],
+    ['/reconfirm', "I'm still in"],
+  ])('reads as joined when the server refuses %s for it', async (route, name) => {
+    answeredAs('Dana');
+    const asking = {
+      ...PLAN,
+      budget: { enabled: true, context: 'dinner', locked: false, submissionCount: 2, totalMembers: 4, isReady: false },
+      reconfirm: { open: true, count: 1, total: 3, deadline: null },
+    };
+    mount({ '': () => reply(200, asking), '/me': () => reply(200, { status: 'in', reconfirm: asking.reconfirm }), [route]: joinedInApp });
+    await screen.findByRole('heading', { level: 1, name: 'Sunday pizza' });
+    await waitFor(() => expect(calls).toContain('/me'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    fireEvent.click(screen.getByRole('button', { name }));
+    await waitFor(() => expect(calls).toContain(route));
+    await waitFor(() => expect(said()).toBe(1));
+    offersNoWayIn();
+    expect(alerts()).toBe('');
+    expect(kept()).toMatchObject({ guestToken: GUEST, joined: true });
+  });
+
   test.each([["Can't make it"], [/Morning Ridge Coffee House/]])('sends nothing under an identity another tab learned was joined: %s', async (name) => {
     answeredAs('Dana');
     mount({ '': () => reply(200, PLAN), '/me': (n) => (n === 1 ? reply(200, { status: 'in' }) : joinedInApp()) });

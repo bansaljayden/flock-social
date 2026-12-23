@@ -1086,7 +1086,9 @@ router.post('/:token/vote',
          WHERE guest_token = $1 AND flock_id = $2 AND COALESCE(is_hidden, false) = false`,
         [guestToken, link.flock_id]
       );
-      if (!guest.rows.length) return res.status(403).json({ error: 'RSVP first, then vote' });
+      if (!guest.rows.length) {
+        return res.status(403).json((await retiredOnJoin(link.flock_id, guestToken)) || { error: 'RSVP first, then vote' });
+      }
       const guestId = guest.rows[0].id;
       // A vote is for somebody who is going, so a guest who said out is refused, in the budget
       // route's words and code, and the page can say why.
@@ -1242,7 +1244,9 @@ router.post('/:token/budget',
          WHERE guest_token = $1 AND flock_id = $2 AND COALESCE(is_hidden, false) = false`,
         [guestToken, link.flock_id]
       );
-      if (!guest.rows.length) return res.status(403).json({ error: 'RSVP first, then answer the budget' });
+      if (!guest.rows.length) {
+        return res.status(403).json((await retiredOnJoin(link.flock_id, guestToken)) || { error: 'RSVP first, then answer the budget' });
+      }
       const guestId = guest.rows[0].id;
       if (guest.rows[0].status !== 'in') {
         return res.status(409).json({
@@ -1434,7 +1438,9 @@ router.post('/:token/reconfirm',
          WHERE guest_token = $1 AND flock_id = $2 AND COALESCE(is_hidden, false) = false`,
         [req.body.guestToken, link.flock_id]
       );
-      if (!guest.rows.length) return res.status(403).json({ error: 'RSVP first' });
+      if (!guest.rows.length) {
+        return res.status(403).json((await retiredOnJoin(link.flock_id, req.body.guestToken)) || { error: 'RSVP first' });
+      }
       const g = guest.rows[0];
       if (g.status !== 'in') {
         return res.status(409).json({
