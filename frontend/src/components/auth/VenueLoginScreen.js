@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { login, signup, resendVerificationEmail, userMessage } from '../../services/api';
 import { rememberVenueIntent } from '../../services/venueIntent';
 import useGoogleAuth, { isGoogleSignInAvailable } from './useGoogleAuth';
+import { inAppBrowser } from '../../lib/inAppBrowser';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
 import AuthShell, {
@@ -555,8 +556,9 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
             }
             setError('');
             google.setError('');
-            // The iPhone app has no year field to read or to wait for.
-            if (!askAge) {
+            // The iPhone app has no year field to read or to wait for, and inside another app's
+            // browser the tap only says why Google cannot open.
+            if (!askAge || inAppBrowser()) {
               startGoogle();
               return;
             }
