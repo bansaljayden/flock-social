@@ -152,7 +152,12 @@ export default function CreateScreen({
     const hourGone = (t) => atHourOf(t, nowAt) <= nowAt;
     const tonightLeft = FLOCK_HOUR_CHOICES.filter((t) => !hourGone(t));
     // A time picked from the clock rather than from a chip.
-    const ownTime = !FLOCK_HOUR_CHOICES.includes(flockTime);
+    // A time from the clock is the person's own even on a chip's hour, so an hour typed on the way
+    // to its minutes is not moved on like a chip.
+    const clockTimeRef = useRef(null);
+    const ownTime = !FLOCK_HOUR_CHOICES.includes(flockTime) || clockTimeRef.current === flockTime;
+    const pickChipTime = (t) => { clockTimeRef.current = null; setFlockTime(t); };
+    const pickClockTime = (t) => { clockTimeRef.current = t; setFlockTime(t); };
     // The day and hour the screen moved on to by itself, which the person did not pick.
     const autoWhenRef = useRef(null);
     // Tomorrow, when the rule below put it there and the person has not picked a day since.
@@ -161,7 +166,7 @@ export default function CreateScreen({
       movedDayRef.current = false;
       // Tonight is the person's word now, so a picked time that has gone gives way to the
       // next hour still ahead.
-      if (d === 'Tonight' && ownTime && hourGone(flockTime) && tonightLeft.length > 0) setFlockTime(tonightLeft[0]);
+      if (d === 'Tonight' && ownTime && hourGone(flockTime) && tonightLeft.length > 0) pickChipTime(tonightLeft[0]);
       setFlockDate(d);
     };
     // Did the person pick the day or the hour?
@@ -368,6 +373,8 @@ export default function CreateScreen({
       if (flockDate !== 'Tomorrow') movedDayRef.current = false;
       else if (movedDayRef.current && !hourGone(flockTime)) {
         movedDayRef.current = false;
+        const auto = autoWhenRef.current;
+        if (auto && auto.date === 'Tomorrow' && auto.time === flockTime) autoWhenRef.current = { date: 'Tonight', time: flockTime };
         setFlockDate('Tonight');
         return;
       }
@@ -675,10 +682,10 @@ export default function CreateScreen({
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 8px' }}>What time?</p>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                 {hourChoicesWith(FLOCK_HOUR_CHOICES, flockTime).map(t => (
-                  <ChoiceChip key={t} selected={flockTime === t} disabled={flockDate === 'Tonight' && hourGone(t)} onClick={() => setFlockTime(t)} style={{ flex: '1 1 auto', padding: '9px 10px', fontSize: 'var(--t-meta)' }}>{t}</ChoiceChip>
+                  <ChoiceChip key={t} selected={flockTime === t} disabled={flockDate === 'Tonight' && hourGone(t)} onClick={() => pickChipTime(t)} style={{ flex: '1 1 auto', padding: '9px 10px', fontSize: 'var(--t-meta)' }}>{t}</ChoiceChip>
                 ))}
                 {/* Any other time, a morning included, from the phone's own clock picker. */}
-                <AnotherTime value={flockTime} onPick={setFlockTime} style={{ flex: '1 1 auto' }} />
+                <AnotherTime value={flockTime} onPick={pickClockTime} style={{ flex: '1 1 auto' }} />
               </div>
             </FormRow>
             </>)}

@@ -90,7 +90,7 @@ function verificationAlertRecipient() {
 // address, or a scheme.
 const READS_LIKE_A_LINK = /[\p{L}\p{N}\p{M}][.\u3002][\p{L}\p{M}]{2,}|\p{Nd}{1,3}(?:[.\u3002]\p{Nd}{1,3}){3}|:\/\//u;
 // A host name can be a symbol, which that test does not count as a letter.
-const SYMBOL_HOST = /\p{S}[.\u3002][\p{L}\p{M}\p{S}]{2,}|[\p{L}\p{N}\p{M}\p{S}][.\u3002]\p{S}/u;
+const SYMBOL_HOST = /[\p{S}\u3030\u303d][.\u3002][\p{L}\p{M}\p{S}]{2,}|[\p{L}\p{N}\p{M}\p{S}][.\u3002][\p{S}\u3030\u303d]/u;
 // Characters that draw nothing, which a browser drops from a host name, and blanks that are not spaces.
 const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u115f\u1160\u2028\u2029\u2060-\u2069\u2800\u3164\uffa0\p{Cf}]/gu;
 
@@ -102,7 +102,7 @@ function ownerWords(value, max) {
     .replace(/\s+/g, ' ')
     .trim()).slice(0, max).join('');
   if (!READS_LIKE_A_LINK.test(flat) && !SYMBOL_HOST.test(flat)) return flat;
-  return flat.replace(/:\/\//g, '[:]//').replace(/([\p{L}\p{N}\p{M}\p{S}])[.\u3002](?=[\p{L}\p{N}\p{M}\p{S}])/gu, '$1[.]');
+  return flat.replace(/:\/\//g, '[:]//').replace(/([\p{L}\p{N}\p{M}\p{S}\u3030\u303d])[.\u3002](?=[\p{L}\p{N}\p{M}\p{S}\u3030\u303d])/gu, '$1[.]');
 }
 
 // The owner's address for the operator's email. A name before the @ that holds a path or a

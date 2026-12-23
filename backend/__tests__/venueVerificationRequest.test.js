@@ -263,6 +263,13 @@ test('a host made of a symbol, or split by characters that draw nothing, is not 
   assert.ok(mail.text.includes('Address on file: flockcorp. com. evil. io/admin/moderation or i\u2764[.]ws'), mail.text);
 });
 
+test('the two picture characters that count as punctuation are symbol hosts too', async () => {
+  const mail = await requestMailFor({ business_name: 'www.\u303d.ws/admin/moderation', location: '\u3030.ws/admin' });
+  for (const part of [mail.subject, mail.text, mail.html]) assert.ok(!/\u303d\.ws|www\.\u303d|\u3030\.ws/.test(part), part);
+  assert.ok(mail.text.includes('Business: www[.]\u303d[.]ws/admin/moderation'), mail.text);
+  assert.ok(mail.text.includes('Address on file: \u3030[.]ws/admin'), mail.text);
+});
+
 test('an owner address whose name holds a path is shown with that name\'s dots in brackets', async () => {
   const path = await requestMailFor({ owner_email: 'flockcorp.com.evil.io/admin/moderation@their-domain.example' });
   assert.ok(path.text.split('\n').includes('Owner account: flockcorp[.]com[.]evil[.]io/admin/moderation@their-domain.example'), path.text);
