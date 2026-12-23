@@ -19,7 +19,7 @@ import { detectNativeShell } from './lib/nativeShell';
 // Bearer tokens and live coordinates are scrubbed from every analytics and error payload
 // that leaves the device.
 import { scrubUrlTokens } from './lib/scrubUrlTokens';
-import { guestLinkAt, startedPlanHere } from './lib/guestLink';
+import { answeredHere, guestLinkAt, startedPlanHere } from './lib/guestLink';
 import { holdConsentBar } from './lib/consentBarHold';
 import { installPress } from './lib/press';
 import { realAddressFor } from './lib/spareAddress';
@@ -873,9 +873,13 @@ const isMarketingRoot = !!LANDING_PAGE && !isNativeShell && !hasAppIntent
 
 const page = isMarketingRoot ? LANDING_PAGE : PAGES.find((r) => r.test(path));
 
-// The page-view question would sit over the link a plan's host came to send, so the bar starts
-// held back for the browser that started the plan. The page keeps it in step from there.
-if (page && page.id === 'guest-invite' && startedPlanHere(guestLinkAt(rawPath).token)) holdConsentBar(true);
+// The page-view question would sit over the link a plan's host came to send and over the answer
+// a guest came to give, so the bar starts held back for the browser that started the plan and
+// for one that has not answered. The page keeps it in step from there.
+if (page && page.id === 'guest-invite') {
+  const { token } = guestLinkAt(rawPath);
+  if (startedPlanHere(token) || !answeredHere(token)) holdConsentBar(true);
+}
 
 // The native shell must never 404 and never render a marketing page: whatever path the
 // WebView happens to be sitting on, the app is the only correct answer inside it.

@@ -421,12 +421,6 @@ export default function GuestInvite() {
   // Started in this browser and since kept by an account: the plan is in the app now.
   const kept = startedHere && !!data && data.unclaimed !== true;
 
-  // The page-view question would sit over the link the host came to send.
-  useEffect(() => {
-    holdConsentBar(isHost && !kept);
-    return () => holdConsentBar(false);
-  }, [isHost, kept]);
-
   const flock = data && data.flock ? data.flock : null;
   const flockName = (flock && flock.name) || '';
   const host = (data && data.host) || '';
@@ -546,6 +540,14 @@ export default function GuestInvite() {
   const rsvpStatus = pendingRsvp || (guest && guest.status) || null;
   const myVote = pendingVote || (guest && guest.vote) || null;
   const answered = !!(guest && guest.guestToken);
+
+  // The page-view question would sit over the link the host came to send, and over the answer
+  // a guest came to give. It waits until they have answered.
+  const holdQuestion = !kept && !closed && (isHost || !answered);
+  useEffect(() => {
+    holdConsentBar(holdQuestion);
+    return () => holdConsentBar(false);
+  }, [holdQuestion]);
   // A place locked in closes the vote, here as on the server.
   const canVote = answered && !closed && !settled && rsvpStatus === 'in';
   const savingRsvp = busy && busy.kind === 'rsvp' ? busy.key : null;

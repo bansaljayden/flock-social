@@ -123,10 +123,18 @@ describe('reading the link off the path', () => {
 describe('the page-view question at boot', () => {
   const asStarter = () => localStorage.setItem(guestKeyFor(TOKEN), JSON.stringify({ guestToken: uuid('5'), name: 'Sam', status: 'in', host: true }));
 
-  test('an ordinary guest gets the bar on /w/ as on /i/', () => {
+  test('a guest who has answered gets the bar on /w/ as on /i/', () => {
+    localStorage.setItem(guestKeyFor(TOKEN), JSON.stringify({ guestToken: uuid('6'), name: 'Riley', status: 'in' }));
     for (const at of [`/w/${TOKEN}`, `/i/${TOKEN}`]) {
       expect([at, boot(at)]).toEqual([at, { page: 'guest-invite', hasBar: true, held: false }]);
     }
+  });
+
+  test('a guest who has not answered has it held back before the page has loaded, on either path', () => {
+    for (const at of [`/w/${TOKEN}`, `/i/${TOKEN}`]) {
+      expect([at, boot(at)]).toEqual([at, { page: 'guest-invite', hasBar: true, held: true }]);
+    }
+    expect(localStorage.getItem('flock_analytics_consent')).toBeNull();
   });
 
   test('the browser that started the plan has it held back before the page has loaded, on either path', () => {
@@ -134,8 +142,8 @@ describe('the page-view question at boot', () => {
     for (const at of [`/w/${TOKEN}`, `/i/${TOKEN}`]) {
       expect([at, boot(at).held]).toEqual([at, true]);
     }
-    // Another plan's page in the same browser is an ordinary guest's.
-    expect(boot(`/w/${'Zr4'.repeat(8)}`).held).toBe(false);
+    // Another plan's page in the same browser is a guest's who has not answered there.
+    expect(boot(`/w/${'Zr4'.repeat(8)}`).held).toBe(true);
     // Holding it back records nothing.
     expect(localStorage.getItem('flock_analytics_consent')).toBeNull();
   });

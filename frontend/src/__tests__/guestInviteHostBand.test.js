@@ -361,7 +361,7 @@ describe('the page-view question on the guest page', () => {
     expect(question()).toBeNull();
   });
 
-  test('is put to an ordinary guest, with an identity or with none', async () => {
+  test('is put to a guest who has answered, and waits for one who has not', async () => {
     window.localStorage.setItem(KEY, JSON.stringify({ guestToken: OTHER, name: 'Riley', status: 'in' }));
     const first = withBar({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(false, 'Riley')) });
     expect(question()).not.toBeNull();
@@ -376,6 +376,31 @@ describe('the page-view question on the guest page', () => {
     window.localStorage.clear();
     mount({ '': () => reply(200, WEB_PLAN) });
     await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    // Nobody has answered here yet, so the question stays off the answer buttons.
+    expect(question()).toBeNull();
+    expect(consentBarHeld()).toBe(true);
+    expect(window.localStorage.getItem('flock_analytics_consent')).toBeNull();
+  });
+
+  test('is put to a guest as soon as they have answered', async () => {
+    withBar({
+      '': () => reply(200, WEB_PLAN),
+      '/rsvp': () => reply(200, { guestToken: OTHER, status: 'in' }),
+      '/me': () => reply(200, me(false, 'Riley')),
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    expect(question()).toBeNull();
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Riley' } });
+    fireEvent.click(screen.getByRole('button', { name: "I'm in" }));
+    await waitFor(() => expect(question()).not.toBeNull());
+    expect(consentBarHeld()).toBe(false);
+    expect(window.localStorage.getItem('flock_analytics_consent')).toBeNull();
+  });
+
+  test('is put to anybody once the plan is over, answered or not', async () => {
+    withBar({ '': () => reply(200, { ...WEB_PLAN, flock: { ...WEB_PLAN.flock, status: 'cancelled' } }) });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    await waitFor(() => expect(consentBarHeld()).toBe(false));
     expect(question()).not.toBeNull();
   });
 

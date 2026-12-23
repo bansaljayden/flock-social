@@ -17,6 +17,16 @@ export function guestLinkAt(pathname) {
 // What this browser holds for a link, under one key whichever path the link was opened on.
 export const guestKeyFor = (token) => `flock_guest_${token}`;
 
+// Whether this browser already holds an answer's identity for a link.
+export function answeredHere(token) {
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(guestKeyFor(token)) || 'null');
+    return !!kept && typeof kept.guestToken === 'string' && kept.guestToken !== '';
+  } catch {
+    return false;
+  }
+}
+
 // Whether this browser started the plan behind a link. StartPlan leaves the mark, and the guest
 // page keeps it in step with the server's answer.
 export function startedPlanHere(token) {
