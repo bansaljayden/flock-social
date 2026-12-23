@@ -27,7 +27,8 @@
 #
 # Not here: the app's exact routes (/app, /signup, /support...) are files the
 # build writes (APP_ROUTES in scripts/build-cloudflare.js), the prerendered
-# pages are files, and /i/<token> is answered by functions/_middleware.js.
+# pages are files, and /i/<token> and /w/<token> are answered by
+# functions/_middleware.js.
 # Pages does not apply this file to "requests served by Pages Functions",
 # so no route that runs one may depend on it.
 #

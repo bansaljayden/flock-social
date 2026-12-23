@@ -29,7 +29,7 @@ const PLACE = `ChIJ${'p'.repeat(23)}`;
 const reply = (status, body) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
 const made = (guestToken = FIRST) => ({
   token: LINK,
-  url: `https://flockcorp.com/i/${LINK}`,
+  url: `https://flockcorp.com/w/${LINK}`,
   guestToken,
   flock: { name: 'Dinner Friday', when: null, chosenVenue: null, status: 'planning' },
   host: 'Sam',
@@ -70,6 +70,8 @@ const fill = ({ title = 'Dinner Friday', name = 'Sam', where } = {}) => {
   fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: name } });
 };
 const send = () => fireEvent.click(screen.getByRole('button', { name: 'Get the link' }));
+// Where the tab keeps the identity of a send that has no plan yet.
+const HELD = 'flock_start_guest';
 const problem = () => screen.getByRole('alert').textContent;
 
 beforeEach(() => {
@@ -160,10 +162,13 @@ describe('a good submit', () => {
     render(React.createElement(StartPlan));
     fill({ title: '  Dinner Friday ', name: ' Sam ' });
     send();
-    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/i/${LINK}`));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/w/${LINK}`));
     expect(sent).toEqual([{ name: 'Sam', title: 'Dinner Friday', eventTime: tomorrowAtEight(), guestToken: FIRST }]);
-    expect(JSON.parse(localStorage.getItem(`flock_guest_${LINK}`))).toEqual({ guestToken: FIRST, name: 'Sam', status: 'in' });
+    // host: the guest page knows this browser started the plan before the server says so.
+    expect(JSON.parse(localStorage.getItem(`flock_guest_${LINK}`))).toEqual({ guestToken: FIRST, name: 'Sam', status: 'in', host: true });
     expect(window.crypto.randomUUID).toHaveBeenCalledTimes(1);
+    // /w/, never /i/: the iPhone app claims /i/ and cannot answer a plan no account has kept.
+    expect(assign.mock.calls.map(([to]) => to)).toEqual([`/w/${LINK}`]);
   });
 
   test('coming back to the page with Back, the button answers with the same plan', async () => {
@@ -186,7 +191,7 @@ describe('a good submit', () => {
     render(React.createElement(StartPlan));
     fill({ where: ' The Bookstore ' });
     send();
-    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/i/${LINK}`));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/w/${LINK}`));
     expect(sent[0].venue).toEqual({ name: 'The Bookstore' });
   });
 
@@ -198,7 +203,7 @@ describe('a good submit', () => {
     expect(String(global.fetch.mock.calls[0][0]).endsWith(`/api/venues/public-name/${PLACE}`)).toBe(true);
     fill();
     send();
-    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/i/${LINK}`));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/w/${LINK}`));
     expect(sent).toEqual([{
       name: 'Sam', title: 'Dinner Friday', eventTime: tomorrowAtEight(), guestToken: FIRST,
       venue: { placeId: PLACE, name: 'Copper Finch' },
@@ -261,7 +266,7 @@ describe('a send that does not make a plan', () => {
     expect(localStorage.getItem(`flock_guest_${LINK}`)).toBeNull();
 
     send();
-    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/i/${LINK}`));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/w/${LINK}`));
     expect(sent.map((b) => b.guestToken)).toEqual([FIRST, FIRST]);
     expect(window.crypto.randomUUID).toHaveBeenCalledTimes(1);
   });
@@ -291,7 +296,7 @@ describe('a send that does not make a plan', () => {
 
     // The first one may have been saved, so the second is the same person and the same plan.
     send();
-    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/i/${LINK}`));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/w/${LINK}`));
     expect(sent).toHaveLength(2);
     expect(sent[1]).toEqual(sent[0]);
     expect(sent[1].guestToken).toBe(FIRST);
@@ -337,6 +342,72 @@ describe('a send that does not make a plan', () => {
     expect(problem()).toBe('Put your first name in so they know who is asking.');
     expect(screen.getByLabelText('Your first name').getAttribute('aria-invalid')).toBe('true');
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('a reload while the reply is lost', () => {
+  test('sends the same identity again, so the server answers with the first plan', async () => {
+    serve([() => Promise.reject(new TypeError('Failed to fetch')), () => reply(200, made())]);
+    const before = render(React.createElement(StartPlan));
+    fill();
+    send();
+    await waitFor(() => expect(problem()).toBe('That did not go through. Check your connection and try again.'));
+    expect(sessionStorage.getItem(HELD)).toBe(FIRST);
+
+    // The reload: a new page, with nothing of the old one but the tab's storage.
+    before.unmount();
+    render(React.createElement(StartPlan));
+    expect(screen.getByLabelText('What is the plan?').value).toBe('');
+    fill();
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/w/${LINK}`));
+    expect(sent.map((b) => b.guestToken)).toEqual([FIRST, FIRST]);
+    expect(window.crypto.randomUUID).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(localStorage.getItem(`flock_guest_${LINK}`)).guestToken).toBe(FIRST);
+  });
+
+  test('the identity is kept from the send itself, before any answer', () => {
+    serve([() => new Promise(() => {})]);
+    render(React.createElement(StartPlan));
+    expect(sessionStorage.getItem(HELD)).toBeNull();
+    fill();
+    send();
+    expect(sessionStorage.getItem(HELD)).toBe(FIRST);
+    expect(localStorage.getItem(HELD)).toBeNull();
+  });
+
+  test('once the plan\'s link is stored the tab forgets it, so the next plan from the tab is a new one', async () => {
+    serve([() => reply(201, made()), () => reply(201, made(SECOND))]);
+    const before = render(React.createElement(StartPlan));
+    fill();
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    expect(localStorage.getItem(`flock_guest_${LINK}`)).not.toBeNull();
+    expect(sessionStorage.getItem(HELD)).toBeNull();
+
+    before.unmount();
+    render(React.createElement(StartPlan));
+    fill({ title: 'Brunch Sunday' });
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(2));
+    expect(sent.map((b) => b.guestToken)).toEqual([FIRST, SECOND]);
+  });
+
+  test('an identity the server refused is forgotten too, and a kept value that is not one is not sent', async () => {
+    serve([() => reply(409, { error: 'That did not go through. Reload the page and start again.' }), () => reply(201, made(SECOND))]);
+    const before = render(React.createElement(StartPlan));
+    fill();
+    send();
+    await waitFor(() => expect(problem()).toMatch(/Reload the page/));
+    expect(sessionStorage.getItem(HELD)).toBeNull();
+
+    before.unmount();
+    sessionStorage.setItem(HELD, 'not an identity');
+    render(React.createElement(StartPlan));
+    fill();
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(sent.map((b) => b.guestToken)).toEqual([FIRST, SECOND]);
   });
 });
 

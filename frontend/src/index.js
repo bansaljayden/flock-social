@@ -19,6 +19,8 @@ import { detectNativeShell } from './lib/nativeShell';
 // Bearer tokens and live coordinates are scrubbed from every analytics and error payload
 // that leaves the device.
 import { scrubUrlTokens } from './lib/scrubUrlTokens';
+import { guestLinkAt, startedPlanHere } from './lib/guestLink';
+import { holdConsentBar } from './lib/consentBarHold';
 import { installPress } from './lib/press';
 import { realAddressFor } from './lib/spareAddress';
 
@@ -807,6 +809,21 @@ const PAGES = [
     Loading: GuestInviteLoading,
   },
   {
+    // The link of a plan started on the website, /w/<token>: the same page, on a path the
+    // iPhone app does not claim. Never in the native shell, like /plan/.
+    id: 'guest-invite',
+    test: (p) => p.startsWith('/w/') && !isNativeShell,
+    load: () => import('./website/GuestInvite'),
+    Loading: GuestInviteLoading,
+  },
+  {
+    // The same link with its token cut off.
+    id: 'guest-invite',
+    test: (p) => p === '/w' && !isNativeShell,
+    load: () => import('./website/GuestInvite'),
+    Loading: GuestInviteLoading,
+  },
+  {
     // A friend's code, /add/FLOCK-XXXXXXXX: what the QR and the share sheet
     // carry. The page offers the App Store and the web app and keeps the code
     // through the sign-in (website/FriendLink.js). The native shell never
@@ -855,6 +872,10 @@ const isMarketingRoot = !!LANDING_PAGE && !isNativeShell && !hasAppIntent
   && (path === '/' || path === '/landing' || path === '/index.html');
 
 const page = isMarketingRoot ? LANDING_PAGE : PAGES.find((r) => r.test(path));
+
+// The page-view question would sit over the link a plan's host came to send, so the bar starts
+// held back for the browser that started the plan. The page keeps it in step from there.
+if (page && page.id === 'guest-invite' && startedPlanHere(guestLinkAt(rawPath).token)) holdConsentBar(true);
 
 // The native shell must never 404 and never render a marketing page: whatever path the
 // WebView happens to be sitting on, the app is the only correct answer inside it.
@@ -913,8 +934,9 @@ function renderPage(Page) {
           once answered, and declining is remembered. After the page in the
           document, though it is drawn on top of it: first, it put two Tab
           stops ahead of every page's "Skip to the main content" link. Nothing
-          is counted before an answer, so nothing is lost by asking second. */}
-      <ConsentBanner onAnswer={onBarAnswer} />
+          is counted before an answer, so nothing is lost by asking second.
+          Not on /start, where it would sit over the form. */}
+      {page.id !== 'start-plan' && <ConsentBanner onAnswer={onBarAnswer} />}
     </React.StrictMode>
   );
 }
@@ -1022,7 +1044,7 @@ if (analyticsEnabled) {
     import('./services/api').then((api) => {
       // In the app, services/api.js holds this until the signed-in account's
       // setting is known, and drops it when nobody is signed in.
-      if (page && page.id === 'guest-invite') api.trackInviteLinkOpened(path !== '/i');
+      if (page && page.id === 'guest-invite') api.trackInviteLinkOpened(path !== '/i' && path !== '/w');
       else if (appMounted) api.trackAppOpened(isNativeShell ? 'native' : 'web');
     }).catch(() => { /* see above */ });
   });

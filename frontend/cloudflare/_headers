@@ -187,6 +187,18 @@ https://:version.:project.pages.dev/*
   Referrer-Policy: no-referrer
   Cache-Control: private, no-store
 
+# The link of a plan started on the website (website/StartPlan.js): the same page as
+# /i/<token>, on a path the iPhone app does not claim. The same three, on both.
+/w
+  X-Robots-Tag: noindex, noarchive
+  Referrer-Policy: no-referrer
+  Cache-Control: private, no-store
+
+/w/*
+  X-Robots-Tag: noindex, noarchive
+  Referrer-Policy: no-referrer
+  Cache-Control: private, no-store
+
 # A friend's code (website/FriendLink.js). The same three as an invite link:
 # the code is one person's, so it is not indexed, not sent on as a referrer
 # and not kept by a cache.

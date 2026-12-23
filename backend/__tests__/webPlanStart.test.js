@@ -182,7 +182,9 @@ test('a good request makes a plan with no creator, one host row and a live link'
   const res = await start({ guestToken });
   assert.strictEqual(res.status, 201, JSON.stringify(res.body));
   assert.match(res.body.token, /^[A-Za-z0-9]{24}$/);
-  assert.ok(res.body.url.endsWith(`/i/${res.body.token}`));
+  // /w/, a path the iPhone app does not claim: the app cannot answer a plan no account has kept.
+  assert.ok(res.body.url.endsWith(`/w/${res.body.token}`));
+  assert.ok(!res.body.url.includes('/i/'));
   assert.strictEqual(res.body.guestToken, guestToken);
   assert.strictEqual(res.body.host, 'Maya');
   assert.strictEqual(res.body.unclaimed, true);
@@ -223,6 +225,8 @@ test('a plan needs no place, and the same request sent twice makes one plan', as
   const again = await start({ guestToken, venue: undefined });
   assert.strictEqual(again.status, 200);
   assert.strictEqual(again.body.token, first.body.token);
+  assert.strictEqual(again.body.url, first.body.url);
+  assert.ok(again.body.url.endsWith(`/w/${first.body.token}`));
   const made = await one('SELECT COUNT(*)::int AS n FROM flocks WHERE web_ip_hash IS NOT NULL');
   assert.strictEqual(made.n, 1);
 });
@@ -236,6 +240,33 @@ test('the guest page reads the host from the host row and says the plan is uncla
   assert.strictEqual(res.body.flock.name, 'Friday dinner');
   assert.strictEqual(res.body.going, 1);
   assert.deepStrictEqual(res.body.people.map((p) => [p.name, p.rsvp, p.kind]), [['Maya', 'in', 'guest']]);
+  assert.deepStrictEqual(res.body.people, [{ name: 'Maya', rsvp: 'in', kind: 'guest', reconfirmed: false, isHost: true }]);
+});
+
+test('the roster marks the host\'s row and no other, and nobody once an account has kept the plan', async () => {
+  const FOUR = ['kind', 'name', 'reconfirmed', 'rsvp'];
+  const plan = await started();
+  const friend = await call('POST', `/api/guest/${plan.token}/rsvp`, { body: { name: 'Riley', status: 'in' } });
+  assert.strictEqual(friend.status, 201, JSON.stringify(friend.body));
+
+  const open = await call('GET', `/api/guest/${plan.token}`);
+  const byName = Object.fromEntries(open.body.people.map((p) => [p.name, p]));
+  assert.deepStrictEqual(Object.keys(byName).sort(), ['Maya', 'Riley']);
+  assert.deepStrictEqual(Object.keys(byName.Maya).sort(), ['isHost', ...FOUR]);
+  assert.strictEqual(byName.Maya.isHost, true);
+  assert.deepStrictEqual(Object.keys(byName.Riley).sort(), FOUR);
+
+  const keeper = await mkUser('Maya Lopez');
+  assert.strictEqual((await join(keeper, plan.token, plan.guestToken)).status, 200);
+  const kept = await call('GET', `/api/guest/${plan.token}`);
+  assert.strictEqual(kept.body.unclaimed, false);
+  assert.ok(kept.body.people.length >= 2);
+  for (const p of kept.body.people) assert.deepStrictEqual(Object.keys(p).sort(), FOUR, p.name);
+
+  // The app's own invite link for the kept plan is still an /i/ link.
+  const link = await call('POST', `/api/flocks/${plan.flockId}/invite-link`, { token: keeper.token, body: {} });
+  assert.ok(link.status >= 200 && link.status < 300, JSON.stringify(link.body));
+  assert.ok(link.body.url.endsWith(`/i/${link.body.token}`));
 });
 
 test('a friend can answer and vote, and cannot take the host\'s name', async () => {

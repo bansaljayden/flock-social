@@ -137,7 +137,7 @@ describe('cloudflare/ is vercel.json, value for value', () => {
     expect(routes.exclude).toEqual([]);
     expect(new Set(routes.include)).toEqual(new Set([
       '/', '/landing', '/about', '/support', '/privacy', '/terms',
-      '/i/*', '/relay/public/*', '/api/*', '/bg-city.mp4', '/404', '/404.html',
+      '/i/*', '/w/*', '/relay/public/*', '/api/*', '/bg-city.mp4', '/404', '/404.html',
     ]));
     // Every function file is under a routed path, and every api/ handler a
     // function wraps has one at its own /api/<name> URL, as on Vercel.
@@ -168,6 +168,21 @@ describe('cloudflare/ is vercel.json, value for value', () => {
     expect(byPath.get('/i')).toEqual(byPath.get('/i/*'));
     expect(byPath.get('/i')['Cache-Control']).toBe('private, no-store');
     expect(build.APP_ROUTES).toContain('/i');
+  });
+
+  test('/w and /w/* carry /i\'s headers, /w is a file the build writes, and no rewrite stands in for the middleware', () => {
+    // The link of a plan started on the website: functions/_middleware.js answers /w/<token>
+    // as it answers /i/<token>.
+    const byPath = new Map(headerBlocks(read('cloudflare/_headers')).map((b) => [b.path, b.headers]));
+    expect(byPath.get('/w/*')).toEqual(byPath.get('/i/*'));
+    expect(byPath.get('/w')).toEqual(byPath.get('/i'));
+    expect(byPath.get('/w/*')).toEqual({
+      'X-Robots-Tag': 'noindex, noarchive', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'private, no-store',
+    });
+    expect(build.APP_ROUTES).toContain('/w');
+    expect(routes.include).toContain('/w/*');
+    const rules = read('cloudflare/_redirects').split(/\r?\n/).filter((l) => l.trim() && !l.trim().startsWith('#'));
+    expect(rules.filter((l) => l.startsWith('/w') || l.startsWith('/i'))).toEqual([]);
   });
 
   test('package.json runs the build as build:cloudflare and leaves build as it was', () => {

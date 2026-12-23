@@ -3,7 +3,7 @@ const COORD = '-?\\d{1,3}(?:\\.\\d+)?';
 export const scrubUrlTokens = (v) =>
   (typeof v === 'string'
     ? v
-      .replace(/\/i\/[A-Za-z0-9_-]+/g, '/i/:token')
+      .replace(/\/([iw])\/[A-Za-z0-9_-]+/g, '/$1/:token')
       .replace(/\/(add|by-code)\/[^/?#\s"']+/gi, '/$1/:code')
       .replace(/([?#&]token=)[^&#\s"']*/gi, '$1redacted')
       .replace(/([?#&](?:lat|lon|lng|latitude|longitude)=)[^&#\s"']*/gi, '$1redacted')
