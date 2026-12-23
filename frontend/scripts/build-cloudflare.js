@@ -302,7 +302,7 @@ async function prerender(out) {
 const APP_ROUTES = [
   // The help and legal pages, then the web-only pages (PAGES in src/index.js).
   '/support', '/privacy', '/terms', '/guidelines', '/delete-account',
-  '/pro', '/tap',
+  '/pro', '/tap', '/start',
   // The app's own entry, signup, and the two standalone pages the reset and
   // verification emails link to (APP_PATHS and their branches).
   '/app', '/signup', '/reset-password', '/verify-email',

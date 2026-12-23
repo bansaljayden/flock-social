@@ -49,7 +49,7 @@ const readStore = (key) => {
   }
 };
 
-const writeStore = (key, value) => {
+export const writeStore = (key, value) => {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
@@ -79,7 +79,7 @@ const clearStore = (key) => {
 };
 
 const PENDING_KEY_PREFIX = 'flock_rsvp_pending_';
-const mintGuestToken = () => {
+export const mintGuestToken = () => {
   try {
     const c = window.crypto;
     if (c && typeof c.randomUUID === 'function') return c.randomUUID();
@@ -192,7 +192,7 @@ const previewOptions = () => {
   return session ? { headers: { Authorization: `Bearer ${session}` } } : undefined;
 };
 
-async function ask(url, options) {
+export async function ask(url, options) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
@@ -218,7 +218,7 @@ async function ask(url, options) {
 
 // One place decides what the guest is told when a write fails, so a raw
 // "TypeError: Failed to fetch" can never reach the screen.
-const failureText = (r, fallback) => {
+export const failureText = (r, fallback) => {
   const serverText = r.body && r.body.error;
   if (r.status === NO_REACH) return 'That did not go through. Check your connection and try again.';
   if (r.status === TOO_SLOW) return 'That took too long to come back. Try it again.';
@@ -331,6 +331,8 @@ export default function GuestInvite() {
   // The group's banded ceiling, and the ONLY dollar figure on this page that is not this
   // guest's own.
   const [ceiling, setCeiling] = useState(null);
+  // Whether POST /:token/me knows this browser as the host of a plan started on the website.
+  const [isHost, setIsHost] = useState(false);
   const budgetRef = useRef(null);
   // The identity POST /:token/me was last asked about, so the question is
   // put once per identity and not once per render or once per refresh.
@@ -548,6 +550,7 @@ export default function GuestInvite() {
     setBudgetEditing(false);
     setBudgetText('');
     setCeiling(null);
+    setIsHost(false);
   };
   const startOver = () => {
     dropIdentity();
@@ -559,6 +562,7 @@ export default function GuestInvite() {
   // What POST /:token/me said about this identity, taken field by field.
   const mergeMe = (body) => {
     if (!guest) return;
+    setIsHost(body.isHost === true);
     const status = body.status === 'in' || body.status === 'out' ? body.status : null;
     const me = body.budget && typeof body.budget === 'object' ? body.budget : null;
     const next = { ...guest };
@@ -1142,14 +1146,42 @@ export default function GuestInvite() {
   const atCapacity = !!(data && data.full === true);
   // The guest ledger's own ceiling.
   const guestsFull = !!(data && data.guestsFull === true);
+  // Started on the website and not yet kept by an account: only its host can move it into the
+  // app, so nobody else is offered the join.
+  const unclaimed = !!(data && data.unclaimed === true);
+  const hosting = unclaimed && isHost && !closed;
   const showNameField = !guest || editingName;
   const shown = people.slice(0, ROSTER_SHOWN);
   const hidden = people.length - shown.length;
 
+  const planLink = `${window.location.origin}/i/${encodeURIComponent(token)}`;
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(planLink);
+      say('host', 'Link copied.');
+    } catch {
+      // An insecure origin or a denied permission. The link is on the page, and a tap selects it.
+      complain('host', 'That did not copy. Select the link above and copy it.');
+    }
+  };
+  const shareLink = async () => {
+    try {
+      await navigator.share({
+        title: flockName || 'Flock',
+        text: `${flockName || 'A plan'}${when ? `, ${when}` : ''}. Say if you're in, no app needed.`,
+        url: planLink,
+      });
+    } catch (e) {
+      if (e && e.name === 'AbortError') return; // closed the share sheet
+      copyLink();
+    }
+  };
+
   return (
     <Shell>
       <header className="gi-header">
-        <p className="gi-eyebrow">{host ? `${host} invited you to` : 'You are invited to'}</p>
+        <p className="gi-eyebrow">{hosting ? 'Your plan' : host ? `${host} invited you to` : 'You are invited to'}</p>
         <h1>{flockName || 'A plan with friends'}</h1>
 
         <div className="gi-facts">
@@ -1171,6 +1203,28 @@ export default function GuestInvite() {
           </Fact>
         </div>
       </header>
+
+      {/* ---------------------------------------------------- the host's band */}
+      {/* A div, so the roster below stays the page's first section. */}
+      {hosting && (
+        <div className="gi-join gi-host" role="region" aria-labelledby="gi-host-h">
+          <div className="gi-join-body">
+            <h2 id="gi-host-h">Send this link to your group</h2>
+            <p className="gi-host-link">{planLink.replace(/^https?:\/\//, '')}</p>
+            <div className="gi-host-row">
+              <button type="button" className="gi-join-btn" onClick={copyLink}>Copy link</button>
+              {canShare && (
+                <button type="button" className="gi-host-btn" onClick={shareLink}>Share</button>
+              )}
+            </div>
+            <Feedback where="host" feedback={feedback} />
+            <p className="gi-join-lead">Make an account to keep this plan in the app.</p>
+            <button type="button" className="gi-host-btn" onClick={() => joinWhenAnswered('/signup')}>
+              Keep this plan
+            </button>
+          </div>
+        </div>
+      )}
 
       {closed && (
         <div className="gi-notice">
@@ -1244,7 +1298,7 @@ export default function GuestInvite() {
       </section>
 
       {/* -------------------------------------------------------- the way in */}
-      {!closed && (
+      {!closed && !unclaimed && (
         <section className="gi-join" aria-labelledby="gi-join-h">
           <div className="gi-join-body">
             {/* A full plan gets a different band, not a disabled button. */}
@@ -1342,7 +1396,7 @@ export default function GuestInvite() {
       {/* ------------------------------------------------- the quieter path */}
       {!closed && (
         <section className="gi-sec" aria-labelledby="gi-rsvp-h">
-          <h2 id="gi-rsvp-h">Or just answer</h2>
+          <h2 id="gi-rsvp-h">{unclaimed ? 'Your answer' : 'Or just answer'}</h2>
           {guestsFull && !answered ? (
             <p className="gi-sub">
               This plan already has as many guest answers as it can take. Ask{' '}
@@ -1351,10 +1405,14 @@ export default function GuestInvite() {
           ) : (
           <>
           {/* Who sees the name, said before it is typed: the one notice at this field. */}
+          {unclaimed ? (
+            <p className="gi-sub">Your name and answer show up here.</p>
+          ) : (
           <p className="gi-sub">
             Your name and answer show up here and in their app. Answering does
             not put you in the chat.
           </p>
+          )}
 
           <form onSubmit={(e) => { e.preventDefault(); answer('in'); }}>
             {showNameField ? (

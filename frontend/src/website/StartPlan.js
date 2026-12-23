@@ -1,0 +1,329 @@
+// A plan started on the website with no account, at /start. The answer is a link for a group
+// chat, and the guest page it leads to knows this browser as the plan's host.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES } from '../components/ui/FormBits';
+import { hourChoicesWith, resolveEventTime, timeOfChoice } from '../lib/planTime';
+import { forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
+import useRestoredPage from '../hooks/useRestoredPage';
+import { ask, failureText, mintGuestToken, writeStore } from './GuestInvite';
+import { venueName } from './PlanLink';
+import './GuestInvite.css';
+
+const API = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
+
+// The server's own bounds (POST /api/guest in backend/routes/guest.js).
+const TITLE_MAX = 60;
+const NAME_MAX = 60;
+const PLACE_MAX = 120;
+const LAST_DAY_AHEAD = 59;
+const TOKEN_MIN = 8;
+const TOKEN_MAX = 64;
+
+const DOT = String.fromCharCode(0xb7);
+const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const dateKeyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const daysOn = (now, n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
+const dayLabel = (key) => {
+  const m = DATE_KEY_RE.exec(key);
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+};
+const whenLabel = (at) => at.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+const hourGoneAt = (label, now) => {
+  const { h, min } = timeOfChoice(label);
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, min) <= now;
+};
+// Tonight at an hour already gone moves to the next hour still ahead, or to tomorrow, so the
+// chips never say tonight for tomorrow.
+const settleWhen = (day, hour, now = new Date()) => {
+  if (day !== 'Tonight' || !hourGoneAt(hour, now)) return { day, hour };
+  const left = FLOCK_HOUR_CHOICES.filter((t) => !hourGoneAt(t, now));
+  return FLOCK_HOUR_CHOICES.includes(hour) && left.length > 0 ? { day, hour: left[0] } : { day: 'Tomorrow', hour };
+};
+
+// A place this tab kept on a venue's /plan/ page. One an account already took is the app's.
+const keptPlace = () => {
+  try {
+    const kept = keptPlanEntry();
+    return kept && kept.userId === undefined ? kept : null;
+  } catch {
+    return null;
+  }
+};
+
+// Any later day, from the browser's own date picker. It reads as the picked day once there is one.
+function AnotherDay({ value, min, max, onPick }) {
+  const picked = DATE_KEY_RE.test(value);
+  return (
+    <label className="hit44" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '9px 10px', borderRadius: 'var(--r-sm)', border: picked ? '1.5px solid transparent' : '1.5px solid var(--border-default)', backgroundColor: picked ? '#2d5a87' : 'var(--bg-card-solid)', color: picked ? '#ffffff' : 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>
+      {picked ? dayLabel(value) : 'Another day'}
+      <input
+        type="date"
+        aria-label="Pick another day"
+        min={min}
+        max={max}
+        value={picked ? value : ''}
+        // Desktop browsers open a date input's calendar only from its own icon.
+        onClick={(e) => { try { if (e.currentTarget.showPicker) e.currentTarget.showPicker(); } catch { /* the field still takes a typed date */ } }}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (DATE_KEY_RE.test(v) && v >= min && v <= max) onPick(v);
+        }}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', margin: 0 }}
+      />
+    </label>
+  );
+}
+
+export default function StartPlan() {
+  const [title, setTitle] = useState('');
+  const [{ day, hour }, setWhen] = useState(() => settleWhen('Tonight', '9 PM'));
+  const [where, setWhere] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  // Which field the line under the button is about: 'title' | 'name' | ''.
+  const [bad, setBad] = useState('');
+  const [notOpen, setNotOpen] = useState(false);
+  // The kept place's name, once Flock's server has given one.
+  const [placeName, setPlaceName] = useState('');
+  const kept = useMemo(keptPlace, []);
+  // Minted at the first send and held until a plan comes back, so a send repeated after a lost
+  // reply is answered with the plan the first one made.
+  const guestTokenRef = useRef(null);
+  const titleRef = useRef(null);
+  const nameRef = useRef(null);
+  // Back from the guest page: the button works again, and it answers with the same plan.
+  useRestoredPage(() => setBusy(false));
+
+  useEffect(() => {
+    document.title = 'Start a plan | Flock';
+    const meta = document.createElement('meta');
+    meta.name = 'robots';
+    meta.content = 'noindex';
+    document.head.appendChild(meta);
+    return () => { meta.remove(); };
+  }, []);
+
+  useEffect(() => {
+    if (!kept) return undefined;
+    const controller = new AbortController();
+    venueName(kept.placeId, controller.signal).then((found) => {
+      if (!found || controller.signal.aborted) return;
+      setPlaceName(found);
+      setWhere((typed) => typed || found);
+    });
+    return () => controller.abort();
+  }, [kept]);
+
+  // Read again each half minute, so an hour that has just gone by stops showing as tonight's.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setTick((n) => n + 1);
+      setWhen((w) => {
+        const next = settleWhen(w.day, w.hour);
+        return next.day === w.day && next.hour === w.hour ? w : next;
+      });
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const now = new Date();
+  const hourGone = (label) => hourGoneAt(label, now);
+  const tonightLeft = FLOCK_HOUR_CHOICES.filter((t) => !hourGone(t));
+  const todayKey = dateKeyOf(now);
+  const tomorrowKey = dateKeyOf(daysOn(now, 1));
+  const lastKey = dateKeyOf(daysOn(now, LAST_DAY_AHEAD));
+
+  // Tonight is the person's word, so a time that has gone gives way to the next hour still ahead.
+  const pickDay = (d) => setWhen(
+    d === 'Tonight' && hourGone(hour) && tonightLeft.length > 0 ? { day: d, hour: tonightLeft[0] } : settleWhen(d, hour)
+  );
+  const pickHour = (t) => setWhen(settleWhen(day, t));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const plan = title.trim();
+    const who = name.trim();
+    const place = where.trim();
+    if (!plan) {
+      setBad('title');
+      setProblem('Give the plan a name first.');
+      if (titleRef.current) titleRef.current.focus();
+      return;
+    }
+    if (!who) {
+      setBad('name');
+      setProblem('Put your first name in so they know who is asking.');
+      if (nameRef.current) nameRef.current.focus();
+      return;
+    }
+    if (!guestTokenRef.current) guestTokenRef.current = mintGuestToken();
+    if (!guestTokenRef.current) {
+      setBad('');
+      setProblem('This browser cannot start a plan here. Try another one.');
+      return;
+    }
+    setBad('');
+    setProblem('');
+    setBusy(true);
+
+    // The place id goes only while the box still holds the name it came with.
+    const withId = !!kept && !!placeName && place === placeName;
+    const venue = place ? { ...(withId ? { placeId: kept.placeId } : {}), name: place } : null;
+    const r = await ask(`${API}/api/guest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: who,
+        title: plan,
+        eventTime: resolveEventTime(day, hour).toISOString(),
+        ...(venue ? { venue } : {}),
+        guestToken: guestTokenRef.current,
+      }),
+    });
+
+    if (r.status === 404) {
+      setBusy(false);
+      setNotOpen(true);
+      return;
+    }
+    const link = typeof r.body.token === 'string' ? r.body.token : '';
+    if (r.status >= 200 && r.status < 300 && !r.torn && link.length >= TOKEN_MIN && link.length <= TOKEN_MAX) {
+      // The guest page reads this and knows the browser as the host (website/GuestInvite.js).
+      writeStore(`flock_guest_${link}`, { guestToken: guestTokenRef.current, name: who, status: 'in' });
+      if (withId) forgetPlanPlace(kept.id);
+      window.location.assign(`/i/${encodeURIComponent(link)}`);
+      return;
+    }
+    setBusy(false);
+    // The server will not take this token again, so the next send starts from a new one.
+    if (r.status === 409) guestTokenRef.current = null;
+    setProblem(r.torn === 'cut'
+      ? 'The reply did not arrive in one piece. Try that again.'
+      : failureText(r, 'That did not go through. Try again.'));
+  };
+
+  const at = resolveEventTime(day, hour, now);
+
+  return (
+    <main className="gi gi-start">
+      <div className="gi-wrap">
+        <p className="gi-brand">
+          <a className="gi-mark hit44" href="/">
+            <img src="/marks/logo-64.png?v=2" width="24" height="24" alt="" aria-hidden="true" />
+            Flock
+          </a>
+          <span className="gi-brand-line">Where a group picks the place and the time.</span>
+        </p>
+        <header className="gi-header">
+          <h1>Start a plan</h1>
+        </header>
+
+        {notOpen ? (
+          <>
+            <p role="status">Starting a plan without an account is not open yet.</p>
+            <div className="gi-row">
+              <button type="button" className="gi-btn gi-btn-strong" onClick={() => window.location.assign('/signup')}>
+                Create your account
+              </button>
+            </div>
+          </>
+        ) : (
+          <form onSubmit={submit} noValidate>
+            <span className="gi-field">
+              <label className="gi-label" htmlFor="sp-title">What is the plan?</label>
+              <input
+                id="sp-title"
+                ref={titleRef}
+                className="gi-input"
+                type="text"
+                value={title}
+                onChange={(e) => { setTitle(e.target.value); if (bad === 'title') setBad(''); }}
+                placeholder="Dinner Friday"
+                autoComplete="off"
+                enterKeyHint="next"
+                maxLength={TITLE_MAX}
+                aria-invalid={bad === 'title' ? 'true' : undefined}
+                aria-describedby="sp-problem"
+              />
+            </span>
+
+            <div className="gi-when" role="group" aria-labelledby="sp-when">
+              <div className="gi-label gi-when-head" id="sp-when">
+                <span>When</span>
+                <span className="gi-when-at">{whenLabel(at)}</span>
+              </div>
+              <div className="gi-chips">
+                {FLOCK_DAY_CHOICES.map((d) => (
+                  <ChoiceChip key={d} selected={day === d} disabled={d === 'Tonight' && tonightLeft.length === 0 && hourGone(hour)} onClick={() => pickDay(d)}>{d}</ChoiceChip>
+                ))}
+                <AnotherDay
+                  value={day}
+                  min={todayKey}
+                  max={lastKey}
+                  onPick={(v) => pickDay(v === todayKey ? 'Tonight' : v === tomorrowKey ? 'Tomorrow' : v)}
+                />
+              </div>
+              <div className="gi-chips gi-chips-hours">
+                {hourChoicesWith(FLOCK_HOUR_CHOICES, hour).map((t) => (
+                  <ChoiceChip key={t} selected={hour === t} disabled={day === 'Tonight' && hourGone(t)} onClick={() => pickHour(t)} style={{ flex: '1 1 auto', padding: '9px 10px' }}>{t}</ChoiceChip>
+                ))}
+                <AnotherTime value={hour} onPick={pickHour} style={{ flex: '1 1 auto', fontSize: 'var(--t-label)' }} />
+              </div>
+            </div>
+
+            <span className="gi-field">
+              <label className="gi-label" htmlFor="sp-where">Where</label>
+              <input
+                id="sp-where"
+                className="gi-input"
+                type="text"
+                value={where}
+                onChange={(e) => setWhere(e.target.value)}
+                placeholder="Optional"
+                autoComplete="off"
+                enterKeyHint="next"
+                maxLength={PLACE_MAX}
+              />
+            </span>
+
+            <span className="gi-field">
+              <label className="gi-label" htmlFor="sp-name">Your first name</label>
+              <input
+                id="sp-name"
+                ref={nameRef}
+                className="gi-input"
+                type="text"
+                value={name}
+                onChange={(e) => { setName(e.target.value); if (bad === 'name') setBad(''); }}
+                placeholder="Tommy"
+                autoComplete="given-name"
+                enterKeyHint="go"
+                maxLength={NAME_MAX}
+                aria-invalid={bad === 'name' ? 'true' : undefined}
+                aria-describedby="sp-problem"
+              />
+            </span>
+
+            <div className="gi-row">
+              <button type="submit" className="gi-btn gi-btn-strong" aria-disabled={busy}>
+                {busy ? 'Getting the link' : 'Get the link'}
+              </button>
+            </div>
+            <p className="gi-msg gi-msg-bad" id="sp-problem" role="alert">{problem}</p>
+          </form>
+        )}
+
+        <footer className="gi-footer">
+          <p>
+            Flock {DOT} <a href="/">flockcorp.com</a> {DOT} <a href="/privacy">Privacy</a>{' '}
+            {DOT} <a href="/terms">Terms</a>
+          </p>
+        </footer>
+      </div>
+    </main>
+  );
+}

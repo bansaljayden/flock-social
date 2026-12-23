@@ -84,7 +84,7 @@ const CSS = `
 
 // The name a verified venue goes by, from Flock's own server. Null for any other place, or
 // when the answer fails.
-async function venueName(placeId, signal) {
+export async function venueName(placeId, signal) {
   try {
     const res = await fetch(`${API}/api/venues/public-name/${encodeURIComponent(placeId)}`, { signal, credentials: 'omit' });
     if (!res.ok) return null;

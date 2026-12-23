@@ -27,13 +27,7 @@ const read = (...p) => fs.readFileSync(path.join(__dirname, ...p), 'utf8').repla
 const APP = read('..', 'App.js');
 const CREATE_SRC = read('..', 'screens', 'CreateScreen.js');
 
-function lift(name) {
-  const start = APP.indexOf(`const ${name} = (`);
-  expect(start).toBeGreaterThan(-1);
-  const end = APP.indexOf('\n};\n', start);
-  return APP.slice(start, end + '\n};'.length);
-}
-const resolveEventTime = new Function(`${lift('parseHourChoice')}\n${lift('resolveEventTime')}\nreturn resolveEventTime;`)();
+const { resolveEventTime } = require('../lib/planTime');
 
 const PARAMS = (() => {
   const start = CREATE_SRC.indexOf('export default function CreateScreen({');

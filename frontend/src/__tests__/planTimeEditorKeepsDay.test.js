@@ -115,13 +115,7 @@ test('the editor opens on the plan\'s own time and offers it as a chip', () => {
 });
 
 test('with the app\'s own days, a plan for tomorrow keeps its day through any hour picked', () => {
-  const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
-  const lift = (name) => {
-    const at = app.indexOf(`const ${name} = (`);
-    expect(at).toBeGreaterThan(-1);
-    return app.slice(at, app.indexOf('\n};\n', at) + 3);
-  };
-  const resolveEventTime = new Function(`${lift('parseHourChoice')}\n${lift('resolveEventTime')}\nreturn resolveEventTime;`)();
+  const { resolveEventTime } = require('../lib/planTime');
   const start = src.indexOf('const DATE_KEY_RE');
   const block = src.slice(start, src.indexOf('};', src.indexOf('const dayChipFor')) + 2);
   const api = new Function('localeDate', 'timeOfChoice', 'timeChoiceOf', `${block}; return { resolveEditTime, dayChipFor };`)(localeDate, timeOfChoice, timeChoiceOf);
@@ -153,12 +147,7 @@ test('with the app\'s own days, a plan for tomorrow keeps its day through any ho
 });
 
 test('a day a gone hour moved comes back when the hour picked next is still ahead', () => {
-  const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
-  const lift = (name) => {
-    const at = app.indexOf(`const ${name} = (`);
-    return app.slice(at, app.indexOf('\n};\n', at) + 3);
-  };
-  const resolveEventTime = new Function(`${lift('parseHourChoice')}\n${lift('resolveEventTime')}\nreturn resolveEventTime;`)();
+  const { resolveEventTime } = require('../lib/planTime');
   const start = src.indexOf('const DATE_KEY_RE');
   const block = src.slice(start, src.indexOf('};', src.indexOf('const dayChipFor')) + 2);
   const { editDayAfterHour } = new Function('localeDate', 'timeOfChoice', 'timeChoiceOf', `${block}; return { editDayAfterHour };`)(localeDate, timeOfChoice, timeChoiceOf);

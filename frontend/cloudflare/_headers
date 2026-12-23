@@ -201,6 +201,12 @@ https://:version.:project.pages.dev/*
   X-Robots-Tag: noindex
   Cache-Control: public, max-age=0, must-revalidate
 
+# A plan started with no account (website/StartPlan.js). The page holds nobody's plan, so it
+# carries the same two.
+/start
+  X-Robots-Tag: noindex
+  Cache-Control: public, max-age=0, must-revalidate
+
 /app
   X-Robots-Tag: noindex
   Link: <https://accounts.google.com>; rel=preconnect
