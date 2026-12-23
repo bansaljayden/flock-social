@@ -9,7 +9,7 @@ describe('a venue pick ends when Discover is left', () => {
   const effect = (() => {
     const start = APP.indexOf("  useEffect(() => {\n    if (currentTab === 'explore' && currentScreen !== 'create') return;");
     if (start === -1) throw new Error('the pick-ending effect moved');
-    return APP.slice(start, APP.indexOf('}, [currentTab, currentScreen]);', start));
+    return APP.slice(start, APP.indexOf('}, [currentTab, currentScreen, setPickingVenueForFlockId]);', start));
   })();
 
   function leave(tab, screen = 'main') {

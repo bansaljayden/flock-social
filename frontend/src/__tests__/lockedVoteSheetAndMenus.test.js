@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
-const { render, screen, fireEvent, within, act } = require('@testing-library/react');
+const { render, screen, fireEvent, within, act, cleanup } = require('@testing-library/react');
 
 // The screens import these at module scope. None is under test and each
 // reaches the network or the socket.
@@ -52,6 +52,8 @@ jest.mock('../components/ui/BirdieBird', () => {
 
 const ChatDetail = require('../screens/ChatDetail').default;
 const DmDetail = require('../screens/DmDetail').default;
+const ConsumerVenueCard = require('../components/venue/ConsumerVenueCard').default;
+const { onlySuggests, withMyVoteOn } = require('../lib/venuePick');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const paramsOf = (src, head) => src
@@ -554,6 +556,221 @@ describe('the plan\'s own place among the vote options', () => {
     expect(offered([{ venue: 'Kome Sushi Bar', type: 'Venue', place_id: KOME.place_id, voters: ['Al'] }], [KOME, CORVID])).toEqual(['Corvid Coffee']);
     // Another place altogether: both ids are known and they differ.
     expect(offered([{ venue: 'KOME', type: 'Venue', place_id: 'ChIJother000002', voters: ['Al'] }], [KOME, CORVID])).toEqual(['Kome', 'Corvid Coffee']);
+  });
+});
+
+// The pick state, the effect that ends a pick on leaving Discover, the pick itself and the word
+// the cards go by, lifted from App.js and run as they are under the real vote sheet and map card.
+const lifted = (src, from, to) => {
+  const a = src.indexOf(from);
+  const b = a === -1 ? -1 : src.indexOf(to, a);
+  if (b === -1) throw new Error(`not in the source: ${from}`);
+  return src.slice(a, b + to.length);
+};
+const APP = read('App.js');
+const PICK_STATE = lifted(APP, 'const [pickingVenueForFlockId, setPickingFlockId] = useState(null);', '}, []);');
+const PICK_ENDS = lifted(APP, "useEffect(() => {\n    if (currentTab === 'explore' && currentScreen !== 'create') return;", '}, [currentTab, currentScreen, setPickingVenueForFlockId]);');
+const PICK = lifted(APP, 'const pickVenueForFlock = useCallback(', '(pickingVenueSuggests || onlySuggests(pickingFlock, authUser));');
+// eslint-disable-next-line no-new-func
+const usePick = new Function('React', 'env', `
+  const { useState, useCallback, useEffect } = React;
+  const { flocks, flocksRef, meRef, authUser, onlySuggests, withMyVoteOn, updateFlockVenue, shareVenueToChat, updateFlockVotes,
+    showToast, currentTab, currentScreen, setPickingVenueForCreate, setPickingVenueForDm } = env;
+  ${PICK_STATE}
+  ${PICK_ENDS}
+  ${PICK}
+  return { pickingVenueForFlockId, pickingVenueSuggests, setPickingVenueForFlockId, pickVenueForFlock, pickSuggests };
+`);
+// FlockDetail's "Change the venue" for a host, and Discover's Cancel while picking.
+const CHANGE_THE_VENUE = "setPickingVenueForFlockId(flock.id); setPickingVenueForCreate(true); setCurrentTab('explore'); setCurrentScreen('main');";
+const CANCEL_THE_PICK = lifted(read('screens', 'ExploreScreen.js'), '() => { setPickingVenueForCreate(false); if (pickingVenueForDm) {', "setCurrentScreen('create'); } }");
+const cardParams = (() => {
+  const src = read('components', 'venue', 'ConsumerVenueCard.js');
+  const list = lifted(src, 'export default function ConsumerVenueCard({', '\n}) ');
+  return [...list.matchAll(/^\s+([A-Za-z_]+)(?: = [^,]+)?,/gm)].map((m) => m[1]);
+})();
+
+describe('Search for a place, under the vote sheet\'s list', () => {
+  const PLAN = { id: 1, name: 'Friday', creatorId: 9, status: 'voting', venue: 'Kome', venueId: KOME.place_id, members: [], messages: [], readers: [], memberCount: 3, votes: [] };
+  const open = (flock, over = {}) => {
+    const plan = { ...PLAN, ...flock };
+    const p = chatProps({ showVotePanel: true, voteTotal: (v) => (v.voters || []).length + (v.guestCount || 0), getSelectedFlock: () => plan, ...over });
+    return { p, ...render(React.createElement(ChatDetail, p)) };
+  };
+  const searches = () => screen.queryAllByRole('button', { name: 'Search for a place' });
+
+  test.each([['the host', 9], ['a member', 4]])('%s starts a pick that goes on the vote', (_, id) => {
+    const { p } = open({}, { authUser: { id, name: 'Jay' }, popularVenues: [CORVID] });
+    expect(searches()).toHaveLength(1);
+    fireEvent.click(searches()[0]);
+    expect(p.setShowVotePanel).toHaveBeenCalledWith(false);
+    expect(p.setPickingVenueForCreate).toHaveBeenCalledWith(true);
+    expect(p.setPickingVenueForFlockId).toHaveBeenCalledTimes(1);
+    expect(p.setPickingVenueForFlockId).toHaveBeenCalledWith(1, { suggests: true });
+    expect(p.setCurrentTab).toHaveBeenCalledWith('explore');
+    expect(p.setCurrentScreen).toHaveBeenCalledWith('main');
+  });
+
+  test('it sits under the places offered, above Share a venue to chat', () => {
+    open({}, { popularVenues: [CORVID] });
+    const sheet = sheetTitled('Vote for a venue');
+    const order = within(sheet).getAllByRole('button').map((b) => b.textContent.trim());
+    const at = order.indexOf('Search for a place');
+    expect(at).toBeGreaterThan(order.findIndex((text) => /Corvid Coffee/.test(text)));
+    expect(order[at + 1]).toMatch(/Share a venue to chat/);
+  });
+
+  test('with no places to offer it is still there, once', () => {
+    open({ venue: null, venueId: null });
+    expect(screen.getByText('No votes yet, and no places to suggest just now. Search for one instead.')).toBeTruthy();
+    expect(searches()).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Browse venues on Discover' })).toBeNull();
+    cleanup();
+    // Votes on the list and nothing popular to add to it.
+    open({ votes: [{ venue: 'Corvid Coffee', type: 'Venue', place_id: null, voters: ['Bo'] }] });
+    expect(searches()).toHaveLength(1);
+  });
+
+  test.each(['locked', 'confirmed', 'completed', 'cancelled'])('a plan that is %s takes no more places, so it offers no search', (status) => {
+    open({ status }, { popularVenues: [CORVID] });
+    expect(searches()).toHaveLength(0);
+    cleanup();
+    open({ status, venue: null, venueId: null });
+    expect(searches()).toHaveLength(0);
+    expect(screen.queryByText(/Search for one instead/)).toBeNull();
+    expect(screen.getByText('No votes were cast.')).toBeTruthy();
+  });
+
+  test('changing the venue still sets the plan\'s place, and both sheets\' searches suggest', () => {
+    const chat = read('screens', 'ChatDetail.js');
+    // The vote sheet's search and the Share a venue sheet's own.
+    expect(chat.match(/setPickingVenueForFlockId\(flock\.id, \{ suggests: true \}\)/g)).toHaveLength(2);
+    // Change, on the strip above the chat.
+    expect(chat.match(/setPickingVenueForFlockId\(flock\.id\);/g)).toHaveLength(1);
+    expect(read('screens', 'FlockDetail.js')).toContain(CHANGE_THE_VENUE);
+    for (const file of [['screens', 'FlockDetail.js'], ['screens', 'ExploreScreen.js'], ['components', 'venue', 'ConsumerVenueCard.js'], ['components', 'overlays', 'VenueDetailSheet.js']]) {
+      expect(read(...file)).not.toMatch(/suggests: true/);
+    }
+  });
+});
+
+describe('a host puts a second place to the vote', () => {
+  const HOST = { id: 9, name: 'Jay' };
+  const PLAN = { id: 1, name: 'Friday', creatorId: 9, status: 'voting', venue: 'Kome', venueId: KOME.place_id, members: [], messages: [], readers: [], memberCount: 3, votes: [{ venue: 'Kome', type: 'Venue', place_id: KOME.place_id, voters: ['You', 'Bo'] }] };
+  const place = (name, id) => ({ id, place_id: id, name, type: 'Bar', addr: '9 Pier St', stars: 4.4, price_level: 2, location: { latitude: 40.6, longitude: -75.4 }, photo_url: null });
+  const PIER = place('Pier 9', 'ChIJpier');
+  const LANTERN = place('Lantern Room', 'ChIJlantern');
+
+  function Rig({ probe }) {
+    const [flocks, setFlocks] = React.useState([PLAN]);
+    const [currentTab, setCurrentTab] = React.useState('chat');
+    const [currentScreen, setCurrentScreen] = React.useState('chatDetail');
+    const [pickingVenueForCreate, setPickingVenueForCreate] = React.useState(false);
+    const [showVotePanel, setShowVotePanel] = React.useState(true);
+    const flocksRef = React.useRef(flocks);
+    flocksRef.current = flocks;
+    const meRef = React.useRef(HOST);
+    const patch = (id, change) => setFlocks((prev) => prev.map((f) => (f.id === id ? { ...f, ...change } : f)));
+    const pick = usePick(React, {
+      flocks, flocksRef, meRef, authUser: HOST, onlySuggests, withMyVoteOn, currentTab, currentScreen,
+      setPickingVenueForCreate,
+      setPickingVenueForDm: () => {},
+      updateFlockVenue: (id, venue) => patch(id, { venue: venue.name, venueId: venue.place_id }),
+      shareVenueToChat: (id, venue) => probe.log.push(['card', venue.name]),
+      updateFlockVotes: (id, votes) => patch(id, { votes }),
+      showToast: (text) => probe.log.push(['toast', text]),
+    });
+    const { pickingVenueForFlockId, pickingVenueSuggests, setPickingVenueForFlockId, pickVenueForFlock, pickSuggests } = pick;
+    const flock = flocks[0];
+    const setters = { setPickingVenueForFlockId, setPickingVenueForCreate, setCurrentTab, setCurrentScreen };
+    Object.assign(probe, {
+      plan: flock,
+      state: { currentTab, currentScreen, pickingVenueForCreate, pickingVenueForFlockId, pickingVenueSuggests, pickSuggests },
+      // eslint-disable-next-line no-new-func
+      changeTheVenue: () => new Function('flock', ...Object.keys(setters), CHANGE_THE_VENUE)(flock, ...Object.values(setters)),
+      // eslint-disable-next-line no-new-func
+      cancel: new Function('pickingVenueForDm', 'pickingVenueForFlockId', 'setPickingVenueForDm', 'setSelectedFlockId', ...Object.keys(setters), `return (${CANCEL_THE_PICK});`)(false, pickingVenueForFlockId, () => {}, () => {}, ...Object.values(setters)),
+      goTo: (tab, screenName) => { setCurrentTab(tab); setCurrentScreen(screenName); },
+    });
+    if (currentTab === 'explore') {
+      return React.createElement(ConsumerVenueCard, {
+        ...Object.fromEntries(cardParams.map((name) => [name, jest.fn()])),
+        colors: {}, allVenues: [], crowdAlternatives: [], crowdData: null, crowdFetchFailed: true, crowdLoading: false, checkinSaving: false,
+        lastCheckinAt: () => null, partySize: null, tableParty: 2, sensorData: null, sensorHistory: [], selectedDmId: null,
+        venueDetailHistory: [], venueDetailReturnTo: null, venueOwnerView: false, pickingVenueForDm: false,
+        activeVenue: probe.found, pickingVenueForCreate, pickingVenueForFlockId, pickSuggests, pickVenueForFlock, ...setters,
+      });
+    }
+    return React.createElement(ChatDetail, chatProps({
+      authUser: HOST, voteTotal: (v) => (v.voters || []).length + (v.guestCount || 0), getSelectedFlock: () => flock,
+      showVotePanel, setShowVotePanel, ...setters,
+    }));
+  }
+
+  const PICKING = { currentTab: 'explore', currentScreen: 'main', pickingVenueForCreate: true, pickingVenueForFlockId: 1 };
+  const AT_REST = { currentTab: 'chat', currentScreen: 'chatDetail', pickingVenueForCreate: false, pickingVenueForFlockId: null, pickingVenueSuggests: false, pickSuggests: false };
+  const start = () => {
+    const probe = { log: [], found: PIER };
+    render(React.createElement(Rig, { probe }));
+    expect(probe.state).toEqual(AT_REST);
+    return probe;
+  };
+  const search = () => fireEvent.click(screen.getByRole('button', { name: 'Search for a place' }));
+  const changeTheVenue = (probe) => {
+    act(() => { probe.changeTheVenue(); });
+    expect(probe.state).toEqual({ ...PICKING, pickingVenueSuggests: false, pickSuggests: false });
+    expect(screen.queryByRole('button', { name: /Suggest to flock/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Select Venue/ }));
+    expect(probe.state).toEqual(AT_REST);
+  };
+
+  test('the place they search for goes on the vote with their vote, and the plan stays where it was', () => {
+    const probe = start();
+    search();
+    expect(probe.state).toEqual({ ...PICKING, pickingVenueSuggests: true, pickSuggests: true });
+    expect(screen.queryByRole('button', { name: /Select Venue/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Suggest to flock/ }));
+
+    expect(probe.plan.venue).toBe('Kome');
+    expect(probe.plan.venueId).toBe(KOME.place_id);
+    // One vote each: the host's leaves the plan's own place for the one they brought.
+    expect(probe.plan.votes).toEqual([
+      { venue: 'Kome', type: 'Venue', place_id: KOME.place_id, voters: ['Bo'] },
+      { venue: 'Pier 9', type: 'Bar', place_id: 'ChIJpier', voters: ['You'] },
+    ]);
+    expect(probe.log).toEqual([['card', 'Pier 9'], ['toast', 'Pier 9 is on the table, with your vote.']]);
+    expect(probe.state).toEqual(AT_REST);
+
+    // Change the venue, afterwards, is still the host setting where the plan goes.
+    probe.found = LANTERN;
+    changeTheVenue(probe);
+    expect(probe.plan.venue).toBe('Lantern Room');
+    expect(probe.plan.venueId).toBe('ChIJlantern');
+    expect(probe.plan.votes.map((v) => v.venue)).toEqual(['Kome', 'Pier 9']);
+    expect(probe.log).toHaveLength(2);
+  });
+
+  test('Cancel on Discover ends the suggestion, so Change the venue after it sets the place', () => {
+    const probe = start();
+    search();
+    expect(probe.state.pickingVenueSuggests).toBe(true);
+    act(() => { probe.cancel(); });
+    expect(probe.state).toEqual(AT_REST);
+    changeTheVenue(probe);
+    expect(probe.plan.venue).toBe('Pier 9');
+    expect(probe.plan.votes).toEqual(PLAN.votes);
+    expect(probe.log).toEqual([]);
+  });
+
+  test('leaving Discover by another tab ends it too', () => {
+    const probe = start();
+    search();
+    act(() => { probe.goTo('home', 'main'); });
+    expect(probe.state).toEqual({ ...AT_REST, currentTab: 'home', currentScreen: 'main' });
+    act(() => { probe.goTo('chat', 'chatDetail'); });
+    changeTheVenue(probe);
+    expect(probe.plan.venue).toBe('Pier 9');
+    expect(probe.log).toEqual([]);
   });
 });
 
