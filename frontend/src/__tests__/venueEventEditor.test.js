@@ -129,7 +129,7 @@ describe('the dashboard around the form', () => {
   test('says under each event whether people can see it, and dates read as days', () => {
     expect(DASH).toContain("import { eventWhenLine, EVENT_STATUS_LINE } from '../lib/venueEvents';");
     expect(DASH).toContain('const statusLine = hidden ? null : (EVENT_STATUS_LINE[event.public_status] || null);');
-    expect(DASH).toContain('const when = eventWhenLine(event.date, event.time);');
+    expect(DASH).toContain('const when = eventWhenLine(event.date, event.time, undefined, words);');
     expect(DASH).not.toContain("[event.date, event.time].filter(Boolean).join(' at ')");
   });
 

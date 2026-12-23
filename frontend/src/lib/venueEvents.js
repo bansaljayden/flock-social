@@ -28,12 +28,12 @@ export const eventPickerBounds = (now = new Date()) => ({
 });
 
 // "Today", "Tomorrow", a weekday inside the coming week, or "Sat, Nov 1".
-export const eventDayLabel = (text, now = new Date()) => {
+export const eventDayLabel = (text, now = new Date(), { nights = true } = {}) => {
   const day = parseEventDay(text);
   if (!day) return null;
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const days = Math.round((day - today) / DAY_MS);
-  if (days === -1) return 'Last night';
+  if (days === -1) return nights ? 'Last night' : 'Yesterday';
   if (days === 0) return 'Today';
   if (days === 1) return 'Tomorrow';
   if (days > 1 && days < 7) return day.toLocaleDateString('en-US', { weekday: 'long' });
@@ -47,8 +47,8 @@ export const eventDayLabel = (text, now = new Date()) => {
 
 // One line for when an event is: the day as above with the owner's time after
 // it, or, for an older event with no calendar date, the words as typed.
-export const eventWhenLine = (date, time, now = new Date()) => {
-  const label = eventDayLabel(date, now);
+export const eventWhenLine = (date, time, now = new Date(), kind) => {
+  const label = eventDayLabel(date, now, kind);
   const t = typeof time === 'string' ? time.trim() : '';
   if (label) return t ? `${label} · ${t}` : label;
   return [typeof date === 'string' ? date.trim() : '', t].filter(Boolean).join(' · ');

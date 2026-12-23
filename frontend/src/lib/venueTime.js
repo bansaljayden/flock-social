@@ -36,6 +36,10 @@ export const VENUE_TIME_HINT = 'Use a time like 9:00 PM.';
 // bar are likely, the kitchen alone at a cafe. A box that already holds an answer stays.
 const KITCHEN_AND_BAR = new Set(['Bar / Nightclub', 'Restaurant', 'Lounge', 'Rooftop', 'Brewery / Winery']);
 
+// The same types run on their evenings, so words about their week say nights. Any other
+// type, or none, reads by the day.
+export const venueKeepsNights = (category) => KITCHEN_AND_BAR.has(category);
+
 const filled = (data, key) => !!(data && typeof data[key] === 'string' && data[key].trim());
 
 export function venueClosingAsks(data) {

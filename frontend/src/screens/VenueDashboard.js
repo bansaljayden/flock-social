@@ -51,6 +51,7 @@ import { initialOf } from '../lib/initialOf';
 import { SkeletonBlock } from '../components/ui/Skeleton';
 import { planLinkFor } from '../lib/planLink';
 import { venueClosingAsks, venueTimesReadable } from '../lib/venueTime';
+import { venueWords, venueGoalLabel } from '../lib/venueWords';
 import { qrCardFile, saveQrFile } from '../lib/qrImage';
 
 // The QR drawing a friend's code uses (screens/AddFriends.js), loaded the same lazy way.
@@ -551,7 +552,7 @@ export default function VenueDashboard({
       const svg = flockQrRef.current && flockQrRef.current.querySelector('svg');
       if (!svg) return;
       try {
-        await saveQrFile(await qrCardFile(svg, { venueName: venueProfile?.business_name, name: 'flock-qr.png' }));
+        await saveQrFile(await qrCardFile(svg, { venueName: venueProfile?.business_name, category: venueProfile?.category, name: 'flock-qr.png' }));
       } catch (err) {
         // Closing the share sheet is not an error.
         if (err?.name !== 'AbortError') showToast("Couldn't save the QR code. Try again.", 'error');
@@ -753,6 +754,9 @@ export default function VenueDashboard({
       tier: venueTier,
     };
     const intelReady = venueIntel?.available;
+    const words = venueWords(venueProfile?.category);
+    // The editor's words follow the type picked in it, as its closing-time boxes do.
+    const intakeWords = venueWords(venueIntakeDraft?.category);
     // The three verification states are exactly the three the server reports: 'verified',
     // 'pending', 'unverified'.
     const venueVerificationPending = venueProfile?.verification_status === 'pending';
@@ -847,8 +851,8 @@ export default function VenueDashboard({
       ],
       roost: [
         'Crowd forecasts for your venue, today by the hour and a week out',
-        'How your projected night compares to the venues around you',
-        "Roost's cards: last night, the week ahead and what is around you",
+        words.planCompare,
+        "Roost's cards: yesterday, the week ahead and what is around you",
         'Ask Roost a question and get the answer from your own numbers',
         // Named for the card it is, This Week on the Analytics tab.
         'This Week: what your venue did over the last 7 days',
@@ -1455,7 +1459,7 @@ export default function VenueDashboard({
               maxLength={QUICK_DEAL_MAX}
               initialValue={dealDescription}
               onCommit={setDealDescription}
-              placeholder="e.g., Half-price wings until 8pm"
+              placeholder={words.quickDeal}
               style={{ width: '100%', padding: '10px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-meta)', marginBottom: '8px', boxSizing: 'border-box', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
             />
             {/* The limit, shown once it is close, so a box that stops taking
@@ -1480,7 +1484,7 @@ export default function VenueDashboard({
                 maxLength={PROMO_CUSTOM_MAX}
                 initialValue={dealCustomTime}
                 onCommit={setDealCustomTime}
-                placeholder="e.g., 5 to 7pm, Tuesday to Thursday"
+                placeholder={`${words.dealTime}, Tuesday to Thursday`}
                 style={{ width: '100%', padding: '10px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-meta)', marginBottom: '8px', boxSizing: 'border-box', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
               />
             )}
@@ -1759,7 +1763,7 @@ export default function VenueDashboard({
                   const hidden = isModerationHidden(event);
                   // A taken-down event's notice is ModerationHiddenNotice below.
                   const statusLine = hidden ? null : (EVENT_STATUS_LINE[event.public_status] || null);
-                  const when = eventWhenLine(event.date, event.time);
+                  const when = eventWhenLine(event.date, event.time, undefined, words);
                   return (
                   <div key={event.id} style={{ padding: '10px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-sm)', marginBottom: '8px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -2050,7 +2054,7 @@ export default function VenueDashboard({
                     {renderVenueField({ dark: false, label: 'Description', children: (
                       <SearchInputLocal as="textarea" aria-label="Venue description" maxLength={2000} rows={3} initialValue={venueIntakeDraft.description} onCommit={(v) => setVenueIntakeDraft(d => ({ ...d, description: v }))} style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-body)', boxSizing: 'border-box', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)', resize: 'none', fontFamily: 'inherit' }} />
                     ) })}
-                    {renderVenueField({ dark: false, label: 'Goals', children: renderVenueChips({ dark: false, label: 'Goals', options: venueGoals.map(g => ({ value: g, label: g })), value: venueIntakeDraft.goals, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, goals: v })), multi: true }) })}
+                    {renderVenueField({ dark: false, label: 'Goals', children: renderVenueChips({ dark: false, label: 'Goals', options: venueGoals.map(g => ({ value: g, label: venueGoalLabel(g, venueIntakeDraft.category) })), value: venueIntakeDraft.goals, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, goals: v })), multi: true }) })}
 
                     {renderVenueField({ dark: false, label: 'How many people fit comfortably', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.capacity, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, capacity: v })), min: 1, max: 20000, placeholder: 'e.g. 220', ariaLabel: 'Capacity', suffix: 'people' }) })}
                     {renderVenueField({ dark: false, label: 'How people are served', children: renderVenueChips({ dark: false, label: 'Service style', options: venueServiceStyles, value: venueIntakeDraft.serviceStyle, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, serviceStyle: v })) }) })}
@@ -2062,7 +2066,7 @@ export default function VenueDashboard({
                     }) })}
 
                     {renderVenueField({ dark: false, label: 'Bookings', children: renderVenueChips({ dark: false, label: 'Reservation policy', options: venueReservationPolicies, value: venueIntakeDraft.reservationPolicy, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, reservationPolicy: v })) }) })}
-                    {renderVenueField({ dark: false, label: 'Biggest group you will seat without a booking', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.largestWalkinGroup, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, largestWalkinGroup: v })), min: 1, max: 200, placeholder: 'e.g. 6', ariaLabel: 'Largest walk-in group', suffix: 'people' }) })}
+                    {renderVenueField({ dark: false, label: 'Biggest group you will take without a booking', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.largestWalkinGroup, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, largestWalkinGroup: v })), min: 1, max: 200, placeholder: 'e.g. 6', ariaLabel: 'Largest walk-in group', suffix: 'people' }) })}
                     {renderVenueField({ dark: false, label: 'How long a group usually stays', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.typicalDwellMinutes, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, typicalDwellMinutes: v })), min: 10, max: 600, placeholder: 'e.g. 90', ariaLabel: 'Typical visit length in minutes', suffix: 'minutes' }) })}
                     {renderVenueField({ dark: false, label: 'Typical spend per person', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.typicalSpendPerPerson, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, typicalSpendPerPerson: v })), min: 1, max: 1000, placeholder: 'e.g. 35', ariaLabel: 'Typical spend per person in dollars', suffix: 'dollars' }) })}
 
@@ -2071,12 +2075,12 @@ export default function VenueDashboard({
                     {renderVenueField({ dark: false, label: 'Ages you allow', children: renderVenueChips({ dark: false, label: 'Age policy', options: venueAgePolicies, value: venueIntakeDraft.agePolicy, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, agePolicy: v, ageRestrictedAfter: v === 'all_ages' ? '' : d.ageRestrictedAfter })) }) })}
                     {venueIntakeDraft.agePolicy && venueIntakeDraft.agePolicy !== 'all_ages' && renderVenueField({ dark: false, label: 'From what time', children: renderVenueTime({ dark: false, value: venueIntakeDraft.ageRestrictedAfter, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, ageRestrictedAfter: v })), ariaLabel: 'Age restriction start time' }) })}
 
-                    {renderVenueField({ dark: false, label: 'Nights with an event or special', children: renderVenueChips({ dark: false, label: 'Event nights', options: venueWeekdays, value: venueIntakeDraft.eventNights, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, eventNights: v })), multi: true }) })}
-                    {renderVenueField({ dark: false, label: "What's on those nights", children: (
-                      <SearchInputLocal aria-label="What's on those nights" maxLength={120} initialValue={venueIntakeDraft.eventNote} onCommit={(v) => setVenueIntakeDraft(d => ({ ...d, eventNote: v }))} placeholder="e.g. Trivia at 8" autoComplete="off" data-lpignore="true" data-form-type="other" style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-body)', boxSizing: 'border-box', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)' }} />
+                    {renderVenueField({ dark: false, label: intakeWords.eventDays, children: renderVenueChips({ dark: false, label: intakeWords.eventDaysShort, options: venueWeekdays, value: venueIntakeDraft.eventNights, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, eventNights: v })), multi: true }) })}
+                    {renderVenueField({ dark: false, label: intakeWords.eventNote, children: (
+                      <SearchInputLocal aria-label={intakeWords.eventNote} maxLength={120} initialValue={venueIntakeDraft.eventNote} onCommit={(v) => setVenueIntakeDraft(d => ({ ...d, eventNote: v }))} placeholder={intakeWords.eventNoteExample} autoComplete="off" data-lpignore="true" data-form-type="other" style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-body)', boxSizing: 'border-box', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)' }} />
                     ) })}
-                    {renderVenueField({ dark: false, label: 'Nights you think are your busiest', children: renderVenueChips({ dark: false, label: 'Busy nights', options: venueWeekdays, value: venueIntakeDraft.ownerBusyNights, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, ownerBusyNights: v })), multi: true }) })}
-                    {renderVenueField({ dark: false, label: 'The one night you want fuller', children: renderVenueChips({ dark: false, label: 'Night you want fuller', options: venueWeekdays, value: venueIntakeDraft.targetNight, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, targetNight: v })) }) })}
+                    {renderVenueField({ dark: false, label: intakeWords.busyDays, children: renderVenueChips({ dark: false, label: intakeWords.busyDaysShort, options: venueWeekdays, value: venueIntakeDraft.ownerBusyNights, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, ownerBusyNights: v })), multi: true }) })}
+                    {renderVenueField({ dark: false, label: intakeWords.targetDay, children: renderVenueChips({ dark: false, label: intakeWords.targetDayShort, options: venueWeekdays, value: venueIntakeDraft.targetNight, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, targetNight: v })) }) })}
 
                     {renderVenueField({ dark: false, label: `Within a short walk (pick up to ${VENUE_MAX_ANCHORS})`, children: renderVenueChips({ dark: false, label: 'Nearby anchors', options: venueAnchorTypes, value: venueIntakeDraft.anchorTypes, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, anchorTypes: v })), multi: true, max: VENUE_MAX_ANCHORS }) })}
                     {venueIntakeDraft.anchorTypes.length > 0 && renderVenueField({ dark: false, label: 'Name it', children: (
@@ -2454,6 +2458,7 @@ export default function VenueDashboard({
           {showPromoModal && (
             <PromoModal
               editing={editingPromo}
+              category={venueProfile?.category}
               colors={colors}
               onCancel={closePromoModal}
               onSave={async (form, stillOpen) => {
@@ -2479,6 +2484,7 @@ export default function VenueDashboard({
           {showEventModal && (
             <EventModal
               editing={editingEvent}
+              category={venueProfile?.category}
               colors={colors}
               onCancel={closeEventModal}
               onSave={async (form, stillOpen) => {
@@ -2520,9 +2526,9 @@ export default function VenueDashboard({
                         <button aria-label={`Delete hours row ${index + 1}`} className="hit44" onClick={() => setOperatingHours(operatingHours.filter((_, i) => i !== index))} style={{ flexShrink: 0, padding: '4px', border: 'none', background: 'none', cursor: 'pointer' }}>{Icons.trash(colors.red, 16)}</button>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <input aria-label={`Opening time for hours row ${index + 1}`} placeholder="4:00 PM" value={slot.open} onChange={(e) => setHoursField(index, 'open', e.target.value)} style={hoursInput} />
+                        <input aria-label={`Opening time for hours row ${index + 1}`} placeholder={words.opens} value={slot.open} onChange={(e) => setHoursField(index, 'open', e.target.value)} style={hoursInput} />
                         <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>to</span>
-                        <input aria-label={`Closing time for hours row ${index + 1}`} placeholder="11:00 PM" value={slot.close} onChange={(e) => setHoursField(index, 'close', e.target.value)} style={hoursInput} />
+                        <input aria-label={`Closing time for hours row ${index + 1}`} placeholder={words.closes} value={slot.close} onChange={(e) => setHoursField(index, 'close', e.target.value)} style={hoursInput} />
                       </div>
                     </div>
                   ))}
