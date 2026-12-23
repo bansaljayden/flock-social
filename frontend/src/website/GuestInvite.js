@@ -1820,6 +1820,16 @@ export default function GuestInvite() {
         <Feedback where="vote" feedback={feedback} />
       </section>
 
+      {/* Never before an answer: this plan's own question comes first. */}
+      {(answered || closed) && !isHost && !inApp && (
+        <section className="gi-sec" aria-labelledby="gi-own-h">
+          <h2 id="gi-own-h">Got a plan of your own?</h2>
+          <p className="gi-sub">
+            <a className="hit44" href="/start">Start one and send the link</a>. You don't need an account.
+          </p>
+        </section>
+      )}
+
       <footer className="gi-footer">
         <p>
           Flock {DOT} <a href="/">flockcorp.com</a> {DOT} <a href="/privacy">Privacy</a>{' '}
