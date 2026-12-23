@@ -49,10 +49,10 @@ describe("the website's page for a venue's link", () => {
   test('signed out: a plain heading, Start a plan here, and a way in for an account', async () => {
     at(`/plan/${PLACE}`);
     render(React.createElement(PlanLink));
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Plan a night here with your friends');
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Plan a meetup here with your friends');
     expect(screen.getByRole('button', { name: 'Start a plan here' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'I already have an account' })).toBeTruthy();
-    expect(document.title).toBe('Plan a night | Flock');
+    expect(document.title).toBe('Plan a meetup | Flock');
     expect(document.head.querySelector('meta[name="robots"]').getAttribute('content')).toBe('noindex');
     // Nothing is kept until a button asks.
     expect(keptPlanPlace()).toBeNull();
@@ -127,7 +127,7 @@ describe("the website's page for a venue's link", () => {
       global.fetch = answer(200, { name: 'Copper Kettle Tap Room' });
       at(`/plan/${PLACE}`);
       render(React.createElement(PlanLink));
-      expect(await screen.findByRole('heading', { level: 1, name: 'Plan a night at Copper Kettle Tap Room with your friends' })).toBeTruthy();
+      expect(await screen.findByRole('heading', { level: 1, name: 'Plan a meetup at Copper Kettle Tap Room with your friends' })).toBeTruthy();
       expect(global.fetch).toHaveBeenCalledTimes(1);
       const [url, opts] = global.fetch.mock.calls[0];
       expect(url.endsWith(`/api/venues/public-name/${PLACE}`)).toBe(true);
@@ -145,7 +145,7 @@ describe("the website's page for a venue's link", () => {
         at(`/plan/${PLACE}`);
         const { unmount } = render(React.createElement(PlanLink));
         await screen.findByRole('button', { name: 'Start a plan here' });
-        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Plan a night here with your friends');
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Plan a meetup here with your friends');
         unmount();
       }
     });
@@ -160,14 +160,14 @@ describe("the website's page for a venue's link", () => {
       for (const name of ['Start a plan here', 'I already have an account']) {
         expect(screen.getByRole('button', { name }).disabled).toBe(false);
       }
-      expect(screen.getByRole('heading', { level: 1, name: 'Plan a night here with your friends' }).className).toBe('pl-title');
+      expect(screen.getByRole('heading', { level: 1, name: 'Plan a meetup here with your friends' }).className).toBe('pl-title');
       act(() => { jest.advanceTimersByTime(699); });
       expect(screen.getByRole('heading', { level: 1 }).className).toBe('pl-title');
       act(() => { jest.advanceTimersByTime(1); });
       expect(screen.getByRole('heading', { level: 1 }).className).toBe('pl-title is-ready');
       expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
       await act(async () => { reply({ ok: true, status: 200, json: () => Promise.resolve({ name: 'Copper Kettle Tap Room' }) }); });
-      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Plan a night here with your friends');
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Plan a meetup here with your friends');
     });
 
     test('signed in, or a bad id, asks nothing', () => {
