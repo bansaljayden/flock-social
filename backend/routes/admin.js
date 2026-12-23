@@ -355,11 +355,12 @@ router.get('/analytics', async (req, res) => {
       userStats,
       reliabilityDistribution,
     ] = await Promise.all([
-      // A plan started on the website is counted with the rest once an account has kept it.
+      // A plan started on the website is counted with the rest once an account has kept it,
+      // which routes/guest.js marks by writing 'kept' in web_ip_hash.
       pool.query(
         `SELECT COUNT(*) FILTER (WHERE creator_id IS NOT NULL OR web_ip_hash IS NULL) AS count,
         COUNT(*) FILTER (WHERE web_ip_hash IS NOT NULL) AS web_started,
-        COUNT(*) FILTER (WHERE web_ip_hash IS NOT NULL AND creator_id IS NOT NULL) AS web_kept
+        COUNT(*) FILTER (WHERE web_ip_hash = 'kept') AS web_kept
        FROM flocks`
       ),
 
@@ -1408,6 +1409,46 @@ router.post('/web-plans/:ref/takedown', async (req, res) => {
   } catch (err) {
     console.error('Admin web plan takedown error:', err);
     res.status(500).json({ error: 'Failed to take the plan down' });
+  }
+});
+
+// GET /api/admin/web-plans — the plans started on the website that no account has kept, newest
+// first, each with the path of its page. A plan taken down stays listed, cancelled and with no link,
+// until the sweep deletes it.
+const WEB_PLAN_LIST_LIMIT = 100;
+
+router.get('/web-plans', async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT f.id, f.name, f.venue_name, f.event_time, f.created_at, f.status,
+              (SELECT hg.name FROM guest_rsvps hg WHERE hg.flock_id = f.id AND hg.is_host LIMIT 1) AS host_name,
+              (SELECT COUNT(*)::int FROM guest_rsvps g
+                WHERE g.flock_id = f.id AND COALESCE(g.is_hidden, false) = false) AS guest_count,
+              (SELECT il.token FROM flock_invite_links il
+                WHERE il.flock_id = f.id AND il.revoked = false AND il.expires_at > NOW()
+                ORDER BY il.created_at DESC LIMIT 1) AS token
+         FROM flocks f
+        WHERE f.creator_id IS NULL AND f.web_ip_hash IS NOT NULL AND f.web_ip_hash <> 'kept'
+        ORDER BY f.created_at DESC, f.id DESC
+        LIMIT $1::int`,
+      [WEB_PLAN_LIST_LIMIT]
+    );
+    res.json({
+      plans: rows.map((r) => ({
+        id: r.id,
+        title: r.name,
+        placeName: r.venue_name || null,
+        hostName: r.host_name || null,
+        eventTime: r.event_time || null,
+        createdAt: r.created_at,
+        guestCount: r.guest_count,
+        status: r.status,
+        link: r.token ? `/w/${r.token}` : null,
+      })),
+    });
+  } catch (err) {
+    console.error('Admin web plans error:', err);
+    res.status(500).json({ error: 'Failed to load web plans' });
   }
 });
 

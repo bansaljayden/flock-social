@@ -18,6 +18,8 @@ const MAX_GRACE_HOURS = 24 * 14;
 // A plan started on the website that no account kept goes, with its guest answers and its link,
 // this long after its time.
 const UNCLAIMED_PLAN_KEEP_DAYS = 30;
+// The limits on starting one read a day back (routes/guest.js); a counted start goes after this.
+const WEB_PLAN_START_KEEP_HOURS = 48;
 
 // The catch below turns that into one console line, the next pass thirty minutes later
 // inherits exactly the same backlog, and it fails exactly the same way, forever.
@@ -89,6 +91,20 @@ async function purgeUnclaimedWebPlans() {
   return gone;
 }
 
+/** Delete the counted starts no limit reads any more. Resolves to how many went. */
+async function purgeOldWebPlanStarts() {
+  const client = await pool.connect();
+  try {
+    const gone = await client.query(
+      'DELETE FROM web_plan_starts WHERE created_at < NOW() - make_interval(hours => $1::int)',
+      [WEB_PLAN_START_KEEP_HOURS]
+    );
+    return gone.rowCount || 0;
+  } finally {
+    client.release();
+  }
+}
+
 /**
  * Move every confirmed flock whose event_time is more than `graceHours()` in the past to
  * 'completed'. The inner select takes its rows FOR UPDATE SKIP LOCKED and the outer UPDATE repeats
@@ -152,6 +168,7 @@ async function runFlockCompletionSweep(io) {
       }
     }
     await purgeUnclaimedWebPlans();
+    await purgeOldWebPlanStarts();
     recordJobRun('flockSweep', true, null, FLOCK_SWEEP_INTERVAL_MS);
     return moved;
   } catch (err) {
@@ -164,7 +181,9 @@ async function runFlockCompletionSweep(io) {
 module.exports = {
   runFlockCompletionSweep,
   purgeUnclaimedWebPlans,
+  purgeOldWebPlanStarts,
   UNCLAIMED_PLAN_KEEP_DAYS,
+  WEB_PLAN_START_KEEP_HOURS,
   flockSweepEnabled,
   graceHours,
   FLOCK_SWEEP_INTERVAL_MS,

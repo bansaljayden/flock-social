@@ -146,18 +146,32 @@ function rejectIfProfaneVenue(res, text, placeId) {
 
 // A way to reach somebody outside the app: a link, an @handle or email address, or a phone
 // number. Nine digits, so a date typed as 12-25-2026 is not read as a number to call.
-const LINK_SHAPE = /https?:|:\/\/|www\.|[a-z0-9-]\.(?:com|net|org|io|co|me|app|ly|gg|tv|xyz|info|biz|link|site|shop|online|uk|us|ru|cn)\b|[a-z0-9-]\.[a-z]{2,}\//i;
+// A link is a scheme, "www." or two labels joined by one dot where the second starts with two
+// letters: "evil.ai" is one, and "7.30", "St. Patrick's", "a.m." and "wait...what" are not.
+const LINK_SHAPE = /https?:|:\/\/|www\.|[\p{L}\p{N}]\p{M}*\.\p{L}{2,}/iu;
 const HANDLE_SHAPE = /@[a-z0-9_.]{2,}/i;
 const PHONE_SHAPE = /(?:\d[\s().+-]*){9,}/;
+const UNSEEN_CHARACTERS = /\p{Cf}/gu;
+const BRACKETED_DOT = /\s*[[({<]\s*(?:\.|dot)\s*[\])}>]\s*/giu;
+const DIRECTION_CONTROL = /[\u202A-\u202E\u2066-\u2069]/;
+
+// The text as a reader would retype it: characters that draw nothing dropped and "[.]" read as a
+// dot. Text holding a direction control can show back to front, so that reading is checked too.
+function contactReadings(text) {
+  const folded = text.normalize('NFKC');
+  const plain = folded.replace(UNSEEN_CHARACTERS, '').replace(BRACKETED_DOT, '.');
+  return DIRECTION_CONTROL.test(folded) ? [plain, [...plain].reverse().join('')] : [plain];
+}
 
 function readsLikeLink(text) {
-  return typeof text === 'string' && LINK_SHAPE.test(text.normalize('NFKC'));
+  return typeof text === 'string' && contactReadings(text).some((reading) => LINK_SHAPE.test(reading));
 }
 
 function readsLikeContact(text) {
   if (typeof text !== 'string') return false;
-  const plain = text.normalize('NFKC');
-  return LINK_SHAPE.test(plain) || HANDLE_SHAPE.test(plain) || PHONE_SHAPE.test(plain);
+  return contactReadings(text).some(
+    (reading) => LINK_SHAPE.test(reading) || HANDLE_SHAPE.test(reading) || PHONE_SHAPE.test(reading)
+  );
 }
 
 // A safety default has to be the DEFAULT.

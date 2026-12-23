@@ -37,13 +37,15 @@ let sweep;
 let signUserToken;
 let seq = 0;
 
-function call(method, url, { token, body } = {}) {
+// `from` is the address the platform's proxy would append for this caller.
+function call(method, url, { token, body, from } = {}) {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? null : Buffer.from(JSON.stringify(body));
     const req = http.request(base + url, {
       method,
       headers: {
         ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(from ? { 'x-forwarded-for': from } : {}),
         ...(payload ? { 'content-type': 'application/json', 'content-length': payload.length } : {}),
       },
     }, (res) => {
@@ -65,7 +67,7 @@ const inDays = (days) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISO
 const VENUE = { placeId: `ChIJ${'x'.repeat(23)}`, name: 'The Copper Finch', address: '12 Main St' };
 
 // A request the route accepts, with any field replaced. `undefined` drops the field.
-function start(over = {}) {
+function start(over = {}, from = undefined) {
   const body = {
     name: 'Maya',
     title: 'Friday dinner',
@@ -74,11 +76,11 @@ function start(over = {}) {
     guestToken: crypto.randomUUID(),
     ...over,
   };
-  return call('POST', '/api/guest', { body });
+  return call('POST', '/api/guest', { body, from });
 }
 
-async function started(over = {}) {
-  const res = await start(over);
+async function started(over = {}, from = undefined) {
+  const res = await start(over, from);
   assert.strictEqual(res.status, 201, JSON.stringify(res.body));
   const link = await pool.query('SELECT flock_id FROM flock_invite_links WHERE token = $1', [res.body.token]);
   return { ...res.body, flockId: link.rows[0].flock_id };
@@ -100,23 +102,38 @@ const join = (user, linkToken, guestToken) => call('POST', `/api/guest/${linkTok
   token: user.token, body: guestToken ? { guestToken } : {},
 });
 
-// Web plans as the limits count them, from an address digest, `minutesAgo` old.
-async function seedWebPlans(n, hash, minutesAgo) {
+// Starts as the limits count them, under an address digest, `minutesAgo` old.
+async function seedStarts(n, hash, minutesAgo) {
   await pool.query(
-    `INSERT INTO flocks (name, event_time, web_ip_hash, created_at)
-     SELECT 'Seeded', (NOW() AT TIME ZONE 'UTC') + INTERVAL '2 days', $2,
-            (NOW() AT TIME ZONE 'UTC') - make_interval(mins => $3::int)
-       FROM generate_series(1, $1::int)`,
+    `INSERT INTO web_plan_starts (address_hash, created_at)
+     SELECT $2, NOW() - make_interval(mins => $3::int) FROM generate_series(1, $1::int)`,
     [n, hash, minutesAgo]
   );
 }
 
-const clearWebPlans = () => pool.query('DELETE FROM flocks WHERE web_ip_hash IS NOT NULL');
+async function clearWebPlans() {
+  await pool.query('DELETE FROM flocks WHERE web_ip_hash IS NOT NULL');
+  await pool.query('DELETE FROM web_plan_starts WHERE true');
+}
+
+const countedStarts = async () => (await one('SELECT COUNT(*)::int AS n FROM web_plan_starts')).n;
+// How many starts each address digest holds, smallest first.
+const startsByAddress = async () => (await pool.query(
+  'SELECT COUNT(*)::int AS n FROM web_plan_starts GROUP BY address_hash ORDER BY n'
+)).rows.map((r) => r.n);
 
 // The digest this suite's own requests are counted under.
 async function ownAddressHash() {
-  const plan = await started();
-  return (await planRow(plan.flockId)).web_ip_hash;
+  await started();
+  return (await one('SELECT address_hash FROM web_plan_starts ORDER BY id DESC LIMIT 1')).address_hash;
+}
+
+async function waitFor(check, what) {
+  for (let i = 0; i < 400; i++) {
+    if (await check()) return;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  assert.fail(`timed out waiting for ${what}`);
 }
 
 test.before(async () => {
@@ -136,6 +153,8 @@ test.before(async () => {
   guest = require('../routes/guest');
 
   const app = express();
+  // As server.js sets it: one forwarding hop is trusted, the one the platform appends.
+  app.set('trust proxy', 1);
   app.use(express.json());
   app.use('/api/flocks', require('../routes/flocks'));
   app.use('/api/guest', guest.router);
@@ -205,7 +224,12 @@ test('a good request makes a plan with no creator, one host row and a live link'
   assert.strictEqual(plan.creator_id, null);
   assert.strictEqual(plan.venue_id, VENUE.placeId);
   assert.strictEqual(plan.venue_address, VENUE.address);
-  assert.match(plan.web_ip_hash, /^[0-9a-f]{64}$/);
+  // The address is counted in its own table, and nothing made from it is on the row members read.
+  assert.strictEqual(plan.web_ip_hash, 'web');
+  const counted = (await pool.query('SELECT address_hash FROM web_plan_starts')).rows;
+  assert.strictEqual(counted.length, 1);
+  assert.match(counted[0].address_hash, /^[0-9a-f]{64}$/);
+  assert.ok(!Object.values(plan).includes(counted[0].address_hash));
 
   const members = await one('SELECT COUNT(*)::int AS n FROM flock_members WHERE flock_id = $1', [link.flock_id]);
   assert.strictEqual(members.n, 0);
@@ -229,6 +253,7 @@ test('a plan needs no place, and the same request sent twice makes one plan', as
   assert.ok(again.body.url.endsWith(`/w/${first.body.token}`));
   const made = await one('SELECT COUNT(*)::int AS n FROM flocks WHERE web_ip_hash IS NOT NULL');
   assert.strictEqual(made.n, 1);
+  assert.strictEqual(await countedStarts(), 1, 'the resend is not counted as a second start');
 });
 
 test('the guest page reads the host from the host row and says the plan is unclaimed', async () => {
@@ -317,6 +342,11 @@ test('the title is screened: profanity, a link, a handle, a phone number, and 61
     ['deals at example.com', /link/],
     ['follow @some_handle', /handle/],
     ['call 555-123-4567', /phone/],
+    ['tickets at example.ai', /link/],
+    ['example.club night', /link/],
+    ['Dinner example[.]com', /link/],
+    ['Dinner example\u200B.com', /link/],
+    ['Dinner \u202Emoc.elpmaxe', /link/],
     ['d'.repeat(61), /too long/],
     ['', /Give the plan a name/],
     ['   ', /Give the plan a name/],
@@ -326,12 +356,16 @@ test('the title is screened: profanity, a link, a handle, a phone number, and 61
     assert.strictEqual(res.status, 400, `"${title}" should be refused`);
     assert.match(res.body.error, words, title);
   }
-  for (const title of ['d'.repeat(60), 'Dinner / drinks @ 7', 'Xmas 12-25-2026', 'St. Patrick\'s at Joe\'s']) {
-    const res = await start({ title });
+  const passing = [
+    'd'.repeat(60), 'Dinner / drinks @ 7', 'Xmas 12-25-2026', 'St. Patrick\'s at Joe\'s',
+    'Dinner 12.24 at 7.30', 'Brunch at 10 a.m. sharp', 'Dr. Lee turns 40', 'Wait... dinner',
+  ];
+  for (const [i, title] of passing.entries()) {
+    const res = await start({ title }, `198.51.100.${i + 1}`);
     assert.strictEqual(res.status, 201, `"${title}" should pass: ${JSON.stringify(res.body)}`);
   }
   const made = await one('SELECT COUNT(*)::int AS n FROM flocks WHERE web_ip_hash IS NOT NULL');
-  assert.strictEqual(made.n, 4);
+  assert.strictEqual(made.n, passing.length);
 });
 
 test('the name, the place and the guest token are checked', async () => {
@@ -374,52 +408,162 @@ test('a time is required, in the future, and at most 60 days ahead', async () =>
 
 test('five plans an hour from one address', async () => {
   const hash = await ownAddressHash();
-  await seedWebPlans(4, hash, 10);
+  await seedStarts(4, hash, 10);
   const res = await start();
   assert.strictEqual(res.status, 429, JSON.stringify(res.body));
   assert.match(res.body.error, /5 plans .* last hour/);
   assert.ok(res.body.retryAfterSeconds > 0 && res.body.retryAfterSeconds <= 3600);
   assert.ok(res.body.resetsAt);
   assert.ok(Number(res.headers['retry-after']) > 0);
+  // A plan that is deleted or taken down gives nothing back.
+  await pool.query('DELETE FROM flocks WHERE web_ip_hash IS NOT NULL');
+  assert.strictEqual((await start()).status, 429);
   // Another address is not held by this one's count.
-  await pool.query('UPDATE flocks SET web_ip_hash = $1 WHERE web_ip_hash = $2', ['y'.repeat(64), hash]);
+  await pool.query('UPDATE web_plan_starts SET address_hash = $1 WHERE address_hash = $2', ['y'.repeat(64), hash]);
   assert.strictEqual((await start()).status, 201);
 });
 
 test('fifteen plans a day from one address', async () => {
   const hash = await ownAddressHash();
-  await pool.query(
-    "UPDATE flocks SET created_at = (NOW() AT TIME ZONE 'UTC') - INTERVAL '3 hours' WHERE web_ip_hash = $1", [hash]
-  );
-  await seedWebPlans(13, hash, 120);
+  await pool.query("UPDATE web_plan_starts SET created_at = NOW() - INTERVAL '3 hours' WHERE address_hash = $1", [hash]);
+  await seedStarts(13, hash, 120);
   assert.strictEqual((await start()).status, 201, 'the fifteenth');
-  await pool.query(
-    "UPDATE flocks SET created_at = (NOW() AT TIME ZONE 'UTC') - INTERVAL '2 hours' WHERE web_ip_hash = $1", [hash]
-  );
+  await pool.query("UPDATE web_plan_starts SET created_at = NOW() - INTERVAL '2 hours' WHERE address_hash = $1", [hash]);
   const res = await start();
   assert.strictEqual(res.status, 429, JSON.stringify(res.body));
   assert.match(res.body.error, /15 plans .* last day/);
-  // A plan older than a day no longer counts.
+  // A start older than a day no longer counts.
   await pool.query(
-    `UPDATE flocks SET created_at = (NOW() AT TIME ZONE 'UTC') - INTERVAL '25 hours'
-      WHERE id = (SELECT MIN(id) FROM flocks WHERE web_ip_hash = $1)`, [hash]
+    `UPDATE web_plan_starts SET created_at = NOW() - INTERVAL '25 hours'
+      WHERE id = (SELECT MIN(id) FROM web_plan_starts WHERE address_hash = $1)`, [hash]
   );
   assert.strictEqual((await start()).status, 201);
 });
 
 test('three hundred web plans a day in all', async () => {
   await pool.query(
-    `INSERT INTO flocks (name, event_time, web_ip_hash, created_at)
-     SELECT 'Seeded', (NOW() AT TIME ZONE 'UTC') + INTERVAL '2 days', md5(g::text),
-            (NOW() AT TIME ZONE 'UTC') - INTERVAL '5 hours'
-       FROM generate_series(1, 300) g`
+    `INSERT INTO web_plan_starts (address_hash, created_at)
+     SELECT md5(g::text), NOW() - INTERVAL '5 hours' FROM generate_series(1, 300) g`
   );
   const res = await start();
   assert.strictEqual(res.status, 429, JSON.stringify(res.body));
   assert.match(res.body.error, /last day/);
   assert.ok(res.body.retryAfterSeconds > 18 * 3600);
-  await pool.query('DELETE FROM flocks WHERE id = (SELECT MIN(id) FROM flocks WHERE web_ip_hash IS NOT NULL)');
+  await pool.query('DELETE FROM web_plan_starts WHERE id = (SELECT MIN(id) FROM web_plan_starts)');
   assert.strictEqual((await start()).status, 201);
+});
+
+test('an address is counted whole for IPv4 and by its /64 for IPv6', () => {
+  const bucket = guest.webAddressBucket;
+  assert.strictEqual(bucket('203.0.113.9'), '203.0.113.9');
+  assert.notStrictEqual(bucket('203.0.113.9'), bucket('203.0.113.10'));
+  // IPv4 carried inside IPv6, dotted or in hex, is the IPv4 address.
+  assert.strictEqual(bucket('::ffff:203.0.113.9'), '203.0.113.9');
+  assert.strictEqual(bucket('::FFFF:cb00:7109'), '203.0.113.9');
+  assert.strictEqual(bucket('0:0:0:0:0:ffff:203.0.113.9'), '203.0.113.9');
+  const full = bucket('2001:0db8:0012:0034:aaaa:bbbb:cccc:dddd');
+  assert.strictEqual(full, '2001:db8:12:34::/64');
+  for (const same of ['2001:db8:12:34::1', '2001:DB8:12:34:ffff:ffff:ffff:ffff', '2001:db8:12:34::', '2001:db8:12:34:0:0:0:5%eth0']) {
+    assert.strictEqual(bucket(same), full, same);
+  }
+  assert.strictEqual(bucket('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.strictEqual(bucket('::1'), '0:0:0:0::/64');
+  assert.notStrictEqual(bucket('2001:db8:12:35::1'), full);
+  for (const garbage of ['', '   ', 'unknown', 'not an address', '1.2.3', '1.2.3.4.5', '999.1.1.1', ':::', '12345::', '2001:db8', undefined, null, 7, {}, ['1.2.3.4']]) {
+    assert.strictEqual(bucket(garbage), 'unknown', JSON.stringify(garbage));
+  }
+});
+
+test('each address has its own count, and an address the caller wrote in front of the real one does not move it', async () => {
+  const A = '203.0.113.9';
+  const B = '203.0.113.10';
+  for (let i = 0; i < 5; i++) assert.strictEqual((await start({}, A)).status, 201);
+  assert.strictEqual((await start({}, A)).status, 429);
+  // The proxy appends the address it saw; everything before that is the caller's own text.
+  for (const forged of [`198.51.100.7, ${A}`, `${B}, ${A}`, `2001:db8::1, 10.0.0.1, ${A}`, `::ffff:${A}`]) {
+    const res = await start({}, forged);
+    assert.strictEqual(res.status, 429, forged);
+    assert.match(res.body.error, /5 plans .* last hour/);
+  }
+  assert.strictEqual((await start({}, B)).status, 201);
+  assert.strictEqual((await start({}, `${A}, ${B}`)).status, 201, 'counted under the last address');
+  assert.deepStrictEqual(await startsByAddress(), [2, 5]);
+});
+
+test('IPv6 callers in one /64 share a count, and the next /64 has its own', async () => {
+  const block = '2001:db8:12:34';
+  for (let i = 0; i < 5; i++) {
+    assert.strictEqual((await start({}, `${block}::${(i + 1).toString(16)}`)).status, 201);
+  }
+  assert.strictEqual((await start({}, `${block}:aaaa:bbbb:cccc:dddd`)).status, 429);
+  assert.strictEqual((await start({}, '2001:db8:12:35::1')).status, 201);
+  assert.deepStrictEqual(await startsByAddress(), [1, 5]);
+});
+
+test('keeping each plan does not give the address its count back', async () => {
+  const keeper = await mkUser('Serial Keeper');
+  for (let i = 0; i < guest.WEB_PLANS_PER_ADDRESS_PER_HOUR; i++) {
+    const plan = await started();
+    const res = await join(keeper, plan.token, plan.guestToken);
+    assert.strictEqual(res.body.claimed, true, JSON.stringify(res.body));
+    assert.strictEqual((await planRow(plan.flockId)).web_ip_hash, 'kept');
+  }
+  const res = await start();
+  assert.strictEqual(res.status, 429, JSON.stringify(res.body));
+  assert.match(res.body.error, /5 plans .* last hour/);
+  assert.strictEqual(await countedStarts(), guest.WEB_PLANS_PER_ADDRESS_PER_HOUR);
+  const open = await one("SELECT COUNT(*)::int AS n FROM flocks WHERE web_ip_hash = 'web'");
+  assert.strictEqual(open.n, 0);
+});
+
+test('a place and a host name cannot carry a way to reach somebody', async () => {
+  const { PROVIDER_ALLOWED, VENUE_REJECTED_MESSAGE } = require('../utils/moderation');
+  const cases = [
+    [{ name: '@maya_l' }, /A name cannot have a link, a handle or a phone number/],
+    [{ name: 'Maya 555-123-4567' }, /A name cannot/],
+    [{ name: 'Maya (555) 123 4567' }, /A name cannot/],
+    [{ name: 'maya.club' }, /A name cannot/],
+    [{ name: 'Maya @\u200Bmaya_l' }, /A name cannot/],
+    [{ venue: { name: 'Text 555 123 4567' } }, /A place cannot have a link, a handle or a phone number/],
+    [{ venue: { name: 'ask @finch_bar' } }, /A place cannot/],
+    [{ venue: { ...VENUE, name: 'finch.club' } }, /A place cannot/],
+    [{ venue: { ...VENUE, name: 'finch[.]com' } }, /A place cannot/],
+    [{ venue: { ...VENUE, name: 'finch\u200B.dev' } }, /A place cannot/],
+    [{ venue: { ...VENUE, address: 'DM @finch_bar' } }, /A place cannot/],
+    [{ venue: { ...VENUE, address: 'call (555) 123-4567' } }, /A place cannot/],
+    [{ venue: { ...VENUE, address: '12 Main St, finch.dev' } }, /A place cannot/],
+    [{ venue: { ...VENUE, address: '12 Main St, PA 18015-3027 555-123-4567' } }, /A place cannot/],
+    [{ venue: { ...VENUE, name: 'd'.repeat(guest.WEB_PLAN_PLACE_MAX + 1) } }, /80 characters max/],
+  ];
+  for (const [over, words] of cases) {
+    const res = await start(over);
+    assert.strictEqual(res.status, 400, JSON.stringify(over));
+    assert.match(res.body.error, words, JSON.stringify(over));
+  }
+  // A word the map provider's list lets through is refused here, with a place id or without one:
+  // the id is whatever the caller sent.
+  const word = PROVIDER_ALLOWED[0];
+  for (const venue of [
+    { ...VENUE, name: `${word} tavern` },
+    { name: `${word} tavern` },
+    { ...VENUE, address: `12 ${word} Rd` },
+  ]) {
+    const res = await start({ venue });
+    assert.strictEqual(res.status, 400, JSON.stringify(venue));
+    assert.strictEqual(res.body.error, VENUE_REJECTED_MESSAGE);
+  }
+  assert.strictEqual(await countedStarts(), 0);
+
+  const passing = [
+    { venue: { ...VENUE, name: 'd'.repeat(guest.WEB_PLAN_PLACE_MAX) } },
+    { venue: { ...VENUE, name: 'St. Mark\'s Bar No. 7', address: '12 N. Main St, Bethlehem, PA 18015-3027' } },
+    { name: 'J.R.' },
+    { name: 'Maya L.' },
+  ];
+  for (const [i, over] of passing.entries()) {
+    const res = await start(over, `198.51.100.${i + 1}`);
+    assert.strictEqual(res.status, 201, `${JSON.stringify(over)}: ${JSON.stringify(res.body)}`);
+  }
 });
 
 test('the host keeps the plan: the account adopts it, the host row retires, the vote comes across', async () => {
@@ -521,6 +665,41 @@ test('a banned account and an unconfirmed one cannot keep a plan', async () => {
   assert.strictEqual(host.is_hidden, false);
 });
 
+test('the write that hands a plan over checks the account itself, past the route\'s own gates', async () => {
+  const plan = await started();
+  const keeper = await mkUser('Late Unconfirmed');
+  const holder = await pool.connect();
+  let pending;
+  try {
+    await holder.query('BEGIN');
+    await holder.query('SELECT id FROM flocks WHERE id = $1 FOR UPDATE', [plan.flockId]);
+    // The account is confirmed while the route's gates read it; the request then waits on the
+    // plan's row, and the account stops being confirmed before the claim is written.
+    pending = join(keeper, plan.token, plan.guestToken);
+    await waitFor(async () => (await one(
+      `SELECT COUNT(*)::int AS n FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`
+    )).n > 0, 'the join to reach the plan\'s row');
+    await holder.query('UPDATE users SET email_verified = FALSE WHERE id = $1', [keeper.id]);
+    await holder.query('COMMIT');
+  } catch (err) {
+    await holder.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    holder.release();
+  }
+  const res = await pending;
+  assert.strictEqual(res.status, 409, JSON.stringify(res.body));
+  assert.strictEqual(res.body.code, 'unclaimed');
+  const row = await planRow(plan.flockId);
+  assert.strictEqual(row.creator_id, null);
+  assert.strictEqual(row.web_ip_hash, 'web');
+  const members = await one('SELECT COUNT(*)::int AS n FROM flock_members WHERE flock_id = $1', [plan.flockId]);
+  assert.strictEqual(members.n, 0);
+  const host = await one('SELECT is_hidden FROM guest_rsvps WHERE guest_token = $1', [plan.guestToken]);
+  assert.strictEqual(host.is_hidden, false);
+});
+
 test('a host row a moderator removed leaves the page up with no host name, and keeps nobody', async () => {
   const plan = await started();
   await one('UPDATE guest_rsvps SET is_hidden = TRUE WHERE guest_token = $1 RETURNING id', [plan.guestToken]);
@@ -568,6 +747,68 @@ test('the sweep deletes an old unclaimed plan and leaves a kept one and a fresh 
   assert.strictEqual((await planRow(fresh.flockId)).status, 'planning');
   assert.ok(await planRow(recent.flockId), 'gone after 30 days, not before');
   assert.strictEqual((await call('GET', `/api/guest/${old.token}`)).status, 404);
+});
+
+test('the sweep drops counted starts once they are 48 hours old', async () => {
+  const hash = 'a'.repeat(64);
+  await seedStarts(2, hash, 49 * 60);
+  await seedStarts(3, hash, 47 * 60);
+  await sweep.runFlockCompletionSweep();
+  assert.strictEqual(await countedStarts(), 3);
+  assert.strictEqual(sweep.WEB_PLAN_START_KEEP_HOURS, 48);
+});
+
+test('an admin lists the plans nobody has kept, newest first, with no address on them', async () => {
+  const admin = await mkUser('Listing Admin', { role: 'admin' });
+  const person = await mkUser('Plain Person');
+  const first = await started({ name: 'Maya Lopez', title: 'First plan' });
+  await call('POST', `/api/guest/${first.token}/rsvp`, { body: { name: 'Riley', status: 'in' } });
+  const second = await started({ title: 'Second plan', venue: undefined });
+  const keptPlan = await started({ title: 'Kept plan' });
+  assert.strictEqual((await join(person, keptPlan.token, keptPlan.guestToken)).body.claimed, true);
+  const down = await started({ title: 'Taken down' });
+  const taken = await call('POST', `/api/admin/web-plans/${down.token}/takedown`, { token: admin.token, body: {} });
+  assert.strictEqual(taken.status, 200, JSON.stringify(taken.body));
+  await one("INSERT INTO flocks (name, creator_id) VALUES ('App plan', $1) RETURNING id", [person.id]);
+
+  assert.strictEqual((await call('GET', '/api/admin/web-plans', { token: person.token })).status, 403);
+  assert.strictEqual((await call('GET', '/api/admin/web-plans')).status, 401);
+
+  const res = await call('GET', '/api/admin/web-plans', { token: admin.token });
+  assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+  assert.deepStrictEqual(res.body.plans.map((p) => p.title), ['Taken down', 'Second plan', 'First plan']);
+  const [gone, two, one1] = res.body.plans;
+  assert.deepStrictEqual(Object.keys(one1).sort(), [
+    'createdAt', 'eventTime', 'guestCount', 'hostName', 'id', 'link', 'placeName', 'status', 'title',
+  ]);
+  assert.strictEqual(one1.id, first.flockId);
+  assert.strictEqual(one1.hostName, 'Maya Lopez');
+  assert.strictEqual(one1.placeName, VENUE.name);
+  assert.strictEqual(one1.guestCount, 2);
+  assert.strictEqual(one1.status, 'planning');
+  assert.strictEqual(one1.link, `/w/${first.token}`);
+  assert.ok(!Number.isNaN(Date.parse(one1.eventTime)));
+  assert.ok(!Number.isNaN(Date.parse(one1.createdAt)));
+  assert.strictEqual(two.id, second.flockId);
+  assert.strictEqual(two.placeName, null);
+  assert.strictEqual(two.guestCount, 1);
+  assert.strictEqual(gone.status, 'cancelled');
+  assert.strictEqual(gone.link, null);
+
+  const digests = (await pool.query('SELECT DISTINCT address_hash FROM web_plan_starts')).rows;
+  assert.ok(digests.length > 0);
+  const sent = JSON.stringify(res.body);
+  for (const d of digests) assert.ok(!sent.includes(d.address_hash));
+  assert.ok(!/127\.0\.0\.1|address|hash/i.test(sent));
+
+  await pool.query(
+    `INSERT INTO flocks (name, event_time, web_ip_hash)
+     SELECT 'Seeded ' || g, (NOW() AT TIME ZONE 'UTC') + INTERVAL '2 days', 'web' FROM generate_series(1, 105) g`
+  );
+  const full = await call('GET', '/api/admin/web-plans', { token: admin.token });
+  assert.strictEqual(full.body.plans.length, 100);
+  const ids = full.body.plans.map((p) => p.id);
+  assert.deepStrictEqual(ids, [...ids].sort((a, b) => b - a));
 });
 
 test('an admin takes an unclaimed plan down, by link token or by id, with an audit row', async () => {

@@ -1,9 +1,10 @@
 const express = require('express');
 const crypto = require('crypto');
+const net = require('net');
 const jwt = require('jsonwebtoken');
 const { body, param, validationResult } = require('express-validator');
 const pool = require('../config/database');
-const { rejectIfProfane, rejectIfProfaneVenue, readsLikeContact, readsLikeLink } = require('../utils/moderation');
+const { rejectIfProfane, rejectIfProfaneVenue, readsLikeContact } = require('../utils/moderation');
 // carryGuestVote is the one-vote rule for a guest who becomes a member; the
 // join route below uses it on both of its paths, and routes/flocks.js on the
 // in-app accept. RETIRE_ON_LINK_JOIN_SQL is which guest row that join may
@@ -42,7 +43,7 @@ const { waitPhrase, refusalBody } = require('../utils/retryAfter');
 const { ownAvatar } = require('../utils/ownAvatar');
 // A plan started on the website takes the checks, the link expiry and the link address a plan
 // made in the app takes.
-const { eventTimeField, VENUE_NAME_MAX, VENUE_ADDRESS_MAX, LINK_EXPIRES_AT_SQL } = require('./flocks');
+const { eventTimeField, VENUE_ADDRESS_MAX, LINK_EXPIRES_AT_SQL } = require('./flocks');
 const { isPlaceIdShaped } = require('../utils/places');
 const { inviteBase } = require('../utils/inviteBase');
 
@@ -465,15 +466,18 @@ async function guestBudgetSummary(link) {
 // members: its host is a guest row marked is_host, and an account keeps the plan later through
 // POST /:token/join. Off unless WEB_PLAN_START is exactly "on".
 const WEB_PLAN_TITLE_MAX = 60;
+const WEB_PLAN_PLACE_MAX = 80;
 const WEB_PLAN_MAX_DAYS_AHEAD = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Counted in the flocks table, so a deploy does not hand anybody a fresh allowance.
+// Counted in web_plan_starts (migration 144), a row for each plan made: keeping a plan or taking
+// one down gives nothing back, and a deploy does not hand anybody a fresh allowance.
 const WEB_PLANS_PER_ADDRESS_PER_HOUR = 5;
 const WEB_PLANS_PER_ADDRESS_PER_DAY = 15;
 const WEB_PLANS_PER_DAY = 300;
 
-// What a kept plan carries in place of the address digest: its members read the whole row
-// (routes/flocks.js selects f.*), and the digest is only for counting plans no account answers for.
+// flocks.web_ip_hash marks a plan started on the website and holds one of these two words, never
+// anything made from an address: members read the whole row (routes/flocks.js selects f.*).
+const OPEN_WEB_PLAN = 'web';
 const KEPT_WEB_PLAN = 'kept';
 
 const webPlanStartOn = () => process.env.WEB_PLAN_START === 'on';
@@ -483,26 +487,52 @@ function requireWebPlanStart(req, res, next) {
   return next();
 }
 
-// The address is kept as a keyed digest, the one a ban tombstone uses (routes/users.js).
-function webAddressHash(ip) {
-  const { identityDigest } = require('./users');
-  return identityDigest('web-plan-address', String(ip || 'unknown')) || 'unknown';
+// What an address is counted under: an IPv4 address whole, mapped into IPv6 or not, and an IPv6
+// address by its first four groups, because one connection is handed a whole /64 of those.
+function webAddressBucket(ip) {
+  let addr = typeof ip === 'string' ? ip.trim().toLowerCase() : '';
+  if (addr.includes('%')) addr = addr.slice(0, addr.indexOf('%'));
+  if (net.isIPv4(addr)) return addr;
+  if (!net.isIPv6(addr)) return 'unknown';
+  const dotted = /^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(addr);
+  if (dotted) {
+    const [a, b, c, d] = dotted.slice(2).map(Number);
+    addr = `${dotted[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const [head, tail] = addr.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const gap = tail === undefined ? [] : new Array(Math.max(0, 8 - left.length - right.length)).fill('0');
+  const groups = [...left, ...gap, ...right].map((g) => parseInt(g, 16));
+  if (groups.length !== 8 || groups.some((g) => !(g >= 0 && g <= 0xffff))) return 'unknown';
+  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
+    return `${groups[6] >> 8}.${groups[6] & 255}.${groups[7] >> 8}.${groups[7] & 255}`;
+  }
+  return `${groups.slice(0, 4).map((g) => g.toString(16)).join(':')}::/64`;
 }
 
-// $1 the address digest. Each *_frees_ms is how long until the oldest plan counted leaves its
+// The bucket is kept as a keyed digest, the one a ban tombstone uses (routes/users.js).
+function webAddressHash(ip) {
+  const { identityDigest } = require('./users');
+  return identityDigest('web-plan-address', webAddressBucket(ip)) || 'unknown';
+}
+
+// $1 the address digest. Each *_frees_ms is how long until the oldest start counted leaves its
 // window, which is when a full window has room again.
 const WEB_PLAN_BUDGET_SQL = `SELECT
-    COUNT(*) FILTER (WHERE web_ip_hash = $1 AND created_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 hour')::int AS address_hour,
-    COUNT(*) FILTER (WHERE web_ip_hash = $1)::int AS address_day,
+    COUNT(*) FILTER (WHERE address_hash = $1 AND created_at > NOW() - INTERVAL '1 hour')::int AS address_hour,
+    COUNT(*) FILTER (WHERE address_hash = $1)::int AS address_day,
     COUNT(*)::int AS all_day,
-    EXTRACT(EPOCH FROM MIN(created_at) FILTER (WHERE web_ip_hash = $1 AND created_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 hour')
-            + INTERVAL '1 hour' - (NOW() AT TIME ZONE 'UTC')) * 1000 AS address_hour_frees_ms,
-    EXTRACT(EPOCH FROM MIN(created_at) FILTER (WHERE web_ip_hash = $1)
-            + INTERVAL '1 day' - (NOW() AT TIME ZONE 'UTC')) * 1000 AS address_day_frees_ms,
-    EXTRACT(EPOCH FROM MIN(created_at) + INTERVAL '1 day' - (NOW() AT TIME ZONE 'UTC')) * 1000 AS all_day_frees_ms
-  FROM flocks
- WHERE web_ip_hash IS NOT NULL
-   AND created_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 day'`;
+    EXTRACT(EPOCH FROM MIN(created_at) FILTER (WHERE address_hash = $1 AND created_at > NOW() - INTERVAL '1 hour')
+            + INTERVAL '1 hour' - NOW()) * 1000 AS address_hour_frees_ms,
+    EXTRACT(EPOCH FROM MIN(created_at) FILTER (WHERE address_hash = $1)
+            + INTERVAL '1 day' - NOW()) * 1000 AS address_day_frees_ms,
+    EXTRACT(EPOCH FROM MIN(created_at) + INTERVAL '1 day' - NOW()) * 1000 AS all_day_frees_ms
+  FROM web_plan_starts
+ WHERE created_at > NOW() - INTERVAL '1 day'`;
+
+// A US ZIP+4 after its state is nine digits and nobody's phone number.
+const ZIP_PLUS_FOUR = /\b([A-Z]{2}) (\d{5})-\d{4}\b/g;
 
 // Which limit a reading is over, and the sentence for it, or null.
 function webPlanRefusal(used) {
@@ -555,7 +585,8 @@ function webPlanAnswer(plan, token, hostName, guestToken) {
 router.post('/',
   requireWebPlanStart,
   [
-    freeText(body('name'), 'name').isLength({ min: 1, max: 60 }).withMessage('Tell them who you are'),
+    freeText(body('name'), 'name').isLength({ min: 1, max: 60 }).withMessage('Tell them who you are')
+      .custom((v) => !readsLikeContact(v)).withMessage('A name cannot have a link, a handle or a phone number in it'),
     freeText(body('title'), 'plan name').isLength({ min: 1 }).withMessage('Give the plan a name')
       .isLength({ max: WEB_PLAN_TITLE_MAX }).withMessage(`Plan name is too long (${WEB_PLAN_TITLE_MAX} characters max)`)
       .custom((v) => !readsLikeContact(v)).withMessage('A plan name cannot have a link, a handle or a phone number in it'),
@@ -563,7 +594,8 @@ router.post('/',
     body('venue').optional({ values: 'null' })
       .custom((v) => typeof v === 'object' && !Array.isArray(v)).withMessage('Invalid place'),
     scalarOnly(body('venue.placeId').optional({ values: 'falsy' }), 'place id').trim().custom(isPlaceIdShaped).withMessage('Invalid place id'),
-    freeText(body('venue.name').optional(), 'place name').isLength({ max: VENUE_NAME_MAX }).withMessage('Place name is too long'),
+    freeText(body('venue.name').optional(), 'place name')
+      .isLength({ max: WEB_PLAN_PLACE_MAX }).withMessage(`Place name is too long (${WEB_PLAN_PLACE_MAX} characters max)`),
     freeText(body('venue.address').optional(), 'place address').isLength({ max: VENUE_ADDRESS_MAX }).withMessage('Place address is too long'),
     // guest_rsvps.guest_token is a UUID column, and the page mints it.
     scalarOnly(body('guestToken'), 'guest token').isUUID().withMessage('Invalid guest token'),
@@ -588,10 +620,12 @@ router.post('/',
 
       if (rejectIfProfane(res, name)) return;
       if (rejectIfProfane(res, title)) return;
-      if (venueName && rejectIfProfaneVenue(res, venueName, placeId)) return;
-      if (venueAddress && rejectIfProfaneVenue(res, venueAddress, placeId)) return;
-      if (readsLikeLink(venueName) || readsLikeLink(venueAddress)) {
-        return res.status(400).json({ error: 'A place cannot have a link in it' });
+      // The page shows this text to anybody with the link, and the place id beside it is whatever
+      // the caller sent, so both take the full list and the contact check.
+      if (venueName && rejectIfProfaneVenue(res, venueName)) return;
+      if (venueAddress && rejectIfProfaneVenue(res, venueAddress)) return;
+      if (readsLikeContact(venueName) || readsLikeContact(venueAddress && venueAddress.replace(ZIP_PLUS_FOUR, '$1 $2'))) {
+        return res.status(400).json({ error: 'A place cannot have a link, a handle or a phone number in it' });
       }
 
       const addressHash = webAddressHash(req.ip);
@@ -614,8 +648,9 @@ router.post('/',
             `INSERT INTO flocks (name, venue_name, venue_address, venue_id, event_time, web_ip_hash)
              VALUES ($1, $2, $3, $4, $5, $6)
              RETURNING id, name, event_time, venue_name, status`,
-            [title, venueName, venueAddress, placeId, eventTime, addressHash]
+            [title, venueName, venueAddress, placeId, eventTime, OPEN_WEB_PLAN]
           );
+          await client.query('INSERT INTO web_plan_starts (address_hash) VALUES ($1)', [addressHash]);
           await client.query(
             `INSERT INTO guest_rsvps (flock_id, name, status, guest_token, is_host)
              VALUES ($1, $2, 'in', $3, TRUE)`,
@@ -1831,4 +1866,9 @@ module.exports = {
   LINK_JOIN_MEMBER_CAP,
   JOINS_PER_USER_PER_FLOCK,
   joinLog,
+  webAddressBucket,
+  OPEN_WEB_PLAN,
+  KEPT_WEB_PLAN,
+  WEB_PLAN_PLACE_MAX,
+  WEB_PLANS_PER_ADDRESS_PER_HOUR,
 };
