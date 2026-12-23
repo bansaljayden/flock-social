@@ -57,3 +57,19 @@ export const venueWords = (category) => (venueKeepsNights(category) ? NIGHT : DA
 // The goal is stored under its first name, so only the chip's label follows the type.
 const SLOW_GOAL = NIGHT.slowGoal;
 export const venueGoalLabel = (goal, category) => (goal === SLOW_GOAL ? venueWords(category).slowGoal : goal);
+
+// The venue type a Google listing's own types point at: the first type that names one,
+// matched on whole words so a barber shop is not a bar.
+const LISTING_WORDS = [
+  ['night club', 'Bar / Nightclub'], ['bar', 'Bar / Nightclub'], ['pub', 'Bar / Nightclub'],
+  ['restaurant', 'Restaurant'], ['cafe', 'Cafe / Coffee'], ['coffee', 'Cafe / Coffee'],
+  ['brewery', 'Brewery / Winery'], ['winery', 'Brewery / Winery'],
+];
+export const listingCategory = (types) => {
+  for (const type of Array.isArray(types) ? types : []) {
+    const words = ` ${String(type).toLowerCase().replace(/_/g, ' ')} `;
+    const hit = LISTING_WORDS.find(([word]) => words.includes(` ${word} `));
+    if (hit) return hit[1];
+  }
+  return '';
+};

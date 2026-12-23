@@ -15351,13 +15351,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
             const applyVenue = (venue, placeId, savePlaceId) => {
               let got = false;
-              if (venue.formatted_phone_number && !venueEditingRef.current.info) {
+              // Only what is missing is filled: hours the owner saved are never replaced.
+              if (!p.phone && venue.formatted_phone_number && !venueEditingRef.current.info) {
                 const phone = venue.formatted_phone_number;
                 setVenueInfo(prev => ({ ...prev, phone }));
                 updateVenueProfile({ phone, ...(savePlaceId ? { googlePlaceId: placeId } : {}) }).catch(() => {});
                 got = true;
               }
-              if (venue.opening_hours?.weekdayDescriptions && !venueEditingRef.current.hours) {
+              if (!hoursValid && venue.opening_hours?.weekdayDescriptions && !venueEditingRef.current.hours) {
                 const parsed = parseGoogleHours(venue.opening_hours.weekdayDescriptions);
                 if (parsed.length > 0) {
                   setOperatingHours(parsed);
@@ -15725,10 +15726,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     chipOn: { border: '1.5px solid #f0ead8', boxShadow: 'inset 0 0 0 0.5px #f0ead8', backgroundColor: 'rgba(240,234,216,0.12)', color: '#f0ead8' },
     chipOff: { border: '1.5px solid rgba(148,163,184,0.15)', backgroundColor: 'rgba(255,255,255,0.04)', color: 'rgba(148,163,184,0.85)' },
   } : {
-    label: 'var(--text)', hint: 'var(--text-muted)', error: colors.redText,
-    field: { backgroundColor: 'var(--surface)', border: '1.5px solid var(--border)', color: 'var(--text)' },
-    chipOn: { border: '1.5px solid var(--navy)', boxShadow: 'inset 0 0 0 0.5px var(--navy)', backgroundColor: 'var(--navy-soft, rgba(26,39,68,0.08))', color: 'var(--navy)' },
-    chipOff: { border: '1.5px solid var(--border)', backgroundColor: 'transparent', color: 'var(--text-muted)' },
+    label: 'var(--text-primary)', hint: 'var(--text-secondary)', error: colors.redText,
+    field: { backgroundColor: 'var(--bg-input)', border: '1.5px solid var(--border-mid)', color: 'var(--text-primary)' },
+    chipOn: { border: '1.5px solid var(--text-primary)', boxShadow: 'inset 0 0 0 0.5px var(--text-primary)', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' },
+    chipOff: { border: '1.5px solid var(--border-mid)', backgroundColor: 'transparent', color: 'var(--text-secondary)' },
   });
 
   const renderVenueChips = ({ options, value, onChange, multi = false, max = null, dark = true, label }) => {
