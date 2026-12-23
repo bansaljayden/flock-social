@@ -168,7 +168,9 @@ const money = (n) => {
 
 // How long after the last read a tab somebody comes back to is read again, by what it is
 // showing. A page that failed gets its next try almost at once.
-const REREAD_AFTER_MS = { ready: 60000, slow: 60000, error: 2000, stalled: 2000, blocked: 2000 };
+const REREAD_AFTER_MS = { ready: 15000, slow: 60000, error: 2000, stalled: 2000, blocked: 2000 };
+// Their own answer is asked about again no sooner than this: the server meters POST /:token/me.
+const ME_AGAIN_AFTER_MS = 60000;
 
 // The server's own bounds on an amount (routes/guest.js, the same validators POST
 // /api/budget/:id/submit carries).
@@ -343,10 +345,14 @@ export default function GuestInvite() {
   // Whether this browser started the plan. The mark outlives the identity, which the server
   // retires once the plan is kept in the app.
   const [startedHere, setStartedHere] = useState(() => startedPlanHere(token));
+  // The server retired this browser's answer because its person joined the plan in the app.
+  const [joinedInApp, setJoinedInApp] = useState(false);
+  const appNoteRef = useRef(null);
   const budgetRef = useRef(null);
   // The identity POST /:token/me was last asked about, so the question is
   // put once per identity and not once per render or once per refresh.
   const meAskedFor = useRef(null);
+  const meAskedAt = useRef(0);
   const joinAfterAnswer = useRef(null);
   // Which phase the last committed render used, so a phase CHANGE can be told
   // apart from the phase this page happened to open on.
@@ -362,7 +368,7 @@ export default function GuestInvite() {
 
   // `quiet` is for the refresh that runs AFTER a successful write. `back` is for a tab
   // somebody came back to: a read that fails leaves the plan up, and a closed link is said.
-  const load = useCallback(async (opts = {}) => {
+  const readPlan = useCallback(async (opts = {}) => {
     const seq = claim();
     const current = () => seq === stateSeq.current;
     askedAt.current = Date.now();
@@ -400,6 +406,13 @@ export default function GuestInvite() {
     setPhase('ready');
   }, [token, claim]);
 
+  // How many reads of the plan are on their way, so coming back never starts one beside another.
+  const reading = useRef(0);
+  const load = useCallback((opts) => {
+    reading.current += 1;
+    return readPlan(opts).finally(() => { reading.current -= 1; });
+  }, [readPlan]);
+
   useEffect(() => {
     if (!token || token.length < TOKEN_MIN || token.length > TOKEN_MAX) {
       setPhase('badlink');
@@ -408,22 +421,32 @@ export default function GuestInvite() {
     load();
   }, [token, load]);
 
+  // The tab shown again and the window focused again often arrive together: the first one asks.
   const comeBack = useCallback(() => {
     const wait = REREAD_AFTER_MS[phase];
     if (wait === undefined || document.visibilityState === 'hidden') return;
-    if (Date.now() - askedAt.current < wait) return;
-    meAskedFor.current = null;
+    if (reading.current > 0 || Date.now() - askedAt.current < wait) return;
+    if (Date.now() - meAskedAt.current >= ME_AGAIN_AFTER_MS) {
+      meAskedFor.current = null;
+      setVisit((n) => n + 1);
+    }
     load({ back: true });
-    setVisit((n) => n + 1);
   }, [phase, load]);
   useRestoredPage(comeBack);
   useEffect(() => {
     document.addEventListener('visibilitychange', comeBack);
-    return () => document.removeEventListener('visibilitychange', comeBack);
+    window.addEventListener('focus', comeBack);
+    return () => {
+      document.removeEventListener('visibilitychange', comeBack);
+      window.removeEventListener('focus', comeBack);
+    };
   }, [comeBack]);
 
   // Started in this browser and since kept by an account: the plan is in the app now.
   const kept = startedHere && !!data && data.unclaimed !== true;
+  // Kept by its starter or joined by a guest: this person's place on the plan is in the app, so
+  // the page offers the app and nothing to answer here.
+  const inApp = kept || joinedInApp;
 
   const flock = data && data.flock ? data.flock : null;
   const flockName = (flock && flock.name) || '';
@@ -566,14 +589,15 @@ export default function GuestInvite() {
   const hush = (where) => setFeedback({ where, kind: '', text: '' });
 
   // The stored identity is dead server-side.
-  const dropIdentity = () => {
+  const dropIdentity = (keepTyped) => {
     setGuest(null);
     clearStore(storageKey);
     // An identity on its way out goes too: the server refused it, so the next
     // answer starts from a new one rather than being refused the same way.
     clearStore(pendingKey);
     setEditingName(true);
-    setName('');
+    // A read the person did not start leaves a name box that is on screen as they have it.
+    if (!(keepTyped && nameRef.current)) setName('');
     setPendingRsvp(null);
     setBudgetEditing(false);
     setBudgetText('');
@@ -589,14 +613,17 @@ export default function GuestInvite() {
   };
   // The server retired this identity because its person joined in the app. The browser that
   // started the plan stays marked as its starter, with no identity left to answer under.
-  const retireToApp = () => {
+  const retireToApp = (tapped) => {
     const started = startedPlanHere(token);
     dropIdentity();
     if (started) {
       writeStore(storageKey, { host: true });
       setStartedHere(true);
     }
+    setJoinedInApp(true);
     say('rsvp', JOINED_IN_APP_NOTE);
+    // The button they tapped goes with the form, so focus moves to the line that replaces it.
+    if (tapped) setTimeout(() => appNoteRef.current && appNoteRef.current.focus(), 0);
   };
 
   // What POST /:token/me said about this identity, taken field by field.
@@ -660,6 +687,7 @@ export default function GuestInvite() {
     const guestToken = guest && guest.guestToken;
     if (!guestToken || meAskedFor.current === guestToken) return undefined;
     meAskedFor.current = guestToken;
+    meAskedAt.current = Date.now();
     const seq = stateSeq.current;
     let stale = false;
     let landed = false;
@@ -676,7 +704,7 @@ export default function GuestInvite() {
           retireToApp();
           return;
         }
-        dropIdentity();
+        dropIdentity(true);
         complain('rsvp', 'Your earlier answer is not on this plan anymore. Answer again if you are coming.');
         return;
       }
@@ -764,7 +792,7 @@ export default function GuestInvite() {
     }
     if (r.status === 403 && body && body.code === 'JOINED_IN_APP') {
       setPendingRsvp(null);
-      retireToApp();
+      retireToApp(true);
       return null;
     }
     if (r.status === 403) {
@@ -1270,10 +1298,11 @@ export default function GuestInvite() {
         </div>
       )}
 
-      {/* The starter's own plan, kept: the app has it, so that is the one thing offered. */}
-      {kept && !closed && (
+      {/* The starter's own plan, kept, or a guest who joined: the app has it, so that is the one
+          thing offered. */}
+      {inApp && !closed && (
         <div className="gi-notice">
-          <p><strong>{JOINED_IN_APP_NOTE}</strong></p>
+          <p ref={appNoteRef} tabIndex={joinedInApp ? -1 : undefined}><strong>{JOINED_IN_APP_NOTE}</strong></p>
           <p className="gi-row">
             <button type="button" className="gi-btn gi-btn-strong" onClick={() => joinWhenAnswered('/app')}>
               Sign in and open it
@@ -1354,7 +1383,7 @@ export default function GuestInvite() {
       </section>
 
       {/* -------------------------------------------------------- the way in */}
-      {!closed && !unclaimed && !kept && (
+      {!closed && !unclaimed && !inApp && (
         <section className="gi-join" aria-labelledby="gi-join-h">
           <div className="gi-join-body">
             {/* A full plan gets a different band, not a disabled button. */}
@@ -1423,7 +1452,7 @@ export default function GuestInvite() {
               {reconfirmDeadline ? ` Answer by ${timeLabel(reconfirmDeadline)}.` : ''}
             </p>
           )}
-          {reconfirm && !answered && !kept && (
+          {reconfirm && !answered && !inApp && (
             <p className="gi-sub">Say I'm in below first, then you can answer this.</p>
           )}
           {reconfirm && answered && rsvpStatus !== 'in' && (
@@ -1450,7 +1479,7 @@ export default function GuestInvite() {
       )}
 
       {/* ------------------------------------------------- the quieter path */}
-      {!closed && !kept && (
+      {!closed && !inApp && (
         <section className="gi-sec" aria-labelledby="gi-rsvp-h">
           <h2 id="gi-rsvp-h">{unclaimed ? 'Your answer' : 'Or just answer'}</h2>
           {guestsFull && !answered ? (
@@ -1543,7 +1572,7 @@ export default function GuestInvite() {
           {budget.context && <p className="gi-sub">For {budget.context}.</p>}
 
           {!answered ? (
-            kept ? null : <p className="gi-sub">Answer above first. The budget only counts people who are going.</p>
+            inApp ? null : <p className="gi-sub">Answer above first. The budget only counts people who are going.</p>
           ) : rsvpStatus !== 'in' ? (
             <p className="gi-sub">This only counts people who are going. Tap I'm in above if that changes.</p>
           ) : guest.budget && (!budgetEditing || budget.locked) ? (
@@ -1656,7 +1685,7 @@ export default function GuestInvite() {
         ) : (
           <>
             {/* Only when the rows are not buttons, to say why and what opens them. */}
-            {!closed && !settled && !canVote && !(kept && !answered) && (
+            {!closed && !settled && !canVote && !(inApp && !answered) && (
               <p className="gi-sub">
                 {answered
                   ? "The vote only counts people who are going. Tap I'm in above if that changes."

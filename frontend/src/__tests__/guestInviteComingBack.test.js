@@ -68,7 +68,7 @@ describe('GuestInvite: somebody coming back to the tab', () => {
   test('a glance at another app sends nothing', async () => {
     mount(() => reply(200, PLAN));
     await title(/friday night out/i);
-    await comeBackAfter(20000);
+    await comeBackAfter(10000);
     expect(asked.preview).toBe(1);
   });
 
@@ -111,5 +111,209 @@ describe('GuestInvite: somebody coming back to the tab', () => {
     await comeBackAfter(61000);
     await title(/saturday night out/i);
     expect(screen.getByLabelText(/your name/i)).toHaveValue('Jor');
+  });
+});
+
+describe('GuestInvite: a page left open while the group answers and votes', () => {
+  const GuestInvite = require('../website/GuestInvite').default;
+  const LATER = {
+    ...PLAN,
+    going: 2,
+    people: [...PLAN.people, { name: 'Priya', rsvp: 'in', kind: 'guest' }],
+    venues: [{ venue_name: 'Kome', votes: 5 }, { venue_name: 'Bar Luca', votes: 1 }],
+  };
+  let now;
+  let asked;
+  let unmount;
+
+  const mount = (preview, me = () => reply(200, { status: 'in' })) => {
+    window.history.pushState({}, '', `/i/${TOKEN}`);
+    asked = { preview: 0, me: 0 };
+    global.fetch = jest.fn((url) => {
+      if (/\/me$/.test(url)) { asked.me += 1; return me(asked.me); }
+      asked.preview += 1;
+      return preview(asked.preview);
+    });
+    const page = render(React.createElement(GuestInvite));
+    unmount = page.unmount;
+    return page;
+  };
+  const shown = () => document.dispatchEvent(new Event('visibilitychange'));
+  const focused = () => window.dispatchEvent(new Event('focus'));
+  const after = async (ms, ...events) => {
+    now += ms;
+    await act(async () => { events.forEach((fire) => fire()); await Promise.resolve(); });
+  };
+  const title = (name) => screen.findByRole('heading', { level: 1, name });
+  const text = () => document.body.textContent;
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    now = 1800000000000;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    window.history.pushState({}, '', '/');
+  });
+
+  test('the tab shown again brings the new vote counts and who is going', async () => {
+    mount((n) => reply(200, n === 1 ? PLAN : LATER));
+    await title(/friday night out/i);
+    expect(text()).toMatch(/Kome2 votes/);
+    expect(text()).not.toMatch(/Priya/);
+    await after(16000, shown);
+    await waitFor(() => expect(text()).toMatch(/Kome5 votes/));
+    expect(text()).toMatch(/Bar Luca1 vote/);
+    expect(screen.getByText('Priya')).toBeInTheDocument();
+    expect(document.querySelector('.gi-tally-n').textContent).toBe('2');
+    expect(asked.preview).toBe(2);
+  });
+
+  test('the window focused again does the same', async () => {
+    mount((n) => reply(200, n === 1 ? PLAN : LATER));
+    await title(/friday night out/i);
+    await after(16000, focused);
+    await waitFor(() => expect(text()).toMatch(/Kome5 votes/));
+    expect(asked.preview).toBe(2);
+  });
+
+  test('shown and focused in the same moment make one request', async () => {
+    mount((n) => reply(200, n === 1 ? PLAN : LATER));
+    await title(/friday night out/i);
+    await after(16000, shown, focused, shown);
+    await waitFor(() => expect(text()).toMatch(/Kome5 votes/));
+    expect(asked.preview).toBe(2);
+  });
+
+  test('nothing is asked within fifteen seconds of the last read, however they come back', async () => {
+    mount(() => reply(200, PLAN));
+    await title(/friday night out/i);
+    await after(14000, shown, focused);
+    expect(asked.preview).toBe(1);
+    await after(2000, focused);
+    await waitFor(() => expect(asked.preview).toBe(2));
+    // The fifteen seconds run from that read now.
+    await after(14000, shown, focused);
+    expect(asked.preview).toBe(2);
+  });
+
+  test('a read still on its way is the only one, however long it takes', async () => {
+    let land;
+    mount((n) => (n !== 2 ? reply(200, n === 1 ? PLAN : LATER) : new Promise((r) => { land = () => r({ ok: true, status: 200, json: () => Promise.resolve(LATER) }); })));
+    await title(/friday night out/i);
+    await after(16000, shown);
+    expect(asked.preview).toBe(2);
+    await after(16000, shown, focused);
+    await after(16000, focused);
+    expect(asked.preview).toBe(2);
+    await act(async () => { land(); await Promise.resolve(); });
+    await waitFor(() => expect(text()).toMatch(/Kome5 votes/));
+    await after(16000, shown);
+    await waitFor(() => expect(asked.preview).toBe(3));
+  });
+
+  test('the plan stays on screen while it is read, with the name as typed', async () => {
+    let land;
+    const { container } = mount((n) => (n === 1 ? reply(200, PLAN) : new Promise((r) => { land = () => r({ ok: true, status: 200, json: () => Promise.resolve(LATER) }); })));
+    await title(/friday night out/i);
+    const box = screen.getByLabelText(/your name/i);
+    fireEvent.change(box, { target: { value: 'Jor' } });
+    box.focus();
+    await after(16000, shown);
+    expect(asked.preview).toBe(2);
+    // No loading state in between: the same heading, the same box, still focused.
+    expect(container.querySelector('.gi-skel')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: /friday night out/i })).toBeInTheDocument();
+    await act(async () => { land(); await Promise.resolve(); });
+    await waitFor(() => expect(text()).toMatch(/Kome5 votes/));
+    expect(screen.getByLabelText(/your name/i)).toBe(box);
+    expect(box).toHaveValue('Jor');
+    expect(document.activeElement).toBe(box);
+  });
+
+  test('a read that fails keeps the counts and the name that were there', async () => {
+    const failures = [() => reply(503, {}), () => reply(429, {}), () => Promise.reject(new TypeError('Failed to fetch')), () => reply(200, {})];
+    const { container } = mount((n) => (n === 1 ? reply(200, PLAN) : failures[n - 2]()));
+    await title(/friday night out/i);
+    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Jor' } });
+    for (let i = 0; i < failures.length; i += 1) {
+      await after(16000, shown);
+      await waitFor(() => expect(asked.preview).toBe(i + 2));
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.getByRole('heading', { level: 1, name: /friday night out/i })).toBeInTheDocument();
+      expect(text()).toMatch(/Kome2 votes/);
+      expect(text()).not.toMatch(/couldn't load|too many tries|took too long/i);
+      expect(container.querySelector('.gi-skel')).toBeNull();
+      expect(screen.getByLabelText(/your name/i)).toHaveValue('Jor');
+    }
+  });
+
+  test('a place locked in while they were away shows as locked in', async () => {
+    const locked = { ...LATER, flock: { ...PLAN.flock, status: 'locked', chosenVenue: 'Kome' } };
+    mount((n) => reply(200, n === 1 ? PLAN : locked));
+    await title(/friday night out/i);
+    await after(16000, shown);
+    await waitFor(() => expect(text()).toMatch(/Locked in/));
+  });
+
+  test('a plan called off while they were away says so and takes no answer', async () => {
+    const off = { ...PLAN, flock: { ...PLAN.flock, status: 'cancelled' } };
+    mount((n) => reply(200, n === 1 ? PLAN : off));
+    await title(/friday night out/i);
+    await after(16000, focused);
+    await screen.findByText('This plan was called off.');
+    expect(screen.queryByLabelText(/your name/i)).toBeNull();
+  });
+
+  test('a link taken down while they were away says so', async () => {
+    mount((n) => (n === 1 ? reply(200, PLAN) : reply(404, {})));
+    await title(/friday night out/i);
+    await after(16000, focused);
+    await title(/this invite has closed/i);
+  });
+
+  test('their own answer is asked about once a minute at most', async () => {
+    window.localStorage.setItem(KEY, JSON.stringify(ME));
+    mount(() => reply(200, PLAN));
+    await title(/friday night out/i);
+    await waitFor(() => expect(asked.me).toBe(1));
+    await act(async () => { await new Promise((r) => { setTimeout(r, 30); }); });
+    await after(16000, shown);
+    await waitFor(() => expect(asked.preview).toBe(2));
+    await act(async () => { await new Promise((r) => { setTimeout(r, 30); }); });
+    expect(asked.me).toBe(1);
+    await after(45000, shown);
+    await waitFor(() => expect(asked.me).toBe(2));
+  });
+
+  test('an answer the server dropped meanwhile leaves the name they were changing', async () => {
+    window.localStorage.setItem(KEY, JSON.stringify(ME));
+    mount(() => reply(200, PLAN), (n) => (n === 1 ? reply(200, { status: 'in' }) : reply(403, { error: 'RSVP first' })));
+    await title(/friday night out/i);
+    await waitFor(() => expect(asked.me).toBe(1));
+    await act(async () => { await new Promise((r) => { setTimeout(r, 30); }); });
+    fireEvent.click(screen.getByRole('button', { name: 'Change name' }));
+    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Samant' } });
+    await after(61000, shown);
+    await waitFor(() => expect(text()).toMatch(/Your earlier answer is not on this plan anymore/));
+    expect(screen.getByLabelText(/your name/i)).toHaveValue('Samant');
+  });
+
+  test('a page that is gone asks nothing', async () => {
+    mount(() => reply(200, PLAN));
+    await title(/friday night out/i);
+    unmount();
+    await after(61000, shown, focused);
+    expect(asked.preview).toBe(1);
+  });
+
+  test('a hidden tab asks nothing', async () => {
+    mount(() => reply(200, PLAN));
+    await title(/friday night out/i);
+    const state = jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await after(61000, shown, focused);
+    expect(asked.preview).toBe(1);
+    state.mockRestore();
   });
 });

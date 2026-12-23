@@ -1282,8 +1282,11 @@ describe('GuestInvite: the budget and the still-in question, from the link', () 
     await waitFor(() => expect(container.textContent).toMatch(/You joined this plan in the app, so your answer and the chat are there now\./));
     // The retired identity goes, and nothing on the page reads as a problem.
     expect(window.localStorage.getItem(KEY)).toBeNull();
-    expect(container.querySelector('#gi-problem-rsvp').textContent).toBe('');
+    expect([...container.querySelectorAll('[role="alert"]')].map((n) => n.textContent).join('')).toBe('');
     expect(container.textContent).not.toMatch(/not on this plan anymore/i);
+    // Nor is there a form left to answer again on.
+    expect(screen.queryByLabelText(/your name/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /i'm in|can't make it/i })).toBeNull();
   });
 
   test('changing an answer the server says was retired on a join says they joined, not that it was removed', async () => {
@@ -1299,8 +1302,9 @@ describe('GuestInvite: the budget and the still-in question, from the link', () 
     expect(sent).toEqual([{ path: '/rsvp', body: { name: 'Sam', status: 'out', guestToken: 'g-1' } }]);
     expect(window.localStorage.getItem(KEY)).toBeNull();
     // A note, not a problem: nothing names a removal, and no other name is asked for.
-    expect(container.querySelector('#gi-problem-rsvp').textContent).toBe('');
+    expect([...container.querySelectorAll('[role="alert"]')].map((n) => n.textContent).join('')).toBe('');
     expect(container.textContent).not.toMatch(/Joined\.|Try a different name|did not go through/);
+    expect(screen.queryByLabelText(/your name/i)).toBeNull();
   });
 
   test('a server that cannot answer /me leaves the page working on what the preview said', async () => {
