@@ -256,7 +256,7 @@ describe('the DM Share a venue sheet with an empty list', () => {
 
   test('a plan chat offers the same search, picking a place for that plan', () => {
     const CHAT = require('fs').readFileSync(require('path').join(__dirname, '..', 'screens', 'ChatDetail.js'), 'utf8');
-    expect(CHAT).toContain("onClick={() => { leaveChatScreen(); setShowVenueShareModal(false); setPickingVenueForCreate(true); setPickingVenueForFlockId(flock.id); setCurrentTab('explore'); setCurrentScreen('main'); }}");
+    expect(CHAT).toContain("onClick={() => { leaveChatScreen(); setShowVenueShareModal(false); setPickingVenueForCreate(true); setPickingVenueForFlockId(flock.id, { suggests: true }); setCurrentTab('explore'); setCurrentScreen('main'); }}");
     expect(CHAT).toContain("No places to list yet, because Flock doesn't have your location. Search for one instead.");
   });
 });

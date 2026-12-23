@@ -3680,7 +3680,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [currentTab]);
   const [selectedFlockId, setSelectedFlockId] = useState(null);
   const [pickingVenueForCreate, setPickingVenueForCreate] = useState(false);
-  const [pickingVenueForFlockId, setPickingVenueForFlockId] = useState(null); // existing flock ID when assigning venue
+  const [pickingVenueForFlockId, setPickingFlockId] = useState(null); // existing flock ID when assigning venue
+  // A pick started as a suggestion goes on the vote whoever makes it. Every start and end of a
+  // pick writes both, so the mode never outlives the pick it was started for.
+  const [pickingVenueSuggests, setPickingVenueSuggests] = useState(false);
+  const setPickingVenueForFlockId = useCallback((id, { suggests = false } = {}) => {
+    setPickingFlockId(id);
+    setPickingVenueSuggests(id != null && suggests);
+  }, []);
   // A plan typed before the app was closed, read once when the app opens.
   const [planDraft] = useState(() => readPlanDraft(authUser && authUser.id));
   const [selectedVenueForCreate, setSelectedVenueForCreate] = useState(planDraft.venue || null);
@@ -7431,7 +7438,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setPickingVenueForCreate(false);
     setPickingVenueForFlockId(null);
     setPickingVenueForDm(false);
-  }, [currentTab, currentScreen]);
+  }, [currentTab, currentScreen, setPickingVenueForFlockId]);
 
   // Profile Through pushSetupStatus, every read: a browser that granted permission but
   // holds no registered token is not set up, and reads as not asked.
@@ -11320,14 +11327,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // What both venue cards do with a pick for a plan that already exists (lib/venuePick.js).
   const pickVenueForFlock = useCallback((flockId, venue) => {
     const flock = flocksRef.current.find(f => f.id === flockId);
-    if (!onlySuggests(flock, meRef.current)) { updateFlockVenue(flockId, venue); return; }
+    const suggests = Boolean(flock) && (pickingVenueSuggests || onlySuggests(flock, meRef.current));
+    if (!suggests) { updateFlockVenue(flockId, venue); return; }
     shareVenueToChat(flockId, venue);
     // A place locked in takes no more votes, so there the pick is only a card in the chat.
     if (['confirmed', 'locked', 'completed', 'cancelled'].includes(flock && flock.status)) { showToast(`${venue.name} is in the chat.`); return; }
     updateFlockVotes(flockId, withMyVoteOn(flock.votes || [], venue));
     showToast(`${venue.name} is on the table, with your vote.`);
-  }, [shareVenueToChat, showToast, updateFlockVenue, updateFlockVotes]);
-  const pickSuggests = pickingVenueForFlockId != null && onlySuggests(flocks.find(f => f.id === pickingVenueForFlockId), authUser);
+  }, [shareVenueToChat, showToast, updateFlockVenue, updateFlockVotes, pickingVenueSuggests]);
+  const pickingFlock = pickingVenueForFlockId != null ? flocks.find(f => f.id === pickingVenueForFlockId) : null;
+  const pickSuggests = Boolean(pickingFlock) && (pickingVenueSuggests || onlySuggests(pickingFlock, authUser));
 
   // The pending image is cleared FIRST so a second tap on Send cannot queue the same
   // photo twice while the first is still in flight.

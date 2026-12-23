@@ -423,7 +423,7 @@ describe('the Share a venue sheet when nothing loaded', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search for a place' }));
     expect(p.setShowVenueShareModal).toHaveBeenCalledWith(false);
     expect(p.setPickingVenueForCreate).toHaveBeenCalledWith(true);
-    expect(p.setPickingVenueForFlockId).toHaveBeenCalledWith(1);
+    expect(p.setPickingVenueForFlockId).toHaveBeenCalledWith(1, { suggests: true });
     expect(p.setCurrentTab).toHaveBeenCalledWith('explore');
   });
 

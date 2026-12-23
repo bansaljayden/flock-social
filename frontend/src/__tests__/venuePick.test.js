@@ -135,6 +135,7 @@ test('a host\'s pick is saved, and a member\'s is a card in the chat with their 
       meRef: { current: { id: me } },
       onlySuggests,
       withMyVoteOn,
+      pickingVenueSuggests: false,
       updateFlockVenue: spy('save'),
       shareVenueToChat: spy('share'),
       updateFlockVotes: spy('vote'),
@@ -163,6 +164,7 @@ test('on a place locked in, a member\'s pick is a card in the chat and casts no 
       meRef: { current: { id: 8 } },
       onlySuggests,
       withMyVoteOn,
+      pickingVenueSuggests: false,
       updateFlockVenue: spy('save'),
       shareVenueToChat: spy('share'),
       updateFlockVotes: spy('vote'),
@@ -173,6 +175,44 @@ test('on a place locked in, a member\'s pick is a card in the chat and casts no 
     expect(calls.map((c) => c[0])).toEqual(['share', 'toast']);
     expect(calls[1][1]).toBe('The Copper Finch is in the chat.');
   }
+});
+
+test('a pick started as a suggestion goes on the vote for the host too, and the plan keeps its place', () => {
+  const app = source('App.js');
+  const from = app.indexOf('const pickVenueForFlock = useCallback(');
+  const body = app.slice(app.indexOf('(flockId, venue) =>', from), app.indexOf('}, [shareVenueToChat', from) + 1);
+  const pick = ({ status, flockId = FLOCK }) => {
+    const calls = [];
+    const spy = (name) => (...args) => { calls.push([name, ...args]); };
+    const deps = {
+      flocksRef: { current: [{ id: FLOCK, creatorId: 7, status, venue: 'Corvid', votes: [{ venue: 'Corvid', voters: ['You', 'Bo'] }] }] },
+      meRef: { current: { id: 7 } },
+      onlySuggests,
+      withMyVoteOn,
+      pickingVenueSuggests: true,
+      updateFlockVenue: spy('save'),
+      shareVenueToChat: spy('share'),
+      updateFlockVotes: spy('vote'),
+      showToast: spy('toast'),
+    };
+    // eslint-disable-next-line no-new-func
+    new Function(...Object.keys(deps), `return (${body});`)(...Object.values(deps))(flockId, { name: 'The Copper Finch', place_id: 'f' });
+    return calls;
+  };
+  const host = pick({ status: 'planning' });
+  expect(host.map((c) => c[0])).toEqual(['share', 'vote', 'toast']);
+  expect(host[0][2]).toEqual(expect.objectContaining({ name: 'The Copper Finch', place_id: 'f' }));
+  // The host's one vote leaves the plan's own place for the one they suggested.
+  expect(host[1][2].map((v) => [v.venue, v.voters])).toEqual([['Corvid', ['Bo']], ['The Copper Finch', ['You']]]);
+  expect(host[2][1]).toBe('The Copper Finch is on the table, with your vote.');
+  // A place locked in takes no more votes from the host either.
+  for (const status of ['confirmed', 'locked', 'completed', 'cancelled']) {
+    const closed = pick({ status });
+    expect(closed.map((c) => c[0])).toEqual(['share', 'toast']);
+    expect(closed[1][1]).toBe('The Copper Finch is in the chat.');
+  }
+  // A plan that is not on the list has no vote to go on.
+  expect(pick({ status: 'planning', flockId: 99 }).map((c) => c[0])).toEqual(['save']);
 });
 
 test('a place found on Discover can go into a plan that is still deciding', () => {
