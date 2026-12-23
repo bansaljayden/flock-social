@@ -245,6 +245,27 @@ function shellPage(html, { css = () => null, preload = [] } = {}) {
   return inlineStylesheets(html, css).replace('</head>', () => hints + '</head>');
 }
 
+// The shell's copy for a page people are sent straight to, with that page's own title and link
+// preview: a chat app or a search engine reads them before any script has run.
+const SHELL_HEADS = {
+  '/start': require('../src/website/startPlanHead.json'),
+};
+
+function withHead(html, route) {
+  const head = SHELL_HEADS[route];
+  if (!head) return html;
+  const text = (value) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  let out = html.replace(/<title>[^<]*<\/title>/, () => '<title>' + text(head.title) + '</title>');
+  for (const [key, value] of [
+    ['name="description"', head.description],
+    ['property="og:title"', head.title], ['property="og:description"', head.description],
+    ['name="twitter:title"', head.title], ['name="twitter:description"', head.description],
+  ]) {
+    out = out.replace(new RegExp('(<meta ' + key + ' content=")[^"]*'), (all, start) => start + text(value));
+  }
+  return out;
+}
+
 // What a SHELL_CHUNKS route's copy preloads: the named chunk's files, when the manifest lists
 // them and the build holds them.
 function shellPreloads(out, route) {
@@ -490,15 +511,15 @@ function finishOutput(out, { prerendered = [] } = {}) {
   // index.html is rewritten too: it answers every app path that has no file of its own.
   const plain = fs.readFileSync(index, 'utf8');
   const css = stylesheetIn(out);
-  const shell = (file, preload = []) => {
+  const shell = (file, preload = [], html = plain) => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, shellPage(plain, { css, preload }));
+    fs.writeFileSync(file, shellPage(html, { css, preload }));
   };
   shell(index);
   for (const { file } of PRERENDER) {
     if (!fs.existsSync(path.join(out, file))) shell(path.join(out, file));
   }
-  for (const route of APP_ROUTES) shell(path.join(out, route.slice(1) + '.html'), shellPreloads(out, route));
+  for (const route of APP_ROUTES) shell(path.join(out, route.slice(1) + '.html'), shellPreloads(out, route), withHead(plain, route));
   shell(path.join(out, '404.html'));
 
   const headers = joinHeaderBlocks(headersFile(), routePreloads(out, prerendered));
@@ -523,7 +544,7 @@ function finishOutput(out, { prerendered = [] } = {}) {
 module.exports = {
   outputDir, checkHeaders, headersFile, checkRoutes, appSiteAssociation, finishOutput, routePreloads, joinHeaderBlocks,
   servableSnapshot, shellPage, paintFirst, prerender, ROUTE_CHUNKS, SHELL_CHUNKS, DISPLAY_FONT, PRERENDER, MAX_HEADER_RULES, MAX_HEADER_LINE,
-  APP_ROUTES, parseRedirects, pagesAnswer, checkRedirects, servedFiles,
+  APP_ROUTES, withHead, parseRedirects, pagesAnswer, checkRedirects, servedFiles,
 };
 
 if (require.main === module) {

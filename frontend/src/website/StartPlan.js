@@ -9,6 +9,7 @@ import { samePlace } from '../lib/venuePick';
 import useRestoredPage from '../hooks/useRestoredPage';
 import { ask, failureText, mintGuestToken, writeStore } from './GuestInvite';
 import { publicVenue } from './PlanLink';
+import HEAD from './startPlanHead.json';
 import './GuestInvite.css';
 
 const API = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
@@ -151,12 +152,12 @@ export default function StartPlan() {
   useRestoredPage(() => setBusy(false));
 
   useEffect(() => {
-    document.title = 'Start a plan | Flock';
-    const meta = document.createElement('meta');
-    meta.name = 'robots';
-    meta.content = 'noindex';
-    document.head.appendChild(meta);
-    return () => { meta.remove(); };
+    document.title = HEAD.title;
+    const meta = document.querySelector('meta[name="description"]');
+    if (!meta) return undefined;
+    const before = meta.getAttribute('content');
+    meta.setAttribute('content', HEAD.description);
+    return () => { meta.setAttribute('content', before); };
   }, []);
 
   useEffect(() => {

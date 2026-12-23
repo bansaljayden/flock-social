@@ -130,8 +130,8 @@ describe('the page', () => {
 
     expect([...container.querySelectorAll('button[type="submit"]')].map((b) => b.textContent)).toEqual(['Get the link']);
     expect(container.querySelectorAll('.gi-btn-strong')).toHaveLength(1);
-    expect(document.title).toBe('Start a plan | Flock');
-    expect(document.head.querySelector('meta[name="robots"]').getAttribute('content')).toBe('noindex');
+    expect(document.title).toBe('Start a group plan, no account needed | Flock');
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
     // Nothing is asked of the server, and no identity is minted, until the button.
     expect(global.fetch).not.toHaveBeenCalled();
     expect(window.crypto.randomUUID).not.toHaveBeenCalled();
@@ -817,21 +817,38 @@ describe('where the page lives', () => {
     expect(read('src', 'index.js')).toMatch(/id: 'start-plan',\n\s*test: \(p\) => p === '\/start' && !isNativeShell,\n\s*load: \(\) => import\(\/\* webpackChunkName: "startplan" \*\/ '\.\/website\/StartPlan'\),/);
   });
 
-  test('the host writes it as a file, with the headers of a page that is not indexed', () => {
+  test('the host writes it as a file, with the headers of a page search may list', () => {
     expect(require('../../scripts/build-cloudflare.js').APP_ROUTES).toContain('/start');
-    expect(read('cloudflare', '_headers')).toMatch(/\n\/start\n {2}X-Robots-Tag: noindex\n {2}Cache-Control: public, max-age=0, must-revalidate\n/);
+    expect(read('cloudflare', '_headers')).toMatch(/\n\/start\n {2}Link: <https:\/\/www\.flockcorp\.com\/start>; rel="canonical"\n {2}Cache-Control: public, max-age=0, must-revalidate\n/);
     const rules = read('cloudflare', '_redirects').split('\n').filter((l) => l.trim() && !l.trim().startsWith('#'));
     expect(rules.filter((l) => l.startsWith('/start'))).toEqual([]);
   });
 
-  test("the landing page's Start a plan and a venue's Start a plan here lead to it, nothing else does, and search is not sent to it", () => {
+  test("the landing page's Start a plan and a venue's Start a plan here lead to it, no other page does, and search is sent to it", () => {
     expect(read('src', 'website', 'LandingPage.js')).toContain('<a className="lp-btn lp-btn-cream lp-btn-lg" href="/start">Start a plan</a>');
     expect(read('src', 'website', 'PlanLink.js')).toContain("onClick={() => go('/start')}>Start a plan here</button>");
     const linked = /["'`]\/start["'`/?#]/g;
     for (const [file, times] of [['LandingPage.js', 1], ['PlanLink.js', 1], ['SiteNav.js', 0], ['SiteFooter.js', 0], ['GuestInvite.js', 0], ['FriendLink.js', 0]]) {
       expect([file, (read('src', 'website', file).match(linked) || []).length]).toEqual([file, times]);
     }
-    expect(read('public', 'sitemap.xml')).not.toMatch(/\/start</);
-    expect(read('public', 'llms.txt')).not.toMatch(/flockcorp\.com\/start\b/);
+    expect(read('public', 'sitemap.xml')).toContain('<loc>https://www.flockcorp.com/start</loc>');
+    expect(read('public', 'llms.txt')).toContain('(https://www.flockcorp.com/start)');
+  });
+
+  test('its file carries its own title and link preview, and no other route does', () => {
+    const { withHead } = require('../../scripts/build-cloudflare.js');
+    const head = require('../website/startPlanHead.json');
+    const shell = read('public', 'index.html');
+    const html = withHead(shell, '/start');
+    expect(html).toContain(`<title>${head.title}</title>`);
+    for (const key of ['name="description"', 'property="og:description"', 'name="twitter:description"']) {
+      expect(html).toContain(`<meta ${key} content="${head.description}"`);
+    }
+    for (const key of ['property="og:title"', 'name="twitter:title"']) {
+      expect(html).toContain(`<meta ${key} content="${head.title}"`);
+    }
+    expect(withHead(shell, '/app')).toBe(shell);
+    expect(head.title.length).toBeLessThanOrEqual(60);
+    expect(head.description.length).toBeLessThanOrEqual(155);
   });
 });
