@@ -232,15 +232,15 @@ describe('the plan page\'s time editor', () => {
 });
 
 // The form with its day and time held in state, the way the app holds them.
-function LiveForm({ start, seen }) {
+function LiveForm({ start, seen, extra }) {
   const [flockDate, setFlockDate] = React.useState(start.flockDate);
   const [flockTime, setFlockTime] = React.useState(start.flockTime);
   seen.current = { flockDate, flockTime };
-  return React.createElement(CreateScreen, props({ flockDate, flockTime, setFlockDate, setFlockTime }));
+  return React.createElement(CreateScreen, props({ ...extra, flockDate, flockTime, setFlockDate, setFlockTime }));
 }
-const live = (start = { flockDate: 'Tonight', flockTime: '9 PM' }) => {
+const live = (start = { flockDate: 'Tonight', flockTime: '9 PM' }, extra = {}) => {
   const seen = { current: null };
-  render(React.createElement(LiveForm, { start, seen }));
+  render(React.createElement(LiveForm, { start, seen, extra }));
   return seen;
 };
 const pickTime = (value) => fireEvent.change(screen.getByLabelText('Pick another time'), { target: { value } });
@@ -317,6 +317,56 @@ describe('a day the form moved on by itself follows the time picked next', () =>
     });
     expect(seen.current).toEqual({ flockDate: 'Tonight', flockTime: '6 PM' });
     expect(screen.getByText('Wednesday, Dec 23, 6:00 PM')).toBeTruthy();
+  });
+
+  test('an hour typed on the way to its minutes is not moved on like a chip', () => {
+    jest.setSystemTime(new Date(2026, 11, 22, 19, 10));
+    const seen = live();
+    pickTime('19:00');
+    expect(seen.current).toEqual({ flockDate: 'Tomorrow', flockTime: '7 PM' });
+    expect(screen.getByLabelText('Pick another time').value).toBe('19:00');
+    pickTime('19:45');
+    expect(seen.current).toEqual({ flockDate: 'Tonight', flockTime: '7:45 PM' });
+    expect(screen.getByText('Tuesday, Dec 22, 7:45 PM')).toBeTruthy();
+  });
+
+  test('a chip tapped on an hour that has gone still moves on, also after the clock was used', () => {
+    jest.setSystemTime(new Date(2026, 11, 22, 19, 10));
+    const seen = live();
+    pickTime('20:00');
+    expect(seen.current).toEqual({ flockDate: 'Tonight', flockTime: '8 PM' });
+    act(() => {
+      jest.setSystemTime(new Date(2026, 11, 22, 20, 5));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(seen.current).toEqual({ flockDate: 'Tomorrow', flockTime: '8 PM' });
+    tap('Tonight');
+    expect(seen.current).toEqual({ flockDate: 'Tonight', flockTime: '9 PM' });
+    act(() => {
+      jest.setSystemTime(new Date(2026, 11, 22, 21, 5));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(seen.current).toEqual({ flockDate: 'Tonight', flockTime: '10 PM' });
+  });
+
+  test('a form nobody touched is still untouched after its day moved on and midnight passed', async () => {
+    jest.setSystemTime(new Date(2026, 11, 22, 21, 30));
+    const sendPlanToDm = jest.fn();
+    const seen = live(undefined, { flockFriends: [ANA], flockName: '', sendPlanToDm });
+    expect(seen.current).toEqual({ flockDate: 'Tonight', flockTime: '10 PM' });
+    act(() => {
+      jest.setSystemTime(new Date(2026, 11, 22, 23, 5));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(seen.current).toEqual({ flockDate: 'Tomorrow', flockTime: '10 PM' });
+    act(() => {
+      jest.setSystemTime(new Date(2026, 11, 23, 0, 1));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(seen.current).toEqual({ flockDate: 'Tonight', flockTime: '10 PM' });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^\s*Message Ana\s*$/ })); });
+    expect(sendPlanToDm).toHaveBeenCalledTimes(1);
+    expect(sendPlanToDm.mock.calls[0][1]).toEqual(expect.objectContaining({ whenChosen: false }));
   });
 
   test('Tonight tapped over a picked time that has gone takes the next hour still ahead', () => {
