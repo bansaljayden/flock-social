@@ -23,7 +23,7 @@ let queries;
 let unknown;
 let failNext = false;
 
-const NAME_SQL = 'SELECT vp.business_name FROM venue_profiles vp JOIN users u ON u.id = vp.user_id AND u.is_banned IS NOT TRUE WHERE vp.google_place_id = $1 AND vp.verified = true ORDER BY vp.id DESC LIMIT 1';
+const NAME_SQL = 'SELECT vp.business_name, vp.category FROM venue_profiles vp JOIN users u ON u.id = vp.user_id AND u.is_banned IS NOT TRUE WHERE vp.google_place_id = $1 AND vp.verified = true ORDER BY vp.id DESC LIMIT 1';
 
 pool.query = async (sql, params) => {
   const flat = String(sql).replace(/\s+/g, ' ').trim();
@@ -35,7 +35,7 @@ pool.query = async (sql, params) => {
       .filter((p) => p.google_place_id === params[0] && p.verified === true)
       .filter((p) => owners.has(p.user_id) && owners.get(p.user_id).is_banned !== true)
       .sort((a, b) => b.id - a.id)[0];
-    return hit ? { rows: [{ business_name: hit.business_name }], rowCount: 1 } : { rows: [], rowCount: 0 };
+    return hit ? { rows: [{ business_name: hit.business_name, category: hit.category ?? null }], rowCount: 1 } : { rows: [], rowCount: 0 };
   }
   unknown.push(flat);
   return { rows: [], rowCount: 0 };
@@ -80,6 +80,15 @@ test('a verified venue is named to someone who has not signed in', async () => {
   // Never cached, so a ban or a lost check takes the name off the page at once.
   assert.strictEqual(r.cache, 'no-store');
   assert.deepStrictEqual(unknown, []);
+});
+
+test('a cafe is marked as a daytime place, and no other type is', async () => {
+  world.profiles[0].category = 'Cafe / Coffee';
+  assert.deepStrictEqual((await get(`/api/venues/public-name/${PLACE}`)).body, { name: 'Copper Kettle Tap Room', daytime: true });
+  for (const category of ['Bar / Nightclub', 'Restaurant', 'Other', '', null]) {
+    world.profiles[0].category = category;
+    assert.deepStrictEqual((await get(`/api/venues/public-name/${PLACE}`)).body, { name: 'Copper Kettle Tap Room' }, String(category));
+  }
 });
 
 test('an unchecked claim gets the same answer as no venue at all', async () => {

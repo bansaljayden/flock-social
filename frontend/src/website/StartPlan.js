@@ -8,7 +8,7 @@ import { guestKeyFor } from '../lib/guestLink';
 import { samePlace } from '../lib/venuePick';
 import useRestoredPage from '../hooks/useRestoredPage';
 import { ask, failureText, mintGuestToken, writeStore } from './GuestInvite';
-import { venueName } from './PlanLink';
+import { publicVenue } from './PlanLink';
 import './GuestInvite.css';
 
 const API = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
@@ -48,6 +48,9 @@ const holdGuestToken = (token, sentAs) => {
   } catch { /* the page itself still holds it until a reload */ }
 };
 
+// The hours offered when the plan starts from a cafe's page.
+const DAYTIME_HOUR_CHOICES = ['9 AM', '10 AM', '11 AM', '1 PM', '3 PM'];
+
 const TRY_AGAIN = 'That did not go through. Try again.';
 
 const DOT = String.fromCharCode(0xb7);
@@ -66,11 +69,11 @@ const hourGoneAt = (label, now) => {
 };
 // Tonight at an hour already gone moves to the next hour still ahead, or to tomorrow, so the
 // chips never say tonight for tomorrow. A picked date that has come round is tonight.
-const settleWhen = (picked, hour, now = new Date()) => {
+const settleWhen = (picked, hour, hours, now = new Date()) => {
   const day = DATE_KEY_RE.test(picked) && picked <= dateKeyOf(now) ? 'Tonight' : picked;
   if (day !== 'Tonight' || !hourGoneAt(hour, now)) return { day, hour };
-  const left = FLOCK_HOUR_CHOICES.filter((t) => !hourGoneAt(t, now));
-  return FLOCK_HOUR_CHOICES.includes(hour) && left.length > 0 ? { day, hour: left[0] } : { day: 'Tomorrow', hour };
+  const left = hours.filter((t) => !hourGoneAt(t, now));
+  return hours.includes(hour) && left.length > 0 ? { day, hour: left[0] } : { day: 'Tomorrow', hour };
 };
 
 // A place this tab kept on a venue's /plan/ page. One an account already took is the app's.
@@ -109,7 +112,11 @@ function AnotherDay({ value, min, max, onPick }) {
 
 export default function StartPlan() {
   const [title, setTitle] = useState('');
-  const [{ day, hour }, setWhen] = useState(() => settleWhen('Tonight', '9 PM'));
+  const [{ day, hour }, setWhen] = useState(() => settleWhen('Tonight', '9 PM', FLOCK_HOUR_CHOICES));
+  const [hours, setHours] = useState(FLOCK_HOUR_CHOICES);
+  const daytime = hours === DAYTIME_HOUR_CHOICES;
+  // A day or an hour the person picked is never moved by the venue's answer.
+  const pickedWhen = useRef(false);
   const [where, setWhere] = useState('');
   // The boxes added under Where, for a plan whose place goes to a vote: { id, value }.
   const [others, setOthers] = useState([]);
@@ -155,10 +162,13 @@ export default function StartPlan() {
   useEffect(() => {
     if (!kept) return undefined;
     const controller = new AbortController();
-    venueName(kept.placeId, controller.signal).then((found) => {
-      if (!found || controller.signal.aborted) return;
-      setPlaceName(found);
-      setWhere((typed) => typed || found);
+    publicVenue(kept.placeId, controller.signal).then((venue) => {
+      if (!venue || controller.signal.aborted) return;
+      setPlaceName(venue.name);
+      setWhere((typed) => typed || venue.name);
+      if (!venue.daytime) return;
+      setHours(DAYTIME_HOUR_CHOICES);
+      if (!pickedWhen.current) setWhen(settleWhen('Tonight', '11 AM', DAYTIME_HOUR_CHOICES));
     });
     return () => controller.abort();
   }, [kept]);
@@ -169,24 +179,28 @@ export default function StartPlan() {
     const timer = setInterval(() => {
       setTick((n) => n + 1);
       setWhen((w) => {
-        const next = settleWhen(w.day, w.hour);
+        const next = settleWhen(w.day, w.hour, hours);
         return next.day === w.day && next.hour === w.hour ? w : next;
       });
     }, 30000);
     return () => clearInterval(timer);
-  }, []);
+  }, [hours]);
 
   const now = new Date();
   const hourGone = (label) => hourGoneAt(label, now);
-  const tonightLeft = FLOCK_HOUR_CHOICES.filter((t) => !hourGone(t));
+  const tonightLeft = hours.filter((t) => !hourGone(t));
   const todayKey = dateKeyOf(now);
   const lastKey = dateKeyOf(daysOn(now, LAST_DAY_AHEAD));
 
   // Tonight is the person's word, so a time that has gone gives way to the next hour still ahead.
-  const pickDay = (d) => setWhen(
-    d === 'Tonight' && hourGone(hour) && tonightLeft.length > 0 ? { day: d, hour: tonightLeft[0] } : settleWhen(d, hour)
-  );
-  const pickHour = (t) => setWhen(settleWhen(day, t));
+  const pickDay = (d) => {
+    pickedWhen.current = true;
+    setWhen(d === 'Tonight' && hourGone(hour) && tonightLeft.length > 0 ? { day: d, hour: tonightLeft[0] } : settleWhen(d, hour, hours));
+  };
+  const pickHour = (t) => {
+    pickedWhen.current = true;
+    setWhen(settleWhen(day, t, hours));
+  };
 
   const at = resolveEventTime(day, hour, now);
 
@@ -286,7 +300,7 @@ export default function StartPlan() {
     }
     // The time sent is the time the readout shows: both are read off the clock again at the tap.
     const tapped = new Date();
-    const when = settleWhen(day, hour, tapped);
+    const when = settleWhen(day, hour, hours, tapped);
     if (when.day !== day || when.hour !== hour) setWhen(when);
     setTick((n) => n + 1);
     const { body, withId } = planAt(resolveEventTime(when.day, when.hour, tapped));
@@ -401,7 +415,7 @@ export default function StartPlan() {
                 value={title}
                 onChange={(e) => { setTitle(e.target.value); if (bad === 'title') setBad(''); }}
                 onKeyDown={onward(whereRef)}
-                placeholder="Dinner Friday"
+                placeholder={daytime ? 'Coffee Saturday' : 'Dinner Friday'}
                 autoComplete="off"
                 enterKeyHint="next"
                 maxLength={TITLE_MAX}
@@ -417,7 +431,7 @@ export default function StartPlan() {
               </div>
               <div className="gi-chips">
                 {FLOCK_DAY_CHOICES.map((d) => (
-                  <ChoiceChip key={d} selected={day === d} disabled={d === 'Tonight' && tonightLeft.length === 0 && hourGone(hour)} onClick={() => pickDay(d)}>{d}</ChoiceChip>
+                  <ChoiceChip key={d} selected={day === d} disabled={d === 'Tonight' && tonightLeft.length === 0 && hourGone(hour)} onClick={() => pickDay(d)}>{daytime && d === 'Tonight' ? 'Today' : d}</ChoiceChip>
                 ))}
                 <AnotherDay
                   value={day}
@@ -427,7 +441,7 @@ export default function StartPlan() {
                 />
               </div>
               <div className="gi-chips gi-chips-hours">
-                {hourChoicesWith(FLOCK_HOUR_CHOICES, hour).map((t) => (
+                {hourChoicesWith(hours, hour).map((t) => (
                   <ChoiceChip key={t} selected={hour === t} disabled={day === 'Tonight' && hourGone(t)} onClick={() => pickHour(t)} style={{ flex: '1 1 auto', padding: '9px 10px' }}>{t}</ChoiceChip>
                 ))}
                 <AnotherTime value={hour} onPick={pickHour} style={{ flex: '1 1 auto', fontSize: 'var(--t-label)' }} />
