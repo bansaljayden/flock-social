@@ -10,7 +10,9 @@ const AI_CRAWLER_UA = new RegExp('(?:' + USER_AGENTS.aiCrawlers + ')');
 
 // vercel.json "/i/:token": exactly one path segment, so /i, /i/ and /i/a/b
 // get the app and its "that link isn't complete" state, never a preview.
-const INVITE = /^\/i\/([^/]+)$/;
+// /w/<token> is the same page for a plan started on the website, on a path
+// the iPhone app does not claim.
+const INVITE = /^\/([iw])\/([^/]+)$/;
 
 // vercel.json "/relay/public/:path*": zero or more segments.
 const RELAY = /^\/relay\/public(?:\/(.*))?$/;
@@ -49,8 +51,8 @@ function finish(response, url) {
   return res;
 }
 
-// The guest invite page, for every path under /i/ (src/index.js routes
-// p.startsWith('/i/')). Only /i itself is a file: build/i.html, the app
+// The guest invite page, for every path under /i/ and /w/ (src/index.js
+// routes both to it). The answer is the /i file: build/i.html, the app
 // shell, served under /i's own block in _headers, which is the /i/* block
 // line for line (private, no-store, noindex, no-referrer). A token is a path
 // no file has, and a _redirects rewrite is not applied to a request a
@@ -96,9 +98,9 @@ export async function onRequest(context) {
   // vercel.json:288-303, in that order: ?open wins over the bot check.
   const invite = INVITE.exec(path);
   if (invite && !url.searchParams.has('open') && PREVIEW_BOT_UA.test(ua)) {
-    return finish(await invitePreview(context, invite[1], url.searchParams), url);
+    return finish(await invitePreview(context, invite[2], url.searchParams, invite[1] === 'w'), url);
   }
-  if (path.startsWith('/i/')) return inviteShell(context, request);
+  if (path.startsWith('/i/') || path.startsWith('/w/')) return inviteShell(context, request);
 
   // vercel.json:304-325
   if (Object.prototype.hasOwnProperty.call(MARKETING, path)) {

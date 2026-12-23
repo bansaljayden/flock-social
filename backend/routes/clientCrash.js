@@ -27,13 +27,13 @@ const EMAIL_SHAPE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const JWT_SHAPE = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
 const COORD_SHAPE = /-?\b\d{1,3}\.\d{4,}\b/g;
 const URL_QUERY = /(https?:\/\/[^\s?#"']+)[?#][^\s"']*/g;
-const INVITE_PATH = /\/i\/[A-Za-z0-9_-]+/g;
+const INVITE_PATH = /\/([iw])\/[A-Za-z0-9_-]+/g;
 
 function scrubMessage(raw) {
   const s = String(raw == null ? '' : raw)
     .replace(/[\r\n\t]+/g, ' ')
     .replace(URL_QUERY, '$1')
-    .replace(INVITE_PATH, '/i/:token')
+    .replace(INVITE_PATH, '/$1/:token')
     .replace(JWT_SHAPE, '[jwt]')
     .replace(EMAIL_SHAPE, '[email]')
     .replace(COORD_SHAPE, '[number]')

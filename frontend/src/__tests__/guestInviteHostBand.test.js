@@ -4,7 +4,7 @@
  */
 
 const React = require('react');
-const { render, screen, fireEvent, waitFor } = require('@testing-library/react');
+const { render, screen, fireEvent, waitFor, act } = require('@testing-library/react');
 
 // Built, never written out.
 const TOKEN = 'b'.repeat(24);
@@ -13,6 +13,7 @@ const HOST = uuid('3');
 const OTHER = uuid('6');
 const KEY = `flock_guest_${TOKEN}`;
 const LINK = `https://flockcorp.com/i/${TOKEN}`;
+const WEB_LINK = `https://flockcorp.com/w/${TOKEN}`;
 
 const WEB_PLAN = {
   flock: { name: 'Dinner Friday', when: null, status: 'planning', chosenVenue: null },
@@ -75,8 +76,11 @@ describe('the host of a plan started on the website', () => {
     expect(calls.find((c) => c.route === '/me')).toMatchObject({ method: 'POST', body: { guestToken: HOST } });
 
     expect(band().querySelector('.gi-host-link').textContent).toBe(`flockcorp.com/i/${TOKEN}`);
-    expect([...band().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link', 'Keep this plan']);
-    expect(band().querySelector('.gi-join-lead').textContent).toBe('Make an account to keep this plan in the app.');
+    expect([...band().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link', 'Keep this plan in the app']);
+    // The button says what it does, so no line under the heading explains it.
+    expect(band().querySelector('.gi-join-lead')).toBeNull();
+    expect(band().querySelectorAll('p.gi-sub')).toHaveLength(0);
+    expect(document.body.textContent).not.toMatch(/Make an account to keep this plan/);
     expect(document.querySelector('.gi-eyebrow').textContent).toBe('Your plan');
     expect(joins()).toEqual([]);
     expect(screen.queryByRole('heading', { name: 'Get in the chat' })).toBeNull();
@@ -92,7 +96,7 @@ describe('the host of a plan started on the website', () => {
     await waitFor(() => expect(calls.some((c) => c.route === '/me')).toBe(true));
     await screen.findByText('Riley');
     expect(band()).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Keep this plan' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Keep this plan in the app' })).toBeNull();
     expect(document.querySelector('.gi-eyebrow').textContent).toBe('Sam invited you to');
   });
 
@@ -138,7 +142,7 @@ describe('the host of a plan started on the website', () => {
     Object.defineProperty(window.navigator, 'share', { configurable: true, value: share });
     mount({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(true)) });
     await waitFor(() => expect(band()).not.toBeNull());
-    expect([...band().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link', 'Share', 'Keep this plan']);
+    expect([...band().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link', 'Share', 'Keep this plan in the app']);
     fireEvent.click(screen.getByRole('button', { name: 'Share' }));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(share).toHaveBeenCalledWith({ title: 'Dinner Friday', text: "Dinner Friday. Say if you're in, no app needed.", url: LINK });
@@ -161,11 +165,11 @@ describe('the host of a plan started on the website', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(LINK));
   });
 
-  test('Keep this plan starts the sign-up handoff with the host\'s guest token on it', async () => {
+  test('Keep this plan in the app starts the sign-up handoff with the host\'s guest token on it', async () => {
     asHost();
     mount({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(true)) });
     await waitFor(() => expect(band()).not.toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this plan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep this plan in the app' }));
     expect(assign).toHaveBeenCalledWith('/signup');
     const stash = JSON.parse(window.localStorage.getItem('flock_pending_invite'));
     expect(stash).toMatchObject({ token: TOKEN, flockName: 'Dinner Friday', guestToken: HOST });
@@ -198,6 +202,9 @@ describe('anyone else on a plan nobody has kept', () => {
     expect(screen.queryByRole('heading', { name: 'Get in the chat' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Your answer' })).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/in their app|put you in the chat/);
+    // No line under the heading: the field and the two answers say it.
+    expect(document.body.textContent).not.toMatch(/Your name and answer show up here/);
+    expect(document.querySelector('[aria-labelledby="gi-rsvp-h"]').querySelectorAll('p.gi-sub')).toHaveLength(0);
 
     fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Riley' } });
     fireEvent.click(screen.getByRole('button', { name: "I'm in" }));
@@ -214,6 +221,169 @@ describe('anyone else on a plan nobody has kept', () => {
     expect(joins()).toEqual([]);
     expect(screen.getByLabelText('Your name')).toBeTruthy();
     expect(calls.map((c) => c.route)).toEqual(['']);
+  });
+});
+
+describe('the roster of a plan nobody has kept', () => {
+  const kinds = () => [...document.querySelectorAll('.gi-who-row')].map((row) => [
+    row.querySelector('.gi-who-name').textContent,
+    row.querySelector('.gi-who-kind') ? row.querySelector('.gi-who-kind').textContent : null,
+  ]);
+
+  test('the row of whoever started it reads Host, and a friend who answered reads Guest', async () => {
+    const people = [{ name: 'Sam', rsvp: 'in', kind: 'guest', isHost: true }, { name: 'Riley', rsvp: 'in', kind: 'guest' }];
+    mount({ '': () => reply(200, { ...WEB_PLAN, going: 2, people }) });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    expect(kinds()).toEqual([['Sam', 'Host'], ['Riley', 'Guest']]);
+  });
+
+  test('only the server\'s own true marks a row: a page from a server that says nothing reads Guest', async () => {
+    const people = [{ name: 'Sam', rsvp: 'in', kind: 'guest', isHost: 'yes' }, { name: 'Maya', rsvp: 'in', kind: 'member' }];
+    mount({ '': () => reply(200, { ...WEB_PLAN, going: 2, people }) });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    expect(kinds()).toEqual([['Sam', 'Guest'], ['Maya', null]]);
+  });
+});
+
+describe('the plan opened on its /w/ link', () => {
+  beforeEach(() => {
+    window.location = { href: WEB_LINK, origin: 'https://flockcorp.com', pathname: `/w/${TOKEN}`, search: '', hash: '', assign };
+  });
+
+  test('is the same guest page: the same plan read, and the identity kept under the token found', async () => {
+    asHost();
+    mount({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(true)) });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    expect(String(global.fetch.mock.calls[0][0]).endsWith(`/api/guest/${TOKEN}`)).toBe(true);
+    await waitFor(() => expect(band()).not.toBeNull());
+    expect(calls.find((c) => c.route === '/me')).toMatchObject({ method: 'POST', body: { guestToken: HOST } });
+    expect(document.querySelector('.gi-eyebrow').textContent).toBe('Your plan');
+    // One key for the token, whichever path it was opened on.
+    expect(Object.keys(window.localStorage).filter((k) => k.startsWith('flock_guest_'))).toEqual([KEY]);
+  });
+
+  test('the band shows, copies and shares the /w/ link, never the /i/ one', async () => {
+    asHost();
+    const writeText = jest.fn(() => Promise.resolve());
+    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const share = jest.fn(() => Promise.resolve());
+    Object.defineProperty(window.navigator, 'share', { configurable: true, value: share });
+    mount({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(true)) });
+    await waitFor(() => expect(band()).not.toBeNull());
+    expect(band().querySelector('.gi-host-link').textContent).toBe(`flockcorp.com/w/${TOKEN}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(WEB_LINK));
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(share.mock.calls[0][0].url).toBe(WEB_LINK);
+    expect(band().textContent).not.toContain('/i/');
+  });
+
+  test('a friend answers there as on /i/, under the same key', async () => {
+    mount({
+      '': () => reply(200, WEB_PLAN),
+      '/rsvp': () => reply(200, { guestToken: OTHER, status: 'in' }),
+      '/me': () => reply(200, me(false, 'Riley')),
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Riley' } });
+    fireEvent.click(screen.getByRole('button', { name: "I'm in" }));
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(KEY) || 'null')).toMatchObject({ guestToken: OTHER, name: 'Riley' }));
+    expect(band()).toBeNull();
+  });
+});
+
+describe('the browser that started the plan, by the mark it kept', () => {
+  const started = () => window.localStorage.setItem(KEY, JSON.stringify({ guestToken: HOST, name: 'Sam', status: 'in', host: true }));
+
+  test('has the band as soon as the plan loads, and the server\'s answer then stands', async () => {
+    started();
+    let answer;
+    mount({ '': () => reply(200, WEB_PLAN), '/me': () => new Promise((resolve) => { answer = resolve; }) });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    expect(band()).not.toBeNull();
+    await waitFor(() => expect(typeof answer).toBe('function'));
+    await act(async () => { answer({ ok: true, status: 200, json: () => Promise.resolve(me(false)) }); });
+    await waitFor(() => expect(band()).toBeNull());
+    const kept = JSON.parse(window.localStorage.getItem(KEY));
+    expect(kept).toMatchObject({ guestToken: HOST, name: 'Sam', status: 'in' });
+    expect(kept).not.toHaveProperty('host');
+  });
+
+  test('keeps the mark while the server says host, through a changed answer too', async () => {
+    asHost();
+    mount({
+      '': () => reply(200, WEB_PLAN),
+      '/me': () => reply(200, me(true)),
+      '/rsvp': () => reply(200, { guestToken: HOST, status: 'out' }),
+    });
+    await waitFor(() => expect(band()).not.toBeNull());
+    expect(JSON.parse(window.localStorage.getItem(KEY)).host).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: "Can't make it" }));
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(KEY)).status).toBe('out'));
+    expect(JSON.parse(window.localStorage.getItem(KEY)).host).toBe(true);
+    expect(band()).not.toBeNull();
+  });
+});
+
+describe('the page-view question on the guest page', () => {
+  const ConsentBanner = require('../components/ConsentBanner').default;
+  const { consentBarHeld } = require('../lib/consentBarHold');
+  const question = () => screen.queryByRole('dialog', { name: 'Analytics choice' });
+  const withBar = (routes) => {
+    render(React.createElement(ConsentBanner));
+    return mount(routes);
+  };
+
+  test('is not put to the plan\'s host, and no answer is recorded for them', async () => {
+    asHost();
+    withBar({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(true)) });
+    await waitFor(() => expect(band()).not.toBeNull());
+    await waitFor(() => expect(question()).toBeNull());
+    expect(consentBarHeld()).toBe(true);
+    expect(window.localStorage.getItem('flock_analytics_consent')).toBeNull();
+    expect(document.documentElement.style.getPropertyValue('--cb-height')).toBe('');
+  });
+
+  test('is never on screen for the browser that started the plan, from the first paint', async () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ guestToken: HOST, name: 'Sam', status: 'in', host: true }));
+    const seen = [];
+    const watch = new MutationObserver(() => { if (question()) seen.push(true); });
+    watch.observe(document.body, { childList: true, subtree: true });
+    mount({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(true)) });
+    render(React.createElement(ConsentBanner));
+    expect(question()).toBeNull();
+    await waitFor(() => expect(band()).not.toBeNull());
+    await waitFor(() => expect(calls.some((c) => c.route === '/me')).toBe(true));
+    await act(async () => { await Promise.resolve(); });
+    watch.disconnect();
+    expect(seen).toEqual([]);
+    expect(question()).toBeNull();
+  });
+
+  test('is put to an ordinary guest, with an identity or with none', async () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ guestToken: OTHER, name: 'Riley', status: 'in' }));
+    const first = withBar({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(false, 'Riley')) });
+    expect(question()).not.toBeNull();
+    await waitFor(() => expect(calls.some((c) => c.route === '/me')).toBe(true));
+    await screen.findByText('Riley');
+    await act(async () => { await Promise.resolve(); });
+    expect(question()).not.toBeNull();
+    expect(consentBarHeld()).toBe(false);
+    expect(question().querySelector('.cb-copy').textContent).toMatch(/^Can we count anonymous page views/);
+    first.unmount();
+
+    window.localStorage.clear();
+    mount({ '': () => reply(200, WEB_PLAN) });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    expect(question()).not.toBeNull();
+  });
+
+  test('comes back once the server says this browser is not the host', async () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ guestToken: HOST, name: 'Sam', status: 'in', host: true }));
+    withBar({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(false)) });
+    await waitFor(() => expect(calls.some((c) => c.route === '/me')).toBe(true));
+    await waitFor(() => expect(question()).not.toBeNull());
   });
 });
 

@@ -71,11 +71,19 @@ describe('the website keeps its bar, and its own rule', () => {
     ['the privacy policy', '/privacy'],
     ['the terms', '/terms'],
     ['a guest invite', '/i/abcdefgh123'],
+    ['the link of a plan started on the website', `/w/${'k'.repeat(12)}`],
     ['the standalone password reset page', '/reset-password'],
     ['a wrong URL', '/no-such-page'],
   ])('%s', (_label, path) => {
     const { hasBar, followsAccount } = boot(path);
     expect(hasBar).toBe(true);
     expect(followsAccount).toBe(false);
+  });
+
+  test('/start has no bar, where it would sit over the form, and nothing is answered for the visitor', () => {
+    const { hasBar, followsAccount } = boot('/start');
+    expect(hasBar).toBe(false);
+    expect(followsAccount).toBe(false);
+    expect(localStorage.getItem('flock_analytics_consent')).toBeNull();
   });
 });

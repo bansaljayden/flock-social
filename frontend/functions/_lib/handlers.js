@@ -42,13 +42,15 @@ export function marketingPage(request, page, searchParams) {
   return runNodeHandler(marketingPageHandler, nodeRequest(request, '/api/marketing-page', first, searchParams));
 }
 
-// vercel.json:293-303 (preview-bot rewrite) and direct hits.
-export function invitePreview(context, token, searchParams) {
+// vercel.json:293-303 (preview-bot rewrite) and direct hits. webPlan is a /w/<token> link: its
+// card points back at /w/, so it is kept apart from the /i/ card of the same token.
+export function invitePreview(context, token, searchParams, webPlan = false) {
   const first = token === undefined ? {} : { token };
-  const run = () => runNodeHandler(invitePreviewHandler, nodeRequest(context.request, '/api/invite-preview', first, searchParams));
+  const handler = webPlan ? invitePreviewHandler.webPlan : invitePreviewHandler;
+  const run = () => runNodeHandler(handler, nodeRequest(context.request, '/api/invite-preview', first, searchParams));
   const tokens = [...Object.values(first), ...searchParams.getAll('token')];
   if (tokens.length !== 1) return run();
-  const key = new URL('/__edge-cache/invite-preview/' + encodeURIComponent(tokens[0]), context.request.url).toString();
+  const key = new URL('/__edge-cache/invite-preview/' + (webPlan ? 'w/' : '') + encodeURIComponent(tokens[0]), context.request.url).toString();
   return edgeCached(context, key, run);
 }
 

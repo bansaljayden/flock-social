@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES } from '../components/ui/FormBits';
 import { hourChoicesWith, resolveEventTime, timeOfChoice } from '../lib/planTime';
 import { forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
+import { guestKeyFor } from '../lib/guestLink';
 import useRestoredPage from '../hooks/useRestoredPage';
 import { ask, failureText, mintGuestToken, writeStore } from './GuestInvite';
 import { venueName } from './PlanLink';
@@ -18,6 +19,25 @@ const PLACE_MAX = 120;
 const LAST_DAY_AHEAD = 59;
 const TOKEN_MIN = 8;
 const TOKEN_MAX = 64;
+
+// The identity a send went out under, kept for the tab until its plan comes back, so a reload
+// during a lost reply sends the same one and is answered with the plan the first send made.
+const HELD_KEY = 'flock_start_guest';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const heldGuestToken = () => {
+  try {
+    const kept = window.sessionStorage.getItem(HELD_KEY);
+    return kept && UUID_RE.test(kept) ? kept : null;
+  } catch {
+    return null;
+  }
+};
+const holdGuestToken = (token) => {
+  try {
+    if (token) window.sessionStorage.setItem(HELD_KEY, token);
+    else window.sessionStorage.removeItem(HELD_KEY);
+  } catch { /* the page itself still holds it until a reload */ }
+};
 
 const DOT = String.fromCharCode(0xb7);
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -88,8 +108,8 @@ export default function StartPlan() {
   // The kept place's name, once Flock's server has given one.
   const [placeName, setPlaceName] = useState('');
   const kept = useMemo(keptPlace, []);
-  // Minted at the first send and held until a plan comes back, so a send repeated after a lost
-  // reply is answered with the plan the first one made.
+  // Minted at the first send and held until a plan comes back, here and for the tab, so a send
+  // repeated after a lost reply is answered with the plan the first one made.
   const guestTokenRef = useRef(null);
   const titleRef = useRef(null);
   const nameRef = useRef(null);
@@ -160,12 +180,13 @@ export default function StartPlan() {
       if (nameRef.current) nameRef.current.focus();
       return;
     }
-    if (!guestTokenRef.current) guestTokenRef.current = mintGuestToken();
+    if (!guestTokenRef.current) guestTokenRef.current = heldGuestToken() || mintGuestToken();
     if (!guestTokenRef.current) {
       setBad('');
       setProblem('This browser cannot start a plan here. Try another one.');
       return;
     }
+    holdGuestToken(guestTokenRef.current);
     setBad('');
     setProblem('');
     setBusy(true);
@@ -193,14 +214,19 @@ export default function StartPlan() {
     const link = typeof r.body.token === 'string' ? r.body.token : '';
     if (r.status >= 200 && r.status < 300 && !r.torn && link.length >= TOKEN_MIN && link.length <= TOKEN_MAX) {
       // The guest page reads this and knows the browser as the host (website/GuestInvite.js).
-      writeStore(`flock_guest_${link}`, { guestToken: guestTokenRef.current, name: who, status: 'in' });
+      writeStore(guestKeyFor(link), { guestToken: guestTokenRef.current, name: who, status: 'in', host: true });
+      holdGuestToken(null);
       if (withId) forgetPlanPlace(kept.id);
-      window.location.assign(`/i/${encodeURIComponent(link)}`);
+      // /w/ and not /i/: the iPhone app claims /i/ links, and it cannot answer a plan no account has kept.
+      window.location.assign(`/w/${encodeURIComponent(link)}`);
       return;
     }
     setBusy(false);
     // The server will not take this token again, so the next send starts from a new one.
-    if (r.status === 409) guestTokenRef.current = null;
+    if (r.status === 409) {
+      guestTokenRef.current = null;
+      holdGuestToken(null);
+    }
     setProblem(r.torn === 'cut'
       ? 'The reply did not arrive in one piece. Try that again.'
       : failureText(r, 'That did not go through. Try again.'));

@@ -307,8 +307,9 @@ const APP_ROUTES = [
   // verification emails link to (APP_PATHS and their branches).
   '/app', '/signup', '/reset-password', '/verify-email',
   // The invite page with no token ("that link isn't complete"), which the
-  // middleware also answers /i/<token> with, and the moderation console.
-  '/i', '/admin/moderation',
+  // middleware also answers /i/<token> and /w/<token> with, its /w twin, and
+  // the moderation console.
+  '/i', '/w', '/admin/moderation',
   // Sign in with Apple's registered return URL for the website.
   '/auth/apple/callback',
 ];

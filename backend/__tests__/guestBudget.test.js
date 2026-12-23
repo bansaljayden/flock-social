@@ -264,7 +264,7 @@ async function dispatch(sql, params) {
       .map((m) => ({ name: m.name, status: m.status, reconfirmed_at: m.reconfirmed_at }));
     return { rows, rowCount: rows.length };
   }
-  if (/^SELECT name, status, reconfirmed_at FROM guest_rsvps WHERE flock_id = \$1 AND COALESCE\(is_hidden, false\) = false ORDER BY/.test(flat)) {
+  if (/^SELECT name, status, reconfirmed_at, id FROM guest_rsvps WHERE flock_id = \$1 AND COALESCE\(is_hidden, false\) = false ORDER BY/.test(flat)) {
     const rows = world.guests.filter((g) => g.flock_id === Number(p[0]) && !g.is_hidden)
       .map((g) => ({ name: g.name, status: g.status, reconfirmed_at: g.reconfirmed_at }));
     return { rows, rowCount: rows.length };

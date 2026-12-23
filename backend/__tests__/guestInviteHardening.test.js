@@ -255,7 +255,7 @@ test('the preview answers with a fixed allowlist and nothing else', async () => 
     { name: 'Noor Haddad', status: 'declined' },
     { name: 'Theo Lang', status: 'invited' },
   ] }));
-  on(/SELECT name, status, reconfirmed_at FROM guest_rsvps/, () => ({ rows: [{ name: 'Sam', status: 'in' }] }));
+  on(/SELECT name, status, reconfirmed_at, id FROM guest_rsvps/, () => ({ rows: [{ name: 'Sam', status: 'in' }] }));
 
   const res = await call('GET', `/api/guest/${LEGACY_TOKEN}`);
   assert.strictEqual(res.status, 200);
@@ -293,6 +293,38 @@ test('the preview answers with a fixed allowlist and nothing else', async () => 
   }
 });
 
+test('on a plan no account has kept, the host\'s roster row carries one more field and no other row does', async () => {
+  on(/FROM flock_invite_links/, () => ({ rows: [link({ host_name: 'Sam Reed', unclaimed: true, host_guest_id: 7 })] }));
+  on(/AS member_votes/, () => ({ rows: [] }));
+  on(/COUNT\(\*\)::int AS n FROM venue_votes/, () => ({ rows: [{ n: 0 }] }));
+  on(/AS members/, () => ({ rows: [{ members: 0, guests: 2 }] }));
+  on(/FROM flock_members fm JOIN users u/, () => ({ rows: [] }));
+  on(/SELECT name, status, reconfirmed_at, id FROM guest_rsvps/, () => ({ rows: [
+    { id: 7, name: 'Sam Reed', status: 'in' },
+    { id: 8, name: 'Riley Park', status: 'in' },
+  ] }));
+
+  const res = await call('GET', `/api/guest/${LEGACY_TOKEN}`);
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.body.unclaimed, true);
+  assert.deepStrictEqual(res.body.people, [
+    { name: 'Sam', rsvp: 'in', kind: 'guest', reconfirmed: false, isHost: true },
+    { name: 'Riley', rsvp: 'in', kind: 'guest', reconfirmed: false },
+  ]);
+  assert.doesNotMatch(JSON.stringify(res.body.people), /"id"|Reed|Park/, 'no row id and no surname');
+
+  // The same rows on a plan an account made: the mark is for a plan with no creator.
+  handlers = [];
+  on(/FROM flock_invite_links/, () => ({ rows: [link({ unclaimed: false, host_guest_id: null })] }));
+  on(/AS member_votes/, () => ({ rows: [] }));
+  on(/COUNT\(\*\)::int AS n FROM venue_votes/, () => ({ rows: [{ n: 0 }] }));
+  on(/AS members/, () => ({ rows: [{ members: 0, guests: 2 }] }));
+  on(/FROM flock_members fm JOIN users u/, () => ({ rows: [] }));
+  on(/SELECT name, status, reconfirmed_at, id FROM guest_rsvps/, () => ({ rows: [{ id: 7, name: 'Sam Reed', status: 'in' }] }));
+  const made = await call('GET', `/api/guest/${LEGACY_TOKEN}`);
+  assert.deepStrictEqual(made.body.people, [{ name: 'Sam', rsvp: 'in', kind: 'guest', reconfirmed: false }]);
+});
+
 test('a plan at the join ceiling says so on the preview, before anybody signs up', async () => {
   // The preview now answers the same question the join route will answer, using the same
   // count and the same ceiling, so the page can be honest before the trip starts.
@@ -302,7 +334,7 @@ test('a plan at the join ceiling says so on the preview, before anybody signs up
   on(/COUNT\(\*\)::int AS n FROM venue_votes/, () => ({ rows: [{ n: 0 }] }));
   on(/AS members/, () => ({ rows: [{ members: guest.LINK_JOIN_MEMBER_CAP, guests: 0 }] }));
   on(/FROM flock_members fm JOIN users u/, () => ({ rows: [] }));
-  on(/SELECT name, status, reconfirmed_at FROM guest_rsvps/, () => ({ rows: [] }));
+  on(/SELECT name, status, reconfirmed_at, id FROM guest_rsvps/, () => ({ rows: [] }));
 
   const res = await call('GET', `/api/guest/${LEGACY_TOKEN}`);
   assert.strictEqual(res.status, 200);
@@ -318,7 +350,7 @@ test('one member under the ceiling is not reported as full', async () => {
   on(/COUNT\(\*\)::int AS n FROM venue_votes/, () => ({ rows: [{ n: 0 }] }));
   on(/AS members/, () => ({ rows: [{ members: guest.LINK_JOIN_MEMBER_CAP - 1, guests: 0 }] }));
   on(/FROM flock_members fm JOIN users u/, () => ({ rows: [] }));
-  on(/SELECT name, status, reconfirmed_at FROM guest_rsvps/, () => ({ rows: [] }));
+  on(/SELECT name, status, reconfirmed_at, id FROM guest_rsvps/, () => ({ rows: [] }));
 
   const res = await call('GET', `/api/guest/${LEGACY_TOKEN}`);
   assert.strictEqual(res.body.full, false);
@@ -332,7 +364,7 @@ test('guests do not fill the member ceiling, because they do not take member sea
   on(/COUNT\(\*\)::int AS n FROM venue_votes/, () => ({ rows: [{ n: 0 }] }));
   on(/AS members/, () => ({ rows: [{ members: 3, guests: guest.LINK_JOIN_MEMBER_CAP }] }));
   on(/FROM flock_members fm JOIN users u/, () => ({ rows: [] }));
-  on(/SELECT name, status, reconfirmed_at FROM guest_rsvps/, () => ({ rows: [] }));
+  on(/SELECT name, status, reconfirmed_at, id FROM guest_rsvps/, () => ({ rows: [] }));
 
   const res = await call('GET', `/api/guest/${LEGACY_TOKEN}`);
   assert.strictEqual(res.body.full, false);
@@ -349,7 +381,7 @@ test('the roster is capped, and the cap is what the route advertises', async () 
   on(/COUNT\(\*\)::int AS n FROM venue_votes/, () => ({ rows: [{ n: 0 }] }));
   on(/AS members/, () => ({ rows: [{ members: 200, guests: 0 }] }));
   on(/FROM flock_members fm JOIN users u/, () => ({ rows: many }));
-  on(/SELECT name, status, reconfirmed_at FROM guest_rsvps/, () => ({ rows: [] }));
+  on(/SELECT name, status, reconfirmed_at, id FROM guest_rsvps/, () => ({ rows: [] }));
 
   const res = await call('GET', `/api/guest/${LEGACY_TOKEN}`);
   assert.strictEqual(res.status, 200);
@@ -357,7 +389,7 @@ test('the roster is capped, and the cap is what the route advertises', async () 
 
   // And the cap is pushed into SQL as a LIMIT, not applied only after the rows
   // have already been read into memory.
-  for (const q of ran(/FROM flock_members fm JOIN users u/).concat(ran(/SELECT name, status, reconfirmed_at FROM guest_rsvps/))) {
+  for (const q of ran(/FROM flock_members fm JOIN users u/).concat(ran(/SELECT name, status, reconfirmed_at, id FROM guest_rsvps/))) {
     assert.match(q.sql, /LIMIT \$2/, 'the roster reads are bounded in the database');
   }
 });
@@ -527,7 +559,7 @@ test('the preview counts, tallies and ROSTER all exclude hidden guests', async (
     'a hidden guest\'s votes must not move the public tally');
 
   // Filtered in the SQL, like every other reader on this route.
-  const roster = ran(/SELECT name, status, reconfirmed_at FROM guest_rsvps/)[0];
+  const roster = ran(/SELECT name, status, reconfirmed_at, id FROM guest_rsvps/)[0];
   assert.ok(roster, 'the roster read the guest rows');
   assert.match(roster.sql, /COALESCE\(is_hidden, false\) = false/,
     'a taken-down guest name must not come back on the roster');
@@ -542,7 +574,7 @@ test('a hidden guest is absent from the roster even when the row is returned', a
   on(/COUNT\(\*\)::int AS n FROM venue_votes/, () => ({ rows: [{ n: 0 }] }));
   on(/AS members/, () => ({ rows: [{ members: 0, guests: 0 }] }));
   on(/FROM flock_members fm JOIN users u/, () => ({ rows: [] }));
-  on(/SELECT name, status, reconfirmed_at FROM guest_rsvps/, (params, sql) => {
+  on(/SELECT name, status, reconfirmed_at, id FROM guest_rsvps/, (params, sql) => {
     assert.match(sql, /COALESCE\(is_hidden, false\) = false/);
     return { rows: [{ name: 'Visible', status: 'in' }] };
   });
@@ -578,7 +610,7 @@ function scriptRosterWorld({ blocks = [], users = [VIEWER] } = {}) {
         .map(({ name, status }) => ({ name, status, reconfirmed_at: null })),
     };
   });
-  on(/SELECT name, status, reconfirmed_at FROM guest_rsvps/, () => ({ rows: [] }));
+  on(/SELECT name, status, reconfirmed_at, id FROM guest_rsvps/, () => ({ rows: [] }));
   on(/^SELECT id, is_banned, token_version FROM users WHERE id = \$1$/, (params) => {
     const u = users.find((x) => x.id === Number(params[0]));
     return { rows: u ? [u] : [] };

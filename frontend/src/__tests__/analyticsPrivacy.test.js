@@ -30,6 +30,12 @@ describe('scrubUrlTokens', () => {
     expect(scrubUrlTokens('/i/abc123 then /i/def456')).toBe('/i/:token then /i/:token');
   });
 
+  test('the token of a plan started on the website, on its /w/ path, goes the same way', () => {
+    const token = 'Wq3_x-9Z'.repeat(3);
+    expect(scrubUrlTokens(`https://flockcorp.com/w/${token}`)).toBe('https://flockcorp.com/w/:token');
+    expect(scrubUrlTokens(`/w/${token}?open=1 then /i/${token}`)).toBe('/w/:token?open=1 then /i/:token');
+  });
+
   test('password reset tokens are scrubbed from fragment, query, and later params', () => {
     const tok = 'a'.repeat(32) + '.QmFzZTY0dXJsVmVyaWZpZXJfLTAxMjM';
     expect(scrubUrlTokens(`https://flockcorp.com/reset-password#token=${tok}`))

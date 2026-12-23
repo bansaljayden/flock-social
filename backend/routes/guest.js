@@ -318,7 +318,8 @@ function firstNameOnly(name) {
   return String(name || '').trim().split(/\s+/)[0].slice(0, 24);
 }
 
-async function rosterFor(flockId, openedAt = null, hiddenIds = []) {
+// hostGuestId is the guest row that started a plan no account has kept yet, or null.
+async function rosterFor(flockId, openedAt = null, hiddenIds = [], hostGuestId = null) {
   const [members, guests] = await Promise.all([
     // flock_members.status is invited | accepted | declined (CHECK constraint, migration
     // 000).
@@ -334,7 +335,7 @@ async function rosterFor(flockId, openedAt = null, hiddenIds = []) {
       [flockId, ROSTER_LIMIT, Array.isArray(hiddenIds) ? hiddenIds : []]
     ),
     pool.query(
-      `SELECT name, status, reconfirmed_at
+      `SELECT name, status, reconfirmed_at, id
        FROM guest_rsvps
        WHERE flock_id = $1 AND COALESCE(is_hidden, false) = false
        ORDER BY CASE status WHEN 'in' THEN 0 ELSE 1 END, id
@@ -357,6 +358,7 @@ async function rosterFor(flockId, openedAt = null, hiddenIds = []) {
       rsvp: r.status === 'out' ? 'out' : 'in',
       kind: 'guest',
       reconfirmed: answeredWindow(r.reconfirmed_at, openedAt),
+      ...(hostGuestId != null && String(r.id) === String(hostGuestId) ? { isHost: true } : {}),
     })),
   ].filter((p) => p.name.length > 0);
 
@@ -531,10 +533,12 @@ const WEB_PLAN_HELD_SQL = `SELECT f.name, f.event_time, f.venue_name, f.status, 
     JOIN flocks f ON f.id = gr.flock_id
    WHERE gr.guest_token = $1`;
 
+// The link is /w/<token>: the same guest page as /i/<token>, on a path the iPhone app does not
+// claim, so it opens in a browser while no account answers for the plan.
 function webPlanAnswer(plan, token, hostName, guestToken) {
   return {
     token,
-    url: `${inviteBase()}/i/${token}`,
+    url: `${inviteBase()}/w/${token}`,
     guestToken,
     flock: {
       name: plan.name,
@@ -695,7 +699,8 @@ router.get('/:token',
              (SELECT COUNT(*) FROM guest_rsvps WHERE flock_id = $1)::int AS guest_rows`,
           [link.flock_id]
         ),
-        rosterFor(link.flock_id, link.reconfirm_opened_at || null, hiddenIds),
+        rosterFor(link.flock_id, link.reconfirm_opened_at || null, hiddenIds,
+          link.unclaimed === true ? link.host_guest_id : null),
         guestBudgetSummary(link),
         // Only asked once a window has been opened; a plan that has never
         // had one costs nothing here.

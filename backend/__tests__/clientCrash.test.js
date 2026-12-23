@@ -107,6 +107,12 @@ test('the message is scrubbed on the server too, and clamped', async () => {
   assert.doesNotMatch(message, /ava@example\.com|40\.6084|lat=|AbCdEf123|eyJhbGci/);
   assert.match(message, /\[email\]/);
   assert.match(message, /https:\/\/api\.flockcorp\.com\/api\/weather/);
+
+  // A plan started on the website is linked as /w/<token>, and that token goes the same way.
+  reset();
+  const token = 'Wq'.repeat(12);
+  await post({ ...REPORT, message: `Render failed on /w/${token} and /i/${token}` });
+  assert.strictEqual([...table.values()][0].message, 'Render failed on /w/:token and /i/:token');
 });
 
 test('the first report of a crash each day is mailed once; repeats only count', async () => {

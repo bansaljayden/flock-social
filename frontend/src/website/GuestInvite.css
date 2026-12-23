@@ -867,7 +867,8 @@
 }
 
 .gi .gi-host .gi-msg { color: var(--gi-invite-ink); }
-.gi .gi-host .gi-join-lead { margin: 18px 0 12px; }
+/* Keeping the plan is its own step, a little apart from the two that send the link. */
+.gi-host .gi-join-body > .gi-host-btn { margin-top: 8px; }
 
 /* ---------- starting a plan (website/StartPlan.js) ---------- */
 

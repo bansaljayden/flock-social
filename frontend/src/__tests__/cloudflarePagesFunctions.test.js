@@ -322,6 +322,85 @@ describe('who gets what', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  // The card of a plan started on the website: the /i/ card but for where a tap on it lands.
+  function webPlanPage(token) {
+    const copy = preview.describe(PAYLOAD);
+    return preview.renderPage({ title: copy.title, description: copy.description, card: copy.card || null, token, path: 'w' });
+  }
+
+  test('/w/<token> gets every preview bot the card /i/<token> gets, pointing back at /w/', async () => {
+    const expected = webPlanPage(GOOD_TOKEN);
+    expect(expected.split('/w/' + GOOD_TOKEN).join('/i/' + GOOD_TOKEN)).toBe(invitePage(GOOD_TOKEN));
+    expect(expected).toContain('<meta property="og:url" content="' + SITE + '/w/' + GOOD_TOKEN + '">');
+    expect(expected).toContain('href="/w/' + GOOD_TOKEN + '?open=1"');
+    expect(expected).not.toContain('/i/');
+    for (const ua of [UA.imessage, ...AGENTS.previewBots.split('|').map(botUa)]) {
+      const { context, res } = await run(SITE + '/w/' + GOOD_TOKEN, { headers: { 'User-Agent': ua } });
+      expect([ua, res.status]).toEqual([ua, 200]);
+      expect([ua, await res.text()]).toEqual([ua, expected]);
+      expect(res.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
+      expect(res.headers.get('Referrer-Policy')).toBe('no-referrer');
+      expect(res.headers.get('X-Robots-Tag')).toBe('noindex, noarchive');
+      expect(res.headers.get('Vary')).toBe('User-Agent');
+      expect(res.headers.get('Cache-Control')).toBe(BROWSER_CACHE);
+      expectSecurityHeaders(res, ['Referrer-Policy']);
+      expect(context.next).not.toHaveBeenCalled();
+    }
+    expect(upstream.map((u) => u.path)).toEqual(['/api/guest/' + GOOD_TOKEN]);
+  });
+
+  test('the /w/ card and the /i/ card of one token are kept apart at the edge', async () => {
+    const ask = async (route) => (await run(SITE + route, { headers: { 'User-Agent': UA.twitterbot } })).res.text();
+    expect(await ask('/w/' + GOOD_TOKEN)).toBe(webPlanPage(GOOD_TOKEN));
+    expect(await ask('/i/' + GOOD_TOKEN)).toBe(invitePage(GOOD_TOKEN));
+    expect(await ask('/w/' + GOOD_TOKEN + '?utm=1')).toBe(webPlanPage(GOOD_TOKEN));
+    expect(await ask('/i/' + GOOD_TOKEN + '?utm=1')).toBe(invitePage(GOOD_TOKEN));
+    // One backend read each, then each from its own copy.
+    expect(upstream.map((u) => u.path)).toEqual(['/api/guest/' + GOOD_TOKEN, '/api/guest/' + GOOD_TOKEN]);
+    expect(global.caches.default.store.size).toBe(2);
+  });
+
+  test('a /w/ link the backend does not know gets the generic tags on its own path, never kept', async () => {
+    const { res } = await run(SITE + '/w/RevokedToken123', { headers: { 'User-Agent': UA.twitterbot } });
+    const html = await res.text();
+    expect(res.status).toBe(200);
+    expect(html).toContain('<title>Flock | Nurturing friendship, one flock at a time</title>');
+    expect(html).toContain('<meta property="og:url" content="' + SITE + '/w/RevokedToken123">');
+    expect(html).not.toContain('/i/');
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store, max-age=0');
+    expect(global.caches.default.store.size).toBe(0);
+  });
+
+  test('on /w/, ?open, people, AI crawlers and anything but one path segment get the app, from the same /i file', async () => {
+    const cases = [
+      ['/w/' + GOOD_TOKEN + '?open=1', UA.twitterbot],
+      ['/w/' + GOOD_TOKEN + '?open', UA.imessage],
+      ['/w/' + GOOD_TOKEN, UA.person],
+      ['/w/' + GOOD_TOKEN, UA.safari],
+      ['/w/' + GOOD_TOKEN, UA.gptbot],
+      ['/w/', UA.twitterbot],
+      ['/w/' + GOOD_TOKEN + '/extra', UA.twitterbot],
+      ['/w/' + GOOD_TOKEN + '/', UA.twitterbot],
+    ];
+    for (const [route, ua] of cases) {
+      const shell = new Response(SHELL, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      const assets = jest.fn(async () => shell);
+      const { context, res } = await run(SITE + route, {
+        headers: { 'User-Agent': ua, 'If-None-Match': '"abc"' },
+        env: { ASSETS: { fetch: assets } },
+      });
+      expect([route, ua, res === shell]).toEqual([route, ua, true]);
+      expect(context.next).not.toHaveBeenCalled();
+      const asked = assets.mock.calls[0][0];
+      expect([route, new URL(asked.url).pathname]).toEqual([route, '/i']);
+      expect(asked.headers.get('If-None-Match')).toBe('"abc"');
+    }
+    // Bare /w is its own file.
+    const { context, res } = await run(SITE + '/w', { headers: { 'User-Agent': UA.twitterbot } });
+    expect(res === context.staticAnswer).toBe(true);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   test('"/" takes index.html if /landing has no file, never the 404 page', async () => {
     // The build always writes build/landing.html (the snapshot, or the shell
     // when prerendering fails); this is the backstop for one without it.
@@ -752,6 +831,18 @@ describe('the app-site-association function', () => {
     expect(res.headers.get('Cache-Control')).toBe('public, max-age=3600');
     expect(await res.text()).toBe(build.appSiteAssociation());
     expectSecurityHeaders(res);
+  });
+
+  test('the file hands the iPhone app /i/ links and never /w/ ones', () => {
+    process.env.APPLE_TEAM_ID = fakeTeamId();
+    const { components } = JSON.parse(build.appSiteAssociation()).applinks.details[0];
+    const pattern = (c) => new RegExp('^' + c['/'].split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$');
+    const claiming = (at) => components.filter((c) => !c.exclude && pattern(c).test(at)).map((c) => c['/']);
+    expect(claiming('/i/' + GOOD_TOKEN)).toEqual(['/i/*']);
+    // A plan started on the website has no account behind it, and the app cannot answer one.
+    for (const at of ['/w/' + GOOD_TOKEN, '/w/', '/w', '/start']) expect([at, claiming(at)]).toEqual([at, []]);
+    expect(components.map((c) => c['/']).filter((p) => /^\/w(\/|\*|$)/.test(p))).toEqual([]);
+    expect(read('api/apple-app-site-association.js')).not.toMatch(/['"]\/w[/*'"]/);
   });
 
   test('without a Team ID it says so with an uncached 503', async () => {

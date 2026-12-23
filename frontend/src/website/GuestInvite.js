@@ -4,12 +4,15 @@ import { samePlace } from '../lib/venuePick';
 import Icons from '../components/ui/Icons';
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { lsGet } from '../lib/storage';
+import { guestKeyFor, guestLinkAt, startedPlanHere } from '../lib/guestLink';
+import { holdConsentBar } from '../lib/consentBarHold';
 import useRestoredPage from '../hooks/useRestoredPage';
 import './GuestInvite.css';
 
 const API = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
 
-// Guest invite (/i/:token) — the growth channel's entire first impression.
+// Guest invite (/i/:token, and /w/:token for a plan started on the website): the growth
+// channel's entire first impression.
 
 // Matches the server's param('token').isLength({ min: 8, max: 64 }) in
 // backend/routes/guest.js.
@@ -31,12 +34,6 @@ const VENUES_SENT_MAX = 12;
 // Escaped rather than literal so the source file stays pure ASCII and cannot
 // pick up mojibake from a tool that guesses the encoding wrong.
 const DOT = String.fromCharCode(0xb7);
-
-// decodeURIComponent throws a URIError on a lone "%" or a half-written escape, which a
-// mangled paste produces easily.
-const safeDecode = (s) => {
-  try { return decodeURIComponent(s); } catch { return s; }
-};
 
 const readStore = (key) => {
   try {
@@ -298,9 +295,8 @@ function Fact({ glyph, label, children }) {
 }
 
 export default function GuestInvite() {
-  const rawToken = window.location.pathname.split('/i/')[1] || '';
-  const token = safeDecode(rawToken.split('/')[0].split('?')[0]).trim();
-  const storageKey = `flock_guest_${token}`;
+  const { path: linkPath, token } = guestLinkAt(window.location.pathname);
+  const storageKey = guestKeyFor(token);
   // The identity a first answer is going out under (mintGuestToken above).
   const pendingKey = `${PENDING_KEY_PREFIX}${token}`;
 
@@ -332,7 +328,8 @@ export default function GuestInvite() {
   // guest's own.
   const [ceiling, setCeiling] = useState(null);
   // Whether POST /:token/me knows this browser as the host of a plan started on the website.
-  const [isHost, setIsHost] = useState(false);
+  // Until it answers, the mark this browser kept when it started the plan stands in.
+  const [isHost, setIsHost] = useState(() => startedPlanHere(token));
   const budgetRef = useRef(null);
   // The identity POST /:token/me was last asked about, so the question is
   // put once per identity and not once per render or once per refresh.
@@ -411,6 +408,12 @@ export default function GuestInvite() {
     document.addEventListener('visibilitychange', comeBack);
     return () => document.removeEventListener('visibilitychange', comeBack);
   }, [comeBack]);
+
+  // The page-view question would sit over the link the host came to send.
+  useEffect(() => {
+    holdConsentBar(isHost);
+    return () => holdConsentBar(false);
+  }, [isHost]);
 
   const flock = data && data.flock ? data.flock : null;
   const flockName = (flock && flock.name) || '';
@@ -499,6 +502,8 @@ export default function GuestInvite() {
         name: p.name.trim(),
         rsvp: ANSWERS[p.rsvp] ? p.rsvp : 'none',
         isGuest: p.kind === 'guest',
+        // The guest who started a plan no account has kept yet.
+        isHost: p.isHost === true,
         // === true: an old server sends no such key, and absent is "has not
         // said", never anything else.
         reconfirmed: p.reconfirmed === true,
@@ -566,6 +571,8 @@ export default function GuestInvite() {
     const status = body.status === 'in' || body.status === 'out' ? body.status : null;
     const me = body.budget && typeof body.budget === 'object' ? body.budget : null;
     const next = { ...guest };
+    if (body.isHost === true) next.host = true;
+    else delete next.host;
     if (status) next.status = status;
     if (typeof body.reconfirmed === 'boolean') next.reconfirmed = body.reconfirmed;
     if (me) {
@@ -771,6 +778,7 @@ export default function GuestInvite() {
       name: typed,
       status,
       vote: guest && guest.vote,
+      ...(sameRow && guest.host === true ? { host: true } : {}),
       ...(sameRow && guest.budget ? { budget: guest.budget } : {}),
       ...(sameRow && guest.reconfirmed && guest.status === 'in' && status === 'in' ? { reconfirmed: true } : {}),
     };
@@ -1154,7 +1162,8 @@ export default function GuestInvite() {
   const shown = people.slice(0, ROSTER_SHOWN);
   const hidden = people.length - shown.length;
 
-  const planLink = `${window.location.origin}/i/${encodeURIComponent(token)}`;
+  // The path the page was opened on, so a /w/ link is never handed on as an /i/ one.
+  const planLink = `${window.location.origin}/${linkPath}/${encodeURIComponent(token)}`;
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const copyLink = async () => {
     try {
@@ -1218,9 +1227,8 @@ export default function GuestInvite() {
               )}
             </div>
             <Feedback where="host" feedback={feedback} />
-            <p className="gi-join-lead">Make an account to keep this plan in the app.</p>
             <button type="button" className="gi-host-btn" onClick={() => joinWhenAnswered('/signup')}>
-              Keep this plan
+              Keep this plan in the app
             </button>
           </div>
         </div>
@@ -1271,7 +1279,7 @@ export default function GuestInvite() {
                     </span>
                     <span className="gi-who-name">{p.name}</span>
                     {/* Somebody who answered the link but has no account. */}
-                    {p.isGuest && <span className="gi-who-kind">Guest</span>}
+                    {(p.isHost || p.isGuest) && <span className="gi-who-kind">{p.isHost ? 'Host' : 'Guest'}</span>}
                     {/* Drawn only while the window is open: outside it the flag is a fact
                         about a night nobody is being asked about, and a plan can carry it
                         for a week afterwards. */}
@@ -1405,9 +1413,7 @@ export default function GuestInvite() {
           ) : (
           <>
           {/* Who sees the name, said before it is typed: the one notice at this field. */}
-          {unclaimed ? (
-            <p className="gi-sub">Your name and answer show up here.</p>
-          ) : (
+          {!unclaimed && (
           <p className="gi-sub">
             Your name and answer show up here and in their app. Answering does
             not put you in the chat.

@@ -1,5 +1,6 @@
 import React from 'react';
 import { readConsent, setConsent, consentUnanswered, onConsentChange, onAskAgain } from '../services/analyticsConsent';
+import { consentBarHeld, onConsentBarHold } from '../lib/consentBarHold';
 import { isNativeShell } from '../lib/nativeShell';
 
 /** Both answers are the same size, the same weight and the same distance from the thumb. */
@@ -31,6 +32,12 @@ export default function ConsentBanner({ onAnswer }) {
   // Read once per mount: the shell is decided at boot and does not change.
   // Inside the native app the bar never renders. See the note above WEB_COPY.
   const [inApp] = React.useState(() => isNativeShell());
+  // A page that is holding the bar back (lib/consentBarHold.js).
+  const [held, setHeld] = React.useState(() => consentBarHeld());
+  React.useEffect(() => {
+    setHeld(consentBarHeld());
+    return onConsentBarHold(setHeld);
+  }, []);
 
   // Reopened with no clearance, so it is measured afresh.
   React.useEffect(() => onConsentChange(() => {
@@ -47,7 +54,7 @@ export default function ConsentBanner({ onAnswer }) {
   }), []);
 
   React.useEffect(() => {
-    if (!open || inApp) return undefined;
+    if (!open || inApp || held) return undefined;
     let frame = 0;
     let observer = null;
     const measure = () => {
@@ -83,7 +90,7 @@ export default function ConsentBanner({ onAnswer }) {
       // should keep padding for it.
       document.documentElement.style.removeProperty(HEIGHT_VAR);
     };
-  }, [open, inApp]);
+  }, [open, inApp, held]);
 
   // The bar is the last thing in the page, far from the button that asked for it. A frame
   // later, because Safari can drop a focus given while the page is still making room for it.
@@ -95,7 +102,7 @@ export default function ConsentBanner({ onAnswer }) {
     return () => window.cancelAnimationFrame(frame);
   }, [asked]);
 
-  if (!open || inApp) return null;
+  if (!open || inApp || held) return null;
   const answer = (value) => {
     const before = readConsent();
     setConsent(value);

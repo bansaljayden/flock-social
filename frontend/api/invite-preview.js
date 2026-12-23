@@ -238,10 +238,12 @@ function renderPage(opts) {
       })).toString()
     : OG_IMAGE;
   const ogImageAlt = opts.card ? opts.card.name + ' on Flock' : OG_IMAGE_ALT;
-  const url = opts.token ? esc(CANONICAL_HOST + '/i/' + opts.token) : '';
+  // A plan started on the website is shared as /w/<token>, a path the iPhone app does not claim.
+  const at = opts.path === 'w' ? '/w/' : '/i/';
+  const url = opts.token ? esc(CANONICAL_HOST + at + opts.token) : '';
   // Relative so it stays on whichever host served the page (www, or a preview
   // deployment).
-  const href = opts.token ? esc('/i/' + opts.token + '?open=1') : '/';
+  const href = opts.token ? esc(at + opts.token + '?open=1') : '/';
 
   return '<!doctype html>\n'
     + '<html lang="en">\n'
@@ -311,11 +313,12 @@ function send(res, html, cacheable) {
   res.end(html);
 }
 
-function sendGeneric(res, token) {
+function sendGeneric(res, token, path) {
   send(res, renderPage({
     title: DEFAULT_TITLE,
     description: DEFAULT_DESCRIPTION,
     token: token || '',
+    path,
   }), false);
 }
 
@@ -349,19 +352,20 @@ function readToken(req) {
   return TOKEN_RE.test(trimmed) ? trimmed : '';
 }
 
-async function handler(req, res) {
+// path is 'i', or 'w' for the link of a plan started on the website.
+async function serve(req, res, path) {
   let token = '';
   try {
     token = readToken(req);
 
     // Malformed, missing, or ambiguous.
     if (!token) {
-      sendGeneric(res, '');
+      sendGeneric(res, '', path);
       return;
     }
 
     if (typeof fetch !== 'function') {
-      sendGeneric(res, token);
+      sendGeneric(res, token, path);
       return;
     }
 
@@ -382,7 +386,7 @@ async function handler(req, res) {
       // 400 malformed, 404 revoked or unknown, 429 rate limited, 5xx down.
       // Every one of them is a generic preview, never an error page.
       if (upstream.status !== 200) {
-        sendGeneric(res, token);
+        sendGeneric(res, token, path);
         return;
       }
       payload = await upstream.json();
@@ -394,17 +398,17 @@ async function handler(req, res) {
     // fetch.
     if (!payload || typeof payload !== 'object'
       || !payload.flock || typeof payload.flock !== 'object') {
-      sendGeneric(res, token);
+      sendGeneric(res, token, path);
       return;
     }
 
     const copy = describe(payload);
-    send(res, renderPage({ title: copy.title, description: copy.description, card: copy.card || null, token: token }), true);
+    send(res, renderPage({ title: copy.title, description: copy.description, card: copy.card || null, token: token, path }), true);
   } catch (err) {
     // Aborts, DNS failures, malformed JSON, anything at all.
     console.error('invite-preview: falling back to default tags:', (err && err.name) || 'Error');
     try {
-      sendGeneric(res, token);
+      sendGeneric(res, token, path);
     } catch (sendErr) {
       // Headers are already flushed. Nothing useful is left to do, and throwing
       // from here would be the 500 this whole file exists to avoid.
@@ -412,7 +416,13 @@ async function handler(req, res) {
   }
 }
 
+function handler(req, res) {
+  return serve(req, res, 'i');
+}
+
 module.exports = handler;
+// The same card for /w/<token> (functions/_middleware.js).
+module.exports.webPlan = (req, res) => serve(req, res, 'w');
 
 // Named handles for unit testing. Vercel treats the function itself as the
 // handler and ignores extra properties hung off it.
