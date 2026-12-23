@@ -10,6 +10,7 @@ const { scalarOnly, freeText } = require('../validators/shape');
 // Which of a venue's deals a person sees, the venue page's own rules
 // (utils/venueDeals.js). See voteDealsFor below.
 const { activeDealsForViewers, leadDeals } = require('../utils/venueDeals');
+const { guestVotesFull } = require('../utils/guestRsvp');
 
 const router = express.Router();
 
@@ -131,9 +132,9 @@ async function collectVoteRows(flockId) {
 
   // Guest votes for a venue count for at most the number of votes members cast on the whole flock.
   // Guest RSVPs are capped per flock and not per person, so one holder of the link could otherwise
-  // outvote everyone with no name attached.
+  // outvote everyone with no name attached. GUEST_VOTES_FULL (utils/guestRsvp.js) lifts the cap.
   const memberVotesCast = raw.rows.reduce((n, v) => n + v.member_count, 0);
-  const guestCap = Math.max(memberVotesCast, 1);
+  const guestCap = guestVotesFull() ? Infinity : Math.max(memberVotesCast, 1);
   const weigh = (n) => Math.min(n, guestCap);
 
   const rows = raw.rows.map(v => ({

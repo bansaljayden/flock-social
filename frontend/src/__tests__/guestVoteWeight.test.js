@@ -474,3 +474,72 @@ describe('4. the screen draws the server\'s tally', () => {
     expect(rows.map((v) => [v.venue, v.voters, voteTotal(v)])).toEqual([['Kome', [], 1]]);
   });
 });
+
+
+/**
+ * One member vote for Kome and three link votes for Corvid Coffee, as the server sends them
+ * under each of its two ways of counting guests (backend GUEST_VOTES_FULL).
+ */
+const CAPPED_WIRE = [
+  { venue_name: 'Kome', venue_id: 'p1', vote_count: 1, guest_count: 0, voters: ['Jay'], mine: true },
+  { venue_name: 'Corvid Coffee', venue_id: 'p2', vote_count: 1, guest_count: 3, voters: [], mine: false },
+];
+const FULL_WIRE = [
+  { venue_name: 'Corvid Coffee', venue_id: 'p2', vote_count: 3, guest_count: 3, voters: [], mine: false },
+  { venue_name: 'Kome', venue_id: 'p1', vote_count: 1, guest_count: 0, voters: ['Jay'], mine: true },
+];
+
+describe('5. the screen follows whichever count the server sends', () => {
+  const panelRows = () => screen.getAllByRole('button', { name: /^(Kome|Corvid Coffee), \d+ votes?$/ });
+  const lockRows = (container) => pollRows(container)
+    .filter((r) => within(r).queryByRole('button', { name: 'Lock it in' }))
+    .map((r) => r.querySelector('.chat-truncate').textContent);
+
+  test('guest votes capped: level, the member\'s place first, and nothing called Leading', () => {
+    const votes = normalizeVotes(CAPPED_WIRE, ME);
+    const { container } = mount({ flock: { votes, messages: [corvidCard], memberCount: 4 }, showVotePanel: true });
+    const rows = panelRows();
+    expect(rows.map((b) => b.getAttribute('aria-label'))).toEqual(['Kome, 1 vote', 'Corvid Coffee, 1 vote']);
+    const panel = within(rows[0].closest('.modal-content'));
+    expect(panel.queryByText('Leading')).toBeNull();
+    expect(panel.getAllByText('Tied')).toHaveLength(2);
+    expect(panel.getByText('3 guests')).toBeInTheDocument();
+    expect(pollRows(container).map((r) => r.querySelector('.chat-truncate').textContent)).toEqual(['Kome', 'Corvid Coffee']);
+    expect(lockRows(container)).toEqual(['Kome', 'Corvid Coffee']);
+  });
+
+  test('guest votes in full: the guests\' place leads 3 to 1 on the panel and the poll card, and it alone offers the lock', () => {
+    const votes = normalizeVotes(FULL_WIRE, ME);
+    expect(votes.map((v) => [v.venue, voteTotal(v), v.guestCount])).toEqual([['Corvid Coffee', 3, 3], ['Kome', 1, 0]]);
+    const { p, container } = mount({ flock: { votes, messages: [corvidCard], memberCount: 4 }, showVotePanel: true });
+    const rows = panelRows();
+    expect(rows.map((b) => b.getAttribute('aria-label'))).toEqual(['Corvid Coffee, 3 votes', 'Kome, 1 vote']);
+    const panel = within(rows[0].closest('.modal-content'));
+    expect(panel.queryByText('Tied')).toBeNull();
+    expect(within(rows[0].parentElement).getByText('Leading')).toBeInTheDocument();
+    expect(panel.getAllByText('Leading')).toHaveLength(1);
+    // Four people voted in either count.
+    expect(panel.getByText(/4 votes cast/)).toBeInTheDocument();
+    expect(screen.getByText('4 of 4 voted')).toBeInTheDocument();
+
+    expect(pollRows(container).map((r) => r.querySelector('.chat-truncate').textContent)).toEqual(['Corvid Coffee', 'Kome']);
+    expect(lockRows(container)).toEqual(['Corvid Coffee']);
+    fireEvent.click(within(pollRows(container)[0]).getByRole('button', { name: 'Lock it in' }));
+    expect(p.updateFlockVenue).toHaveBeenCalledTimes(1);
+    expect(p.updateFlockVenue.mock.calls[0][1]).toMatchObject({ name: 'Corvid Coffee', place_id: 'p2', status: 'confirmed' });
+  });
+
+  test('in full, a tap onto the guests\' place counts the three guests and the reader', () => {
+    const { p, container } = mount({ flock: { votes: normalizeVotes(FULL_WIRE, ME), messages: [corvidCard] } });
+    fireEvent.click(pollRows(container).find((r) => r.textContent.includes('Corvid Coffee')));
+    const [, rows] = p.updateFlockVotes.mock.calls[0];
+    expect(rows.filter((v) => voteTotal(v) > 0).map((v) => [v.venue, voteTotal(v)])).toEqual([['Corvid Coffee', 4]]);
+  });
+
+  test('the app is told the count and never reads the switch', () => {
+    for (const file of [APP, SCREEN, read('screens', 'FlockDetail.js'), read('website', 'GuestInvite.js'),
+      read('components', 'chat', 'cards', 'PollCard.js'), read('services', 'api.js')]) {
+      expect(file).not.toMatch(/GUEST_VOTES_FULL/);
+    }
+  });
+});
