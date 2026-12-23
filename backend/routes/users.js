@@ -2492,6 +2492,8 @@ module.exports = router;
 // duplicate-email check:
 //
 // There is no require cycle: routes/users.js does not require routes/auth.js.
+// The keyed digest, for the address a web plan was started from (routes/guest.js).
+module.exports.identityDigest = identityDigest;
 module.exports.isIdentityBanned = isIdentityBanned;
 module.exports.rejectIfBannedIdentity = rejectIfBannedIdentity;
 module.exports.purgeExpiredBannedIdentities = purgeExpiredBannedIdentities;

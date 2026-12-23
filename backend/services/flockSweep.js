@@ -5,6 +5,7 @@ const pool = require('../config/database');
 // Each run reports to the stalled-job check, so a sweep broken by a migration
 // is an alert the same day instead of last month's plans quietly staying live.
 const { recordJobRun } = require('../utils/serverFault');
+const { reportedPlanContentInsert } = require('../utils/reportEvidence');
 
 // Every half hour. The grace period is measured in hours, so the only cost of
 // being a few minutes late is a few minutes.
@@ -13,6 +14,10 @@ const FLOCK_SWEEP_INTERVAL_MS = 30 * 60 * 1000;
 const DEFAULT_GRACE_HOURS = 12;
 const MIN_GRACE_HOURS = 1;
 const MAX_GRACE_HOURS = 24 * 14;
+
+// A plan started on the website that no account kept goes, with its guest answers and its link,
+// this long after its time.
+const UNCLAIMED_PLAN_KEEP_DAYS = 30;
 
 // The catch below turns that into one console line, the next pass thirty minutes later
 // inherits exactly the same backlog, and it fails exactly the same way, forever.
@@ -35,6 +40,53 @@ function graceHours() {
 /** Default ON. Set FLOCK_SWEEP_ENABLED=false to stop it. */
 function flockSweepEnabled() {
   return String(process.env.FLOCK_SWEEP_ENABLED || '').toLowerCase() !== 'false';
+}
+
+// The guest names an open report points at are copied first, as a plan delete does.
+const PRESERVE_PURGED_PLAN_CONTENT_SQL = reportedPlanContentInsert((col) => `${col} = ANY($1::int[])`);
+
+/** Delete the web plans nobody kept. Resolves to how many went. */
+async function purgeUnclaimedWebPlans() {
+  let gone = 0;
+  for (let batch = 0; batch < SWEEP_MAX_BATCHES; batch++) {
+    const client = await pool.connect();
+    let n = 0;
+    try {
+      await client.query('BEGIN');
+      // FOR UPDATE is the lock a claim takes, so a plan being kept right now is skipped.
+      const due = await client.query(
+        `SELECT id FROM flocks
+          WHERE creator_id IS NULL
+            AND web_ip_hash IS NOT NULL
+            AND COALESCE(event_time, created_at) < (NOW() AT TIME ZONE 'UTC') - make_interval(days => $1::int)
+          ORDER BY id
+          LIMIT $2::int
+          FOR UPDATE SKIP LOCKED`,
+        [UNCLAIMED_PLAN_KEEP_DAYS, SWEEP_BATCH_SIZE]
+      );
+      const ids = due.rows.map((r) => r.id);
+      if (ids.length > 0) {
+        await client.query(PRESERVE_PURGED_PLAN_CONTENT_SQL, [ids]);
+        const deleted = await client.query(
+          'DELETE FROM flocks WHERE id = ANY($1::int[]) AND creator_id IS NULL AND web_ip_hash IS NOT NULL',
+          [ids]
+        );
+        n = deleted.rowCount || 0;
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+    gone += n;
+    if (n < SWEEP_BATCH_SIZE) break;
+  }
+  if (gone > 0) {
+    console.log(`[flockSweep] deleted ${gone} web plan${gone === 1 ? '' : 's'} nobody kept, ${UNCLAIMED_PLAN_KEEP_DAYS} days past their time`);
+  }
+  return gone;
 }
 
 /**
@@ -99,6 +151,7 @@ async function runFlockCompletionSweep(io) {
         console.error('[flockSweep] completion fan-out failed:', err.message);
       }
     }
+    await purgeUnclaimedWebPlans();
     recordJobRun('flockSweep', true, null, FLOCK_SWEEP_INTERVAL_MS);
     return moved;
   } catch (err) {
@@ -110,6 +163,8 @@ async function runFlockCompletionSweep(io) {
 
 module.exports = {
   runFlockCompletionSweep,
+  purgeUnclaimedWebPlans,
+  UNCLAIMED_PLAN_KEEP_DAYS,
   flockSweepEnabled,
   graceHours,
   FLOCK_SWEEP_INTERVAL_MS,

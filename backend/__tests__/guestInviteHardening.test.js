@@ -262,7 +262,8 @@ test('the preview answers with a fixed allowlist and nothing else', async () => 
   // The group's banded number reaches only a guest who has answered the plan, through
   // POST /:token/me, keyed on their server-issued identity (PART 8 pins that).
   assert.deepStrictEqual(Object.keys(res.body).sort(),
-    ['budget', 'flock', 'full', 'going', 'guestsFull', 'host', 'people', 'reconfirm', 'venues']);
+    ['budget', 'flock', 'full', 'going', 'guestsFull', 'host', 'people', 'reconfirm', 'unclaimed', 'venues']);
+  assert.strictEqual(res.body.unclaimed, false, 'a plan an account made is nobody\'s to keep');
   assert.strictEqual(res.body.budget, null, 'a plan that is not matching budgets publishes nothing about one');
   assert.strictEqual(res.body.reconfirm, null, 'no window has been opened on this plan');
   assert.strictEqual(res.body.guestsFull, false, 'nowhere near the guest ledger cap');
