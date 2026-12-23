@@ -36,7 +36,7 @@ import VenueDashboard from '../screens/VenueDashboard';
 import VenueOnboarding from '../screens/VenueOnboarding';
 import { PromoModal, EventModal } from '../App';
 import { venueKeepsNights, venueClosingAsks } from '../lib/venueTime';
-import { venueWords, venueGoalLabel } from '../lib/venueWords';
+import { venueWords, venueGoalLabel, listingCategory } from '../lib/venueWords';
 import { localDayString } from '../lib/venueEvents';
 import { PROMO_CUSTOM } from '../lib/promoChoice';
 
@@ -290,12 +290,12 @@ describe('the dashboard', () => {
     const cafe = dashboard(CAFE, { venueTab: 'analytics', venueTier: 'pro' });
     await settle();
     expect(screen.getByLabelText('Deal').getAttribute('placeholder')).toBe('e.g., 10% off for groups of four');
-    expect(screen.getByLabelText('When the deal runs').getAttribute('placeholder')).toBe('e.g., 2 to 4pm, Tuesday to Thursday');
+    expect(screen.getByLabelText('When the deal runs').getAttribute('placeholder')).toBe('e.g., 2 to 4pm');
     cafe.unmount();
     dashboard(BAR, { venueTab: 'analytics', venueTier: 'pro' });
     await settle();
     expect(screen.getByLabelText('Deal').getAttribute('placeholder')).toBe('e.g., Half-price wings until 8pm');
-    expect(screen.getByLabelText('When the deal runs').getAttribute('placeholder')).toBe('e.g., 5 to 7pm, Tuesday to Thursday');
+    expect(screen.getByLabelText('When the deal runs').getAttribute('placeholder')).toBe('e.g., 5 to 7pm');
   });
 
   test("the hours editor's example runs 9 to 5 for a cafe and 4 to 11 for a bar", async () => {
@@ -371,5 +371,33 @@ describe('the deal and event editors', () => {
     render(<EventModal editing={null} category={BAR} colors={colors} onSave={jest.fn()} onCancel={jest.fn()} />);
     expect(screen.getByLabelText('Event title').getAttribute('placeholder')).toBe('e.g., Live Jazz Night');
     expect(screen.getByLabelText('Event time').getAttribute('placeholder')).toBe('e.g., 9 PM');
+  });
+});
+
+describe("the type a listing's own types pick", () => {
+  test('a coffee shop is a cafe, a wine bar is a bar, and a barber shop is neither', () => {
+    expect(listingCategory(['coffee_shop', 'cafe', 'food'])).toBe('Cafe / Coffee');
+    expect(listingCategory(['wine_bar', 'restaurant'])).toBe('Bar / Nightclub');
+    expect(listingCategory(['italian_restaurant', 'bar'])).toBe('Restaurant');
+    expect(listingCategory(['night_club'])).toBe('Bar / Nightclub');
+    expect(listingCategory(['barber_shop', 'point_of_interest'])).toBe('');
+    expect(listingCategory(['bowling_alley'])).toBe('');
+    expect(listingCategory(undefined)).toBe('');
+  });
+});
+
+describe('the settings editor in the light tone', () => {
+  test('every colour it names is one the app defines in both themes', () => {
+    const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
+    const css = fs.readFileSync(path.join(__dirname, '..', 'index.css'), 'utf8');
+    const from = app.indexOf('const venueIntakeTone = (dark) => (dark ? {');
+    const light = app.slice(app.indexOf('} : {', from), app.indexOf('});', from));
+    const names = [...new Set([...light.matchAll(/var\((--[a-z-]+)\)/g)].map((m) => m[1]))];
+    expect(names.length).toBeGreaterThanOrEqual(5);
+    const dark = css.slice(css.indexOf('[data-theme="dark"] {'));
+    for (const name of names) {
+      expect(css).toMatch(new RegExp(`\\s${name}: [#r]`));
+      expect(dark).toMatch(new RegExp(`\\s${name}: [#r]`));
+    }
   });
 });

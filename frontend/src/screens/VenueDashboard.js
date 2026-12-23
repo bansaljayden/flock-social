@@ -1484,7 +1484,7 @@ export default function VenueDashboard({
                 maxLength={PROMO_CUSTOM_MAX}
                 initialValue={dealCustomTime}
                 onCommit={setDealCustomTime}
-                placeholder={`${words.dealTime}, Tuesday to Thursday`}
+                placeholder={words.dealTime}
                 style={{ width: '100%', padding: '10px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-meta)', marginBottom: '8px', boxSizing: 'border-box', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
               />
             )}

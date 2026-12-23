@@ -5,7 +5,7 @@ import { forgetVenueIntent } from '../services/venueIntent';
 import { lsSet } from '../lib/storage';
 import { clearVenueDraft } from '../lib/venueOnboardingDraft';
 import { venueClosingAsks, venueTimesReadable } from '../lib/venueTime';
-import { venueWords, venueGoalLabel } from '../lib/venueWords';
+import { venueWords, venueGoalLabel, listingCategory } from '../lib/venueWords';
 import { queueSync } from '../services/userSettings';
 import { listenForKeyboard } from '../hooks/useKeyboardInset';
 import { isTextField, keyboardHeightNow, KEYS_GAP } from '../hooks/useScrollBoxKeyboard';
@@ -179,14 +179,12 @@ export default function VenueOnboarding({
               <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '4px', borderRadius: 'var(--r-md)', overflow: 'hidden', border: '1px solid rgba(148,163,184,0.15)', backgroundColor: 'rgba(15,23,42,0.95)', zIndex: 10 }}>
                 {venueSearchResults.map((v, i) => (
                   <button className="hit44" key={v.place_id || i} onClick={() => {
-                    const cat = (v.types || [])[0]?.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) || '';
-                    const categoryMap = { 'Bar': 'Bar / Nightclub', 'Night Club': 'Bar / Nightclub', 'Restaurant': 'Restaurant', 'Cafe': 'Cafe / Coffee', 'Brewery': 'Brewery / Winery', 'Winery': 'Brewery / Winery' };
-                    const matchedCat = Object.entries(categoryMap).find(([k]) => cat.toLowerCase().includes(k.toLowerCase()));
+                    const matchedCat = listingCategory(v.types);
                     setVenueOnboardingData(d => ({
                       ...d,
                       businessName: v.name,
                       location: v.formatted_address || v.vicinity || d.location,
-                      category: matchedCat ? matchedCat[1] : d.category,
+                      category: matchedCat || d.category,
                       googlePlaceId: v.place_id,
                     }));
                     setVenueSearchQuery(v.name);
