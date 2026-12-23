@@ -482,9 +482,10 @@ test('the socket vote tally counts what the REST tally counts', async () => {
     // The plan's row, locked after flockvote: and before any vote row
     // (routes/venues.js VOTE_WRITE_LOCK_SQL).
     [/SELECT id FROM flocks WHERE id = \$1 FOR SHARE/, [{ id: 42 }]],
+    [/flock_venue_options/, []],
     [/DELETE FROM venue_votes/, []],
     [/INSERT INTO venue_votes/, []],
-    // routes/venues.js collectVoteRows runs two statements: members, then guests.
+    // routes/venues.js collectVoteRows reads members, guests and the places put up.
     [/FROM venue_votes vv/, [
       { venue_name: "Joe's Bar", venue_id: 'abc', member_count: 1, voter_rows: [{ id: 1, name: 'Ava' }] },
     ]],

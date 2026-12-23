@@ -11,6 +11,7 @@ const { scalarOnly, freeText } = require('../validators/shape');
 // (utils/venueDeals.js). See voteDealsFor below.
 const { activeDealsForViewers, leadDeals } = require('../utils/venueDeals');
 const { guestVotesFull } = require('../utils/guestRsvp');
+const { listVenueOptions, recordVenueOption, withdrawVenueOption } = require('../utils/venueOptions');
 
 const router = express.Router();
 
@@ -84,7 +85,7 @@ const VOTE_WRITE_LOCK_SQL = `SELECT id FROM flocks WHERE id = $1 FOR SHARE`;
 // Every tally in this file comes from here so the REST responses, the socket
 // broadcasts and the GET all agree: member votes carry identities (kept
 // internally so each recipient's blocked users can be stripped), guest-link
-// votes are counts only.
+// votes are counts only. A place put up with no vote on it now comes last, with zeros.
 async function collectVoteRows(flockId) {
   // Grouped by name alone, as the unique key is. Grouping by place id too splits one venue into
   // several rows and counts its guest votes twice.
@@ -126,8 +127,10 @@ async function collectVoteRows(flockId) {
     throw err;
   });
 
-  // Both at once: this runs on every vote, un-vote, guest vote and open of the list.
-  const [raw, guests] = await Promise.all([memberTally, guestTally]);
+  // All at once: this runs on every vote, un-vote, guest vote and open of the list.
+  const [raw, guests, options] = await Promise.all([
+    memberTally, guestTally, listVenueOptions((q, p) => pool.query(q, p), flockId),
+  ]);
   const guestByVenue = Object.fromEntries(guests.rows.map(g => [g.venue_name, g.guest_count]));
 
   // Guest votes for a venue count for at most the number of votes members cast on the whole flock.
@@ -149,6 +152,15 @@ async function collectVoteRows(flockId) {
   for (const [name, n] of Object.entries(guestByVenue)) {
     if (!rows.some(r => r.venue_name === name)) {
       rows.push({ venue_name: name, venue_id: null, member_count: 0, guest_count: n, guest_weight: weigh(n), voter_rows: [] });
+    }
+  }
+  for (const o of options) {
+    const row = rows.find(r => r.venue_name === o.venue_name);
+    if (!row) {
+      rows.push({ venue_name: o.venue_name, venue_id: o.venue_id, member_count: 0, guest_count: 0, guest_weight: 0, voter_rows: [] });
+    } else if (!row.venue_id) {
+      // A row only guests vote on carries no place id of its own.
+      row.venue_id = o.venue_id;
     }
   }
   return rows;
@@ -386,6 +398,7 @@ router.post('/:id/vote',
           }
           return res.status(409).json({ error: 'The plan changed while your vote was being saved. Try again.' });
         }
+        await recordVenueOption((q, p) => client.query(q, p), flockId, req.user.id, venue_name, venue_id);
         await client.query('COMMIT');
         vote = upsert.rows[0];
       } catch (err) {
@@ -462,6 +475,9 @@ router.delete('/:id/vote', flockIdParam(), async (req, res) => {
             refusal = { status: 409, error: 'The plan changed while your vote was being taken back. Try again.' };
           }
         }
+      }
+      for (const r of removed.rows) {
+        await withdrawVenueOption((q, p) => client.query(q, p), flockId, req.user.id, r.venue_name);
       }
       // An empty delete wrote nothing, so a refusal and a quiet 200 end the
       // transaction the same way.

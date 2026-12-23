@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { onlySuggests, plansTakingAPlace, samePlace, withMyVoteOn, withPlansPlace } from '../lib/venuePick';
+import { onlySuggests, plansTakingAPlace, samePlace, withMyVoteOn, withoutMyVote, withPlansPlace } from '../lib/venuePick';
 import PlanChooserHost, { closePlanChooser, openPlanChooser } from '../components/ui/PlanChooser';
 import VenueDetailSheet from '../components/overlays/VenueDetailSheet';
 import ConsumerVenueCard from '../components/venue/ConsumerVenueCard';
@@ -379,4 +379,15 @@ describe('two names for one place', () => {
     expect(samePlace(null, undefined, 'ChIJb', 'ChIJb')).toBe(false);
     expect(samePlace('Lantern Room', null)).toBe(false);
   });
+});
+
+test('taking a vote back leaves every place up, mine at no votes until the server answers', () => {
+  const votes = [
+    { venue: 'Kome', place_id: 'k', voters: ['You'] },
+    { venue: 'Bolete', place_id: 'b', voters: [] },
+    { venue: 'Corvid', place_id: 'c', voters: ['Ana', 'You'] },
+  ];
+  expect(withoutMyVote(votes).map((v) => [v.venue, v.voters])).toEqual([['Kome', []], ['Bolete', []], ['Corvid', ['Ana']]]);
+  expect(votes[0].voters).toEqual(['You']);
+  expect(withoutMyVote(undefined)).toEqual([]);
 });

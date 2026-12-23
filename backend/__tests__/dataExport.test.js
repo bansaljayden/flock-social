@@ -167,7 +167,7 @@ function handle(text, params = []) {
       : [];
     return { rows, rowCount: rows.length };
   }
-  if (['FROM venue_votes', 'FROM dm_venue_votes', 'FROM emoji_reactions',
+  if (['FROM venue_votes', 'FROM flock_venue_options', 'FROM dm_venue_votes', 'FROM emoji_reactions',
        'FROM dm_emoji_reactions', 'FROM venue_reviews', 'FROM venue_feedback',
        'JOIN bill_splits', 'FROM emergency_alerts', 'FROM stories',
        'FROM friendships'].some((s) => has(s))) {

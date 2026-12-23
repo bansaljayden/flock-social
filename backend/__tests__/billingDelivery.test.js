@@ -430,6 +430,7 @@ test('one venue is one row even when members voted for it with different place i
       rows: [{ venue_name: "Joe's Bar", venue_id: 'abc', member_count: 2, voter_rows: [{ id: 1, name: 'Ava' }, { id: 2, name: 'Ben' }] }],
     })],
     [/FROM guest_votes gv/, () => ({ rows: [{ venue_name: "Joe's Bar", guest_count: 2 }] })],
+    [/FROM flock_venue_options vo/, () => ({ rows: [] })],
   ];
 
   const res = await call('GET', '/api/flocks/42/votes');

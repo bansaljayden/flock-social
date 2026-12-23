@@ -110,6 +110,7 @@ pool.query = async (text, params = []) => {
   if (has('FROM user_blocks')) return { rows: [], rowCount: 0 };
 
   // ── routes/venues.js, collectVoteRows ────────────────────────────────────
+  if (has('FROM flock_venue_options vo')) return { rows: [], rowCount: 0 };
   if (has('FROM venue_votes vv')) return { rows: memberVotes, rowCount: memberVotes.length };
   if (has('FROM guest_votes gv')) {
     if (guestVoteFailure) throw guestVoteFailure;

@@ -407,6 +407,17 @@ describe('GuestInvite: the rebuilt screen', () => {
     expect(await where([])).toBe('Good Dog Bar, if the vote holds');
   });
 
+  test('places put up with no votes are choices, and none of them is ahead of the pick', async () => {
+    const none = [{ venue_name: 'Corner Taproom', votes: 0 }, { venue_name: 'Pier 9', votes: 0 }];
+    expect(await where(none)).toBe('Good Dog Bar, if the vote holds');
+    const { container } = mount(okWith({ ...PLAN, venues: none }));
+    await screen.findByRole('heading', { level: 1, name: /friday night out/i });
+    expect(container.querySelectorAll('.gi-fact-v')[1].textContent).toBe('Up for a vote, 2 places');
+    expect(Array.from(container.querySelectorAll('.gi-venue')).map((v) => [
+      v.querySelector('.gi-venue-name').textContent, v.querySelector('.gi-venue-count').textContent.trim(),
+    ])).toEqual([['Corner Taproom', '0 votes'], ['Pier 9', '0 votes']]);
+  });
+
   test('a pick a full list left out is not called behind when it may be level', async () => {
     const places = (n, votes) => Array.from({ length: n }, (_, i) => ({ venue_name: `Place ${i + 1}`, votes }));
     // Thirteen places with one vote each: the server sends twelve, and the pick is the one cut.

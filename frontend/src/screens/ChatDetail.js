@@ -64,7 +64,7 @@ import { hapticSuccess, hapticSelection } from '../services/haptics';
 /* A half-written message, per flock, for the length of the session. */
 import { readFlockDraft, keepFlockDraft, flockDraftGeneration } from '../lib/flockDrafts';
 import { localeTime } from '../lib/localeFormat';
-import { samePlace, withMyVoteOn, withPlansPlace } from '../lib/venuePick';
+import { samePlace, withMyVoteOn, withoutMyVote, withPlansPlace } from '../lib/venuePick';
 import { initialOf } from '../lib/initialOf';
 import { photoFailure } from '../lib/fullPhoto';
 
@@ -1267,14 +1267,7 @@ export default function ChatDetail({
       updateFlockVotes(selectedFlockId, withMyVoteOn(flockVotesAll, { name: venueName, type: venueType, place_id: venuePlaceId }));
     };
 
-    // A row stays while it still counts for something, which is the rule the server's
-    // tally keeps rows by.
-    const handleUnvote = () => {
-      const newVotes = flockVotesAll
-        .map(v => ({ ...v, voters: v.voters.filter(x => x !== 'You') }))
-        .filter(v => voteTotal(v) > 0);
-      updateFlockVotes(selectedFlockId, newVotes);
-    };
+    const handleUnvote = () => updateFlockVotes(selectedFlockId, withoutMyVote(flockVotesAll));
 
     // Confirm takes the vote row, so the place id is kept: its own, then the chat's venue
     // card, then the pins. One PUT carries the venue and the confirmation, so members get one
@@ -1490,9 +1483,7 @@ export default function ChatDetail({
               // Already yours: the tap takes the vote back, the way the vote
               // panel's row does.
               if (mine && (mine.voters || []).includes('You')) {
-                updateFlockVotes(selectedFlockId, current
-                  .map(v => ({ ...v, voters: v.voters.filter(x => x !== 'You') }))
-                  .filter(v => voteTotal(v) > 0));
+                updateFlockVotes(selectedFlockId, withoutMyVote(current));
                 return;
               }
               updateFlockVotes(selectedFlockId, withMyVoteOn(current, vc));

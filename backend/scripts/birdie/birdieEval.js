@@ -169,6 +169,7 @@ pool.query = async (sql, params = []) => {
     return { rows, rowCount: rows.length };
   }
   if (/FROM guest_votes gv JOIN guest_rsvps gr/.test(q)) return { rows: [], rowCount: 0 };
+  if (/FROM flock_venue_options vo/.test(q)) return { rows: [], rowCount: 0 };
   if (/FROM venue_feedback/.test(q)) return { rows: [], rowCount: 0 };
   if (/fm\.user_id = \$2/.test(q)) {
     const f = persona && persona.flocks.find((x) => x.id === Number(params[0]));

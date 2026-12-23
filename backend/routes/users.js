@@ -1806,6 +1806,13 @@ router.get('/export', async (req, res) => {
       [userId], EXPORT_ROW_CAP
     );
 
+    const venueOptions = await exportRows(
+      `SELECT flock_id, venue_name, venue_id, created_at
+         FROM flock_venue_options WHERE added_by = $1
+        ORDER BY created_at ASC, id ASC LIMIT $2`,
+      [userId], EXPORT_ROW_CAP
+    );
+
     const dmVenueVotes = await exportRows(
       `SELECT venue_name, venue_id, created_at
          FROM dm_venue_votes WHERE user_id = $1
@@ -2010,6 +2017,7 @@ router.get('/export', async (req, res) => {
       })),
       budget_submissions: section('budget_submissions', budgets),
       venue_votes: section('venue_votes', venueVotes),
+      venue_suggestions: section('venue_suggestions', venueOptions),
       dm_venue_votes: section('dm_venue_votes', dmVenueVotes),
       emoji_reactions: section('emoji_reactions', reactions),
       dm_emoji_reactions: section('dm_emoji_reactions', dmReactions),
@@ -2050,16 +2058,17 @@ router.get('/export', async (req, res) => {
 // UPDATE, because this transaction deletes the plans the account made.
 const ACCOUNT_FLOCK_LOCKS_SQL = `SELECT id FROM flocks
    WHERE id IN (SELECT id FROM flocks WHERE creator_id = $1
-                UNION SELECT flock_id FROM flock_members WHERE user_id = $1
-                UNION SELECT flock_id FROM messages WHERE sender_id = $1
-                UNION SELECT flock_id FROM venue_votes WHERE user_id = $1
-                UNION SELECT m.flock_id FROM emoji_reactions r JOIN messages m ON m.id = r.message_id WHERE r.user_id = $1
-                UNION SELECT flock_id FROM budget_submissions WHERE user_id = $1
-                UNION SELECT flock_id FROM bill_splits WHERE paid_by = $1
-                UNION SELECT b.flock_id FROM bill_split_shares s JOIN bill_splits b ON b.id = s.bill_id WHERE s.user_id = $1
-                UNION SELECT flock_id FROM flock_invite_links WHERE created_by = $1
-                UNION SELECT flock_id FROM pinned_messages WHERE pinned_by = $1
-                UNION SELECT flock_id FROM guest_rsvps WHERE retired_user_id = $1)
+        UNION SELECT flock_id FROM flock_members WHERE user_id = $1
+        UNION SELECT flock_id FROM messages WHERE sender_id = $1
+        UNION SELECT flock_id FROM venue_votes WHERE user_id = $1
+        UNION SELECT flock_id FROM flock_venue_options WHERE added_by = $1
+        UNION SELECT m.flock_id FROM emoji_reactions r JOIN messages m ON m.id = r.message_id WHERE r.user_id = $1
+        UNION SELECT flock_id FROM budget_submissions WHERE user_id = $1
+        UNION SELECT flock_id FROM bill_splits WHERE paid_by = $1
+        UNION SELECT b.flock_id FROM bill_split_shares s JOIN bill_splits b ON b.id = s.bill_id WHERE s.user_id = $1
+        UNION SELECT flock_id FROM flock_invite_links WHERE created_by = $1
+        UNION SELECT flock_id FROM pinned_messages WHERE pinned_by = $1
+        UNION SELECT flock_id FROM guest_rsvps WHERE retired_user_id = $1)
    ORDER BY id
    FOR UPDATE`;
 
