@@ -2,10 +2,14 @@
 // headers on every response a Function builds.
 import SECURITY from '../cloudflare/security-headers.json';
 import USER_AGENTS from '../cloudflare/user-agents.json';
-import { marketingPage, invitePreview, demoRelay } from './_lib/handlers.js';
+import { marketingPage, invitePreview, venuePreview, demoRelay } from './_lib/handlers.js';
 import { withByteRanges } from './_lib/range.js';
 
 const PREVIEW_BOT_UA = new RegExp('(?:' + USER_AGENTS.previewBots + ')');
+// Snapchat's and Pinterest's own browsers carry the app's name, which is also in the list of
+// preview bots. Somebody holding a phone gets the page.
+const IN_APP_UA = /(?:iPhone|iPad|iPod|Android).*(?:Snapchat\/|\[Pinterest\/)/;
+const wantsPreview = (ua) => PREVIEW_BOT_UA.test(ua) && !IN_APP_UA.test(ua);
 const AI_CRAWLER_UA = new RegExp('(?:' + USER_AGENTS.aiCrawlers + ')');
 
 // vercel.json "/i/:token": exactly one path segment, so /i, /i/ and /i/a/b
@@ -13,6 +17,9 @@ const AI_CRAWLER_UA = new RegExp('(?:' + USER_AGENTS.aiCrawlers + ')');
 // /w/<token> is the same page for a plan started on the website, on a path
 // the iPhone app does not claim.
 const INVITE = /^\/([iw])\/([^/]+)$/;
+
+// A venue's link (website/PlanLink.js).
+const VENUE = /^\/plan\/([^/]+)$/;
 
 // vercel.json "/relay/public/:path*": zero or more segments.
 const RELAY = /^\/relay\/public(?:\/(.*))?$/;
@@ -62,6 +69,11 @@ function inviteShell(context, request) {
   return context.env.ASSETS.fetch(new Request(new URL('/i', request.url), request));
 }
 
+// A venue's link for everybody but a preview bot: the /plan file, the shell under /plan's headers.
+function venueShell(context, request) {
+  return context.env.ASSETS.fetch(new Request(new URL('/plan', request.url), request));
+}
+
 // build/404.html at its own two URLs.
 async function notFoundPage(context, url) {
   const page = await context.env.ASSETS.fetch(new Request(new URL('/404', url)));
@@ -97,10 +109,16 @@ export async function onRequest(context) {
 
   // vercel.json:288-303, in that order: ?open wins over the bot check.
   const invite = INVITE.exec(path);
-  if (invite && !url.searchParams.has('open') && PREVIEW_BOT_UA.test(ua)) {
+  if (invite && !url.searchParams.has('open') && wantsPreview(ua)) {
     return finish(await invitePreview(context, invite[2], url.searchParams, invite[1] === 'w'), url);
   }
   if (path.startsWith('/i/') || path.startsWith('/w/')) return inviteShell(context, request);
+
+  const venue = VENUE.exec(path);
+  if (venue && !url.searchParams.has('open') && wantsPreview(ua)) {
+    return finish(await venuePreview(request, venue[1]), url);
+  }
+  if (path.startsWith('/plan/')) return venueShell(context, request);
 
   // vercel.json:304-325
   if (Object.prototype.hasOwnProperty.call(MARKETING, path)) {

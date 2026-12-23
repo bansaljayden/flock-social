@@ -85,22 +85,17 @@ function filesUnder(dir, found = []) {
 }
 
 // The marketing routes whose page chunk is named in src/index.js, so its
-// hashed file can be found in asset-manifest.json after every build. /plan/*
-// is here too: it is answered with index.html, which the app's other paths
-// share, so its hint cannot be in the HTML (SHELL_CHUNKS below). `shell` marks
-// it: its chunk is asked for at main.js's priority and its font is left to the
-// page, so nothing is sent ahead of the script that draws the loading screen.
+// hashed file can be found in asset-manifest.json after every build.
 const ROUTE_CHUNKS = [
   { route: '/', chunk: 'landing' },
   { route: '/how-it-works', chunk: 'howitworks' },
   { route: '/flux', chunk: 'flux' },
   { route: '/ai', chunk: 'aipage' },
-  { route: '/plan/*', chunk: 'planlink', shell: true },
 ];
 
 // The routes with a copy of the shell to themselves (APP_ROUTES) whose first chunk is named in
 // src/index.js. The copy asks for the chunk with the HTML. /i's copy also answers /i/<token>
-// and /w/<token> (functions/_middleware.js). The named chunk is all the manifest tells: a
+// and /w/<token>, and /plan's answers /plan/<place id> (functions/_middleware.js). The named chunk is all the manifest tells: a
 // route's shared chunks are still found by main.js.
 const SHELL_CHUNKS = [
   { route: '/start', chunk: 'startplan' },
@@ -108,6 +103,7 @@ const SHELL_CHUNKS = [
   { route: '/signup', chunk: 'app' },
   { route: '/i', chunk: 'guestinvite' },
   { route: '/w', chunk: 'guestinvite' },
+  { route: '/plan', chunk: 'planlink' },
 ];
 
 // Preloaded with the HTML below and in each prerendered page.
@@ -132,14 +128,14 @@ function routePreloads(out, prerendered = []) {
   if (!urls) return '';
   const font = urls.find((u) => DISPLAY_FONT.test(u));
   const blocks = [];
-  for (const { route, chunk, shell } of ROUTE_CHUNKS) {
+  for (const { route, chunk } of ROUTE_CHUNKS) {
     const static_ = prerendered.includes(route);
     const js = !static_ && chunkFile(urls, chunk, 'js');
     const css = !static_ && chunkFile(urls, chunk, 'css');
     const links = [];
     if (css) links.push('<' + css + '>; rel=preload; as=style');
-    if (js) links.push('<' + js + '>; rel=preload; as=script' + (shell ? '; fetchpriority=low' : ''));
-    if (font && !shell && (links.length || static_)) links.push('<' + font + '>; rel=preload; as=font; type="font/woff2"; crossorigin');
+    if (js) links.push('<' + js + '>; rel=preload; as=script');
+    if (font && (links.length || static_)) links.push('<' + font + '>; rel=preload; as=font; type="font/woff2"; crossorigin');
     if (links.length) blocks.push(route + '\n  Link: ' + links.join(', '));
   }
   return blocks.length ? '\n' + blocks.join('\n\n') + '\n' : '';
@@ -361,6 +357,8 @@ const APP_ROUTES = [
   // middleware also answers /i/<token> and /w/<token> with, its /w twin, and
   // the moderation console.
   '/i', '/w', '/admin/moderation',
+  // What the middleware answers a venue's /plan/<place id> with.
+  '/plan',
   // Sign in with Apple's registered return URL for the website.
   '/auth/apple/callback',
 ];

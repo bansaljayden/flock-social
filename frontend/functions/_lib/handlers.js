@@ -54,6 +54,11 @@ export function invitePreview(context, token, searchParams, webPlan = false) {
   return edgeCached(context, key, run);
 }
 
+// A venue's /plan/<place id> link. Never kept, so a venue that loses its check loses its name here.
+export function venuePreview(request, place) {
+  return runNodeHandler(invitePreviewHandler.venue, nodeRequest(request, '/api/invite-preview', { place }, new URLSearchParams()));
+}
+
 // The visitor address the relay signs comes from CF-Connecting-IP only, passed in the
 // x-real-ip slot that clientAddress() reads first.
 export function demoRelay(request, path, searchParams) {

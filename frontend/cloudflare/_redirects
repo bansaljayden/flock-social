@@ -34,7 +34,8 @@
 #
 # /add/<code> is a friend's code (website/FriendLink.js, a page of src/index.js
 # rather than an app route): the shell serves it and the page reads the path.
-# /plan/<place id>, a venue's link (website/PlanLink.js), is another such page.
+# /plan/<place id>, a venue's link (website/PlanLink.js), is answered by the middleware. Its rule
+# here is for a day the Functions do not run, so a printed QR code still opens.
 # /start (website/StartPlan.js) has no id, so it is one of the files the build writes.
 /app/* / 200
 /checkin/* / 200

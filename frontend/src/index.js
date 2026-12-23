@@ -843,6 +843,13 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
+    // The same link with its place cut off.
+    id: 'plan-link',
+    test: (p) => p === '/plan' && !isNativeShell,
+    load: () => import(/* webpackChunkName: "planlink" */ './website/PlanLink'),
+    Loading: PaperLoading,
+  },
+  {
     // A plan started with no account (website/StartPlan.js). Never in the native shell, like
     // /plan/.
     id: 'start-plan',
