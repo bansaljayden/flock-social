@@ -591,9 +591,10 @@ test('the host keeps the plan: the account adopts it, the host row retires, the 
   assert.strictEqual((await planRow(plan.flockId)).web_ip_hash, 'kept');
   const member = await one('SELECT status FROM flock_members WHERE flock_id = $1 AND user_id = $2', [plan.flockId, maya.id]);
   assert.strictEqual(member.status, 'accepted');
-  const host = await one('SELECT is_hidden, retired_at FROM guest_rsvps WHERE guest_token = $1', [plan.guestToken]);
+  const host = await one('SELECT is_hidden, retired_at, retired_user_id FROM guest_rsvps WHERE guest_token = $1', [plan.guestToken]);
   assert.strictEqual(host.is_hidden, true);
   assert.ok(host.retired_at);
+  assert.strictEqual(host.retired_user_id, maya.id);
   const vote = await one('SELECT venue_name FROM venue_votes WHERE flock_id = $1 AND user_id = $2', [plan.flockId, maya.id]);
   assert.strictEqual(vote.venue_name, VENUE.name);
   const other = await one('SELECT is_hidden FROM guest_rsvps WHERE guest_token = $1', [friend.body.guestToken]);

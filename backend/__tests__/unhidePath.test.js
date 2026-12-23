@@ -390,7 +390,7 @@ test('the takedown only matches a row whose state it changes, and a retired gues
   // The column is the target's own since migration 114: a venue reply is
   // hidden through venue_reply_hidden on the review's row.
   assert.match(src, /WHERE id = \$2 AND \(COALESCE\(\$\{target\.column \|\| 'is_hidden'\}, false\) IS DISTINCT FROM \$1\$\{target\.alsoDue \? ` OR \$\{target\.alsoDue\}` : ''\}\)/);
-  assert.match(src, /alsoSet: 'retired_at = NULL', alsoDue: 'retired_at IS NOT NULL'/);
+  assert.match(src, /alsoSet: 'retired_at = NULL, retired_user_id = NULL', alsoDue: 'retired_at IS NOT NULL'/);
 });
 
 test('the takedown table is chosen from the fixed map, never from the request', async () => {
@@ -456,7 +456,7 @@ test('hiding or restoring a guest RSVP clears its retired stamp, and no other ta
     const res = await call('PUT', '/api/admin/reports/7', { action });
     assert.strictEqual(res.status, 200, `${action}: ${res.text}`);
     const [write] = ran(/UPDATE guest_rsvps SET is_hidden/);
-    assert.match(write.sql, /^UPDATE guest_rsvps SET is_hidden = \$1, retired_at = NULL WHERE id = \$2 /, action);
+    assert.match(write.sql, /^UPDATE guest_rsvps SET is_hidden = \$1, retired_at = NULL, retired_user_id = NULL WHERE id = \$2 /, action);
   }
   handlers = moderationHandlers('flock_message', 'messages', { flock_id: 8, notify_a: null, notify_b: null });
   log = [];

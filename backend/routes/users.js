@@ -2058,7 +2058,8 @@ const ACCOUNT_FLOCK_LOCKS_SQL = `SELECT id FROM flocks
                 UNION SELECT flock_id FROM bill_splits WHERE paid_by = $1
                 UNION SELECT b.flock_id FROM bill_split_shares s JOIN bill_splits b ON b.id = s.bill_id WHERE s.user_id = $1
                 UNION SELECT flock_id FROM flock_invite_links WHERE created_by = $1
-                UNION SELECT flock_id FROM pinned_messages WHERE pinned_by = $1)
+                UNION SELECT flock_id FROM pinned_messages WHERE pinned_by = $1
+                UNION SELECT flock_id FROM guest_rsvps WHERE retired_user_id = $1)
    ORDER BY id
    FOR UPDATE`;
 

@@ -607,7 +607,7 @@ describe('a plan kept in the app, reopened on its /w/ link', () => {
     expect(calls.map((c) => c.route)).toEqual(['']);
   });
 
-  test('a guest who joined in the app is told so with the app to open and no second way in, and keeps no mark', async () => {
+  test('a guest who joined in the app is told so with the app to open and no second way in, and is not marked as the starter', async () => {
     window.localStorage.setItem(KEY, JSON.stringify({ guestToken: OTHER, name: 'Riley', status: 'in' }));
     mount({ '': () => reply(200, KEPT), '/me': joinedInApp });
     await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
@@ -621,10 +621,10 @@ describe('a plan kept in the app, reopened on its /w/ link', () => {
     expect(screen.queryByLabelText('Your name')).toBeNull();
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Sign in and open it']);
     expect(document.body.textContent).not.toMatch(/Answer above first/);
-    expect(window.localStorage.getItem(KEY)).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(KEY))).toEqual({ guestToken: OTHER, name: 'Riley', status: 'in', joined: true });
   });
 
-  test('with no mark kept, that guest\'s next visit is the page everyone else sees', async () => {
+  test('that guest\'s next visit asks /me again and says the same', async () => {
     window.localStorage.setItem(KEY, JSON.stringify({ guestToken: OTHER, name: 'Riley', status: 'in' }));
     const first = mount({ '': () => reply(200, KEPT), '/me': joinedInApp });
     await waitFor(() => expect(said()).toBe(1));
@@ -632,9 +632,19 @@ describe('a plan kept in the app, reopened on its /w/ link', () => {
     mount({ '': () => reply(200, KEPT), '/me': joinedInApp });
     await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
     await act(async () => { await Promise.resolve(); });
-    isEveryoneElsesPage();
-    expect(said()).toBe(0);
-    expect(calls.map((c) => c.route)).toEqual(['']);
+    expect(said()).toBe(1);
+    expect(document.querySelector('.gi-eyebrow').textContent).toBe('Sam invited you to');
+    expect(document.querySelector('.gi-join')).toBeNull();
+    expect(document.querySelector('form')).toBeNull();
+    expect(calls.map((c) => c.route)).toEqual(['', '/me']);
+  });
+
+  test('the starter keeps the starter\'s page when the server says that account has left', async () => {
+    started();
+    mount({ '': () => reply(200, KEPT), '/me': () => reply(403, { code: 'LEFT_IN_APP', error: 'Left.' }) });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(KEY))).toEqual({ host: true }));
+    isTheStartersPage();
   });
 
   test('the page-view question is put to the starter again once the plan is kept', async () => {

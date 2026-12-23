@@ -869,7 +869,7 @@ const TAKEDOWN_TARGETS = {
   venue_event: { table: 'venue_events', audience: 'NULL::int AS flock_id, venue_user_id AS notify_a, NULL::int AS notify_b, google_place_id AS place_id' },
   // A guest RSVP has no account behind it, so there is nobody personal to tell; the flock
   // members watching the roster are the whole audience.
-  guest_rsvp: { table: 'guest_rsvps', audience: 'flock_id, NULL::int AS notify_a, NULL::int AS notify_b, NULL::text AS place_id', alsoSet: 'retired_at = NULL', alsoDue: 'retired_at IS NOT NULL', notRestorable: 'retired_at IS NOT NULL' },
+  guest_rsvp: { table: 'guest_rsvps', audience: 'flock_id, NULL::int AS notify_a, NULL::int AS notify_b, NULL::text AS place_id', alsoSet: 'retired_at = NULL, retired_user_id = NULL', alsoDue: 'retired_at IS NOT NULL', notRestorable: 'retired_at IS NOT NULL' },
 };
 
 // Deliberately NOT a push notification: services/pushHelper.js is a no-op

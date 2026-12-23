@@ -119,10 +119,10 @@ async function dispatch(sql, params) {
   }
   // A miss asks whether the row was retired on a join (migration 098).
   // Nobody in this world joined, so a hidden row here is a takedown.
-  if (/^SELECT 1 FROM guest_rsvps WHERE guest_token = \$1 AND flock_id = \$2 AND is_hidden IS TRUE AND retired_at IS NOT NULL LIMIT 1$/.test(flat)) {
+  if (/^SELECT \(retired_user_id IS NULL OR EXISTS \( .+ AS still_member FROM guest_rsvps WHERE guest_token = \$1 AND flock_id = \$2 AND is_hidden IS TRUE AND retired_at IS NOT NULL LIMIT 1$/.test(flat)) {
     const g = world.guests.find((x) => x.flock_id === Number(p[1]) && x.guest_token === String(p[0]).toLowerCase()
       && x.is_hidden && x.retired_at);
-    return g ? { rows: [{ '?column?': 1 }], rowCount: 1 } : { rows: [], rowCount: 0 };
+    return g ? { rows: [{ still_member: true }], rowCount: 1 } : { rows: [], rowCount: 0 };
   }
 
   // The flock row, in each of the projections a budget reader asks for.

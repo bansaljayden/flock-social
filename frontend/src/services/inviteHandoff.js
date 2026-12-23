@@ -82,6 +82,8 @@ export function storedGuestTokens({ name, linkToken } = {}) {
       let entry = null;
       try { entry = JSON.parse(window.localStorage.getItem(key) || 'null'); } catch { entry = null; }
       if (!entry || typeof entry !== 'object' || !looksLikeGuestToken(entry.guestToken)) continue;
+      // Already retired by an earlier join, so there is nothing left for this one to retire.
+      if (entry.joined === true) continue;
       if (wholeName(entry.name) !== account) continue;
       const token = entry.guestToken.toLowerCase();
       if (!out.includes(token)) out.push(token);

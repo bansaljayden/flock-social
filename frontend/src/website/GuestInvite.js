@@ -67,12 +67,18 @@ const carriedIdentityFor = (name, exceptKey, tried = []) => {
       const key = window.localStorage.key(i);
       if (!key || !key.startsWith('flock_guest_') || key === exceptKey) continue;
       const entry = readStore(key);
-      if (entry && entry.guestToken && sameGuestName(entry.name, name) && !tried.includes(entry.guestToken)) return entry.guestToken;
+      if (entry && entry.guestToken && entry.joined !== true && sameGuestName(entry.name, name) && !tried.includes(entry.guestToken)) return entry.guestToken;
     }
   } catch {
     /* no storage, no memory */
   }
   return null;
+};
+
+// The answer this browser holds that the server retired because its person joined in the app.
+const joinedEntry = (key) => {
+  const held = readStore(key);
+  return held && held.guestToken && held.joined === true ? held : null;
 };
 
 const clearStore = (key) => {
@@ -315,7 +321,7 @@ export default function GuestInvite() {
   // A starter's mark with no identity left under it is nobody to answer as.
   const [guest, setGuest] = useState(() => {
     const held = readStore(storageKey);
-    return held && held.guestToken ? held : null;
+    return held && held.guestToken && held.joined !== true ? held : null;
   });
   const [editingName, setEditingName] = useState(false);
   // { kind: 'rsvp' | 'vote', key } rather than a bare string, so a venue that
@@ -346,7 +352,9 @@ export default function GuestInvite() {
   // retires once the plan is kept in the app.
   const [startedHere, setStartedHere] = useState(() => startedPlanHere(token));
   // The server retired this browser's answer because its person joined the plan in the app.
-  const [joinedInApp, setJoinedInApp] = useState(false);
+  // Its identity is kept apart from `guest`: it is only ever asked about again, never answered under.
+  const [joinedAs, setJoinedAs] = useState(() => joinedEntry(storageKey));
+  const [joinedInApp, setJoinedInApp] = useState(!!joinedAs);
   const appNoteRef = useRef(null);
   const budgetRef = useRef(null);
   // The identity POST /:token/me was last asked about, so the question is
@@ -572,7 +580,7 @@ export default function GuestInvite() {
   // and the vote a guest came to give. It waits for a visit that opens already answered, and
   // only while an answer can be given: not on a link that shows no plan, and not once the guest
   // list is full.
-  const cameAnswered = useRef(answered).current;
+  const cameAnswered = useRef(answered || joinedInApp).current;
   const noRoom = !!(data && data.guestsFull === true) && !answered;
   const takesAnswers = phase === 'loading' || (phase === 'ready' && !closed && !noRoom);
   const holdQuestion = !kept && takesAnswers && (isHost || !cameAnswered);
@@ -604,6 +612,8 @@ export default function GuestInvite() {
     setCeiling(null);
     setIsHost(false);
     setStartedHere(false);
+    setJoinedAs(null);
+    setJoinedInApp(false);
   };
   const startOver = () => {
     dropIdentity();
@@ -612,13 +622,19 @@ export default function GuestInvite() {
     setTimeout(() => nameRef.current && nameRef.current.focus(), 0);
   };
   // The server retired this identity because its person joined in the app. The browser that
-  // started the plan stays marked as its starter, with no identity left to answer under.
-  const retireToApp = (tapped) => {
+  // started the plan stays marked as its starter, with no identity left to answer under. Any
+  // other keeps it, so the next visit can ask whether that person is still on the plan.
+  const retireToApp = (guestToken, tapped) => {
     const started = startedPlanHere(token);
+    const entry = { ...(guest || joinedAs), guestToken, joined: true };
     dropIdentity();
     if (started) {
       writeStore(storageKey, { host: true });
       setStartedHere(true);
+    } else {
+      writeStore(storageKey, entry);
+      setJoinedAs(entry);
+      meAskedFor.current = guestToken;
     }
     setJoinedInApp(true);
     say('rsvp', JOINED_IN_APP_NOTE);
@@ -626,14 +642,37 @@ export default function GuestInvite() {
     if (tapped) setTimeout(() => appNoteRef.current && appNoteRef.current.focus(), 0);
   };
 
+  // Another tab learned of the join while this one still showed the form: nothing is sent under
+  // that identity, and the server is asked where it stands.
+  const joinedElsewhere = () => {
+    const held = joinedEntry(storageKey);
+    if (!held) return false;
+    retireToApp(held.guestToken, true);
+    meAskedFor.current = null;
+    return true;
+  };
+  // Its person joined and has since left the plan. The plan's starter keeps the starter's page.
+  const leftInApp = (r) => r.status === 403 && !!r.body && r.body.code === 'LEFT_IN_APP' && !startedPlanHere(token);
+  const saysJoined = (r) => r.status === 403 && !!r.body
+    && (r.body.code === 'JOINED_IN_APP' || (r.body.code === 'LEFT_IN_APP' && startedPlanHere(token)));
+
   // What POST /:token/me said about this identity, taken field by field.
   const mergeMe = (body) => {
-    if (!guest) return;
+    const mine = guest || joinedAs;
+    if (!mine) return;
     setIsHost(body.isHost === true);
     if (body.isHost !== true) setStartedHere(false);
     const status = body.status === 'in' || body.status === 'out' ? body.status : null;
     const me = body.budget && typeof body.budget === 'object' ? body.budget : null;
-    const next = { ...guest };
+    const next = { ...mine };
+    if (joinedAs) {
+      delete next.joined;
+      if (!next.name) next.name = body.name;
+      setJoinedAs(null);
+      setJoinedInApp(false);
+      setEditingName(false);
+      hush('rsvp');
+    }
     if (body.isHost === true) next.host = true;
     else delete next.host;
     if (status) next.status = status;
@@ -684,7 +723,7 @@ export default function GuestInvite() {
   // The public preview carries what anyone with the link may see.
   useEffect(() => {
     if (phase !== 'ready' || !serverHasMe) return undefined;
-    const guestToken = guest && guest.guestToken;
+    const guestToken = (guest || joinedAs || {}).guestToken;
     if (!guestToken || meAskedFor.current === guestToken) return undefined;
     meAskedFor.current = guestToken;
     meAskedAt.current = Date.now();
@@ -699,11 +738,24 @@ export default function GuestInvite() {
       });
       landed = true;
       if (stale || seq !== stateSeq.current) return;
-      if (r.status === 403) {
-        if (r.body && r.body.code === 'JOINED_IN_APP') {
-          retireToApp();
-          return;
+      if (saysJoined(r)) {
+        retireToApp(guestToken);
+        return;
+      }
+      if (leftInApp(r)) {
+        // Another tab may have answered again since, and that answer is this browser's now.
+        const now = readStore(storageKey);
+        const newer = now && now.guestToken && now.guestToken !== guestToken && now.joined !== true ? now : null;
+        dropIdentity(true);
+        hush('rsvp');
+        if (newer) {
+          writeStore(storageKey, newer);
+          setGuest(newer);
+          setEditingName(false);
         }
+        return;
+      }
+      if (r.status === 403) {
         dropIdentity(true);
         complain('rsvp', 'Your earlier answer is not on this plan anymore. Answer again if you are coming.');
         return;
@@ -715,12 +767,13 @@ export default function GuestInvite() {
       stale = true;
       if (!landed && meAskedFor.current === guestToken) meAskedFor.current = null;
     };
-  }, [phase, serverHasMe, guest, token, visit]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, serverHasMe, guest, joinedAs, token, visit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Stash the token, then hand the browser to the app's signup entry. An answer that has just
   // finished passes what it left: the identity it made, or null when the server refused the old one.
   const goJoin = (where, settled) => {
-    const fresh = settled === undefined ? readStore(storageKey) : settled;
+    const stored = joinedEntry(storageKey) ? null : readStore(storageKey);
+    const fresh = settled === undefined ? stored : settled;
     const held = settled === undefined ? guest : settled;
     // Only the sign-up form starts with their name; a sign-in leaves none behind for someone else's sign-up.
     const joinName = where === '/signup' ? (fresh && fresh.name) || (held && held.name) : '';
@@ -740,8 +793,9 @@ export default function GuestInvite() {
     else goJoin(where);
   };
 
-  const submitRsvp = async (status, carried = null, tried = []) => {
+  const submitRsvp = async (status, carried = null, tried = [], startNew = false) => {
     if (busy && !carried) return;
+    if (!carried && !startNew && joinedElsewhere()) return null;
     const typed = (editingName || !guest ? name : (guest.name || '')).trim();
     if (!typed) {
       setNameProblem(true);
@@ -754,7 +808,7 @@ export default function GuestInvite() {
     setPendingRsvp(status); // optimistic: the choice reads as made immediately
     hush('rsvp');
 
-    const held = carried || (guest && guest.guestToken) || (readStore(storageKey) || {}).guestToken;
+    const held = startNew ? null : carried || (guest && guest.guestToken) || (readStore(storageKey) || {}).guestToken;
     let pending = null;
     if (!held) {
       pending = (readStore(pendingKey) || {}).guestToken || mintGuestToken();
@@ -769,7 +823,9 @@ export default function GuestInvite() {
         name: typed,
         status,
         // The store is the tabs' common ground.
-        guestToken: carried || (guest && guest.guestToken) || (readStore(storageKey) || {}).guestToken || pending || undefined,
+        ...(startNew ? { guestToken: pending || undefined } : {
+          guestToken: carried || (guest && guest.guestToken) || (readStore(storageKey) || {}).guestToken || pending || undefined,
+        }),
       }),
     });
     const body = r.body;
@@ -790,10 +846,16 @@ export default function GuestInvite() {
       setPhase('gone');
       return;
     }
-    if (r.status === 403 && body && body.code === 'JOINED_IN_APP') {
+    if (saysJoined(r)) {
       setPendingRsvp(null);
-      retireToApp(true);
+      retireToApp(held || pending, true);
       return null;
+    }
+    // The tap still counts: it goes again as a new guest's answer under the same name.
+    if (!startNew && leftInApp(r)) {
+      dropIdentity();
+      setName(typed);
+      return submitRsvp(status, null, tried, true);
     }
     if (r.status === 403) {
       // Either the RSVP behind this token was removed, or the name itself was
@@ -841,7 +903,7 @@ export default function GuestInvite() {
       guestToken: body.guestToken,
       name: typed,
       status,
-      vote: guest && guest.vote,
+      vote: startNew ? undefined : guest && guest.vote,
       ...(sameRow && guest.host === true ? { host: true } : {}),
       ...(sameRow && guest.budget ? { budget: guest.budget } : {}),
       ...(sameRow && guest.reconfirmed && guest.status === 'in' && status === 'in' ? { reconfirmed: true } : {}),
@@ -872,7 +934,7 @@ export default function GuestInvite() {
 
   const submitVote = async (venueName) => {
     if (busy) return;
-    if (!canVote) return;
+    if (!canVote || joinedElsewhere()) return;
     setBusy({ kind: 'vote', key: venueName });
     setPendingVote(venueName); // optimistic: "Your vote" moves on the tap
     hush('vote');
@@ -940,7 +1002,7 @@ export default function GuestInvite() {
   // routes/budget.js's own settle after its upsert).
   const submitBudget = async (skipped) => {
     if (busy) return;
-    if (!answered || closed) return;
+    if (!answered || closed || joinedElsewhere()) return;
     let amount = null;
     if (!skipped) {
       const typed = budgetText.trim();
@@ -1046,7 +1108,7 @@ export default function GuestInvite() {
   // at once, and the quiet refresh that follows brings everyone else's.
   const submitReconfirm = async () => {
     if (busy) return;
-    if (!answered || closed || !reconfirm) return;
+    if (!answered || closed || !reconfirm || joinedElsewhere()) return;
     setBusy({ kind: 'reconfirm', key: 'me' });
     hush('reconfirm');
 

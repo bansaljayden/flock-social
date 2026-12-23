@@ -1012,6 +1012,88 @@ test('a first name retired on a join stays free for the next person, and its own
   assert.strictEqual(edit.body.code, 'JOINED_IN_APP');
 });
 
+const retiredBy = async (guestToken) => (await pool.query(
+  'SELECT is_hidden, retired_user_id FROM guest_rsvps WHERE guest_token = $1', [guestToken]
+)).rows[0];
+
+// Dana answers the link by name, then joins the plan with an account.
+async function danaJoined(tag) {
+  const host = await mkUser(`Host ${tag}`);
+  const dana = await mkUser('Dana Reed');
+  const flockId = await mkFlock(host, { hoursFromNow: 24 });
+  const link = await mkLinkRow(flockId, host, { revoked: false, expiresInDays: 10 });
+  const answered = await sayAs(link, { name: 'Dana', status: 'in' });
+  assert.strictEqual(answered.status, 201, JSON.stringify(answered.body));
+  const { guestToken } = answered.body;
+  const joined = await call('POST', `/api/guest/${link}/join`, { token: dana.token, body: { guestToken } });
+  assert.strictEqual(joined.status, 200, JSON.stringify(joined.body));
+  return { dana, flockId, link, guestToken };
+}
+const askMe = (link, guestToken) => call('POST', `/api/guest/${link}/me`, { body: { guestToken } });
+
+test('every way in records the account that joined on the answer it retires', async () => {
+  const fresh = await danaJoined('Records');
+  assert.deepStrictEqual(await retiredBy(fresh.guestToken), { is_hidden: true, retired_user_id: fresh.dana.id });
+
+  // Already a member, answering again by name and then signing in from the link.
+  const again = await sayAs(fresh.link, { name: 'Dana', status: 'in' });
+  assert.strictEqual(again.status, 201, JSON.stringify(again.body));
+  const resigned = await call('POST', `/api/guest/${fresh.link}/join`, { token: fresh.dana.token, body: { guestToken: again.body.guestToken } });
+  assert.strictEqual(resigned.body.joined, false);
+  assert.deepStrictEqual(await retiredBy(again.body.guestToken), { is_hidden: true, retired_user_id: fresh.dana.id });
+
+  // Accepting the invite inside the app.
+  const invited = await mkUser('Ivy Stone');
+  await addMember(fresh.flockId, invited, 'invited');
+  const g = await guestRow(fresh.flockId, 'Ivy Stone');
+  const accepted = await call('POST', `/api/flocks/${fresh.flockId}/join`, { token: invited.token, body: { guestTokens: [g.guest_token] } });
+  assert.strictEqual(accepted.status, 200, JSON.stringify(accepted.body));
+  assert.deepStrictEqual(await retiredBy(g.guest_token), { is_hidden: true, retired_user_id: invited.id });
+});
+
+test('the answer says joined only while that account is on the plan, and never which account', async () => {
+  const { dana, flockId, link, guestToken } = await danaJoined('Leaves');
+  assert.strictEqual((await askMe(link, guestToken)).body.code, 'JOINED_IN_APP');
+
+  const left = await call('POST', `/api/flocks/${flockId}/leave`, { token: dana.token });
+  assert.strictEqual(left.status, 200, JSON.stringify(left.body));
+
+  const edit = () => sayAs(link, { name: 'Dana', status: 'in', guestToken });
+  for (const res of [await askMe(link, guestToken), await edit()]) {
+    assert.strictEqual(res.status, 403, JSON.stringify(res.body));
+    assert.strictEqual(res.body.code, 'LEFT_IN_APP');
+    assert.deepStrictEqual(Object.keys(res.body).sort(), ['code', 'error']);
+    assert.doesNotMatch(res.body.error, /Dana|Reed|joined|removed/i);
+  }
+
+  // Starting over under the same name is an ordinary first answer, and the old row stays hidden.
+  const anew = await sayAs(link, { name: 'Dana', status: 'in' });
+  assert.strictEqual(anew.status, 201, JSON.stringify(anew.body));
+  assert.notStrictEqual(anew.body.guestToken, guestToken);
+  assert.strictEqual((await askMe(link, anew.body.guestToken)).status, 200);
+  assert.strictEqual((await retiredBy(guestToken)).is_hidden, true);
+  const page = await call('GET', `/api/guest/${link}`);
+  assert.deepStrictEqual(page.body.people.map((p) => p.name).sort(), ['Dana', 'Host']);
+  assert.strictEqual(page.body.going, 2);
+
+  // An account still listed but no longer accepted is not on the plan either.
+  for (const status of ['declined', 'invited']) {
+    await pool.query('DELETE FROM flock_members WHERE flock_id = $1 AND user_id = $2', [flockId, dana.id]);
+    await addMember(flockId, dana, status);
+    assert.strictEqual((await askMe(link, guestToken)).body.code, 'LEFT_IN_APP', status);
+  }
+  await pool.query("UPDATE flock_members SET status = 'accepted' WHERE flock_id = $1 AND user_id = $2", [flockId, dana.id]);
+  assert.strictEqual((await askMe(link, guestToken)).body.code, 'JOINED_IN_APP');
+});
+
+test('an answer retired before the account was recorded still says joined', async () => {
+  const { dana, flockId, link, guestToken } = await danaJoined('Legacy');
+  await pool.query('UPDATE guest_rsvps SET retired_user_id = NULL WHERE guest_token = $1', [guestToken]);
+  await pool.query('DELETE FROM flock_members WHERE flock_id = $1 AND user_id = $2', [flockId, dana.id]);
+  assert.strictEqual((await askMe(link, guestToken)).body.code, 'JOINED_IN_APP');
+  assert.strictEqual((await sayAs(link, { name: 'Dana', status: 'in', guestToken })).body.code, 'JOINED_IN_APP');
+});
+
 test('a name a moderator took down is still refused, and a stranger\'s token is still just unknown', async () => {
   const host = await mkUser('Host TwentyThree');
   const flockId = await mkFlock(host, { hoursFromNow: 24 });
