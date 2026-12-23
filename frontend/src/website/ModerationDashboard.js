@@ -19,7 +19,7 @@ const TYPE_LABEL = {
   venue_reply: 'Venue owner reply',
 };
 // Types that appear in the AUDIT LOG only, never in the queue.
-const AUDIT_TYPE_LABEL = { venue_profile: 'Venue profile' };
+const AUDIT_TYPE_LABEL = { venue_profile: 'Venue profile', web_plan: 'Website plan' };
 // One entry per value migration 020 allows in moderation_actions.action.
 const ACTION_LABEL = {
   content_hidden: 'Content hidden', content_restored: 'Content restored',
@@ -129,6 +129,26 @@ const WINDOW_MAX = 1000;
 // Must match the LIMIT on GET /api/admin/venues/unverified in backend/routes/admin.js.
 const VENUE_LIST_LIMIT = 200;
 
+// Must match WEB_PLAN_LIST_LIMIT in backend/routes/admin.js.
+const WEB_PLAN_LIST_LIMIT = 100;
+const SITE_ORIGIN = 'https://www.flockcorp.com';
+// Only the path of a website plan's page becomes a link, whatever the server sent.
+const WEB_PLAN_PATH = /^\/w\/[A-Za-z0-9]{8,64}$/;
+// The server keeps a plan it took down on its list, cancelled and with no link.
+const webPlanIsDown = (p) => p.status === 'cancelled' && !p.link;
+
+// Drops the entries of a map keyed by row id whose rows are no longer listed.
+const keepListed = (rows) => {
+  const listed = new Set(rows.map((row) => String(row.id)));
+  return (prev) => {
+    const keys = Object.keys(prev).filter((k) => !listed.has(k));
+    if (keys.length === 0) return prev;
+    const next = { ...prev };
+    for (const k of keys) delete next[k];
+    return next;
+  };
+};
+
 // How long a request has been sitting, in whole days, from the timestamp the server sent.
 const reportAge = (t) => {
   const d = daysWaiting(t);
@@ -179,6 +199,13 @@ export default function ModerationDashboard() {
   const [venueNote, setVenueNote] = useState('');
   // Claims nobody has asked about are collapsed.
   const [showUnrequested, setShowUnrequested] = useState(false);
+  // The plans started on the website that no account has kept.
+  const [webPlans, setWebPlans] = useState({ list: [], error: '' });
+  const [webPlanReasons, setWebPlanReasons] = useState({});
+  const [webPlanBusyId, setWebPlanBusyId] = useState(null);
+  // plan id -> the server's own refusal.
+  const [webPlanErrors, setWebPlanErrors] = useState({});
+  const [webPlanNote, setWebPlanNote] = useState('');
 
   // Shared by load and loadMore, so both reads free the same way.
   const pruneEvidence = useCallback((reports) => {
@@ -231,6 +258,20 @@ export default function ModerationDashboard() {
     }
   }, []);
 
+  const loadWebPlans = useCallback(async () => {
+    try {
+      const w = await adminFetch('/api/admin/web-plans');
+      if (!Array.isArray(w.plans)) {
+        throw new Error('The website plans came back in a shape this console does not understand. Reload the page.');
+      }
+      setWebPlans({ list: w.plans, error: '' });
+      setWebPlanReasons(keepListed(w.plans));
+      setWebPlanErrors(keepListed(w.plans));
+    } catch (e) {
+      setWebPlans((p) => ({ ...p, error: e.message || 'The plans started on the website could not be loaded.' }));
+    }
+  }, []);
+
   const load = useCallback(async ({ background = false } = {}) => {
     if (background) setRefreshing(true); else setLoading(true);
     try {
@@ -254,14 +295,14 @@ export default function ModerationDashboard() {
         // way through a queue should not lose it to one dropped request.
       } catch (e) { setQueue((p) => ({ ...p, error: e.message || 'The queue could not be loaded.' })); }
 
-      // Deliberately not chained off the queue read: they are three endpoints and one
-      // being down says nothing about the other two.
-      await Promise.all([loadLog(), loadVenues()]);
+      // Deliberately not chained off the queue read: they are separate endpoints and one
+      // being down says nothing about the others.
+      await Promise.all([loadLog(), loadVenues(), loadWebPlans()]);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [loadLog, loadVenues, pruneEvidence]);
+  }, [loadLog, loadVenues, loadWebPlans, pruneEvidence]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -487,9 +528,38 @@ export default function ModerationDashboard() {
     }
   };
 
+  const takeDownWebPlan = async (plan) => {
+    if (!window.confirm(`Take down ${plan.title || 'this plan'}? Its link will stop working.`)) return;
+    setWebPlanBusyId(plan.id);
+    setWebPlanErrors((p) => {
+      if (!Object.prototype.hasOwnProperty.call(p, String(plan.id))) return p;
+      const next = { ...p };
+      delete next[plan.id];
+      return next;
+    });
+    try {
+      const reason = (own(webPlanReasons, plan.id) || '').trim();
+      await adminFetch(`/api/admin/web-plans/${encodeURIComponent(plan.id)}/takedown`, {
+        method: 'POST',
+        body: JSON.stringify(reason ? { reason } : {}),
+      });
+      setWebPlanNote('Plan taken down. Its link no longer works.');
+      setWebPlans((p) => ({ ...p, list: p.list.filter((row) => row.id !== plan.id) }));
+      // The takedown is a row in the audit log too.
+      await Promise.all([loadWebPlans(), loadLog()]);
+    } catch (e) {
+      setWebPlanNote('');
+      // The row and the server's sentence stay up until the next refresh.
+      setWebPlanErrors((p) => ({ ...p, [plan.id]: e.message || 'That plan could not be taken down.' }));
+    } finally {
+      setWebPlanBusyId(null);
+    }
+  };
+
   const countOf = (s) => (queue.counts.find((c) => c.status === s) || {}).count || 0;
   const venuesRequested = venues.list.filter((v) => v.verification_requested_at);
   const venuesUnrequested = venues.list.filter((v) => !v.verification_requested_at);
+  const webPlansUp = webPlans.list.filter((p) => !webPlanIsDown(p));
 
   return (
     <div style={S.page}>
@@ -514,7 +584,7 @@ export default function ModerationDashboard() {
           </button>
         </div>
 
-        {Array.from(new Set([queue.error, log.error, venues.error].filter(Boolean))).map((m) => (
+        {Array.from(new Set([queue.error, log.error, venues.error, webPlans.error].filter(Boolean))).map((m) => (
           <div key={m} style={S.err} role="alert">
             {m}{needsSignIn(m) ? '. Sign in to the app at flockcorp.com/app as the admin account, then reload this page.' : ''}
           </div>
@@ -727,6 +797,35 @@ export default function ModerationDashboard() {
                 {venues.list.length >= VENUE_LIST_LIMIT ? (
                   <p style={{ ...S.dimSmall, margin: 0 }}>
                     {`The server sends at most ${VENUE_LIST_LIMIT} unverified claims, requested ones first. Decide these and refresh to pull the next forward.`}
+                  </p>
+                ) : null}
+              </div>
+            )}
+
+            <h2 style={S.h2}>Plans started on the website</h2>
+            {webPlanNote ? <div style={S.note} role="status">{webPlanNote}</div> : null}
+            {webPlansUp.length === 0 ? (
+              <p style={S.dim}>
+                {webPlans.error
+                  ? 'The website plans could not be loaded, so this is not a count of anything.'
+                  : 'No plans from the website are up.'}
+              </p>
+            ) : (
+              <div style={S.list}>
+                {webPlansUp.map((p) => (
+                  <WebPlan
+                    key={p.id}
+                    plan={p}
+                    busy={webPlanBusyId === p.id}
+                    error={own(webPlanErrors, p.id)}
+                    reason={own(webPlanReasons, p.id) || ''}
+                    onReason={(value) => setWebPlanReasons((prev) => ({ ...prev, [p.id]: value }))}
+                    onTakeDown={() => takeDownWebPlan(p)}
+                  />
+                ))}
+                {webPlans.list.length >= WEB_PLAN_LIST_LIMIT ? (
+                  <p style={{ ...S.dimSmall, margin: 0 }}>
+                    {`The server sends at most ${WEB_PLAN_LIST_LIMIT} plans, newest first. Older ones are not on this screen.`}
                   </p>
                 ) : null}
               </div>
@@ -1004,6 +1103,51 @@ function VenueClaim({ venue: v, busy, error, reason, onReason, onDecide }) {
           This claim names no Google listing, so there is nothing to check ownership against. Link one by hand first.
         </div>
       )}
+    </div>
+  );
+}
+
+// One plan started on the website, and its takedown.
+function WebPlan({ plan: p, busy, error, reason, onReason, onTakeDown }) {
+  const guests = Number(p.guestCount) || 0;
+  const path = typeof p.link === 'string' && WEB_PLAN_PATH.test(p.link) ? p.link : '';
+  // The app's own pages are not the website's, so from inside the app the link names the site.
+  const inApp = typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.() === true;
+  return (
+    <div style={S.card}>
+      <div style={S.cardTop}>
+        <span style={{ ...S.reason, overflowWrap: 'anywhere' }}>{p.title || 'Untitled plan'}</span>
+        <span style={S.type}>plan #{p.id}</span>
+      </div>
+      <div style={{ ...S.meta, overflowWrap: 'anywhere' }}>
+        {p.placeName || 'No place chosen'}
+        {'  ·  '}host: {p.hostName || 'no name given'}
+        {'  ·  '}{guests} {guests === 1 ? 'guest' : 'guests'}
+      </div>
+      <div style={{ ...S.dimSmall, marginTop: 2 }}>
+        {p.eventTime ? `for ${fmt(p.eventTime)}` : 'no time set'}
+        {'  ·  '}made {fmt(p.createdAt)}
+      </div>
+      <div style={{ ...S.dimSmall, marginTop: 2 }}>
+        {path ? (
+          <a href={inApp ? `${SITE_ORIGIN}${path}` : path} target="_blank" rel="noopener noreferrer" style={S.link}>
+            Open its page
+          </a>
+        ) : 'Its link no longer works.'}
+      </div>
+      <input
+        value={reason}
+        onChange={(e) => onReason(e.target.value)}
+        disabled={busy}
+        maxLength={1000}
+        placeholder="Reason (optional)"
+        aria-label={`Reason for taking down ${p.title || 'this plan'}`}
+        style={S.reasonInput}
+      />
+      {error ? <div style={{ ...S.imgErr, marginTop: 8 }} role="alert">{error}</div> : null}
+      <div style={S.actions}>
+        <button className="hit44" disabled={busy} onClick={onTakeDown} style={S.btnHide}>Take down</button>
+      </div>
     </div>
   );
 }
