@@ -1122,7 +1122,7 @@ function WebPlan({ plan: p, busy, error, reason, onReason, onTakeDown }) {
       <div style={{ ...S.meta, overflowWrap: 'anywhere' }}>
         {p.placeName || 'No place chosen'}
         {'  ·  '}host: {p.hostName || 'no name given'}
-        {'  ·  '}{guests} {guests === 1 ? 'guest' : 'guests'}
+        {'  ·  '}{guests} {guests === 1 ? 'answer' : 'answers'}
       </div>
       <div style={{ ...S.dimSmall, marginTop: 2 }}>
         {p.eventTime ? `for ${fmt(p.eventTime)}` : 'no time set'}

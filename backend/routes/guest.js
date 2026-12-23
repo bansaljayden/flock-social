@@ -624,7 +624,9 @@ router.post('/',
       // the caller sent, so both take the full list and the contact check.
       if (venueName && rejectIfProfaneVenue(res, venueName)) return;
       if (venueAddress && rejectIfProfaneVenue(res, venueAddress)) return;
-      if (readsLikeContact(venueName) || readsLikeContact(venueAddress && venueAddress.replace(ZIP_PLUS_FOUR, '$1 $2'))) {
+      // A typed place is often a whole address, so the ZIP+4 allowance covers the name too.
+      const sansZip = (text) => text && text.replace(ZIP_PLUS_FOUR, '$1 $2');
+      if (readsLikeContact(sansZip(venueName)) || readsLikeContact(sansZip(venueAddress))) {
         return res.status(400).json({ error: 'A place cannot have a link, a handle or a phone number in it' });
       }
 

@@ -533,6 +533,7 @@ test('a place and a host name cannot carry a way to reach somebody', async () =>
     [{ venue: { ...VENUE, address: 'call (555) 123-4567' } }, /A place cannot/],
     [{ venue: { ...VENUE, address: '12 Main St, finch.dev' } }, /A place cannot/],
     [{ venue: { ...VENUE, address: '12 Main St, PA 18015-3027 555-123-4567' } }, /A place cannot/],
+    [{ venue: { name: 'Finch, 12 Main St, PA 18015-3027 555-123-4567' } }, /A place cannot/],
     [{ venue: { ...VENUE, name: 'd'.repeat(guest.WEB_PLAN_PLACE_MAX + 1) } }, /80 characters max/],
   ];
   for (const [over, words] of cases) {
@@ -557,6 +558,7 @@ test('a place and a host name cannot carry a way to reach somebody', async () =>
   const passing = [
     { venue: { ...VENUE, name: 'd'.repeat(guest.WEB_PLAN_PLACE_MAX) } },
     { venue: { ...VENUE, name: 'St. Mark\'s Bar No. 7', address: '12 N. Main St, Bethlehem, PA 18015-3027' } },
+    { venue: { name: 'The Copper Finch, 12 Main St, Bethlehem, PA 18015-3027' } },
     { name: 'J.R.' },
     { name: 'Maya L.' },
   ];

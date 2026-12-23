@@ -546,11 +546,13 @@ export default function GuestInvite() {
   const answered = !!(guest && guest.guestToken);
 
   // The page-view question would sit over the link the host came to send, and over the answer
-  // a guest came to give. It waits until they have answered, and only while an answer can be
-  // given: not on a link that shows no plan, and not once the guest list is full.
+  // and the vote a guest came to give. It waits for a visit that opens already answered, and
+  // only while an answer can be given: not on a link that shows no plan, and not once the guest
+  // list is full.
+  const cameAnswered = useRef(answered).current;
   const noRoom = !!(data && data.guestsFull === true) && !answered;
   const takesAnswers = phase === 'loading' || (phase === 'ready' && !closed && !noRoom);
-  const holdQuestion = !kept && takesAnswers && (isHost || !answered);
+  const holdQuestion = !kept && takesAnswers && (isHost || !cameAnswered);
   useEffect(() => {
     holdConsentBar(holdQuestion);
     return () => holdConsentBar(false);

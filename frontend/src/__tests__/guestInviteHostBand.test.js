@@ -382,7 +382,7 @@ describe('the page-view question on the guest page', () => {
     expect(window.localStorage.getItem('flock_analytics_consent')).toBeNull();
   });
 
-  test('is put to a guest as soon as they have answered', async () => {
+  test('waits through the visit a guest answers in, so it never lands on the vote', async () => {
     withBar({
       '': () => reply(200, WEB_PLAN),
       '/rsvp': () => reply(200, { guestToken: OTHER, status: 'in' }),
@@ -392,8 +392,10 @@ describe('the page-view question on the guest page', () => {
     expect(question()).toBeNull();
     fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Riley' } });
     fireEvent.click(screen.getByRole('button', { name: "I'm in" }));
-    await waitFor(() => expect(question()).not.toBeNull());
-    expect(consentBarHeld()).toBe(false);
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(KEY)).guestToken).toBe(OTHER));
+    await act(async () => { await Promise.resolve(); });
+    expect(question()).toBeNull();
+    expect(consentBarHeld()).toBe(true);
     expect(window.localStorage.getItem('flock_analytics_consent')).toBeNull();
   });
 
