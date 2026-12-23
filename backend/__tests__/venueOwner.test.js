@@ -433,6 +433,7 @@ test('the vote tally counts accepted members only', async () => {
     [/FROM user_blocks WHERE blocker_id/, () => ({ rows: [] })],
     [/FROM venue_votes vv/, () => ({ rows: [] })],
     [/FROM guest_votes gv/, () => ({ rows: [] })],
+    [/FROM flock_venue_options vo/, () => ({ rows: [] })],
     [/SELECT user_id FROM flock_members/, () => ({ rows: [] })],
   ];
   const res = await call('GET', '/api/flocks/5/votes');

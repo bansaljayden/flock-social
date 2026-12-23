@@ -933,6 +933,7 @@ test('vote_venue tallies group by venue_name alone, so one venue is one row', as
     // The plan's row, locked after flockvote: and before any vote row
     // (routes/venues.js VOTE_WRITE_LOCK_SQL).
     [/^SELECT id FROM flocks WHERE id = \$1 FOR SHARE$/, [{ id: 42 }]],
+    [/flock_venue_options/, []],
     [/DELETE FROM venue_votes/, []],
     [/INSERT INTO venue_votes/, []],
     [/FROM venue_votes vv/, []],

@@ -54,6 +54,8 @@ async function dispatch(sql, params) {
     return { rows: [], rowCount: 0 };
   }
   if (/^COMMIT/i.test(flat)) { txnVotes = null; return { rows: [], rowCount: 0 }; }
+  // The places put up for the vote: __tests__/venueOptionsRealDb.test.js runs those.
+  if (/flock_venue_options/.test(flat)) return { rows: [], rowCount: 0 };
   if (/pg_advisory_xact_lock/.test(flat)) return { rows: [], rowCount: 0 };
   // The plan's row, which both vote writers lock after flockvote: and before any vote row
   // (routes/venues.js VOTE_WRITE_LOCK_SQL).

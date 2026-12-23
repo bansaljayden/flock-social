@@ -16,6 +16,7 @@ const {
 // The vote tally is routes/venues.js's, not a copy of it. See the note at
 // vote_venue below.
 const { collectVoteRows, tailorVotes, voteDealsFor, votingClosedReason, VOTE_WRITE_LOCK_SQL, notifyHostVotesIn } = require('../routes/venues');
+const { recordVenueOption } = require('../utils/venueOptions');
 const { isPlaceIdShaped, isKnownVenue } = require('../utils/places');
 const { SYSTEM_KINDS, writeSystemMessage } = require('../utils/systemMessages');
 const {
@@ -1558,6 +1559,7 @@ function registerHandlers(io, socket) {
           });
           return;
         }
+        await recordVenueOption((q, p) => voteClient.query(q, p), flockId, user.id, venue_name, venue_id);
         await voteClient.query('COMMIT');
         committed = true;
       } catch (txErr) {

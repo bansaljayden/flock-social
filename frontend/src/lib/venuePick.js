@@ -16,6 +16,12 @@ export function withMyVoteOn(votes, { name, type, place_id: placeId }) {
   return moved;
 }
 
+// The votes with mine taken back. Every row stays, because a place put up keeps its place at no
+// votes; the server's answer takes mine off when I put it up and nobody else votes for it.
+export function withoutMyVote(votes) {
+  return (votes || []).map((v) => ({ ...v, voters: v.voters.filter((x) => x !== 'You') }));
+}
+
 const spelling = (name) => String(name).trim().replace(/\s+/g, ' ').toLowerCase();
 
 // Whether two places are one vote option: one name (votes are kept by name, routes/venues.js),

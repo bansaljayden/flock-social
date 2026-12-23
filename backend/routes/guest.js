@@ -14,6 +14,7 @@ const {
   guestEntryId, carryGuestVote, lockVoteSlot, RETIRE_ON_LINK_JOIN_SQL, RETIRE_HOST_ON_CLAIM_SQL, goingCount,
   guestVotesFull,
 } = require('../utils/guestRsvp');
+const { PLACES_UP, listVenueOptions } = require('../utils/venueOptions');
 // Shape before content — see validators/shape.js.
 const { scalarOnly, freeText } = require('../validators/shape');
 const { broadcastGuestRsvp, emitToFlockExcludingBlocked, emitToFlockMembers } = require('../sockets/handlers');
@@ -283,9 +284,10 @@ async function resolveLink(token) {
 // The vote counts this page shows, by venue name: counts only, never who voted, and a hidden guest
 // RSVP counts for nothing. Weighted as members see it (routes/venues.js): guest votes for a venue
 // count for at most the number of member votes cast on the flock, so both pages put the same venue
-// first. GUEST_VOTES_FULL (utils/guestRsvp.js) counts every guest vote, there and here.
+// first. GUEST_VOTES_FULL (utils/guestRsvp.js) counts every guest vote, there and here. Places put up
+// with no vote on them come after, as they do for members.
 async function guestTalliesWeighted(flockId) {
-  const [rows, membersCast] = await Promise.all([
+  const [rows, membersCast, options] = await Promise.all([
     pool.query(
       `SELECT venue_name,
               SUM(CASE WHEN src = 'member' THEN c ELSE 0 END)::int AS member_votes,
@@ -311,10 +313,14 @@ async function guestTalliesWeighted(flockId) {
         WHERE vv.flock_id = $1`,
       [flockId]
     ),
+    listVenueOptions((q, p) => pool.query(q, p), flockId),
   ]);
   const cap = Math.max(membersCast.rows[0]?.n || 0, 1);
   const full = guestVotesFull();
-  return rows.rows
+  const voted = new Set(rows.rows.map((v) => v.venue_name));
+  const unvoted = options.filter((o) => !voted.has(o.venue_name))
+    .map((o) => ({ venue_name: o.venue_name, member_votes: 0, guest_votes: 0 }));
+  return [...rows.rows, ...unvoted]
     .map((v) => (full
       ? { venue_name: v.venue_name, votes: v.member_votes + v.guest_votes, members: v.member_votes }
       : { venue_name: v.venue_name, votes: v.member_votes + Math.min(v.guest_votes, cap), members: v.member_votes }))
@@ -1113,6 +1119,7 @@ router.post('/:token/vote',
       const known = await pool.query(
         `SELECT 1 FROM venue_votes WHERE flock_id = $1 AND venue_name = $2
          UNION SELECT 1 FROM guest_votes WHERE flock_id = $1 AND venue_name = $2
+         UNION SELECT 1 FROM ${PLACES_UP} WHERE vo.flock_id = $1 AND vo.venue_name = $2
          UNION SELECT 1 FROM flocks WHERE id = $1 AND venue_name = $2 LIMIT 1`,
         [link.flock_id, venueName]
       );

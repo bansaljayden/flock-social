@@ -27,7 +27,7 @@ import VenueDealLine from '../components/venue/VenueDealLine';
 // Places data off a Google map (components/ui/GoogleCredit.js).
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { initialOf } from '../lib/initialOf';
-import { withMyVoteOn, withPlansPlace, outvotedPlace } from '../lib/venuePick';
+import { withMyVoteOn, withoutMyVote, withPlansPlace, outvotedPlace } from '../lib/venuePick';
 
 // The "How was it?" card's empty draft, as App.js starts it.
 const NO_FEEDBACK = { crowdLevel: null, priceWorth: null, rating: null };
@@ -732,7 +732,6 @@ export default function FlockDetail({
                 const myVote = flock.votes.find(vt => vt.voters.includes('You'))?.venue || null;
                 const isMyVote = myVote === v.venue;
                 const count = voteTotal(v);
-                // Same three lines as handleUnvote in ChatDetail.js, on purpose.
                   // A place locked in shows the tally the way a finished plan does.
                   const VoteRow = isCompleted || isConfirmed ? 'div' : 'button';
                   const voteRowProps = isCompleted || isConfirmed ? {} : {
@@ -740,9 +739,7 @@ export default function FlockDetail({
                     'aria-pressed': isMyVote,
                     onClick: () => {
                       const newVotes = isMyVote
-                        ? flock.votes
-                          .map(vt => ({ ...vt, voters: vt.voters.filter(x => x !== 'You') }))
-                          .filter(vt => voteTotal(vt) > 0)
+                        ? withoutMyVote(flock.votes)
                         : withMyVoteOn(flock.votes, { name: v.venue, type: 'Venue', place_id: v.place_id || null });
                       updateFlockVotes(selectedFlockId, newVotes);
                     },

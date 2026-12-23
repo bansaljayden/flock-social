@@ -20,6 +20,12 @@ describe("the plan page's lock names the plan's place when another place has mor
     expect(outvotedPlace(rows, 'A Bar', 'pid-a', total)).toBeNull();
   });
 
+  test('a place nobody votes for never outvotes the plan\'s place', () => {
+    expect(outvotedPlace([row('B', []), row('C', [])], 'A', null, total)).toBeNull();
+    expect(outvotedPlace([row('A', []), row('B', [])], 'A', null, total)).toBeNull();
+    expect(outvotedPlace([row('A', ['You']), row('B', [])], 'A', null, total)).toBeNull();
+  });
+
   test('a plan with no place yet, or a place nobody voted for while another has votes', () => {
     expect(outvotedPlace([row('B', ['Ana'])], 'TBD', null, total)).toBeNull();
     expect(outvotedPlace([row('B', ['Ana'])], '', null, total)).toBeNull();

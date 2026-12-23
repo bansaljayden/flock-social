@@ -36,7 +36,12 @@ describe('GuestInvite: somebody coming back to the tab', () => {
     now += ms;
     await act(async () => { how(); await Promise.resolve(); });
   };
-  const title = (name) => screen.findByRole('heading', { level: 1, name });
+  const title = async (name) => {
+    const heading = await screen.findByRole('heading', { level: 1, name });
+    // The page listens for a return only once this render's effects have run.
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    return heading;
+  };
 
   beforeEach(() => {
     window.localStorage.clear();
@@ -144,7 +149,12 @@ describe('GuestInvite: a page left open while the group answers and votes', () =
     now += ms;
     await act(async () => { events.forEach((fire) => fire()); await Promise.resolve(); });
   };
-  const title = (name) => screen.findByRole('heading', { level: 1, name });
+  const title = async (name) => {
+    const heading = await screen.findByRole('heading', { level: 1, name });
+    // The page listens for a return only once this render's effects have run.
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    return heading;
+  };
   const text = () => document.body.textContent;
 
   beforeEach(() => {

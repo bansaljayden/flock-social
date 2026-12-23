@@ -70,6 +70,10 @@ const VENUE_VOTES = [
   { id: 1, flock_id: 7, user_id: 1, venue_name: 'Taco Spot', venue_id: 'place-abc', created_at: '2026-03-01T00:00:00Z' },
   { id: 2, flock_id: 7, user_id: 2, venue_name: OTHERS_VOTE, venue_id: 'place-x', created_at: '2026-03-01T00:01:00Z' },
 ];
+const VENUE_SUGGESTIONS = [
+  { id: 1, flock_id: 7, added_by: 1, venue_name: 'Noodle House', venue_id: 'place-nh', created_at: '2026-03-01T00:00:00Z' },
+  { id: 2, flock_id: 7, added_by: 2, venue_name: OTHERS_VOTE, venue_id: 'place-x', created_at: '2026-03-01T00:01:00Z' },
+];
 const DM_VENUE_VOTES = [
   { id: 1, user1_id: 1, user2_id: 2, user_id: 1, venue_name: 'Coffee Bar', venue_id: 'place-cc', created_at: '2026-03-02T00:00:00Z' },
   { id: 2, user1_id: 1, user2_id: 2, user_id: 2, venue_name: OTHERS_VOTE, venue_id: 'place-x', created_at: '2026-03-02T00:01:00Z' },
@@ -169,6 +173,11 @@ function handle(text, params = []) {
 
   if (has('FROM venue_votes WHERE user_id = $1')) {
     const rows = VENUE_VOTES.filter((r) => r.user_id === uid)
+      .map((r) => pick(r, ['flock_id', 'venue_name', 'venue_id', 'created_at']));
+    return { rows: capped(rows, params[1]), rowCount: rows.length };
+  }
+  if (has('FROM flock_venue_options WHERE added_by = $1')) {
+    const rows = VENUE_SUGGESTIONS.filter((r) => r.added_by === uid)
       .map((r) => pick(r, ['flock_id', 'venue_name', 'venue_id', 'created_at']));
     return { rows: capped(rows, params[1]), rowCount: rows.length };
   }
@@ -306,6 +315,7 @@ test('the export carries votes, reactions, reviews, crowd reports, bill splits, 
   const b = res.body;
 
   assert.strictEqual(b.venue_votes[0].venue_name, 'Taco Spot');
+  assert.deepStrictEqual(b.venue_suggestions.map((v) => v.venue_name), ['Noodle House']);
   assert.strictEqual(b.dm_venue_votes[0].venue_name, 'Coffee Bar');
   assert.strictEqual(b.emoji_reactions[0].emoji, '🔥');
   assert.strictEqual(b.dm_emoji_reactions[0].emoji, '👍');
@@ -347,7 +357,7 @@ test('the top-level key set is pinned exactly', async () => {
     'dm_venue_votes', 'emoji_reactions', 'export_format', 'flock_messages',
     'flocks', 'friend_request_messages', 'friends', 'profile', 'reports_filed', 'settings', 'sos_alerts',
     'stories', 'truncated_sections', 'trusted_contacts', 'venue_checkins',
-    'venue_reviews', 'venue_votes',
+    'venue_reviews', 'venue_suggestions', 'venue_votes',
   ]);
 });
 

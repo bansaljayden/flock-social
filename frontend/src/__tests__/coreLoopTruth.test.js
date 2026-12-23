@@ -104,6 +104,5 @@ test('a chat venue card shows your vote and can take it back', () => {
   expect(chat).toMatch(/actionActive=\{voted\}/);
   // And tapping it while it is already yours takes the vote back rather than
   // casting it twice.
-  expect(chat).toMatch(/if \(mine && \(mine\.voters \|\| \[\]\)\.includes\('You'\)\) \{/);
-  expect(chat).toMatch(/\.map\(v => \(\{ \.\.\.v, voters: v\.voters\.filter\(x => x !== 'You'\) \}\)\)/);
+  expect(chat).toMatch(/if \(mine && \(mine\.voters \|\| \[\]\)\.includes\('You'\)\) \{\s*updateFlockVotes\(selectedFlockId, withoutMyVote\(current\)\);\s*return;/);
 });

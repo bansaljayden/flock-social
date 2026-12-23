@@ -543,3 +543,47 @@ describe('5. the screen follows whichever count the server sends', () => {
     }
   });
 });
+
+// Three places the host put up one after another: the vote is on the last, the others have none.
+const PUT_UP_WIRE = [
+  { venue_name: 'Corvid Coffee', venue_id: 'p2', vote_count: 1, guest_count: 0, voters: ['Jay'], mine: true },
+  { venue_name: 'Kome', venue_id: 'p1', vote_count: 0, guest_count: 0, voters: [], mine: false },
+  { venue_name: 'Bolete', venue_id: 'p3', vote_count: 0, guest_count: 0, voters: [], mine: false },
+];
+const NONE_WIRE = PUT_UP_WIRE.slice(1);
+
+describe('6. a place put up with no votes on it', () => {
+  const panelRows = () => screen.getAllByRole('button', { name: /^(Kome|Corvid Coffee|Bolete), \d+ votes?$/ });
+  const names = (container) => pollRows(container).map((r) => r.querySelector('.chat-truncate').textContent);
+
+  test('is on the panel and the card, and only the place with a vote leads or offers the lock', () => {
+    const { container } = mount({ flock: { votes: normalizeVotes(PUT_UP_WIRE, ME), messages: [corvidCard] }, showVotePanel: true });
+    const rows = panelRows();
+    expect(rows.map((b) => b.getAttribute('aria-label'))).toEqual(['Corvid Coffee, 1 vote', 'Kome, 0 votes', 'Bolete, 0 votes']);
+    const panel = within(rows[0].closest('.modal-content'));
+    expect(within(rows[0].parentElement).getByText('Leading')).toBeInTheDocument();
+    expect(panel.getAllByText('Leading')).toHaveLength(1);
+    expect(panel.getAllByText('No votes yet')).toHaveLength(2);
+    expect(panel.getByText(/1 vote cast/)).toBeInTheDocument();
+    expect(names(container)).toEqual(['Corvid Coffee', 'Kome', 'Bolete']);
+    expect(pollRows(container).map((r) => !!within(r).queryByRole('button', { name: 'Lock it in' }))).toEqual([true, false, false]);
+  });
+
+  test('with no votes at all nothing leads, ties or offers the lock on the card', () => {
+    const { container } = mount({ flock: { votes: normalizeVotes(NONE_WIRE, ME), messages: [corvidCard], memberCount: 4 }, showVotePanel: true });
+    const panel = within(panelRows()[0].closest('.modal-content'));
+    expect(panel.queryByText('Leading')).toBeNull();
+    expect(panel.queryByText('Tied')).toBeNull();
+    expect(names(container)).toEqual(['Kome', 'Bolete']);
+    expect(container.querySelector('[data-poll-state]').getAttribute('data-poll-state')).toBe('open');
+    expect(within(container.querySelector('[data-card="poll"]')).queryByRole('button', { name: 'Lock it in' })).toBeNull();
+    expect(screen.getByText('0 of 4 voted')).toBeInTheDocument();
+  });
+
+  test('taking a vote back leaves the others up', () => {
+    const { p, container } = mount({ flock: { votes: normalizeVotes(PUT_UP_WIRE, ME), messages: [corvidCard] } });
+    fireEvent.click(pollRows(container).find((r) => r.getAttribute('aria-pressed') === 'true'));
+    const [, rows] = p.updateFlockVotes.mock.calls[0];
+    expect(rows.map((v) => [v.venue, voteTotal(v)])).toEqual([['Corvid Coffee', 0], ['Kome', 0], ['Bolete', 0]]);
+  });
+});

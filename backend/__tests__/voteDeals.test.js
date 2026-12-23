@@ -102,6 +102,7 @@ async function dispatch(sql, params = []) {
     if (!v) { v = { user_id: Number(uid), venue_name: name, venue_id: vid }; votes.push(v); }
     return out([{ flock_id: FLOCK, ...v }]);
   }
+  if (/flock_venue_options/.test(flat)) return out([]);
   if (/FROM venue_votes vv/.test(flat)) return out(tally());
   if (/FROM guest_votes gv/.test(flat)) return out([]);
   // utils/venueDeals.js: one venue's statement or the batch.

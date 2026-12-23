@@ -269,6 +269,7 @@ async function dispatch(sql, params) {
       .map((g) => ({ name: g.name, status: g.status, reconfirmed_at: g.reconfirmed_at }));
     return { rows, rowCount: rows.length };
   }
+  if (/^SELECT vo\.venue_name, vo\.venue_id FROM flock_venue_options vo/.test(flat)) return { rows: [], rowCount: 0 };
   if (/SUM\(CASE WHEN src = 'member'/.test(flat)) return { rows: [], rowCount: 0 };
   // The guest tally's cap counts only the member votes the tally counts
   // (accepted, not banned), so the statement joins the roster.
