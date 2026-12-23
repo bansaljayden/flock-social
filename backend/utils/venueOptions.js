@@ -9,11 +9,17 @@ const OPTIONS_PER_PLAN = 12;
 const OPTIONS_PER_MEMBER = 8;
 
 // A place is up only while whoever put it up is in the plan and not banned, the rule the tally
-// reads member votes by (routes/venues.js collectVoteRows).
+// reads member votes by (routes/venues.js collectVoteRows). One put up by the guest who started
+// the plan on the website is up while that guest's row is not hidden.
 const PLACES_UP = `flock_venue_options vo
-  JOIN users vou ON vou.id = vo.added_by AND vou.is_banned IS NOT TRUE
-  JOIN flock_members vom ON vom.flock_id = vo.flock_id AND vom.user_id = vo.added_by
-   AND vom.status = 'accepted'`;
+  JOIN LATERAL (
+    SELECT 1 FROM users vou
+      JOIN flock_members vom ON vom.user_id = vou.id AND vom.flock_id = vo.flock_id AND vom.status = 'accepted'
+     WHERE vou.id = vo.added_by AND vou.is_banned IS NOT TRUE
+    UNION ALL
+    SELECT 1 FROM guest_rsvps vog
+     WHERE vo.added_by IS NULL AND vog.id = vo.added_by_guest AND COALESCE(vog.is_hidden, false) = false
+  ) here ON TRUE`;
 
 const LIST_SQL = `SELECT vo.venue_name, vo.venue_id FROM ${PLACES_UP}
   WHERE vo.flock_id = $1 ORDER BY vo.created_at, vo.id`;
@@ -32,7 +38,7 @@ const PUT_UP_SQL = `INSERT INTO flock_venue_options (flock_id, venue_name, venue
    WHERE (SELECT COUNT(*) FROM ${PLACES_UP} WHERE vo.flock_id = $1::int) < ${OPTIONS_PER_PLAN}
      AND (SELECT COUNT(*) FROM ${PLACES_UP} WHERE vo.flock_id = $1::int AND vo.added_by = $4::int) < ${OPTIONS_PER_MEMBER}
   ON CONFLICT (flock_id, venue_name) DO UPDATE
-    SET added_by = EXCLUDED.added_by, created_at = EXCLUDED.created_at,
+    SET added_by = EXCLUDED.added_by, added_by_guest = NULL, created_at = EXCLUDED.created_at,
         venue_id = COALESCE(EXCLUDED.venue_id, flock_venue_options.venue_id)
     WHERE NOT EXISTS (SELECT 1 FROM ${PLACES_UP} WHERE vo.id = flock_venue_options.id)`;
 
@@ -79,6 +85,46 @@ async function withdrawVenueOption(run, flockId, userId, venueName) {
   if (own) await run(WITHDRAW_SQL, [own.id]);
 }
 
+// Whether two places are one: one name, else one place id, else, with an id missing, one name
+// whatever its case and spacing. The app's rule (frontend/src/lib/venuePick.js samePlace).
+const spelling = (name) => String(name).trim().replace(/\s+/g, ' ').toLowerCase();
+function samePlace(a, b) {
+  if (a.name === b.name) return true;
+  if (a.placeId && b.placeId) return a.placeId === b.placeId;
+  return spelling(a.name) === spelling(b.name);
+}
+
+// The places given, in order and each once. One given twice keeps whichever place id came with it.
+function distinctPlaces(places) {
+  const kept = [];
+  for (const place of places) {
+    const twin = kept.find((k) => samePlace(k, place));
+    if (!twin) kept.push({ ...place });
+    else twin.placeId = twin.placeId || place.placeId;
+  }
+  return kept;
+}
+
+// The places of a plan being started on the website, in the order given.
+function putUpHostPlaces(run, flockId, hostGuestId, places) {
+  return run(
+    `INSERT INTO flock_venue_options (flock_id, venue_name, venue_id, added_by_guest)
+     SELECT $1::int, p.name, p.place_id, $2::int
+       FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS p(name, place_id, nth)
+      ORDER BY p.nth`,
+    [flockId, hostGuestId, places.map((p) => p.name), places.map((p) => p.placeId || null)]
+  );
+}
+
+// Runs in the transaction that hands the plan to the account keeping it.
+function handOverHostPlaces(run, flockId, userId) {
+  return run(
+    `UPDATE flock_venue_options SET added_by = $2, added_by_guest = NULL
+      WHERE flock_id = $1 AND added_by IS NULL`,
+    [flockId, userId]
+  );
+}
+
 module.exports = {
   OPTIONS_PER_PLAN,
   OPTIONS_PER_MEMBER,
@@ -86,4 +132,7 @@ module.exports = {
   listVenueOptions,
   recordVenueOption,
   withdrawVenueOption,
+  distinctPlaces,
+  putUpHostPlaces,
+  handOverHostPlaces,
 };

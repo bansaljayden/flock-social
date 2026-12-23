@@ -5,6 +5,7 @@ import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES } from '
 import { hourChoicesWith, resolveEventTime, timeOfChoice } from '../lib/planTime';
 import { forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
 import { guestKeyFor } from '../lib/guestLink';
+import { samePlace } from '../lib/venuePick';
 import useRestoredPage from '../hooks/useRestoredPage';
 import { ask, failureText, mintGuestToken, writeStore } from './GuestInvite';
 import { venueName } from './PlanLink';
@@ -16,6 +17,7 @@ const API = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
 const TITLE_MAX = 60;
 const NAME_MAX = 60;
 const PLACE_MAX = 80;
+const PLACES_MAX = 4;
 const LAST_DAY_AHEAD = 59;
 const TOKEN_MIN = 8;
 const TOKEN_MAX = 64;
@@ -109,6 +111,8 @@ export default function StartPlan() {
   const [title, setTitle] = useState('');
   const [{ day, hour }, setWhen] = useState(() => settleWhen('Tonight', '9 PM'));
   const [where, setWhere] = useState('');
+  // The boxes added under Where, for a plan whose place goes to a vote: { id, value }.
+  const [others, setOthers] = useState([]);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -129,6 +133,11 @@ export default function StartPlan() {
   const madeRef = useRef(null);
   const titleRef = useRef(null);
   const whereRef = useRef(null);
+  const otherRefs = useRef({});
+  const nextOtherId = useRef(1);
+  const addPlaceRef = useRef(null);
+  // What takes the focus once a box has been added or removed: a box's id, or 'add'.
+  const focusNext = useRef(null);
   const nameRef = useRef(null);
   const copyRef = useRef(null);
   // Back from the guest page: the button works again, and opens the same plan until the form changes.
@@ -183,16 +192,25 @@ export default function StartPlan() {
 
   // What the server is sent for the form as it stands, at a time.
   const planAt = (when) => {
-    const place = where.trim();
-    // The place id goes only while the box still holds the name it came with.
-    const withId = !!kept && !!placeName && place === placeName;
+    const places = [];
+    for (const typed of [where, ...others.map((o) => o.value)]) {
+      const place = typed.trim();
+      if (!place) continue;
+      // The place id goes only while a box still holds the name it came with.
+      const mine = { ...(kept && placeName && place === placeName ? { placeId: kept.placeId } : {}), name: place };
+      const twin = places.findIndex((p) => samePlace(p.name, place, p.placeId, mine.placeId));
+      if (twin < 0) places.push(mine);
+      else if (mine.placeId) places[twin] = mine;
+    }
+    const withId = places.some((p) => p.placeId);
     return {
       withId,
       body: {
         name: name.trim(),
         title: title.trim(),
         eventTime: when.toISOString(),
-        ...(place ? { venue: { ...(withId ? { placeId: kept.placeId } : {}), name: place } } : {}),
+        ...(places.length > 0 ? { venue: places[0] } : {}),
+        ...(places.length > 1 ? { otherPlaces: places.slice(1) } : {}),
       },
     };
   };
@@ -227,6 +245,26 @@ export default function StartPlan() {
     if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
     e.preventDefault();
     if (next.current) next.current.focus();
+  };
+  // From a place box, that is the place box after it, or the name after the last one.
+  const placeAfter = (i) => (others[i] ? { current: otherRefs.current[others[i].id] } : nameRef);
+
+  useEffect(() => {
+    const target = focusNext.current;
+    focusNext.current = null;
+    if (target === null) return;
+    const el = target === 'add' ? addPlaceRef.current || whereRef.current : otherRefs.current[target];
+    if (el) el.focus();
+  }, [others]);
+  const addPlace = () => {
+    const id = nextOtherId.current;
+    nextOtherId.current += 1;
+    focusNext.current = id;
+    setOthers((list) => [...list, { id, value: '' }]);
+  };
+  const removePlace = (id) => {
+    focusNext.current = 'add';
+    setOthers((list) => list.filter((o) => o.id !== id));
   };
 
   const submit = async (e) => {
@@ -405,13 +443,52 @@ export default function StartPlan() {
                 type="text"
                 value={where}
                 onChange={(e) => setWhere(e.target.value)}
-                onKeyDown={onward(nameRef)}
+                onKeyDown={(e) => onward(placeAfter(0))(e)}
                 placeholder="Optional"
                 autoComplete="off"
                 enterKeyHint="next"
                 maxLength={PLACE_MAX}
               />
             </span>
+
+            {others.map((other, i) => (
+              <span className="gi-field" key={other.id}>
+                <label className="gi-label" htmlFor={`sp-where-${other.id}`}>{`Place ${i + 2}`}</label>
+                <span className="gi-place-row">
+                  <input
+                    id={`sp-where-${other.id}`}
+                    ref={(el) => { if (el) otherRefs.current[other.id] = el; else delete otherRefs.current[other.id]; }}
+                    className="gi-input"
+                    type="text"
+                    value={other.value}
+                    onChange={(e) => {
+                      const { value } = e.target;
+                      setOthers((list) => list.map((o) => (o.id === other.id ? { ...o, value } : o)));
+                    }}
+                    onKeyDown={(e) => onward(placeAfter(i + 1))(e)}
+                    placeholder="Optional"
+                    autoComplete="off"
+                    enterKeyHint="next"
+                    maxLength={PLACE_MAX}
+                  />
+                  <button
+                    type="button"
+                    className="gi-btn-quiet"
+                    aria-label={`Remove place ${i + 2}`}
+                    onClick={() => removePlace(other.id)}
+                  >
+                    Remove
+                  </button>
+                </span>
+              </span>
+            ))}
+            {where.trim() && others.length < PLACES_MAX - 1 ? (
+              <span className="gi-field">
+                <button ref={addPlaceRef} type="button" className="gi-btn-quiet" onClick={addPlace}>
+                  Add another place
+                </button>
+              </span>
+            ) : null}
 
             <span className="gi-field">
               <label className="gi-label" htmlFor="sp-name">Your first name</label>
