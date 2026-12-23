@@ -17226,6 +17226,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     pickingVenueForCreate,
     pickingVenueForDm,
     pickingVenueForFlockId,
+    pickSuggests,
     renderConsumerVenueCard,
     requestUserLocation,
     setActiveVenue,

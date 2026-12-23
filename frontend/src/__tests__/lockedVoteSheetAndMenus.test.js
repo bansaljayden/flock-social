@@ -641,6 +641,13 @@ describe('Search for a place, under the vote sheet\'s list', () => {
     expect(screen.getByText('No votes were cast.')).toBeTruthy();
   });
 
+  test('Discover\'s banner says when the tap is a suggestion', () => {
+    expect(read('screens', 'ExploreScreen.js')).toContain("{pickSuggests ? 'Tap a venue to suggest' : 'Tap venue to select'}");
+    const app = read('App.js');
+    const props = app.slice(app.indexOf('const exploreScreenProps = {'));
+    expect(props.slice(0, props.indexOf('};'))).toMatch(/\n\s+pickSuggests,\n/);
+  });
+
   test('changing the venue still sets the plan\'s place, and both sheets\' searches suggest', () => {
     const chat = read('screens', 'ChatDetail.js');
     // The vote sheet's search and the Share a venue sheet's own.
