@@ -110,7 +110,7 @@ describe('before the app has loaded, every way into it is a plain link', () => {
     expect(named.length).toBeGreaterThan(0);
     for (const el of named) {
       const href = el.getAttribute('href') || '';
-      expect(`${el.tagName} ${el.textContent.trim()} -> ${href}`).toMatch(/^A .+ -> \/(app|signup)\b/);
+      expect(`${el.tagName} ${el.textContent.trim()} -> ${href}`).toMatch(/^A .+ -> \/(app|signup|start)\b/);
     }
   });
 });

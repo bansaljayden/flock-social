@@ -139,7 +139,7 @@ export default function PlanLink() {
     return () => { settled = true; clearTimeout(timer); controller.abort(); };
   }, [placeId, signedIn]);
 
-  // Keep the place, then hand the browser to the app's door. A real
+  // Keep the place, then hand the browser to the start form or the app's door. A real
   // navigation rather than a link, because the write has to land first.
   const go = (where) => {
     keepPlanPlace(placeId);
@@ -164,7 +164,7 @@ export default function PlanLink() {
         {placeId ? (
           <>
             <h1 className={ready ? 'pl-title is-ready' : 'pl-title'}>{name ? `Plan a meetup at ${name} with your friends` : 'Plan a meetup here with your friends'}</h1>
-            <button type="button" className="pl-btn pl-btn-primary" onClick={() => go('/signup')}>Start a plan here</button>
+            <button type="button" className="pl-btn pl-btn-primary" onClick={() => go('/start')}>Start a plan here</button>
             <button type="button" className="pl-btn pl-btn-quiet" onClick={() => go('/app')}>I already have an account</button>
           </>
         ) : (
