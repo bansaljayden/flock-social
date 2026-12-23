@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { signup, resendVerificationEmail, trackAuthScreen, userMessage } from '../../services/api';
 import useGoogleAuth, { GOOGLE_BLOCKED_HINT, isGoogleSignInAvailable } from './useGoogleAuth';
+import { inAppBrowser } from '../../lib/inAppBrowser';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
 import AuthShell, { AUTH, AuthError, AuthRule, GoogleG, PasswordEye, returnGoesOn } from './AuthShell';
@@ -420,8 +421,9 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, initialEmail }) => {
           onClick={() => {
             clearErrors();
             google.setError('');
-            // The iPhone app has no year field to read or to wait for.
-            if (!askAge) {
+            // The iPhone app has no year field to read or to wait for, and inside another app's
+            // browser the tap only says why Google cannot open.
+            if (!askAge || inAppBrowser()) {
               startGoogle();
               return;
             }

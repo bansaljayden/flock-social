@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useGoogleLogin } from '@react-oauth/google';
 import { googleLogin, googleLoginWithToken, userMessage } from '../../services/api';
+import { inAppBrowser } from '../../lib/inAppBrowser';
 
 /** "Continue with Google", on both platforms, from one place. */
 
@@ -65,6 +66,9 @@ const didNotFinish = (reconfirm) => (reconfirm
 // Each now says so on the screen.
 export const GOOGLE_WEB_LOAD_FAILED = "Google sign-in didn't load. Check your connection, then tap Continue with Google again.";
 export const GOOGLE_WEB_DID_NOT_OPEN = "Google's sign-in window didn't open. If your browser blocked it, allow pop-ups for this site, then tap Continue with Google again.";
+export const googleBlockedInside = (app, reconfirm) => `Google doesn't allow sign-in inside ${app}. ${reconfirm
+  ? 'Open this page in your browser to use it.'
+  : 'Use your email here, or open this page in your browser.'}`;
 const webGoogleReady = () => typeof window !== 'undefined' && Boolean(window.google?.accounts?.oauth2);
 
 // A brand-new Google account that arrives with no birth year is answered 403 {needsDob,
@@ -212,6 +216,11 @@ export default function useGoogleAuth({ onSuccess, onError, setBusy, reconfirm, 
     intentRef.current = options?.intent || intent || undefined;
 
     if (!isNativeIos()) {
+      const app = inAppBrowser();
+      if (app) {
+        handlers.current.onError?.(googleBlockedInside(app, handlers.current.reconfirm));
+        return;
+      }
       if (startWebGoogle && !webGoogleReady()) {
         handlers.current.onError?.(GOOGLE_WEB_LOAD_FAILED);
         return;
