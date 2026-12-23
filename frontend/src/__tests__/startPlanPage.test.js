@@ -73,6 +73,18 @@ const send = () => fireEvent.click(screen.getByRole('button', { name: 'Get the l
 // Where the tab keeps the identity of a send that has no plan yet.
 const HELD = 'flock_start_guest';
 const problem = () => screen.getByRole('alert').textContent;
+const TRY_AGAIN = 'That did not go through. Try again.';
+const LOST = 'That did not go through. Check your connection and try again.';
+const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+// The page restored from the back/forward cache, as Back from the guest page restores it.
+const comeBack = () => {
+  const shown = new Event('pageshow');
+  shown.persisted = true;
+  act(() => { window.dispatchEvent(shown); });
+};
+const readout = () => screen.getByRole('group', { name: /^When/ }).querySelector('.gi-when-at').textContent;
+const readoutOf = (at) => at.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const keyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 beforeEach(() => {
   sent = [];
@@ -172,18 +184,18 @@ describe('a good submit', () => {
   });
 
   test('coming back to the page with Back, the button answers with the same plan', async () => {
-    serve([() => reply(201, made()), () => reply(200, made())]);
+    serve([() => reply(201, made()), () => reply(201, made(SECOND))]);
     render(React.createElement(StartPlan));
     fill();
     send();
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
     expect(screen.getByRole('button', { name: 'Getting the link' })).toBeTruthy();
-    const shown = new Event('pageshow');
-    shown.persisted = true;
-    act(() => { window.dispatchEvent(shown); });
+    comeBack();
     send();
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(2));
-    expect(sent.map((b) => b.guestToken)).toEqual([FIRST, FIRST]);
+    expect(assign.mock.calls.map(([to]) => to)).toEqual([`/w/${LINK}`, `/w/${LINK}`]);
+    // The plan is already made, so nothing more is asked of the server.
+    expect(sent.map((b) => b.guestToken)).toEqual([FIRST]);
   });
 
   test('a place typed in goes as its name alone', async () => {
@@ -303,13 +315,14 @@ describe('a send that does not make a plan', () => {
     expect(JSON.parse(localStorage.getItem(`flock_guest_${LINK}`)).guestToken).toBe(FIRST);
   });
 
-  test('a 409 shows its sentence, and the next send starts from a new identity', async () => {
+  test('a 409 says to try again, never to reload, and the next send starts from a new identity', async () => {
     const said = 'That did not go through. Reload the page and start again.';
     serve([() => reply(409, { error: said }), () => reply(201, made(SECOND))]);
     render(React.createElement(StartPlan));
     fill({ where: 'Kome' });
     send();
-    await waitFor(() => expect(problem()).toBe(said));
+    await waitFor(() => expect(problem()).toBe(TRY_AGAIN));
+    expect(document.body.textContent).not.toMatch(/reload/i);
     expect(typed()).toEqual(KEPT);
     send();
     await waitFor(() => expect(assign).toHaveBeenCalled());
@@ -398,7 +411,7 @@ describe('a reload while the reply is lost', () => {
     const before = render(React.createElement(StartPlan));
     fill();
     send();
-    await waitFor(() => expect(problem()).toMatch(/Reload the page/));
+    await waitFor(() => expect(problem()).toBe(TRY_AGAIN));
     expect(sessionStorage.getItem(HELD)).toBeNull();
 
     before.unmount();
@@ -408,6 +421,225 @@ describe('a reload while the reply is lost', () => {
     send();
     await waitFor(() => expect(assign).toHaveBeenCalled());
     expect(sent.map((b) => b.guestToken)).toEqual([FIRST, SECOND]);
+  });
+});
+
+describe('the identity belongs to one plan', () => {
+  const change = {
+    'the plan\'s name': () => fireEvent.change(screen.getByLabelText('What is the plan?'), { target: { value: 'Brunch Sunday' } }),
+    'the day': () => fireEvent.click(screen.getByRole('button', { name: 'Next Week' })),
+    'the time': () => fireEvent.click(screen.getByRole('button', { name: '10 PM' })),
+    'the place': () => fireEvent.change(screen.getByLabelText('Where'), { target: { value: 'Kome' } }),
+    'the first name': () => fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Riley' } }),
+  };
+
+  test.each(Object.keys(change))('after a send with no answer, a change to %s sends the plan as a new identity', async (field) => {
+    serve([lost, () => reply(201, made(SECOND))]);
+    render(React.createElement(StartPlan));
+    fill();
+    send();
+    await waitFor(() => expect(problem()).toBe(LOST));
+    expect(sessionStorage.getItem(HELD)).toBe(FIRST);
+    change[field]();
+    expect(sessionStorage.getItem(HELD)).toBeNull();
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/w/${LINK}`));
+    expect(sent.map((b) => b.guestToken)).toEqual([FIRST, SECOND]);
+    expect({ ...sent[1], guestToken: FIRST }).not.toEqual(sent[0]);
+    expect(JSON.parse(localStorage.getItem(`flock_guest_${LINK}`)).guestToken).toBe(SECOND);
+  });
+
+  test('Back from the guest page with the plan edited starts another plan, not the first one again', async () => {
+    serve([() => reply(201, made()), () => reply(201, made(SECOND))]);
+    render(React.createElement(StartPlan));
+    fill();
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    expect(sessionStorage.getItem(HELD)).toBeNull();
+    comeBack();
+    fireEvent.change(screen.getByLabelText('What is the plan?'), { target: { value: 'Dinner Saturday' } });
+    fireEvent.click(screen.getByRole('button', { name: '9 PM' }));
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(2));
+    expect(sent.map((b) => b.guestToken)).toEqual([FIRST, SECOND]);
+    expect(sent[1].title).toBe('Dinner Saturday');
+    expect(sent[1].eventTime).not.toBe(sent[0].eventTime);
+  });
+
+  test('a reload after a lost reply, with another plan typed in, goes out as a new identity', async () => {
+    serve([lost, () => reply(201, made(SECOND))]);
+    const before = render(React.createElement(StartPlan));
+    fill();
+    send();
+    await waitFor(() => expect(problem()).toBe(LOST));
+    before.unmount();
+    render(React.createElement(StartPlan));
+    fill({ title: 'Brunch Sunday' });
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(sent.map((b) => b.guestToken)).toEqual([FIRST, SECOND]);
+  });
+
+  test('an identity kept with no plan beside it is not sent', async () => {
+    sessionStorage.setItem(HELD, uuid('7'));
+    serve([() => reply(201, made())]);
+    render(React.createElement(StartPlan));
+    fill();
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(sent.map((b) => b.guestToken)).toEqual([FIRST]);
+  });
+});
+
+describe('the time sent is the time shown', () => {
+  beforeEach(() => { jest.useFakeTimers('modern'); });
+  afterEach(() => { jest.useRealTimers(); });
+
+  test('tomorrow picked as a date stays that date when the send comes after midnight', async () => {
+    jest.setSystemTime(new Date(2026, 11, 22, 23, 59, 30));
+    serve([() => reply(201, made())]);
+    render(React.createElement(StartPlan));
+    fill();
+    const picked = new Date(2026, 11, 23, 20, 0, 0, 0);
+    fireEvent.change(screen.getByLabelText('Pick another day'), { target: { value: keyOf(picked) } });
+    expect(screen.getByRole('button', { name: 'Tomorrow' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByLabelText('Pick another day').value).toBe(keyOf(picked));
+    expect(readout()).toBe(readoutOf(picked));
+
+    jest.setSystemTime(new Date(2026, 11, 23, 0, 0, 20));
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(sent[0].eventTime).toBe(picked.toISOString());
+    expect(readout()).toBe(readoutOf(picked));
+  });
+
+  test('an hour that went by since the readout was drawn is redrawn at the tap, and that is what goes', async () => {
+    jest.setSystemTime(new Date(2026, 11, 22, 20, 59, 40));
+    serve([() => reply(201, made())]);
+    render(React.createElement(StartPlan));
+    fireEvent.change(screen.getByLabelText('What is the plan?'), { target: { value: 'Dinner Friday' } });
+    fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Sam' } });
+    expect(readout()).toBe(readoutOf(new Date(2026, 11, 22, 21, 0)));
+
+    // Past nine, and before the page's own half-minute read.
+    jest.setSystemTime(new Date(2026, 11, 22, 21, 0, 10));
+    expect(readout()).toBe(readoutOf(new Date(2026, 11, 22, 21, 0)));
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    const ten = new Date(2026, 11, 22, 22, 0, 0, 0);
+    expect(sent[0].eventTime).toBe(ten.toISOString());
+    expect(readout()).toBe(readoutOf(ten));
+    expect(screen.getByRole('button', { name: '10 PM' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('Tomorrow tapped before midnight and sent after it goes as the day the readout then shows', async () => {
+    jest.setSystemTime(new Date(2026, 11, 22, 23, 59, 30));
+    serve([() => reply(400, { error: 'Not that one' })]);
+    render(React.createElement(StartPlan));
+    fill();
+    jest.setSystemTime(new Date(2026, 11, 23, 0, 0, 20));
+    send();
+    await waitFor(() => expect(problem()).toBe('Not that one'));
+    const shown = new Date(2026, 11, 24, 20, 0, 0, 0);
+    expect(sent[0].eventTime).toBe(shown.toISOString());
+    expect(readout()).toBe(readoutOf(shown));
+  });
+});
+
+describe('the keyboard', () => {
+  test('Enter in the plan or the place box goes on to the next box and sends nothing', () => {
+    serve([() => reply(201, made())]);
+    render(React.createElement(StartPlan));
+    fill({ where: 'Kome' });
+    const plan = screen.getByLabelText('What is the plan?');
+    const where = screen.getByLabelText('Where');
+    const name = screen.getByLabelText('Your first name');
+    plan.focus();
+    // false: the key's own action, which would send the form, was stopped.
+    expect(fireEvent.keyDown(plan, { key: 'Enter' })).toBe(false);
+    expect(document.activeElement).toBe(where);
+    expect(fireEvent.keyDown(where, { key: 'Enter' })).toBe(false);
+    expect(document.activeElement).toBe(name);
+    expect(global.fetch).not.toHaveBeenCalled();
+    // Any other key is the box's own.
+    expect(fireEvent.keyDown(plan, { key: 'a' })).toBe(true);
+    expect(document.activeElement).toBe(name);
+  });
+
+  test('Enter in the first name, the last box, is left to send the form', async () => {
+    serve([() => reply(201, made())]);
+    const { container } = render(React.createElement(StartPlan));
+    fill();
+    const name = screen.getByLabelText('Your first name');
+    expect(fireEvent.keyDown(name, { key: 'Enter' })).toBe(true);
+    expect(name.getAttribute('enterkeyhint')).toBe('go');
+    fireEvent.submit(container.querySelector('form'));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/w/${LINK}`));
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe('a browser that will not keep the host\'s mark', () => {
+  const realClipboard = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard');
+  const realSet = Storage.prototype.setItem;
+  let setItem;
+  const blockStorage = (how) => {
+    setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function set(key, value) {
+      if (!String(key).startsWith('flock_guest_')) return realSet.call(this, key, value);
+      if (how === 'throws') throw new Error('The operation is insecure.');
+      return undefined;
+    });
+  };
+  const panel = () => screen.queryByRole('region', { name: 'Send this link to your group' });
+
+  afterEach(() => {
+    if (setItem) setItem.mockRestore();
+    setItem = null;
+    if (realClipboard) Object.defineProperty(window.navigator, 'clipboard', realClipboard); else delete window.navigator.clipboard;
+  });
+
+  test.each(['throws', 'drops the write'])('storage that %s: the page stays and gives the link itself', async (how) => {
+    blockStorage(how);
+    const writeText = jest.fn(() => Promise.resolve());
+    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText } });
+    serve([() => reply(201, made())]);
+    render(React.createElement(StartPlan));
+    fill();
+    send();
+    await waitFor(() => expect(panel()).not.toBeNull());
+    expect(assign).not.toHaveBeenCalled();
+    expect(localStorage.getItem(`flock_guest_${LINK}`)).toBeNull();
+    expect(panel().querySelector('.gi-host-link').textContent).toBe(`flockcorp.com/w/${LINK}`);
+    expect([...panel().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link']);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Copy link' }));
+    // The form is done with: the plan is made.
+    expect(screen.queryByRole('button', { name: 'Get the link' })).toBeNull();
+    expect(screen.queryByLabelText('What is the plan?')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+    await waitFor(() => expect(panel().querySelector('[role="status"]').textContent).toBe('Link copied.'));
+    expect(writeText).toHaveBeenCalledWith(`https://flockcorp.com/w/${LINK}`);
+  });
+
+  test('a copy the browser refuses says how to take the link by hand', async () => {
+    blockStorage('throws');
+    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('denied')) } });
+    serve([() => reply(201, made())]);
+    render(React.createElement(StartPlan));
+    fill();
+    send();
+    await waitFor(() => expect(panel()).not.toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+    await waitFor(() => expect(panel().querySelector('[role="alert"]').textContent).toBe('That did not copy. Select the link above and copy it.'));
+  });
+
+  test('a browser that keeps it goes to the guest page and is shown no such panel', async () => {
+    serve([() => reply(201, made())]);
+    render(React.createElement(StartPlan));
+    fill();
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/w/${LINK}`));
+    expect(panel()).toBeNull();
   });
 });
 

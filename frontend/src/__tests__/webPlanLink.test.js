@@ -148,6 +148,19 @@ describe('the page-view question at boot', () => {
     expect(localStorage.getItem('flock_analytics_consent')).toBeNull();
   });
 
+  test('a path with no token has no plan to answer, so nothing is held back', () => {
+    for (const at of ['/w/', '/w', '/i/', '/i']) {
+      expect([at, boot(at)]).toEqual([at, { page: 'guest-invite', hasBar: true, held: false }]);
+    }
+  });
+
+  // What the link leads to is the page's to find out (guestInviteHostBand.test.js).
+  test('any link with a token is held from the boot, so the bar never flashes over a plan', () => {
+    for (const at of [`/w/${'x'.repeat(3)}`, `/i/${'x'.repeat(3)}`]) {
+      expect([at, boot(at).held]).toEqual([at, true]);
+    }
+  });
+
   test('that mark holds nothing back anywhere else on the site', () => {
     asStarter();
     for (const at of ['/privacy', '/terms', '/no-such-page']) {

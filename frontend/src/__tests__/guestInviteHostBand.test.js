@@ -410,6 +410,65 @@ describe('the page-view question on the guest page', () => {
     await waitFor(() => expect(calls.some((c) => c.route === '/me')).toBe(true));
     await waitFor(() => expect(question()).not.toBeNull());
   });
+
+  // The boot holds it for any link with a token (index.js), and the page lets it go.
+  const { holdConsentBar } = require('../lib/consentBarHold');
+
+  test('waits while the plan is still loading', async () => {
+    holdConsentBar(true);
+    withBar({ '': () => new Promise(() => {}) });
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByRole('status').textContent).toBe('Loading the plan.');
+    expect(consentBarHeld()).toBe(true);
+    expect(question()).toBeNull();
+  });
+
+  test.each([
+    ['a link that has closed', () => reply(404, {}), 'This invite has closed'],
+    ['a link the server cannot read', () => reply(400, {}), "That link isn't complete"],
+    ['a plan that did not load', () => reply(500, {}), "We couldn't load this invite"],
+    ['a network that is asking too often', () => reply(429, {}), 'Too many tries from here'],
+  ])('is put to anybody on %s, where there is nothing to answer', async (_label, answer, title) => {
+    holdConsentBar(true);
+    withBar({ '': answer });
+    await screen.findByRole('heading', { level: 1, name: title });
+    await waitFor(() => expect(consentBarHeld()).toBe(false));
+    expect(question()).not.toBeNull();
+    expect(window.localStorage.getItem('flock_analytics_consent')).toBeNull();
+  });
+
+  test('is put to the browser that started the plan too, once its link has closed', async () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ guestToken: HOST, name: 'Sam', status: 'in', host: true }));
+    holdConsentBar(true);
+    withBar({ '': () => reply(404, {}) });
+    await screen.findByRole('heading', { level: 1, name: 'This invite has closed' });
+    await waitFor(() => expect(question()).not.toBeNull());
+  });
+
+  test.each(['/i', '/i/', '/w', '/w/'])('is put to anybody on %s, a path with no token on it', async (at) => {
+    window.location.pathname = at;
+    withBar({});
+    await screen.findByRole('heading', { level: 1, name: "That link isn't complete" });
+    expect(consentBarHeld()).toBe(false);
+    expect(question()).not.toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  test('is put to a guest the plan has no room for, and still waits on a plan with room', async () => {
+    const first = withBar({ '': () => reply(200, { ...WEB_PLAN, guestsFull: true }) });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    expect(screen.queryByRole('button', { name: "I'm in" })).toBeNull();
+    await waitFor(() => expect(consentBarHeld()).toBe(false));
+    expect(question()).not.toBeNull();
+    first.unmount();
+
+    mount({ '': () => reply(200, { ...WEB_PLAN, full: true }) });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    // No room for a new account is not the guest list: the answer buttons are still there.
+    expect(screen.getByRole('button', { name: "I'm in" })).toBeTruthy();
+    expect(consentBarHeld()).toBe(true);
+    expect(question()).toBeNull();
+  });
 });
 
 describe('a plan with a creator', () => {

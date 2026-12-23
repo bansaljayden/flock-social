@@ -1,6 +1,6 @@
 // A plan started on the website with no account, at /start. The answer is a link for a group
 // chat, and the guest page it leads to knows this browser as the plan's host.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES } from '../components/ui/FormBits';
 import { hourChoicesWith, resolveEventTime, timeOfChoice } from '../lib/planTime';
 import { forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
@@ -15,29 +15,38 @@ const API = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
 // The server's own bounds (POST /api/guest in backend/routes/guest.js).
 const TITLE_MAX = 60;
 const NAME_MAX = 60;
-const PLACE_MAX = 120;
+const PLACE_MAX = 80;
 const LAST_DAY_AHEAD = 59;
 const TOKEN_MIN = 8;
 const TOKEN_MAX = 64;
 
-// The identity a send went out under, kept for the tab until its plan comes back, so a reload
-// during a lost reply sends the same one and is answered with the plan the first send made.
+// The identity a send went out under and the plan it carried, kept for the tab until that plan
+// comes back. A reload during a lost reply sends the same identity for the same plan, and the
+// server answers with the plan the first send made. Any other plan gets a new identity.
 const HELD_KEY = 'flock_start_guest';
+const HELD_FOR_KEY = 'flock_start_guest_for';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const heldGuestToken = () => {
+const heldGuestToken = (sentAs) => {
   try {
     const kept = window.sessionStorage.getItem(HELD_KEY);
-    return kept && UUID_RE.test(kept) ? kept : null;
+    return kept && UUID_RE.test(kept) && window.sessionStorage.getItem(HELD_FOR_KEY) === sentAs ? kept : null;
   } catch {
     return null;
   }
 };
-const holdGuestToken = (token) => {
+const holdGuestToken = (token, sentAs) => {
   try {
-    if (token) window.sessionStorage.setItem(HELD_KEY, token);
-    else window.sessionStorage.removeItem(HELD_KEY);
+    if (token) {
+      window.sessionStorage.setItem(HELD_KEY, token);
+      window.sessionStorage.setItem(HELD_FOR_KEY, sentAs);
+    } else {
+      window.sessionStorage.removeItem(HELD_KEY);
+      window.sessionStorage.removeItem(HELD_FOR_KEY);
+    }
   } catch { /* the page itself still holds it until a reload */ }
 };
+
+const TRY_AGAIN = 'That did not go through. Try again.';
 
 const DOT = String.fromCharCode(0xb7);
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -54,8 +63,9 @@ const hourGoneAt = (label, now) => {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, min) <= now;
 };
 // Tonight at an hour already gone moves to the next hour still ahead, or to tomorrow, so the
-// chips never say tonight for tomorrow.
-const settleWhen = (day, hour, now = new Date()) => {
+// chips never say tonight for tomorrow. A picked date that has come round is tonight.
+const settleWhen = (picked, hour, now = new Date()) => {
+  const day = DATE_KEY_RE.test(picked) && picked <= dateKeyOf(now) ? 'Tonight' : picked;
   if (day !== 'Tonight' || !hourGoneAt(hour, now)) return { day, hour };
   const left = FLOCK_HOUR_CHOICES.filter((t) => !hourGoneAt(t, now));
   return FLOCK_HOUR_CHOICES.includes(hour) && left.length > 0 ? { day, hour: left[0] } : { day: 'Tomorrow', hour };
@@ -105,15 +115,23 @@ export default function StartPlan() {
   // Which field the line under the button is about: 'title' | 'name' | ''.
   const [bad, setBad] = useState('');
   const [notOpen, setNotOpen] = useState(false);
+  // The plan's link, shown here when this browser could not keep the host's mark for the guest page.
+  const [linkHere, setLinkHere] = useState('');
+  const [copied, setCopied] = useState({ kind: '', text: '' });
   // The kept place's name, once Flock's server has given one.
   const [placeName, setPlaceName] = useState('');
   const kept = useMemo(keptPlace, []);
-  // Minted at the first send and held until a plan comes back, here and for the tab, so a send
-  // repeated after a lost reply is answered with the plan the first one made.
+  // Minted at a plan's first send and held until that plan comes back, here and for the tab, so
+  // a send repeated after a lost reply is answered with the plan the first one made.
   const guestTokenRef = useRef(null);
+  // The plan the held identity went out with, and the last plan made with the link it came back with.
+  const sentAsRef = useRef(null);
+  const madeRef = useRef(null);
   const titleRef = useRef(null);
+  const whereRef = useRef(null);
   const nameRef = useRef(null);
-  // Back from the guest page: the button works again, and it answers with the same plan.
+  const copyRef = useRef(null);
+  // Back from the guest page: the button works again, and opens the same plan until the form changes.
   useRestoredPage(() => setBusy(false));
 
   useEffect(() => {
@@ -153,7 +171,6 @@ export default function StartPlan() {
   const hourGone = (label) => hourGoneAt(label, now);
   const tonightLeft = FLOCK_HOUR_CHOICES.filter((t) => !hourGone(t));
   const todayKey = dateKeyOf(now);
-  const tomorrowKey = dateKeyOf(daysOn(now, 1));
   const lastKey = dateKeyOf(daysOn(now, LAST_DAY_AHEAD));
 
   // Tonight is the person's word, so a time that has gone gives way to the next hour still ahead.
@@ -162,12 +179,61 @@ export default function StartPlan() {
   );
   const pickHour = (t) => setWhen(settleWhen(day, t));
 
+  const at = resolveEventTime(day, hour, now);
+
+  // What the server is sent for the form as it stands, at a time.
+  const planAt = (when) => {
+    const place = where.trim();
+    // The place id goes only while the box still holds the name it came with.
+    const withId = !!kept && !!placeName && place === placeName;
+    return {
+      withId,
+      body: {
+        name: name.trim(),
+        title: title.trim(),
+        eventTime: when.toISOString(),
+        ...(place ? { venue: { ...(withId ? { placeId: kept.placeId } : {}), name: place } } : {}),
+      },
+    };
+  };
+
+  const forgetIdentity = useCallback(() => {
+    guestTokenRef.current = null;
+    sentAsRef.current = null;
+    holdGuestToken(null);
+  }, []);
+  // The identity belongs to the plan it went out with, so a change to any field lets go of it.
+  const shownAs = JSON.stringify(planAt(at).body);
+  useEffect(() => {
+    if (sentAsRef.current !== null && sentAsRef.current !== shownAs) forgetIdentity();
+  }, [shownAs, forgetIdentity]);
+
+  useEffect(() => {
+    if (linkHere && copyRef.current) copyRef.current.focus();
+  }, [linkHere]);
+
+  const linkUrl = linkHere ? `${window.location.origin}/w/${encodeURIComponent(linkHere)}` : '';
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(linkUrl);
+      setCopied({ kind: 'note', text: 'Link copied.' });
+    } catch {
+      setCopied({ kind: 'problem', text: 'That did not copy. Select the link above and copy it.' });
+    }
+  };
+
+  // Enter, or the keyboard's next key, goes on to the next box. Only the last box sends the plan.
+  const onward = (next) => (e) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    if (next.current) next.current.focus();
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     if (busy) return;
     const plan = title.trim();
     const who = name.trim();
-    const place = where.trim();
     if (!plan) {
       setBad('title');
       setProblem('Give the plan a name first.');
@@ -180,30 +246,38 @@ export default function StartPlan() {
       if (nameRef.current) nameRef.current.focus();
       return;
     }
-    if (!guestTokenRef.current) guestTokenRef.current = heldGuestToken() || mintGuestToken();
-    if (!guestTokenRef.current) {
+    // The time sent is the time the readout shows: both are read off the clock again at the tap.
+    const tapped = new Date();
+    const when = settleWhen(day, hour, tapped);
+    if (when.day !== day || when.hour !== hour) setWhen(when);
+    setTick((n) => n + 1);
+    const { body, withId } = planAt(resolveEventTime(when.day, when.hour, tapped));
+    const sentAs = JSON.stringify(body);
+
+    // The plan this form already made: its link again, and no second plan.
+    if (madeRef.current && madeRef.current.sentAs === sentAs) {
+      setBusy(true);
+      window.location.assign(`/w/${encodeURIComponent(madeRef.current.link)}`);
+      return;
+    }
+    if (sentAsRef.current !== sentAs) guestTokenRef.current = null;
+    const guestToken = guestTokenRef.current || heldGuestToken(sentAs) || mintGuestToken();
+    if (!guestToken) {
       setBad('');
       setProblem('This browser cannot start a plan here. Try another one.');
       return;
     }
-    holdGuestToken(guestTokenRef.current);
+    guestTokenRef.current = guestToken;
+    sentAsRef.current = sentAs;
+    holdGuestToken(guestToken, sentAs);
     setBad('');
     setProblem('');
     setBusy(true);
 
-    // The place id goes only while the box still holds the name it came with.
-    const withId = !!kept && !!placeName && place === placeName;
-    const venue = place ? { ...(withId ? { placeId: kept.placeId } : {}), name: place } : null;
     const r = await ask(`${API}/api/guest`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: who,
-        title: plan,
-        eventTime: resolveEventTime(day, hour).toISOString(),
-        ...(venue ? { venue } : {}),
-        guestToken: guestTokenRef.current,
-      }),
+      body: JSON.stringify({ ...body, guestToken }),
     });
 
     if (r.status === 404) {
@@ -214,25 +288,33 @@ export default function StartPlan() {
     const link = typeof r.body.token === 'string' ? r.body.token : '';
     if (r.status >= 200 && r.status < 300 && !r.torn && link.length >= TOKEN_MIN && link.length <= TOKEN_MAX) {
       // The guest page reads this and knows the browser as the host (website/GuestInvite.js).
-      writeStore(guestKeyFor(link), { guestToken: guestTokenRef.current, name: who, status: 'in', host: true });
-      holdGuestToken(null);
+      const marked = writeStore(guestKeyFor(link), { guestToken, name: who, status: 'in', host: true });
+      // The plan has its link, so its identity is done with: a changed form starts another plan.
+      forgetIdentity();
+      madeRef.current = { sentAs, link };
       if (withId) forgetPlanPlace(kept.id);
+      // With no mark the guest page would take this browser for a stranger, so the link is given here.
+      if (!marked) {
+        setBusy(false);
+        setLinkHere(link);
+        return;
+      }
       // /w/ and not /i/: the iPhone app claims /i/ links, and it cannot answer a plan no account has kept.
       window.location.assign(`/w/${encodeURIComponent(link)}`);
       return;
     }
     setBusy(false);
-    // The server will not take this token again, so the next send starts from a new one.
+    // The server will not take this identity again and the next send starts from a new one, so
+    // the page says to try again where the server's sentence says to reload.
     if (r.status === 409) {
-      guestTokenRef.current = null;
-      holdGuestToken(null);
+      forgetIdentity();
+      setProblem(TRY_AGAIN);
+      return;
     }
     setProblem(r.torn === 'cut'
       ? 'The reply did not arrive in one piece. Try that again.'
-      : failureText(r, 'That did not go through. Try again.'));
+      : failureText(r, TRY_AGAIN));
   };
-
-  const at = resolveEventTime(day, hour, now);
 
   return (
     <main className="gi gi-start">
@@ -257,6 +339,18 @@ export default function StartPlan() {
               </button>
             </div>
           </>
+        ) : linkHere ? (
+          <div className="gi-join gi-host" role="region" aria-labelledby="sp-link-h">
+            <div className="gi-join-body">
+              <h2 id="sp-link-h">Send this link to your group</h2>
+              <p className="gi-host-link">{linkUrl.replace(/^https?:\/\//, '')}</p>
+              <div className="gi-host-row">
+                <button ref={copyRef} type="button" className="gi-join-btn" onClick={copyLink}>Copy link</button>
+              </div>
+              <p className="gi-msg" role="status">{copied.kind === 'note' ? copied.text : ''}</p>
+              <p className="gi-msg gi-msg-bad" role="alert">{copied.kind === 'problem' ? copied.text : ''}</p>
+            </div>
+          </div>
         ) : (
           <form onSubmit={submit} noValidate>
             <span className="gi-field">
@@ -268,6 +362,7 @@ export default function StartPlan() {
                 type="text"
                 value={title}
                 onChange={(e) => { setTitle(e.target.value); if (bad === 'title') setBad(''); }}
+                onKeyDown={onward(whereRef)}
                 placeholder="Dinner Friday"
                 autoComplete="off"
                 enterKeyHint="next"
@@ -290,7 +385,7 @@ export default function StartPlan() {
                   value={day}
                   min={todayKey}
                   max={lastKey}
-                  onPick={(v) => pickDay(v === todayKey ? 'Tonight' : v === tomorrowKey ? 'Tomorrow' : v)}
+                  onPick={(v) => pickDay(v === todayKey ? 'Tonight' : v)}
                 />
               </div>
               <div className="gi-chips gi-chips-hours">
@@ -305,10 +400,12 @@ export default function StartPlan() {
               <label className="gi-label" htmlFor="sp-where">Where</label>
               <input
                 id="sp-where"
+                ref={whereRef}
                 className="gi-input"
                 type="text"
                 value={where}
                 onChange={(e) => setWhere(e.target.value)}
+                onKeyDown={onward(nameRef)}
                 placeholder="Optional"
                 autoComplete="off"
                 enterKeyHint="next"
