@@ -12,6 +12,7 @@ const { rejectIfProfane, rejectIfProfaneVenue, readsLikeContact } = require('../
 // first; utils/guestRsvp.js has why for both.
 const {
   guestEntryId, carryGuestVote, lockVoteSlot, RETIRE_ON_LINK_JOIN_SQL, RETIRE_HOST_ON_CLAIM_SQL, goingCount,
+  guestVotesFull,
 } = require('../utils/guestRsvp');
 // Shape before content — see validators/shape.js.
 const { scalarOnly, freeText } = require('../validators/shape');
@@ -271,7 +272,7 @@ async function resolveLink(token) {
 // The vote counts this page shows, by venue name: counts only, never who voted, and a hidden guest
 // RSVP counts for nothing. Weighted as members see it (routes/venues.js): guest votes for a venue
 // count for at most the number of member votes cast on the flock, so both pages put the same venue
-// first.
+// first. GUEST_VOTES_FULL (utils/guestRsvp.js) counts every guest vote, there and here.
 async function guestTalliesWeighted(flockId) {
   const [rows, membersCast] = await Promise.all([
     pool.query(
@@ -301,8 +302,11 @@ async function guestTalliesWeighted(flockId) {
     ),
   ]);
   const cap = Math.max(membersCast.rows[0]?.n || 0, 1);
+  const full = guestVotesFull();
   return rows.rows
-    .map((v) => ({ venue_name: v.venue_name, votes: v.member_votes + Math.min(v.guest_votes, cap), members: v.member_votes }))
+    .map((v) => (full
+      ? { venue_name: v.venue_name, votes: v.member_votes + v.guest_votes, members: v.member_votes }
+      : { venue_name: v.venue_name, votes: v.member_votes + Math.min(v.guest_votes, cap), members: v.member_votes }))
     .sort((a, b) => (b.votes - a.votes) || (b.members - a.members))
     .slice(0, 12)
     // The wire shape stays { venue_name, votes }: the member count was only

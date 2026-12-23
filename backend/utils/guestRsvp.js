@@ -103,6 +103,10 @@ function lockVoteSlot(run, flockId, userId) {
   );
 }
 
+// "on": every counted guest vote counts in full. Anything else, or unset: a venue's guest votes
+// count for at most the member votes cast on the plan. Read on each call, by every tally.
+const guestVotesFull = () => process.env.GUEST_VOTES_FULL === 'on';
+
 // A venue's guest votes still counted and the plan's member votes, as the tally reads them
 // (routes/venues.js collectVoteRows).
 const LOCKED_TALLY_SQL = `SELECT
@@ -148,11 +152,13 @@ async function carryGuestVote(run, flockId, userId, guestRsvpIds) {
   if (LOCKED_IN.has(row.plan_status)) {
     if (row.counted !== true || row.holds_vote === true) return { venueName: row.venue_name, moved: false };
     // A guest vote past the guest cap was not counted: with this row hidden, the venue's other
-    // guest votes still fill the cap.
-    const read = await run(LOCKED_TALLY_SQL, [flockId, row.venue_name]);
-    const tally = read && read.rows && read.rows[0];
-    const guestCap = Math.max(Number(tally && tally.member_votes) || 0, 1);
-    if (Number(tally && tally.guest_votes_left) >= guestCap) return { venueName: row.venue_name, moved: false };
+    // guest votes still fill the cap. With no cap every such vote was counted, so it moves.
+    if (!guestVotesFull()) {
+      const read = await run(LOCKED_TALLY_SQL, [flockId, row.venue_name]);
+      const tally = read && read.rows && read.rows[0];
+      const guestCap = Math.max(Number(tally && tally.member_votes) || 0, 1);
+      if (Number(tally && tally.guest_votes_left) >= guestCap) return { venueName: row.venue_name, moved: false };
+    }
   }
   // Written first, then the other venues cleared, so nothing is removed from a plan the
   // write refused.
@@ -204,6 +210,7 @@ module.exports = {
   toGuestEntry,
   combineRsvpCounts,
   carryGuestVote,
+  guestVotesFull,
   lockVoteSlot,
   RETIRE_ON_INVITE_ACCEPT_SQL,
   RETIRE_ON_LINK_JOIN_SQL,
