@@ -60,7 +60,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
   // Signup sends a confirmation link and the account cannot do much until it is clicked.
   const [awaitingVerification, setAwaitingVerification] = useState(false);
   // The account that sign-up made, when the server named it.
-  const [pendingId, setPendingId] = useState(null);
+  const [pendingUser, setPendingUser] = useState(null);
   // Did the mail actually go out.
   const [linkSent, setLinkSent] = useState(true);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -75,7 +75,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
 
   const confirm = useConfirmWait({
     waiting: awaitingVerification,
-    accountId: pendingId,
+    accountId: pendingUser?.id ?? null,
     onConfirmed: onLoginSuccess,
     setNote: setResendNote,
   });
@@ -226,7 +226,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
           // that is treated as sent. Only an explicit false is a failed send.
           setLinkSent(data.verificationSent !== false);
           if (data.mailRefused) setMailRefused(true);
-          setPendingId(data.user?.id ?? null);
+          setPendingUser(data.user || null);
           // The link in that email loads the app afresh, already signed in.
           // This is what tells that load the account came to run a venue.
           rememberVenueIntent();
@@ -329,6 +329,17 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
             {mailRefused
               ? 'We cannot mail that address'
               : resendCooldown > 0 ? `Try again in ${resendCooldown}s` : 'Send the link again'}
+          </button>
+        )}
+        {/* The set-up asks for the confirmed address only at its last step. */}
+        {pendingUser && (
+          <button
+            type="button"
+            onClick={() => confirm.finish(pendingUser)}
+            className="auth-textbtn"
+            style={{ display: 'block', margin: '14px auto 0' }}
+          >
+            Continue for now, confirm later
           </button>
         )}
         <p className="auth-foot">

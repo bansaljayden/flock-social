@@ -1,5 +1,9 @@
 /** The venue portal's flag lived in memory for one page load. */
 const KEY = 'flock_venue_intent';
+// The name a set-up link came with (/app?venue=true&setup=1&find=<name>). The set-up searches for
+// it, and it outlives the sign-up and the email confirm in between.
+const FIND_KEY = 'flock_venue_find';
+const FIND_MAX = 80;
 
 export const rememberVenueIntent = () => {
   try { window.localStorage.setItem(KEY, '1'); } catch { /* the session still runs without it */ }
@@ -11,4 +15,22 @@ export const hasVenueIntent = () => {
 
 export const forgetVenueIntent = () => {
   try { window.localStorage.removeItem(KEY); } catch { /* nothing was kept */ }
+  forgetVenueFind();
+};
+
+export const keepVenueFind = (search) => {
+  try {
+    const params = new URLSearchParams(search || '');
+    if (params.get('venue') !== 'true') return;
+    const name = (params.get('find') || '').replace(/\s+/g, ' ').trim().slice(0, FIND_MAX);
+    if (name.length >= 2) window.localStorage.setItem(FIND_KEY, name);
+  } catch { /* the owner types it instead */ }
+};
+
+export const venueFind = () => {
+  try { return window.localStorage.getItem(FIND_KEY) || ''; } catch { return ''; }
+};
+
+export const forgetVenueFind = () => {
+  try { window.localStorage.removeItem(FIND_KEY); } catch { /* nothing was kept */ }
 };

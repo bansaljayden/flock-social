@@ -38,9 +38,9 @@ const SearchInputLocal = ({ as, initialValue, onCommit, ...rest }) => (as === 't
   : <input defaultValue={initialValue} onChange={(e) => onCommit(e.target.value)} {...rest} />);
 
 /** The state App.js holds for the screen, so it re-renders as it does there. */
-function Harness({ initialStep = 0, initialSearchState = 'idle', spies }) {
+function Harness({ initialStep = 0, initialSearchState = 'idle', initialData = {}, spies }) {
   const [step, setStep] = React.useState(initialStep);
-  const [data, setData] = React.useState({ ...EMPTY_DATA, googlePlaceId: 'place-1', businessName: 'The Heron', category: 'Bar / Nightclub', location: 'Austin, TX', goals: ['More walk-ins'] });
+  const [data, setData] = React.useState({ ...EMPTY_DATA, googlePlaceId: 'place-1', businessName: 'The Heron', category: 'Bar / Nightclub', location: 'Austin, TX', goals: ['More walk-ins'], ...initialData });
   const [error, setError] = React.useState('');
   const [searchQuery, setSearchQuery] = React.useState('');
   const [searchResults, setSearchResults] = React.useState([]);
@@ -162,6 +162,72 @@ describe('Launch Dashboard sends one create', () => {
     expect(utils.getByRole('button', { name: 'Launch Dashboard' }).disabled).toBe(false);
     expect(utils.spies.setShowVenueOnboarding).not.toHaveBeenCalled();
     quiet.mockRestore();
+  });
+});
+
+describe('a set-up link that names the venue', () => {
+  const { keepVenueFind, venueFind, forgetVenueIntent } = require('../services/venueIntent');
+  const NONE = { googlePlaceId: '', businessName: '', category: '', location: '' };
+  const HERON = { place_id: 'place-9', name: 'The Blue Heron', formatted_address: '1 Main St', types: ['bar'] };
+  beforeEach(() => {
+    window.localStorage.clear();
+    api.checkVenueClaim.mockResolvedValue({});
+    api.getVenueDetails.mockResolvedValue({ venue: {} });
+  });
+
+  it('searches for it when the step opens, and the pick puts the name away', async () => {
+    api.searchVenues.mockResolvedValue({ venues: [HERON] });
+    keepVenueFind('?venue=true&setup=1&find=The%20Blue%20Heron');
+    const utils = open({ initialStep: 0, initialData: NONE });
+    expect(api.searchVenues).not.toHaveBeenCalled();
+    fireEvent.click(utils.getByRole('button', { name: "Let's Go" }));
+    expect(utils.getByLabelText('Venue name').value).toBe('The Blue Heron');
+    const row = await utils.findByRole('button', { name: /The Blue Heron/ });
+    expect(api.searchVenues).toHaveBeenCalledTimes(1);
+    expect(utils.getByRole('button', { name: 'Continue' }).disabled).toBe(true);
+    fireEvent.click(row);
+    expect(utils.getByRole('button', { name: 'Continue' }).disabled).toBe(false);
+    expect(venueFind()).toBe('');
+    await act(async () => {});
+  });
+
+  it('typing another name replaces it, and with no name nothing is searched', () => {
+    api.searchVenues.mockResolvedValue({ venues: [] });
+    const plain = open({ initialStep: 1, initialData: NONE });
+    expect(plain.getByLabelText('Venue name').value).toBe('');
+    expect(api.searchVenues).not.toHaveBeenCalled();
+    plain.unmount();
+    keepVenueFind('?venue=true&find=Heron');
+    const named = open({ initialStep: 1, initialData: NONE });
+    fireEvent.change(named.getByLabelText('Venue name'), { target: { value: 'Owl' } });
+    expect(venueFind()).toBe('');
+    named.unmount();
+  });
+
+  it('is kept only from a venue link, trimmed to a length, and goes with the intent', () => {
+    keepVenueFind('?find=Heron');
+    expect(venueFind()).toBe('');
+    keepVenueFind('?venue=true&find=%20');
+    expect(venueFind()).toBe('');
+    keepVenueFind(`?venue=true&find=${'a'.repeat(200)}`);
+    expect(venueFind()).toHaveLength(80);
+    forgetVenueIntent();
+    expect(venueFind()).toBe('');
+  });
+});
+
+describe('the optional steps', () => {
+  it('Skip the rest goes to the last step, from every optional step but the two last', () => {
+    for (let step = 0; step <= LAST_STEP; step += 1) {
+      const utils = open({ initialStep: step });
+      const skipAll = utils.queryByRole('button', { name: 'Skip the rest' });
+      expect([step, Boolean(skipAll)]).toEqual([step, step >= 5 && step <= 9]);
+      if (skipAll) {
+        fireEvent.click(skipAll);
+        expect(utils.getByRole('button', { name: 'Launch Dashboard' })).toBeTruthy();
+      }
+      utils.unmount();
+    }
   });
 });
 
