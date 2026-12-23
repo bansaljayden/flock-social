@@ -368,11 +368,12 @@ export default function LandingPage() {
               </p>
             </div>
           </div>
-          {/* The code, on GitHub in a new tab so the page stays open: a plain
-              link under the row, quieter than the two ways in above it. */}
-          <p className="lp-hero-code">
-            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">Want to know the code?</a>
-          </p>
+          {/* Two plain links, quieter than the ways in above them. The code opens on GitHub in
+              a new tab, so the page stays open. */}
+          <div className="lp-hero-code">
+            <p><a href="/app?venue=true&setup=1">Run a venue? Start here</a></p>
+            <p><a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">Want to know the code?</a></p>
+          </div>
         </div>
         {/* HeroReel.js has the reasoning; the shots are REEL. */}
         <HeroReel shots={REEL} />

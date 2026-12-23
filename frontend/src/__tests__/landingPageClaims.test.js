@@ -406,7 +406,7 @@ describe('structural fingerprint', () => {
     expect(price).toMatch(/font-family: var\(--font-display\)/);
   });
 
-  test('the hero has one button beside the App Store badge, and the code is a link', () => {
+  test('the hero has one button beside the App Store badge, and the venue way in and the code are links', () => {
     const hero = visible.slice(visible.indexOf('<section className="lp-hero'), visible.indexOf('<HeroReel'));
     expect(hero.length).toBeGreaterThan(200);
     expect((hero.match(/className="lp-btn\b/g) || []).length).toBe(1);
@@ -414,7 +414,7 @@ describe('structural fingerprint', () => {
     const row = hero.slice(hero.indexOf('className="lp-hero-actions"'), hero.indexOf('className="lp-hero-code"'));
     expect(row).toMatch(/href="\/start">Start a plan</);
     expect(row).toMatch(/<AppStoreBadge className="lp-appstore" \/>/);
-    expect(hero).toMatch(/<p className="lp-hero-code">\s*<a href=\{GITHUB_URL\} target="_blank" rel="noopener noreferrer">Want to know the code\?<\/a>/);
+    expect(hero).toMatch(/<div className="lp-hero-code">\s*<p><a href="\/app\?venue=true&setup=1">Run a venue\? Start here<\/a><\/p>\s*<p><a href=\{GITHUB_URL\} target="_blank" rel="noopener noreferrer">Want to know the code\?<\/a>/);
     expect(CSS).not.toMatch(/\.lp-hero-cta\b/);
   });
 
