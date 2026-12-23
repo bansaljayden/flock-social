@@ -84,6 +84,7 @@ import { readProReturn, settleProCheckout } from './lib/proReturn';
 // been beaten by the first (see addReactionToMessage).
 import { getFlockMessageReactions } from './services/api';
 import { takeReturnAfterSignIn } from './lib/returnAfterSignIn';
+import { leaveSignupAddress } from './lib/appAddress';
 import { readVenueBillingReturn, settleVenueCheckout } from './lib/venueBillingReturn';
 // Whether this is the native app, the one answer every surface that sells
 // asks. Here it keeps Roost's price off every screen inside the app.
@@ -18119,6 +18120,7 @@ const FlockApp = () => {
     setAuthEmail('');
     setVenueSetupAsked(false);
     setAuthUser(user);
+    leaveSignupAddress();
     // A place this tab's /plan/ page kept is now this account's, for a confirm link opened in another tab.
     bindPlanPlace(user && user.id);
     // Pull the ACCOUNT's settings on every session start.
