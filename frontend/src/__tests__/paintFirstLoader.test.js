@@ -78,6 +78,23 @@ test('a paint that is never reported still gets the app, a second after load', (
   expect(scripts()).toEqual(['/static/js/main.1a2b.js']);
 });
 
+test('a main.js that does not arrive is asked for three more times', () => {
+  run({ supported: ['resource', 'navigation'] });
+  const tags = () => Array.from(document.head.querySelectorAll('script[src]'));
+  for (const wait of [1000, 3000, 6000]) {
+    const before = tags().length;
+    tags()[before - 1].onerror();
+    jest.advanceTimersByTime(wait - 1);
+    expect(tags()).toHaveLength(before);
+    jest.advanceTimersByTime(1);
+    expect(tags()).toHaveLength(before + 1);
+  }
+  tags()[3].onerror();
+  jest.advanceTimersByTime(60000);
+  expect(scripts()).toEqual(Array(4).fill('/static/js/main.1a2b.js'));
+  expect(preloads()).toHaveLength(2);
+});
+
 test('the loader is plain ES5 that any browser parses', () => {
   // It runs before everything else on the page, outside webpack and Babel.
   expect(SOURCE).not.toMatch(/=>|\bconst\b|\blet\b|`|\?\.|\?\?/);

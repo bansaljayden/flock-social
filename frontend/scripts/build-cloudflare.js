@@ -204,6 +204,9 @@ function servableSnapshot(html, { scripts = [], font = null, css = () => null, l
   out = out.replace(entry[0], () => '<script defer="defer" src="' + loader + '" data-main="' + entry[1]
     + '" data-chunks="' + chunks.join(' ') + '"></script>');
 
+  // The loader asks for main.js again itself.
+  out = out.replace(/<script\b[^>]*\bsrc="\/start-again\.js"[^>]*><\/script>/, '');
+
   out = inlineStylesheets(out, css);
 
   if (font && !out.includes('href="' + font + '"')) {
