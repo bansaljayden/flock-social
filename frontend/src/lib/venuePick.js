@@ -54,3 +54,14 @@ export function plansTakingAPlace(flocks) {
   return (Array.isArray(flocks) ? flocks : []).filter((f) => f && !f.finished
     && f.status !== 'confirmed' && f.status !== 'completed' && f.status !== 'cancelled');
 }
+
+// The plan's own place when another option has more votes than it has, so a lock that keeps
+// the plan's place can say which place that is.
+export function outvotedPlace(rows, venue, venueId, total) {
+  const assigned = venue && venue !== 'TBD' ? venue : null;
+  if (!assigned) return null;
+  const list = rows || [];
+  const mine = list.find((v) => v.venue === assigned) || list.find((v) => samePlace(v.venue, assigned, v.place_id, venueId || null));
+  const own = mine ? total(mine) : 0;
+  return list.some((v) => v !== mine && total(v) > own) ? assigned : null;
+}

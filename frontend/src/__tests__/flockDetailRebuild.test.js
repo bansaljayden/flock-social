@@ -95,7 +95,7 @@ describe('the details list is gone, and Lock it in is a step of its own', () => 
     expect(lock).not.toContain('Locking it in tells everyone');
     expect(lock).toMatch(/\{!hasVenue && \(\s*\n\s*<p [^>]*>Pick a venue and you can lock the plan in\.<\/p>/);
     expect(lock).toMatch(/\{hasVenue && \(\s*\n\s*<button className="hit44 glass-btn glass-primary" disabled=\{confirmingPlan\}/);
-    expect(lock).toContain("{confirmingPlan ? 'Locking...' : 'Lock it in'}");
+    expect(lock).toContain("{confirmingPlan ? 'Locking...' : (lockNames ? `Lock in ${lockNames}` : 'Lock it in')}");
   });
 
   it('carries no uppercase micro eyebrows', () => {
