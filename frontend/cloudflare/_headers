@@ -95,6 +95,9 @@ https://:version.:project.pages.dev/*
 /firebase-messaging-sw.js
   Cache-Control: public, max-age=0, must-revalidate
 
+/start-again.js
+  Cache-Control: public, max-age=3600
+
 /manifest.json
   Cache-Control: public, max-age=3600
 

@@ -366,7 +366,7 @@ describe('finishing an output directory', () => {
       + '<script charset="utf-8" data-webpack="flock:chunk-landing" src="/static/js/landing.5e6f.chunk.js"></script>'
       + '<link rel="stylesheet" type="text/css" href="/static/css/7788.9a0b.chunk.css">'
       + '<link rel="stylesheet" href="/static/css/9999.dead.chunk.css">'
-      + '</head><body><div id="root"><main><h1>Flock is how a group decides where to go out.</h1></main></div></body></html>';
+      + '</head><body><div id="root"><main><h1>Flock is how a group decides where to go out.</h1></main></div><script defer="defer" src="/start-again.js"></script></body></html>';
     const font = '/static/media/Fraunces-var.9f9f.woff2';
     const sheets = {
       '/static/css/main.3c4d.css': 'body{margin:0}@font-face{src:url(/static/media/x.woff2)}',
@@ -379,6 +379,7 @@ describe('finishing an output directory', () => {
     expect(out).toContain('<script defer="defer" src="/static/js/paint-first.0a0b0c0d.js" data-main="/static/js/main.1a2b.js" data-chunks="/static/js/landing.5e6f.chunk.js /static/js/4242.1b1b.chunk.js"></script>');
     expect(out).not.toContain('<script defer="defer" src="/static/js/main.1a2b.js">');
     expect(out).not.toMatch(/data-webpack/);
+    expect(out).not.toContain('start-again.js');
     expect(out).not.toMatch(/rel="preload" as="script"/);
 
     expect(out).toContain('<style data-href="/static/css/main.3c4d.css">body{margin:0}@font-face{src:url(/static/media/x.woff2)}</style>');

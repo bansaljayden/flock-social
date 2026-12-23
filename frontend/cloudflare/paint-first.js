@@ -19,8 +19,16 @@
       hint.setAttribute('href', chunks[i]);
       document.head.appendChild(hint);
     }
+    addMain(0);
+  }
+
+  // Asked for again when it does not arrive, or the page's buttons would never work.
+  function addMain(turn) {
     var app = document.createElement('script');
     app.src = main;
+    app.onerror = function () {
+      if (turn < 3) setTimeout(function () { addMain(turn + 1); }, [1000, 3000, 6000][turn]);
+    };
     document.head.appendChild(app);
   }
 

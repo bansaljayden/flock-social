@@ -27,6 +27,9 @@ import { realAddressFor } from './lib/spareAddress';
 
 export { scrubUrlTokens };
 
+// Read by public/start-again.js, which asks for this file again on a page it never reached.
+window.flockStarted = true;
+
 const realAddress = realAddressFor(typeof window !== 'undefined' ? window.location : null);
 if (realAddress) window.location.replace(realAddress);
 
