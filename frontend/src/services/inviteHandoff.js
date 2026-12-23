@@ -108,6 +108,8 @@ export function pendingInvite() {
     token: saved.token,
     flockName: saved.flockName || null,
     guestToken: looksLikeGuestToken(saved.guestToken) ? saved.guestToken : null,
+    // Left by the guest page when the plan's starter is keeping it.
+    ...(saved.keep === true ? { keep: true } : {}),
   };
 }
 

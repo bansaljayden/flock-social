@@ -60,6 +60,23 @@ it('names the plan of the invite being kept', async () => {
     .toBe('We sent a link to sam@example.com. Open it to join Friday dinner.');
 });
 
+it('says keep, not join, to the person keeping a plan they started on the website', async () => {
+  keep({ keep: true });
+  const utils = await toConfirm();
+  expect(utils.container.querySelector('.auth-sub').textContent)
+    .toBe('We sent a link to sam@example.com. Open it to keep Friday dinner.');
+});
+
+it('still says join to an invited guest, whose stash carries no keep or one that is not true', async () => {
+  const join = 'We sent a link to sam@example.com. Open it to join Friday dinner.';
+  for (const flag of [false, 'true', 1]) {
+    keep({ keep: flag });
+    const utils = await toConfirm();
+    expect(utils.container.querySelector('.auth-sub').textContent).toBe(join);
+    utils.unmount();
+  }
+});
+
 it('says only that the link lets them in when no invite is kept, or the kept one has no name or has run out', async () => {
   const plain = 'We sent a link to sam@example.com. Open it and you are in.';
 
@@ -102,4 +119,21 @@ it('a link that did not go out is still the first thing said, and the plan it is
   utils = await toConfirmUnsent();
   expect(utils.container.querySelector('.auth-sub').textContent)
     .toBe('The link to sam@example.com did not go out. Ask for it below.');
+});
+
+it('a link that did not go out says keep to the plan\'s starter too', async () => {
+  keep({ keep: true });
+  const utils = await toConfirmUnsent();
+  expect(utils.container.querySelector('.auth-sub').textContent)
+    .toBe('The link to sam@example.com did not go out. Ask for it below to keep Friday dinner.');
+});
+
+it('the sign-up form itself names no plan, for a guest or for a starter', () => {
+  for (const fields of [{}, { keep: true }]) {
+    keep(fields);
+    const utils = render(React.createElement(SignupScreen, { onSignupSuccess: jest.fn(), onSwitchToLogin: jest.fn() }));
+    expect(utils.getByText('Create your account')).toBeTruthy();
+    expect(utils.container.textContent).not.toContain('Friday dinner');
+    utils.unmount();
+  }
 });

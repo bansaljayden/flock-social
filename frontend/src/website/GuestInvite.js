@@ -104,7 +104,7 @@ const trackGuest = (pick) => {
     .catch(() => { /* same */ });
 };
 
-const stashInvite = (token, flockName, guestToken, guestName) => {
+const stashInvite = (token, flockName, guestToken, guestName, keep) => {
   try {
     window.localStorage.setItem(HANDOFF_KEY, JSON.stringify({
       token,
@@ -114,6 +114,8 @@ const stashInvite = (token, flockName, guestToken, guestName) => {
       guestToken: (typeof guestToken === 'string'
         && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(guestToken))
         ? guestToken : null,
+      // The plan's starter is keeping it, so the screens after this one say keep and not join.
+      ...(keep === true ? { keep: true } : {}),
     }));
     try {
       if (typeof guestName === 'string' && guestName.trim()) {
@@ -304,7 +306,11 @@ export default function GuestInvite() {
   const [phase, setPhase] = useState('loading');
   const [data, setData] = useState(null);
   const [name, setName] = useState('');
-  const [guest, setGuest] = useState(() => readStore(storageKey));
+  // A starter's mark with no identity left under it is nobody to answer as.
+  const [guest, setGuest] = useState(() => {
+    const held = readStore(storageKey);
+    return held && held.guestToken ? held : null;
+  });
   const [editingName, setEditingName] = useState(false);
   // { kind: 'rsvp' | 'vote', key } rather than a bare string, so a venue that
   // happens to be named "in" cannot put the RSVP button into a saving state.
@@ -330,6 +336,9 @@ export default function GuestInvite() {
   // Whether POST /:token/me knows this browser as the host of a plan started on the website.
   // Until it answers, the mark this browser kept when it started the plan stands in.
   const [isHost, setIsHost] = useState(() => startedPlanHere(token));
+  // Whether this browser started the plan. The mark outlives the identity, which the server
+  // retires once the plan is kept in the app.
+  const [startedHere, setStartedHere] = useState(() => startedPlanHere(token));
   const budgetRef = useRef(null);
   // The identity POST /:token/me was last asked about, so the question is
   // put once per identity and not once per render or once per refresh.
@@ -409,11 +418,14 @@ export default function GuestInvite() {
     return () => document.removeEventListener('visibilitychange', comeBack);
   }, [comeBack]);
 
+  // Started in this browser and since kept by an account: the plan is in the app now.
+  const kept = startedHere && !!data && data.unclaimed !== true;
+
   // The page-view question would sit over the link the host came to send.
   useEffect(() => {
-    holdConsentBar(isHost);
+    holdConsentBar(isHost && !kept);
     return () => holdConsentBar(false);
-  }, [isHost]);
+  }, [isHost, kept]);
 
   const flock = data && data.flock ? data.flock : null;
   const flockName = (flock && flock.name) || '';
@@ -556,6 +568,7 @@ export default function GuestInvite() {
     setBudgetText('');
     setCeiling(null);
     setIsHost(false);
+    setStartedHere(false);
   };
   const startOver = () => {
     dropIdentity();
@@ -563,11 +576,23 @@ export default function GuestInvite() {
     // complaint out as the field's description rather than racing the alert.
     setTimeout(() => nameRef.current && nameRef.current.focus(), 0);
   };
+  // The server retired this identity because its person joined in the app. The browser that
+  // started the plan stays marked as its starter, with no identity left to answer under.
+  const retireToApp = () => {
+    const started = startedPlanHere(token);
+    dropIdentity();
+    if (started) {
+      writeStore(storageKey, { host: true });
+      setStartedHere(true);
+    }
+    say('rsvp', JOINED_IN_APP_NOTE);
+  };
 
   // What POST /:token/me said about this identity, taken field by field.
   const mergeMe = (body) => {
     if (!guest) return;
     setIsHost(body.isHost === true);
+    if (body.isHost !== true) setStartedHere(false);
     const status = body.status === 'in' || body.status === 'out' ? body.status : null;
     const me = body.budget && typeof body.budget === 'object' ? body.budget : null;
     const next = { ...guest };
@@ -636,11 +661,11 @@ export default function GuestInvite() {
       landed = true;
       if (stale || seq !== stateSeq.current) return;
       if (r.status === 403) {
-        dropIdentity();
         if (r.body && r.body.code === 'JOINED_IN_APP') {
-          say('rsvp', JOINED_IN_APP_NOTE);
+          retireToApp();
           return;
         }
+        dropIdentity();
         complain('rsvp', 'Your earlier answer is not on this plan anymore. Answer again if you are coming.');
         return;
       }
@@ -662,7 +687,8 @@ export default function GuestInvite() {
     const joinName = where === '/signup' ? (fresh && fresh.name) || (held && held.name) : '';
     // A reply lost on the way may still have been saved, so the identity it went out with goes too.
     const carried = (fresh && fresh.guestToken) || (held && held.guestToken) || (readStore(pendingKey) || {}).guestToken;
-    stashInvite(token, flockName, carried, joinName);
+    // Only the host's band is on the page while they are hosting, so this is its button.
+    stashInvite(token, flockName, carried, joinName, hosting);
     // Best effort, and worth being precise about why it usually works rather than
     // assuming it does.
     trackGuest((api) => api.trackInviteHandoffStarted(where));
@@ -727,8 +753,7 @@ export default function GuestInvite() {
     }
     if (r.status === 403 && body && body.code === 'JOINED_IN_APP') {
       setPendingRsvp(null);
-      dropIdentity();
-      say('rsvp', JOINED_IN_APP_NOTE);
+      retireToApp();
       return null;
     }
     if (r.status === 403) {
@@ -1190,7 +1215,7 @@ export default function GuestInvite() {
   return (
     <Shell>
       <header className="gi-header">
-        <p className="gi-eyebrow">{hosting ? 'Your plan' : host ? `${host} invited you to` : 'You are invited to'}</p>
+        <p className="gi-eyebrow">{hosting || kept ? 'Your plan' : host ? `${host} invited you to` : 'You are invited to'}</p>
         <h1>{flockName || 'A plan with friends'}</h1>
 
         <div className="gi-facts">
@@ -1231,6 +1256,18 @@ export default function GuestInvite() {
               Keep this plan in the app
             </button>
           </div>
+        </div>
+      )}
+
+      {/* The starter's own plan, kept: the app has it, so that is the one thing offered. */}
+      {kept && !closed && (
+        <div className="gi-notice">
+          <p><strong>{JOINED_IN_APP_NOTE}</strong></p>
+          <p className="gi-row">
+            <button type="button" className="gi-btn gi-btn-strong" onClick={() => joinWhenAnswered('/app')}>
+              Sign in and open it
+            </button>
+          </p>
         </div>
       )}
 
@@ -1306,7 +1343,7 @@ export default function GuestInvite() {
       </section>
 
       {/* -------------------------------------------------------- the way in */}
-      {!closed && !unclaimed && (
+      {!closed && !unclaimed && !kept && (
         <section className="gi-join" aria-labelledby="gi-join-h">
           <div className="gi-join-body">
             {/* A full plan gets a different band, not a disabled button. */}
@@ -1375,7 +1412,7 @@ export default function GuestInvite() {
               {reconfirmDeadline ? ` Answer by ${timeLabel(reconfirmDeadline)}.` : ''}
             </p>
           )}
-          {reconfirm && !answered && (
+          {reconfirm && !answered && !kept && (
             <p className="gi-sub">Say I'm in below first, then you can answer this.</p>
           )}
           {reconfirm && answered && rsvpStatus !== 'in' && (
@@ -1402,7 +1439,7 @@ export default function GuestInvite() {
       )}
 
       {/* ------------------------------------------------- the quieter path */}
-      {!closed && (
+      {!closed && !kept && (
         <section className="gi-sec" aria-labelledby="gi-rsvp-h">
           <h2 id="gi-rsvp-h">{unclaimed ? 'Your answer' : 'Or just answer'}</h2>
           {guestsFull && !answered ? (
@@ -1495,7 +1532,7 @@ export default function GuestInvite() {
           {budget.context && <p className="gi-sub">For {budget.context}.</p>}
 
           {!answered ? (
-            <p className="gi-sub">Answer above first. The budget only counts people who are going.</p>
+            kept ? null : <p className="gi-sub">Answer above first. The budget only counts people who are going.</p>
           ) : rsvpStatus !== 'in' ? (
             <p className="gi-sub">This only counts people who are going. Tap I'm in above if that changes.</p>
           ) : guest.budget && (!budgetEditing || budget.locked) ? (
@@ -1608,7 +1645,7 @@ export default function GuestInvite() {
         ) : (
           <>
             {/* Only when the rows are not buttons, to say why and what opens them. */}
-            {!closed && !settled && !canVote && (
+            {!closed && !settled && !canVote && !(kept && !answered) && (
               <p className="gi-sub">
                 {answered
                   ? "The vote only counts people who are going. Tap I'm in above if that changes."

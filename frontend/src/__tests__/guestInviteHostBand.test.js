@@ -414,3 +414,139 @@ describe('a plan with a creator', () => {
     expect(screen.getByRole('heading', { name: 'Or just answer' })).toBeTruthy();
   });
 });
+
+describe('the handoff a button starts', () => {
+  const stashed = () => JSON.parse(window.localStorage.getItem('flock_pending_invite'));
+
+  test('is marked as a keep from the host\'s button', async () => {
+    asHost();
+    mount({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(true)) });
+    await waitFor(() => expect(band()).not.toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Keep this plan in the app' }));
+    expect(stashed().keep).toBe(true);
+  });
+
+  test('carries no such mark from an invited guest\'s Join or Sign in and join', async () => {
+    const plan = { ...WEB_PLAN, host: 'Maya', unclaimed: false, people: [{ name: 'Maya', rsvp: 'in', kind: 'member' }] };
+    mount({ '': () => reply(200, plan) });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    fireEvent.click(screen.getByRole('button', { name: 'Join "Dinner Friday"' }));
+    expect(assign).toHaveBeenLastCalledWith('/signup');
+    expect(Object.keys(stashed()).sort()).toEqual(['at', 'flockName', 'guestToken', 'token']);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in and join' }));
+    expect(assign).toHaveBeenLastCalledWith('/app');
+    expect(stashed()).not.toHaveProperty('keep');
+  });
+});
+
+describe('a plan kept in the app, reopened on its /w/ link', () => {
+  const KEPT = { ...WEB_PLAN, unclaimed: false, people: [{ name: 'Sam', rsvp: 'in', kind: 'member' }] };
+  const NOTE = 'You joined this plan in the app, so your answer and the chat are there now.';
+  const joinedInApp = () => reply(403, { code: 'JOINED_IN_APP', error: 'Joined.' });
+  const said = () => document.body.textContent.split(NOTE).length - 1;
+  const started = () => window.localStorage.setItem(KEY, JSON.stringify({ guestToken: HOST, name: 'Sam', status: 'in', host: true }));
+  const isTheStartersPage = () => {
+    expect(document.querySelector('.gi-eyebrow').textContent).toBe('Your plan');
+    expect(band()).toBeNull();
+    expect(document.querySelector('.gi-join')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Get in the chat' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Or just answer' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Your answer' })).toBeNull();
+    expect(screen.queryByLabelText('Your name')).toBeNull();
+    expect(said()).toBe(1);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Sign in and open it']);
+    expect(document.body.textContent).not.toMatch(/invited you to|Answer above first/);
+  };
+  const isEveryoneElsesPage = () => {
+    expect(document.querySelector('.gi-eyebrow').textContent).toBe('Sam invited you to');
+    expect(screen.getByRole('heading', { name: 'Get in the chat' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Join "Dinner Friday"' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign in and join' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Or just answer' })).toBeTruthy();
+    expect(screen.getByLabelText('Your name')).toBeTruthy();
+    expect(screen.getByRole('button', { name: "I'm in" })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sign in and open it' })).toBeNull();
+    expect(document.querySelector('.gi-notice')).toBeNull();
+  };
+
+  beforeEach(() => {
+    window.location = { href: WEB_LINK, origin: 'https://flockcorp.com', pathname: `/w/${TOKEN}`, search: '', hash: '', assign };
+  });
+
+  test('the browser that started it reads Your plan, with no join, no name to give and the app to open', async () => {
+    started();
+    mount({ '': () => reply(200, KEPT), '/me': joinedInApp });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    // The retired identity goes and the starter's mark stays.
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(KEY))).toEqual({ host: true }));
+    isTheStartersPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in and open it' }));
+    expect(assign).toHaveBeenCalledWith('/app');
+    const stash = JSON.parse(window.localStorage.getItem('flock_pending_invite'));
+    expect(stash).toMatchObject({ token: TOKEN, flockName: 'Dinner Friday', guestToken: null });
+    expect(stash).not.toHaveProperty('keep');
+  });
+
+  test('reads the same from the first paint, before /me has answered', async () => {
+    started();
+    mount({ '': () => reply(200, KEPT), '/me': () => new Promise(() => {}) });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    isTheStartersPage();
+  });
+
+  test('reads the same on every later visit, by the mark alone and with nothing asked of /me', async () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ host: true }));
+    mount({ '': () => reply(200, KEPT), '/me': joinedInApp });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    await act(async () => { await Promise.resolve(); });
+    isTheStartersPage();
+    expect(calls.map((c) => c.route)).toEqual(['']);
+    expect(JSON.parse(window.localStorage.getItem(KEY))).toEqual({ host: true });
+  });
+
+  test('goes back to the ordinary page when the server says this browser is not the host', async () => {
+    started();
+    mount({ '': () => reply(200, KEPT), '/me': () => reply(200, me(false)) });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    await waitFor(() => expect(document.querySelector('.gi-eyebrow').textContent).toBe('Sam invited you to'));
+    expect(screen.getByRole('heading', { name: 'Get in the chat' })).toBeTruthy();
+    expect(JSON.parse(window.localStorage.getItem(KEY))).not.toHaveProperty('host');
+  });
+
+  test('any other browser sees the page it always did', async () => {
+    mount({ '': () => reply(200, KEPT) });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    isEveryoneElsesPage();
+    expect(said()).toBe(0);
+    expect(calls.map((c) => c.route)).toEqual(['']);
+  });
+
+  test('a guest who joined in the app is told so on that same page, and keeps no mark', async () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ guestToken: OTHER, name: 'Riley', status: 'in' }));
+    mount({ '': () => reply(200, KEPT), '/me': joinedInApp });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    await waitFor(() => expect(said()).toBe(1));
+    isEveryoneElsesPage();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  test('the page-view question is put to the starter again once the plan is kept', async () => {
+    const ConsentBanner = require('../components/ConsentBanner').default;
+    const { consentBarHeld } = require('../lib/consentBarHold');
+    window.localStorage.setItem(KEY, JSON.stringify({ host: true }));
+    render(React.createElement(ConsentBanner));
+    mount({ '': () => reply(200, KEPT) });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    await waitFor(() => expect(consentBarHeld()).toBe(false));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Analytics choice' })).not.toBeNull());
+  });
+
+  test('a kept plan that is over says so and offers nothing', async () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ host: true }));
+    mount({ '': () => reply(200, { ...KEPT, flock: { ...KEPT.flock, status: 'cancelled' } }) });
+    await screen.findByText('This plan was called off.');
+    expect(document.querySelector('.gi-eyebrow').textContent).toBe('Your plan');
+    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(said()).toBe(0);
+  });
+});
