@@ -20,16 +20,19 @@ answer-engine user agents, generated from the same copy human visitors see:
 the home page, /about, /support, /privacy and /terms. /how-it-works, /ai, /flux,
 /research and /papers/owl are served to everyone as an HTML snapshot of the
 rendered page.
-/guidelines and /delete-account need JavaScript to read.
+/start, /guidelines and /delete-account need JavaScript to read.
 This file is the summary and the index.
 
-Updated: December 16, 2026.
+Updated: December 23, 2026.
 
 ## What Flock does
 
 - [Home](https://www.flockcorp.com/): The product overview: one Friday plan from
   the first invite to the split bill, a crowd demo you can search, safety,
   venues and pricing.
+- [Start a plan](https://www.flockcorp.com/start): Make a group plan in the
+  browser with no account and no app. Name it, pick a time and up to four places,
+  and it gives one link for the group chat, where friends answer and vote.
 - [How it works](https://www.flockcorp.com/how-it-works): Each step of a plan,
   the four AIs inside Flock, and a three-minute video of the app, which is also
   on YouTube at https://www.youtube.com/@flock-social2026.

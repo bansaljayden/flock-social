@@ -220,10 +220,10 @@ https://:version.:project.pages.dev/*
   X-Robots-Tag: noindex
   Cache-Control: public, max-age=0, must-revalidate
 
-# A plan started with no account (website/StartPlan.js). The page holds nobody's plan, so it
-# carries the same two.
+# A plan started with no account (website/StartPlan.js). The page holds nobody's plan, so search
+# may list it.
 /start
-  X-Robots-Tag: noindex
+  Link: <https://www.flockcorp.com/start>; rel="canonical"
   Cache-Control: public, max-age=0, must-revalidate
 
 /app

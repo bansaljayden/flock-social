@@ -507,7 +507,7 @@ describe('finishing an output directory', () => {
       expect(page('404.html')).toBe(plain);
       for (const route of build.APP_ROUTES) {
         // After the main.js <script>, so the hint is not asked for ahead of it.
-        expect([route, page(route.slice(1) + '.html')]).toEqual([route, plain.replace('</head>', (hints[route] || '') + '</head>')]);
+        expect([route, page(route.slice(1) + '.html')]).toEqual([route, build.withHead(plain, route).replace('</head>', (hints[route] || '') + '</head>')]);
       }
       for (const file of build.servedFiles(out).filter((f) => f.endsWith('.html'))) {
         const html = page(file.slice(1));
