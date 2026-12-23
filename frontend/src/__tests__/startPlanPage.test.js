@@ -645,7 +645,7 @@ describe('a browser that will not keep the host\'s mark', () => {
 
 describe('where the page lives', () => {
   test('/start is a page of the website, never of the iPhone app', () => {
-    expect(read('src', 'index.js')).toMatch(/id: 'start-plan',\n\s*test: \(p\) => p === '\/start' && !isNativeShell,\n\s*load: \(\) => import\('\.\/website\/StartPlan'\),/);
+    expect(read('src', 'index.js')).toMatch(/id: 'start-plan',\n\s*test: \(p\) => p === '\/start' && !isNativeShell,\n\s*load: \(\) => import\(\/\* webpackChunkName: "startplan" \*\/ '\.\/website\/StartPlan'\),/);
   });
 
   test('the host writes it as a file, with the headers of a page that is not indexed', () => {

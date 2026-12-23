@@ -108,7 +108,7 @@ describe('the page keeps clear of the bar while it is open', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
     // The page's tree is built in renderPage (a prerendered route renders it
     // once its chunk is in; every other page route renders it at once).
-    const start = src.indexOf('function renderPage(Page) {');
+    const start = src.indexOf('function renderPage(content) {');
     expect(start).toBeGreaterThan(-1);
     const block = src.slice(start, src.indexOf('\n}\n', start));
     expect(block.indexOf('<ConsentBanner')).toBeGreaterThan(block.indexOf('</ErrorBoundary>'));
