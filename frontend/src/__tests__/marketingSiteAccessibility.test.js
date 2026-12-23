@@ -148,6 +148,13 @@ describe('contrast, computed from the shipped tokens', () => {
     expectRatio(lp['--ink-3'], lp['--plate'], 4.5, 'the SOS email fine print');
   });
 
+  test('the grey words in the drawn chat clear 4.5:1 on its screen', () => {
+    const token = /\.lp-tablet \.lp-tablet-input \{[^}]*\bcolor: var\((--tab-[a-z-]+)\);/.exec(lpCss)[1];
+    expectRatio(lp[token], lp['--tab-screen'], 4.5, '.lp-tablet-input, the "Message" box');
+    expectRatio(lp['--tab-mute'], lp['--tab-screen'], 4.5, '.lp-tablet-when / .lp-tablet-from');
+    expectRatio(lp['--tab-mute'], lp['--tab-head'], 4.5, '.lp-tablet-head count');
+  });
+
   // The waitlist field's placeholder test lived here until 2026-11-05, when
   // the form left the page (Flock went on the App Store the day before).
 

@@ -380,7 +380,8 @@ const AUTH_CSS = `
 }
 .auth-venue:hover span { text-decoration-color: ${AUTH.cream2}; }
 
-@keyframes authRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+/* From just above 0: Chrome reports no largest paint for words whose first frame is at opacity 0. */
+@keyframes authRise { from { opacity: 0.01; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .auth-hero, .auth-sheet, .auth-actions { animation: authRise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .auth-sheet, .auth-actions { animation-delay: 0.06s; }
 

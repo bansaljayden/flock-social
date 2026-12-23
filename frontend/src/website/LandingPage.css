@@ -983,7 +983,7 @@ html:has(.lp) body { overflow-x: clip; }
   padding: 0.4em 0.9em;
   border: 1px solid var(--tab-field);
   border-radius: 1.2em;
-  color: var(--tab-face);
+  color: var(--tab-mute);
   font-size: 0.85em;
 }
 

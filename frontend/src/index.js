@@ -14,6 +14,7 @@ import { SessionBootSkeleton } from './components/ui/Skeleton';
 // signed-in account's own setting decides (followAccountForAnalytics below).
 import ConsentBanner from './components/ConsentBanner';
 import HashLanding from './website/hashLanding';
+import WhenLoaded from './lib/whenLoaded';
 import { hasAnalyticsConsent, onConsentChange, followOtherTabs, followAccountForAnalytics } from './services/analyticsConsent';
 import { detectNativeShell } from './lib/nativeShell';
 // Bearer tokens and live coordinates are scrubbed from every analytics and error payload
@@ -805,7 +806,7 @@ const PAGES = [
   {
     id: 'guest-invite',
     test: (p) => p === '/i' || p.startsWith('/i/'),
-    load: () => import('./website/GuestInvite'),
+    load: () => import(/* webpackChunkName: "guestinvite" */ './website/GuestInvite'),
     Loading: GuestInviteLoading,
   },
   {
@@ -813,14 +814,14 @@ const PAGES = [
     // iPhone app does not claim. Never in the native shell, like /plan/.
     id: 'guest-invite',
     test: (p) => p.startsWith('/w/') && !isNativeShell,
-    load: () => import('./website/GuestInvite'),
+    load: () => import(/* webpackChunkName: "guestinvite" */ './website/GuestInvite'),
     Loading: GuestInviteLoading,
   },
   {
     // The same link with its token cut off.
     id: 'guest-invite',
     test: (p) => p === '/w' && !isNativeShell,
-    load: () => import('./website/GuestInvite'),
+    load: () => import(/* webpackChunkName: "guestinvite" */ './website/GuestInvite'),
     Loading: GuestInviteLoading,
   },
   {
@@ -838,7 +839,7 @@ const PAGES = [
     // (website/PlanLink.js). Never in the native shell, like /add/.
     id: 'plan-link',
     test: (p) => p.startsWith('/plan/') && !isNativeShell,
-    load: () => import('./website/PlanLink'),
+    load: () => import(/* webpackChunkName: "planlink" */ './website/PlanLink'),
     Loading: PaperLoading,
   },
   {
@@ -846,7 +847,7 @@ const PAGES = [
     // /plan/.
     id: 'start-plan',
     test: (p) => p === '/start' && !isNativeShell,
-    load: () => import('./website/StartPlan'),
+    load: () => import(/* webpackChunkName: "startplan" */ './website/StartPlan'),
     Loading: PaperLoading,
   },
   {
@@ -924,16 +925,20 @@ const root = ReactDOM.createRoot(rootEl);
 // prerender) and marks #root data-prerendered.
 const prerendered = !!page && !!rootEl && rootEl.hasAttribute('data-prerendered');
 
-function renderPage(Page) {
+// The hash scroll comes after the page, so its effect finds the page's sections.
+const pageThenHash = (Page) => (
+  <>
+    <Page />
+    <HashLanding />
+  </>
+);
+
+function renderPage(content) {
   const { Loading } = page;
   root.render(
     <React.StrictMode>
       <ErrorBoundary label={page.id} fallback={pageErrorFallback}>
-        <React.Suspense fallback={<Loading />}>
-          <Page />
-          {/* After the page, so its effect finds the page's sections. */}
-          <HashLanding />
-        </React.Suspense>
+        <React.Suspense fallback={<Loading />}>{content}</React.Suspense>
       </ErrorBoundary>
       {/* The website's ask, on every route but the app's. Renders nothing
           once answered, and declining is remembered. After the page in the
@@ -949,9 +954,10 @@ function renderPage(Page) {
 if (page && prerendered) {
   // A chunk that will not load falls back to the lazy path, whose error
   // boundary shows the page's own failure state.
-  page.load().then((m) => renderPage(m.default), () => renderPage(React.lazy(page.load)));
+  page.load().then((m) => renderPage(pageThenHash(m.default)), () => renderPage(pageThenHash(React.lazy(page.load))));
 } else if (page) {
-  renderPage(React.lazy(page.load));
+  const { Loading } = page;
+  renderPage(<WhenLoaded load={page.load} fallback={<Loading />}>{pageThenHash}</WhenLoaded>);
 } else if (path === '/reset-password') {
   // PasswordResetPage is self-contained (no props, navigates by URL) and its own file
   // spells out this branch.
@@ -994,8 +1000,8 @@ if (page && prerendered) {
   // point still renders if the attribute never gets written.
   try { applyStoredTheme(); } catch { /* index.css defaults to the light tokens */ }
 
-  const AppRoot = React.lazy(() => Promise.all([
-    import('./App'),
+  const loadAppRoot = () => Promise.all([
+    import(/* webpackChunkName: "app" */ './App'),
     import('./context/ThemeContext'),
   ]).then(([app, theme]) => {
     const App = app.default;
@@ -1009,14 +1015,14 @@ if (page && prerendered) {
         );
       },
     };
-  }));
+  });
 
   root.render(
     <React.StrictMode>
       {/* No analytics bar in the app, on the web or in the iOS shell. */}
       <ErrorBoundary label="app-root">
         <React.Suspense fallback={<AppLoading />}>
-          <AppRoot />
+          <WhenLoaded load={loadAppRoot} fallback={<AppLoading />}>{(AppRoot) => <AppRoot />}</WhenLoaded>
         </React.Suspense>
       </ErrorBoundary>
     </React.StrictMode>
@@ -1044,7 +1050,8 @@ function afterLoad(fn) {
   window.addEventListener('load', () => setTimeout(fn, 0), { once: true });
 }
 
-if (analyticsEnabled) {
+// The client is asked for only where one of its two opening events is sent.
+if (analyticsEnabled && (appMounted || (page && page.id === 'guest-invite'))) {
   afterLoad(() => {
     import('./services/api').then((api) => {
       // In the app, services/api.js holds this until the signed-in account's

@@ -192,7 +192,7 @@ describe("the website's page for a venue's link", () => {
   });
 
   test('src/index.js serves it for /plan/<place id> on the web, never in the native shell', () => {
-    expect(read('index.js')).toMatch(/id: 'plan-link',\n\s*test: \(p\) => p\.startsWith\('\/plan\/'\) && !isNativeShell,\n\s*load: \(\) => import\('\.\/website\/PlanLink'\),/);
+    expect(read('index.js')).toMatch(/id: 'plan-link',\n\s*test: \(p\) => p\.startsWith\('\/plan\/'\) && !isNativeShell,\n\s*load: \(\) => import\(\/\* webpackChunkName: "planlink" \*\/ '\.\/website\/PlanLink'\),/);
   });
 
   test('the host serves the shell there, not indexed', () => {

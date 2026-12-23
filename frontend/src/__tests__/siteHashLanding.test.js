@@ -105,7 +105,12 @@ test('a back/forward visit keeps the position the browser restores', () => {
 
 test('index.js renders it after the page, inside the page\'s Suspense', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
-  expect(src).toMatch(/<Page \/>[\s\S]{0,400}<HashLanding \/>\s*<\/React\.Suspense>/);
+  expect(src).toMatch(/const pageThenHash = \(Page\) => \(\s*<>\s*<Page \/>\s*<HashLanding \/>\s*<\/>\s*\);/);
+  expect(src).toContain('<React.Suspense fallback={<Loading />}>{content}</React.Suspense>');
+  expect(src.match(/renderPage\(/g)).toHaveLength(4);
+  for (const drawn of ['renderPage(pageThenHash(m.default))', 'renderPage(pageThenHash(React.lazy(page.load)))', '{pageThenHash}</WhenLoaded>);']) {
+    expect(src).toContain(drawn);
+  }
 });
 
 test('the demo\'s reserved box follows the measured heights, not the stale 526/780', () => {

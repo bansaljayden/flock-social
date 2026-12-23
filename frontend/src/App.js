@@ -55,6 +55,7 @@ import { onVenuePhotoError } from './lib/venuePhoto';
 // Google's attribution, for the Nest's plan cards (they name their venues).
 import { GoogleMapsMark } from './components/ui/GoogleCredit';
 import { lsGet, lsSet, lsRemove } from './lib/storage';
+import WhenLoaded from './lib/whenLoaded';
 import { blankVenueOnboarding, readVenueDraft, saveVenueDraft, VENUE_ONBOARDING_LAST_STEP } from './lib/venueOnboardingDraft';
 import { normalizeVenueTime, VENUE_TIME_HINT } from './lib/venueTime';
 import { glideFabHome, stopFabGlide } from './lib/fabGlide';
@@ -362,17 +363,13 @@ const rearmPaywallSheet = () => {
 
 /* The venue sign-in, the one sign-in that is a whole screen. The catch matters here: nothing is
    mounted behind it, so a failed download would reach the app's root boundary and show an owner a
-   crash page instead of a sign-in form. */
+   crash page instead of a sign-in form. Drawn through WhenLoaded, which asks again each time the
+   screen is opened. */
 const loadVenueLoginScreen = () => import('./components/auth/VenueLoginScreen')
   .catch((err) => {
     console.warn('Venue sign-in chunk did not load', err);
     return { default: chunkFallback(VenueLoginUnavailable, err) };
   });
-let VenueLoginScreen = React.lazy(loadVenueLoginScreen);
-
-const rearmVenueLoginScreen = () => {
-  VenueLoginScreen = React.lazy(loadVenueLoginScreen);
-};
 
 /* ?venue=true is read by the authScreen initialiser on the very first render, so on that
    path this chunk is wanted immediately. */
@@ -386,7 +383,7 @@ try {
 /* What an owner sees if the venue sign-in chunk cannot be fetched, the other half of
    loadVenueLoginScreen's catch. */
 const VenueLoginUnavailable = ({ onSwitchToUserLogin, chunkError }) => {
-  const back = () => { rearmVenueLoginScreen(); onSwitchToUserLogin?.(); };
+  const back = () => { onSwitchToUserLogin?.(); };
   return (
     <div className="auth-root">
       <div className="auth-col">
@@ -18308,14 +18305,18 @@ const FlockApp = () => {
       />
     ) : authScreen === 'venue-login' ? (
       <React.Suspense fallback={<div className="auth-root" />}>
-        <VenueLoginScreen
-          onLoginSuccess={(user) => {
-            beginSession(user);
-            setVenueLoginFlag(true);
-          }}
-          onSwitchToUserLogin={() => { setVenueLoginFlag(false); setVenueSetupAsked(false); setAuthScreen('login'); }}
-          startOnRegister={venueSetupAsked}
-        />
+        <WhenLoaded load={loadVenueLoginScreen} fallback={<div className="auth-root" />}>
+          {(VenueLoginScreen) => (
+            <VenueLoginScreen
+              onLoginSuccess={(user) => {
+                beginSession(user);
+                setVenueLoginFlag(true);
+              }}
+              onSwitchToUserLogin={() => { setVenueLoginFlag(false); setVenueSetupAsked(false); setAuthScreen('login'); }}
+              startOnRegister={venueSetupAsked}
+            />
+          )}
+        </WhenLoaded>
       </React.Suspense>
     ) : (
       <LoginScreen

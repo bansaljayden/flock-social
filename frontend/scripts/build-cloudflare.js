@@ -85,12 +85,29 @@ function filesUnder(dir, found = []) {
 }
 
 // The marketing routes whose page chunk is named in src/index.js, so its
-// hashed file can be found in asset-manifest.json after every build.
+// hashed file can be found in asset-manifest.json after every build. /plan/*
+// is here too: it is answered with index.html, which the app's other paths
+// share, so its hint cannot be in the HTML (SHELL_CHUNKS below). `shell` marks
+// it: its chunk is asked for at main.js's priority and its font is left to the
+// page, so nothing is sent ahead of the script that draws the loading screen.
 const ROUTE_CHUNKS = [
   { route: '/', chunk: 'landing' },
   { route: '/how-it-works', chunk: 'howitworks' },
   { route: '/flux', chunk: 'flux' },
   { route: '/ai', chunk: 'aipage' },
+  { route: '/plan/*', chunk: 'planlink', shell: true },
+];
+
+// The routes with a copy of the shell to themselves (APP_ROUTES) whose first chunk is named in
+// src/index.js. The copy asks for the chunk with the HTML. /i's copy also answers /i/<token>
+// and /w/<token> (functions/_middleware.js). The named chunk is all the manifest tells: a
+// route's shared chunks are still found by main.js.
+const SHELL_CHUNKS = [
+  { route: '/start', chunk: 'startplan' },
+  { route: '/app', chunk: 'app' },
+  { route: '/signup', chunk: 'app' },
+  { route: '/i', chunk: 'guestinvite' },
+  { route: '/w', chunk: 'guestinvite' },
 ];
 
 // Preloaded with the HTML below and in each prerendered page.
@@ -101,22 +118,28 @@ const DISPLAY_FONT = /\/static\/media\/Fraunces-var\.[0-9a-f]+\.woff2$/;
 // joinHeaderBlocks below folds them into the route's own block. A file not found (a renamed chunk,
 // a fixture without a manifest) is skipped: a missing hint costs speed, a failed build costs the
 // deploy.
-function routePreloads(out, prerendered = []) {
+function manifestUrls(out) {
   const manifestPath = path.join(out, 'asset-manifest.json');
-  if (!fs.existsSync(manifestPath)) return '';
+  if (!fs.existsSync(manifestPath)) return null;
   const { files = {} } = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  const urls = Object.values(files).filter((u) => typeof u === 'string');
-  const find = (re) => urls.find((u) => re.test(u));
-  const font = find(DISPLAY_FONT);
+  return Object.values(files).filter((u) => typeof u === 'string');
+}
+
+const chunkFile = (urls, chunk, type) => urls.find((u) => new RegExp('/static/' + type + '/' + chunk + '\\.[0-9a-f]+\\.chunk\\.' + type + '$').test(u));
+
+function routePreloads(out, prerendered = []) {
+  const urls = manifestUrls(out);
+  if (!urls) return '';
+  const font = urls.find((u) => DISPLAY_FONT.test(u));
   const blocks = [];
-  for (const { route, chunk } of ROUTE_CHUNKS) {
+  for (const { route, chunk, shell } of ROUTE_CHUNKS) {
     const static_ = prerendered.includes(route);
-    const js = !static_ && find(new RegExp('/static/js/' + chunk + '\\.[0-9a-f]+\\.chunk\\.js$'));
-    const css = !static_ && find(new RegExp('/static/css/' + chunk + '\\.[0-9a-f]+\\.chunk\\.css$'));
+    const js = !static_ && chunkFile(urls, chunk, 'js');
+    const css = !static_ && chunkFile(urls, chunk, 'css');
     const links = [];
     if (css) links.push('<' + css + '>; rel=preload; as=style');
-    if (js) links.push('<' + js + '>; rel=preload; as=script');
-    if (font && (links.length || static_)) links.push('<' + font + '>; rel=preload; as=font; type="font/woff2"; crossorigin');
+    if (js) links.push('<' + js + '>; rel=preload; as=script' + (shell ? '; fetchpriority=low' : ''));
+    if (font && !shell && (links.length || static_)) links.push('<' + font + '>; rel=preload; as=font; type="font/woff2"; crossorigin');
     if (links.length) blocks.push(route + '\n  Link: ' + links.join(', '));
   }
   return blocks.length ? '\n' + blocks.join('\n\n') + '\n' : '';
@@ -185,13 +208,7 @@ function servableSnapshot(html, { scripts = [], font = null, css = () => null, l
   out = out.replace(entry[0], () => '<script defer="defer" src="' + loader + '" data-main="' + entry[1]
     + '" data-chunks="' + chunks.join(' ') + '"></script>');
 
-  out = out.replace(/<link\b[^>]*>/g, (tag) => {
-    const href = /\bhref="(\/static\/css\/[^"]+\.css)"/.exec(tag);
-    if (!href || !/\brel="stylesheet"/.test(tag)) return tag;
-    const text = css(href[1]);
-    if (typeof text !== 'string' || /<\/style/i.test(text)) return tag;
-    return '<style data-href="' + href[1] + '">' + text + '</style>';
-  });
+  out = inlineStylesheets(out, css);
 
   if (font && !out.includes('href="' + font + '"')) {
     out = out.replace('</head>', () => '<link rel="preload" as="font" type="font/woff2" href="' + font + '" crossorigin="anonymous"></head>');
@@ -200,6 +217,43 @@ function servableSnapshot(html, { scripts = [], font = null, css = () => null, l
   if (!out.includes('<div id="root" data-prerendered="">')) throw new Error('no <div id="root"> in the snapshot');
   if (!/<h1[\s>]/.test(out)) throw new Error('the snapshot has no h1');
   return out;
+}
+
+// Each stylesheet the page links from static/css, as a <style> with the file's text.
+function inlineStylesheets(html, css) {
+  return html.replace(/<link\b[^>]*>/g, (tag) => {
+    const href = /\bhref="(\/static\/css\/[^"]+\.css)"/.exec(tag);
+    if (!href || !/\brel="stylesheet"/.test(tag)) return tag;
+    const text = css(href[1]);
+    if (typeof text !== 'string' || /<\/style/i.test(text)) return tag;
+    return '<style data-href="' + href[1] + '">' + text + '</style>';
+  });
+}
+
+// The text of a stylesheet in the build, for inlineStylesheets.
+const stylesheetIn = (out) => (href) => {
+  const file = path.join(out, href);
+  return file.startsWith(path.join(out, 'static', 'css')) && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+};
+
+// The shell with no stylesheet to wait for, and with `preload` asked for beside main.js instead
+// of after it has run. The hints follow the main.js <script> at its priority, so the script that
+// draws the loading screen is not queued behind a larger chunk.
+function shellPage(html, { css = () => null, preload = [] } = {}) {
+  const hints = preload.map((url) => (url.endsWith('.css')
+    ? '<link rel="preload" as="style" href="' + url + '">'
+    : '<link rel="preload" as="script" href="' + url + '" fetchpriority="low">')).join('');
+  return inlineStylesheets(html, css).replace('</head>', () => hints + '</head>');
+}
+
+// What a SHELL_CHUNKS route's copy preloads: the named chunk's files, when the manifest lists
+// them and the build holds them.
+function shellPreloads(out, route) {
+  const named = SHELL_CHUNKS.find((s) => s.route === route);
+  const urls = named && manifestUrls(out);
+  if (!urls) return [];
+  return [chunkFile(urls, named.chunk, 'css'), chunkFile(urls, named.chunk, 'js')]
+    .filter((url) => url && fs.existsSync(path.join(out, url)));
 }
 
 // cloudflare/paint-first.js under a name that changes with its bytes, since
@@ -247,10 +301,7 @@ async function prerender(out) {
     font = Object.values(files).find((u) => DISPLAY_FONT.test(u)) || null;
   } catch (err) { /* no manifest: no font hint */ }
   const loader = paintFirst();
-  const css = (href) => {
-    const file = path.join(out, href);
-    return file.startsWith(path.join(out, 'static', 'css')) && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
-  };
+  const css = stylesheetIn(out);
   const snapshots = [];
   let browser;
   try {
@@ -435,14 +486,18 @@ function finishOutput(out, { prerendered = [] } = {}) {
   const index = path.join(out, 'index.html');
   if (!fs.existsSync(index)) throw new Error(index + ' is missing');
 
-  const shell = (file) => {
+  // index.html is rewritten too: it answers every app path that has no file of its own.
+  const plain = fs.readFileSync(index, 'utf8');
+  const css = stylesheetIn(out);
+  const shell = (file, preload = []) => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.copyFileSync(index, file);
+    fs.writeFileSync(file, shellPage(plain, { css, preload }));
   };
+  shell(index);
   for (const { file } of PRERENDER) {
     if (!fs.existsSync(path.join(out, file))) shell(path.join(out, file));
   }
-  for (const route of APP_ROUTES) shell(path.join(out, route.slice(1) + '.html'));
+  for (const route of APP_ROUTES) shell(path.join(out, route.slice(1) + '.html'), shellPreloads(out, route));
   shell(path.join(out, '404.html'));
 
   const headers = joinHeaderBlocks(headersFile(), routePreloads(out, prerendered));
@@ -466,7 +521,7 @@ function finishOutput(out, { prerendered = [] } = {}) {
 
 module.exports = {
   outputDir, checkHeaders, headersFile, checkRoutes, appSiteAssociation, finishOutput, routePreloads, joinHeaderBlocks,
-  servableSnapshot, paintFirst, prerender, ROUTE_CHUNKS, DISPLAY_FONT, PRERENDER, MAX_HEADER_RULES, MAX_HEADER_LINE,
+  servableSnapshot, shellPage, paintFirst, prerender, ROUTE_CHUNKS, SHELL_CHUNKS, DISPLAY_FONT, PRERENDER, MAX_HEADER_RULES, MAX_HEADER_LINE,
   APP_ROUTES, parseRedirects, pagesAnswer, checkRedirects, servedFiles,
 };
 

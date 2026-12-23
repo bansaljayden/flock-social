@@ -452,6 +452,106 @@ describe('finishing an output directory', () => {
     expect(served.filter((file) => /^\/_(headers|redirects|routes\.json)$/.test(file))).toEqual([]);
   });
 
+  test('every shell carries the stylesheet inline, and a route with a named chunk asks for it with the HTML', () => {
+    const shell = '<!doctype html><html><head><title>Flock</title>'
+      + '<script defer="defer" src="/static/js/main.1a2b3c4d.js"></script>'
+      + '<link href="/static/css/main.5e6f7a8b.css" rel="stylesheet"></head><body><div id="root"></div></body></html>';
+    fs.writeFileSync(path.join(out, 'index.html'), shell);
+    const put = (url, text = '') => {
+      fs.mkdirSync(path.dirname(path.join(out, url)), { recursive: true });
+      fs.writeFileSync(path.join(out, url), text);
+    };
+    const files = {
+      'main.css': '/static/css/main.5e6f7a8b.css',
+      'main.js': '/static/js/main.1a2b3c4d.js',
+      'startplan.js': '/static/js/startplan.0a0a0a0a.chunk.js',
+      'app.css': '/static/css/app.2c2c2c2c.chunk.css',
+      'app.js': '/static/js/app.1b1b1b1b.chunk.js',
+      'planlink.js': '/static/js/planlink.3d3d3d3d.chunk.js',
+      'guestinvite.css': '/static/css/guestinvite.4e4e4e4e.chunk.css',
+      'guestinvite.js': '/static/js/guestinvite.5f5f5f5f.chunk.js',
+      'static/js/4242.6a6a6a6a.chunk.js': '/static/js/4242.6a6a6a6a.chunk.js',
+      'static/media/Fraunces-var.woff2': '/static/media/Fraunces-var.0123456789abcdef0123.woff2',
+    };
+    // The manifest names a guestinvite script that this output does not hold.
+    for (const url of Object.values(files)) if (url !== files['guestinvite.js']) put(url, url === files['main.css'] ? 'body{margin:0}' : '');
+    fs.writeFileSync(path.join(out, 'asset-manifest.json'), JSON.stringify({ files }));
+    const finish = () => withEnv({ APPLE_TEAM_ID: fakeTeamId(), CF_PAGES: '1' }, () => build.finishOutput(out));
+    finish();
+
+    const page = (file) => fs.readFileSync(path.join(out, file), 'utf8');
+    const plain = shell.replace('<link href="/static/css/main.5e6f7a8b.css" rel="stylesheet">', '<style data-href="/static/css/main.5e6f7a8b.css">body{margin:0}</style>');
+    const script = (url) => `<link rel="preload" as="script" href="${url}" fetchpriority="low">`;
+    const style = (url) => `<link rel="preload" as="style" href="${url}">`;
+    const app = style(files['app.css']) + script(files['app.js']);
+    const hints = {
+      '/start': script(files['startplan.js']),
+      '/app': app,
+      '/signup': app,
+      '/i': style(files['guestinvite.css']),
+      '/w': style(files['guestinvite.css']),
+    };
+    expect(build.SHELL_CHUNKS.map((s) => s.route).sort()).toEqual(Object.keys(hints).sort());
+    const check = () => {
+      expect(page('index.html')).toBe(plain);
+      expect(page('404.html')).toBe(plain);
+      for (const route of build.APP_ROUTES) {
+        // After the main.js <script>, so the hint is not asked for ahead of it.
+        expect([route, page(route.slice(1) + '.html')]).toEqual([route, plain.replace('</head>', (hints[route] || '') + '</head>')]);
+      }
+      for (const file of build.servedFiles(out).filter((f) => f.endsWith('.html'))) {
+        const html = page(file.slice(1));
+        expect([file, /rel="stylesheet"/.test(html)]).toEqual([file, false]);
+        for (const [, url] of html.matchAll(/<link rel="preload"[^>]* href="([^"]+)"/g)) {
+          expect([file, url, fs.existsSync(path.join(out, url))]).toEqual([file, url, true]);
+        }
+      }
+    };
+    check();
+    // /plan/<place> is answered with index.html, so its chunk is named in a header: at the
+    // main script's priority and without the display face, which would both be sent first.
+    expect(headerBlocks(page('_headers')).find((b) => b.path === '/plan/*').headers.Link)
+      .toBe('</static/js/planlink.3d3d3d3d.chunk.js>; rel=preload; as=script; fetchpriority=low');
+    // A second run over the same output adds nothing twice.
+    finish();
+    check();
+
+    // A stylesheet that could close the <style> early stays a link.
+    expect(build.shellPage(shell, { css: () => 'a{}</style><script>x</script>' })).toBe(shell);
+  });
+
+  test('a chunk the build looks up by name is named on every import of it in src/index.js', () => {
+    const index = read('src/index.js');
+    const modules = {
+      landing: './website/LandingPage',
+      howitworks: './website/HowItWorksPage',
+      flux: './website/FluxPage',
+      aipage: './website/AiPage',
+      planlink: './website/PlanLink',
+      startplan: './website/StartPlan',
+      guestinvite: './website/GuestInvite',
+      app: './App',
+    };
+    for (const { route, chunk } of [...build.ROUTE_CHUNKS, ...build.SHELL_CHUNKS]) {
+      const imports = index.match(new RegExp("import\\([^)]*'" + modules[chunk].replace(/[./]/g, '\\$&') + "'\\)", 'g')) || [];
+      expect([route, imports.length > 0, [...new Set(imports)]]).toEqual([route, true, [`import(/* webpackChunkName: "${chunk}" */ '${modules[chunk]}')`]]);
+    }
+    for (const { route } of build.SHELL_CHUNKS) expect([route, build.APP_ROUTES.includes(route)]).toEqual([route, true]);
+    // The invite shell answers every /i/<token> and /w/<token>, so its hint reaches them.
+    expect(read('functions/_middleware.js')).toContain("return context.env.ASSETS.fetch(new Request(new URL('/i', request.url), request));");
+  });
+
+  test('the policies a shell is served under allow its inline stylesheet and its own files', () => {
+    const header = security.find(([name]) => name === 'Content-Security-Policy')[1];
+    const meta = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(read('public/index.html'))[1];
+    for (const policy of [header, meta]) {
+      const directive = (name) => policy.split(';').map((d) => d.trim()).find((d) => d.startsWith(name + ' '));
+      expect(directive('style-src')).toContain("'unsafe-inline'");
+      expect(directive('style-src')).toContain("'self'");
+      expect(directive('script-src')).toContain("'self'");
+    }
+  });
+
   test('refuses a rewrite in _redirects that would hide a file: a catch-all, or one over a page', () => {
     // A 200 rule runs before Pages looks for a file.
     const files = ['/index.html', '/404.html', '/about.html', '/app.html', '/static/js/main.1a2b.js', '/docs/index.html'];
