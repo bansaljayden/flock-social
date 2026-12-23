@@ -1051,6 +1051,27 @@ test('every way in records the account that joined on the answer it retires', as
   assert.deepStrictEqual(await retiredBy(g.guest_token), { is_hidden: true, retired_user_id: invited.id });
 });
 
+test('a vote, a budget answer and a still-coming tap under a joined answer say where that person stands', async () => {
+  const { dana, flockId, link, guestToken } = await danaJoined('OldTab');
+  const taps = [['vote', { venueName: 'Anywhere' }], ['budget', { amount: 20 }], ['reconfirm', {}]];
+  const each = async (code) => {
+    for (const [route, body] of taps) {
+      const res = await call('POST', `/api/guest/${link}/${route}`, { body: { ...body, guestToken } });
+      assert.strictEqual(res.status, 403, `${route} ${JSON.stringify(res.body)}`);
+      assert.strictEqual(res.body.code, code, route);
+    }
+  };
+  await each('JOINED_IN_APP');
+  const left = await call('POST', `/api/flocks/${flockId}/leave`, { token: dana.token });
+  assert.strictEqual(left.status, 200, JSON.stringify(left.body));
+  await each('LEFT_IN_APP');
+
+  // A token this plan never held keeps the plain refusal.
+  const stranger = await call('POST', `/api/guest/${link}/vote`, { body: { venueName: 'Anywhere', guestToken: require('crypto').randomUUID() } });
+  assert.strictEqual(stranger.status, 403);
+  assert.deepStrictEqual(stranger.body, { error: 'RSVP first, then vote' });
+});
+
 test('the answer says joined only while that account is on the plan, and never which account', async () => {
   const { dana, flockId, link, guestToken } = await danaJoined('Leaves');
   assert.strictEqual((await askMe(link, guestToken)).body.code, 'JOINED_IN_APP');

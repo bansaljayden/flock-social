@@ -952,6 +952,7 @@ export default function GuestInvite() {
     setPendingVote(null);
 
     if (r.status === 404) { claim(); setPhase('gone'); return; }
+    if (saysJoined(r)) { retireToApp(guest.guestToken, true); return; }
     if (r.status === 403) {
       startOver();
       complain('rsvp', 'Your RSVP is not on this plan anymore. Answer again, then vote.');
@@ -1035,6 +1036,7 @@ export default function GuestInvite() {
     setBusy(null);
 
     if (r.status === 404) { claim(); setPhase('gone'); return; }
+    if (saysJoined(r)) { retireToApp(guest.guestToken, true); return; }
     if (r.status === 403) {
       startOver();
       complain('rsvp', 'Your RSVP is not on this plan anymore. Answer again, then the budget.');
@@ -1122,6 +1124,7 @@ export default function GuestInvite() {
     setBusy(null);
 
     if (r.status === 404) { claim(); setPhase('gone'); return; }
+    if (saysJoined(r)) { retireToApp(guest.guestToken, true); return; }
     if (r.status === 403) {
       startOver();
       complain('rsvp', 'Your RSVP is not on this plan anymore. Answer again first.');
