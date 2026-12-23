@@ -607,13 +607,34 @@ describe('a plan kept in the app, reopened on its /w/ link', () => {
     expect(calls.map((c) => c.route)).toEqual(['']);
   });
 
-  test('a guest who joined in the app is told so on that same page, and keeps no mark', async () => {
+  test('a guest who joined in the app is told so with the app to open and no second way in, and keeps no mark', async () => {
     window.localStorage.setItem(KEY, JSON.stringify({ guestToken: OTHER, name: 'Riley', status: 'in' }));
     mount({ '': () => reply(200, KEPT), '/me': joinedInApp });
     await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
     await waitFor(() => expect(said()).toBe(1));
-    isEveryoneElsesPage();
+    // Still somebody else's plan, and nothing left to join or answer here.
+    expect(document.querySelector('.gi-eyebrow').textContent).toBe('Sam invited you to');
+    expect(band()).toBeNull();
+    expect(document.querySelector('.gi-join')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Get in the chat' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Or just answer' })).toBeNull();
+    expect(screen.queryByLabelText('Your name')).toBeNull();
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Sign in and open it']);
+    expect(document.body.textContent).not.toMatch(/Answer above first/);
     expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  test('with no mark kept, that guest\'s next visit is the page everyone else sees', async () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ guestToken: OTHER, name: 'Riley', status: 'in' }));
+    const first = mount({ '': () => reply(200, KEPT), '/me': joinedInApp });
+    await waitFor(() => expect(said()).toBe(1));
+    first.unmount();
+    mount({ '': () => reply(200, KEPT), '/me': joinedInApp });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    await act(async () => { await Promise.resolve(); });
+    isEveryoneElsesPage();
+    expect(said()).toBe(0);
+    expect(calls.map((c) => c.route)).toEqual(['']);
   });
 
   test('the page-view question is put to the starter again once the plan is kept', async () => {
