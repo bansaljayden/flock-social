@@ -825,6 +825,14 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
+    // A plan started with no account (website/StartPlan.js). Never in the native shell, like
+    // /plan/.
+    id: 'start-plan',
+    test: (p) => p === '/start' && !isNativeShell,
+    load: () => import('./website/StartPlan'),
+    Loading: PaperLoading,
+  },
+  {
     id: 'moderation',
     test: (p) => p === '/admin/moderation',
     load: () => import('./website/ModerationDashboard'),

@@ -1139,11 +1139,7 @@ describe('a plan to someone whose friend request is still open', () => {
 });
 
 test('the time a one-person plan sends is worked out at the tap, so a Tonight gone by on an open screen says tomorrow', async () => {
-  const lift = (name) => {
-    const start = APP.indexOf(`const ${name} = (`);
-    return APP.slice(start, APP.indexOf('\n};\n', start) + '\n};'.length);
-  };
-  const resolve = new Function(`${lift('parseHourChoice')}\n${lift('resolveEventTime')}\nreturn resolveEventTime;`)();
+  const resolve = require('../lib/planTime').resolveEventTime;
   // Friday 7:59 PM when the screen draws, 8:01 PM at the tap.
   let now = new Date('2026-12-18T19:59:00');
   const p = props({ flockDate: 'Tonight', flockTime: '8 PM', resolveEventTime: (day, hour) => resolve(day, hour, now) });

@@ -75,6 +75,7 @@ import { socketRefusalToShow } from './lib/socketRefusals';
 import { sosFailure } from './lib/sosFailure';
 import { advancePlanHandOffs, planDmSends, planFormReopened, tapPlanHandOff } from './lib/planAsDm';
 import { readPlanDraft, writePlanDraft } from './lib/planDraft';
+import { resolveEventTime } from './lib/planTime';
 import { cameraErrorCopy } from './lib/cameraErrorCopy';
 // PaywallSheet is NOT imported here; it is fetched, at the lazy block below.
 import { trackScreenView, trackLocationError, trackEmailVerified, trackFlockMessageSent, trackDmSent, getEntitlements, getVenueIntelligence, getVenueStrip, getFlockVotes, voteForVenue, clearVenueVote, getBlockedUsers, unblockUser, blockUser, saveFlockVenue, setFlockStatus, setFlockEventTime, getUserCard, getFlockHistory, rerunFlock, getProStatus, confirmProCheckout, confirmVenueCheckout, syncProFromStore } from './services/api';
@@ -1764,58 +1765,9 @@ const memberCountLabel = (flock) => {
   return `${n} member${n === 1 ? '' : 's'}`;
 };
 
-/* When. The create screen and the plan's "Details" pick a day from a relative chip ("Tonight",
-   "This Weekend") and an hour from a chip ("9 PM") or from the clock ("5:30 PM"). These turn
-   the two into the time the server stores. */
-
-const parseHourChoice = (label) => {
-  const m = /^\s*(\d{1,2})(?::[0-5]\d)?\s*(AM|PM)\s*$/i.exec(String(label || ''));
-  if (!m) return 21;
-  const h = parseInt(m[1], 10) % 12;
-  return /pm/i.test(m[2]) ? h + 12 : h;
-};
-
 // Money for a card: whole dollars stay whole, cents print as cents ($39.50,
 // not $39.5).
 const fmtMoney = (n) => (Number.isInteger(n) ? String(n) : Number(n).toFixed(2));
-
-const resolveEventTime = (dayLabel, hourLabel, now = new Date()) => {
-  // A time picked from the clock carries minutes ('5:30 PM'); an hour chip has none.
-  const minute = Number((/^\s*\d{1,2}:([0-5]\d)\s*(?:AM|PM)\s*$/i.exec(String(hourLabel || '')) || [])[1] || 0);
-  // A day picked by its date ('2026-12-25') rather than by a word.
-  const dateKey = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dayLabel || ''));
-  if (dateKey) {
-    const day = new Date(Number(dateKey[1]), Number(dateKey[2]) - 1, Number(dateKey[3]), parseHourChoice(hourLabel), minute, 0, 0);
-    // A picked day that has come round is Tonight, as the form makes it.
-    return day >= new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) ? day : resolveEventTime('Tonight', hourLabel, now);
-  }
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseHourChoice(hourLabel), minute, 0, 0);
-  switch (dayLabel) {
-    case 'Tomorrow':
-      d.setDate(d.getDate() + 1);
-      break;
-    case 'This Weekend': {
-      const day = d.getDay(); // 0 Sun … 6 Sat
-      if (day === 6 || day === 0) {
-        // Already the weekend. Keep today unless that hour is behind us: then
-        // Sunday from a Saturday, and the next Saturday from a Sunday.
-        if (d <= now) d.setDate(d.getDate() + (day === 6 ? 1 : 6));
-      } else {
-        d.setDate(d.getDate() + ((6 - day + 7) % 7));
-      }
-      break;
-    }
-    case 'Next Week':
-      d.setDate(d.getDate() + 7);
-      break;
-    case 'Tonight':
-    default:
-      // A "tonight" slot that has already gone by means tomorrow night.
-      if (d <= now) d.setDate(d.getDate() + 1);
-      break;
-  }
-  return d;
-};
 
 // One label for a flock's time, used by every surface that shows one.
 const formatEventTime = (iso) => {

@@ -814,3 +814,92 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* ---------- the host's band (a plan started on the website) ---------- */
+
+/* The join band's fill, with no bird: the link and its buttons take the width. */
+.gi-host { display: block; margin-top: 0; }
+
+.gi .gi-host-link {
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--gi-invite-ink);
+  overflow-wrap: anywhere;
+  -webkit-user-select: all;
+  user-select: all;
+}
+
+.gi-host-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 12px;
+}
+
+.gi-host-row > * { flex: 1 1 8rem; min-width: 0; }
+
+.gi-host-btn {
+  display: block;
+  width: 100%;
+  min-height: 54px;
+  padding: 14px 18px;
+  border: 1px solid var(--gi-invite-dim);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--gi-invite-ink);
+  font: inherit;
+  font-size: 16.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gi-host-btn:active { opacity: 0.85; }
+
+.gi-host-btn:focus-visible {
+  outline: 3px solid var(--gi-invite-ink);
+  outline-offset: 3px;
+  border-radius: 10px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gi-host-btn:hover { border-color: var(--gi-invite-ink); }
+}
+
+.gi .gi-host .gi-msg { color: var(--gi-invite-ink); }
+.gi .gi-host .gi-join-lead { margin: 18px 0 12px; }
+
+/* ---------- starting a plan (website/StartPlan.js) ---------- */
+
+/* The app's chips (components/ui/FormBits.js) read the app's tokens, which follow
+   <html data-theme>. Here they take this page's. */
+.gi-start {
+  --bg-card-solid: var(--gi-field);
+  --text-primary: var(--gi-ink);
+  --border-default: var(--gi-field-edge);
+}
+
+.gi-when { max-width: 22rem; margin: 0 0 14px; }
+
+/* The label, and beside it the time the day and hour picked add up to. */
+.gi-when-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gi-when-at { color: var(--gi-ink); }
+
+.gi-chips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 8px;
+}
+
+/* Another day, under the four day chips. */
+.gi-chips > label:last-child { grid-column: 1 / -1; }
+
+.gi-chips-hours { display: flex; flex-wrap: wrap; margin-bottom: 0; }
+
+.gi-start .gi-row .gi-btn-strong { flex: 1 1 auto; max-width: 22rem; }

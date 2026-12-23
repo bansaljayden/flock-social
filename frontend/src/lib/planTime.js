@@ -40,3 +40,52 @@ export const clockOfChoice = (label) => {
   const { h, min } = timeOfChoice(label);
   return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
 };
+
+/* When. The create screen, the plan's "Details" and the website's start page pick a day from a
+   relative chip ("Tonight", "This Weekend") and an hour from a chip ("9 PM") or from the clock
+   ("5:30 PM"). These turn the two into the time the server stores. */
+
+const parseHourChoice = (label) => {
+  const m = /^\s*(\d{1,2})(?::[0-5]\d)?\s*(AM|PM)\s*$/i.exec(String(label || ''));
+  if (!m) return 21;
+  const h = parseInt(m[1], 10) % 12;
+  return /pm/i.test(m[2]) ? h + 12 : h;
+};
+
+export const resolveEventTime = (dayLabel, hourLabel, now = new Date()) => {
+  // A time picked from the clock carries minutes ('5:30 PM'); an hour chip has none.
+  const minute = Number((/^\s*\d{1,2}:([0-5]\d)\s*(?:AM|PM)\s*$/i.exec(String(hourLabel || '')) || [])[1] || 0);
+  // A day picked by its date ('2026-12-25') rather than by a word.
+  const dateKey = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dayLabel || ''));
+  if (dateKey) {
+    const day = new Date(Number(dateKey[1]), Number(dateKey[2]) - 1, Number(dateKey[3]), parseHourChoice(hourLabel), minute, 0, 0);
+    // A picked day that has come round is Tonight, as the form makes it.
+    return day >= new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) ? day : resolveEventTime('Tonight', hourLabel, now);
+  }
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseHourChoice(hourLabel), minute, 0, 0);
+  switch (dayLabel) {
+    case 'Tomorrow':
+      d.setDate(d.getDate() + 1);
+      break;
+    case 'This Weekend': {
+      const day = d.getDay(); // 0 Sun to 6 Sat
+      if (day === 6 || day === 0) {
+        // Already the weekend. Keep today unless that hour is behind us: then
+        // Sunday from a Saturday, and the next Saturday from a Sunday.
+        if (d <= now) d.setDate(d.getDate() + (day === 6 ? 1 : 6));
+      } else {
+        d.setDate(d.getDate() + ((6 - day + 7) % 7));
+      }
+      break;
+    }
+    case 'Next Week':
+      d.setDate(d.getDate() + 7);
+      break;
+    case 'Tonight':
+    default:
+      // A "tonight" slot that has already gone by means tomorrow night.
+      if (d <= now) d.setDate(d.getDate() + 1);
+      break;
+  }
+  return d;
+};

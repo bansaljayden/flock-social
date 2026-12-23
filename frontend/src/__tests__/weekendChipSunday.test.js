@@ -1,21 +1,9 @@
 /**
- * resolveEventTime in App.js turns a day chip and an hour chip into the instant a plan is
+ * resolveEventTime in lib/planTime.js turns a day chip and an hour chip into the instant a plan is
  * saved at.
  */
 
-const fs = require('fs');
-const path = require('path');
-
-const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
-
-function lift(name) {
-  const start = APP.indexOf(`const ${name} = (`);
-  expect(start).toBeGreaterThan(-1);
-  const end = APP.indexOf('\n};\n', start);
-  return APP.slice(start, end + '\n};'.length);
-}
-
-const resolveEventTime = new Function(`${lift('parseHourChoice')}\n${lift('resolveEventTime')}\nreturn resolveEventTime;`)();
+const { resolveEventTime } = require('../lib/planTime');
 
 // Saturday 14 and Sunday 15 November 2026, on this machine's clock.
 const at = (day, h, m = 0) => new Date(2026, 10, day, h, m);
