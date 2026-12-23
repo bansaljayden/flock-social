@@ -57,6 +57,7 @@ const ADMIN_KEY_ROUTES = Object.freeze([
   { method: 'GET', path: '/api/admin/reports', scope: 'admin', why: 'The moderation queue, read only.' },
   { method: 'GET', path: '/api/admin/moderation-actions', scope: 'admin', why: 'The moderation audit log, read only.' },
   { method: 'GET', path: '/api/admin/venues/unverified', scope: 'admin', why: 'The venue verification queue, read only.' },
+  { method: 'GET', path: '/api/admin/web-plans', scope: 'admin', why: 'The plans started on the website that no account has kept, read only.' },
   { method: 'DELETE', path: '/api/admin/keys/:id', scope: 'admin', self: true, why: 'The key revoking itself. Any other id is refused.' },
 ]);
 
