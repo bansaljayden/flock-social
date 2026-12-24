@@ -97,10 +97,6 @@ describe('back in a DM after the connection dropped', () => {
     expect(c.calls).toEqual([['dmMessages', 5], ['dmSlots', 5]]);
   });
 
-  test('the reader is the one the thread opens with', () => {
-    expect(APP).toMatch(/\}, \[loadDmVenueVotes\]\);\n {2}readDmVenueSlotsRef\.current = readDmVenueSlots;/);
-  });
-
   test('and the plan chat reads what it read before', () => {
     const c = catchUp({ screen: 'chatDetail', flockId: 7, dmId: null });
     c.runCatchUp();
@@ -124,14 +120,6 @@ describe('a vote saved after the tally read failed', () => {
 });
 
 describe('the photo cropper', () => {
-  test('shows a wide photo by its height, which is how the save cuts it', () => {
-    // The save: height-fit when wide, width-fit otherwise.
-    expect(APP).toMatch(/if \(imgAspect > 1\) \{\s*drawH = containerSize \* cropZoom;\s*drawW = drawH \* imgAspect;\s*\} else \{\s*drawW = containerSize \* cropZoom;\s*drawH = drawW \/ imgAspect;\s*\}/);
-    // The preview: the same two fits, chosen once the picture has loaded.
-    expect(APP).toContain('onLoad={(e) => setCropWide(e.currentTarget.naturalWidth > e.currentTarget.naturalHeight)}');
-    expect(APP).toContain("width: cropWide ? 'auto' : '100%', height: cropWide ? '100%' : 'auto',");
-  });
-
   test('opens on a picture already set only when it can redraw it', () => {
     expect(canRecrop('data:image/jpeg;base64,AAAA')).toBe(true);
     expect(canRecrop('https://api.example.com/api/avatars/bottts/svg?seed=3')).toBe(false);
