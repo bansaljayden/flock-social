@@ -1,8 +1,3 @@
-/**
- * Accessibility sweep — the first pass over the app for screen reader, keyboard, contrast
- * and focus, on the screens people actually use.
- */
-
 const fs = require('fs');
 const path = require('path');
 
@@ -15,16 +10,12 @@ const app = read('App.js') + read('screens/ChatDetail.js') + read('screens/DmDet
   + read('components/PaymentSheets.js')
   + read('components/SearchResultsOverlay.js')
   + read('components/overlays/VenueDetailSheet.js')
-  // APPENDED, like the three above it, because the scans below slice windows that start
-  // in App.js.
   + read('components/birdie/BirdiePanel.js')
   // APPENDED, like the four above it, for the same reason.
   + read('components/venue/ConsumerVenueCard.js')
   // APPENDED, like the five above it, for the same reason.
   + read('screens/ExploreScreen.js')
   + read('components/EditProfileForm.js') + read('components/NewDmModal.js') + read('components/VerifyEmailSheet.js');
-// Where an assertion is about a CONTROL, it reads whichever of the two now draws that
-// control.
 const CHAT_MODULE_FILES = [
   'components/chat/MessageList.js', 'components/chat/MessageGroup.js', 'components/chat/MessageRow.js',
   'components/chat/StatusLine.js', 'components/chat/TypingRow.js', 'components/chat/DayDivider.js',
@@ -70,8 +61,6 @@ describe('the venue search dropdown names its rows', () => {
 describe('the toast is a live region that outlives its message', () => {
   it('the region is a wrapper in the app tree, not the toast node', () => {
     expect(app).toMatch(
-      // Called as Toast(), not mounted as <Toast />, since 2026-10-03: it is
-      // declared inside the render, so a tag was a new type every render.
       /<div role="status" aria-live=\{toast && toast\.type === 'error' \? 'assertive' : 'polite'\}>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?\{Toast\(\)\}\s*<\/div>/
     );
   });
@@ -232,8 +221,6 @@ describe('icon-only controls on the hot paths are named', () => {
     ].forEach((label) => expect(chatModule).toContain(label));
   });
 
-  // The cases above are a hand-written list, and a hand-written list is exactly as good
-  // as whoever last edited it.
   const iconScanSource = `${app}\n${chatModule}`;
   const iconOnlyButtons = (() => {
     const BACKSLASH = String.fromCharCode(92);
@@ -554,8 +541,6 @@ describe('every overlay that covers the app manages focus', () => {
   })();
 
   it('the scan finds the overlays rather than an empty set', () => {
-    // The number moves; the floor is here so a refactor of how overlays are declared
-    // shows up as a failure rather than as a silently empty scan.
     expect(overlays.length).toBeGreaterThanOrEqual(30);
   });
 
@@ -589,8 +574,6 @@ describe('DialogBehavior hands focus back to something that can take it', () => 
   });
 
   it('the Tab trap uses the same test as the focus restore', () => {
-    // Two different answers to "can this take focus" is how a trap ends up
-    // cycling onto a control nobody can reach.
     expect(dialog).toMatch(/\.filter\(\(el\) => isFocusable\(el\) \|\| el === document\.activeElement\)/);
   });
 
@@ -654,8 +637,6 @@ describe('reduce motion reaches the animations CSS cannot see', () => {
   });
 
   it('MotionConfig is set to "user", not "always" or "never"', () => {
-    // "always" would strip motion from people who never asked, and "never"
-    // is the bug. There must be exactly one declaration and it follows the OS.
     const all = code.match(/reducedMotion="\w+"/g) || [];
     expect(all).toEqual(['reducedMotion="user"']);
   });
