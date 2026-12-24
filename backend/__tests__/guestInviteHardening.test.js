@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -110,7 +109,6 @@ const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8
 const baselineSql = fs.readFileSync(path.join(__dirname, '..', 'migrations', '001_baseline.sql'), 'utf8')
   .replace(/\s+/g, ' ');
 
-
 test('a new invite token carries at least 128 bits of crypto randomness', () => {
   // The token is the whole credential on an unauthenticated surface, so it gets the same
   // floor as any other bearer secret.
@@ -195,7 +193,6 @@ test('tokens outside the accepted shape are a 400 before any query runs', async 
     assert.strictEqual(log.length, 0, 'shape is settled before the database hears about it');
   }
 });
-
 
 test('unknown, revoked, and deleted-flock tokens are one uniform 404 on every route', async () => {
   // A scraper walking tokens learns nothing about which links once lived.
@@ -410,7 +407,6 @@ test('the roster is capped, and the cap is what the route advertises', async () 
   }
 });
 
-
 test('markup in a guest name is stripped before storage, broadcast, and push', async () => {
   // The name is unauthenticated UGC rendered in every member's app and in the
   // host's push notification title. It must leave this route inert.
@@ -508,7 +504,6 @@ test('an RSVP edit is scoped to the caller\'s own row, and no route deletes one'
   assert.ok(!/DELETE FROM guest_rsvps/.test(guestSrc), 'no path removes an RSVP row');
 });
 
-
 test('deleting a flock takes the link and every guest row with it', () => {
   assert.match(baselineSql,
     /CREATE TABLE IF NOT EXISTS flock_invite_links \( token VARCHAR\(20\) PRIMARY KEY, flock_id INTEGER NOT NULL REFERENCES flocks\(id\) ON DELETE CASCADE/,
@@ -553,7 +548,6 @@ test('a finished plan leaks nothing through the link that a live one did not', a
     'the payload must not grow after the event');
   assert.deepStrictEqual(Object.keys(done.body.flock).sort(), Object.keys(live.body.flock).sort());
 });
-
 
 test('the preview counts, tallies and ROSTER all exclude hidden guests', async () => {
   on(/FROM flock_invite_links/, () => ({ rows: [link()] }));

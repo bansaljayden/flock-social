@@ -1,5 +1,4 @@
 'use strict';
-// Run: node --test __tests__/guestVotesFull.test.js (from backend/)
 // GUEST_VOTES_FULL: the two ways a plan counts guest votes, read off every tally the server
 // sends. Against a real Postgres, because the tallies and the join are SQL.
 
