@@ -6671,6 +6671,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [flockName, setFlockName] = useState(planDraft.name || '');
   // The name the create form took from an event, so it can go when the event does.
   const nameFromEventRef = useRef('');
+  // The day and hour that form moved to by itself, which nobody picked.
+  const planAutoWhenRef = useRef(null);
   const [flockNameError, setFlockNameError] = useState('');
   // Editing the time of an EXISTING flock (Details panel). Before this there
   // was no path to a time at all once a flock had been created.
@@ -6694,7 +6696,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [flockGhostMode, setFlockGhostMode] = useState(true); // default on when budget is on
   // Kept on the device as it is typed, so the iPhone closing the app in the background loses nothing.
   useEffect(() => {
-    writePlanDraft(authUser && authUser.id, { name: flockName, date: flockDate, time: flockTime, venue: selectedVenueForCreate, friends: flockFriends });
+    const auto = planAutoWhenRef.current;
+    const picked = !(auto && auto.date === flockDate && auto.time === flockTime);
+    writePlanDraft(authUser && authUser.id, { name: flockName, date: picked ? flockDate : 'Tonight', time: picked ? flockTime : '9 PM', venue: selectedVenueForCreate, friends: flockFriends });
   }, [authUser, flockName, flockDate, flockTime, selectedVenueForCreate, flockFriends]);
 
   // Money layer state
@@ -16083,6 +16087,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         needsEmailVerification,
         newlyCreatedFlockRef,
         openVenueDetail,
+        planAutoWhenRef,
         selectedVenueForCreate,
         sendPlanToDm,
         setCopiedInviteUrl,

@@ -1,7 +1,8 @@
 // A plan started on the website with no account, at /start. The answer is a link for a group
 // chat, and the guest page it leads to knows this browser as the plan's host.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES } from '../components/ui/FormBits';
+import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES } from '../components/ui/FormBits';
+import { AFTERNOON_HOURS, DAYTIME_HOURS, EVENING_HOURS } from '../lib/planHours';
 import { hourChoicesWith, resolveEventTime, timeOfChoice } from '../lib/planTime';
 import { forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
 import { guestKeyFor } from '../lib/guestLink';
@@ -48,10 +49,6 @@ const holdGuestToken = (token, sentAs) => {
     }
   } catch { /* the page itself still holds it until a reload */ }
 };
-
-// The hours offered when the plan starts from a cafe's page.
-const DAYTIME_HOUR_CHOICES = ['9 AM', '10 AM', '11 AM', '1 PM', '3 PM'];
-const AFTERNOON_HOUR_CHOICES = ['1 PM', '3 PM', '5 PM', '6 PM', '7 PM'];
 
 const TRY_AGAIN = 'That did not go through. Try again.';
 
@@ -114,10 +111,10 @@ function AnotherDay({ value, min, max, onPick }) {
 
 export default function StartPlan() {
   const [title, setTitle] = useState('');
-  const [{ day, hour }, setWhen] = useState(() => settleWhen('Tonight', '9 PM', FLOCK_HOUR_CHOICES));
-  const [hours, setHours] = useState(FLOCK_HOUR_CHOICES);
-  const daytime = hours === DAYTIME_HOUR_CHOICES;
-  const afternoon = hours === AFTERNOON_HOUR_CHOICES;
+  const [{ day, hour }, setWhen] = useState(() => settleWhen('Tonight', EVENING_HOURS.first, EVENING_HOURS.choices));
+  const [hours, setHours] = useState(EVENING_HOURS.choices);
+  const daytime = hours === DAYTIME_HOURS.choices;
+  const afternoon = hours === AFTERNOON_HOURS.choices;
   // A day or an hour the person picked is never moved by the venue's answer.
   const pickedWhen = useRef(false);
   const [where, setWhere] = useState('');
@@ -170,9 +167,9 @@ export default function StartPlan() {
       setPlaceName(venue.name);
       setWhere((typed) => typed || venue.name);
       if (!venue.daytime && !venue.afternoon) return;
-      const choices = venue.daytime ? DAYTIME_HOUR_CHOICES : AFTERNOON_HOUR_CHOICES;
-      setHours(choices);
-      if (!pickedWhen.current) setWhen(settleWhen('Tonight', venue.daytime ? '11 AM' : '6 PM', choices));
+      const kind = venue.daytime ? DAYTIME_HOURS : AFTERNOON_HOURS;
+      setHours(kind.choices);
+      if (!pickedWhen.current) setWhen(settleWhen('Tonight', kind.first, kind.choices));
     });
     return () => controller.abort();
   }, [kept]);

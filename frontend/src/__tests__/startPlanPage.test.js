@@ -148,7 +148,7 @@ describe('the page', () => {
       .toBe(at.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
     const src = read('src', 'website', 'StartPlan.js');
     expect(src).toContain("import { hourChoicesWith, resolveEventTime, timeOfChoice } from '../lib/planTime';");
-    expect(src).toContain("import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES } from '../components/ui/FormBits';");
+    expect(src).toContain("import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES } from '../components/ui/FormBits';");
     expect(read('src', 'App.js')).toContain("import { resolveEventTime } from './lib/planTime';");
     expect(read('src', 'App.js')).not.toMatch(/const resolveEventTime = /);
   });

@@ -239,6 +239,56 @@ const live = (start = { flockDate: 'Tonight', flockTime: '9 PM' }, extra = {}) =
 const pickTime = (value) => fireEvent.change(screen.getByLabelText('Pick another time'), { target: { value } });
 const tap = (name) => fireEvent.click(screen.getByRole('button', { name }));
 
+describe('the hours follow the kind of place picked', () => {
+  const CAFE = { name: 'Corner Cup', place_id: 'p1', type: 'Cafe' };
+  const LANES = { name: 'Lane Nine', place_id: 'p2', types: ['bowling_alley', 'point_of_interest'] };
+  const BAR = { name: 'The Hatch', place_id: 'p3', type: 'Bar' };
+  const pressed = (name) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+
+  test('a cafe picked in the morning starts at 11 AM today, and is still a time nobody chose', async () => {
+    jest.setSystemTime(new Date(2026, 11, 22, 8, 0));
+    const sendPlanToDm = jest.fn();
+    const seen = live(undefined, { selectedVenueForCreate: CAFE, flockFriends: [ANA], flockName: '', sendPlanToDm });
+    expect(seen.current).toEqual({ flockDate: 'Tonight', flockTime: '11 AM' });
+    expect(pressed('Today')).toBe('true');
+    expect(screen.queryByRole('button', { name: '9 PM' })).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^\s*Message Ana\s*$/ })); });
+    expect(sendPlanToDm.mock.calls[0][1]).toEqual(expect.objectContaining({ whenChosen: false }));
+  });
+
+  test('a cafe picked late at night starts tomorrow at 11 AM', () => {
+    jest.setSystemTime(new Date(2026, 11, 22, 21, 30));
+    expect(live(undefined, { selectedVenueForCreate: CAFE }).current).toEqual({ flockDate: 'Tomorrow', flockTime: '11 AM' });
+  });
+
+  test('a bowling alley starts at 6 PM and offers the afternoon; a bar is as before', () => {
+    expect(live(undefined, { selectedVenueForCreate: LANES }).current).toEqual({ flockDate: 'Tonight', flockTime: '6 PM' });
+    expect(pressed('5 PM')).toBe('false');
+    cleanup();
+    expect(live(undefined, { selectedVenueForCreate: BAR }).current).toEqual({ flockDate: 'Tonight', flockTime: '9 PM' });
+    expect(pressed('Tonight')).toBe('true');
+    expect(pressed('10 PM')).toBe('false');
+  });
+
+  test('the place changed on another screen brings the evening back, today again', () => {
+    const planAutoWhenRef = { current: null };
+    const seen = live(undefined, { selectedVenueForCreate: CAFE, planAutoWhenRef });
+    expect(seen.current).toEqual({ flockDate: 'Tomorrow', flockTime: '11 AM' });
+    cleanup();
+    expect(live(seen.current, { selectedVenueForCreate: BAR, planAutoWhenRef }).current).toEqual({ flockDate: 'Tonight', flockTime: '9 PM' });
+    expect(PARAMS).toContain('planAutoWhenRef');
+    expect(read('..', 'App.js')).toMatch(/openVenueDetail,\n\s+planAutoWhenRef,\n\s+selectedVenueForCreate,/);
+  });
+
+  test('a time the person picked stays, 9 PM from the clock included', () => {
+    expect(live({ flockDate: 'Tomorrow', flockTime: '8 PM' }, { selectedVenueForCreate: CAFE }).current).toEqual({ flockDate: 'Tomorrow', flockTime: '8 PM' });
+    cleanup();
+    const seen = live(undefined, { selectedVenueForCreate: CAFE });
+    pickTime('21:00');
+    expect(seen.current).toEqual({ flockDate: 'Tonight', flockTime: '9 PM' });
+  });
+});
+
 describe('a day the form moved on by itself follows the time picked next', () => {
   const AT_610 = new Date(2026, 11, 22, 18, 10);
 
