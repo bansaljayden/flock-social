@@ -1,15 +1,11 @@
-// The responses are small HTML pages, not JSON, because a person is looking at
-// them. They flip venue_profiles.notification_prefs.weekly, the same column the
-// dashboard's "Monday email" switch writes, so the dashboard shows the truth
-// the next time the owner opens it.
+// Pages, because a person is looking. They flip notification_prefs.weekly, the column behind the
+// dashboard's "Monday email" switch.
 const express = require('express');
 const router = express.Router();
 const { validationResult } = require('express-validator');
 const { applyOptOut, readOptOutState } = require('../services/venueDigest');
 const { page, confirmForm, tokenValidator } = require('./unsubscribe');
 
-// Every page here calls the send "the Monday email", which is also the name of the switch
-// in the venue dashboard.
 const MISSING_TOKEN = [
   'That link is not right',
   'This unsubscribe link is missing its token. Open the link from the email again, or turn off the Monday email in your venue dashboard.',
@@ -53,8 +49,7 @@ router.get('/opt-out', tokenValidator, async (req, res) => {
   }
 });
 
-// POST: the write. Reached from the button above and from a mail client doing
-// RFC 8058 one-click.
+// From the button, or from a mail client's one-click (RFC 8058).
 router.post('/opt-out', tokenValidator, async (req, res) => {
   try {
     if (!validationResult(req).isEmpty()) {
@@ -62,8 +57,7 @@ router.post('/opt-out', tokenValidator, async (req, res) => {
     }
     const result = await applyOptOut(req.query.token);
     if (!result.ok) {
-      // A database failure is not a dead link, so it gets its own answer, for the person and for
-      // one-click unsubscribe (RFC 8058). routes/unsubscribe.js makes the same split.
+      // Not a dead link, so it gets its own answer, as in routes/unsubscribe.js.
       if (result.error === 'server error') {
         console.error('[venueDigest] opt-out write failed for a valid token');
         return res.status(500).type('html').send(page(
