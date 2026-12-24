@@ -1062,11 +1062,6 @@ export default function VenueDashboard({
                     userLocation={null}
                     activeVenue={activeVenue}
                     setActiveVenue={setActiveVenue}
-                    getCategoryColor={getCategoryColor}
-                    pickingVenueForCreate={false}
-                    setPickingVenueForCreate={setPickingVenueForCreate}
-                    setSelectedVenueForCreate={setSelectedVenueForCreate}
-                    setCurrentScreen={setCurrentScreen}
                     openVenueDetail={openVenueDetail}
                     flockMemberLocations={flockMemberLocations}
                     calcDistance={calcDistance}
