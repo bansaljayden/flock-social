@@ -46,7 +46,7 @@ jest.mock('../services/firebase', () => ({
 const ChatDetail = require('../screens/ChatDetail').default;
 const { flockReceipt } = require('../screens/ChatDetail');
 const DmDetail = require('../screens/DmDetail').default;
-const { chatDefaults } = require('./helpers/screenProps.cjs');
+const { chatDefaults, dmDefaults } = require('./helpers/screenProps.cjs');
 
 const APP_SOURCE = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 const SOCKET_SOURCE = fs.readFileSync(path.join(__dirname, '..', 'services', 'socket.js'), 'utf8');
@@ -324,7 +324,6 @@ const dmTheirs = (over = {}) => ({
 });
 
 function dmProps(over = {}) {
-  const fn = () => jest.fn();
   const colors = {
     navy: '#0d2847', navyBg: '#0d2847', navyMid: '#1b4a7a', navyMidBg: '#1b4a7a',
     steel: '#3d6b96', cream: '#f0ead8', creamDark: '#d9d0b8', red: '#b91c1c',
@@ -332,110 +331,11 @@ function dmProps(over = {}) {
     textSecondary: '#5b6b7c', textTertiary: '#8a97a5',
   };
   const props = {
-    ChatSkeleton: () => null,
-    DM_PAGE_SIZE: 50,
-    DialogBehavior: () => null,
-    SearchInputLocal: () => null,
-    VenueCard: () => null,
+    ...dmDefaults(),
     colorsLight: colors,
-    messagePreview: () => '',
-    oldestServerId: () => null,
-    onVenuePhotoError: fn(),
-    resolveVenuePhoto: () => null,
-    allVenues: [],
     authUser: { id: DM_ME, name: 'Alex' },
-    chatInputHasText: false,
     colors,
-    confirmClick: fn(),
-    currentScreen: 'dmDetail',
-    deletedDmUserIds: [],
-    dmAtTop: false,
-    dmBlocked: false,
-    dmChatSearch: '',
-    dmChatSearchRef: { current: null },
-    dmGalleryInputRef: { current: null },
-    dmIsTyping: false,
-    dmMemberLocation: null,
-    dmMessagesLoading: false,
-    dmMessagesError: '',
-    reloadDmMessages: jest.fn(),
-    dmNotConnected: false,
-    dmFirstMessageAsks: false,
-    dmPendingImage: null,
-    dmPinnedVenue: null,
-    // Take the pin down. PinStrip draws its Unpin item only when handed a
-    // callback, so this is what makes the control exist at all.
-    unpinDmVenueNow: () => {},
-    dmReactions: {},
-    dmReplyingTo: null,
-    dmRequestSending: false,
-    dmSharingLocation: null,
-    dmTypingUser: null,
-    dmVenueVotes: [],
-    dmVenueVotesError: null,
-    getCategoryColor: () => '#3d6b96',
-    getRelativeTime: () => 'now',
-    handleDmImageSelect: fn(),
-    handleDmInputChange: fn(),
-    handleUnsendDm: fn(),
-    // The notifications row under the header. A device that has answered,
-    // so the row is not drawn here; dmNotificationAsk.test.js draws it.
-    dismissNotifAsk: fn(),
-    notifAskDismissed: false,
-    notifStatus: 'granted',
-    setNotifStatus: fn(),
-    isDark: false,
-    loadDmVenueVotes: fn(),
-    loadOlderDms: fn(),
-    loadPopularVenues: fn(),
-    olderLoading: false,
-    openCameraViewfinder: fn(),
-    openUserProfile: fn(),
-    openVenueDetail: fn(),
-    popularVenues: [],
-    // Null means "a real location produced this list", which is the state a chat harness
-    // should be in; the fallback wording is exercised where the fallback itself is.
-    venuesFromLabel: null,
-    profilePic: null,
-    retryFailedDm: fn(),
-    discardFailedDm: fn(),
     selectedDm: { id: 7, userId: 7, name: 'Sam Diaz', profile_image_url: null, messages: [], ...(over.dm || {}) },
-    selectedDmId: 7,
-    sendDmMessage: fn(),
-    setChatInput: fn(),
-    setCurrentScreen: fn(),
-    setCurrentTab: fn(),
-    setDeletedDmUserIds: fn(),
-    setDirectMessages: fn(),
-    setDmChatSearch: fn(),
-    setDmMemberLocation: fn(),
-    setDmPendingImage: fn(),
-    setDmReplyingTo: fn(),
-    setDmRequestSending: fn(),
-    setDmSharingLocation: fn(),
-    startDmLocationSharing: fn(),
-    setDmVenueVotes: fn(),
-    setModerationTarget: fn(),
-    setPickingVenueForCreate: fn(),
-    setPickingVenueForDm: fn(),
-    setShowDeleteDmConfirm: fn(),
-    setShowDmChatSearch: fn(),
-    setShowDmImagePreview: fn(),
-    setShowDmMenu: fn(),
-    setShowDmReactionPicker: fn(),
-    setShowDmVenueSearch: fn(),
-    setShowDmVotePanel: fn(),
-    setVenueDetailReturnTo: fn(),
-    showDeleteDmConfirm: false,
-    showDmChatSearch: false,
-    showDmImagePreview: false,
-    showDmMenu: false,
-    showDmReactionPicker: null,
-    showDmVenueSearch: false,
-    showDmVotePanel: false,
-    tapSeq: 0,
-    showToast: fn(),
-    userLocation: null,
     ...over,
   };
   delete props.dm;
