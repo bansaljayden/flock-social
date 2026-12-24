@@ -326,7 +326,7 @@ describe('the copy the app reads (backend/data/listedDays.json)', () => {
   });
 
   test('all it says is on the page, with the age limit in the name', () => {
-    const rowsOf = { SteelStacks: ['PeepsFest at SteelStacks', 'Musikfest Café'] };
+    const rowsOf = { SteelStacks: ['PeepsFest at SteelStacks', 'Musikfest Café'], 'Minerals Hotel': ['Canyon Buffet at Minerals Hotel'], 'Times Square': ['Times Square Ball Drop'], 'Central Park': ['Central Park midnight fireworks'] };
     eve.places.forEach(([, name, town, , , on]) => {
       const rows = everyPlace.map(({ place }) => place).filter((p) => p.t === town && (rowsOf[name] || [name]).includes(p.n));
       expect([name, on.length]).toEqual([name, rows.length]);
