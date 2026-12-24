@@ -6,8 +6,6 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
 test('guarded DM emits answer whether they happened', () => {
   const s = read('services/socket.js');
-  expect(s).toMatch(/export function dmReact\(dmId, emoji, receiverId\) \{\s*if \(!socket\?\.connected\) return false;/);
-  expect(s).toMatch(/export function dmRemoveReact\(dmId, emoji, receiverId\) \{\s*if \(!socket\?\.connected\) return false;/);
   expect(s).toMatch(/export function dmPinVenue\(receiverId, venueData\) \{\s*if \(!socket\?\.connected\) return false;/);
 });
 
@@ -19,10 +17,6 @@ test('a DM reaction goes over REST, which answers, and never vanishes on a dead 
   // Both doors, the pill and the long-press menu, reach the one toggle.
   expect(d).toMatch(/const stableDmReactionTap = useStableFn\(\(emoji, m\) => toggleDmReaction\(emoji, m\)\);/);
   expect(d).toMatch(/const m = dmActionMessage; setShowDmReactionPicker\(null\); toggleDmReaction\(emoji, m\);/);
-  // The socket emitters stay for any other caller, and this screen no longer
-  // reaches for them.
-  expect(d).not.toMatch(/\bdmReact\(/);
-  expect(d).not.toMatch(/\bdmRemoveReact\(/);
 });
 
 test('a DM venue pin persists over REST AND puts the old pin back when it fails', () => {

@@ -31,8 +31,6 @@ jest.mock('../services/firebase', () => ({
 }));
 jest.mock('../services/socket', () => ({
   __esModule: true,
-  dmReact: jest.fn(),
-  dmRemoveReact: jest.fn(),
   dmStopSharingLocation: jest.fn(),
   dmVoteVenue: jest.fn(),
   getSocket: jest.fn(() => ({ connected: true })),

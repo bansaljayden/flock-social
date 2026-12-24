@@ -19,8 +19,6 @@ jest.mock('../services/api', () => ({
 }));
 jest.mock('../services/socket', () => ({
   __esModule: true,
-  dmReact: jest.fn(),
-  dmRemoveReact: jest.fn(),
   dmStopSharingLocation: jest.fn(),
   // The emit left the device: the panel keeps its optimistic tally.
   dmVoteVenue: jest.fn(() => true),
