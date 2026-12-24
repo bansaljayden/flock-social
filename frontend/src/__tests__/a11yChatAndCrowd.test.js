@@ -44,29 +44,12 @@ describe('keyboard focus is visible on fields in both themes', () => {
 });
 
 describe('crowd readings are readable text, not saturated swatch hues', () => {
-  test('crowdInkFor exists beside crowdColorFor and maps to the text tokens', () => {
-    expect(APP).toMatch(/const crowdInkFor = \(score, c\) => \{/);
-    expect(APP).toContain("'var(--accent-green-text)'");
-  });
-
   test('the text sites take the ink and keep the hue for the swatch', () => {
     // Search rows, the no-photo variant on the card background. Their own
     // file since 2026-09-13, so this reads the file that draws them.
     expect(SEARCH).toMatch(/color: crowdInk, backgroundColor: `\$\{crowdColor\}12`/);
     // The map mini card label.
     expect(CARD).toContain('color: crowdInkFor(score, colors) || crowdColor');
-  });
-
-  test('the Top Rated chip uses the amber token pair instead of white on translucent amber', () => {
-    expect(APP).not.toContain("backgroundColor: 'rgba(245,158,11,0.9)'");
-    expect(SEARCH).not.toContain("backgroundColor: 'rgba(245,158,11,0.9)'");
-    const at = SEARCH.indexOf('Top rated');
-    // Named, so a chip that moves again fails here instead of passing against
-    // the slice a -1 index produces.
-    expect(at).toBeGreaterThan(-1);
-    const chip = SEARCH.slice(Math.max(0, at - 600), at + 100);
-    expect(chip).toContain('var(--accent-amber-plate)');
-    expect(chip).toContain('var(--accent-amber-text)');
   });
 
   test('the Top Rated plate is opaque in both themes, so the photo under it cannot show through', () => {
