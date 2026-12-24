@@ -5,6 +5,7 @@ const http = require('node:http');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const answerSql = require('./helpers/answerSql');
 
 process.env.JWT_SECRET = 'checkin-flow-test-secret';
 // Generated, and long enough to be a key: the route treats a secret under
@@ -17,16 +18,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params: params || [] });
-  for (const [re, fn] of handlers) {
-    if (re.test(sql)) {
-      const out = fn(params || [], String(sql));
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).replace(/\s+/g, ' ').slice(0, 140)}`));
-}
+const dispatch = (sql, params) => answerSql(handlers, log, sql, params);
 pool.query = (sql, params) => dispatch(sql, params);
 
 // A checkout must never happen on this route — it does not need a transaction, and a pool
