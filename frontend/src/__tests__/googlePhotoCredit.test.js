@@ -27,6 +27,7 @@ const VenueCardRow = require('../components/chat/cards/VenueCardRow').default;
 const PinStrip = require('../components/chat/sheets/PinStrip').default;
 const PollCard = require('../components/chat/cards/PollCard').default;
 const FlockDetail = require('../screens/FlockDetail').default;
+const { flockDetailProps } = require('./helpers/screenProps.cjs');
 
 const SRC = path.resolve(__dirname, '..');
 const readSrc = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
@@ -569,30 +570,13 @@ describe('the plan screen\'s venue photo is a small thumbnail whose tap opens th
   // Google renames a photo on every answer, so the plan's stored photo cannot carry its
   // own credit (components/ui/GoogleCredit.js).
   const FLOCK_SRC = readSrc('screens', 'FlockDetail.js');
-  const PARAMS = (() => {
-    const from = FLOCK_SRC.indexOf('export default function FlockDetail({');
-    const to = FLOCK_SRC.indexOf('}) {', from);
-    return FLOCK_SRC.slice(from, to).split('\n').slice(1).map((l) => l.replace(/\/\/.*$/, '').trim())
-      .filter(Boolean).flatMap((l) => l.split(',')).map((w) => w.trim()).filter(Boolean);
-  })();
   const AT = { lat: 40.611234567, lng: -75.374612345 };
   const plan = (extra = {}) => ({
     id: 41, name: 'Friday', host: 'Ava', creatorId: 9, status: 'voting', venue: 'Copper Finch', venueId: 'ChIJcopperFinch01',
     venueAddress: '125 E 3rd St', venueLat: AT.lat, venueLng: AT.lng, venueRating: 4.6,
     members: [{ id: 9, name: 'Ava', status: 'accepted' }], guests: [], votes: [], venuePhoto: PHOTO_A, ...extra,
   });
-  const planProps = (flock) => {
-    const p = {};
-    for (const name of PARAMS) p[name] = jest.fn();
-    return Object.assign(p, {
-      DialogBehavior: () => null, MissingFlockPanel: () => null, MOMENTUM_STAGES: [], authUser: { id: 9 }, checkinSaving: false,
-      colors: {}, crowdPredictions: {}, feedbackState: { crowdLevel: null, priceWorth: null, rating: null }, feedbackSubmitting: false,
-      getSelectedFlock: () => flock, recapSharing: false, rerunningFlockId: null, rosterError: null, showTimeEditor: false,
-      slideFillRef: { current: null }, slidePctRef: { current: 0 }, slideRef: { current: null }, slideStage: 'idle',
-      slideThumbRef: { current: null }, slidingRef: { current: false }, styles: { card: {} }, submittedFeedback: new Set(),
-      timeEditDay: 'Tonight', timeEditHour: '9 PM', voteTotal: () => 0,
-    });
-  };
+  const planProps = (flock) => flockDetailProps(flock, { authUser: { id: 9 } });
   const SEED = { name: 'Copper Finch', formatted_address: '125 E 3rd St', place_id: 'ChIJcopperFinch01', rating: 4.6, lat: AT.lat, lng: AT.lng };
   // StaticVenueMap draws only with a MapTiler key.
   beforeEach(() => { process.env.REACT_APP_MAPTILER_KEY = 'k'; });
