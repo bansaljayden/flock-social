@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 const bcrypt = require('bcrypt');
 
 const EP = require('embedded-postgres');
@@ -71,17 +72,7 @@ test.after(async () => {
   removeTempDir(dataDir, 'flockTransactionIntegrity');
 });
 
-async function call(method, p, { token, body } = {}) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, p, { token, body } = {}) => jsonRequest(method, base + p, body, { token });
 
 const count = async (sql, params = []) => (await pool.query(sql, params)).rows[0].n;
 

@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'invite-accept-retires-guest-row-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -127,17 +128,7 @@ function scriptRetire({ retired = [77], pick = null } = {}) {
   on(/AS guest_count/, () => ({ rows: [] }));
 }
 
-async function accept(body) {
-  const res = await fetch(`${base}/api/flocks/${FLOCK}/join`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
+const accept = (body) => jsonRequest('POST', `${base}/api/flocks/${FLOCK}/join`, body);
 
 const settle = () => new Promise((r) => setTimeout(r, 25));
 

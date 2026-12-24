@@ -6,6 +6,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'invite-link-expiry-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -165,20 +166,8 @@ test.after(() => new Promise((resolve) => {
 }));
 test.beforeEach(reset);
 
-async function call(method, pathname, user, body) {
-  const res = await fetch(`${base}${pathname}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(user ? { Authorization: `Bearer ${signUserToken(user)}` } : {}),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json };
-}
+const call = (method, pathname, user, body) =>
+  jsonRequest(method, `${base}${pathname}`, body, { token: user && signUserToken(user) });
 
 test('an expired link cannot be used to join', async () => {
   const res = await call('POST', `/api/guest/${DEAD}/join`, WALKUP);

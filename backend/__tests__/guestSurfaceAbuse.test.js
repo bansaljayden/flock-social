@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'guest-surface-abuse-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -88,17 +89,7 @@ test.beforeEach(() => {
 function on(re, fn) { handlers.push([re, fn]); }
 function ran(re) { return log.filter((q) => re.test(q.sql)); }
 
-async function call(method, p, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, p, body) => jsonRequest(method, base + p, body);
 
 const LINK_TOKEN = 'ABCDEFGHJKLM';
 // Deliberately full of hex LETTERS.

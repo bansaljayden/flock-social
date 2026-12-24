@@ -10,6 +10,7 @@ const path = require('node:path');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 const EP = require('embedded-postgres');
 const EmbeddedPostgres = EP.default || EP;
@@ -112,17 +113,7 @@ async function withSwitch(value, fn) {
   }
 }
 
-async function call(method, url, { token, body } = {}) {
-  const res = await fetch(base + url, {
-    method,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, url, { token, body } = {}) => jsonRequest(method, base + url, body, { token });
 
 async function mkUser(name) {
   seq += 1;
