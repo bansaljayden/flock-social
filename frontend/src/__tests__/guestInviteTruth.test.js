@@ -86,7 +86,7 @@ test('a guest\'s own state travels as a POST body, never a query string', () => 
 
 test('the public preview never carries a ceiling, and the page reads one only off the guest\'s own channel', () => {
   const start = guest.indexOf('async function guestBudgetSummary(');
-  const end = guest.indexOf('// GET /api/guest/:token', start);
+  const end = guest.indexOf('\n}', start);
   expect(start).toBeGreaterThan(-1);
   expect(end).toBeGreaterThan(start);
   const summary = guest.slice(start, end);
