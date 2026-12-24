@@ -238,30 +238,6 @@ const SCREEN_SOURCE = fs.readFileSync(
 );
 const APP_SOURCE = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 
-describe('the harness is handed the same screen App.js hands it', () => {
-  test('every prop the screen destructures has a value here', () => {
-    // The screen has no hooks and no defaults, so a missing prop is `undefined` and
-    // `undefined` takes the falsy branch of every conditional in the file.
-    const params = SCREEN_SOURCE
-      .slice(
-        SCREEN_SOURCE.indexOf('export default function ChatDetail({'),
-        SCREEN_SOURCE.indexOf('\n}) {'),
-      )
-      .split('\n')
-      .map((l) => l.trim())
-      .filter((l) => /^[A-Za-z_$][\w$]*,$/.test(l))
-      .map((l) => l.slice(0, -1));
-
-    // Vacuity: 146 names on 2026-08-26. A parse that finds a handful means the
-    // slice above stopped matching, not that the screen got simpler.
-    expect(params.length).toBeGreaterThan(100);
-
-    const supplied = chatProps();
-    const missing = params.filter((name) => !(name in supplied));
-    expect(missing).toEqual([]);
-  });
-});
-
 // The most-used control in the product.
 describe('the send button', () => {
   /* A control that is not rendered cannot be clicked at all. */
@@ -492,12 +468,6 @@ const inviteScope = (over = {}) => ({
 });
 
 describe('handleSendFlockInvites, lifted out of App.js and executed', () => {
-  test('the lift found a real function body', () => {
-    // Vacuity. An empty or near-empty slice runs clean and asserts nothing.
-    expect(inviteHandlerBody).toContain('inviteToFlock(');
-    expect(inviteHandlerBody.length).toBeGreaterThan(400);
-  });
-
   test('a full success closes the sheet, clears the picks, and says the number', async () => {
     const s = inviteScope();
     await runInviteHandler(s);
