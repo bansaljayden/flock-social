@@ -460,19 +460,6 @@ test('send_dm still delivers between two people who are connected', async () => 
   assert.ok(socket.emitted.some((e) => e.event === 'new_dm' && e.target === 'user:7'));
 });
 
-test('crowd_update applies the same id rule join_venue does', async () => {
-  // Two handlers on this file decide what a valid venue room is.
-  const { io, socket } = connect({ id: 33, name: 'Root', role: 'admin' });
-  routes = [[/FROM venue_profiles/, [{ '?column?': 1 }]]];
-
-  for (const bad of ['x', 'x'.repeat(300), "'; DROP TABLE users--", 42, { id: 'a' }]) {
-    await fire(socket, 'crowd_update', { venue_id: bad, level: 'busy' });
-  }
-
-  assert.strictEqual(calls.length, 0, 'a malformed id is refused before any query');
-  assert.strictEqual(io.emitted.length, 0, 'and no room name is minted from it');
-});
-
 test('the socket vote tally counts what the REST tally counts', async () => {
   const { socket } = connect({ id: 1, name: 'Ava' });
   routes = [

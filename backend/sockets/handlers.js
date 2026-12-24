@@ -2516,51 +2516,6 @@ function registerHandlers(io, socket) {
     }
   });
 
-  // --- Crowd level updates (for venue owners) ---
-
-  socket.on('crowd_update', async (data) => {
-    try {
-      if (!allowEvent(socket, 'crowd_update', 6, 60_000)) return;
-      const { venue_id, level } = data; // level: 'low' | 'moderate' | 'busy' | 'packed'
-
-      // `!venue_id` was the whole check on the id, while join_venue
-      // one section up refuses anything that is not shaped like a Google place
-      // id before it will even subscribe to `venue:{id}`. Two handlers, one
-      // decision — "what is a valid venue room" — and only one of them made it.
-      const allowedLevels = ['low', 'moderate', 'busy', 'packed'];
-      if (!isPlaceIdShaped(venue_id) || !allowedLevels.includes(level)) {
-        socket.emit('error', { message: 'Invalid crowd update data' });
-        return;
-      }
-
-      // Role alone is forgeable (venue onboarding self-assigns it).
-      // The broadcaster must hold the VERIFIED claim on this exact venue.
-      const claim = await pool.query(
-        'SELECT 1 FROM venue_profiles WHERE user_id = $1 AND google_place_id = $2 AND verified = true',
-        [user.id, venue_id]
-      );
-      if (claim.rows.length === 0 && user.role !== 'admin') {
-        socket.emit('error', { message: 'Only the verified owner can update crowd levels' });
-        return;
-      }
-
-      // NEVER put a user identifier in this payload. `venue:{id}` is a public
-      // feed — any authenticated account may subscribe to any known venue, and
-      // that subscription is not filtered by blocks — so `updated_by: user.id`
-      // published "this person is at this venue, right now" to anyone who
-      // asked, including people they had blocked. Nothing
-      // consumed it. Who set the level is available to the venue's own
-      // dashboard through an authenticated REST route; it does not belong here.
-      io.to(`venue:${venue_id}`).emit('crowd_update', {
-        venue_id,
-        level,
-        timestamp: Date.now(),
-      });
-    } catch (err) {
-      console.error('crowd_update error:', err.message);
-    }
-  });
-
   // --- Cleanup on disconnect ---
 
   socket.on('disconnect', async (reason) => {

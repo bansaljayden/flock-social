@@ -1010,20 +1010,4 @@ test('flock_invite that names nobody with an invite tells the room nothing', asy
   } finally { restore(); }
 });
 
-// --- 10. crowd_update: verified claim on the exact venue, pinned ------------
-
-test('crowd_update refuses an unverified account even with a venue_owner role', async () => {
-  __resetRateLimiters();
-  const restore = mockPool([
-    [/FROM venue_profiles WHERE user_id = \$1/, []],
-  ]);
-  try {
-    const io = fakeIo();
-    const s = fakeSocket('poser', { id: 1600, name: 'Poser', role: 'venue_owner' }, io);
-    registerHandlers(io, s);
-    await fire(s, 'crowd_update', { venue_id: 'ChIJnotMyVenue0001', level: 'packed' });
-    assert.deepStrictEqual(errorsOf(s), ['Only the verified owner can update crowd levels']);
-    assert.ok(!io.emitted.some((e) => e.event === 'crowd_update'),
-      'role is self-assigned at onboarding; only the verified claim on this exact venue authorizes');
-  } finally { restore(); }
-});
+

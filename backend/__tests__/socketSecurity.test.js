@@ -485,31 +485,6 @@ test('join_venue admits a known venue and bounds how many one socket can follow'
   }
 });
 
-test('crowd_update publishes no user identifier into the public venue room', async () => {
-  __resetRateLimiters();
-  const restore = mockPool([
-    [/FROM venue_profiles WHERE user_id = \$1/, [{ '?column?': 1 }]],
-  ]);
-  try {
-    const io = fakeIo();
-    const owner = fakeSocket('owner', { id: 33, name: 'Owner', role: 'venue_owner' });
-    registerHandlers(io, owner);
-    await fire(owner, 'crowd_update', { venue_id: 'ChIJownedVenue0001', level: 'busy' });
-
-    const update = io.emitted.find((e) => e.event === 'crowd_update');
-    assert.strictEqual(update.room, 'venue:ChIJownedVenue0001');
-    assert.deepStrictEqual(Object.keys(update.payload).sort(), ['level', 'timestamp', 'venue_id']);
-    // The room is not block filtered: "user 33 is at this venue right now" must not be
-    // derivable from anything in here.
-    const { timestamp, ...identifying } = update.payload;
-    assert.strictEqual(typeof timestamp, 'number');
-    assert.ok(!JSON.stringify(identifying).includes('33'));
-    assert.strictEqual(update.payload.updated_by, undefined);
-  } finally {
-    restore();
-  }
-});
-
 // --- 7. malformed payloads must not take the process down ------------------
 
 test('handlers survive null, wrong-typed and missing payloads', async () => {
@@ -539,7 +514,6 @@ test('handlers survive null, wrong-typed and missing payloads', async () => {
       await fire(s, 'send_dm', payload);
       await fire(s, 'flock_invite', payload);
       await fire(s, 'select_venue', payload);
-      await fire(s, 'crowd_update', payload);
     }
     // Reaching here at all is the assertion: every one of those is a rejected promise
     // inside a handler, and an unhandled rejection exits the process on Node 18+.
