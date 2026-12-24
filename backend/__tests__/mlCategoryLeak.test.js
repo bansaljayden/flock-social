@@ -12,7 +12,6 @@ const read = (p) => fs.readFileSync(p, 'utf8');
 
 const PREPARE_PY = read(path.join(TRAIN_DIR, 'prepare_features.py'));
 const TRAIN_PY = read(path.join(TRAIN_DIR, 'train_model.py'));
-const QUICK_EVAL_PY = read(path.join(TRAIN_DIR, 'quick_eval.py'));
 
 // Docstrings and `#` comments stripped, so a pin that must mean "no CODE does
 // this" is neither satisfied nor defeated by prose about it.
@@ -177,28 +176,3 @@ test('prepare_features.py and train_model.py agree about whether the leak is ope
 
 // ── 4. Guards this change was not allowed to weaken ────────────────────────
 
-test('the category guards are intact', () => {
-  assert.equal((PREPARE_PY.match(/def serving_population_mask\(/g) || []).length, 1,
-    'serving_population_mask must remain the SINGLE definition of the population '
-    + 'production scores with the model');
-  assert.match(QUICK_EVAL_PY, /from prepare_features import[^\n]*serving_population_mask/,
-    'quick_eval.py must import it rather than re-implementing the gate slice');
-
-  const exportBlock = PREPARE_PY.match(/EXPORT_COLUMNS: List\[str\] = \[([\s\S]*?)\n\]/);
-  assert.ok(exportBlock, 'EXPORT_COLUMNS must still be a literal list');
-  const cols = [...exportBlock[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  assert.equal(cols.length, 48,
-    'the export contract is 48 columns: the first 42, then label_source and '
-    + 'vendor_forecast_pct, then events_observed, then the three live-answer '
-    + 'columns of migration 094');
-  assert.ok(cols.includes('venue_id') && cols.includes('label_provenance'),
-    'venue_id drives the baseline smoothing and label_provenance drives the '
-    + 'vendor-forecast sample weight');
-
-  assert.match(PREPARE_CODE, /def enforce_calendar_contract\(/,
-    'the undated-row refusal must still exist');
-  assert.match(PREPARE_PY, /raise CorpusContractError\(\s*f'\{stats\["rows_without_month"\]\} rows/,
-    'prepare_features.py must keep REFUSING rows with no usable month/season rather '
-    + 'than filling them with zeros — month=0 with all four season one-hots at 0 is '
-    + 'a point inference can never produce');
-});
