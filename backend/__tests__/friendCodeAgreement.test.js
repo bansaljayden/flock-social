@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen } = require('./helpers/testServer');
 
 process.env.JWT_SECRET = 'friend-code-issuer-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT; // push stays a no-op
@@ -130,9 +131,7 @@ app.use('/api/friends', friendsRouter);
 
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((r) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; r(); });
-}));
+test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((r) => server.close(() => r())));
 
 test.beforeEach(() => {
