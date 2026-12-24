@@ -4,6 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'read-cursor-test-secret';
 
@@ -33,30 +34,7 @@ app.use(express.json());
 app.use('/api', require('../routes/messages'));
 const server = http.createServer(app);
 
-function put(urlPath, bodyObj) {
-  return new Promise((resolve, reject) => {
-    const addr = server.address();
-    const payload = JSON.stringify(bodyObj || {});
-    const req = http.request({ agent: false,
-      host: '127.0.0.1', port: addr.port, path: urlPath, method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${TOKEN}`,
-        'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(payload),
-      },
-    }, (res) => {
-      let raw = '';
-      res.on('data', (c) => (raw += c));
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-        resolve({ status: res.statusCode, body: parsed });
-      });
-    });
-    req.on('error', reject);
-    req.end(payload);
-  });
-}
+const put = (path, body = {}) => jsonRequest('PUT', `http://127.0.0.1:${server.address().port}${path}`, body, { token: TOKEN });
 
 test.before(() => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve)));
 test.after(() => new Promise((resolve) => server.close(resolve)));

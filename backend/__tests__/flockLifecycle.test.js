@@ -6,6 +6,7 @@ const express = require('express');
 const { listen } = require('./helpers/testServer');
 
 const realDb = require('./helpers/realDb');
+const jsonRequest = require('./helpers/jsonRequest');
 
 const db = realDb('flockLifecycle');
 process.env.JWT_SECRET = 'test-secret-for-flock-lifecycle-walk';
@@ -20,29 +21,7 @@ let flockId;
 let runFlockCompletionSweep;
 
 /** Minimal JSON client. supertest is not a dependency of this repo. */
-function call(method, url, { token, body } = {}) {
-  return new Promise((resolve, reject) => {
-    const payload = body === undefined ? null : Buffer.from(JSON.stringify(body));
-    const req = http.request(base + url, {
-      method,
-      headers: {
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...(payload ? { 'content-type': 'application/json', 'content-length': payload.length } : {}),
-      },
-    }, (res) => {
-      let raw = '';
-      res.on('data', (c) => { raw += c; });
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = raw ? JSON.parse(raw) : null; } catch { parsed = raw; }
-        resolve({ status: res.statusCode, body: parsed });
-      });
-    });
-    req.on('error', reject);
-    if (payload) req.write(payload);
-    req.end();
-  });
-}
+const call = (method, url, { token, body } = {}) => jsonRequest(method, base + url, body, { token });
 
 const flockRow = async () => (await pool.query('SELECT * FROM flocks WHERE id = $1', [flockId])).rows[0];
 
