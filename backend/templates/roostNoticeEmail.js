@@ -1,9 +1,7 @@
-// The prices are the ones Terms 9.6 publishes; __tests__/roostNotice.test.js pins that
-// the two agree.
+// The prices are the ones in Terms 9.6 (roostNotice.test.js compares them).
 const { escapeHtml, baseWebUrl } = require('../services/emailService');
 
-// Terms 9.6. Changing a price here without changing the Terms, and the 30
-// days' notice the Terms promise, is how this email starts lying.
+// Changing it means changing the Terms, with the 30 days' notice they promise.
 const ROOST_MONTHLY_USD = 99;
 const ROOST_YEARLY_USD = 990;
 const ROOST_TRIAL_DAYS = 14;
