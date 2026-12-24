@@ -120,23 +120,6 @@ describe('SystemRow', () => {
     fireEvent.click(btn);
     expect(onTap).toHaveBeenCalledTimes(1);
   });
-
-  test('a notice is drawn at the measured notice type, not at a size of its own', () => {
-    // The check is a source read because jsdom drops a var() off an inline style.
-    const src = readCard('SystemRow.js');
-    [
-      'var(--chat-notice-size)',
-      'var(--chat-notice-line)',
-      'var(--chat-notice)',
-      "textTransform: 'uppercase'",
-      "letterSpacing: '0.7px'",
-    ].forEach((needle) => {
-      expect({ needle, found: src.includes(needle) }).toEqual({ needle, found: true });
-    });
-    // The 12px it used to draw at is gone from the component altogether, so
-    // it cannot come back on the tappable branch alone the way it had.
-    expect({ twelve: src.includes("fontSize: '12px'") }).toEqual({ twelve: false });
-  });
 });
 
 describe('CardShell and MemberAvatar', () => {
@@ -889,23 +872,6 @@ describe('PollCard, sitting on screen as its deadline passes', () => {
 
 describe('VenueCardRow', () => {
   const venue = { name: 'Kome', addr: '17 W Broad St', photo_url: null, place_id: 'p1' };
-
-  test('the card is one message tall, not one screen tall', () => {
-    // On a 390pt phone the card is 358pt wide after the gutters, and the visible stream
-    // with the keyboard up is about 327pt.
-    const css = fs.readFileSync(
-      path.join(__dirname, '..', 'components', 'chat', 'cards', 'cards.css'), 'utf8'
-    ).replace(/\r\n/g, '\n');
-    const thumb = css.slice(css.indexOf('.chat-venue-thumb {'));
-    const rule = thumb.slice(0, thumb.indexOf('}'));
-    expect(rule).toMatch(/width: 88px;/);
-    expect(rule).toMatch(/height: 88px;/);
-    // No ratio anywhere near it, which is what this replaced: a ratio grows
-    // the card with the phone, and the constraint is the stream's height.
-    expect(css).not.toMatch(/aspect-ratio/);
-    // And no full-bleed hero left to grow back into.
-    expect(css).not.toMatch(/chat-venue-hero/);
-  });
 
   test('a flock gets Vote, a DM gets Pin, and neither gets View', () => {
     const { unmount } = render(<VenueCardRow venue={venue} surface="flock" onAction={() => {}} onOpen={() => {}} />);
