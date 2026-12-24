@@ -449,7 +449,7 @@ describe('capture-site sweep: what leaves the device is a short, named list', ()
     expect(api).toMatch(/function authFailureIsRecordable\(err\) \{[\s\S]*?needsDob\) return false;/);
     // Every auth failure capture is gated on it, none of them fires bare.
     const gated = [...api.matchAll(/track\('(signup_failed|login_failed)'/g)];
-    expect(gated.length).toBe(5);
+    expect(gated.length).toBe(2);
     for (const m of gated) {
       const line = api.slice(api.lastIndexOf('\n', m.index), m.index);
       expect({ event: m[1], gated: /authFailureIsRecordable\(err\)\)\s*$/.test(line) })

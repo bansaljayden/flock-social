@@ -1113,25 +1113,27 @@ export async function exportMyData(password) {
   });
 }
 
-export async function login(email, password, dateOfBirth, opts) {
-  // Only for accounts from before DOB was required: the backend answers 403 {needsDob: true}.
-  const body = { email, password };
+// The date of birth is required server-side for new accounts (the age gate), Google and Apple too.
+async function signIn(method, path, body, dateOfBirth, opts) {
   if (dateOfBirth) body.date_of_birth = dateOfBirth;
   if (dateOfBirth && opts?.dobGranularity === 'year') body.dob_granularity = 'year';
   let data;
   try {
-    data = await request('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    });
+    data = await request(path, { method: 'POST', body: JSON.stringify(body) });
   } catch (err) {
-    if (authFailureIsRecordable(err)) track('login_failed', { method: 'email', reason: authFailureReason(err) });
+    if (!opts?.reconfirm && authFailureIsRecordable(err)) track('login_failed', { method, reason: authFailureReason(err) });
     throw err;
   }
   storeSession(data);
+  if (opts?.reconfirm) return data;
   identifyUser(data.user);
-  track('login', { method: 'email' });
+  track('login', { method });
   return data;
+}
+
+export async function login(email, password, dateOfBirth) {
+  // Only for accounts from before DOB was required: the backend answers 403 {needsDob: true}.
+  return signIn('email', '/api/auth/login', { email, password }, dateOfBirth);
 }
 
 // `reconfirm: true` refuses to create an account for an Apple ID or Google account that has none.
@@ -1144,45 +1146,12 @@ const intentField = (opts) => (opts?.intent === 'signin' || opts?.intent === 'cr
 // useGoogleLogin yields an OAuth access token, verified server-side.
 export async function googleLoginWithToken(accessToken, dateOfBirth, opts) {
   const body = { access_token: accessToken, ...reconfirmField(opts), ...intentField(opts) };
-  if (dateOfBirth) body.date_of_birth = dateOfBirth;
-  if (dateOfBirth && opts?.dobGranularity === 'year') body.dob_granularity = 'year';
-  let data;
-  try {
-    data = await request('/api/auth/google', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    });
-  } catch (err) {
-    if (!opts?.reconfirm && authFailureIsRecordable(err)) track('login_failed', { method: 'google', reason: authFailureReason(err) });
-    throw err;
-  }
-  storeSession(data);
-  if (opts?.reconfirm) return data;
-  identifyUser(data.user);
-  track('login', { method: 'google' });
-  return data;
+  return signIn('google', '/api/auth/google', body, dateOfBirth, opts);
 }
 
 export async function googleLogin(credential, dateOfBirth, opts) {
   const body = { credential, ...reconfirmField(opts), ...intentField(opts) };
-  // So the backend's age gate covers new OAuth accounts too.
-  if (dateOfBirth) body.date_of_birth = dateOfBirth;
-  if (dateOfBirth && opts?.dobGranularity === 'year') body.dob_granularity = 'year';
-  let data;
-  try {
-    data = await request('/api/auth/google', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    });
-  } catch (err) {
-    if (!opts?.reconfirm && authFailureIsRecordable(err)) track('login_failed', { method: 'google', reason: authFailureReason(err) });
-    throw err;
-  }
-  storeSession(data);
-  if (opts?.reconfirm) return data;
-  identifyUser(data.user);
-  track('login', { method: 'google' });
-  return data;
+  return signIn('google', '/api/auth/google', body, dateOfBirth, opts);
 }
 
 // A single-use nonce for Sign in with Apple on the website; the server refuses a website token
@@ -1198,23 +1167,7 @@ export async function appleLogin(identityToken, fullName, authorizationCode, dat
   if (fullName) body.fullName = fullName;
   if (authorizationCode) body.authorizationCode = authorizationCode;
   if (opts?.nonce) body.nonce = opts.nonce;
-  if (dateOfBirth) body.date_of_birth = dateOfBirth; // required server-side for NEW accounts (age gate)
-  if (dateOfBirth && opts?.dobGranularity === 'year') body.dob_granularity = 'year';
-  let data;
-  try {
-    data = await request('/api/auth/apple', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    });
-  } catch (err) {
-    if (!opts?.reconfirm && authFailureIsRecordable(err)) track('login_failed', { method: 'apple', reason: authFailureReason(err) });
-    throw err;
-  }
-  storeSession(data);
-  if (opts?.reconfirm) return data;
-  identifyUser(data.user);
-  track('login', { method: 'apple' });
-  return data;
+  return signIn('apple', '/api/auth/apple', body, dateOfBirth, opts);
 }
 
 // The owner's own model-powered forecast and the competitor strip.
