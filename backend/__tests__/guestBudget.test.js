@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -420,7 +419,6 @@ const SETTLE_SHAPE = [
   /^SELECT COUNT\(\*\) AS total FROM guest_rsvps WHERE flock_id = \$1 AND status = 'in' AND COALESCE\(is_hidden, false\) = false$/,
 ];
 
-
 test('a guest with no RSVP row is 403, writes nothing, and costs no budget', async () => {
   seedFlock({ guests: [CASS] });
   const res = await guestAnswer(NOBODY, 50);
@@ -532,7 +530,6 @@ test('over the per-guest budget is 429 with a real wait, and the refused answer 
   assertQueriesUnderstood();
 });
 
-
 test('the guest upsert is keyed on the RSVP row and never on a user', async () => {
   seedFlock({ members: [AVA, BOB, DEE], guests: [CASS] });
   const first = await guestAnswer(GUEST_A, 43.21);
@@ -563,7 +560,6 @@ test('a skip is written as a skip: no amount, and it counts as answered but not 
   assert.strictEqual(res.body.isReady, false, 'and not an amount');
   assertQueriesUnderstood();
 });
-
 
 test('after the upsert the guest door runs the member door\'s settle statements, in order, inside one transaction', async () => {
   seedFlock({ members: [AVA, BOB, DEE], guests: [CASS] });
@@ -730,7 +726,6 @@ test('a guest who flips to out stops counting, and counts again if they come bac
   assert.strictEqual(s.body.totalMembers, 4);
   assertQueriesUnderstood();
 });
-
 
 test('a guest\'s answer carries only the aggregate: no amount, no name, no ceiling before the settle', async () => {
   seedFlock({ members: [AVA, BOB, DEE], guests: [CASS] });
@@ -1159,7 +1154,6 @@ test('resolveLink asks the database for every column the guest routes read off t
   }
   assert.ok(!body.includes('budget_ceiling'), 'the link row carries no ceiling');
 });
-
 
 const MEMBER_JOIN = "JOIN flock_members bm ON bm.flock_id = bs.flock_id AND bm.user_id = bs.user_id AND bm.status = 'accepted'";
 
