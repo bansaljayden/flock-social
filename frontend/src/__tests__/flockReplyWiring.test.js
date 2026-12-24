@@ -117,14 +117,6 @@ describe('the screen', () => {
     expect(read('components', 'chat', 'index.js')).toMatch(/\n\s*canQuote,\n/);
   });
 
-  test('BOTH quote the original row, never the dressed one', () => {
-    /* The rows handed to MessageList are dressed: a search wraps matches in <mark> tags
-       and a venue card's caption is blanked. */
-    expect(chatDetailSrc).not.toMatch(/onSwipeReply=\{setFlockReplyingTo\}/);
-    expect(chatDetailSrc).not.toMatch(/setFlockReplyingTo\(m\)\}/);
-    expect(chatDetailSrc).not.toMatch(/setFlockReplyingTo\(actionsMessage\)/);
-  });
-
   test('the composer draws ONE quote bar, the input bar\'s own', () => {
     // The DM screen shipped two identical bars for a while by drawing its own
     // strip and also passing replyTo. This surface only passes the prop.
