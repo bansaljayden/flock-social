@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen } = require('./helpers/testServer');
 
 process.env.JWT_SECRET = 'test-secret-events-resilience';
 process.env.TICKETMASTER_API_KEY = 'tm-test-key'; // routes/events.js reads this at load
@@ -76,9 +77,7 @@ app.use('/api/events', eventsRouter);
 
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((r) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; r(); });
-}));
+test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((r) => {
   global.fetch = realFetch;
   server.close(() => r());
