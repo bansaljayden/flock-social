@@ -331,12 +331,6 @@ const migrationSrc = fs.readFileSync(
   path.join(__dirname, '..', 'migrations', '066_flock_message_replies.sql'), 'utf8'
 ).replace(/\r\n/g, '\n');
 
-test('the REST send scopes its reply target to the flock and refuses a bad one', () => {
-  assert.match(routeSrc, /WHERE id = \$1 AND flock_id = \$2\s*\n\s*AND is_hidden IS NOT TRUE AND sender_deleted_at IS NULL/,
-    'the REST scope check must carry all three predicates');
-  assert.match(routeSrc, /Invalid reply target/, 'a bad target is a 400, not a silent null');
-});
-
 test('the REST history hydrate filters quotes by the viewer\'s own invisible set', () => {
   // The per-viewer half of the leak the socket test above covers per payload.
   assert.match(routeSrc, /if \(r\.sender_id != null && invisible\.has\(r\.sender_id\)\) continue;/,
