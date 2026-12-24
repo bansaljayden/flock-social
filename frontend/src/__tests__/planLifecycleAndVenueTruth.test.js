@@ -13,6 +13,11 @@ const APP_SRC = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'overlays', 'AttendanceModal.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'map', 'MapLibreMapView.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'ExploreScreen.js'), 'utf8');
+const API_SRC = fs.readFileSync(
+  path.join(__dirname, '..', 'services', 'api.js'),
+  'utf8'
+);
+
 /** Comments dropped, so prose describing a fix cannot pass for the fix. */
 function codeOnly(src) {
   return src
@@ -24,6 +29,8 @@ function codeOnly(src) {
 }
 
 const APP = codeOnly(APP_SRC);
+const API = codeOnly(API_SRC);
+
 function region(src, startMarker, endMarker) {
   const start = src.indexOf(startMarker);
   expect(start).toBeGreaterThan(-1);
@@ -34,6 +41,21 @@ function region(src, startMarker, endMarker) {
 
 
 describe('confirming a plan', () => {
+  test('something in the app finally calls setFlockStatus with confirmed', () => {
+    // The single most consequential line in the drop.
+    expect(APP).toMatch(/setFlockStatus\(flockId, 'confirmed'\)/);
+    expect(APP).not.toMatch(/select_venue/);
+  });
+
+  test('saveFlockVenue can carry the confirmation, so confirming is one call and one push', () => {
+    const fn = region(API, 'export async function saveFlockVenue', '\n}');
+    expect(fn).toMatch(/venue_name/);
+    expect(fn).toMatch(/status: venue\.status,/);
+    // PUT /api/flocks/:id is one route for both, and the status enum is
+    // validated on the client so a typo costs no round trip.
+    expect(API).toMatch(/FLOCK_STATUSES = \['planning', 'confirmed', 'completed', 'cancelled'\]/);
+  });
+
   test('the Confirm button saves the venue and the confirmation in one write, with the row\'s own place id', () => {
     const handler = region(APP, 'const handleConfirmVenue = ', 'const assignedVenue');
     expect(handler).toMatch(/updateFlockVenue\(selectedFlockId/);
@@ -60,6 +82,13 @@ describe('confirming a plan', () => {
     expect(fn).toMatch(/previousStatus === 'confirmed'/);
   });
 
+  test('the host can lock a plan in from the plan screen, not only from the vote panel', () => {
+    // Creator only, because PUT /api/flocks/:id is.
+    expect(APP).toMatch(/\{isCreator && !isConfirmed && !isCompleted && \(\s*<>[\s\S]{0,1500}?\{hasVenue && \(\s*<button className="hit44 glass-btn glass-primary" disabled=\{confirmingPlan\}/);
+    expect(APP_SRC).toMatch(/Lock it in/);
+    expect(APP).toMatch(/confirmFlockPlan\(flock\.id\)/);
+  });
+
   test('the vote panel offers confirm until the plan is locked, including on the assigned venue', () => {
     expect(APP).toMatch(/const planLocked = flock\.status === 'confirmed' \|\| flock\.status === 'completed'/);
     expect(APP).toMatch(/isCreator && !planLocked &&/);
@@ -77,6 +106,11 @@ describe('confirming a plan', () => {
 
 
 describe('a location the app does not have', () => {
+  test('no code path loads venues at the old default city', () => {
+    expect(APP).not.toMatch(/40\.5798/);
+    expect(APP).not.toMatch(/-75\.2932/);
+  });
+
   test('a denied permission says so instead of inventing an answer', () => {
     const fn = region(APP, 'const requestUserLocation = useCallback', '}, [loadVenuesAtLocation, browseVenuesAt, rememberLocation]);');
     expect(fn).toMatch(/setLocationError\(/);
@@ -98,6 +132,11 @@ describe('a location the app does not have', () => {
     expect(browse).not.toMatch(/setUserLocation/);
     expect(browse).not.toMatch(/localStorage\.setItem/);
   });
+
+  test('the reason the map is empty is on the screen, with a way to retry', () => {
+    expect(APP).toMatch(/locationError \|\| venueLoadError/);
+    expect(APP_SRC).toMatch(/Try again/);
+  });
 });
 
 
@@ -112,6 +151,27 @@ describe('a venue search that fails', () => {
 });
 
 
+describe('picking exactly one person', () => {
+  test('the screen names the direct message and the person before the tap', () => {
+    expect(APP).toMatch(/const dmTarget = flockFriends\.length === 1 && flockFriends\[0\]\?\.id/);
+    // The read-back and the button carry it: "Just Dana" over "Message Dana", pinned here
+    // and in the next test.
+    expect(APP_SRC).not.toMatch(/One person is a message, not a flock\./);
+    // The footer read-back used to say "You and 1 more" about a DM.
+    expect(APP).toMatch(/dmTarget \? \(dmHeldBack \? [^\n]* : `Just \$\{dmTarget\.name\}`\)/);
+  });
+
+  test('nothing the user typed is thrown away on the way to the DM', () => {
+    const fn = region(APP, 'const invitedFriends = flockFriends.filter', 'setIsLoading(true);');
+    expect(fn).toMatch(/startNewDmWithUser/);
+    // Five setters used to fire here: name, friends, budget, ghost mode and the
+    // chosen venue, with no toast and no undo.
+    expect(fn).not.toMatch(/setFlockName\(''\)/);
+    expect(fn).not.toMatch(/setSelectedVenueForCreate\(null\)/);
+  });
+});
+
+
 describe('the group budget', () => {
   test('the rule for when a number appears is stated before the first submission', () => {
     // It is a privacy floor, not a quota.
@@ -120,6 +180,13 @@ describe('the group budget', () => {
     );
     expect(APP_SRC).toMatch(/Guest answers from the link go into the number but do not count toward the three/);
     expect(APP_SRC).toMatch(/it does not change after that/);
+  });
+
+  test('a flock too small to reach three is told so, not left waiting', () => {
+    expect(APP_SRC).toMatch(/>No group number yet</);
+    expect(APP_SRC).toMatch(/'A group number needs three in the chat'/);
+    expect(APP).not.toMatch(/Waiting for budgets/);
+    expect(APP).not.toMatch(/Waiting for more responses to set group budget/);
   });
 
   test('Lock budget appears only when locking can actually succeed', () => {
