@@ -1,12 +1,10 @@
-/**
- * A plan reaches 'completed' two ways: the host slides "done" on the plan screen, or
- * services/flockSweep.js completes it 12 hours after its time.
- */
+/** 'completed' comes from the host's slide or from services/flockSweep.js, 12 hours after its
+ *  time. */
 import { nightsBetween, nightKey } from './nestTime';
 
 export const NIGHT_OVER_AFTER_MS = 60 * 60 * 1000;
 
-/** True for a confirmed plan whose time is at least an hour gone. */
+/** At least an hour gone. */
 export const isNightOver = (flock, now = Date.now()) => {
   if (!flock || (flock.status !== 'confirmed' && flock.status !== 'locked')) return false;
   if (!flock.eventTime) return false;
@@ -15,20 +13,15 @@ export const isNightOver = (flock, now = Date.now()) => {
   return now >= at + NIGHT_OVER_AFTER_MS;
 };
 
-/**
- * The sweep closes a plan nobody locked in as 'cancelled', the word a host's own cancel leaves,
- * so past its time that word says no more than over.
- */
+/** The sweep closes a plan nobody locked in as 'cancelled', so past its time that word says
+ *  only that it is over. */
 export const wasCalledOff = (status, eventTime, now = Date.now()) => {
   if (status !== 'cancelled') return false;
   const at = eventTime ? new Date(eventTime).getTime() : NaN;
   return !(at < now);
 };
 
-/**
- * A plan between midnight and 4 AM belongs to the night before, so its noon can come
- * before its 12 hours: a 1 AM plan counts until 1 PM.
- */
+/** A plan between midnight and 4 AM belongs to the night before: a 1 AM plan counts until 1 PM. */
 export const HOW_WAS_IT_CLOSE_HOUR = 12;
 export const HOW_WAS_IT_FLOOR_MS = 12 * 60 * 60 * 1000;
 
@@ -40,7 +33,7 @@ export const howWasItClosesAt = (eventTime) => {
   return Math.max(noonAfter, new Date(eventTime).getTime() + HOW_WAS_IT_FLOOR_MS);
 };
 
-/** The plan screen asks from an hour in (isNightOver), for whoever opens the plan. */
+/** From an hour in (isNightOver), for whoever opens the plan. */
 export const nestAsksHowItWas = (flock, now = new Date()) => {
   if (!flock || !flock.venueId || !flock.venue || flock.venue === 'TBD') return false;
   const n = now instanceof Date ? now : new Date(now);
@@ -53,7 +46,7 @@ export const nestAsksHowItWas = (flock, now = new Date()) => {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Null for a moment that cannot be read, so the caller falls back to its other sentence. */
+/** Null for a moment that cannot be read. */
 export const reportWindowWords = (closesAt, now = new Date()) => {
   if (closesAt == null || closesAt === '') return null;
   const t = new Date(closesAt);
