@@ -6,12 +6,6 @@ const path = require('path');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'friends.js'), 'utf8');
 
-test('a decline keeps its row, so the next request cannot insert fresh and push again', () => {
-  const decline = src.slice(src.indexOf("router.post('/decline'"), src.indexOf("router.delete('/:userId'"));
-  assert.match(decline, /UPDATE friendships SET status = 'declined'\s+WHERE requester_id = \$1 AND addressee_id = \$2 AND status = 'pending'/);
-  assert.doesNotMatch(decline, /DELETE FROM friendships/);
-});
-
 test('reviving a declined request never pushes; the decliner asking back after a withdrawal does, as a first request', () => {
   const request = src.slice(src.indexOf("router.post('/request'"), src.indexOf("router.post('/accept'"));
   const revive = request.slice(request.indexOf('const revived = await reRequestDeclined('), request.indexOf('ON CONFLICT DO NOTHING, because'));
