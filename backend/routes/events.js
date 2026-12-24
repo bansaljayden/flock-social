@@ -1,9 +1,9 @@
 const express = require('express');
-const { query, validationResult } = require('express-validator');
+const { query } = require('express-validator');
 const { authenticate } = require('../middleware/auth');
 const { upstreamSignal } = require('../utils/upstream');
 // Shape before content — see validators/shape.js.
-const { scalarOnly } = require('../validators/shape');
+const { scalarOnly, rejectInvalid } = require('../validators/shape');
 // The per-user budget, from the one module that implements it.
 const { createUserBudget } = require('../utils/probeBudget');
 const { waitPhrase, refusalBody, msUntilUtcMidnight } = require('../utils/retryAfter');
@@ -291,10 +291,7 @@ router.get('/search',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       if (!TM_API_KEY) {
         return res.status(503).json({ error: 'Events are not set up on this server yet.' });
@@ -440,10 +437,7 @@ router.get('/featured',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       if (!TM_API_KEY) {
         return res.status(503).json({ error: 'Events are not set up on this server yet.' });
@@ -604,10 +598,7 @@ router.get('/details',
     .withMessage('That event link is not one we can look up'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       if (!TM_API_KEY) {
         return res.status(503).json({ error: 'Events are not set up on this server yet.' });
