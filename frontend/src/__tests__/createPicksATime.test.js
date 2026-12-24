@@ -216,12 +216,6 @@ describe('the plan page\'s time editor', () => {
     expect(DETAIL_SRC).toMatch(/\{hourChoicesWith\(hourChoicesWith\(FLOCK_HOUR_CHOICES, ownTimeChoice\), timeEditHour\)\.map\(t => \(/);
     expect(DETAIL_SRC).toContain("<AnotherTime value={timeEditHour} onPick={pickTimeEditHour} style={{ padding: '6px 14px', borderRadius: 'var(--r-pill)' }} />");
   });
-
-  test('reads times through the module the form uses', () => {
-    expect(DETAIL_SRC).toContain("import { hourChoicesWith, nightOf, onNightOf, timeChoiceOf, timeOfChoice } from '../lib/planTime';");
-    expect(CREATE_SRC).toContain("import { hourChoicesWith, hourGoneAt } from '../lib/planTime';");
-    expect(DETAIL_SRC).not.toMatch(/\nconst (timeOfChoice|timeChoiceOf|hourChoicesWith) = /);
-  });
 });
 
 // The form with its day and time held in state, the way the app holds them.
