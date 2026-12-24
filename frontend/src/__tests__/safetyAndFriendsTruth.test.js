@@ -12,10 +12,10 @@ const friends = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend'
 
 test('a live share follows the person instead of re-sending one frozen fix', () => {
   expect(app).toMatch(/const sharingAnywhere = !!sharingLocationForFlock \|\| !!dmSharingLocation;/);
-  // What makes the share follow the person is that every fix reaches userLocationRef,
+  // What makes the share follow the person is that every fix reaches deviceFixRef,
   // because that ref is what both ten-second emitters send.
   expect(app).toMatch(/const id = watchPosition\(/);
-  expect(app).toMatch(/userLocationRef\.current = next;/);
+  expect(app).toMatch(/deviceFixRef\.current = stampFix\(next\.lat, next\.lng\);/);
   expect(app).toMatch(/setUserLocation\(\(prev\) => \(movedAtLeast\(prev, next, \d+\) \? next : prev\)\)/);
   expect(app).toMatch(/return \(\) => \{ if \(id != null\) clearWatch\(id\); \};\s*\}, \[sharingAnywhere\]\);/);
   // A DM share always takes a fresh fix; the old early return could broadcast
