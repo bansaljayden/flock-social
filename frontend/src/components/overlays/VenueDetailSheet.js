@@ -1,7 +1,4 @@
-/**
- * Nobody sees it until they tap a venue, a map pin, a venue card in a chat or a venue
- * deep link, so it has no business being fetched on the way to first paint.
- */
+/** Loaded lazily: nobody sees it until they open a venue. */
 import React from 'react';
 import Icons from '../ui/Icons';
 import { openMapsChooser } from '../ui/MapsChooser';
@@ -14,43 +11,32 @@ import { submitVenueReview, userMessage } from '../../services/api';
 import VenueEventsSection from './VenueEventsSection';
 import { GoogleMapsMark, PhotoCredit, creditAt, usableCredit } from '../ui/GoogleCredit';
 import { SkeletonBar, SkeletonCircle, SkeletonStatus } from '../ui/Skeleton';
-// The map card's own forecast, so the two cannot disagree (sheetCrowd,
-// below, has why the sheet draws it).
 import { CrowdForecastPanel } from '../venue/ConsumerVenueCard';
-// "Open until 9:30 PM" from the week's periods, and the type chips without
-// Google's catch-alls.
 import { openStatus } from '../../lib/venueHours';
 import { displayVenueTypes, placeTypeLabel } from '../../lib/venueTypes';
-// A Birdie answer's later day, over today's forecast (planDay, below).
+// A Birdie answer's later day.
 import UsualNightStrip from '../venue/UsualNightStrip';
 import { isLaterDay } from '../../lib/usualNight';
 import { initialOf } from '../../lib/initialOf';
 
-// The header photo and Google's credit for it, as one piece, keyed by photo so each photo
-// starts clean.
 function CreditedPhoto({ src, credit }) {
   const [failed, setFailed] = React.useState(false);
   return (
     <>
       <img src={src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} onError={(e) => { setFailed(true); onVenuePhotoError(e); }} onLoad={(e) => { if (!isPlaceholder(e.target)) setFailed(false); }} />
       {!failed && (
-        // Top left, the one corner the close button, the arrows, the dots and
-        // the name leave free.
+        // The one corner the close button, the arrows, the dots and the name leave free.
         <PhotoCredit credit={credit} style={{ position: 'absolute', top: '12px', left: '12px', maxWidth: 'calc(100% - 70px)', zIndex: 1 }} />
       )}
     </>
   );
 }
 
-// The header keeps its picture until the next one is ready to draw. Place Details answers a moment
-// after the sheet opens, usually with a different first photo, and swapping the <img> at once would
-// blank the header while it downloads. So the photo on screen stays, with its credit, until the
-// next has decoded (img.decode()), and one that fails never replaces it. With nothing showing yet
-// the `fallback` (the header map) holds the place. The arrows work the same way.
+// The photo on screen stays, with its credit, until the next has decoded, and one that fails never
+// replaces it. `fallback` holds the place before the first.
 function SteadyPhoto(props) {
   const { src, credit, fallback } = props;
-  // usableCredit builds a fresh object on every render, so the credit is
-  // compared by what it says.
+  // usableCredit builds a fresh object each render, so credits are compared by what they say.
   const creditKey = credit ? [credit.name, credit.uri, credit.maps_uri].join('|') : '';
   const [shown, setShown] = React.useState(src ? { src, credit, creditKey } : null);
   React.useEffect(function swapWhenDecoded() {
@@ -66,8 +52,7 @@ function SteadyPhoto(props) {
     const ready = typeof img.decode === 'function'
       ? (img.src = src, img.decode())
       : new Promise(function onLoad(resolve, reject) { img.onload = resolve; img.onerror = reject; img.src = src; });
-    // A photo that will not draw never replaces what is showing: the photo
-    // before it, or with none, the map.
+    // A photo that will not draw never replaces what is showing.
     ready.then(show, keep);
     return function cancel() { cancelled = true; };
   }, [src, creditKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -76,14 +61,10 @@ function SteadyPhoto(props) {
 }
 
 const VenueDetailSheet = ({
-  // Module scope helpers and components that live in App.js and are not
-  // exported, so they stay declared there and arrive here.
   DialogBehavior,
   SearchInputLocal,
   httpUrl,
-  // The theme aware palette. See the note above: never import this.
   colors,
-  // The sheet and its own view state.
   venueDetailModal,
   setVenueDetailModal,
   retryVenueDetail,
@@ -91,17 +72,14 @@ const VenueDetailSheet = ({
   setVenueDetailPhotoIdx,
   venueDetailPlaceId,
   venueDetailPromos,
-  // The venue's upcoming events (GET /public-events), [] until they load.
   venueDetailEvents,
   venueDetailReviews,
   venueDetailReviewTotal,
   venueDetailReviewsError,
   loadVenueDetailReviews,
-  // Where the card came from, and the stack it can walk back up.
   venueDetailReturnTo,
   setVenueDetailReturnTo,
   setVenueDetailHistory,
-  // The review form.
   showReviewForm,
   setShowReviewForm,
   reviewRating,
@@ -110,7 +88,6 @@ const VenueDetailSheet = ({
   setReviewText,
   reviewSubmitting,
   setReviewSubmitting,
-  // Which pick the card is serving, which is what the primary button does.
   pickingVenueForDm,
   setPickingVenueForDm,
   pickingVenueForFlockId,
@@ -118,19 +95,15 @@ const VenueDetailSheet = ({
   pickingVenueForCreate,
   setPickingVenueForCreate,
   setSelectedVenueForCreate,
-  // The create form filled in from one of the venue's events: (venue, { day, time }).
   planVenueEvent,
-  // Navigation out of the sheet.
   selectedDmId,
   setSelectedDmId,
   setSelectedFlockId,
   setCurrentTab,
   setCurrentScreen,
   flocks,
-  // The sheet's own crowd read, { placeId, read, loading, failed }, which
-  // openVenueDetail makes beside Place Details (App.js venueDetailCrowd has
-  // why it is not the map card's crowdData). Drawn as the forecast and
-  // carried onto the plan the footer creates.
+  // { placeId, read, loading, failed }. App.js venueDetailCrowd has why it is not the map card's
+  // crowdData.
   venueDetailCrowd,
   partySize,
   setPartySize,
@@ -140,7 +113,6 @@ const VenueDetailSheet = ({
   HOUR_ORDERING_MIN_GAP,
   crowdColorFor,
   crowdInkFor,
-  // Shared behaviour.
   confirmClick,
   showToast,
   setModerationTarget,
@@ -150,8 +122,7 @@ const VenueDetailSheet = ({
   pickVenueForFlock,
   reopenSearchList,
 }) => {
-  // The gate lives in App.js; this only stops a future caller crashing on
-  // venueDetailModal.name before the sheet has anything to draw.
+  // Only stops a future caller crashing on venueDetailModal.name; the gate lives in App.js.
   if (!venueDetailModal) return null;
   if (venueDetailModal.detailsFailed && !venueDetailModal.name) {
     return <PlaceNotLoaded DialogBehavior={DialogBehavior} colors={colors} onRetry={retryVenueDetail} onClose={() => { if (reopenSearchList) reopenSearchList(); setVenueDetailModal(null); }} />;
@@ -169,32 +140,19 @@ const VenueDetailSheet = ({
             if (ret.dmId) setSelectedDmId(ret.dmId);
           }
         };
-        // The bottom row is [Get Directions][primary], and the primary's label
-        // is a four-way ternary: "Pin to DM", "Back to chat", "Suggest to
-        // flock", "Add to Flock". Three of those four are things that happen to
-        // the world, so the fill is theirs and the row was always right. The
-        // fourth is not an action at all. It appears when you reached this card
-        // by tapping a venue in a chat, and all it does is put you back in that
-        // chat, which is the one thing in the row nobody needs help finding.
+        // "Back to chat" is not an action, so there the fill goes to Get Directions.
         const footerReturnsToChat = !pickingVenueForDm && !!venueDetailReturnTo;
         const footerHasDirections = !!(httpUrl(venueDetailModal.google_maps_url) || venueDetailModal.place_id);
         const directionsIsPrimary = footerReturnsToChat && footerHasDirections;
-        // Where the venue is, for Get Directions and the header map. Place Details sends location
-        // {latitude, longitude}, an older payload geometry.location. Until the details answer the
-        // card holds its caller's seed, and only some carry lat and lng; without them Apple Maps
-        // searches for the name at its address (lib/mapsLinks.js) and the header keeps its plain
-        // box.
+        // Place Details sends location, an older payload geometry.location. With neither, Apple
+        // Maps searches for the name at its address.
         const at = venueDetailModal.location || (venueDetailModal.geometry && venueDetailModal.geometry.location) || {};
         const venueMapAt = { lat: at.latitude ?? at.lat ?? venueDetailModal.lat, lng: at.longitude ?? at.lng ?? venueDetailModal.lng };
-        // A Places photo is drawn with its credit or not at all
-        // (components/ui/GoogleCredit.js). A seed photo brings its credit
-        // from a pin or a search row; a chat card, a pinned venue, a plan or
-        // a failed details read brings none, and then the header is the block
-        // the venue is on until Place Details answers with credited photos.
+        // A Places photo is drawn with its credit or not at all; a seed without one waits for Place
+        // Details.
         const seedCredit = venueDetailModal.photo_url ? usableCredit(venueDetailModal.photo_attribution) : null;
-        // The forecast, drawn with the map card's panel from the read openVenueDetail already
-        // makes, and only while that read is this venue's. With none in hand and none on the
-        // way, the panel is told the read failed, so it does not pulse for ever.
+        // Only while that read is this venue's. With none in hand or on the way the panel is told
+        // it failed, so it does not pulse for ever.
         const sheetCrowd = venueDetailCrowd && venueDetailModal.place_id && venueDetailCrowd.placeId === venueDetailModal.place_id ? venueDetailCrowd : null;
         const hours = venueDetailModal.opening_hours || null;
         const openNow = hours && typeof hours.openNow === 'boolean' ? hours.openNow : null;
@@ -203,14 +161,11 @@ const VenueDetailSheet = ({
           ? fromPeriods
           : { open: openNow === true, text: openNow === true ? 'Open now' : 'Closed' };
         const typeChips = displayVenueTypes(venueDetailModal.types);
-        // A menu link only when the venue has one.
         const menuUrl = httpUrl(venueDetailModal.menu_url);
         const sheetCrowdData = sheetCrowd ? sheetCrowd.read : null;
         const sheetCrowdLoading = !!sheetCrowd && sheetCrowd.loading;
-        // The paywall sheet is drawn inside the app frame, under this full-screen sheet,
-        // so a See Pro tap here closes the sheet first.
+        // The paywall draws under this full-screen sheet, so the sheet closes first.
         const openPaywallFromSheet = (trigger, place) => { closeVenueDetail(); setPaywallTrigger(trigger, place); };
-        // Get Directions and a tap on the header map both open the chooser.
         const openVenueDirections = () => openMapsChooser({
           place: {
             name: venueDetailModal.name,
@@ -220,14 +175,12 @@ const VenueDetailSheet = ({
           },
           googleUrl: httpUrl(venueDetailModal.google_maps_url) || (venueDetailModal.place_id ? `https://www.google.com/maps/place/?q=place_id:${venueDetailModal.place_id}` : null),
         });
-        // The header's photo: the details' list when it has one (at the photo
-        // the arrows chose), else the seed photo with its credit, else none.
+        // The details' photo, else the seed photo with its credit, else none.
         const detailPhotos = !!(venueDetailModal.photos && venueDetailModal.photos.length > 0);
         const heroIdx = detailPhotos && venueDetailModal.photos[venueDetailPhotoIdx] ? venueDetailPhotoIdx : 0;
         const heroSrc = detailPhotos ? venueDetailModal.photos[heroIdx] : (seedCredit ? venueDetailModal.photo_url : null);
         const heroCredit = detailPhotos ? creditAt(venueDetailModal.photo_attributions, heroIdx) : seedCredit;
-        /* A real photo beats a map in a header, so this is the no-photo branch, and what
-           holds the header while a first photo decodes. */
+        /* With no photo, and while a first photo decodes. */
         const heroMap = (
           <StaticVenueMap
             lat={venueMapAt.lat}
@@ -241,11 +194,9 @@ const VenueDetailSheet = ({
             fallback={<div style={{ width: '100%', height: '100%', background: colors.navyBg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.mapPin('rgba(255,255,255,0.3)', 48)}</div>}
           />
         );
-        // The place's photo with Google's credit for that same photo, from the list it came from, so
-        // a venue picked here can be credited where it lands.
+        // The photo and the credit for that same photo.
         const photoUrl = (venueDetailModal.photos && venueDetailModal.photos[0]) || venueDetailModal.photo_url || null;
         const photoCredit = (venueDetailModal.photos && venueDetailModal.photos[0]) ? creditAt(venueDetailModal.photo_attributions, 0) : seedCredit;
-        // This place as the create form holds one.
         const venueForPlan = () => ({ name: venueDetailModal.name, addr: venueDetailModal.formatted_address, place_id: venueDetailModal.place_id, rating: venueDetailModal.rating, stars: venueDetailModal.rating, price_level: venueDetailModal.price_level, price: venueDetailModal.price_level ? '$'.repeat(venueDetailModal.price_level) : null, photo_url: photoUrl, photo_attribution: photoCredit, type: venueDetailModal.types?.[0]?.replace(/_/g, ' ')?.replace(/\b\w/g, c => c.toUpperCase()) || 'Venue', crowd: (typeof sheetCrowdData?.score === 'number' ? sheetCrowdData.score : null), crowdLabel: sheetCrowdData?.label || null, lat: venueDetailModal.location?.latitude, lng: venueDetailModal.location?.longitude });
         const addToPlan = (flockId) => {
           pickVenueForFlock(flockId, {
@@ -272,8 +223,7 @@ const VenueDetailSheet = ({
           if (pickingVenueForCreate) setCurrentTab('home');
           setCurrentScreen('create');
         };
-        // An event starts a plan of its own unless the card was opened to pick a place for something
-        // else, or by the venue's owner.
+        // Not when the card was opened to pick a place for something else, or by the venue's owner.
         const eventsStartPlans = !pickingVenueForDm && !pickingVenueForFlockId && !venueDetailReturnTo && !venueOwnerView;
         return (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.85)', zIndex: 9998, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)', boxSizing: 'border-box' }}
@@ -281,7 +231,6 @@ const VenueDetailSheet = ({
         >
           <DialogBehavior onClose={closeVenueDetail} label={venueDetailModal.name || 'Venue'} />
           <div className="venue-sheet" style={{ width: '100%', maxWidth: '420px', backgroundColor: 'var(--bg-primary)', borderRadius: 'var(--r-xl)', overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.5)' }}>
-            {/* Photo area */}
             <div style={{ position: 'relative', height: '220px', flexShrink: 0, overflow: 'hidden' }}>
               <SteadyPhoto src={heroSrc} credit={heroCredit} fallback={heroMap} />
               {heroSrc && (
@@ -299,34 +248,25 @@ const VenueDetailSheet = ({
                   )}
                 </>
               )}
-              {/* Overlay gradient */}
               <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: '80px', background: 'linear-gradient(transparent, rgba(0,0,0,0.7))' }} />
-              {/* Close button */}
               <button aria-label="Close" className="hit44" onClick={closeVenueDetail} style={{ position: 'absolute', top: '12px', right: '12px', width: '34px', height: '34px', borderRadius: 'var(--r-pill)', backgroundColor: 'rgba(0,0,0,0.5)', border: 'none', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(10px)' }}>{Icons.x('white', 18)}</button>
-              {/* Name overlay */}
               <div style={{ position: 'absolute', bottom: '12px', left: '14px', right: '14px' }}>
-                {/* A card opened with no venue in hand (a notification tap, the
-                    forecast's way back) has no name until the details answer. */}
+                {/* A card opened with no venue in hand has no name until the details answer. */}
                 <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', color: 'white', fontSize: 'var(--t-title)', fontWeight: '600', margin: 0, textShadow: '0 2px 8px rgba(0,0,0,0.5)' }}>{venueDetailModal.name || (venueDetailModal.loading ? <SkeletonBar dark width="60%" height={18} radius="var(--r-xs)" style={{ margin: '3px 0 2px' }} /> : null)}</h2>
                 {venueDetailModal.formatted_address && <p className="selectable" style={{ color: 'rgba(255,255,255,0.85)', fontSize: 'var(--t-meta)', margin: '3px 0 0', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>{venueDetailModal.formatted_address}</p>}
               </div>
             </div>
 
-            {/* Content: the one scrolling region. Everything between the photo and the buttons goes
-                inside it, or the sheet clips the buttons on a small phone. */}
+            {/* The one scrolling region, or the sheet clips the buttons on a small phone. */}
             <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-            {/* Google's attribution for the place itself: the name, address,
-                photos, rating and hours on this card are Google Maps data
-                shown off a Google map (components/ui/GoogleCredit.js). Right
-                under the header those facts sit in, and drawn while the rest
-                is loading too, because the header already is. */}
+            {/* The name, address, photos, rating and hours are Google Maps data shown off a
+                Google map. */}
             <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '6px 16px 0' }}>
               <GoogleMapsMark dark={paletteIsDark(colors)} />
             </div>
             <div style={{ padding: '10px 16px 16px' }}>
               {venueDetailModal.loading ? (
-                /* The card that is coming, in the shapes of the blocks below. Empty shapes, never a
-                   rating or a price, because nothing has been read yet. */
+                /* Never a rating or a price: nothing has been read yet. */
                 <SkeletonStatus label="Loading details">
                   <div aria-hidden="true" style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
                     {[0, 1, 2].map((i) => (
@@ -336,8 +276,6 @@ const VenueDetailSheet = ({
                       </div>
                     ))}
                   </div>
-                  {/* The crowd forecast that lands with the details: the
-                      dial, its lines and the hourly bars. */}
                   <div aria-hidden="true" style={{ backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--r-md)', padding: '10px', marginBottom: '14px', border: '1px solid var(--border-subtle)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
                       <SkeletonCircle size={60} />
@@ -376,7 +314,6 @@ const VenueDetailSheet = ({
                 </SkeletonStatus>
               ) : (
                 <>
-                  {/* Stats row */}
                   <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
                     {venueDetailModal.rating && (
                       <div style={{ flex: 1, backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '10px', textAlign: 'center', border: '1px solid var(--border-subtle)' }}>
@@ -401,16 +338,10 @@ const VenueDetailSheet = ({
                     )}
                   </div>
 
-                  {/* The crowd forecast, the map card's own panel (see sheetCrowd above),
-                      high on the sheet so the first tap shows it. */}
                   {venueDetailModal.place_id && (
                     <div style={{ marginBottom: '8px' }}>
-                      {/* A later day. Opened from a Birdie card about another
-                          day (BirdiePanel's Details hands planDay over), the
-                          sheet says how busy the place usually is that day
-                          first, and the forecast under it says its bars are
-                          today's: on Thursday the chart for "the 13th" was
-                          Thursday's hours under a heading that did not say so. */}
+                      {/* Opened for a later day, the sheet says so first, because the
+                          forecast's bars are today's. */}
                       {venueDetailModal.planDay && isLaterDay(venueDetailModal.planDay.date) && venueDetailModal.planDay.usual && (
                         <UsualNightStrip usual={venueDetailModal.planDay.usual} withDate style={{ margin: '0 2px 8px' }} />
                       )}
@@ -433,17 +364,13 @@ const VenueDetailSheet = ({
                     </div>
                   )}
 
-                  {/* Happening here: the venue's own upcoming events, high on the card
-                      because a dated event is the most time-bound thing on it. */}
                   <VenueEventsSection
-                    // Keyed by place, so "Show all" and a failed photo belong
-                    // to one venue and start over when the sheet moves on.
+                    // Keyed by place, so "Show all" and a failed photo start over with the venue.
                     key={venueDetailModal.place_id || 'venue'}
                     events={venueDetailEvents}
-                    // The seed photo only with its credit; without one the
-                    // events are drawn on the art.
+                    // The seed photo only with its credit.
                     photos={(venueDetailModal.photos && venueDetailModal.photos.length > 0) ? venueDetailModal.photos : (seedCredit ? [venueDetailModal.photo_url] : [])}
-                    // Google's credits, aligned with that same list.
+                    // In step with that list.
                     credits={(venueDetailModal.photos && venueDetailModal.photos.length > 0) ? venueDetailModal.photo_attributions : (seedCredit ? [seedCredit] : [])}
                     colors={colors}
                     onReport={(e) => setModerationTarget({ userName: 'this venue', contentType: 'venue_event', contentId: e.id })}
@@ -460,7 +387,6 @@ const VenueDetailSheet = ({
                     </div>
                   )}
 
-                  {/* Hours */}
                   {venueDetailModal.opening_hours?.weekdayDescriptions && (
                     <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '14px', border: '1px solid var(--border-subtle)' }}>
                       <h4 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 8px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.clock(colors.navy, 14)} Hours</h4>
@@ -472,7 +398,6 @@ const VenueDetailSheet = ({
                     </div>
                   )}
 
-                  {/* Contact */}
                   {(venueDetailModal.formatted_phone_number || venueDetailModal.website) && (
                     <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '14px', border: '1px solid var(--border-subtle)' }}>
                       <h4 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 8px' }}>Contact</h4>
@@ -491,7 +416,6 @@ const VenueDetailSheet = ({
                     </div>
                   )}
 
-                  {/* View Menu */}
                   {!venueDetailModal.loading && (
                     <a href={menuUrl || `https://www.google.com/search?q=${encodeURIComponent((venueDetailModal.name || '') + ' ' + (venueDetailModal.formatted_address || '') + ' menu')}`} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', border: '1px solid var(--border-subtle)', textDecoration: 'none', marginBottom: '14px', transition: 'background-color 0.15s' }}>
                       {Icons.menuLines(colors.navy, 18)}
@@ -500,7 +424,6 @@ const VenueDetailSheet = ({
                     </a>
                   )}
 
-                  {/* Types/Tags */}
                   {typeChips.length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '16px' }}>
                       {typeChips.map((t) => (
@@ -512,7 +435,6 @@ const VenueDetailSheet = ({
               )}
             </div>
 
-            {/* Active Promotions */}
             {venueDetailPromos.length > 0 && (
               <div style={{ padding: '0 16px 12px' }}>
                 <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-primary)', margin: '0 0 8px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.gift(colors.steel, 14)} Deals and promotions</h4>
@@ -520,9 +442,8 @@ const VenueDetailSheet = ({
                   <div key={p.id} style={{ padding: '10px', backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--r-sm)', marginBottom: '6px', border: `1px solid ${colors.steel}33` }}>
                     <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
                       <p style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-primary)', margin: 0 }}>{p.title}</p>
-                      {/* No userId: /public-promotions does not serve the owner's id and
-                          does not need to, because the report route reads venue_user_id
-                          off the row itself. */}
+                      {/* /public-promotions does not serve the owner's id; the report route
+                          reads it off the row. */}
                       <button aria-label="Report promotion" className="hit44" onClick={() => setModerationTarget({ userName: 'this venue', contentType: 'venue_promotion', contentId: p.id })} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px 4px', flexShrink: 0, fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }} title="Report promotion">{Icons.flag('currentColor', 13)}</button>
                     </div>
                     {/* Not when it only repeats the title. */}
@@ -543,15 +464,12 @@ const VenueDetailSheet = ({
                   </button>
                 )}
               </div>
-              {/* A tag check-in this client cannot see still gets through: the form
-                  stays. */}
               {showReviewForm && !flocks.some(f => String(f.venueId) === String(venueDetailModal.place_id) && (f.memberCount || 0) >= 2) && (
                 <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 8px', lineHeight: 1.5 }}>You can review a venue after you have been there with a flock. Reviews from a flock with at least two people are the ones that count.</p>
               )}
               <div style={{ display: 'none' }}>
               </div>
 
-              {/* Review Form */}
               {showReviewForm && (
                 <div style={{ padding: '12px', backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--r-sm)', marginBottom: '8px' }}>
                   <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-primary)', margin: '0 0 6px' }}>Your Rating</p>
@@ -569,12 +487,8 @@ const VenueDetailSheet = ({
                       const placeId = venueDetailModal.place_id;
                       try {
                         await submitVenueReview(placeId, reviewRating, reviewText);
-                        // Saved. Reading the list back is its own request with
-                        // its own Try again: it shared this try, so a review
-                        // that had posted was reported as not posted whenever
-                        // the read after it failed. The reader is also the one
-                        // tied to the open venue, so a sheet opened on another
-                        // place meanwhile is not handed this one's reviews.
+                        // Reading the list back has its own Try again, so a failed read never
+                        // reports a posted review as not posted.
                         setShowReviewForm((open) => (open === placeId ? false : open));
                         loadVenueDetailReviews(placeId);
                       } catch (e) {
@@ -589,7 +503,6 @@ const VenueDetailSheet = ({
                 </div>
               )}
 
-              {/* Review List */}
               {venueDetailReviews && venueDetailReviews.length > 0 ? venueDetailReviews.slice(0, 5).map(r => (
                 <div key={r.id} style={{ padding: '10px', backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--r-sm)', marginBottom: '6px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -607,7 +520,6 @@ const VenueDetailSheet = ({
                     </div>
                   </div>
                   {r.text && <p className="selectable" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '4px 0 0', lineHeight: '1.4' }}>{r.text}</p>}
-                  {/* The reply is set apart by its own surface and an indent instead. */}
                   {r.venue_reply && (
                     <div style={{ marginTop: '6px', marginLeft: '10px', padding: '8px 10px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-subtle)' }}>
                       {/* Its own Report (migration 114). */}
@@ -630,8 +542,6 @@ const VenueDetailSheet = ({
                   action={<button className="hit44 glass-btn glass-secondary" onClick={() => loadVenueDetailReviews(venueDetailPlaceId)} style={{ padding: '6px 12px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.navy}`, backgroundColor: 'transparent', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>}
                 />
               ) : !venueDetailReviews ? (
-                /* Two reviews' worth of shape, the row above's: the face, the
-                   name, the stars and a line of text, no rating in them. */
                 <SkeletonStatus label="Loading reviews">
                   {['78%', '52%'].map((w) => (
                     <div key={w} aria-hidden="true" style={{ padding: '10px', backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--r-sm)', marginBottom: '6px' }}>
@@ -658,11 +568,7 @@ const VenueDetailSheet = ({
 
             {/* Bottom action buttons */}
             <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border-subtle)', backgroundColor: 'var(--bg-card-solid)', flexShrink: 0, display: 'flex', gap: '8px' }}>
-              {/* Directions offers Apple Maps and Google Maps
-                  (components/ui/MapsChooser.js); App Review asked for the
-                  Apple Maps option. Google keeps the place page it had,
-                  Google's own url or the place id; Apple Maps is located by
-                  the place's coordinates, address and name. */}
+              {/* App Review asked for the Apple Maps option. */}
               {footerHasDirections ? (
                 <button type="button" onClick={openVenueDirections} style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-md)', border: `2px solid ${directionsIsPrimary ? colors.navyBg : colors.navy}`, backgroundColor: directionsIsPrimary ? colors.navyBg : 'var(--bg-card-solid)', color: directionsIsPrimary ? 'white' : colors.navy, fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', textDecoration: 'none', boxShadow: directionsIsPrimary ? '0 4px 12px rgba(13,40,71,0.10)' : 'none' }}>
                   {Icons.mapPin(directionsIsPrimary ? 'white' : colors.navy, 16)} Get directions
@@ -684,8 +590,7 @@ const VenueDetailSheet = ({
                 } else if (venueDetailReturnTo) {
                   returnToChat();
                 } else {
-                  // A place found here can also go into a plan that is still deciding, as it does
-                  // when that plan sent you here.
+                  // A plan still deciding can take this place too.
                   const deciding = plansTakingAPlace(flocks);
                   const startPlanHere = () => { setSelectedVenueForCreate(venueForPlan()); openCreateForm(); };
                   if (deciding.length === 0) { startPlanHere(); return; }
@@ -705,7 +610,6 @@ const VenueDetailSheet = ({
         );
 };
 
-// A place opened with no name in hand (a check-in, the way back from Pro) whose read failed.
 function PlaceNotLoaded({ DialogBehavior, colors, onRetry, onClose }) {
   const button = { flex: 1, padding: '13px', borderRadius: 'var(--r-md)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer' };
   return (
