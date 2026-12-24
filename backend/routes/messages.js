@@ -88,7 +88,6 @@ async function counterpartyIsBanned(viewerId, otherUserId) {
   return result.rows.length > 0;
 }
 
-
 // Shared: anyone in the thread can pin, up to three.
 const MAX_PINS = 3;
 

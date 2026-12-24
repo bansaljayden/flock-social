@@ -414,7 +414,6 @@ app.use((req, res, next) => {
 // Nothing here posts a form, so this is kept as small as the JSON limit.
 app.use(express.urlencoded({ extended: true, limit: DEFAULT_JSON_BODY_BYTES }));
 
-
 // Before the authenticated /api routers, which would answer it 401.
 const HEALTH_DB_TIMEOUT_MS = 1500;
 const HEALTH_CACHE_MS = 5000;
@@ -881,7 +880,6 @@ async function postBootTasks() {
 }
 
 const PORT = process.env.PORT || 5000;
-
 
 // The admin panel shows this only to somebody who looks.
 const MONEY_WATCH_INTERVAL_MS = 15 * 60 * 1000;

@@ -325,7 +325,6 @@ function __resetRateLimiters() {
 // Checked again every minute, so a password change or a deleted account closes the socket.
 const SESSION_RECHECK_MS = 60_000;
 
-
 // Why this connection must die, or null.
 function evaluateSession(decoded, row) {
   if (!row) return 'account_deleted';

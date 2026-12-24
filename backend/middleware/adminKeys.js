@@ -79,7 +79,6 @@ const KEY_WORDS = Object.freeze({
   unlogged: 'The use could not be logged, so the key was not used. Try again.',
 });
 
-
 function generateAdminKey() {
   return ADMIN_KEY_PREFIX + crypto.randomBytes(ADMIN_KEY_RANDOM_BYTES).toString('base64url');
 }
@@ -99,7 +98,6 @@ function adminKeyBearer(req) {
   const token = header.split(' ')[1];
   return typeof token === 'string' && token.startsWith(ADMIN_KEY_PREFIX) ? token : null;
 }
-
 
 // The router handling this request is the admin router.
 function onAdminMount(req) {
@@ -145,7 +143,6 @@ function keyRouteDecision(method, path, key) {
   }
   return { allowed: false };
 }
-
 
 // Deadlines are read off the database clock, which wrote them.
 const KEY_LOOKUP_SQL = `SELECT k.id, k.name, k.key_hash, k.scopes, k.session_version, k.created_at, k.expires_at,
@@ -243,7 +240,6 @@ function refuseUnknown(req, res) {
   return res.status(401).json({ error: KEY_WORDS.invalid });
 }
 
-
 async function authenticateAdminKey(req, res, next, token) {
   const ctx = useContext(req);
   let row;
@@ -327,7 +323,6 @@ function handleAdminKeyBearer(req, res, next, token) {
   if (boundForAdminMount(req)) return next('router');
   return refuseAdminKeyOffAdmin(req, res, token);
 }
-
 
 // What a key is, as the routes show it.
 function keyState(row, now = Date.now()) {
@@ -533,7 +528,6 @@ async function revokeAdminKey(id, via) {
   if (!was) return null;
   return { key: keyMetadata(was), already: true, owner: null };
 }
-
 
 const APPROVAL_LOOKUP_SQL = `SELECT k.id, k.name, k.approval_hash, k.created_at, k.created_ip, k.expires_at, k.approved_at,
           k.revoked_at, k.revoked_via, k.approval_used_at, k.session_version,
