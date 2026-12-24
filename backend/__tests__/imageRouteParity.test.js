@@ -5,6 +5,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'image-route-parity-test-secret';
 // Before anything reads them at module load.
@@ -87,17 +88,7 @@ test.beforeEach(() => {
 
 function on(re, fn) { handlers.push([re, fn]); }
 
-async function call(method, path, body) {
-  const res = await fetch(base + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, path, body) => jsonRequest(method, base + path, body);
 
 const wrote = (table) => log.filter((q) => new RegExp(`INSERT INTO ${table}`, 'i').test(q.sql));
 const allowImages = () => { moderateImageImpl = async () => ({ allowed: true, reason: null }); };
