@@ -4,21 +4,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const http = require('node:http');
 const express = require('express');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('venueInvitesRealDb');
-const DB_NAME = 'flock_venue_invites_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
+const db = realDb('venueInvitesRealDb');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'venue-invites-db-test-secret';
 process.env.VENUE_BILLING_ENABLED = 'true';
@@ -39,40 +29,26 @@ const emailService = require('../services/emailService');
 const venueInvites = require('../services/venueInvites');
 const { sealInvite, readInvite } = venueInvites;
 
-let pg;
 let pool;
-let dataDir;
-let server;
 let base;
 let sent = [];
 let logged = [];
 const realLog = console.log;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-venueinvites-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'venueInvitesRealDb', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  await require('../db/migrate').migrate(pool);
+  pool = await db.start();
 
   const app = express();
   app.use(express.json());
   app.set('io', null);
   app.use('/api/auth', require('../routes/auth'));
   app.use('/api/venue-profile', require('../routes/venueProfile'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = await db.serve(app);
 });
 
 test.after(async () => {
   console.log = realLog;
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'venueInvitesRealDb');
+  await db.stop(pool);
 });
 
 test.beforeEach(() => {
