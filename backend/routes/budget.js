@@ -213,6 +213,17 @@ async function pushBudgetSet(io, flockId, ceiling, exceptUserId) {
   }
 }
 
+// True when it has answered. Asked first, so a stranger learns nothing about the plan.
+async function refuseNonMember(res, flockId, userId) {
+  const member = await pool.query(
+    "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
+    [flockId, userId]
+  );
+  if (member.rows.length > 0) return false;
+  res.status(403).json({ error: 'You are not a member of this flock' });
+  return true;
+}
+
 router.post('/:flockId/submit',
   [
     param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'),
@@ -230,13 +241,7 @@ router.post('/:flockId/submit',
       const userId = req.user.id;
       const { amount, skipped } = req.body;
 
-      const memberCheck = await pool.query(
-        "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
-        [flockId, userId]
-      );
-      if (memberCheck.rows.length === 0) {
-        return res.status(403).json({ error: 'You are not a member of this flock' });
-      }
+      if (await refuseNonMember(res, flockId, userId)) return;
 
       if (!skipped && (!amount || amount <= 0)) {
         return res.status(400).json({ error: 'Amount is required when not skipping' });
@@ -315,13 +320,7 @@ router.get('/:flockId',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      const memberCheck = await pool.query(
-        "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
-        [flockId, userId]
-      );
-      if (memberCheck.rows.length === 0) {
-        return res.status(403).json({ error: 'You are not a member of this flock' });
-      }
+      if (await refuseNonMember(res, flockId, userId)) return;
 
       // The count before the ceiling: the other way round, a third answer landing between the two
       // would reveal a number made from two.
@@ -396,14 +395,7 @@ router.post('/:flockId/lock',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      // Before anything else, so a stranger gets one answer for a real flock and a made-up one.
-      const memberCheck = await pool.query(
-        "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
-        [flockId, userId]
-      );
-      if (memberCheck.rows.length === 0) {
-        return res.status(403).json({ error: 'You are not a member of this flock' });
-      }
+      if (await refuseNonMember(res, flockId, userId)) return;
 
       const client = await pool.connect();
       let ceiling;
@@ -541,14 +533,7 @@ router.post('/:flockId/reset',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      // Membership first, like /lock: a stranger cannot learn which ids exist.
-      const memberCheck = await pool.query(
-        "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
-        [flockId, userId]
-      );
-      if (memberCheck.rows.length === 0) {
-        return res.status(403).json({ error: 'You are not a member of this flock' });
-      }
+      if (await refuseNonMember(res, flockId, userId)) return;
 
       const client = await pool.connect();
       try {
@@ -625,13 +610,7 @@ router.post('/:flockId/remind',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      const memberCheck = await pool.query(
-        "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
-        [flockId, userId]
-      );
-      if (memberCheck.rows.length === 0) {
-        return res.status(403).json({ error: 'You are not a member of this flock' });
-      }
+      if (await refuseNonMember(res, flockId, userId)) return;
 
       const flockResult = await pool.query(
         'SELECT creator_id, name, budget_enabled, budget_locked, status FROM flocks WHERE id = $1',
@@ -713,6 +692,7 @@ router.post('/:flockId/remind',
 );
 
 module.exports = router;
+module.exports.refuseNonMember = refuseNonMember;
 
 module.exports.bandCeiling = bandCeiling;
 module.exports.settledCeiling = settledCeiling;
