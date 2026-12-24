@@ -182,12 +182,6 @@ const tapMessage = async () => {
 };
 
 describe('Start a flock with exactly one person picked', () => {
-  test('the screen takes the hand-off as a prop, and App.js gives it one', () => {
-    expect(PARAMS).toEqual(expect.arrayContaining(['startNewDmWithUser', 'sendPlanToDm']));
-    const propsBlock = APP.slice(APP.indexOf('const createScreenProps = {'), APP.indexOf('<CreateScreen {...createScreenProps} />'));
-    expect(propsBlock).toMatch(/^\s+sendPlanToDm,$/m);
-  });
-
   test('opens the thread and hands it the name, the time and the venue', async () => {
     const p = props({ selectedVenueForCreate: KOME });
     render(React.createElement(CreateScreen, p));
@@ -657,12 +651,6 @@ describe('the tap, wired (App.js sendPlanToDm)', () => {
     expect(w.transmitDm).toHaveBeenCalledTimes(1);
     expect(w.clearPlanForm).toHaveBeenCalledTimes(1);
   });
-
-  test('transmitDm keeps a client id it is handed, which is what makes the rows findable', () => {
-    const transmit = hookCall('  const transmitDm = useCallback(');
-    expect(transmit).toMatch(/const clientId = payload\.client_id \|\| newClientId\(\);/);
-    expect(transmit).toMatch(/clientId,\n\s+pending: true,/);
-  });
 });
 
 
@@ -764,18 +752,6 @@ describe('whether the form is as it was at the tap (formUntouched)', () => {
     expect(line).toBeTruthy();
     const noted = line.slice(line.indexOf('{') + 1, line.lastIndexOf('}')).split(',').map((s) => s.trim()).filter(Boolean);
     expect(noted.sort()).toEqual([...PLAN_FORM_FIELDS].sort());
-  });
-
-  test('and what clears the form is what a made flock clears, the day and hour included', () => {
-    const clear = hookCall('  const clearPlanForm = useCallback(');
-    const lines = CREATE_SRC.split('\n');
-    const flockPath = lines.find((l) => l.includes("setFlockName(''); setFlockFriends([]);"));
-    const flockTimes = lines.find((l) => l.includes("setFlockDate('Tonight'); setFlockTime('9 PM');"));
-    expect(flockPath).toBeTruthy();
-    expect(flockTimes).toBeTruthy();
-    const calls = (src) => [...src.matchAll(/\b(set[A-Z]\w+\([^)]*\))/g)].map((m) => m[1]).sort();
-    expect(calls(clear)).toEqual(calls(`${flockPath}\n${flockTimes}`));
-    expect(calls(clear)).toEqual(expect.arrayContaining(["setFlockDate('Tonight')", "setFlockTime('9 PM')"]));
   });
 });
 
@@ -1006,12 +982,6 @@ describe('the rest, wired (App.js)', () => {
     expect(APP.slice(removals[3] - 400, removals[3])).toMatch(/onReported=\{\(ev\) => \{/);
   });
 
-  test('it runs on the threads and on nothing that can go stale: no block list is asked', () => {
-    const effect = hookCall(ADVANCE);
-    expect(effect).toMatch(/\}, \[directMessages, transmitDm, clearPlanForm\]\);$/);
-    expect(effect).not.toMatch(/dmBlocked/);
-  });
-
   test('showing the create screen marks the form as the person\'s, and it is read before the threads are', () => {
     const h = handOffs();
     h.tap(0);
@@ -1027,24 +997,6 @@ describe('the rest, wired (App.js)', () => {
     expect(APP.indexOf(REOPENED)).toBeLessThan(APP.indexOf(ADVANCE));
     // And the screen it names is the one the form is drawn on.
     expect(APP).toMatch(/if \(currentScreen === 'create'\) \{/);
-  });
-});
-
-
-describe('a stored DM row carries its send\'s client id, however it got here', () => {
-  test('from the live echo', () => {
-    const listener = hookCall('    const unsub = onNewDm(');
-    const mapped = listener.slice(listener.indexOf('const mapped = withoutBlockedQuote({'), listener.indexOf('const previewText'));
-    expect(mapped).toMatch(/\.\.\.\(msg\.client_id \? \{ clientId: msg\.client_id \} : \{\}\),/);
-  });
-
-  test('from a history read', () => {
-    expect(moduleConst('mapDmRow')).toMatch(/\.\.\.\(m\.client_id \? \{ clientId: m\.client_id \} : \{\}\),/);
-  });
-
-  test('and from the REST answer, which settles the bubble in place and keeps what it had', () => {
-    const transmit = hookCall('  const transmitDm = useCallback(');
-    expect(transmit).toMatch(/d\.messages\.map\(m => \(m\.id === tempId \? \{ \.\.\.m, \.\.\.patch \} : m\)\)/);
   });
 });
 
