@@ -4,12 +4,14 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { APPLE_LIMITS, mintAscJwt } from '../asc-upload/lib.mjs';
+import {
+  ApiError, EXIT, RefusedError, UsageError, checkOptions, finishPlan as finish, makeMain, readOptions, redactor,
+  runIfMain, stripBom,
+} from '../lib/cli.mjs';
 
 export const API_BASE = 'https://api.appstoreconnect.apple.com';
-export const EXIT = Object.freeze({ OK: 0, API: 1, USAGE: 2, REFUSED: 3, UNCONFIRMED: 4 });
 
 // Apple refuses an eleventh screenshot in a set ("has already 10
 // appScreenshots"), so a set holds at most ten at any moment.
@@ -56,16 +58,7 @@ export const FIELDS = Object.freeze({
   marketingUrl: { home: 'version', url: true },
 });
 
-export class UsageError extends Error {}
-/** A check failed before anything was written. */
-export class RefusedError extends Error {}
-export class AscError extends Error {
-  constructor(message, status = null, errors = null) {
-    super(message);
-    this.status = status;
-    this.errors = errors;
-  }
-}
+export { EXIT, UsageError };
 
 export const HELP = `asc: App Store Connect for this app, from the command line.
 
@@ -90,7 +83,6 @@ Credentials: ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID, ASC_APP_ID, or a JSON file
   (ASC_CONFIG or --config; default ${path.join('~', 'OneDrive', 'Documents', 'Flock', 'Apple-Review', 'asc-config.json')}).
 Exit codes: 0 done, 1 an API call failed, 2 usage or configuration,
   3 refused before any write, 4 not confirmed (add --yes).`;
-
 
 const VALUE_OPTIONS = new Set(['config', 'version', 'locale', 'dir', 'display-type', 'backup-dir', 'out', 'limit', 'wait', 'from-json']);
 const FLAG_OPTIONS = new Set(['dry-run', 'yes', 'make-room', 'json', 'help']);
@@ -134,39 +126,15 @@ export function fieldForFlag(flag) {
 }
 
 export function parseArgs(argv) {
-  const words = [];
-  const opts = {};
   const fields = {};
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (!arg.startsWith('--')) {
-      words.push(arg);
-      continue;
-    }
-    const eq = arg.indexOf('=');
-    const flag = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
-    let value = eq === -1 ? undefined : arg.slice(eq + 1);
-    if (!flag) throw new UsageError(`"${arg}" is not an option`);
-    if (FLAG_OPTIONS.has(flag)) {
-      if (value !== undefined) throw new UsageError(`--${flag} takes no value`);
-      opts[flag] = true;
-      continue;
-    }
-    const field = fieldForFlag(flag);
-    if (!field && !VALUE_OPTIONS.has(flag)) throw new UsageError(`unknown option --${flag}`);
-    if (value === undefined) {
-      value = argv[i + 1];
-      if (value === undefined || value.startsWith('--')) throw new UsageError(`--${flag} needs a value`);
-      i += 1;
-    }
-    if (field) {
-      if (fields[field.field]) throw new UsageError(`${field.field} is given twice`);
-      fields[field.field] = field.fromFile ? { file: value } : { value };
-      continue;
-    }
-    if (opts[flag] !== undefined) throw new UsageError(`--${flag} is given twice`);
-    opts[flag] = value;
-  }
+  const field = (flag) => {
+    const f = fieldForFlag(flag);
+    return f && ((value) => {
+      if (fields[f.field]) throw new UsageError(`${f.field} is given twice`);
+      fields[f.field] = f.fromFile ? { file: value } : { value };
+    });
+  };
+  const { words, opts } = readOptions(argv, { flags: FLAG_OPTIONS, values: VALUE_OPTIONS, field });
 
   if (opts.help || words.length === 0 || words[0] === 'help') return { command: 'help', sub: '', name: 'help', opts, fields, write: false };
   const [command, maybeSub, ...rest] = words;
@@ -181,14 +149,8 @@ export function parseArgs(argv) {
   }
   if (rest.length) throw new UsageError(`unexpected "${rest[0]}"`);
   const name = sub ? `${command} ${sub}` : command;
-  const allowed = new Set(['config', 'help', ...spec[sub]]);
-  for (const k of Object.keys(opts)) {
-    if (!allowed.has(k)) throw new UsageError(`--${k} does not apply to "${name}"`);
-  }
   if (Object.keys(fields).length && name !== 'metadata set') throw new UsageError('field options apply only to "metadata set"');
-  for (const k of REQUIRED[name] || []) {
-    if (opts[k] === undefined) throw new UsageError(`"${name}" needs --${k}`);
-  }
+  checkOptions(name, opts, { allowed: ['config', 'help', ...spec[sub]], required: REQUIRED[name] });
   if (name === 'metadata set' && !Object.keys(fields).length && !opts['from-json']) {
     throw new UsageError('"metadata set" needs at least one field, e.g. --whats-new "..." or --description-file notes.txt');
   }
@@ -214,12 +176,9 @@ export function parseLocales(value) {
   return value.split(',').map((s) => s.trim()).filter(Boolean);
 }
 
-
 export function defaultConfigPath(home = os.homedir()) {
   return path.join(home, 'OneDrive', 'Documents', 'Flock', 'Apple-Review', 'asc-config.json');
 }
-
-const stripBom = (s) => String(s).replace(/^﻿/, '');
 
 /**
  * Each value comes from its environment variable when set, else from the JSON file
@@ -259,16 +218,9 @@ export function loadConfig({ env = process.env, configPath, home, readFile = fs.
 }
 
 /** Masks the app id, key id and issuer id wherever they would be printed. */
-export function makeRedactor(cfg) {
-  const pairs = [[cfg.appId, '{appId}'], [cfg.keyId, '{keyId}'], [cfg.issuerId, '{issuerId}']]
-    .filter(([v]) => v && String(v).length >= 4)
-    .map(([v, r]) => [String(v), r]);
-  return (text) => {
-    let s = String(text);
-    for (const [v, r] of pairs) s = s.split(v).join(r);
-    return s;
-  };
-}
+export const makeRedactor = (cfg) => redactor(
+  [[cfg.appId, '{appId}'], [cfg.keyId, '{keyId}'], [cfg.issuerId, '{issuerId}']].filter(([v]) => v && String(v).length >= 4)
+);
 
 function tokenSource(cfg) {
   let token = null;
@@ -283,8 +235,6 @@ function tokenSource(cfg) {
   };
 }
 
-const timeoutSignal = (ms) => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
-
 /** The API client. GETs retry twice on 429 and 5xx; writes are never retried. */
 export function makeClient({ fetchImpl, token, sleep, base = API_BASE }) {
   async function request(method, p, body) {
@@ -294,7 +244,7 @@ export function makeClient({ fetchImpl, token, sleep, base = API_BASE }) {
         method,
         headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: timeoutSignal(60000),
+        signal: AbortSignal.timeout(60000),
       });
       const text = await res.text();
       let json = null;
@@ -309,7 +259,7 @@ export function makeClient({ fetchImpl, token, sleep, base = API_BASE }) {
       const detail = json && Array.isArray(json.errors)
         ? json.errors.map((e) => [e.code, e.detail || e.title].filter(Boolean).join(': ')).join('; ')
         : text.slice(0, 300);
-      throw new AscError(`${method} ${p} -> HTTP ${res.status}${detail ? `: ${detail}` : ''}`, res.status, json && json.errors);
+      throw new ApiError(`${method} ${p} -> HTTP ${res.status}${detail ? `: ${detail}` : ''}`, res.status, json && json.errors);
     }
   }
   async function getAll(p) {
@@ -333,7 +283,6 @@ export function makeClient({ fetchImpl, token, sleep, base = API_BASE }) {
     getAll,
   };
 }
-
 
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const JPEG_SOF = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
@@ -442,7 +391,6 @@ export function readScreenshotDir(dir, { readdir = fs.readdirSync, readFile = fs
   files.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return { files: files.map((name) => ({ name, buf: readFile(path.join(dir, name)) })), ignored: ignored.sort() };
 }
-
 
 export const stateOf = (v) => (v && v.attributes ? v.attributes.appStoreState || v.attributes.appVersionState || null : null);
 const infoState = (i) => i.attributes.appStoreState || i.attributes.state || null;
@@ -767,26 +715,7 @@ export function checkField(field, value) {
   return null;
 }
 
-
-function finishPlan(ctx, args, problems) {
-  if (problems.length) {
-    ctx.say('');
-    ctx.say(`Refused, nothing changed (${problems.length} problem${problems.length === 1 ? '' : 's'}):`);
-    for (const p of problems) ctx.say(`  - ${p}`);
-    return EXIT.REFUSED;
-  }
-  if (args.opts['dry-run']) {
-    ctx.say('');
-    ctx.say('Dry run: nothing changed.');
-    return EXIT.OK;
-  }
-  if (!args.opts.yes) {
-    ctx.say('');
-    ctx.say('Nothing changed: add --yes to make these calls (--dry-run only prints them).');
-    return EXIT.UNCONFIRMED;
-  }
-  return null;
-}
+const finishPlan = (ctx, args, problems) => finish(ctx, args, problems, { calls: 'make these calls (--dry-run only prints them)' });
 
 async function runStatus(api, cfg, args, ctx) {
   const app = cfg.appId;
@@ -918,15 +847,15 @@ async function runScreenshotsList(api, cfg, args, ctx) {
 
 /** Download one screenshot as Apple serves it, at its own size, as PNG. */
 async function saveShot(ctx, shot, to) {
-  if (!shot.templateUrl || !shot.width || !shot.height) throw new AscError(`${shot.fileName}: Apple gave no image address to save it from`);
+  if (!shot.templateUrl || !shot.width || !shot.height) throw new ApiError(`${shot.fileName}: Apple gave no image address to save it from`);
   const url = shot.templateUrl.replace('{w}', shot.width).replace('{h}', shot.height).replace('{f}', 'png');
   // A public image host: the API token is never sent there.
-  const res = await ctx.fetchImpl(url, { method: 'GET', signal: timeoutSignal(60000) });
-  if (!res.ok) throw new AscError(`${shot.fileName}: saving the old image answered HTTP ${res.status}`, res.status);
+  const res = await ctx.fetchImpl(url, { method: 'GET', signal: AbortSignal.timeout(60000) });
+  if (!res.ok) throw new ApiError(`${shot.fileName}: saving the old image answered HTTP ${res.status}`, res.status);
   const buf = Buffer.from(await res.arrayBuffer());
   const info = inspectImage(buf);
   if (info.format !== 'png' || info.width !== shot.width || info.height !== shot.height) {
-    throw new AscError(`${shot.fileName}: the saved image is ${info.format || 'not an image'} ${info.width || '?'}x${info.height || '?'}, not the ${shot.width}x${shot.height} PNG expected`);
+    throw new ApiError(`${shot.fileName}: the saved image is ${info.format || 'not an image'} ${info.width || '?'}x${info.height || '?'}, not the ${shot.width}x${shot.height} PNG expected`);
   }
   ctx.fs.mkdirSync(path.dirname(to), { recursive: true });
   ctx.fs.writeFileSync(to, buf);
@@ -1008,11 +937,11 @@ async function waitForComplete(api, ctx, id, label) {
     if (st === 'COMPLETE') return { polls: i + 1 };
     if (st === 'FAILED') {
       const why = (ads.errors || []).map((e) => e.description || e.code).filter(Boolean).join('; ');
-      throw Object.assign(new AscError(`${label}: Apple marked the upload FAILED${why ? ` (${why})` : ''}`), { failed: true });
+      throw Object.assign(new ApiError(`${label}: Apple marked the upload FAILED${why ? ` (${why})` : ''}`), { failed: true });
     }
     await ctx.sleep(ctx.pollMs);
   }
-  throw Object.assign(new AscError(`${label}: still ${st} after ${Math.round((ctx.pollMs * ctx.maxPolls) / 1000)} s; run again to resume (a finished upload is kept)`), { timedOut: true });
+  throw Object.assign(new ApiError(`${label}: still ${st} after ${Math.round((ctx.pollMs * ctx.maxPolls) / 1000)} s; run again to resume (a finished upload is kept)`), { timedOut: true });
 }
 
 async function uploadScreenshot(api, ctx, setId, file) {
@@ -1023,8 +952,8 @@ async function uploadScreenshot(api, ctx, setId, file) {
       const part = file.buf.subarray(op.offset, op.offset + op.length);
       const headers = Object.fromEntries((op.requestHeaders || []).map((h) => [h.name, h.value]));
       // Apple's own upload address, signed: the API token is not sent.
-      const res = await ctx.fetchImpl(op.url, { method: op.method, headers, body: part, signal: timeoutSignal(120000) });
-      if (!res.ok) throw new AscError(`${file.name}: sending bytes ${op.offset}-${op.offset + op.length} answered HTTP ${res.status}`, res.status);
+      const res = await ctx.fetchImpl(op.url, { method: op.method, headers, body: part, signal: AbortSignal.timeout(120000) });
+      if (!res.ok) throw new ApiError(`${file.name}: sending bytes ${op.offset}-${op.offset + op.length} answered HTTP ${res.status}`, res.status);
     }
     await api.patch(`/v1/appScreenshots/${id}`, commitBody(id, file.md5));
     const w = await waitForComplete(api, ctx, id, file.name);
@@ -1269,38 +1198,14 @@ const RUNNERS = {
   'builds list': runBuildsList,
 };
 
-/**
- * deps (tests): { env, fetch, stdout, stderr, sleep, pollMs, maxPolls, config, token, fs,
- * now }.
- */
-export async function main(argv, deps = {}) {
-  const out = deps.stdout || ((s) => process.stdout.write(`${s}\n`));
-  const errOut = deps.stderr || ((s) => process.stderr.write(`${s}\n`));
-  let redact = (s) => String(s);
-  const ctx = {
-    say: (s = '') => out(redact(s)),
-    warn: (s) => errOut(redact(s)),
-    sleep: deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms))),
-    pollMs: deps.pollMs ?? POLL_MS,
-    maxPolls: deps.maxPolls ?? MAX_POLLS,
-    fetchImpl: deps.fetch || globalThis.fetch,
-    now: deps.now || (() => new Date()),
-    fs: deps.fs || fs,
-  };
-  let args;
-  try {
-    args = parseArgs(argv);
-  } catch (e) {
-    if (!(e instanceof UsageError)) throw e;
-    ctx.warn(`asc: ${e.message}`);
-    ctx.warn('Run with --help for the commands.');
-    return EXIT.USAGE;
-  }
-  if (args.command === 'help') {
-    ctx.say(HELP);
-    return EXIT.OK;
-  }
-  try {
+/** deps (tests): { env, fetch, stdout, stderr, sleep, pollMs, maxPolls, config, token, fs, now }. */
+export const main = makeMain({
+  tool: 'asc',
+  help: HELP,
+  parseArgs,
+  run(ctx, args, deps) {
+    ctx.pollMs = deps.pollMs ?? POLL_MS;
+    ctx.maxPolls = deps.maxPolls ?? MAX_POLLS;
     // Local inputs are checked before credentials are read or any call is made.
     let local = null;
     if (args.name === 'screenshots replace') {
@@ -1309,31 +1214,11 @@ export async function main(argv, deps = {}) {
     } else if (args.name === 'metadata set') {
       local = readFieldInputs(args, { readFile: ctx.fs.readFileSync });
     }
-    const cfg = deps.config || loadConfig({ env: deps.env || process.env, configPath: args.opts.config });
-    redact = makeRedactor(cfg);
+    const cfg = deps.config || loadConfig({ env: ctx.env, configPath: args.opts.config });
+    ctx.hide(makeRedactor(cfg));
     const token = deps.token ? () => deps.token : tokenSource(cfg);
-    const api = makeClient({ fetchImpl: ctx.fetchImpl, token, sleep: ctx.sleep });
-    return await RUNNERS[args.name](api, cfg, args, ctx, local);
-  } catch (e) {
-    if (e instanceof UsageError) {
-      ctx.warn(`asc: ${e.message}`);
-      return EXIT.USAGE;
-    }
-    if (e instanceof RefusedError) {
-      ctx.warn(`asc: ${e.message}`);
-      return EXIT.REFUSED;
-    }
-    ctx.warn(`asc: ${e instanceof AscError ? e.message : (e.stack || e.message)}`);
-    return EXIT.API;
-  }
-}
+    return RUNNERS[args.name](makeClient({ fetchImpl: ctx.fetchImpl, token, sleep: ctx.sleep }), cfg, args, ctx, local);
+  },
+});
 
-const isMain = (() => {
-  if (!process.argv[1]) return false;
-  const a = path.resolve(process.argv[1]);
-  const b = fileURLToPath(import.meta.url);
-  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
-})();
-if (isMain) {
-  main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
-}
+runIfMain(import.meta.url, main);

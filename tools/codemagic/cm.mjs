@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 /** tools/codemagic/cm.mjs: Codemagic builds from the command line. */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  ApiError, EXIT as BASE_EXIT, RefusedError, UsageError, checkOptions, finishPlan, jsonClient, makeMain, readOptions,
+  readToken, redactor, runIfMain, stripBom, tokenPath,
+} from '../lib/cli.mjs';
 
 export const API_BASE = 'https://codemagic.io/api/v3';
 export const SITE = 'https://codemagic.io';
-export const EXIT = Object.freeze({ OK: 0, API: 1, USAGE: 2, REFUSED: 3, UNCONFIRMED: 4, ENDED_BADLY: 5, STILL_RUNNING: 6 });
+export const EXIT = Object.freeze({ ...BASE_EXIT, ENDED_BADLY: 5, STILL_RUNNING: 6 });
 
 /* BuildStatus in the v3 schema (read 2026-11-05): eight stages a build passes
    through, and five ways it ends, of which only "finished" is a success. */
@@ -23,15 +26,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const YAML_PATH = path.resolve(HERE, '..', '..', 'codemagic.yaml');
 const ID_RE = /^[0-9a-f]{24}$/i;
 
-export class UsageError extends Error {}
-/** A check failed before anything was written. */
-export class RefusedError extends Error {}
-export class CmError extends Error {
-  constructor(message, status = null) {
-    super(message);
-    this.status = status;
-  }
-}
+export { UsageError };
 
 export const HELP = `cm: Codemagic builds for this app, from the command line.
 
@@ -59,7 +54,6 @@ Exit codes: 0 done, 1 an API call failed, 2 usage or configuration,
   3 refused before the write, 4 not confirmed (add --yes),
   5 wait: the build ended without finishing, 6 wait: still running at --timeout.`;
 
-
 const VALUE_OPTIONS = new Set(['branch', 'workflow', 'app', 'every', 'timeout', 'limit', 'out', 'token-file']);
 const FLAG_OPTIONS = new Set(['yes', 'dry-run', 'download', 'even-if-running', 'help']);
 const SPEC = {
@@ -76,34 +70,7 @@ const NUMBERS = { limit: [1, 50, 5], every: [5, 600, 30], timeout: [1, 600, 120]
 const BUILD_ID_HELP = '24 characters, 0-9 and a-f: the last part of the build page\'s address';
 
 export function parseArgs(argv) {
-  const words = [];
-  const opts = {};
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (!arg.startsWith('--')) {
-      words.push(arg);
-      continue;
-    }
-    const eq = arg.indexOf('=');
-    const flag = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
-    let value = eq === -1 ? undefined : arg.slice(eq + 1);
-    if (!flag) throw new UsageError(`"${arg}" is not an option`);
-    if (FLAG_OPTIONS.has(flag)) {
-      if (value !== undefined) throw new UsageError(`--${flag} takes no value`);
-      if (opts[flag]) throw new UsageError(`--${flag} is given twice`);
-      opts[flag] = true;
-      continue;
-    }
-    if (!VALUE_OPTIONS.has(flag)) throw new UsageError(`unknown option --${flag}`);
-    if (value === undefined) {
-      value = argv[i + 1];
-      if (value === undefined || value.startsWith('--')) throw new UsageError(`--${flag} needs a value`);
-      i += 1;
-    }
-    if (opts[flag] !== undefined) throw new UsageError(`--${flag} is given twice`);
-    opts[flag] = value;
-  }
-
+  const { words, opts } = readOptions(argv, { flags: FLAG_OPTIONS, values: VALUE_OPTIONS });
   if (opts.help || words.length === 0 || words[0] === 'help') return { command: 'help', id: null, opts, write: false };
   const [command, ...rest] = words;
   const spec = SPEC[command];
@@ -113,13 +80,7 @@ export function parseArgs(argv) {
   if (rest.length) throw new UsageError(`unexpected "${rest[0]}"`);
   if (spec.id && !ID_RE.test(id)) throw new UsageError(`"${id}" is not a Codemagic build id (${BUILD_ID_HELP})`);
 
-  const allowed = new Set(['token-file', 'help', ...spec.opts]);
-  for (const k of Object.keys(opts)) {
-    if (!allowed.has(k)) throw new UsageError(`--${k} does not apply to "${command}"`);
-  }
-  for (const k of spec.required || []) {
-    if (opts[k] === undefined) throw new UsageError(`"${command}" needs --${k}`);
-  }
+  checkOptions(command, opts, { allowed: ['token-file', 'help', ...spec.opts], required: spec.required });
   for (const [k, [lo, hi, dflt]] of Object.entries(NUMBERS)) {
     if (!spec.opts.includes(k)) continue;
     if (opts[k] === undefined) {
@@ -142,67 +103,19 @@ export function parseArgs(argv) {
   return { command, id, opts, write: command === 'start' };
 }
 
+export const defaultTokenPath = (home) => tokenPath('codemagic-token', home);
+export const loadToken = (options) => readToken({ vendor: 'Codemagic', envName: 'CODEMAGIC_TOKEN', fileName: 'codemagic-token' }, options);
 
-export function defaultTokenPath(home = os.homedir()) {
-  return path.join(home, '.secrets', 'flock', 'codemagic-token');
-}
-
-const stripBom = (s) => String(s).replace(/^\uFEFF/, '');
-
-/**
- * The token, from --token-file, else CODEMAGIC_TOKEN, else the default file (or the same
- * name with .txt, which is what Notepad saves).
- */
-export function loadToken({ env = process.env, tokenFile, home, readFile = fs.readFileSync, exists = fs.existsSync } = {}) {
-  if (!tokenFile && env.CODEMAGIC_TOKEN && env.CODEMAGIC_TOKEN.trim()) {
-    return { token: checkTokenShape(env.CODEMAGIC_TOKEN, 'CODEMAGIC_TOKEN'), source: 'CODEMAGIC_TOKEN' };
-  }
-  const file = tokenFile || defaultTokenPath(home);
-  const found = (tokenFile ? [file] : [file, `${file}.txt`]).find((f) => exists(f));
-  if (!found) {
-    throw new UsageError(tokenFile
-      ? `no token file at ${file}`
-      : `no Codemagic token. Save it as ${file} (the token alone, on one line) or set CODEMAGIC_TOKEN. `
-        + 'README.md beside this tool has the steps.');
-  }
-  return { token: checkTokenShape(readFile(found, 'utf8'), found), source: found };
-}
-
-function checkTokenShape(raw, where) {
-  let t = stripBom(raw).trim();
-  const quoted = /^(["'])(.*)\1$/.exec(t);
-  if (quoted) t = quoted[2].trim();
-  if (!t) throw new UsageError(`${where} is empty: it should hold the Codemagic API token`);
-  if (/\s/.test(t)) throw new UsageError(`${where} should hold the token alone, on one line (it holds more than one word or line)`);
-  if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(t)) throw new UsageError(`${where} holds NAME=value; it should hold the token alone`);
-  return t;
-}
-
-/** Masks each secret wherever it would be printed. */
-export function makeRedactor(secrets) {
-  const list = secrets.filter((s) => s && String(s).length >= 8).map(String);
-  return (text) => {
-    let s = String(text);
-    for (const v of list) s = s.split(v).join('{token}');
-    return s;
-  };
-}
-
-
-const timeoutSignal = (ms) => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
 const enc = encodeURIComponent;
 
-function errorDetail(json, text) {
-  if (json && (json.detail || Array.isArray(json.errors))) {
-    const parts = [];
-    if (json.detail) parts.push(String(json.detail));
-    for (const e of json.errors || []) {
-      if (e && e.message) parts.push(e.key ? `${e.key}: ${e.message}` : String(e.message));
-    }
-    return parts.length ? `: ${parts.join('; ')}` : '';
+function describe(json, res) {
+  const hint = res.status === 401 ? ' (Codemagic did not accept the token; README.md beside this tool says how to make one)' : '';
+  if (!json) return hint;
+  const parts = json.detail ? [String(json.detail)] : [];
+  for (const e of Array.isArray(json.errors) ? json.errors : []) {
+    if (e && e.message) parts.push(e.key ? `${e.key}: ${e.message}` : String(e.message));
   }
-  const t = String(text || '').trim().slice(0, 300);
-  return t ? `: ${t}` : '';
+  return parts.join('; ') + hint;
 }
 
 function retryDelay(res, attempt) {
@@ -211,44 +124,8 @@ function retryDelay(res, attempt) {
   return 2000 * (attempt + 1);
 }
 
-/** The API client. GETs retry twice on network errors, 429 and 5xx; the one write is never retried. */
-export function makeClient({ fetchImpl, token, sleep, base = API_BASE }) {
-  async function request(method, p, body) {
-    const retries = method === 'GET' ? 2 : 0;
-    for (let attempt = 0; ; attempt += 1) {
-      let res;
-      try {
-        res = await fetchImpl(base + p, {
-          method,
-          headers: {
-            'x-auth-token': token,
-            Accept: 'application/json',
-            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-          },
-          body: body === undefined ? undefined : JSON.stringify(body),
-          signal: timeoutSignal(60000),
-        });
-      } catch (e) {
-        if (attempt < retries) {
-          await sleep(retryDelay(null, attempt));
-          continue;
-        }
-        throw new CmError(`${method} ${p}: could not reach codemagic.io (${e.message})`, null);
-      }
-      const text = await res.text();
-      let json = null;
-      if (text) {
-        try { json = JSON.parse(text); } catch { json = null; }
-      }
-      if (res.ok) return json || {};
-      if (attempt < retries && (res.status === 429 || res.status >= 500)) {
-        await sleep(retryDelay(res, attempt));
-        continue;
-      }
-      const hint = res.status === 401 ? ' (Codemagic did not accept the token; README.md beside this tool says how to make one)' : '';
-      throw new CmError(`${method} ${p} -> HTTP ${res.status}${errorDetail(json, text)}${hint}`, res.status);
-    }
-  }
+function makeClient({ fetchImpl, token, sleep }) {
+  const request = jsonClient({ fetchImpl, base: API_BASE, headers: { 'x-auth-token': token }, sleep, describe, retryDelay });
   return {
     get: (p) => request('GET', p),
     post: (p, b) => request('POST', p, b),
@@ -268,7 +145,7 @@ async function allPages(api, p, cap = 20) {
 
 async function getBuild(api, id) {
   const j = await api.get(`/builds/${enc(id)}`);
-  if (!j.data || !j.data.id) throw new CmError(`GET /builds/${id} answered without a build`);
+  if (!j.data || !j.data.id) throw new ApiError(`GET /builds/${id} answered without a build`);
   return j.data;
 }
 
@@ -320,7 +197,6 @@ export function chooseApp(found, wanted) {
   throw new UsageError(`this token can see ${live.length} apps, so name one with --app or CODEMAGIC_APP_ID: `
     + `${live.map((a) => `${a.id} ${a.name}`).join('; ')}`);
 }
-
 
 const stripComment = (s) => String(s).replace(/\s+#.*$/, '');
 const unquote = (s) => {
@@ -375,7 +251,6 @@ function checkStartLocally(args, ctx) {
   }
   return { workflow: wf };
 }
-
 
 /** Milliseconds, or null. Accepts the +0000 offsets older Codemagic answers used. */
 export function parseTime(s) {
@@ -501,27 +376,6 @@ export function sendsToken(url) {
   }
 }
 
-
-function finishPlan(ctx, args, problems) {
-  if (problems.length) {
-    ctx.say('');
-    ctx.say(`Refused, nothing started (${problems.length} problem${problems.length === 1 ? '' : 's'}):`);
-    for (const p of problems) ctx.say(`  - ${p}`);
-    return EXIT.REFUSED;
-  }
-  if (args.opts['dry-run']) {
-    ctx.say('');
-    ctx.say('Dry run: nothing started.');
-    return EXIT.OK;
-  }
-  if (!args.opts.yes) {
-    ctx.say('');
-    ctx.say('Nothing started: add --yes to make this call (--dry-run only prints it).');
-    return EXIT.UNCONFIRMED;
-  }
-  return null;
-}
-
 async function runApps(api, args, ctx) {
   const found = await discoverApps(api);
   if (!found.apps.length) ctx.say('this token can see no apps');
@@ -605,12 +459,12 @@ async function runStart(api, args, ctx, local) {
   ctx.say('');
   ctx.say('Call:');
   ctx.say(`  POST ${API_BASE}/apps/${app.id}/builds ${JSON.stringify(body)}`);
-  const fin = finishPlan(ctx, args, problems);
+  const fin = finishPlan(ctx, args, problems, { done: 'started' });
   if (fin !== null) return fin;
 
   const j = await api.post(`/apps/${enc(app.id)}/builds`, body);
   const id = j.data && j.data.id;
-  if (!id) throw new CmError(`POST /apps/${app.id}/builds answered without a build id`);
+  if (!id) throw new ApiError(`POST /apps/${app.id}/builds answered without a build id`);
   ctx.say('');
   ctx.say(`Started build ${id} at ${fmtTime(now.getTime())}. Codemagic has accepted it; it queues before it runs.`);
   ctx.say(`  follow it   node tools/codemagic/cm.mjs wait ${id}`);
@@ -654,10 +508,10 @@ async function runWait(api, args, ctx) {
       if (ENDED.has(b.status)) break;
     } catch (e) {
       const young = ctx.now().getTime() - began < NOT_YET_VISIBLE_MS;
-      if (e instanceof CmError && e.status === 404 && young && b === null) {
+      if (e instanceof ApiError && e.status === 404 && young && b === null) {
         if (last !== 'not visible yet') ctx.say(`${fmtClock(ctx.now())}  not visible yet (Codemagic shows a new build after a short while)`);
         last = 'not visible yet';
-      } else if (e instanceof CmError && (e.status === null || e.status === 429 || e.status >= 500) && failures + 1 < MAX_FAILED_CHECKS) {
+      } else if (e instanceof ApiError && (e.status === null || e.status === 429 || e.status >= 500) && failures + 1 < MAX_FAILED_CHECKS) {
         // Not the build's own outcome, so not a reason to stop following it.
         failures += 1;
         ctx.warn(`cm: ${e.message}; checking again`);
@@ -715,15 +569,15 @@ async function runArtifacts(api, args, ctx) {
     try {
       res = await ctx.fetchImpl(url, {
         headers: sendsToken(url) ? { 'x-auth-token': ctx.token } : {},
-        signal: timeoutSignal(15 * 60 * 1000),
+        signal: AbortSignal.timeout(15 * 60 * 1000),
       });
     } catch (e) {
-      throw new CmError(`download of ${a.name}: ${e.message}`);
+      throw new ApiError(`download of ${a.name}: ${e.message}`);
     }
-    if (!res.ok) throw new CmError(`download of ${a.name} -> HTTP ${res.status}`, res.status);
+    if (!res.ok) throw new ApiError(`download of ${a.name} -> HTTP ${res.status}`, res.status);
     const buf = Buffer.from(await res.arrayBuffer());
     if (Number.isFinite(a.size_in_bytes) && a.size_in_bytes > 0 && buf.length !== a.size_in_bytes) {
-      throw new CmError(`download of ${a.name}: ${buf.length} bytes arrived and Codemagic lists ${a.size_in_bytes}; it was not saved`);
+      throw new ApiError(`download of ${a.name}: ${buf.length} bytes arrived and Codemagic lists ${a.size_in_bytes}; it was not saved`);
     }
     const part = `${targets[i]}.part`;
     ctx.fs.writeFileSync(part, buf);
@@ -743,65 +597,22 @@ const RUNNERS = {
 };
 
 /** deps (tests): { env, home, fetch, stdout, stderr, sleep, now, fs, cwd, yamlText }. */
-export async function main(argv, deps = {}) {
-  const out = deps.stdout || ((s) => process.stdout.write(`${s}\n`));
-  const errOut = deps.stderr || ((s) => process.stderr.write(`${s}\n`));
-  let redact = (s) => String(s);
-  const ctx = {
-    say: (s = '') => out(redact(s)),
-    warn: (s) => errOut(redact(s)),
-    sleep: deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms))),
-    now: deps.now || (() => new Date()),
-    fetchImpl: deps.fetch || globalThis.fetch,
-    fs: deps.fs || fs,
-    env: deps.env || process.env,
-    cwd: deps.cwd || process.cwd(),
-    yamlPath: YAML_PATH,
-    readYaml: () => (deps.yamlText !== undefined ? deps.yamlText : fs.readFileSync(YAML_PATH, 'utf8')),
-    token: null,
-  };
-  let args;
-  try {
-    args = parseArgs(argv);
-  } catch (e) {
-    if (!(e instanceof UsageError)) throw e;
-    ctx.warn(`cm: ${e.message}`);
-    ctx.warn('Run with --help for the commands.');
-    return EXIT.USAGE;
-  }
-  if (args.command === 'help') {
-    ctx.say(HELP);
-    return EXIT.OK;
-  }
-  try {
+export const main = makeMain({
+  tool: 'cm',
+  help: HELP,
+  parseArgs,
+  run(ctx, args, deps) {
+    ctx.cwd = deps.cwd || process.cwd();
+    ctx.yamlPath = YAML_PATH;
+    ctx.readYaml = () => (deps.yamlText !== undefined ? deps.yamlText : fs.readFileSync(YAML_PATH, 'utf8'));
     // Local inputs are checked before the token is read or any call is made.
     const local = args.command === 'start' ? checkStartLocally(args, ctx) : null;
-    if (typeof ctx.fetchImpl !== 'function') throw new UsageError('this needs Node 18 or later (no global fetch here)');
     const { token } = loadToken({ env: ctx.env, tokenFile: args.opts['token-file'], home: deps.home, readFile: ctx.fs.readFileSync, exists: ctx.fs.existsSync });
-    redact = makeRedactor([token]);
+    ctx.hide(redactor([[token, '{token}']]));
     ctx.token = token;
     const api = makeClient({ fetchImpl: ctx.fetchImpl, token, sleep: ctx.sleep });
-    return await RUNNERS[args.command](api, args, ctx, local);
-  } catch (e) {
-    if (e instanceof UsageError) {
-      ctx.warn(`cm: ${e.message}`);
-      return EXIT.USAGE;
-    }
-    if (e instanceof RefusedError) {
-      ctx.warn(`cm: ${e.message}`);
-      return EXIT.REFUSED;
-    }
-    ctx.warn(`cm: ${e instanceof CmError ? e.message : (e.stack || e.message)}`);
-    return EXIT.API;
-  }
-}
+    return RUNNERS[args.command](api, args, ctx, local);
+  },
+});
 
-const isMain = (() => {
-  if (!process.argv[1]) return false;
-  const a = path.resolve(process.argv[1]);
-  const b = fileURLToPath(import.meta.url);
-  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
-})();
-if (isMain) {
-  main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
-}
+runIfMain(import.meta.url, main);
