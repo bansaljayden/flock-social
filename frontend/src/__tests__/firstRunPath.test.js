@@ -49,7 +49,6 @@ describe('the location prompt waits for a map to be on screen', () => {
   });
 
   it('the map still locates itself once it is mounted', () => {
-    // The fix is about WHEN the component mounts.
     const init = codeOnly(region(
       MAP,
       'const MapLibreMapView = React.memo(',
@@ -73,8 +72,6 @@ describe('the location prompt waits for a map to be on screen', () => {
     ));
     expect(effect).toMatch(/localStorage\.getItem\('flock_location_enabled'\) === 'false'\) return/);
     expect(effect).toMatch(/if \(alreadyAnswered\) requestUserLocation\(\)/);
-    // An unconditional call is the regression. The only requestUserLocation()
-    // in this effect must be the guarded one.
     expect(effect.match(/requestUserLocation\(\)/g)).toHaveLength(1);
   });
 });

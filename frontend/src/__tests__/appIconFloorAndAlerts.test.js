@@ -66,8 +66,6 @@ describe('the 12px icon legibility floor holds across every call in App.js', () 
   });
 
   it('no icon is drawn below 12px', () => {
-    // 21 calls sat below the floor on 2026-08-14, the smallest at 9px inside
-    // the flock-list status chip. Failure prints every offender with its line.
     const tooSmall = sized.filter((c) => Number(c.size) < 12);
     expect(tooSmall).toEqual([]);
   });

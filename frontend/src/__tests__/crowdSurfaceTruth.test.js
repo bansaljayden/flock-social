@@ -18,12 +18,8 @@ test('the pre-peak push hedges, because the engine behind it is a category curve
   expect(alerts).toMatch(/title: `\$\{name\} usually peaks soon`/);
   expect(alerts).toMatch(/Places like it are usually \$\{soon\} around your flock time\./);
   expect(alerts).toMatch(/The busiest stretch usually starts around/);
-  // Scoped: the comment above the fix names hedgeLabel to explain why it is the
-  // wrong tool here.
   expect(alerts).not.toMatch(/hedgeLabel\(/);
   expect(alerts).not.toMatch(/hedgeLabel \} = require/);
-  // Scoped to the template, because the comment above the fix quotes the old
-  // words to explain what changed.
   expect(alerts).not.toMatch(/title: `\$\{name\} will be packed`/);
 });
 
@@ -54,7 +50,6 @@ test('the Now bar and the trend arrow copy every reading the dial draws, 0 inclu
   expect(card).toMatch(/const hasLiveNow = isNow && dialScore != null;/);
   expect(card).toMatch(/const liveScoreForNow = isNow \? dialScore : null;/);
   expect(card).toMatch(/const cur = dialScore != null \? dialScore : \(Number\.isFinite\(hourlyData\[0\]\?\.score\) \? hourlyData\[0\]\.score : null\);/);
-  // The three places that used to test the score itself for > 0.
   expect(card).not.toMatch(/isNow && Number\.isFinite\(score\) && score > 0/);
   expect(card).not.toMatch(/const cur = \(Number\.isFinite\(score\) && score > 0\)/);
 });

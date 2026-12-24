@@ -338,7 +338,6 @@ describe(s('the push plist step, run'), () => {
   });
 
   shellTest('a build where nothing compared the projects says so on the same line', () => {
-    // This is defect 2 of the last round, executed.
     const r = withPlist('google-service-staging.plist');
     expect(r.code).toBe(0);
     expect(r.out).toContain(

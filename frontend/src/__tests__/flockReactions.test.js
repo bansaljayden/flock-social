@@ -68,7 +68,6 @@ describe('the reaction actually leaves the device', () => {
   const handler = handlerSource();
 
   it('calls the server on both halves of the toggle', () => {
-    // The entire bug: this function used to end at setFlocks.
     expect(handler).toContain('removeReaction(messageId, emoji)');
     expect(handler).toContain('addReaction(messageId, emoji)');
   });
@@ -103,7 +102,6 @@ describe('one shape for one field', () => {
   it('the local toggle stores the same row the socket handlers store', () => {
     // socket: { emoji: data.emoji, user_id: data.userId, user_name: data.userName }
     expect(handler).toMatch(/\{\s*emoji,\s*user_id:/);
-    // And no longer the bare string it used to push.
     expect(handler).not.toContain('m.reactions.includes(reaction)');
   });
 

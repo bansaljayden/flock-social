@@ -118,8 +118,6 @@ describe('the screen', () => {
   });
 
   test('the composer draws ONE quote bar, the input bar\'s own', () => {
-    // The DM screen shipped two identical bars for a while by drawing its own
-    // strip and also passing replyTo. This surface only passes the prop.
     expect(chatDetailSrc).toMatch(/replyTo=\{flockReplyingTo && \{ \.\.\.flockReplyingTo, preview: messagePreview\(/);
     expect(chatDetailSrc).toMatch(/onCancelReply=\{\(\) => setFlockReplyingTo\(null\)\}/);
     expect(chatDetailSrc).not.toMatch(/Replying to \{/);

@@ -130,8 +130,6 @@ describe('the DM Share a venue sheet with an empty list', () => {
   });
 });
 
-// Six claims, and the last three are defects and not preferences.
-
 const THREAD = (messages) => ({ ...DM, messages });
 
 describe('the DM stream through the chat module', () => {
