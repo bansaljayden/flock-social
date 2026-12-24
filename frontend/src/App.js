@@ -6630,12 +6630,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     check();
   }, [applyEntitlements, showToast]);
   useEffect(() => () => clearTimeout(upgradePollRef.current), []);
-  // Back from a web checkout or the billing portal (PRO_RETURN, read at the
-  // bottom of this file). A purchase confirms, then waits up to ~30s for Pro
-  // to show, then re-reads the same entitlements snapshot the boot fetch
-  // reads. The portal only needs that re-read: a cancel or a card change may
-  // have just happened. Only in a build that sells on the web: off and the
-  // App Store build (iap) have no web checkout to come back from.
+  // PRO_RETURN is a web checkout or the billing portal: a purchase waits up to ~30s for Pro to
+  // show, the portal only needs the re-read. off and iap builds have neither.
   useEffect(() => {
     if (!(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap')) return undefined;
     const ret = PRO_RETURN;
@@ -6656,8 +6652,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       PRO_RETURN = null;
       refreshEntitlements();
       if (outcome === 'pro') {
-        // The plan is not known on this side of the redirect; the event
-        // records the store and leaves the plan 'unknown' rather than guess.
+        // The plan is not known on this side of the redirect.
         trackPurchaseCompleted('web');
         showToast("You're Pro.");
         if (ret.from === 'forecast' && ret.place) openVenueDetail(ret.place, null, { panMap: true });
@@ -6670,8 +6665,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [refreshEntitlements, showToast, openVenueDetail]);
   useEffect(() => {
     refreshEntitlements();
-    // Safe no-op on web; on iOS links RevenueCat's app_user_id to our user id so the
-    // webhook can flip is_premium for the right row.
+    // On iOS this links RevenueCat's app_user_id to our user id, so the webhook flips the right
+    // row.
     if (process.env.REACT_APP_PURCHASES !== 'off' && authUser?.id) {
       import('./services/purchases')
         .then(({ initPurchases }) => initPurchases(authUser.id))
@@ -6679,10 +6674,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Pro bought somewhere else (flockcorp.com, another device) reaches this
-  // copy only through the server, and nothing above re-read it for an app
-  // that was already open: someone who hit the Birdie limit, paid on the
-  // website and switched back still found Birdie locked until a restart.
+  // Pro bought elsewhere (the website, another device) reaches an app that was already open only
+  // through this.
   useEffect(() => {
     let lastRead = Date.now();
     const onForeground = () => {
@@ -6699,11 +6692,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     };
   }, [refreshEntitlements]);
 
-  // Draggable FAB positions — snap to corners, persisted in localStorage
-  // corner format: 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right'
+  // 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right'
   const [birdieCorner, setBirdieCorner] = useState(() => localStorage.getItem('flock_birdie_corner') || 'bottom-left');
-  // SOS stays DOCKED to the bottom row: a top corner parked
-  // it over the Discover search bar / screen headers.
+  // SOS stays docked to the bottom row: a top corner would cover the search bar and the headers.
   const [sosCorner, setSosCorner] = useState(() => {
     const saved = localStorage.getItem('flock_sos_corner') || 'bottom-right';
     return saved.includes('left') ? 'bottom-left' : 'bottom-right';
@@ -6716,20 +6707,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [sosAlertSending, setSosAlertSending] = useState(false);
   const [sosArmed, setSosArmed] = useState(false); // two-step confirm: first tap arms, second fires
 
-  /* The live alert, and why it outlives this component When an alert goes out, contacts
-     hold it until somebody tells them otherwise. */
   const [sosAlertAt, setSosAlertAt] = useState(() => {
     try {
       const raw = window.localStorage.getItem('flock.sosAlertAt');
       const n = raw ? Number(raw) : 0;
       return Number.isFinite(n) && n > 0 ? n : 0;
     } catch (_) {
-      // Private mode, or storage disabled. The band simply does not appear;
-      // nothing else on this screen depends on it.
+      // Storage disabled: the band does not appear.
       return 0;
     }
   });
-  /* This is what the band's sentence rests on. */
   const [sosContactsReached, setSosContactsReached] = useState(() => {
     try {
       const raw = window.localStorage.getItem('flock.sosContactsReached');
@@ -6763,8 +6750,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, []);
 
   const rememberSosAlert = useCallback((at, contactsReached = true) => {
-    // The most any live alert is known to have done: true, then 'maybe', then false. One that was
-    // stood down for some of its contacts ('untold') is no longer live.
+    // The most any live alert is known to have done: true, then 'maybe', then false. 'untold' is no
+    // longer live.
     const standing = standingSosAlert();
     const before = standing === 'untold' ? false : standing || false;
     keepSosAlert(at, !!at && (before === true || contactsReached === true || contactsReached || before));
@@ -6772,28 +6759,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   const sosAlertLive = sosAlertAt > 0 && (Date.now() - sosAlertAt) < SOS_CANCEL_WINDOW_MS;
 
-  /* So the numbers below are the real heights of the bottom chrome. */
-  // Both measured in a browser at 390x844 (no home-indicator inset).
+  // Measured in a browser at 390x844 (no home-indicator inset).
   const TAB_BAR_H = 82;             // nav[aria-label="Main"]
   const DISCOVER_FILTER_BAR_H = 49; // Discover's Filters row sits above the tab bar
   const FAB_DOCK_GAP = 12;
-  // The docked button itself: SafetyButton draws a 52px disc.
   const FAB_SIZE = 52;
-  // How far a button keeps from the side of the screen it rests on.
   const FAB_EDGE = 12;
   const dockedRowHeight = FAB_DOCK_GAP + FAB_SIZE;
-  // The Nest's strip above the tabs (components/nest/NestDock.js): the docked
-  // row and 8px over it. The Nest's scroll ends at its top, so nothing on the
-  // page ever passes under SOS.
+  // The Nest's scroll ends at the strip's top, so nothing on the page passes under SOS.
   const nestDockHeight = FAB_DOCK_GAP + FAB_SIZE + NEST_DOCK_EXTRA;
 
-  // Distance from the bottom of the phone frame to the bottom of a docked FAB.
   const fabDockBottom = useMemo(() => {
     const chrome = TAB_BAR_H + (currentTab === 'explore' ? DISCOVER_FILTER_BAR_H : 0) + FAB_DOCK_GAP;
     return `calc(var(--safe-bottom) + ${chrome}px)`;
   }, [currentTab]);
 
-  // Corner positions for FABs, `inset` px in from the side of the screen.
   const cornerStyle = useCallback((corner, inset) => {
     const isTop = corner.startsWith('top');
     const isLeft = corner.includes('left');
@@ -6803,13 +6783,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return pos;
   }, [fabDockBottom]);
 
-  /* The map's Google mark never rests under SOS: Google's attribution has to stay readable while
-     the pins show. With SOS docked on the left the map is told how far the docked row reaches up,
-     and the mark stands above it (googleMarkBottom in MapLibreMapView.js). Keyed on Safety being on
-     and not on the button being drawn, so the mark does not move when a sheet covers that corner. */
+  // Google's attribution must stay readable, so the mark stands above a left-docked SOS. Keyed on
+  // Safety being on, not on the button being drawn, so it does not move when a sheet covers that
+  // corner.
   const discoverMapLeftClear = safetyOn && sosCorner === 'bottom-left' ? dockedRowHeight : 0;
 
-  // Drag FABs — smooth 60fps transform, snap to nearest corner on release
   const handleFabPointerDown = useCallback((e, id) => {
     const el = e.currentTarget;
     try { el.setPointerCapture(e.pointerId); } catch (_) { /* synthetic/stale pointer ids have no capture */ }
@@ -6836,15 +6814,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const d = dragRef.current;
     if (!d) return false;
     const wasDrag = d.moved;
-    // Where the button is drawn as the finger lets go, the drag's transform
-    // included: the glide home starts here.
+    // Where the finger let go: the glide home starts here.
     const dropped = wasDrag ? d.el.getBoundingClientRect() : null;
     d.el.style.transform = '';
     d.el.style.willChange = '';
     d.el.style.cursor = 'grab';
     d.el.style.zIndex = '20';
     if (wasDrag) {
-      // Snap to nearest corner based on pointer position
       const container = d.el.parentElement;
       if (!container) return;
       const rect = container.getBoundingClientRect();
@@ -6853,14 +6829,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       const isLeft = cx < rect.width / 2;
       const isTop = cy < rect.height / 2;
       const corner = `${isTop ? 'top' : 'bottom'}-${isLeft ? 'left' : 'right'}`;
-      // Committed now rather than after this handler, so the corner is in the
-      // DOM for the glide to measure.
+      // Committed now, so the corner is in the DOM for the glide to measure.
       if (d.id === 'birdie') {
         flushSync(() => setBirdieCorner(corner));
         lsSet('flock_birdie_corner', corner);
         queueSync({ birdieCorner: corner });
       } else {
-        // SOS only moves left/right — it stays docked above the tab bar.
+        // SOS only moves left and right.
         const sos = isLeft ? 'bottom-left' : 'bottom-right';
         flushSync(() => setSosCorner(sos));
         lsSet('flock_sos_corner', sos);
@@ -6868,15 +6843,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       }
       glideFabHome(d.el, dropped);
     } else {
-      // A tap moved nothing: the transition the drag switched off comes back.
+      // A tap moved nothing: the transition comes back.
       d.el.style.transition = '';
     }
     dragRef.current = null;
     return wasDrag;
   }, []);
 
-  // Interests. Empty until somebody picks some: a default would be saved as theirs and used
-  // to choose the events they are shown.
+  // Empty until somebody picks some: a default would be saved as theirs.
   const [userInterests, setUserInterests] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('flock_interests') || 'null');
@@ -6884,7 +6858,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     } catch { /* malformed: fall through to no interests */ }
     return [];
   });
-  // The mount pass does not sync.
   const interestsSyncedRef = useRef(false);
   useEffect(() => {
     lsSet('flock_interests', JSON.stringify(userInterests));
@@ -6897,11 +6870,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     queueSync({ userInterests });
   }, [userInterests]);
   const [newInterest, setNewInterest] = useState('');
-  // Anyone can still type their own.
   const suggestedInterests = ['Sports', 'Food', 'Dancing', 'Karaoke', 'Comedy', 'Art', 'Trivia', 'Pool', 'Darts', 'Gaming'];
 
   // Loading, loaded and failed are three answers, so an outage does not read as "No events found
-  // nearby". The caller picks the featured list or a search by passing a query or not.
+  // nearby".
   const featuredSeqRef = useRef(0);
   const fetchFeaturedEvents = useCallback((locStr, query) => {
     if (!locStr) return;
@@ -6913,8 +6885,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     request
       .then(data => {
         if (seq !== featuredSeqRef.current) return;
-        // The server answers a Ticketmaster failure with 200 and an empty list (cached
-        // briefly), flagged `degraded`.
         if (data?.degraded) {
           setFeaturedEvents(null);
           setFeaturedEventsError('Ticketmaster is not answering right now.');
@@ -6937,15 +6907,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     fetchFeaturedEvents(`${userLocation.lat},${userLocation.lng}`, eventsSearchQuery);
   }, [showEventsView, userLocation, featuredEvents, featuredEventsLoading, featuredEventsError, eventsSearchQuery, fetchFeaturedEvents]);
 
-  // pullSettings() broadcasts the account's stored settings once it has them.
-  // Adopt the two this screen owns so a second device agrees with the first.
+  // A second device adopts what the account holds.
   const appliedPullRef = useRef(0);
   useEffect(() => {
     const onSettings = (e) => {
       if (e.pullSeq) appliedPullRef.current = Math.max(appliedPullRef.current, e.pullSeq);
       const s = e.detail || {};
       const fresh = (key) => s[key] !== undefined && s[key] !== null;
-      // What the account holds now, so adopting it below is not sent back.
+      // So adopting it below is not sent back.
       ['userInterests', 'pinnedFlockIds', 'flockOrder'].forEach((key) => {
         if (fresh(key) && Array.isArray(s[key])) accountListsRef.current[key] = JSON.stringify(s[key]);
       });
@@ -6960,46 +6929,40 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         lsSet('flock_crowd_alerts', on ? 'true' : 'false');
       }
       if (fresh('userInterests') && Array.isArray(s.userInterests)) setUserInterests(s.userInterests);
-      // Location goes through the switch's own handler, so Off drops the stored position too.
-      // userMode and mapType are read only at launch, on purpose.
+      // Through the switch's own handler, so Off drops the stored position too. userMode and
+      // mapType are read only at launch.
       if (fresh('locationEnabled')) {
         const on = String(s.locationEnabled) !== 'false';
         if (on !== locationEnabledRef.current) toggleLocation(on, { fromAccount: true });
       }
       if (fresh('pinnedFlockIds') && Array.isArray(s.pinnedFlockIds)) setPinnedFlockIds(s.pinnedFlockIds);
       if (fresh('flockOrder') && Array.isArray(s.flockOrder)) setFlockOrder(s.flockOrder);
-      // The Birdie and SOS buttons' places.
       if (fresh('birdieCorner') && /^(top|bottom)-(left|right)$/.test(String(s.birdieCorner))) setBirdieCorner(String(s.birdieCorner));
       if (fresh('sosCorner')) setSosCorner(String(s.sosCorner).includes('left') ? 'bottom-left' : 'bottom-right');
     };
     window.addEventListener('flock-settings-loaded', onSettings);
-    // Take it now if so (latestPull in services/userSettings.js), once.
+    // A pull that landed before this listener (latestPull in services/userSettings.js), once.
     const missed = latestPull();
     if (missed && missed.seq > appliedPullRef.current) onSettings({ detail: missed.values, pullSeq: missed.seq });
     return () => window.removeEventListener('flock-settings-loaded', onSettings);
   }, [toggleLocation]);
 
-  // Modals
   const [showSOS, setShowSOS] = useState(false);
   // The alert's arm goes with the sheet, however it closes.
   useEffect(() => {
     if (!showSOS) setSosArmed(false);
   }, [showSOS]);
 
-  // Admin Mode (for Revenue Simulator access)
   const [showAdminPrompt, setShowAdminPrompt] = useState(false);
 
-  // Venue Dashboard (for venue owners)
   const [venueTier, setVenueTier] = useState('free'); // 'free', 'premium', 'pro'
-  // The dashboard gates on this, not on the profile.
   const [venueTierKnown, setVenueTierKnown] = useState(false);
-  // When the plan ends, or null for no end date.
+  // null for no end date.
   const [venueTierEndsAt, setVenueTierEndsAt] = useState(null);
-  // `tier_source` is one of comp / admin / stripe (migration 040) and `tier_reason` is
-  // one of founding_comp / paid / admin / demo (the admin grant route's whitelist).
+  // tier_source: comp / admin / stripe. tier_reason: founding_comp / paid / admin / demo.
   const [venueTierSource, setVenueTierSource] = useState(null);
   const [venueTierReason, setVenueTierReason] = useState(null);
-  // Whether venue billing is on at all (VENUE_BILLING_ENABLED).
+  // VENUE_BILLING_ENABLED on the server.
   const [venueBillingOn, setVenueBillingOn] = useState(true);
   const [venueTab, setVenueTab] = useState('analytics'); // Lifted to App level to persist across re-renders
   const [adminTab, setAdminTab] = useState('overview'); // Lifted to App level to persist across re-renders. Overview is the money hub (screens/RevenueScreen.js).
@@ -7008,18 +6971,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [subscriptionPrice, setSubscriptionPrice] = useState(99); // Roost's list price, the one venue plan; a seed off any other price opens the simulator on a plan no venue can buy (it was 67, the midpoint of Roost and the retired middle plan)
   const [eventsPerVenue, setEventsPerVenue] = useState(12);
   const [avgSpend, setAvgSpend] = useState(120);
-  // The field stays for a what-if.
   const [takeRate, setTakeRate] = useState(0);
   const [operatingCosts, setOperatingCosts] = useState(2000);
-  // 'placeholder' until the hub's burn replaces it once ('seeded'), or the
-  // owner types a figure ('typed'), which nothing then overwrites.
+  // 'placeholder' until the hub's burn replaces it once ('seeded'), or the owner types ('typed'),
+  // which nothing overwrites.
   const [operatingCostsSource, setOperatingCostsSource] = useState('placeholder');
 
-  // A ref rather than a state guard, because the obvious `if (!researchLiveData)`
-  // version retries forever the moment the request fails: the failure leaves the
-  // data null, the loading flag flips back, the effect re-runs. Once per session
-  // on entry; after that the toggle and the Try again button are the ways to
-  // ask.
+  // Once per session: a guard on the data would retry forever the moment the request fails.
   const researchAskedRef = useRef(false);
   useEffect(() => {
     if (adminTab !== 'research' || researchAskedRef.current) return;
@@ -7027,7 +6985,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     fetchResearchLive(true);
   }, [adminTab, fetchResearchLive]);
 
-  // Same once-per-session read for the cost panel.
   const costsAskedRef = useRef(false);
   useEffect(() => {
     if ((adminTab !== 'costs' && adminTab !== 'projections') || costsAskedRef.current) return;
@@ -7035,7 +6992,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     fetchCosts(true);
   }, [adminTab, fetchCosts]);
 
-  // Check URL for admin/venue mode on mount — gated by role.
   const urlModeHandledRef = useRef(false);
   useEffect(() => {
     if (urlModeHandledRef.current || !authUser) return;
@@ -7043,8 +6999,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const urlParams = new URLSearchParams(window.location.search);
     const wantsAdmin = urlParams.get('admin') === 'true';
     if (wantsAdmin) {
-      // Off the address bar, so a reload after leaving the console does not open it
-      // again.
+      // So a reload after leaving the console does not open it again.
       try {
         urlParams.delete('admin');
         const query = urlParams.toString();
@@ -7058,34 +7013,28 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (wantsAdmin && authUser?.role === 'admin') {
       launchChoseScreenRef.current = true;
       venueRouteGenRef.current += 1;
-      // The link asks for the console by name, so it is the same choice as the mode
-      // picker's Admin Dashboard and Access (handleAdminModeSelect).
+      // The link asks for the console by name, the same choice as handleAdminModeSelect.
       rememberMode('admin');
       setUserMode('admin');
       setShowModeSelection(false);
       setCurrentScreen('adminRevenue');
     }
     if (urlParams.get('venue') === 'true' && (authUser?.role === 'venue_owner' || authUser?.role === 'admin')) {
-      // The server is the only thing that decides a tier; the profile load below supplies
-      // it.
+      // Only the server decides a tier.
       setCurrentScreen('venueDashboard');
     }
   }, [authUser]);
-
-  // Out here it would have run once, found null, and never run again.
 
   // Birdie is a helper for the screen you are on, not a follower.
   useEffect(() => {
     setAiChatMode('bubble');
   }, [currentTab, currentScreen]);
 
-  // Map venues loaded from Google Places API
-  // Start empty — venues load from API based on user's actual location
   const [allVenues, setAllVenues] = useState([]);
   const [mapVenuesLoaded, setMapVenuesLoaded] = useState(false);
-  // The places around the person, for the Nest. A search on the map replaces its pins, not these.
+  // For the Nest. A search on the map replaces its pins, not these.
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
-  // What is on near the person in the coming week, for the Nest.
+  // For the Nest: what is on near the person in the coming week.
   const [nightsNear, setNightsNear] = useState([]);
   const nightsSpot = locationEnabled ? roughSpot(userLocation) : null;
   const nightsRead = nightsHour();
@@ -7098,14 +7047,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { current = false; };
   }, [nightsSpot, nightsRead]);
 
-  // A failure now says it failed.
-
-  // Ref to track if initial venue load has been attempted (survives re-renders)
   const venueLoadAttemptedRef = useRef(false);
 
   const venuesFromLabel = userLocation ? null : NO_LOCATION_VIEW.label;
 
-  // Load diverse popular chain venues for vote panels (independent of map search)
   const loadPopularVenues = useCallback(() => {
     const at = userLocation || NO_LOCATION_VIEW;
     const locStr = `${at.lat},${at.lng}`;
@@ -7124,12 +7069,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       .catch(() => {});
   }, [userLocation, venuesToMapPins]);
 
-  // Core venue loading function Venues around a point WITHOUT claiming the user is
-  // standing on it.
+  // Venues around a point without claiming the person stands on it.
   const browseVenuesAt = useCallback((lat, lng) => {
     pinsSeqRef.current += 1;
     const mine = pinsSeqRef.current;
-    // From the cache or the network, an answer clears an earlier failure.
     const show = (venues) => {
       const pins = venuesToMapPins(venues);
       setAllVenues(pins);
@@ -7172,19 +7115,17 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const loadVenuesAtLocation = useCallback((lat, lng) => {
     rememberLocation(lat, lng);
     browseVenuesAt(lat, lng);
-    // Fetch featured events (non-blocking)
     if (!featuredEventsFetchedRef.current) {
       featuredEventsFetchedRef.current = true;
       fetchFeaturedEvents(`${lat},${lng}`);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rememberLocation, browseVenuesAt]);
-  // toggleLocation, far above, starts this when Location is turned on, so it
-  // reads it through a ref (it is declared after toggleLocation).
+  // toggleLocation, far above, starts this.
   const loadVenuesAtLocationRef = useRef(loadVenuesAtLocation);
   loadVenuesAtLocationRef.current = loadVenuesAtLocation;
 
-  // The Activities filter's own places, asked for once per point and added to the pins.
+  // Asked for once per point and added to the pins.
   const [activitiesAsked, setActivitiesAsked] = useState(false);
   const activitiesAskRef = useRef(null);
   useEffect(() => {
@@ -7221,8 +7162,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [category]);
   const activitiesLoading = activitiesAsked && category === 'Activities';
 
-  // Write freshly landed batch scores back into the pin list: the map pins and the heatmap read
-  // that, not crowdPredictions.
+  // Write freshly landed batch scores back into the pin list, which the map pins and the heatmap
+  // read.
   useEffect(() => {
     setAllVenues(prev => {
       let changed = false;
@@ -7232,8 +7173,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           changed = true;
           return { ...v, crowd: p.score, crowdLabel: p.label || v.crowdLabel };
         }
-        // A row the server withheld (a spent month, a venue not opened this
-        // month) takes back a number an earlier, unlocked read left behind.
+        // A row the server withheld takes back a number an earlier, unlocked read left.
         if (p && p.crowdLocked && (v.crowd != null || v.crowdLabel != null)) {
           changed = true;
           return { ...v, crowd: null, crowdLabel: null };
@@ -7244,8 +7184,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [crowdPredictions]);
 
-  // Request user geolocation and load venues
-  // forceRefresh=true forces fresh GPS + reloads popular chains near user
+  // forceRefresh forces a fresh GPS fix.
   const requestUserLocation = useCallback((forceRefresh = false) => {
     // The search box's X, the All chip and the crosshair come here with Location off too.
     if (!locationEnabledRef.current) return;
@@ -7255,7 +7194,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const loadLastKnown = () => loadVenuesAtLocation(parseFloat(savedLat), parseFloat(savedLng));
     const canAsk = geolocationAvailable();
 
-    // Use saved location immediately so map has data right away
     if (known && (!forceRefresh || !canAsk)) loadLastKnown();
 
     if (!canAsk) {
@@ -7289,23 +7227,19 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         trackLocationError(err, 'discover');
         if (taken !== pinsTakenRef.current) return;
         if (known) {
-          // Already loaded from saved above, unless this was a fresh ask.
           if (!forceRefresh) return;
           loadLastKnown();
           setLocationError(err && err.code === 1
             ? 'Location is still off on your device, so this is around where you were last. Turn it on in Settings, or search any place by name.'
             : 'Could not get your location just now, so this is around where you were last.');
         } else {
-          // A refused permission answers getCurrentPosition in a single frame,
-          // so tapping Try again cleared the banner and set it right back to the
-          // identical sentence with nothing a person could see having changed.
+          // A refused permission answers in a single frame, so the second try says something new.
           setLocationError(err && err.code === 1
             ? (forceRefresh
                 ? 'Location is still off, so this is Philadelphia, not you. Turn it on in your device Settings, then come back. Or search any place by name.'
                 : 'Location is off, so this is Philadelphia, not you. Turn it on in Settings, or search any place by name.')
             : 'Could not get your location just now, so this is Philadelphia. Try again, or search any place by name.');
-          // Something real and searchable to look at while that banner is up.
-          // Venues only: no blue dot, nothing stored, no distances computed.
+          // Something real to look at while that banner is up: no blue dot, nothing stored.
           browseVenuesAt(NO_LOCATION_VIEW.lat, NO_LOCATION_VIEW.lng);
         }
       },
@@ -7325,15 +7259,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setVenueQuery('');
       setVenueResults([]);
     }
-    // With location off nothing else would fill the map, so an earlier search's places stay on it.
+    // With location off nothing else would fill the map.
     if (!pinsFor || !locationEnabledRef.current) return;
     setMapVenuesLoaded(false);
     requestUserLocation();
   }, [pickingVenueForCreate]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Location is not asked for on the home tab, where nothing uses it. Tapping Explore, the All
-  // chip, "Try again" on the location banner or the settings toggle asks, because there the reason
-  // is what was just tapped.
+  // Never asked on the home tab, where nothing uses it.
   useEffect(() => {
     if (venueLoadAttemptedRef.current) return;
     venueLoadAttemptedRef.current = true;
@@ -7343,8 +7275,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (alreadyAnswered) requestUserLocation();
   }, [requestUserLocation]);
 
-  // Tapping an assistant whose whole job is what is open and busy nearby is as
-  // context-ful as tapping Explore, which already prompts.
+  // An assistant for what is open and busy nearby has a reason to ask.
   useEffect(() => {
     if (aiChatMode !== 'panel' && aiChatMode !== 'fullscreen' && aiChatMode !== 'inline') return;
     if (localStorage.getItem('flock_location_enabled') === 'false') return;
@@ -7352,10 +7283,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     requestUserLocation();
   }, [aiChatMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // No `|| flocks[0]` fallback, and its absence is the point.
+  // No `|| flocks[0]` fallback: it would draw another plan.
   const getSelectedFlock = useCallback(() => flocks.find(f => f.id === selectedFlockId), [flocks, selectedFlockId]);
 
-  // Haversine distance between two lat/lng points
   const distanceKm = useCallback((lat1, lng1, lat2, lng2) => {
     const R = 6371;
     const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -7364,18 +7294,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }, []);
 
-  // Printed in miles or kilometres by the device's region (lib/distance.js),
-  // the one format the search list, the results list and the events share.
   const calcDistance = useCallback((lat1, lng1, lat2, lng2) => formatDistance(distanceKm(lat1, lng1, lat2, lng2)), [distanceKm]);
 
-  // Local YYYY-MM-DD. toISOString() would shift the key by a day for anyone
-  // east of UTC, which put their plans on the wrong calendar cell.
+  // Local YYYY-MM-DD: toISOString() shifts the day for anyone east of UTC.
   const formatDateStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const getDaysInMonth = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
   const getFirstDayOfMonth = (d) => new Date(d.getFullYear(), d.getMonth(), 1).getDay();
 
-  // Flocks with a real time ARE plans, so they belong on the Plans calendar without
-  // anyone having to press "add to calendar" first.
+  // A flock with a time is a plan, so it is on the Plans calendar without being added.
   const calendarSourceFlocks = onCalendarTab ? flocks : null;
   const flockCalendarEvents = useMemo(() => (calendarSourceFlocks ? calendarSourceFlocks
     .filter(f => f.eventTime && f.status !== 'cancelled')
@@ -7408,18 +7334,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   const removedTempCalendarIdsRef = useRef(new Set());
 
-  // The DELETE half of the calendar, shared by the remove button and by the create's
-  // .then.
   const deleteSavedCalendarEvent = useCallback((row) => {
     calendarWritesRef.current += 1;
     deleteCalendarEvent(row.id).then(() => {
       calendarWritesRef.current += 1;
-      // A list that was read just before the delete landed can have put it back.
+      // A list read just before the delete landed can have put it back.
       setCalendarEvents(prev => prev.filter(e => e.id !== row.id));
     }).catch((err) => {
       calendarWritesRef.current += 1;
-      // "Event not found" is already gone, most often removed on another
-      // device, and that is what the tap asked for.
+      // Already gone, most often removed on another device.
       if (err?.status === 404) return;
       setCalendarEvents(prev => (prev.some(e => e.id === row.id) ? prev : [...prev, row]));
       if (err?.sessionExpired) return;
@@ -7428,8 +7351,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [showToast]);
 
-  // The old catch kept the optimistic row and said nothing, under a comment
-  // calling it "offline: keep the optimistic local copy for this session".
   const addEventToCalendar = useCallback((title, venue, date, time, color) => {
     const dateStr = typeof date === 'string' ? date : formatDateStr(date);
     const tempId = `tmp-${Date.now()}`;
@@ -7463,7 +7384,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     deleteSavedCalendarEvent(event);
   }, [deleteSavedCalendarEvent, closeEventForm]);
 
-  // A refused change leaves the form open, so what was typed is still there to send again.
+  // A refused change leaves the form open, so what was typed is still there.
   const saveCalendarEvent = useCallback((event, fields) => {
     // This form, and not a later one opened on the same event.
     const stillOpen = () => calendarEditRef.current === event;
@@ -7493,32 +7414,22 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }).finally(() => setCalendarSavingId((now) => (now === event.id ? null : now)));
   }, [showToast, closeEventForm]);
 
-  // Every reader in this file already guards.
   const addMessageToFlock = useCallback((flockId, message) => {
     setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, messages: [...(f.messages || []), message] } : f));
   }, []);
 
-  // Pull the persisted tallies (members + guest-link votes) for one flock.
   const votesLoadedRef = useRef(new Set());
-  // Each plan's line of vote writes (updateFlockVotes): the newest tap's number, how many
-  // are still open, the last one to wait on, and the tally a refusal goes back to.
+  // Per plan: the newest tap's number, how many writes are open, the last to wait on, and the tally
+  // a refusal goes back to.
   const voteWritesRef = useRef(new Map());
-  // A tally nobody could read is not a tally of nothing. The vote panel is a
-  // decision surface, and it said "No votes yet. Be the first to suggest a
-  // venue" when the read had failed.
+  // A tally nobody could read is not "No votes yet".
   const [votesError, setVotesError] = useState('');
-  /* Which plan's tally is in flight, not a bare boolean. Without it the panel said "No votes yet"
-     over votes that had not arrived. */
+  // Which plan's tally is in flight.
   const [votesLoadingFor, setVotesLoadingFor] = useState(null);
-  /* chatDetailProps is shorthand-only by contract (a test pins it), and every name in it
-     must bind to something never reassigned. */
+  // chatDetailProps is shorthand-only (a test pins it).
   const votesLoading = votesLoadingFor === selectedFlockId;
-  /* A ref rather than state because nothing renders off the set itself; the flock id it
-     is narrowed to is what changes. */
   const votesLoaded = votesLoadedRef.current.has(selectedFlockId);
 
-  // Settles when the read does, so the screen entry can tell whether its
-  // answer had a row to land in.
   const loadFlockVotes = useCallback((flockId) => {
     if (typeof flockId !== 'number') return Promise.resolve();
     setVotesLoadingFor(flockId);
@@ -7541,10 +7452,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       .finally(() => setVotesLoadingFor((cur) => (cur === flockId ? null : cur)));
   }, []);
 
-  // Birdie's hands, the confirm half.
   const confirmBirdieDraft = useCallback(async (draft) => {
-    // A card that already started its plan does not start another, even after Birdie is closed and
-    // reopened.
+    // A card that already started its plan does not start another.
     if (birdieBusyRef.current || !draft?.name || draft.startedFlockId) return;
     birdieBusyRef.current = true;
     setBirdieActionBusy(true);
@@ -7573,7 +7482,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         members: [],
         memberPreviews: [],
         memberCount: f.going_count ?? f.member_count ?? 1,
-        // What a bill actually divides by.
         billableCount: f.billable_count ?? f.member_count ?? null,
         time: formatEventTime(f.event_time || draft.event_time || null),
         eventTime: f.event_time || draft.event_time || null,
@@ -7597,7 +7505,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       hapticSuccess();
       newlyCreatedFlockRef.current = f.id;
       setFlocks(prev => [...prev, newFlock]);
-      // The card remembers the plan it started, and offers to open it instead.
+      // The card offers to open the plan it started.
       setAiMessages(prev => prev.map(m => (m.flockDraft === draft ? { ...m, flockDraft: { ...draft, startedFlockId: f.id } } : m)));
       if (hereRef.current === here) {
         setSelectedFlockId(f.id);
@@ -7628,7 +7536,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       }
       showToast(`Your vote for ${stage.venue.name} is in.`);
     } catch (err) {
-      // A plan that is gone, or no longer theirs, refuses every time: its offers go with the reason.
+      // A plan that is gone, or no longer theirs, refuses every time.
       if ([403, 404].includes(Number(err?.status))) {
         setAiMessages(prev => prev.map(m => (m.voteStage && String(m.voteStage.flock_id) === String(stage.flock_id)
           ? { ...m, voteStage: { ...m.voteStage, closed: true } }
@@ -7641,21 +7549,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [loadFlockVotes, showToast]);
 
-  // Same rollback as updateFlockVenue below: hold what was on screen, put it back when the
-  // vote is refused, and say so.
   const updateFlockVotes = useCallback((flockId, newVotes) => {
     const optimistic = Array.isArray(newVotes) ? newVotes : [];
-    // Captured before the optimistic write, so a refusal restores the tallies
-    // the user was actually looking at.
     const before = flocksRef.current.find(f => f.id === flockId) || null;
     const previousVotes = before ? (before.votes || []) : null;
     setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, votes: optimistic } : f));
     if (typeof flockId !== 'number') return;
-    // One vote per person per flock.
     hapticTap();
     const myVote = optimistic.find(v => (v.voters || []).includes('You'));
-    // What a failed vote goes back to: the last tally the server sent, or the tiles from before the
-    // first tap of this burst, never what an unsaved tap left.
+    // A failed vote goes back to the server's last tally, or the tiles before this burst, never an
+    // unsaved tap's.
     const line = voteWritesRef.current.get(flockId) || { seq: 0, open: 0, tail: null, base: null };
     voteWritesRef.current.set(flockId, line);
     if (line.open === 0) line.base = previousVotes;
@@ -7678,22 +7581,18 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       })
       .then((data) => {
         if (data?.replaced) return;
-        // What the server holds now, whichever tap this was.
         if (Array.isArray(data?.votes)) line.base = normalizeVotes(data.votes, meRef.current, line.base || []);
         if (!newest()) return;
         setFlocks(prev => prev.map(f => (
           f.id === flockId ? { ...f, votes: normalizeVotes(data?.votes, meRef.current, f.votes) } : f
         )));
-        // Saved, and the tally read after it failed (routes/venues.js tallyAfterCommit
-        // answers votes: null).
+        // Saved, but the tally read after it failed.
         if (data?.tallyUnavailable) loadFlockVotes(flockId);
-        // The answer carries the whole tally. When the read on entry had
-        // failed, the home screen still went by the list's older "has not
-        // voted" and kept "Needs your vote" over a plan just voted on.
+        // Without this the home screen keeps "Needs your vote" when the read on entry had failed.
         else if (Array.isArray(data?.votes)) votesLoadedRef.current.add(flockId);
       })
       .catch((err) => {
-        // A newer tap owns the tiles now, and its own answer will settle them.
+        // A newer tap owns the tiles now.
         if (!newest()) return;
         const back = line.base;
         if (back) setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, votes: back } : f));
@@ -7709,10 +7608,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     othersOnPlan(flocksRef.current.find(f => f.id === flockId), meRef.current?.id) ? `${lead} Everyone in the flock has been told.` : lead
   ), []);
 
-  // saveFlockVenue() leaves out null fields, because the server refuses `venue_latitude:
-  // null`, and handles sign-in, session expiry and the error text.
-  // A plan's picks are sent one after another, so the server ends on the last one, and only the
-  // newest pick's answer changes the screen. `held` is what a refusal goes back to.
+  // Picks are sent one after another, so the server ends on the last. Only the newest pick's answer
+  // changes the screen, and `held` is what a refusal goes back to.
   const venueWritesRef = useRef(new Map());
   const updateFlockVenue = useCallback((flockId, venue) => {
     const vName = venue.name;
@@ -7723,8 +7620,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const vPhoto = venue.photo_url || null;
     const vRating = venue.stars || venue.rating || null;
     const vPriceLevel = venue.price_level || null;
-    // What is on screen right now, so a refusal can put it back rather than
-    // leaving the user looking at a venue the flock is not actually at.
     const before = flocksRef.current.find(f => f.id === flockId) || null;
     const line = venueWritesRef.current.get(flockId) || { newest: 0, tail: null, held: null };
     venueWritesRef.current.set(flockId, line);
@@ -7736,7 +7631,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         venueRating: before.venueRating, venuePriceLevel: before.venuePriceLevel, status: before.status,
       };
     }
-    // Confirmed in the same write, not a second PUT.
     const confirming = venue.status === 'confirmed';
     const previousStatus = before ? before.status : null;
     const lockingIn = confirming && previousStatus !== 'confirmed' && previousStatus !== 'locked';
@@ -7745,8 +7639,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       hapticLocked();
     }
     setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, venue: vName, venueAddress: vAddr, venueId: vId, venueLat: vLat, venueLng: vLng, venuePhoto: vPhoto, venueRating: vRating, venuePriceLevel: vPriceLevel } : f));
-    // A flock that exists only in local state (no numeric id) has nothing to
-    // save against; the optimistic write is the whole story.
+    // A local flock (no numeric id) has nothing to save against.
     if (typeof flockId !== 'number') return Promise.resolve(true);
     const send = () => saveFlockVenue(flockId, { name: vName, addr: vAddr, place_id: vId, lat: vLat, lng: vLng, rating: vRating, photo_url: vPhoto, status: confirming ? 'confirmed' : undefined });
     const save = line.tail ? line.tail.then(send) : send();
@@ -7754,7 +7647,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     line.tail = tail;
     return save
       .then((data) => {
-        // Assigning the raw value would point an <img> at the frontend origin.
+        // The raw value would point an <img> at the frontend origin.
         const saved = data?.flock;
         if (!saved) return;
         const asSaved = (f) => ({
@@ -7781,28 +7674,25 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         if (previous) setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, ...previous } : f));
         // Only a lock-in that was on screen and has just been taken back.
         hapticRefused(err, lockingIn && !!previous);
-        // A dead session already announced itself through api.js's own toast.
+        // A dead session already said so through api.js.
         if (!err?.sessionExpired) showToast(userMessage(err, confirming ? "Couldn't lock this in. Try again." : "Couldn't save that venue. Try again."), 'error');
         return false;
       });
   }, [showToast, saidToOthers]);
 
-  // Lock a plan in: planning -> confirmed.
   const confirmFlockPlan = useCallback((flockId) => {
     const before = flocksRef.current.find(f => f.id === flockId) || null;
     const previousStatus = before ? before.status : null;
     if (previousStatus === 'confirmed' || previousStatus === 'locked') return Promise.resolve(true);
     setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, status: 'confirmed' } : f));
-    // The plan's biggest moment, felt as it lands on screen, on the same beat the status
-    // changes.
+    // On the same beat the status changes.
     hapticLocked();
     if (typeof flockId !== 'number') return Promise.resolve(true);
     return setFlockStatus(flockId, 'confirmed')
       .then(() => {
-        // Again, for a list read that landed during the wait with the plan as it was.
+        // Again, for a list read that landed during the wait.
         setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, status: 'confirmed' } : f));
-        // The server pushes "It's happening!" to every other accepted member
-        // after it answers, so this only has to speak to the person who tapped.
+        // The server pushes to every other member itself.
         showToast(saidToOthers('Locked in.', flockId));
         return true;
       })
@@ -7814,7 +7704,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       });
   }, [showToast, saidToOthers]);
 
-  // Open the "who showed up" sheet for a flock.
   const [rosterError, setRosterError] = useState(false);
   const [rosterAttempt, setRosterAttempt] = useState(0);
   const retryRoster = useCallback(() => { setRosterError(false); setRosterAttempt(n => n + 1); }, []);
@@ -7825,7 +7714,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (accepted.length === 0) return false;
     setAttendanceFlockId(flockId);
     setAttendanceMembers(accepted);
-    // Seeded from the roster, not from true.
     const checks = {};
     accepted.forEach(m => { checks[m.id] = (m.attendance || 'unmarked') !== 'no_show'; });
     setAttendanceChecks(checks);
@@ -7833,7 +7721,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return true;
   }, []);
 
-  // Mark a flock as completed (post-hangout).
   const markFlockCompleted = useCallback((flockId) => {
     const before = flocksRef.current.find(f => f.id === flockId) || null;
     const previousStatus = before ? before.status : null;
@@ -7841,11 +7728,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (typeof flockId !== 'number') return Promise.resolve();
     return setFlockStatus(flockId, 'completed')
       .then(async () => {
-        // Again, as in confirmFlockPlan.
         setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, status: 'completed' } : f));
         if (openAttendanceSheet(flockId)) return;
-        // No roster in memory (the read failed, or the screen never loaded one): fetch it
-        // and try once more, so the night's attendance is not silently skipped.
+        // No roster in memory: fetch it and try once more, so attendance is not silently skipped.
         try {
           const data = await getFlock(flockId);
           const members = (data.members || []).map(m => ({ id: m.id, name: m.name, image: m.profile_image_url || null, status: m.status, reconfirmed: m.reconfirmed === true, attendance: m.attendance || 'unmarked' }));
@@ -7861,7 +7746,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       });
   }, [showToast, openAttendanceSheet]);
 
-  // Call a live plan off: planning or confirmed -> cancelled.
   const cancelFlockPlan = useCallback((flockId) => (
     setFlockStatus(flockId, 'cancelled')
       .then(() => {
@@ -7875,7 +7759,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       })
   ), [showToast, saidToOthers]);
 
-  // Set or change a flock's time.
   const saveFlockEventTime = useCallback(async (flockId, isoString) => {
     const data = await setFlockEventTime(flockId, isoString);
     const saved = data?.flock?.event_time || isoString;
@@ -7892,7 +7775,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return saved;
   }, []);
 
-  // AI Response - powered by Gemini via backend
   const sendAiMessage = useCallback(async () => {
     if (aiSendingRef.current) return;
     const currentAiInput = aiInputValueRef.current;
@@ -7906,28 +7788,23 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const newMessages = [...withoutFailedTry(aiMessages, userMessage), userEntry];
     setAiMessages(newMessages);
     aiInputValueRef.current = '';
-    // The ref has to come down with the state.
     aiInputHasTextRef.current = false;
     setAiInputHasText(false);
     if (aiInputRef.current) aiInputRef.current.value = '';
     setAiTyping(true);
 
     try {
-      // Use app's existing location state (read fresh from ref to avoid stale closure)
+      // From the ref, or this closure sends a stale position.
       const ctx = birdieContextRef.current || {};
       const loc = ctx.userLocation;
       const location = loc ? { lat: loc.lat, lng: loc.lng } : null;
-      // How old that position is, when it is a fix the device answered, so Birdie says
-      // how far a venue is only from where the person actually is
+      // So Birdie says how far a venue is only from where the person actually is
       // (lib/birdieLocation.js).
       const locationAgeSec = birdieLocationAgeSec(location, deviceFixRef.current);
 
-      // Snapshot of where the user is in the app right now — lets Birdie answer
-      // questions like "is this place busy?" or "who's in this flock?"
+      // So Birdie can answer "is this place busy?" or "who's in this flock?"
       const currentContext = toAiWireContext(ctx);
 
-      // Send the last AI_CHAT_MAX_MESSAGES turns, which is everything the server will
-      // take.
       let outgoing = trimAiHistory(newMessages);
       const carded = toAiCarded(outgoing);
       if (carded.length > 0) currentContext.carded = carded;
@@ -7936,10 +7813,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       try {
         response = await sendAiChat(toAiWireMessages(outgoing), location, currentContext, locationAgeSec);
       } catch (err) {
-        // Exactly once, and only when the retry would actually send FEWER
-        // messages than the attempt that just failed. A retry that resends the
-        // same payload is a request that cannot succeed, and looping on it
-        // would spend the daily meter on nothing.
+        // Exactly once, and only when the retry would send fewer messages: the same payload cannot
+        // succeed and spends the daily meter.
         const serverMax = Number(err?.data?.maxMessages);
         if (err?.code !== 'CONVERSATION_TOO_LONG'
           || !Number.isInteger(serverMax) || serverMax < 1 || serverMax >= outgoing.length) throw err;
@@ -7948,20 +7823,17 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       }
       if (typeof response.remaining === 'number') {
         setAiRemaining(response.remaining);
-        // The same timer the 429 below arms, from the reply that spent the
-        // last chirp; any other reply clears it.
+        // The timer the 429 below arms, from the reply that spent the last chirp.
         setAiResetsAt(aiResetsAtFromReply(response));
       }
       setAiMessages(prev => [...prev, { role: 'assistant', text: response.text, venues: response.venues || [], navigate: response.navigate || null, flockDraft: response.flock_draft || null, voteStage: response.vote_stage || null }]);
     } catch (err) {
       if (err?.code === 'UPGRADE_REQUIRED') {
-        // Free-tier daily meter hit — Birdie pitches Pro in character, then the paywall
-        // sheet opens with the birdie-specific headline.
+        // The free daily limit.
         const resetsAt = err?.data?.resetsAt || null;
         setAiResetsAt(resetsAt);
         const back = resetsAt ? `after ${localeTime(new Date(resetsAt), 'en-US', { hour: 'numeric', minute: '2-digit' })}` : 'tomorrow';
-        // A REACT_APP_PURCHASES=off build sells nothing, so it states the limit and when
-        // it lifts, and opens no sheet.
+        // A build that sells nothing states the limit and opens no sheet.
         const limitText = (process.env.REACT_APP_PURCHASES !== 'off')
           ? `that's my 10 free chirps for today. Flock Pro bumps me to 150 a day, or catch me ${back}.`
           : `You've reached today's limit. Try again ${back}.`;
@@ -7969,8 +7841,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setAiRemaining(0);
         if ((process.env.REACT_APP_PURCHASES !== 'off')) setPaywallTrigger('birdie');
       } else if (err?.code === 'BIRDIE_CONSENT_REQUIRED') {
-        // Take the question back out of the thread, put it back in the box, and let the
-        // panel ask; after Allow it is one tap to resend.
+        // The question goes back in the box, so after Allow it is one tap to resend.
         setAiMessages(prev => prev.filter(m => m !== userEntry));
         aiInputValueRef.current = userMessage;
         aiInputHasTextRef.current = true;
@@ -7978,17 +7849,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         if (aiInputRef.current) aiInputRef.current.value = userMessage;
         if (onUserPatch) onUserPatch({ birdie_ai_consent_at: null });
       } else if (err?.code === 'CONVERSATION_TOO_LONG') {
-        // Reaching here means the retry above could not make the payload any
-        // smaller, so trimming is not the answer and saying "try again" would
-        // be a suggestion that cannot work. New chat is a real button in the
-        // header, two inches from this sentence.
+        // The retry could not make the payload any smaller, so "try again" could not work.
         setAiMessages(prev => [...prev, { role: 'assistant', error: true, text: "this thread got long for me. tap New chat up top and ask me that again." }]);
       } else {
         const serverSaid = birdieRefusalText(err);
         const failed = { role: 'assistant', error: true, text: serverSaid || 'hmm gimme a sec, hit me again' };
-        // Only over an empty box: the person may already be typing the next
-        // thing. A refusal written for them ("type something first") is not
-        // one to send again.
+        // Only over an empty box, and never for a refusal written for them.
         const mayRetry = !serverSaid || err?.status === 429;
         if (mayRetry) failed.retryOf = userMessage;
         setAiMessages(prev => [...prev, failed]);
@@ -8008,7 +7874,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [aiMessages]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Every control that puts words in Birdie's box goes through here.
   const fillAiInput = useCallback((text, { send = false } = {}) => {
     const value = typeof text === 'string' ? text : '';
     aiInputValueRef.current = value;
@@ -8022,7 +7887,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     aiInputRef.current?.focus();
   }, [sendAiMessage]);
 
-  // Clear the thread and start over.
   const startNewAiChat = useCallback(() => {
     if (aiSendingRef.current) return;
     setAiMessages([]);
@@ -8035,10 +7899,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, []);
 
-  // Keep Birdie's context ref fresh — sendAiMessage's useCallback closure
-  // would otherwise capture stale screen/flock/venue values.
   useEffect(() => {
-    // Only while they are on it.
     const onFlock = currentScreen === 'chatDetail' || currentScreen === 'detail';
     const flock = onFlock ? (flocks.find(f => f.id === selectedFlockId) || null) : null;
     birdieContextRef.current = {
@@ -8050,17 +7911,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     };
   }, [currentScreen, currentTab, userLocation, selectedFlockId, flocks, activeVenue]);
 
-  // The counter stays here, handed over as a prop, so that what the reader has already
-  // seen survives closing and reopening Birdie.
+  // Here, so what the reader has seen survives closing and reopening Birdie.
   const aiMsgCountRef = useRef(0);
 
-  // No `|| flocks[0]` fallback here either (see getSelectedFlock).
+  // No `|| flocks[0]` here either.
   const selectedFlock = useMemo(
     () => flocks.find(f => f.id === selectedFlockId),
     [flocks, selectedFlockId]
   );
-  // Shared budget-filtered venue list — used in search results overlay and share-to-chat modal.
-  // Placed high so unrelated state changes (typing) don't recompute.
   const budgetMaxPL = useMemo(
     () => (budgetStatus?.isReady && budgetStatus?.ceiling ? getMaxPriceLevel(budgetStatus.ceiling) : 4),
     [budgetStatus, getMaxPriceLevel]
@@ -8069,10 +7927,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     () => allVenues.filter(v => !v.price_level || v.price_level <= budgetMaxPL),
     [allVenues, budgetMaxPL]
   );
-  // Keyed on the LAST message, not on how many there are.
 
-  // Writing through to localStorage in the same place keeps the stored copy and the ref
-  // from ever disagreeing.
   const [docVisible, setDocVisible] = useState(() => (
     typeof document === 'undefined' || document.visibilityState === 'visible'
   ));
@@ -8083,8 +7938,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
 
-  // Redraws on the minute while the app is on screen, for everything that reads the clock: a plan
-  // that has started, "set 3 min ago", the calendar's today, a check-in window opening.
+  // Everything that reads the clock is redrawn by this: a plan that has started, "set 3 min ago",
+  // the calendar's today, a check-in window opening.
   const [, setClockMinute] = useState(0);
   useEffect(() => {
     if (!docVisible) return undefined;
@@ -8113,19 +7968,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const key = `${selectedFlockId}:${newest}`;
     if (readPutRef.current !== key) {
       readPutRef.current = key;
-      // Best effort, same contract as markDmRead: a failed mark is a stale badge on the
-      // next load, not a lost message.
       markFlockRead(selectedFlockId, newest).catch(() => {
         if (readPutRef.current === key) readPutRef.current = '';
       });
     }
   }, [currentScreen, selectedFlockId, selectedFlock?.messages, docVisible]);
 
-  // The row badge clears the moment the chat is open, exactly like a DM row.
-  // The cursor PUT above is what keeps it cleared across reloads.
+  // The cursor PUT above keeps the badge cleared across reloads.
   useEffect(() => {
-    // Same visibility gate as the cursor PUT above, for the same reason: a
-    // hidden tab is not reading anything.
+    // A hidden tab is not reading anything.
     if (currentScreen !== 'chatDetail' || !selectedFlockId || !docVisible) return;
     setFlocks(prev => {
       const fi = prev.findIndex(f => f.id === selectedFlockId && (f.unread || 0) !== 0);
@@ -8136,7 +7987,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [currentScreen, selectedFlockId, selectedFlock?.messages, selectedFlock?.unread, docVisible]);
 
-  // The receipt that names a person (migration 065)
   const openPutRef = useRef('');
   useEffect(() => {
     if (currentScreen !== 'chatDetail' || !selectedFlockId || !docVisible) return;
@@ -8151,40 +8001,33 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [currentScreen, selectedFlockId, selectedFlock?.messages, docVisible]);
 
-  // Load suggested users when opening Create screen
   useEffect(() => {
     if (currentScreen === 'create') loadSuggestedUsers();
     if (currentScreen === 'addFriends') loadAddFriendsData();
   }, [currentScreen, loadSuggestedUsers, loadAddFriendsData]);
 
-  // One effect rather than a call at each of the twelve navigations, because the twelfth
-  // is the one somebody forgets.
+  // One effect, not a call at each navigation.
   useEffect(() => {
     trackScreenView(currentScreen);
   }, [currentScreen]);
 
   const [messagesLoading, setMessagesLoading] = useState(false);
-  // Screen entry sets it; the reconnect catch-up does not, because that runs under a
-  // thread the user is already reading and must not replace it with a skeleton.
+  // Screen entry sets it; a reconnect catch-up must not replace a thread being read with a
+  // skeleton.
   const [dmMessagesLoading, setDmMessagesLoading] = useState(false);
 
-  /* A thread nobody could read is not an empty thread. Both history loaders
-     caught a refused read, released the catch-up throttle and set nothing
-     else, so the screen fell through to its empty state: "Nothing here yet.
-  */
+  // A thread nobody could read is not an empty thread.
   const [messagesError, setMessagesError] = useState('');
   const [dmMessagesError, setDmMessagesError] = useState('');
   const prevFlockIdRef = useRef(null);
   const newlyCreatedFlockRef = useRef(null);
 
-  // Shared by the X and by the Turn on button on the notifications row in a flock chat.
   const dismissNotifAsk = useCallback(() => {
     setNotifAskDismissed(true);
     try { localStorage.setItem('flock_notif_ask_dismissed', 'true'); } catch (err) { /* private mode */ }
   }, []);
   const sharingLocationRef = useRef(sharingLocationForFlock);
   sharingLocationRef.current = sharingLocationForFlock;
-  // How much has been heard live about each plan's people.
   const rosterNewsRef = useRef({});
   useEffect(() => {
     const heard = (data) => {
@@ -8194,7 +8037,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => offs.forEach((off) => off());
   }, []);
   const readRoster = useCallback((flockId) => readUntilQuiet(() => getFlock(flockId), () => rosterNewsRef.current[flockId]), []);
-  // One flock's roster, guests and momentum, refetched.
   const refreshFlockRoster = useCallback(async (flockId) => {
     if (!flockId) return;
     try {
@@ -8202,8 +8044,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       const accepted = (data.members || []).filter(m => m.status === 'accepted');
       const members = accepted
         .filter(m => !blockedIdsRef.current.has(String(m.id)))
-        // Attendance is what the banner reads. AttendanceModal writes it back
-        // onto these rows when a sheet is saved, precisely so "Who showed up?"
+        // AttendanceModal writes attendance back onto these rows.
         .map(m => ({
           id: m.id,
           name: m.name,
@@ -8212,9 +8053,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           attendance: m.attendance || 'unmarked',
           reconfirmed: m.reconfirmed === true,
         }));
-      // The headcount has to come down with the faces.
+      // The headcount comes down with the faces.
       const hidden = Math.max(0, (data.flock?.member_count ?? accepted.length) - members.length);
-      // Guests RSVP from the public share link and have no account.
       const guests = (data.guests || []).map(g => ({
         id: g.id, guestId: guestRsvpId(g), name: g.name, status: g.status, isGuest: true, reconfirmed: g.reconfirmed === true,
       }));
@@ -8224,39 +8064,29 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             ...f,
             members,
             guests,
-            // Everyone the server listed, whatever they answered, for the plan screen's
-            // "Going (3 of 5)".
+            // Everyone the server listed, whatever they answered: "Going (3 of 5)".
             askedIds: askedMemberIds(data.members, blockedIdsRef.current),
             notGoing: notGoingPeople(data.members, blockedIdsRef.current),
             memberCount: Math.max(0, (data.momentum?.accepted ?? accepted.length) - hidden),
             hiddenAccepted: hidden,
-            // The bill divides by the server's accepted roster, blocks included, so this
-            // is the count BEFORE the strip above.
+            // The bill divides by the server's accepted roster, blocks included.
             billableCount: data.flock?.billable_count ?? data.flock?.member_count ?? accepted.length,
             momentum: data.momentum || null,
-            // The night-of window while one is open: { open, deadline, count,
-            // total, me }. Null for a plan that is not being asked.
+            // { open, deadline, count, total, me } while a night-of window is open, else null.
             reconfirm: data.reconfirm || null,
             eventTime: eventTime || f.eventTime || null,
           }
         : f));
     } catch { /* keep the roster already on screen */ }
   }, [readRoster]);
-  // For a listener that subscribes once.
   const refreshFlockRosterRef = useRef(null);
   refreshFlockRosterRef.current = refreshFlockRoster;
 
-  // Stamped at the START of a fetch, so the reconnect catch-up below cannot fire a second
-  // read on top of one that is still in flight.
+  // Stamped at the start of a fetch, so the catch-up cannot fire a second read on top of it.
   const historyReadAtRef = useRef({});
 
-  // The newest read of each conversation, by number, on the same keys. Two
-  // reads of one thread can answer in either order, and the older answer used
-  // to win whenever it landed last: it replaced the pins and the page with how
-  // they stood before whatever the newer read already knew about. The re-read
-  // a block starts is the usual newer one, so a slow read from before the
-  // block brought the blocked person's pinned and quoted words back. An answer
-  // a later read has overtaken now changes nothing.
+  // The newest read of each conversation, by number: an answer a later read has overtaken changes
+  // nothing, or a slow read from before a block brings the blocked person's words back.
   const historyReadSeqRef = useRef({});
 
   const socketDropsRef = useRef(0);
@@ -8265,44 +8095,40 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     historyCurrentRef.current[key] === socketDropsRef.current && !!getSocket()?.connected
   ), []);
 
-  // Written through noteRetraction; a ref, so no hook has to list it as a dependency.
+  // Written through noteRetraction.
   const retractionsRef = useRef({ seq: 0, log: [] });
 
-  // One flock-chat history read, shared by screen entry and the reconnect
-  // catch-up so the two cannot drift in how they merge.
+  // Shared by screen entry and the reconnect catch-up, so the two merge alike.
   const loadFlockMessages = useCallback((flockId, { showSpinner = false, keepOlder = false, anchor = null } = {}) => {
     historyReadAtRef.current[`flock:${flockId}`] = Date.now();
-    // This read's place in line (historyReadSeqRef). Once a later read of the
-    // same chat has started, this answer, success or failure, changes nothing.
     const turn = (historyReadSeqRef.current[`flock:${flockId}`] || 0) + 1;
     historyReadSeqRef.current[`flock:${flockId}`] = turn;
     const overtaken = () => historyReadSeqRef.current[`flock:${flockId}`] !== turn;
     const since = retractionsRef.current.seq;
     const held = heldServerIds((flocksRef.current.find(f => f.id === flockId) || {}).messages);
     const reach = anchor || held;
-    // This read owns the flags from here (see historyReadSeqRef).
+    // This read owns the flags from here (historyReadSeqRef).
     const spin = showSpinner ? `flock:${flockId}#${turn}` : null;
     if (spin) { historyReadSeqRef.current['spinner:flock'] = spin; setMessagesLoading(true); }
     historyReadSeqRef.current['last:flock'] = `flock:${flockId}`;
     setMessagesError('');
-    // Whether this read can leave the plan current (historyCurrentRef): only
-    // if the socket is up as it goes out, so what arrives after it comes live.
+    // Only a read that went out with the socket up can leave the plan current: what arrives after
+    // it comes live.
     const drops = getSocket()?.connected ? socketDropsRef.current : null;
     return getMessages(flockId)
       .then((data) => {
         if (overtaken()) return;
         const msgs = (data.messages || []).map(m => mapFlockRow(m, meRef.current?.id));
         const drop = retractedSince(retractionsRef.current.log, since, 'flock');
-        // Another member's identical line is not yours landing, and neither is an older
-        // one of yours.
+        // Another member's identical line is not yours landing, and neither is an older one of
+        // yours.
         const stored = readFailedFlockMessages(flockId);
         const onScreen = ((flocksRef.current.find(f => f.id === flockId) || {}).messages || [])
           .filter(m => !m.pending && !m.failed && isServerId(m.id)).map(m => m.id);
         const landed = landedSends(stored, msgs, onScreen);
         const failed = stored.filter(fm => !landed.has(fm));
         writeFailedFlockMessages(flockId, failed);
-        // A keepOlder read whose full page reaches none of `reach` truncates the same way
-        // (mergeHistory, point 3), so the rows it skipped are one "Load earlier" away.
+        // The rows a truncated page skipped are one "Load earlier" away.
         if (!keepOlder || pageAgainstHeld(msgs, reach) === 'gap') {
           setFlockAtTop(t => {
             if (!t[flockId]) return t;
@@ -8311,7 +8137,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             return next;
           });
         }
-        // The roster behind "Opened by 3" (migration 065).
         const readers = Array.isArray(data.readers) ? data.readers : [];
         const gone = retractedIdsIn(msgs, drop);
         if (Array.isArray(data.pins)) data.pins = dropRetractedPins(data.pins, gone, drop);
@@ -8324,20 +8149,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         }));
         if (drops === null) delete historyCurrentRef.current[`flock:${flockId}`];
         else historyCurrentRef.current[`flock:${flockId}`] = drops;
-        // The open half is the effect further down, and it asks whether a person is
-        // actually looking.
+        // Delivered, not opened: the open half is an effect that asks whether a person is looking.
         const newestHere = msgs.reduce((best, m) => (isServerId(m.id) && m.id > best ? m.id : best), 0);
         if (newestHere > 0) sendFlockAck(flockId, newestHere);
       })
       .catch((err) => {
-        // Overtaken: the later read owns the throttle stamp and the error line.
+        // The later read owns the throttle stamp and the error line.
         if (overtaken()) return;
-        // A failed read must not look like a successful one to the throttle,
-        // or a reconnect into a still-broken backend would be rate-limited
-        // out of the retry it actually needs.
+        // A failed read is not throttled out of its retry.
         historyReadAtRef.current[`flock:${flockId}`] = 0;
-        // And it must not look like an empty one to the reader either, as
-        // long as the reader is still on this conversation.
+        // Nor drawn as an empty one, while the reader is still here.
         if (historyReadSeqRef.current['last:flock'] === `flock:${flockId}`) {
           setMessagesError(userMessage(err, 'This conversation did not load.'));
         }
@@ -8345,22 +8166,19 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       .finally(() => { if (spin && historyReadSeqRef.current['spinner:flock'] === spin) setMessagesLoading(false); });
   }, []);
 
-  // One plan per list read, only when the browser is idle, and never on a metered
-  // connection or while the app is hidden.
+  // One plan per list read, on idle, never on a metered connection or while hidden.
   const prefetchUnreadThread = useCallback((order) => {
     if (onMeteredConnection()) return;
     const go = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      // Chosen at idle time, from the list as it stands then: a plan opened
-      // or read since the list landed is no longer a candidate.
+      // Chosen at idle time: a plan read since the list landed is no longer a candidate.
       const held = flocksRef.current || [];
       const target = (order || [])
         .map((id) => held.find((f) => f.id === id))
         .find((f) => f && f.memberStatus === 'accepted' && (f.unread || 0) > 0 && !(f.messages && f.messages.length));
       if (!target) return;
       const key = `flock:${target.id}`;
-      // A read of this plan is already out or has landed (the person opened
-      // it meanwhile), and that read is the one that counts.
+      // The person opened it meanwhile, and that read counts.
       if (historyReadAtRef.current[key]) return;
       historyReadAtRef.current[key] = Date.now();
       const turn = (historyReadSeqRef.current[key] || 0) + 1;
@@ -8379,8 +8197,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             : { ...f, messages: mergeHistory(f.messages || [], msgs, { drop }), readers: liftReaders(readers, f.readers), pins })));
         })
         .catch(() => {
-          // A miss costs the skeleton on open, which is where this started,
-          // and must not count as a read to the catch-up throttle.
+          // A miss must not count as a read to the catch-up throttle.
           if (!overtaken()) historyReadAtRef.current[key] = 0;
         });
     };
@@ -8392,30 +8209,23 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, []);
   prefetchUnreadRef.current = prefetchUnreadThread;
 
-  // The DM twin of loadFlockMessages, for the same two callers.
   const loadDmMessages = useCallback((userId, { keepOlder = false, showSkeleton = false, anchor = null } = {}) => {
     historyReadAtRef.current[`dm:${userId}`] = Date.now();
-    // The flock twin's place in line: an answer a later read of this thread
-    // has overtaken changes nothing, a stale "blocked" included.
+    // As in loadFlockMessages, a stale "blocked" included.
     const turn = (historyReadSeqRef.current[`dm:${userId}`] || 0) + 1;
     historyReadSeqRef.current[`dm:${userId}`] = turn;
     const overtaken = () => historyReadSeqRef.current[`dm:${userId}`] !== turn;
     const since = retractionsRef.current.seq;
-    // The flock twin's `held` and `reach`, for the same two rules.
     const held = heldServerIds((directMessagesRef.current.find(d => d.userId === userId) || {}).messages);
     const reach = anchor || held;
-    // The flock twin's flag ownership (see historyReadSeqRef).
     const spin = showSkeleton ? `dm:${userId}#${turn}` : null;
     if (spin) { historyReadSeqRef.current['spinner:dm'] = spin; setDmMessagesLoading(true); }
     historyReadSeqRef.current['last:dm'] = `dm:${userId}`;
     setDmMessagesError('');
-    // Whether this read can leave the thread current (historyCurrentRef): only
-    // if the socket is up as it goes out, so what arrives after it comes live.
     const drops = getSocket()?.connected ? socketDropsRef.current : null;
     return getDMs(userId)
       .then((data) => {
         if (overtaken()) return;
-        // A block in either direction.
         if (data.blocked) {
           setDmBlocked(prev => (prev[String(userId)] ? prev : { ...prev, [String(userId)]: true }));
           setDirectMessages(prev => prev.map(d => (d.userId === userId
@@ -8441,8 +8251,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           });
         }
         setDirectMessages(prev => {
-          // The row is made here from the thread itself; the list read that lands after
-          // keeps these messages and fills in the rest.
+          // Made from the thread itself; the list read that lands after fills in the rest.
           if (!prev.some(d => d.userId === userId)) {
             const me = meRef.current?.id;
             const fromThem = (data.messages || []).find(m => String(m.sender_id) !== String(me));
@@ -8464,8 +8273,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         });
         if (drops === null) delete historyCurrentRef.current[`dm:${userId}`];
         else historyCurrentRef.current[`dm:${userId}`] = drops;
-        // The DM half of the delivery receipt, and the flock twin's comment above applies
-        // word for word: delivered, never opened.
+        // Delivered, never opened.
         sendDmAck(userId);
       })
       .catch((err) => {
@@ -8478,8 +8286,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       .finally(() => { if (spin && historyReadSeqRef.current['spinner:dm'] === spin) setDmMessagesLoading(false); });
   }, []);
 
-  /* The Try again behind a failed history read, one per surface.
-  */
   const reloadFlockMessages = useCallback(
     () => { if (selectedFlockId) loadFlockMessages(selectedFlockId, { showSpinner: true }); },
     [loadFlockMessages, selectedFlockId],
@@ -8489,17 +8295,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     [loadDmMessages, selectedDmId],
   );
 
-  // Scrollback: both message routes take a `before` message id, and these two readers walk
-  // backwards with it.
+  // Scrollback: both message routes take a `before` message id.
   const [olderLoading, setOlderLoading] = useState(false);
   const [dmAtTop, setDmAtTop] = useState({});
   const [flockAtTop, setFlockAtTop] = useState({});
 
-  // The screen already holds the message list it is rendering, so it can name the cursor.
   const loadOlderDms = useCallback((userId, cursor) => {
     if (!isServerId(cursor)) return;
     setOlderLoading(true);
-    // See loadOlderFlockMessages: a page older than a retraction drops it.
     const since = retractionsRef.current.seq;
     getDMs(userId, { before: cursor })
       .then((data) => {
@@ -8520,8 +8323,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const loadOlderFlockMessages = useCallback((flockId, cursor) => {
     if (!isServerId(cursor)) return;
     setOlderLoading(true);
-    // Same rule as the entry read: an older page that went out before an
-    // unsend or a block does not get to bring those rows back.
+    // A page that went out before an unsend or a block does not bring those rows back.
     const since = retractionsRef.current.seq;
     getMessages(flockId, { before: cursor })
       .then((data) => {
@@ -8537,11 +8339,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       .finally(() => setOlderLoading(false));
   }, [showToast]);
 
-  // The money state of an open chat: the budget, and the bill when there could be one.
+  // The budget, and the bill when there could be one.
   const [moneyError, setMoneyError] = useState('');
   const moneyStateSeqRef = useRef(0);
   const loadMoneyState = useCallback((flockId) => {
-    // Same guard openVenueDetail uses on its own async result.
     const seq = ++moneyStateSeqRef.current;
     const current = () => seq === moneyStateSeqRef.current;
     setMoneyError('');
