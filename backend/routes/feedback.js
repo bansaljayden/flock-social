@@ -1,5 +1,4 @@
-// Crowd reports from people at a venue. They calibrate the live score and become
-// training data, so a fabricated one does real damage.
+// Reports calibrate the live score and become training data, so a made-up one does real damage.
 const express = require('express');
 const { body } = require('express-validator');
 const { authenticate } = require('../middleware/auth');
@@ -21,16 +20,14 @@ const FEEDBACK_LOCK_NAMESPACE = 81422;
 
 const MAX_REPORTS_PER_HOUR = 10;
 
-// Returning a response from inside the try instead would work, but every future edit
-// would have to remember to roll back first — this cannot be forgotten.
+// Thrown, so nobody has to remember to roll back before returning.
 class Rollback extends Error {}
 
 // Scalar guard — runs BEFORE the express-validator chain.
 const { requireScalarBody: requireScalarFields, rejectInvalid } = require('../validators/shape');
 
-// day_of_week / hour are BUCKET KEYS, not timestamps: routes/crowd.js looks
-// feedback up with `day_of_week = $localDay AND hour BETWEEN $localHour-1 AND
-// $localHour+1`, where localDay/localHour are the VENUE's wall clock.
+// Buckets on the venue's own clock: routes/crowd.js looks these up with the venue's hour and
+// weekday.
 const WEEKDAY_INDEX = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
 function venueLocalDayHour(timeZone, at) {
@@ -53,18 +50,14 @@ function venueLocalDayHour(timeZone, at) {
     if (!Number.isInteger(day) || !Number.isInteger(hour) || hour < 0 || hour > 23) return null;
     return { day, hour, source: 'venue' };
   } catch {
-    // An unknown/garbage zone throws RangeError. Fall through to the next
-    // source rather than 500-ing a feedback submission over a timezone string.
+    // An unknown zone throws RangeError, so try the next source.
     return null;
   }
 }
 
-// What counts as being there. An NFC tap counts only when its URL carried a valid signature
-// (NFC_TAG_SECRET); routes/checkin.js stores any other as 'nfc_unverified'. The query names what it
-// trusts ('nfc') and not what it does not, because 'gps' and 'nfc_unverified' are the reporter's
-// own word.
-// __tests__/presenceParity.test.js holds this and the reviews query in routes/venueDashboard.js
-// together, including the three places they differ on purpose.
+// A signed NFC tap, or accepted membership of a flock that met here. It names what it trusts,
+// because 'gps' and 'nfc_unverified' are the reporter's own word. presenceParity.test.js compares
+// this with routes/venueDashboard.js.
 const VERIFIED_PRESENCE_SQL = `
   SELECT
     EXISTS (
@@ -93,8 +86,7 @@ const VERIFIED_PRESENCE_SQL = `
         ) >= 2
     ) AS verified`;
 
-// What the plan itself says, for an answer given after it: the next morning is too late for the 12
-// hours above.
+// The next morning is too late for the 12 hours above.
 const PLAN_FACTS_SQL = `
   SELECT f.venue_id,
          f.venue_longitude,
@@ -117,14 +109,10 @@ const PLAN_FACTS_SQL = `
 router.post('/',
   requireScalarFields,
   [
-    // Length caps sit below the VARCHAR(255) columns these land in, so an
-    // over-long value is a 400 and never a Postgres 22001 turned into a 500.
+    // Below the VARCHAR(255) columns, so too long is a 400.
     body('venue_place_id').trim()
       .isLength({ min: 1, max: 200 }).withMessage('venue_place_id is required').bail()
-      // Same shape rule routes/checkin.js and sockets/handlers.js enforce
-      // (utils/places.js). Without it any string at all became a venue in this
-      // table, and the per-venue dedupe below keys on it — so fabricated ids
-      // were a free way to sidestep "one report per venue per 2 hours".
+      // Or made-up ids would get round one report per venue per 2 hours.
       .custom((v) => isPlaceIdShaped(v)).withMessage('venue_place_id is not a valid place id'),
     body('venue_name').trim().isLength({ min: 1, max: 200 }).withMessage('venue_name is required'),
     body('crowd_level').isInt({ min: 1, max: 3 }).withMessage('crowd_level must be 1-3'),
@@ -141,8 +129,7 @@ router.post('/',
     // Optional venue-local clock hint (see venueLocalDayHour above).
     body('local_day').optional({ values: 'null' }).isInt({ min: 0, max: 6 }).withMessage('local_day must be 0-6'),
     body('local_hour').optional({ values: 'null' }).isInt({ min: 0, max: 23 }).withMessage('local_hour must be 0-23'),
-    // The reporter's device zone (IANA name), the plan window's clock when ml_venues has
-    // no zone for the venue.
+    // Used when ml_venues has no zone for the venue.
     body('time_zone').optional({ values: 'null' })
       .isString().withMessage('time_zone must be a zone name').bail()
       .isLength({ min: 1, max: 64 }).withMessage('time_zone must be a zone name'),
@@ -197,9 +184,8 @@ router.post('/',
         zone: windowZone,
       });
 
-      // An answer given the next morning is about the night, so a report the window counts is filed
-      // under the plan's start on the venue's clock, and that instant is stored as observed_at
-      // (migration 136). Filed at its own hour, "packed" would count for breakfast.
+      // An answer the next morning is filed under the plan's start on the venue's clock
+      // (observed_at, migration 136), or "packed" would count for breakfast.
       const planHour = planStanding && planStanding.counts
         ? planClock(planStanding.eventMs, windowZone)
         : null;
@@ -213,17 +199,12 @@ router.post('/',
         localClock = { day: now.getDay(), hour: now.getHours(), source: 'server' };
       }
 
-      // The score this person was served for this venue (served_predictions, within 12 hours) is
-      // what their report is measured against, whatever the body says.
-      // Only source 'detail' counts, because there the inputs were the server's. Batch rows and
-      // 'detail_client_clock' are scored from what the caller sent, so a caller could report
-      // against their own inputs. NULL (rows before migration 038) never matches.
+      // Measured against the score this person was served in the last 12 hours, whatever the body
+      // says. Only 'detail' rows: the others were scored from what the caller sent.
       let servedScore = null;
       let servedPredictionId = null;
       try {
-        // Newest qualifying serve: the log is append-only, and the card's score at submit time is
-        // the most recent one. Qualify first, then take the newest, or a batch row minted a second
-        // ago would hide the card serve under it.
+        // Qualify first, then take the newest, or a batch row would hide the card's.
         const servedWindow = planHour
           ? `served_at > to_timestamp($5::double precision / 1000.0) - INTERVAL '12 hours'
               AND served_at < to_timestamp($5::double precision / 1000.0) + INTERVAL '12 hours'`
@@ -249,8 +230,7 @@ router.post('/',
         console.error('[Feedback] Served-prediction lookup failed, falling back to client value:', spErr.message);
       }
 
-      // The client's claim is the score on its screen when it filed, for the hour its own
-      // clock read (local_day/local_hour).
+      // For the hour the client's own clock read.
       const clientPredictedScore = predicted_score ?? null;
       const claimFitsClock = !planHour || (
         local_day != null && local_hour != null
@@ -262,8 +242,7 @@ router.post('/',
         ? 'server'
         : (usableClaim != null ? 'client' : null);
 
-      // Unlimited reports let a single account own a venue's live calibration AND poison
-      // future training labels.
+      // One transaction, or one account could file without limit.
       const client = await pool.connect();
       let inserted;
       let refusal = null;
@@ -271,8 +250,7 @@ router.post('/',
         await client.query('BEGIN');
         await client.query('SELECT pg_advisory_xact_lock($1, $2)', [FEEDBACK_LOCK_NAMESPACE, req.user.id]);
 
-        // Only an accepted member may name the flock. Accepting is the only way into one
-        // (routes/flocks.js writes the row on join), so anyone who was there has it.
+        // Accepting is the only way in, so anybody who was there has the row.
         if (flockId !== null) {
           const membership = await client.query(
             `SELECT (SELECT status FROM flocks WHERE id = $1) AS flock_status FROM flock_members
@@ -292,17 +270,13 @@ router.post('/',
           }
         }
 
-        // Whether this report counts, settled BEFORE the dedupe below, which needs the
-        // answer.
+        // Before the dedupe, which needs the answer.
         const verifiedCheck = await client.query(VERIFIED_PRESENCE_SQL, [req.user.id, venue_place_id]);
-        // The plan window counts exactly the reports filed under the plan's hour:
-        // planHour is set only for a report inside the window, with a zone to read the
-        // hour in (above).
+        // planHour is set only for a report inside the window.
         const planCounts = planHour != null;
         const verified = verifiedCheck.rows[0]?.verified === true || planCounts;
 
-        // $3 is NULL unless the window counts this report, and `flock_id = NULL` matches
-        // no row; with $4 false the 2 hours are the plain dedupe.
+        // `flock_id = NULL` matches no row.
         const replacesPlanReports = planCounts ? flockId : null;
         await client.query(
           `DELETE FROM venue_feedback
