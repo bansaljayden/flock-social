@@ -758,8 +758,8 @@ const GUEST_READERS = [
   // The budget's presence fragment and population read (migration 071) and
   // the night-of window's counts (migration 072) read guest rows too.
   'routes/budget.js', 'utils/reconfirm.js',
-  // The weekly move clears last week's answers.
-  'services/flockSweep.js',
+  // The weekly sweep asks whether anybody has been about, and another week clears the last one's answers.
+  'services/flockSweep.js', 'utils/webPlanChange.js',
 ];
 
 // The statements that touch guest_rsvps WITHOUT filtering the flag, each for a

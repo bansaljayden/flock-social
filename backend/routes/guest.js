@@ -51,7 +51,8 @@ const { eventTimeField, VENUE_ADDRESS_MAX, LINK_EXPIRES_AT_SQL } = require('./fl
 const { isPlaceIdShaped } = require('../utils/places');
 const { inviteBase } = require('../utils/inviteBase');
 const { validTimeZone } = require('../utils/venueZone');
-const { weeklyClock } = require('../utils/webPlanWeekly');
+const { weeklyClock, nextWeeklyTime, OTHER_WEEK_MS } = require('../utils/webPlanWeekly');
+const { lockPlace, unlockPlace, moveTime, toOtherWeek } = require('../utils/webPlanChange');
 const { planCalendar } = require('../utils/planCalendar');
 
 const router = express.Router();
@@ -629,6 +630,14 @@ function webPlanAnswer(plan, token, hostName, guestToken) {
   };
 }
 
+// What is wrong with a time for a plan on the website, as a sentence, or null.
+function webPlanTimeProblem(eventTime) {
+  const at = new Date(eventTime).getTime();
+  if (at <= Date.now()) return 'Pick a time that has not passed';
+  if (at > Date.now() + WEB_PLAN_MAX_DAYS_AHEAD * DAY_MS) return `Pick a time in the next ${WEB_PLAN_MAX_DAYS_AHEAD} days`;
+  return null;
+}
+
 // POST /api/guest — { name, title, eventTime, venue?: { placeId?, name, address? },
 //   otherPlaces?: [{ placeId?, name }], guestToken }
 // One place is where the plan goes. Two or more are put up for the vote and none is picked.
@@ -671,11 +680,8 @@ router.post('/',
       const pinned = places.length === 1 ? places[0] : null;
       const venueAddress = venue && venue.address ? venue.address : null;
 
-      const at = new Date(eventTime).getTime();
-      if (at <= Date.now()) return res.status(400).json({ error: 'Pick a time that has not passed' });
-      if (at > Date.now() + WEB_PLAN_MAX_DAYS_AHEAD * DAY_MS) {
-        return res.status(400).json({ error: `Pick a time in the next ${WEB_PLAN_MAX_DAYS_AHEAD} days` });
-      }
+      const badTime = webPlanTimeProblem(eventTime);
+      if (badTime) return res.status(400).json({ error: badTime });
 
       if (rejectIfProfane(res, name)) return;
       if (rejectIfProfane(res, title)) return;
@@ -1496,6 +1502,138 @@ router.post('/:token/me',
   }
 );
 
+// The guest row of whoever started a plan on the website, when this token is theirs, or null. Once
+// an account keeps the plan its creator changes it in the app, through PUT /api/flocks/:id.
+async function hostRowId(link, guestToken) {
+  if (link.unclaimed !== true || link.host_guest_id == null) return null;
+  const host = await pool.query(
+    'SELECT id FROM guest_rsvps WHERE id = $1 AND guest_token = $2 AND COALESCE(is_hidden, false) = false',
+    [link.host_guest_id, guestToken]
+  );
+  return host.rows.length > 0 ? host.rows[0].id : null;
+}
+
+const NOT_HOST = { code: 'NOT_HOST', error: 'Only the person who started this plan can change that.' };
+const PLAN_OVER = { error: 'This plan is over. Start a new one.' };
+
+// Whether the host may write again this hour. False means the refusal has been sent.
+function hostMayChange(res, hostId) {
+  if (allowGuestAction(hostId)) return true;
+  const ms = guestActionRetryMs(hostId);
+  res.status(429).json(refusalBody(res, ms,
+    `You have changed this a lot in the last hour. You can change it again ${waitPhrase(ms)}.`));
+  return false;
+}
+
+// One change to a plan whose row this transaction holds. Resolves to the refusal, or null.
+async function changeWebPlan(run, flockId, held, { eventTime, place, change }) {
+  if (change === 'off') {
+    await run("UPDATE flocks SET status = 'cancelled', web_weekly_zone = NULL, updated_at = NOW() WHERE id = $1", [flockId]);
+    return null;
+  }
+  const skip = change === 'skip';
+  const at = skip
+    ? held.web_weekly_zone && nextWeeklyTime(held.event_at, held.web_weekly_zone)
+    : eventTime !== undefined && new Date(eventTime);
+  if (skip && !at) return [409, { error: 'This plan is on once, so there is no next week to move it to.' }];
+  const badTime = at ? webPlanTimeProblem(at) : null;
+  if (badTime) return [400, { error: badTime }];
+
+  const otherWeek = !!at && !!held.web_weekly_zone && Math.abs(at - held.event_at) >= OTHER_WEEK_MS;
+  if (place && !skip) {
+    if (!(await lockPlace(run, flockId, place))) return [400, { error: 'That place is not up on this plan' }];
+  } else if (place === null || otherWeek) {
+    await unlockPlace(run, flockId);
+  }
+  if (otherWeek) await toOtherWeek(run, flockId, at);
+  else if (at) await moveTime(run, flockId, at.toISOString());
+  return null;
+}
+
+// The host of a plan started on the website changes it from its link: { eventTime }, { place } to
+// lock one of its places in or { place: null } to open the vote again, { change: 'skip' } for a
+// weekly plan that is not on this week, or { change: 'off' }.
+router.post('/:token/plan',
+  [
+    param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
+    scalarOnly(body('guestToken'), 'guest token').isUUID(),
+    eventTimeField(body('eventTime').optional()),
+    scalarOnly(body('place').optional({ values: 'null' }), 'place')
+      .trim().isLength({ min: 1, max: 255 }).withMessage('Pick a place'),
+    scalarOnly(body('change').optional(), 'change').isIn(['skip', 'off']),
+  ],
+  async (req, res) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      const { guestToken, eventTime, place, change } = req.body;
+      if (eventTime === undefined && place === undefined && !change) {
+        return res.status(400).json({ error: 'Pick what to change first' });
+      }
+
+      const link = await resolveLink(req.params.token);
+      if (!link) return res.status(404).json({ error: 'This invite link is no longer active' });
+      if (flockIsOver(link)) return res.status(409).json(PLAN_OVER);
+      const hostId = await hostRowId(link, guestToken);
+      if (hostId === null) return res.status(403).json(NOT_HOST);
+      if (!hostMayChange(res, hostId)) return;
+
+      const client = await pool.connect();
+      const run = (q, p) => client.query(q, p);
+      let refused = null;
+      let plan = null;
+      try {
+        await run('BEGIN');
+        // The plan's row before any other, the order the votes and answers take. A vote being
+        // written lands before this, and one that comes after sees the place locked.
+        const held = (await run(
+          `SELECT web_weekly_zone, (event_time AT TIME ZONE 'UTC') AS event_at FROM flocks
+            WHERE id = $1 AND creator_id IS NULL AND status NOT IN ('completed', 'cancelled')
+            FOR UPDATE`,
+          [link.flock_id]
+        )).rows[0];
+        refused = held ? await changeWebPlan(run, link.flock_id, held, { eventTime, place, change }) : [409, PLAN_OVER];
+        if (refused) {
+          await run('ROLLBACK');
+        } else {
+          // It counts as the host being about, which is what keeps a repeat going.
+          await run(
+            'UPDATE guest_rsvps SET updated_at = NOW() WHERE id = $1 AND COALESCE(is_hidden, false) = false',
+            [hostId]
+          );
+          plan = (await run(
+            `SELECT status, venue_name, web_weekly_zone, (event_time AT TIME ZONE 'UTC') AS event_at
+               FROM flocks WHERE id = $1`,
+            [link.flock_id]
+          )).rows[0];
+          await run('COMMIT');
+        }
+      } catch (txErr) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw txErr;
+      } finally {
+        client.release();
+      }
+      if (refused) return res.status(refused[0]).json(refused[1]);
+
+      console.log(`[Web plan] plan ${link.flock_id} changed by its host: ${change || [
+        eventTime !== undefined ? 'time' : '', place ? 'place' : place === null ? 'vote open' : '',
+      ].filter(Boolean).join(', ')}`);
+      res.json({
+        flock: {
+          when: plan.event_at || null,
+          chosenVenue: plan.venue_name || null,
+          status: plan.status,
+          weekly: weeklyClock(plan.event_at, plan.web_weekly_zone),
+        },
+      });
+    } catch (err) {
+      console.error('Web plan change error:', err);
+      if (!res.headersSent) res.status(500).json({ error: 'Could not save that' });
+    }
+  }
+);
+
 // The host of a plan started on the website says whether it is on every week. The repeat belongs to
 // a plan no account has kept: services/flockSweep.js moves it, in the zone the host's browser named.
 router.post('/:token/weekly',
@@ -1515,23 +1653,11 @@ router.post('/:token/weekly',
 
       const link = await resolveLink(req.params.token);
       if (!link) return res.status(404).json({ error: 'This invite link is no longer active' });
-      if (flockIsOver(link)) return res.status(409).json({ error: 'This plan is over. Start a new one.' });
+      if (flockIsOver(link)) return res.status(409).json(PLAN_OVER);
 
-      const host = link.unclaimed === true && link.host_guest_id != null
-        ? await pool.query(
-          'SELECT id FROM guest_rsvps WHERE id = $1 AND guest_token = $2 AND COALESCE(is_hidden, false) = false',
-          [link.host_guest_id, guestToken]
-        )
-        : { rows: [] };
-      if (host.rows.length === 0) {
-        return res.status(403).json({ code: 'NOT_HOST', error: 'Only the person who started this plan can change that.' });
-      }
-      const hostId = host.rows[0].id;
-      if (!allowGuestAction(hostId)) {
-        const ms = guestActionRetryMs(hostId);
-        return res.status(429).json(refusalBody(res, ms,
-          `You have changed this a lot in the last hour. You can change it again ${waitPhrase(ms)}.`));
-      }
+      const hostId = await hostRowId(link, guestToken);
+      if (hostId === null) return res.status(403).json(NOT_HOST);
+      if (!hostMayChange(res, hostId)) return;
 
       const saved = await pool.query(
         `UPDATE flocks SET web_weekly_zone = $2, updated_at = NOW()
@@ -1540,7 +1666,7 @@ router.post('/:token/weekly',
           RETURNING web_weekly_zone, (event_time AT TIME ZONE 'UTC') AS event_at`,
         [link.flock_id, weekly ? zone : null]
       );
-      if (saved.rows.length === 0) return res.status(409).json({ error: 'This plan is over. Start a new one.' });
+      if (saved.rows.length === 0) return res.status(409).json(PLAN_OVER);
       // It counts as the host being about, which is what keeps a repeat going.
       if (weekly) {
         await pool.query(

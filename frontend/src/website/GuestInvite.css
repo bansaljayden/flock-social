@@ -188,11 +188,25 @@
   overflow-wrap: anywhere;
 }
 
-.gi-fact-link {
-  display: block;
-  width: fit-content;
+.gi-fact-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
   margin-top: 4px;
+}
+
+.gi-fact-link { font-size: 14.5px; }
+
+/* The host's, beside the calendar's link and drawn like it (.gi a). */
+.gi button.gi-fact-link {
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--gi-accent) 40%, transparent);
+  background: none;
+  color: var(--gi-accent);
+  font: inherit;
   font-size: 14.5px;
+  cursor: pointer;
 }
 
 .gi .gi-meta {
@@ -505,7 +519,8 @@
   min-height: 48px;
 }
 
-.gi input.gi-input {
+.gi input.gi-input,
+.gi select.gi-input {
   background-color: var(--gi-field) !important;
   color: var(--gi-ink) !important;
   caret-color: var(--gi-accent);
@@ -581,6 +596,12 @@
   font-weight: 700;
 }
 
+/* The second yes to cancelling a plan. */
+.gi-btn-bad {
+  color: var(--gi-bad);
+  border-color: color-mix(in srgb, var(--gi-bad) 45%, transparent);
+}
+
 .gi-btn[aria-pressed='true'] {
   background: var(--gi-accent);
   border-color: var(--gi-accent);
@@ -626,6 +647,7 @@
 /* Focus is drawn against the ink, not the browser default, so it survives on both the
    cream and the navy fills. */
 .gi a:focus-visible,
+.gi-fact-link:focus-visible,
 .gi-btn:focus-visible,
 .gi-btn-quiet:focus-visible,
 .gi-venue-btn:focus-visible,
@@ -822,6 +844,54 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* ---------- what the host changes (website/PlanChanges.js) ---------- */
+
+.gi-change { margin-top: 18px; }
+
+.gi-change-when {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  max-width: 22rem;
+}
+
+.gi-change-when > * { flex: 1 1 8.5rem; min-width: 0; }
+
+/* iOS gives a day and a time a width of their own and sets them in the middle. */
+.gi-change input.gi-input {
+  min-width: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.gi-change input.gi-input::-webkit-date-and-time-value { text-align: left; }
+
+/* The arrow is drawn here, since every browser draws its own box around one it brings. */
+.gi-select { position: relative; display: block; max-width: 22rem; }
+
+.gi select.gi-input {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 40px;
+  text-overflow: ellipsis;
+}
+
+.gi-select::after {
+  content: '';
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -6px;
+  border: solid var(--gi-ink-3);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.gi .gi-lock { margin-top: 14px; }
 
 /* ---------- the host's band (a plan started on the website) ---------- */
 

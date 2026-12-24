@@ -1,0 +1,298 @@
+/**
+ * What the host of a plan started on the website changes from its link: the day, the time and the
+ * place, a week that is off, and the plan itself. And what everybody else then sees.
+ */
+
+const React = require('react');
+const { render, screen, fireEvent, waitFor, within } = require('@testing-library/react');
+
+// Built, never written out.
+const TOKEN = 'c'.repeat(24);
+const uuid = (d) => [d.repeat(8), d.repeat(4), `4${d.repeat(3)}`, `8${d.repeat(3)}`, d.repeat(12)].join('-');
+const HOST = uuid('3');
+const RILEY = uuid('6');
+const KEY = `flock_guest_${TOKEN}`;
+const LINK = `https://flockcorp.com/w/${TOKEN}`;
+const SEND_AGAIN = 'Send the link again so your group sees it.';
+
+const daysAway = (n, hour = 19) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  d.setHours(hour, 0, 0, 0);
+  return d;
+};
+const two = (n) => String(n).padStart(2, '0');
+const dayOf = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+const label = (d) => d.toLocaleDateString('en-US', {
+  weekday: 'long', month: 'short', day: 'numeric',
+  ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}),
+});
+const everyWeek = (d) => ({ day: d.getDay(), time: `${two(d.getHours())}:00` });
+
+const COMING = daysAway(5);
+const THREE = [{ venue_name: 'Bolete', votes: 2 }, { venue_name: 'Kome', votes: 2 }, { venue_name: 'Tulum', votes: 0 }];
+
+const page = (flock = {}, over = {}) => ({
+  flock: { name: 'Friday dinner', when: COMING.toISOString(), status: 'planning', chosenVenue: null, weekly: null, ...flock },
+  host: 'Sam',
+  unclaimed: true,
+  going: 2,
+  full: false,
+  guestsFull: false,
+  people: [{ name: 'Sam', rsvp: 'in', kind: 'guest', isHost: true }, { name: 'Riley', rsvp: 'in', kind: 'guest' }],
+  venues: THREE,
+  budget: null,
+  reconfirm: null,
+  ...over,
+});
+const me = (isHost, name, status = 'in') => ({ name, status, isHost, reconfirmed: false, reconfirm: null, budget: null });
+const reply = (status, body) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
+
+const realLocation = window.location;
+let calls;
+
+const GuestInvite = require('../website/GuestInvite').default;
+
+const mount = (routes) => {
+  calls = [];
+  global.fetch = jest.fn((url, opts = {}) => {
+    const route = String(url).replace(/^.*\/api\/guest\/[^/?]+/, '');
+    calls.push({ route, body: opts.body ? JSON.parse(opts.body) : null });
+    return routes[route] ? routes[route]() : reply(404, {});
+  });
+  return render(React.createElement(GuestInvite));
+};
+// A server that keeps what it is told, so a read after a change is the plan as changed.
+const served = (first, over = {}, change = (flock) => flock) => {
+  let flock = page(first).flock;
+  return {
+    '': () => reply(200, page(flock, over)),
+    '/me': () => reply(200, me(true, 'Sam')),
+    '/plan': () => {
+      flock = { ...flock, ...change(flock, calls[calls.length - 1].body) };
+      const { when, chosenVenue, status, weekly } = flock;
+      return reply(200, { flock: { when, chosenVenue, status, weekly } });
+    },
+  };
+};
+const sent = () => calls.filter((c) => c.route === '/plan').map((c) => c.body);
+const stored = () => JSON.parse(window.localStorage.getItem(KEY));
+const keep = (entry) => window.localStorage.setItem(KEY, JSON.stringify(entry));
+const asHost = (over = {}) => keep({ guestToken: HOST, name: 'Sam', status: 'in', host: true, when: COMING.toISOString(), ...over });
+const asRiley = (over = {}) => keep({ guestToken: RILEY, name: 'Riley', status: 'in', when: COMING.toISOString(), ...over });
+const loaded = () => screen.findByRole('heading', { level: 1, name: 'Friday dinner' });
+const button = (name) => screen.queryByRole('button', { name });
+const form = () => screen.queryByRole('form', { name: 'Change the plan' });
+const open = async () => { await loaded(); fireEvent.click(button('Change')); return form(); };
+const facts = () => document.querySelector('.gi-facts').textContent;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  delete window.location;
+  window.location = { href: LINK, origin: 'https://flockcorp.com', pathname: `/w/${TOKEN}`, search: '', hash: '', assign: jest.fn() };
+});
+afterEach(() => { window.location = realLocation; });
+
+describe('the host changes the plan', () => {
+  test('the form starts at the plan as it is, and only what differs is sent', async () => {
+    asHost();
+    const to = daysAway(6, 20);
+    mount(served({}, {}, (flock, body) => ({ when: body.eventTime })));
+    const box = await open();
+    expect(screen.getByLabelText('Day')).toHaveValue(dayOf(COMING));
+    expect(screen.getByLabelText('Time')).toHaveValue('19:00');
+    expect(screen.getByLabelText('Where')).toHaveValue('');
+    expect([...screen.getByLabelText('Where').options].map((o) => o.textContent)).toEqual(['Still voting', 'Bolete', 'Kome', 'Tulum']);
+
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: dayOf(to) } });
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '20:00' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'Save' }));
+    await screen.findByText(`Saved. ${SEND_AGAIN}`);
+    expect(sent()).toEqual([{ guestToken: HOST, eventTime: to.toISOString() }]);
+    expect(form()).toBeNull();
+    expect(button('Change')).toHaveFocus();
+    expect(facts()).toContain(label(to));
+    // Their own answer goes with the plan.
+    expect(stored()).toMatchObject({ status: 'in', when: to.toISOString() });
+  });
+
+  test('a save with nothing changed closes the form and sends nothing', async () => {
+    asHost();
+    mount(served());
+    fireEvent.click(within(await open()).getByRole('button', { name: 'Save' }));
+    expect(form()).toBeNull();
+    expect(sent()).toEqual([]);
+  });
+
+  test('a time that has gone, a day too far off and an empty field are said without asking the server', async () => {
+    asHost();
+    mount(served());
+    const box = await open();
+    const save = () => fireEvent.click(within(box).getByRole('button', { name: 'Save' }));
+    const alert = () => box.querySelector('[role="alert"]').textContent;
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: dayOf(daysAway(-1)) } });
+    save();
+    expect(alert()).toBe('That time has already passed. Pick a later one.');
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: dayOf(daysAway(90)) } });
+    save();
+    expect(alert()).toMatch(/^Pick a day by \w+, \w+ \d+\.$/);
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '' } });
+    save();
+    expect(alert()).toBe('Pick a day and a time.');
+    expect(sent()).toEqual([]);
+  });
+
+  test('any of the places can be locked in from it, or the vote opened again', async () => {
+    asHost();
+    mount(served({ status: 'confirmed', chosenVenue: 'Kome' }, {}, (flock, body) => ({
+      chosenVenue: body.place, status: body.place ? 'confirmed' : 'planning',
+    })));
+    await open();
+    expect(screen.getByLabelText('Where')).toHaveValue('Kome');
+    fireEvent.change(screen.getByLabelText('Where'), { target: { value: 'Tulum' } });
+    fireEvent.click(button('Save'));
+    await waitFor(() => expect(facts()).toContain('Tulum'));
+    fireEvent.click(button('Change'));
+    fireEvent.change(screen.getByLabelText('Where'), { target: { value: '' } });
+    fireEvent.click(button('Save'));
+    await waitFor(() => expect(facts()).toContain('Up for a vote, 3 places'));
+    expect(sent()).toEqual([{ guestToken: HOST, place: 'Tulum' }, { guestToken: HOST, place: null }]);
+  });
+
+  test('a save that failed keeps the form as it was typed, and says so', async () => {
+    asHost();
+    mount({ ...served(), '/plan': () => reply(500, {}) });
+    const box = await open();
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '20:30' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'Save' }));
+    await within(box).findByText('Flock is having a problem on our end. Try that again in a second.');
+    expect(screen.getByLabelText('Time')).toHaveValue('20:30');
+    expect(facts()).toContain('7:00 PM');
+  });
+
+  test('a server that does not know of it yet is not a closed link, and a closed one is', async () => {
+    asHost();
+    let gone = false;
+    const plan = served();
+    mount({ ...plan, '': () => (gone ? reply(404, {}) : plan['']()), '/plan': () => reply(404, {}) });
+    fireEvent.change(within(await open()).getByLabelText('Time'), { target: { value: '20:00' } });
+    fireEvent.click(button('Save'));
+    await screen.findByText('That did not save. Try again.');
+    expect(screen.queryByText('This invite has closed')).toBeNull();
+    gone = true;
+    fireEvent.click(button('Save'));
+    await screen.findByRole('heading', { level: 1, name: 'This invite has closed' });
+  });
+
+  test('nobody else is offered any of it', async () => {
+    const guest = { '': () => reply(200, page()), '/me': () => reply(200, me(false, 'Riley')) };
+    asRiley();
+    const { unmount } = mount(guest);
+    await loaded();
+    await waitFor(() => expect(calls.some((c) => c.route === '/me')).toBe(true));
+    expect(button('Change')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Lock in/ })).toBeNull();
+    unmount();
+    // Nor the host of a plan an account has kept, or of one that is over.
+    asHost();
+    mount({ ...served(), '': () => reply(200, page({}, { unclaimed: false })) });
+    await loaded();
+    expect(button('Change')).toBeNull();
+  });
+});
+
+describe('the host locks a place in from the vote', () => {
+  test('the place in the lead, their own vote first among equals', async () => {
+    asHost({ vote: 'Kome' });
+    mount(served({}, {}, (flock, body) => ({ chosenVenue: body.place, status: body.place ? 'confirmed' : 'planning' })));
+    await loaded();
+    fireEvent.click(button('Lock in Kome'));
+    await screen.findByText(`Locked in. ${SEND_AGAIN}`);
+    expect(screen.getByText('Locked in')).toBeInTheDocument();
+    expect(facts()).toMatch(/WhereKome$/);
+    fireEvent.click(button('Open the vote again'));
+    await screen.findByText('The vote is open again.');
+    expect(button('Lock in Kome')).toBeInTheDocument();
+    expect(sent()).toEqual([{ guestToken: HOST, place: 'Kome' }, { guestToken: HOST, place: null }]);
+  });
+
+  test('not among several nobody has voted for, and the only one there is', async () => {
+    asHost();
+    const none = THREE.map((v) => ({ ...v, votes: 0 }));
+    const { unmount } = mount(served({}, { venues: none }));
+    await loaded();
+    expect(screen.queryByRole('button', { name: /^Lock in/ })).toBeNull();
+    unmount();
+    mount(served({ chosenVenue: 'Bolete' }, { venues: none.slice(0, 1) }));
+    await loaded();
+    expect(button('Lock in Bolete')).toBeInTheDocument();
+  });
+});
+
+describe('a week that is off, and a plan that is', () => {
+  test('a weekly plan goes to its next date, with the answer to it still theirs', async () => {
+    asHost({ vote: 'Kome' });
+    const next = new Date(COMING);
+    next.setDate(next.getDate() + 7);
+    mount(served({ weekly: everyWeek(COMING) }, {}, () => ({ when: next.toISOString() })));
+    fireEvent.click(within(await open()).getByRole('button', { name: 'Skip this week' }));
+    await screen.findByText(`The next one is ${label(next)}. Everybody answers again.`);
+    expect(sent()).toEqual([{ guestToken: HOST, change: 'skip' }]);
+    expect(form()).toBeNull();
+    expect(stored()).toMatchObject({ status: 'in', when: next.toISOString() });
+    expect(stored()).not.toHaveProperty('vote');
+  });
+
+  test('a plan that is on once has no week to skip', async () => {
+    asHost();
+    mount(served());
+    expect(within(await open()).queryByRole('button', { name: 'Skip this week' })).toBeNull();
+  });
+
+  test('cancelling asks once more, and the page then says the plan is off', async () => {
+    asHost();
+    mount(served({}, {}, () => ({ status: 'cancelled' })));
+    const box = await open();
+    fireEvent.click(within(box).getByRole('button', { name: 'Cancel plan' }));
+    expect(sent()).toEqual([]);
+    expect(within(box).getByText("Cancel this plan? It can't be opened again.")).toBeInTheDocument();
+    expect(button('Keep it')).toHaveFocus();
+    expect(button('Save')).toBeNull();
+    fireEvent.click(button('Keep it'));
+    expect(within(box).getAllByRole('button').map((b) => b.textContent)).toEqual(['Save', 'Cancel plan']);
+    expect(button('Cancel plan')).toHaveFocus();
+
+    fireEvent.click(button('Cancel plan'));
+    fireEvent.click(within(screen.getByRole('group', { name: /^Cancel this plan/ })).getByRole('button', { name: 'Cancel plan' }));
+    const said = await screen.findByText('This plan was called off.');
+    await waitFor(() => expect(said.closest('p')).toHaveFocus());
+    expect(sent()).toEqual([{ guestToken: HOST, change: 'off' }]);
+    expect(document.querySelector('.gi-eyebrow').textContent).toBe('Your plan');
+    expect(button('Change')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Send this link to your group' })).toBeNull();
+  });
+});
+
+describe('a guest on a weekly plan the host moved', () => {
+  test('within the week, is told the new time and keeps the answer', async () => {
+    const to = daysAway(6, 20);
+    asRiley({ vote: 'Kome' });
+    mount({ '': () => reply(200, page({ when: to.toISOString(), weekly: everyWeek(to) })), '/me': () => reply(200, me(false, 'Riley')) });
+    await loaded();
+    const told = await screen.findByText(new RegExp(`^The time is now ${label(to)}`));
+    await waitFor(() => expect(calls.some((c) => c.route === '/me')).toBe(true));
+    expect([...told.closest('.gi-notice').querySelectorAll('button')].map((b) => b.textContent)).toEqual(['That works', "Can't make it"]);
+    expect(screen.queryByText(/^Are you in for/)).toBeNull();
+    expect(stored()).toMatchObject({ status: 'in', vote: 'Kome', when: COMING.toISOString() });
+  });
+
+  test('to another week, is asked about that one', async () => {
+    const to = daysAway(12);
+    asRiley();
+    mount({ '': () => reply(200, page({ when: to.toISOString(), weekly: everyWeek(to) })), '/me': () => reply(200, me(false, 'Riley', 'none')) });
+    await loaded();
+    expect(await screen.findByText(`Are you in for ${label(to)}?`)).toBeInTheDocument();
+    await waitFor(() => expect(stored()).not.toHaveProperty('status'));
+  });
+});
