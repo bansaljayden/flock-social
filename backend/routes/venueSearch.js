@@ -759,7 +759,9 @@ async function healDeadPhoto(deadRef, maxWidth, req) {
 // GET /api/venues/public-name/:placeId, before the sign-in gate: the name a venue goes by,
 // for the website's /plan/<place id> page, which a stranger opens from the venue's QR code.
 // Verified venues only, since an unchecked claim's name is the claimant's word. No Places call.
-// daytime is sent for a cafe alone, so the start form offers hours a cafe is open.
+// daytime and afternoon tell the start form which hours to offer; neither means the evening ones.
+const DAYTIME_KINDS = new Set(['Cafe / Coffee', 'Dessert / Bakery', 'Museum / Gallery', 'Shop / Market']);
+const AFTERNOON_KINDS = new Set(['Activity / Games', 'Sports / Outdoors', 'Studio / Classes', 'Event Space', 'Other']);
 router.get('/public-name/:placeId', async (req, res) => {
   // Never kept by a browser or a cache, found or not, so a check, a ban or a lost check shows at once.
   res.set('Cache-Control', 'no-store');
@@ -776,7 +778,12 @@ router.get('/public-name/:placeId', async (req, res) => {
     );
     const name = rows.length ? String(rows[0].business_name || '').replace(/\s+/g, ' ').trim().slice(0, 80) : '';
     if (!name) return res.status(404).json({ error: 'Not found' });
-    return res.json({ name, ...(rows[0].category === 'Cafe / Coffee' ? { daytime: true } : {}) });
+    const kind = rows[0].category;
+    return res.json({
+      name,
+      ...(DAYTIME_KINDS.has(kind) ? { daytime: true } : {}),
+      ...(AFTERNOON_KINDS.has(kind) ? { afternoon: true } : {}),
+    });
   } catch (err) {
     console.error('Venue public name error:', err);
     return res.status(500).json({ error: 'Could not load this venue' });

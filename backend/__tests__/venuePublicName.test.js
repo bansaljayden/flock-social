@@ -82,10 +82,16 @@ test('a verified venue is named to someone who has not signed in', async () => {
   assert.deepStrictEqual(unknown, []);
 });
 
-test('a cafe is marked as a daytime place, and no other type is', async () => {
-  world.profiles[0].category = 'Cafe / Coffee';
-  assert.deepStrictEqual((await get(`/api/venues/public-name/${PLACE}`)).body, { name: 'Copper Kettle Tap Room', daytime: true });
-  for (const category of ['Bar / Nightclub', 'Restaurant', 'Other', '', null]) {
+test('a place says which hours fit it, and an evening one says nothing', async () => {
+  for (const category of ['Cafe / Coffee', 'Dessert / Bakery', 'Museum / Gallery', 'Shop / Market']) {
+    world.profiles[0].category = category;
+    assert.deepStrictEqual((await get(`/api/venues/public-name/${PLACE}`)).body, { name: 'Copper Kettle Tap Room', daytime: true }, category);
+  }
+  for (const category of ['Activity / Games', 'Sports / Outdoors', 'Studio / Classes', 'Event Space', 'Other']) {
+    world.profiles[0].category = category;
+    assert.deepStrictEqual((await get(`/api/venues/public-name/${PLACE}`)).body, { name: 'Copper Kettle Tap Room', afternoon: true }, category);
+  }
+  for (const category of ['Bar / Nightclub', 'Restaurant', 'Live Music / Shows', '', null]) {
     world.profiles[0].category = category;
     assert.deepStrictEqual((await get(`/api/venues/public-name/${PLACE}`)).body, { name: 'Copper Kettle Tap Room' }, String(category));
   }
