@@ -18,6 +18,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const jsonRequest = require('./helpers/jsonRequest');
 const bcrypt = require('bcryptjs');
 
 const BACKEND = path.join(__dirname, '..');
@@ -215,17 +216,8 @@ test.beforeEach(() => {
   googlePayload = null;
 });
 
-async function call(method, pathname, body, headers = {}) {
-  const res = await fetch(base + pathname, {
-    method,
-    headers: { 'Content-Type': 'application/json', ...headers },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, pathname, body, headers = {}) =>
+  jsonRequest(method, base + pathname, body, { headers });
 
 const noQueries = () => log.map((q) => q.sql);
 const writes = () => log.filter((q) => /^(INSERT|UPDATE|DELETE)/i.test(q.sql));
