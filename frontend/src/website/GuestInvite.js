@@ -5,6 +5,9 @@ import Icons from '../components/ui/Icons';
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { lsGet } from '../lib/storage';
 import { guestKeyFor, guestLinkAt, startedPlanHere } from '../lib/guestLink';
+import { inAppBrowser } from '../lib/inAppBrowser';
+import { choiceOfClock } from '../lib/planTime';
+import { wasCalledOff } from '../lib/planNight';
 import { holdConsentBar } from '../lib/consentBarHold';
 import useRestoredPage from '../hooks/useRestoredPage';
 import './GuestInvite.css';
@@ -150,15 +153,28 @@ const parseWhen = (ts) => {
   return isNaN(d.getTime()) ? null : d;
 };
 
-const whenLabel = (d) => {
-  if (!d) return null;
+const dayLabel = (d) => {
   const opts = { weekday: 'long', month: 'short', day: 'numeric' };
   // A plan five months out reading "Friday, Jan 9" with no year is the kind of
   // small ambiguity that makes someone answer for the wrong night.
   if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
-  const day = d.toLocaleDateString('en-US', opts);
+  return d.toLocaleDateString('en-US', opts);
+};
+const whenLabel = (d) => {
+  if (!d) return null;
   const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
-  return `${day} ${DOT} ${time}`;
+  return `${dayLabel(d)} ${DOT} ${time}`;
+};
+
+// A plan that is on every week, as the server sends it: { day: 0-6 from Sunday, time: 'HH:MM' }
+// on the plan's own clock.
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const weeklyOf = (flock) => {
+  const w = flock && flock.weekly;
+  return w && typeof w === 'object' && WEEKDAYS[w.day] && choiceOfClock(w.time) ? w : null;
+};
+const browserZone = () => {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; }
 };
 
 // The hour a night-of question closes, in the reader's own clock.
@@ -462,6 +478,7 @@ export default function GuestInvite() {
   const inApp = kept || joinedInApp;
 
   const flock = data && data.flock ? data.flock : null;
+  const weekly = weeklyOf(flock);
   const flockName = (flock && flock.name) || '';
   const host = (data && data.host) || '';
   const eventDate = useMemo(() => parseWhen(flock && flock.when), [flock]);
@@ -488,9 +505,9 @@ export default function GuestInvite() {
 
   // The three ways a plan can be closed to new answers. `status` comes straight
   // from flocks.status, which the guest preview returns.
-  const calledOff = flock ? flock.status === 'cancelled' : false;
+  const calledOff = flock ? wasCalledOff(flock.status, flock.when) : false;
   const finished = flock
-    ? flock.status === 'completed' || (!!eventDate && Date.now() - eventDate.getTime() > OVER_AFTER_MS)
+    ? ['completed', 'cancelled'].includes(flock.status) || (!!eventDate && Date.now() - eventDate.getTime() > OVER_AFTER_MS)
     : false;
   const closed = calledOff || finished;
 
@@ -581,18 +598,24 @@ export default function GuestInvite() {
     && (parseWhen(guest.when) || 0).valueOf() !== (eventDate || 0).valueOf();
 
   const topVotes = venues.reduce((m, v) => Math.max(m, v.votes), 0);
-  const rsvpStatus = pendingRsvp || (guest && guest.status) || null;
-  const myVote = pendingVote || (guest && guest.vote) || null;
   const answered = !!(guest && guest.guestToken);
+  // An answer on a plan that is on every week is for one date. Once that has gone by they are asked again.
+  const askedAgain = answered && (!guest.status || (timeMoved && !!weekly));
+  const rsvpStatus = pendingRsvp || (!askedAgain && guest && guest.status) || null;
+  const myVote = pendingVote || (!askedAgain && guest && guest.vote) || null;
+  const said = answered && rsvpStatus !== null;
 
   // The page-view question would sit over the link the host came to send, and over the answer
   // and the vote a guest came to give. It waits for a visit that opens already answered, and
   // only while an answer can be given: not on a link that shows no plan, and not once the guest
-  // list is full.
+  // list is full. Coming back for the next week counts as not answered yet, from before the plan
+  // has loaded.
   const cameAnswered = useRef(answered || joinedInApp).current;
+  const [askedThisVisit, setAskedThisVisit] = useState(() => !!guest && (parseWhen(guest.when) || Infinity) < Date.now());
+  useEffect(() => { if (askedAgain) setAskedThisVisit(true); }, [askedAgain]);
   const noRoom = !!(data && data.guestsFull === true) && !answered;
   const takesAnswers = phase === 'loading' || (phase === 'ready' && !closed && !noRoom);
-  const holdQuestion = !kept && takesAnswers && (isHost || !cameAnswered);
+  const holdQuestion = !kept && takesAnswers && (isHost || !cameAnswered || askedThisVisit);
   useEffect(() => {
     holdConsentBar(holdQuestion);
     return () => holdConsentBar(false);
@@ -685,6 +708,11 @@ export default function GuestInvite() {
     if (body.isHost === true) next.host = true;
     else delete next.host;
     if (status) next.status = status;
+    if (body.status === 'none') delete next.status;
+    // Last week's vote went with last week's answer.
+    if (body.status === 'none' || askedAgain) delete next.vote;
+    // The server's word is about the date the plan is on now.
+    if (weekly || body.status === 'none') next.when = (flock && flock.when) || null;
     if (typeof body.reconfirmed === 'boolean') next.reconfirmed = body.reconfirmed;
     if (me) {
       if (me.userSubmitted === true) {
@@ -913,7 +941,7 @@ export default function GuestInvite() {
       name: typed,
       status,
       when: (flock && flock.when) || null,
-      vote: startNew ? undefined : guest && guest.vote,
+      vote: startNew || askedAgain ? undefined : guest && guest.vote,
       ...(sameRow && guest.host === true ? { host: true } : {}),
       ...(sameRow && guest.budget ? { budget: guest.budget } : {}),
       ...(sameRow && guest.reconfirmed && guest.status === 'in' && status === 'in' ? { reconfirmed: true } : {}),
@@ -1214,6 +1242,41 @@ export default function GuestInvite() {
     load({ quiet: true });
   };
 
+  // The host's switch between once and every week, in the zone this browser is on.
+  const submitWeekly = async () => {
+    if (busy || !answered) return;
+    const on = !weekly;
+    setBusy({ kind: 'weekly', key: on ? 'on' : 'off' });
+    hush('host');
+
+    const r = await ask(`${API}/api/guest/${encodeURIComponent(token)}/weekly`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guestToken: guest.guestToken, weekly: on, ...(on ? { zone: browserZone() } : {}) }),
+    });
+
+    setBusy(null);
+
+    if (r.status === 404) { claim(); setPhase('gone'); return; }
+    if (r.status === 409 || r.status === 403) {
+      complain('host', r.body.error || 'This plan is over.');
+      load({ quiet: true });
+      return;
+    }
+    if (r.status < 200 || r.status >= 300 || r.torn) {
+      complain('host', failureText(r, 'That did not save. Try again.'));
+      return;
+    }
+
+    claim();
+    const next = weeklyOf(r.body);
+    setData((d) => (d && d.flock ? { ...d, flock: { ...d.flock, weekly: next } } : d));
+    say('host', next
+      ? `This link is good for every ${WEEKDAYS[next.day]} now. Everybody answers again each week.`
+      : `On ${dayLabel(eventDate)} only.`);
+    load({ quiet: true });
+  };
+
   // ---------------------------------------------------------------- states
 
   if (phase === 'loading') {
@@ -1317,6 +1380,19 @@ export default function GuestInvite() {
   // app, so nobody else is offered the join.
   const unclaimed = !!(data && data.unclaimed === true);
   const hosting = unclaimed && isHost && !closed;
+  // A server from before the weekly plan sends no such field, and has no route for either.
+  const hasWeekly = !!eventDate && flock.weekly !== undefined;
+  const repeats = busy && busy.kind === 'weekly' ? busy.key === 'on' : !!weekly;
+  const showRepeat = hosting && answered && hasWeekly && (!!weekly || browserZone() !== null);
+  const showCalendar = hasWeekly && !closed && (hosting || rsvpStatus === 'in')
+    && (!!weekly || eventDate.getTime() > Date.now()) && !inAppBrowser();
+  // The same plan for its next such day, filled in on /start.
+  const again = finished && !calledOff && !inApp && eventDate ? `/start?${new URLSearchParams({
+    plan: flockName,
+    on: WEEKDAYS[eventDate.getDay()].slice(0, 3).toLowerCase(),
+    at: `${String(eventDate.getHours()).padStart(2, '0')}:${String(eventDate.getMinutes()).padStart(2, '0')}`,
+    ...(flock.chosenVenue ? { where: flock.chosenVenue } : {}),
+  })}` : null;
   const showNameField = !guest || editingName;
   const shown = people.slice(0, ROSTER_SHOWN);
   const hidden = people.length - shown.length;
@@ -1337,7 +1413,9 @@ export default function GuestInvite() {
     try {
       await navigator.share({
         title: flockName || 'Flock',
-        text: `${flockName || 'A plan'}${when ? `, ${when}` : ''}. Say if you're in, no app needed.`,
+        text: `${flockName || 'A plan'}${weekly
+          ? `, every ${WEEKDAYS[weekly.day]} at ${choiceOfClock(weekly.time)}`
+          : when ? `, ${when}` : ''}. Say if you're in, no app needed.`,
         url: planLink,
       });
     } catch (e) {
@@ -1354,7 +1432,12 @@ export default function GuestInvite() {
 
         <div className="gi-facts">
           <Fact glyph="calendar" label="When">
-            {when || 'Not set yet'}
+            {when ? `${when}${weekly ? ', every\u00a0week' : ''}` : 'Not set yet'}
+            {showCalendar && (
+              <a className="gi-fact-link hit44" href={`${API}/api/guest/${encodeURIComponent(token)}/calendar`}>
+                Add to calendar
+              </a>
+            )}
           </Fact>
           <Fact glyph="mapPin" label="Where">
             {settled && flock.chosenVenue
@@ -1386,9 +1469,25 @@ export default function GuestInvite() {
               )}
             </div>
             <Feedback where="host" feedback={feedback} />
-            <button type="button" className="gi-host-btn" onClick={() => joinWhenAnswered('/signup')}>
-              Keep this plan with an account
-            </button>
+            {showRepeat && (
+              <button
+                type="button"
+                className="gi-host-btn gi-host-repeat"
+                role="switch"
+                aria-checked={repeats}
+                aria-disabled={busy !== null}
+                onClick={submitWeekly}
+              >
+                Repeat every {WEEKDAYS[weekly ? weekly.day : eventDate.getDay()]}
+                <span className="gi-switch" aria-hidden="true" />
+              </button>
+            )}
+            {/* An account keeps one date, so a plan that repeats is not offered to one. */}
+            {!repeats && (
+              <button type="button" className="gi-host-btn" onClick={() => joinWhenAnswered('/signup')}>
+                Keep this plan with an account
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1408,16 +1507,22 @@ export default function GuestInvite() {
 
       {closed && (
         <div className="gi-notice">
-          <p><strong>{calledOff ? 'This plan was called off.' : 'This one already happened.'}</strong></p>
+          <p><strong>{calledOff ? 'This plan was called off.' : settled ? 'This one already happened.' : 'This plan is over.'}</strong></p>
         </div>
       )}
 
-      {timeMoved && answered && !closed && !inApp && !hosting && (
+      {(timeMoved || askedAgain) && answered && !closed && !inApp && !hosting && (
         <div className="gi-notice" role="status">
-          <p><strong>{when ? `The time is now ${when}.` : 'This plan has no set time now.'}</strong></p>
+          <p>
+            <strong>
+              {askedAgain
+                ? `Are you in${eventDate ? ` for ${dayLabel(eventDate)}` : ''}?`
+                : when ? `The time is now ${when}.` : 'This plan has no set time now.'}
+            </strong>
+          </p>
           <div className="gi-row">
             <button type="button" className="gi-btn" onClick={() => answer('in')} aria-disabled={busy !== null}>
-              {guest.status === 'in' ? 'That works' : "I'm in"}
+              {!askedAgain && guest.status === 'in' ? 'That works' : "I'm in"}
             </button>
             <button type="button" className="gi-btn" onClick={() => answer('out')} aria-disabled={busy !== null}>
               Can't make it
@@ -1561,10 +1666,10 @@ export default function GuestInvite() {
               {reconfirmDeadline ? ` Answer by ${timeLabel(reconfirmDeadline)}.` : ''}
             </p>
           )}
-          {reconfirm && !answered && !inApp && (
+          {reconfirm && !said && !inApp && (
             <p className="gi-sub">Say I'm in below first, then you can answer this.</p>
           )}
-          {reconfirm && answered && rsvpStatus !== 'in' && (
+          {reconfirm && said && rsvpStatus !== 'in' && (
             <p className="gi-sub">You're down as out.</p>
           )}
           {reconfirm && answered && rsvpStatus === 'in' && (guest.reconfirmed ? (
@@ -1680,7 +1785,7 @@ export default function GuestInvite() {
           <h2 id="gi-budget-h">{budgetQuestionFor(eventDate) || "What's your budget tonight?"}</h2>
           {budget.context && <p className="gi-sub">For {budget.context}.</p>}
 
-          {!answered ? (
+          {!said ? (
             inApp ? null : <p className="gi-sub">Answer above first. The budget only counts people who are going.</p>
           ) : rsvpStatus !== 'in' ? (
             <p className="gi-sub">This only counts people who are going. Tap I'm in above if that changes.</p>
@@ -1789,7 +1894,7 @@ export default function GuestInvite() {
           <p className="gi-sub">
             {closed
               ? 'No places were put up for a vote on this one.'
-              : answered || settled || inApp || guestsFull
+              : said || settled || inApp || guestsFull
                 ? 'Nobody has suggested a place yet.'
                 : 'Nobody has suggested a place yet. Answer above first, then you can.'}
           </p>
@@ -1798,9 +1903,9 @@ export default function GuestInvite() {
             {/* Only when the rows are not buttons, to say why and what opens them. */}
             {!closed && !settled && !canVote && !(inApp && !answered) && (
               <p className="gi-sub">
-                {answered
+                {said
                   ? "The vote only counts people who are going. Tap I'm in above if that changes."
-                  : guestsFull
+                  : guestsFull && !answered
                     ? 'The guest list on this plan is full, so voting here is closed.'
                     : 'Answer above first, then you can vote.'}
               </p>
@@ -1886,8 +1991,15 @@ export default function GuestInvite() {
         <Feedback where="vote" feedback={feedback} />
       </section>
 
+      {again && (
+        <section className="gi-sec" aria-labelledby="gi-again-h">
+          <h2 id="gi-again-h">Doing it again?</h2>
+          <p className="gi-sub"><a className="hit44" href={again}>Plan the next one</a></p>
+        </section>
+      )}
+
       {/* Never before an answer: this plan's own question comes first. */}
-      {(answered || closed) && !isHost && !inApp && (
+      {(said || closed) && !again && !isHost && !inApp && (
         <section className="gi-sec" aria-labelledby="gi-own-h">
           <h2 id="gi-own-h">Got a plan of your own?</h2>
           <p className="gi-sub">

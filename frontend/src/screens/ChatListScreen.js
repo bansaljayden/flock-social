@@ -3,6 +3,7 @@ import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 import { onVenuePhotoError } from '../lib/venuePhoto';
 import { initialOf } from '../lib/initialOf';
+import { wasCalledOff } from '../lib/planNight';
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 
 export default function ChatListScreen({
@@ -303,7 +304,7 @@ export default function ChatListScreen({
                 // screen, the chat's header and the guest page, where this chip
                 // alone called it Confirmed.
                 const lockedIn = f.status === 'confirmed';
-                const statusLabel = f.status === 'completed' ? 'Done' : f.status === 'cancelled' ? 'Cancelled' : f.status === 'confirmed' ? 'Locked in' : f.status === 'voting' ? 'Voting' : 'Planning';
+                const statusLabel = f.status === 'completed' ? 'Done' : f.status === 'cancelled' ? (wasCalledOff(f.status, f.eventTime) ? 'Cancelled' : 'Over') : f.status === 'confirmed' ? 'Locked in' : f.status === 'voting' ? 'Voting' : 'Planning';
 
                 return (
                   <div key={`flock-${f.id}`} style={{ display: 'flex', alignItems: 'stretch', gap: '0', marginBottom: '6px' }}>

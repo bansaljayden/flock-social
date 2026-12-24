@@ -4,7 +4,7 @@ import { AnotherTime, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES } from '../component
 import { hourChoicesWith, timeChoiceOf, timeOfChoice } from '../lib/planTime';
 import { submitVenueFeedback, userMessage } from '../services/api';
 import { lsGet } from '../lib/storage';
-import { isNightOver, reportWindowWords } from '../lib/planNight';
+import { isNightOver, reportWindowWords, wasCalledOff } from '../lib/planNight';
 import { planDayOf } from '../lib/usualNight';
 import { askedCount } from '../lib/planAsked';
 import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
@@ -280,7 +280,7 @@ export default function FlockDetail({
                 which is navy in both themes. Planning stays amber, and Done
                 and Cancelled steel. */}
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 12px', background: isCompleted ? 'rgba(74,123,167,0.25)' : isConfirmed ? 'var(--accent-blush)' : 'rgba(245,158,11,0.25)', borderRadius: 'var(--r-pill)', fontSize: 'var(--t-meta)', fontWeight: '500', color: isCompleted ? '#a9c7e4' : isConfirmed ? 'var(--on-accent-blush)' : '#fcd34d' }}>
-              {isCompleted ? (flock.status === 'cancelled' ? 'Cancelled' : 'Done') : isConfirmed ? 'Locked in' : 'Planning'}
+              {isCompleted ? (wasCalledOff(flock.status, flock.eventTime) ? 'Cancelled' : flock.status === 'cancelled' ? 'Over' : 'Done') : isConfirmed ? 'Locked in' : 'Planning'}
             </span>
             {/* WHEN, once, and for the host the way to change it. This pill
                 is the only place in the app where a plan's time can be set

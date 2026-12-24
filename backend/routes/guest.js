@@ -50,6 +50,9 @@ const { ownAvatar } = require('../utils/ownAvatar');
 const { eventTimeField, VENUE_ADDRESS_MAX, LINK_EXPIRES_AT_SQL } = require('./flocks');
 const { isPlaceIdShaped } = require('../utils/places');
 const { inviteBase } = require('../utils/inviteBase');
+const { validTimeZone } = require('../utils/venueZone');
+const { weeklyClock } = require('../utils/webPlanWeekly');
+const { planCalendar } = require('../utils/planCalendar');
 
 const router = express.Router();
 
@@ -260,6 +263,20 @@ async function nameInUse(run, flockId, name, exceptId = null) {
   return r.rows.length > 0;
 }
 
+// On a weekly plan the same people come back every week, often in a browser that has forgotten who
+// they are. A name nobody has answered as for this date yet ('none') is theirs to answer as again.
+// Never the host's row, whose token is what keeps the plan. $5 is the name as normalizeGuestName
+// has it.
+const ANSWER_AGAIN_SQL = `UPDATE guest_rsvps
+      SET name = $2, status = $3, guest_token = COALESCE($4::uuid, gen_random_uuid()), updated_at = NOW()
+    WHERE id = (SELECT id FROM guest_rsvps
+                 WHERE flock_id = $1 AND status = 'none' AND is_host IS NOT TRUE
+                   AND COALESCE(is_hidden, false) = false
+                   AND lower(regexp_replace(btrim(name), '\\s+', ' ', 'g')) = $5
+                 ORDER BY id LIMIT 1)
+      AND EXISTS (SELECT 1 FROM flocks WHERE id = $1 AND status NOT IN ('completed', 'cancelled'))
+    RETURNING id, guest_token, COALESCE(is_hidden, false) AS is_hidden`;
+
 // Resolve a link token to its live flock, or null.
 async function resolveLink(token) {
   // creator_id is read for the preview's host line, which a signed-in viewer with a block
@@ -271,7 +288,8 @@ async function resolveLink(token) {
             COALESCE(u.name, hg.name, '') AS host_name,
             (f.creator_id IS NULL) AS unclaimed, hg.id AS host_guest_id,
             f.budget_enabled, f.budget_context, f.budget_locked,
-            f.reconfirm_opened_at
+            f.reconfirm_opened_at, f.web_weekly_zone,
+            (f.event_time AT TIME ZONE 'UTC') AS event_at
      FROM flock_invite_links il
      JOIN flocks f ON f.id = il.flock_id
      LEFT JOIN users u ON u.id = f.creator_id
@@ -364,13 +382,14 @@ async function rosterFor(flockId, openedAt = null, hiddenIds = [], hostGuestId =
       `SELECT name, status, reconfirmed_at, id
        FROM guest_rsvps
        WHERE flock_id = $1 AND COALESCE(is_hidden, false) = false
-       ORDER BY CASE status WHEN 'in' THEN 0 ELSE 1 END, id
+       ORDER BY CASE status WHEN 'in' THEN 0 WHEN 'out' THEN 1 ELSE 2 END, id
        LIMIT $2`,
       [flockId, ROSTER_LIMIT]
     ),
   ]);
 
   const MEMBER_ANSWER = { accepted: 'in', declined: 'out', invited: 'none' };
+  const GUEST_ANSWERS = new Set(['in', 'out']);
   const rows = [
     ...members.rows.map((r) => ({
       name: firstNameOnly(r.name),
@@ -380,8 +399,8 @@ async function rosterFor(flockId, openedAt = null, hiddenIds = [], hostGuestId =
     })),
     ...guests.rows.map((r) => ({
       name: firstNameOnly(r.name),
-      // guest_rsvps.status is in | out (CHECK constraint).
-      rsvp: r.status === 'out' ? 'out' : 'in',
+      // guest_rsvps.status is in | out | none (CHECK constraint, migration 150).
+      rsvp: GUEST_ANSWERS.has(r.status) ? r.status : 'none',
       kind: 'guest',
       reconfirmed: answeredWindow(r.reconfirmed_at, openedAt),
       ...(hostGuestId != null && String(r.id) === String(hostGuestId) ? { isHost: true } : {}),
@@ -774,7 +793,7 @@ router.get('/:token',
           `SELECT
              (SELECT COUNT(*) FROM flock_members WHERE flock_id = $1 AND status = 'accepted')::int AS members,
              (SELECT COUNT(*) FROM guest_rsvps WHERE flock_id = $1 AND status = 'in' AND COALESCE(is_hidden, false) = false)::int AS guests,
-             (SELECT COUNT(*) FROM guest_rsvps WHERE flock_id = $1)::int AS guest_rows`,
+             (SELECT COUNT(*) FROM guest_rsvps WHERE flock_id = $1 AND status <> 'none')::int AS guest_rows`,
           [link.flock_id]
         ),
         rosterFor(link.flock_id, link.reconfirm_opened_at || null, hiddenIds,
@@ -793,6 +812,8 @@ router.get('/:token',
           when: link.event_time || null,
           chosenVenue: link.venue_name || null,
           status: link.status,
+          // On every week: { day, time } on the plan's own clock, or null for once.
+          weekly: weeklyClock(link.event_at, link.web_weekly_zone),
         },
         // First name only — the host invited these people, but the page is reachable by
         // anyone with the link, so keep it minimal.
@@ -804,8 +825,8 @@ router.get('/:token',
         // and their own table, so the answer section below the join band keeps
         // working on a full plan and the page stays free of dead ends.
         full: going.rows[0].members >= LINK_JOIN_MEMBER_CAP,
-        // Counts every row, hidden included, because that is what the RSVP door counts
-        // (GUEST_ROWS_CAP above it explains why).
+        // Counts every row, hidden included, because that is what the RSVP door counts. One who has
+        // not answered for this date yet has a row to answer on.
         guestsFull: going.rows[0].guest_rows >= GUEST_ROWS_CAP,
         // Who those people are, and what each of them said.
         people: reconfirm && reconfirm.open ? people : people.map((p) => ({ ...p, reconfirmed: false })),
@@ -830,7 +851,7 @@ router.post('/:token/rsvp',
     // 60 is the guest_rsvps.name column's width, so a longer name is a 400 here and not a database
     // error.
     freeText(body('name'), 'name').isLength({ min: 1, max: 60 }).withMessage('Tell them who you are'),
-    // guest_rsvps.status is VARCHAR(10) with CHECK (status IN ('in','out')).
+    // guest_rsvps.status also holds 'none', which only the weekly sweep writes.
     scalarOnly(body('status'), 'RSVP').isIn(['in', 'out']).withMessage('RSVP must be in or out'),
     // isUUID() accepts a one-element array too, and guest_rsvps.guest_token is
     // a UUID column: '{9d3f...}' is 22P02, i.e. another unauthenticated 500.
@@ -971,6 +992,8 @@ router.post('/:token/rsvp',
       // row on this plan holds yet (the returning-guest path above found none).
       let pageToken = guestToken || null;
       let replay = null;
+      // The row of somebody back on a weekly plan (ANSWER_AGAIN_SQL).
+      let again = null;
       try {
         await client.query('BEGIN');
         await client.query("SELECT pg_advisory_xact_lock(hashtext('guest_rsvp:' || $1::text))", [String(link.flock_id)]);
@@ -1005,7 +1028,13 @@ router.post('/:token/rsvp',
         await client.query(VOTE_PLAN_LOCK_SQL, [link.flock_id]);
 
         const count = await client.query('SELECT COUNT(*)::int AS n FROM guest_rsvps WHERE flock_id = $1', [link.flock_id]);
-        if (count.rows[0].n >= GUEST_ROWS_CAP) {
+        // Only a plan no account has kept can be weekly. Somebody back on one takes no new row, so
+        // the cap does not turn them away.
+        if (link.unclaimed === true && !(await nameIsTakenDown((q, p) => client.query(q, p), link.flock_id, name))) {
+          again = (await client.query(ANSWER_AGAIN_SQL,
+            [link.flock_id, name, status, pageToken, normalizeGuestName(name)])).rows[0] || null;
+        }
+        if (!again && count.rows[0].n >= GUEST_ROWS_CAP) {
           await client.query('ROLLBACK');
           // A 429 tells the guest to wait, and waiting never helps.
           return res.status(409).json({
@@ -1021,9 +1050,12 @@ router.post('/:token/rsvp',
         // SAME abusive display name — which is then broadcast live to every
         // member of the flock again. The name is the reported content here, so
         // a moderator who removed it had removed nothing.
-        const revoked = await nameIsTakenDown((q, p) => client.query(q, p), link.flock_id, name);
-        const taken = !revoked && await nameInUse((q, p) => client.query(q, p), link.flock_id, name);
-        if (revoked) {
+        const revoked = !again && await nameIsTakenDown((q, p) => client.query(q, p), link.flock_id, name);
+        const taken = !again && !revoked && await nameInUse((q, p) => client.query(q, p), link.flock_id, name);
+        if (again) {
+          ins = { rows: [again] };
+          await client.query('COMMIT');
+        } else if (revoked) {
           blockedByTakedown = true;
           await client.query('ROLLBACK');
         } else if (taken) {
@@ -1464,6 +1496,98 @@ router.post('/:token/me',
   }
 );
 
+// The host of a plan started on the website says whether it is on every week. The repeat belongs to
+// a plan no account has kept: services/flockSweep.js moves it, in the zone the host's browser named.
+router.post('/:token/weekly',
+  [
+    param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
+    scalarOnly(body('guestToken'), 'guest token').isUUID(),
+    scalarOnly(body('weekly'), 'repeat').isBoolean().toBoolean(),
+    scalarOnly(body('zone').optional({ values: 'null' }), 'time zone')
+      .custom((v) => validTimeZone(v) !== null).withMessage('Invalid time zone'),
+  ],
+  async (req, res) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      const { guestToken, weekly, zone } = req.body;
+      if (weekly && !zone) return res.status(400).json({ error: 'Invalid time zone' });
+
+      const link = await resolveLink(req.params.token);
+      if (!link) return res.status(404).json({ error: 'This invite link is no longer active' });
+      if (flockIsOver(link)) return res.status(409).json({ error: 'This plan is over. Start a new one.' });
+
+      const host = link.unclaimed === true && link.host_guest_id != null
+        ? await pool.query(
+          'SELECT id FROM guest_rsvps WHERE id = $1 AND guest_token = $2 AND COALESCE(is_hidden, false) = false',
+          [link.host_guest_id, guestToken]
+        )
+        : { rows: [] };
+      if (host.rows.length === 0) {
+        return res.status(403).json({ code: 'NOT_HOST', error: 'Only the person who started this plan can change that.' });
+      }
+      const hostId = host.rows[0].id;
+      if (!allowGuestAction(hostId)) {
+        const ms = guestActionRetryMs(hostId);
+        return res.status(429).json(refusalBody(res, ms,
+          `You have changed this a lot in the last hour. You can change it again ${waitPhrase(ms)}.`));
+      }
+
+      const saved = await pool.query(
+        `UPDATE flocks SET web_weekly_zone = $2, updated_at = NOW()
+          WHERE id = $1 AND creator_id IS NULL AND event_time IS NOT NULL
+            AND status NOT IN ('completed', 'cancelled')
+          RETURNING web_weekly_zone, (event_time AT TIME ZONE 'UTC') AS event_at`,
+        [link.flock_id, weekly ? zone : null]
+      );
+      if (saved.rows.length === 0) return res.status(409).json({ error: 'This plan is over. Start a new one.' });
+      // It counts as the host being about, which is what keeps a repeat going.
+      if (weekly) {
+        await pool.query(
+          'UPDATE guest_rsvps SET updated_at = NOW() WHERE id = $1 AND COALESCE(is_hidden, false) = false',
+          [hostId]
+        );
+      }
+      res.json({ weekly: weeklyClock(saved.rows[0].event_at, saved.rows[0].web_weekly_zone) });
+    } catch (err) {
+      console.error('Weekly plan error:', err);
+      if (!res.headersSent) res.status(500).json({ error: 'Could not save that' });
+    }
+  }
+);
+
+// GET /api/guest/:token/calendar: the plan for the phone's own calendar. A page the browser goes to
+// and not a fetch, so what it cannot give is said in a sentence.
+router.get('/:token/calendar',
+  param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
+  async (req, res) => {
+    try {
+      if (!validationResult(req).isEmpty()) return res.status(400).type('text').send('That link is not complete.');
+      const link = await resolveLink(req.params.token);
+      if (!link) return res.status(404).type('text').send('This invite link is no longer active');
+      if (!link.event_at) return res.status(409).type('text').send('This plan has no set time.');
+      if (flockIsOver(link)) return res.status(409).type('text').send('This plan is over.');
+      const entry = planCalendar({
+        name: link.name,
+        place: link.venue_name,
+        at: link.event_at,
+        weeklyZone: link.web_weekly_zone,
+        url: `${inviteBase()}/${link.unclaimed === true ? 'w' : 'i'}/${req.params.token}`,
+      });
+      res.set('Cache-Control', 'private, no-store');
+      // Android has nothing that opens a calendar file from the browser, and Google Calendar takes
+      // the same event off an address.
+      if (/android/i.test(String(req.headers['user-agent'] || ''))) return res.redirect(302, entry.google);
+      res.set('Content-Type', 'text/calendar; charset=utf-8');
+      res.set('Content-Disposition', 'inline; filename="plan.ics"');
+      return res.send(entry.ics);
+    } catch (err) {
+      console.error('Guest calendar error:', err);
+      if (!res.headersSent) res.status(500).type('text').send('That did not load. Try again.');
+    }
+  }
+);
+
 // The night-of tap, from the link. services/reconfirmSweep.js opens the window a few hours before a
 // confirmed plan and it closes at the plan's time (utils/reconfirm.js). A guest who is out gets a
 // 409; one who already tapped gets the current count. Announced to members as a guest RSVP is, so
@@ -1762,8 +1886,9 @@ router.post('/:token/join',
 
         if (claiming && !planOver && !refused && !overCap) {
           // The same gate the member insert below carries, on the write that hands the plan over.
+          // In the app a plan is on once.
           const kept = await client.query(
-            `UPDATE flocks SET creator_id = $2, web_ip_hash = $3, updated_at = NOW()
+            `UPDATE flocks SET creator_id = $2, web_ip_hash = $3, web_weekly_zone = NULL, updated_at = NOW()
               WHERE id = $1 AND creator_id IS NULL
                 AND EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND u.email_verified IS NOT FALSE)`,
             [link.flock_id, req.user.id, KEPT_WEB_PLAN]

@@ -188,6 +188,13 @@
   overflow-wrap: anywhere;
 }
 
+.gi-fact-link {
+  display: block;
+  width: fit-content;
+  margin-top: 4px;
+  font-size: 14.5px;
+}
+
 .gi .gi-meta {
   margin: 0;
   font-size: 15px;
@@ -866,6 +873,46 @@
 
 @media (hover: hover) and (pointer: fine) {
   .gi-host-btn:hover { border-color: var(--gi-invite-ink); }
+}
+
+/* The name of the switch, and the switch at its end. */
+.gi-host-repeat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  text-align: left;
+}
+
+.gi-switch {
+  flex: 0 0 auto;
+  position: relative;
+  width: 46px;
+  height: 28px;
+  border: 2px solid var(--gi-invite-dim);
+  border-radius: 14px;
+}
+
+.gi-switch::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--gi-invite-dim);
+}
+
+[aria-checked='true'] > .gi-switch {
+  border-color: var(--gi-invite-btn);
+  background: var(--gi-invite-btn);
+}
+
+[aria-checked='true'] > .gi-switch::after {
+  left: auto;
+  right: 4px;
+  background: var(--gi-invite-btn-ink);
 }
 
 .gi .gi-host .gi-msg { color: var(--gi-invite-ink); }

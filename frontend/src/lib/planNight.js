@@ -16,6 +16,16 @@ export const isNightOver = (flock, now = Date.now()) => {
 };
 
 /**
+ * The sweep closes a plan nobody locked in as 'cancelled', the word a host's own cancel leaves,
+ * so past its time that word says no more than over.
+ */
+export const wasCalledOff = (status, eventTime, now = Date.now()) => {
+  if (status !== 'cancelled') return false;
+  const at = eventTime ? new Date(eventTime).getTime() : NaN;
+  return !(at < now);
+};
+
+/**
  * A plan between midnight and 4 AM belongs to the night before, so its noon can come
  * before its 12 hours: a 1 AM plan counts until 1 PM.
  */

@@ -152,6 +152,17 @@ function whenLabel(iso) {
   }
 }
 
+// A plan that is on every week, on its own clock: chat apps keep the first card a link got, so
+// it names no one date.
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function weeklyLabel(weekly) {
+  const day = weekly ? WEEKDAYS[weekly.day] : '';
+  const clock = weekly ? /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(weekly.time)) : null;
+  if (!day || !clock) return '';
+  const hour = Number(clock[1]);
+  return 'Every ' + day + ' at ' + (((hour + 11) % 12) + 1) + ':' + clock[2] + (hour < 12 ? ' AM' : ' PM');
+}
+
 // Build the title and description a bot will show.
 const MAX_TITLE = 90;
 const MAX_DESCRIPTION = 160;
@@ -168,22 +179,24 @@ function describe(payload) {
   const host = clean(payload && payload.host, 24);
   const venue = clean(flock.chosenVenue, 48);
   const status = String(flock.status || '');
-  const when = whenLabel(flock.when);
+  const date = whenLabel(flock.when);
+  const when = weeklyLabel(flock.weekly) || date;
 
   const going = Number(payload && payload.going);
   const goingLabel = Number.isFinite(going) && going > 0 ? going + ' going' : '';
 
-  // A plan that is off is not an invitation.
-  if (status === 'cancelled') {
+  // A plan that is off is not an invitation. One nobody locked in is 'cancelled' the morning after
+  // too (backend/services/flockSweep.js), so past its time it is only over.
+  if (status === 'cancelled' && !(new Date(flock.when || NaN).getTime() < Date.now())) {
     return composed(
-      name ? name + ' was called off' : 'This plan was called off',
-      when ? 'Nothing to answer. It was set for ' + when + '.' : 'Nothing to answer.'
+      (name || 'This plan') + ' was called off',
+      date ? 'Nothing to answer. It was set for ' + date + '.' : 'Nothing to answer.'
     );
   }
-  if (status === 'completed') {
+  if (status === 'cancelled' || status === 'completed') {
     return composed(
-      name ? name + ' already happened' : 'This plan already happened',
-      when ? 'It was ' + when + '. Answers and votes are closed.' : 'Answers and votes are closed.'
+      (name || 'This plan') + (status === 'completed' ? ' already happened' : ' is over'),
+      date ? 'It was ' + date + '. Answers and votes are closed.' : 'Answers and votes are closed.'
     );
   }
 

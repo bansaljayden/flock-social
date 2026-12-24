@@ -17,7 +17,7 @@ test('the same name cannot answer twice on one plan, and the refusal says what t
   const fn = src.slice(src.indexOf('async function nameInUse'), src.indexOf('async function nameInUse') + 600);
   assert.match(fn, /COALESCE\(is_hidden, false\) = false/);
   assert.match(fn, /lower\(regexp_replace\(btrim\(name\)/);
-  assert.match(src, /const taken = !revoked && await nameInUse\(\(q, p\) => client\.query\(q, p\), link\.flock_id, name\);/);
+  assert.match(src, /const taken = !again && !revoked && await nameInUse\(\(q, p\) => client\.query\(q, p\), link\.flock_id, name\);/);
   assert.match(src, /\} else if \(taken\) \{\s*nameTaken = true;\s*await client\.query\('ROLLBACK'\);/);
   assert.match(src, /error: 'Someone already answered as that name\. Open the link on the device you used, or add a last initial\.',\s*nameTaken: true,/);
 });

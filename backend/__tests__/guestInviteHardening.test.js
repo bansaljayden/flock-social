@@ -179,8 +179,8 @@ test('a new token fits the widened column and the route validators', () => {
   // POST /:token/join joined the file and reads the same token off the same URL, so it
   // has to be measured by the same bound.
   const uses = guestSrc.match(/isLength\(\{ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX \}\)/g) || [];
-  assert.strictEqual(uses.length, 7,
-    'all seven routes (preview, rsvp, vote, join, budget, me, reconfirm) must share the one token bound');
+  assert.strictEqual(uses.length, 9,
+    'all nine routes (preview, rsvp, vote, join, budget, me, reconfirm, weekly, calendar) must share the one token bound');
 });
 
 test('legacy 12-char tokens still resolve, and both formats pass validation', async () => {
@@ -224,16 +224,21 @@ test('unknown, revoked, and deleted-flock tokens are one uniform 404 on every ro
     await call('POST', `/api/guest/${LEGACY_TOKEN}/budget`, { guestToken: GUEST_TOKEN, amount: 20 }),
     await call('POST', `/api/guest/${LEGACY_TOKEN}/me`, { guestToken: GUEST_TOKEN }),
     await call('POST', `/api/guest/${LEGACY_TOKEN}/reconfirm`, { guestToken: GUEST_TOKEN }),
+    await call('POST', `/api/guest/${LEGACY_TOKEN}/weekly`, { guestToken: GUEST_TOKEN, weekly: false }),
   ];
   for (const res of responses) {
     assert.strictEqual(res.status, 404);
     assert.deepStrictEqual(res.body, { error: 'This invite link is no longer active' },
       'every route answers a dead token with the identical body — no oracle');
   }
+  // A page the browser goes to, so its sentence is text.
+  const calendar = await fetch(`${base}/api/guest/${LEGACY_TOKEN}/calendar`);
+  assert.strictEqual(calendar.status, 404);
+  assert.strictEqual(await calendar.text(), 'This invite link is no longer active');
 
   const deadTokenAnswers = guestSrc.match(/error: 'This invite link is no longer active'/g) || [];
-  assert.strictEqual(deadTokenAnswers.length, 8,
-    'all seven routes answer a dead token with the same sentence');
+  assert.strictEqual(deadTokenAnswers.length, 9,
+    'every route that answers in JSON gives a dead token the same sentence');
 });
 
 test('the guest mount sits behind the API rate limiter', () => {
@@ -268,7 +273,8 @@ test('the preview answers with a fixed allowlist and nothing else', async () => 
   assert.strictEqual(res.body.reconfirm, null, 'no window has been opened on this plan');
   assert.strictEqual(res.body.guestsFull, false, 'nowhere near the guest ledger cap');
   assert.strictEqual(typeof res.body.guestsFull, 'boolean', 'a yes or a no, never the count');
-  assert.deepStrictEqual(Object.keys(res.body.flock).sort(), ['chosenVenue', 'name', 'status', 'when']);
+  assert.deepStrictEqual(Object.keys(res.body.flock).sort(), ['chosenVenue', 'name', 'status', 'weekly', 'when']);
+  assert.strictEqual(res.body.flock.weekly, null, 'on once');
   assert.strictEqual(res.body.host, 'Ava', 'host is a FIRST name only');
   assert.strictEqual(res.body.going, 3, 'going is a count, never a list');
   assert.strictEqual(res.body.full, false, 'a two-member flock is nowhere near the join cap');
