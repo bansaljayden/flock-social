@@ -1,5 +1,5 @@
 const express = require('express');
-const { body, param, validationResult } = require('express-validator');
+const { body, param } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 
@@ -45,7 +45,7 @@ const { getInvisibleUserIds, isBlockedBetween } = require('../utils/blocks');
 // there is one implementation of the thresholds rather than two that can drift.
 const { settledCeiling, settledCrowdHolds, shownCeiling } = require('./budget');
 // Shape before content — see validators/shape.js.
-const { scalarOnly } = require('../validators/shape');
+const { scalarOnly, rejectInvalid } = require('../validators/shape');
 
 // Refuses a settle-up flow whose whole payload is one blocked person's identity
 // (name + Venmo / Cash App / Zelle handle — a stronger identifier than anything
@@ -173,10 +173,7 @@ router.post('/:flockId/create',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
@@ -640,10 +637,7 @@ router.get('/:flockId',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
@@ -809,10 +803,7 @@ router.post('/:flockId/settle',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
@@ -960,10 +951,7 @@ router.post('/:flockId/unsettle',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
@@ -1099,10 +1087,7 @@ router.post('/:flockId/remind',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
@@ -1215,10 +1200,7 @@ router.post('/:flockId/ghost-commit',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
@@ -1391,10 +1373,7 @@ router.get('/:flockId/payment-links',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
