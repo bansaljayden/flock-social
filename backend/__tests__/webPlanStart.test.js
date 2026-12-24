@@ -5,32 +5,19 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const os = require('node:os');
-const path = require('node:path');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('webPlanStart');
-const DB_NAME = 'flock_web_plan_start';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-process.env.PGSSLMODE = 'disable';
+const db = realDb('webPlanStart');
 process.env.JWT_SECRET = 'test-secret-for-web-plan-start';
 process.env.NODE_ENV = 'test';
 process.env.WEB_PLAN_START = 'on';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 
-let pg;
 let pool;
-let dataDir;
-let server;
 let base;
 let guest;
 let sweep;
@@ -137,16 +124,7 @@ async function waitFor(check, what) {
 }
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), 'flock-web-plan-start-pg-' + Date.now());
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'webPlanStart', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 
   ({ signUserToken } = require('../middleware/auth'));
   sweep = require('../services/flockSweep');
@@ -160,18 +138,10 @@ test.before(async () => {
   app.use('/api/guest', guest.router);
   app.use('/api/flocks', require('../routes/venues'));
   app.use('/api/admin', require('../routes/admin'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = await db.serve(app);
 });
 
-test.after(async () => {
-  await new Promise((r) => (server ? server.close(r) : r()));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'webPlanStart');
-});
+test.after(() => db.stop(pool));
 
 test.beforeEach(async () => {
   process.env.WEB_PLAN_START = 'on';
@@ -180,7 +150,6 @@ test.beforeEach(async () => {
   guest.joinLog.clear();
   await clearWebPlans();
 });
-
 
 test('with the switch off the route answers 404 and makes nothing', async () => {
   for (const value of [undefined, 'off', 'true', 'ON', '1']) {
