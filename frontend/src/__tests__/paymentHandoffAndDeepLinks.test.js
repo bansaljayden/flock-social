@@ -5,6 +5,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { liftConst, skipInert } = require('./helpers/tools.cjs');
 
 // The name has to start with "mock" or jest's hoisting refuses the reference.
 const mockCap = {
@@ -63,47 +64,6 @@ const billingSource = readSource('backend', 'routes', 'billing.js');
 const infoPlist = readSource('frontend', 'ios', 'App', 'App', 'Info.plist');
 const entitlements = readSource('frontend', 'ios', 'App', 'App', 'App.entitlements');
 
-// Source readers, lifted from birdieWindowAndDemoLock.test.js.
-function skipInert(source, i) {
-  const ch = source[i];
-  const next = source[i + 1];
-  if (ch === '/' && next === '/') {
-    const end = source.indexOf('\n', i);
-    return end === -1 ? source.length : end;
-  }
-  if (ch === '/' && next === '*') {
-    const end = source.indexOf('*/', i + 2);
-    return end === -1 ? source.length : end + 2;
-  }
-  if (ch === "'" || ch === '"' || ch === '`') {
-    let j = i + 1;
-    while (j < source.length) {
-      if (source[j] === '\\') { j += 2; continue; }
-      if (source[j] === ch) return j + 1;
-      j += 1;
-    }
-    return source.length;
-  }
-  return i;
-}
-
-function extractDeclaration(source, name) {
-  const start = source.search(new RegExp(`^const ${name} = `, 'm'));
-  if (start === -1) throw new Error(`extractDeclaration: no module-scope \`const ${name} =\` in App.js`);
-  let i = source.indexOf('=', start) + 1;
-  let depth = 0;
-  while (i < source.length) {
-    const skipped = skipInert(source, i);
-    if (skipped !== i) { i = skipped; continue; }
-    const ch = source[i];
-    if (ch === '(' || ch === '[' || ch === '{') depth += 1;
-    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
-    else if (ch === ';' && depth === 0) return source.slice(start, i + 1);
-    i += 1;
-  }
-  throw new Error(`extractDeclaration: unterminated declaration for ${name}`);
-}
-
 function extractFunction(source, name) {
   const start = source.search(new RegExp(`^function ${name}\\(`, 'm'));
   if (start === -1) throw new Error(`extractFunction: no module-scope \`function ${name}(\` in App.js`);
@@ -150,7 +110,7 @@ const {
   attemptPaymentHandoff,
 } = evaluate(
   [
-    ...APP_CONSTS.map((n) => extractDeclaration(appSource, n)),
+    ...APP_CONSTS.map((n) => liftConst(appSource, n)),
     ...APP_FUNCS.map((n) => extractFunction(appSource, n)),
   ],
   [...APP_CONSTS, ...APP_FUNCS]

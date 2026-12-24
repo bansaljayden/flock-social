@@ -5,6 +5,7 @@ const path = require('path');
 const React = require('react');
 const { render } = require('@testing-library/react');
 const { BirdieStill } = require('../components/ui/BirdieBird');
+const { liftConst } = require('./helpers/tools.cjs');
 
 const REPO = path.resolve(__dirname, '..', '..', '..');
 // Normalised to LF: these files are CRLF on disk, and a multi-line assertion
@@ -42,50 +43,8 @@ const SETTLE_UP = slice(
 
 const count = (src, re) => (src.match(re) || []).length;
 
-// paymentRoutes, lifted out of App.js and evaluated, so "the audited href" is a value
-// this file can check rather than a variable name it trusts.
-function skipInert(source, i) {
-  const ch = source[i];
-  const next = source[i + 1];
-  if (ch === '/' && next === '/') {
-    const end = source.indexOf('\n', i);
-    return end === -1 ? source.length : end;
-  }
-  if (ch === '/' && next === '*') {
-    const end = source.indexOf('*/', i + 2);
-    return end === -1 ? source.length : end + 2;
-  }
-  if (ch === "'" || ch === '"' || ch === '`') {
-    let j = i + 1;
-    while (j < source.length) {
-      if (source[j] === '\\') { j += 2; continue; }
-      if (source[j] === ch) return j + 1;
-      j += 1;
-    }
-    return source.length;
-  }
-  return i;
-}
-
-function extractDeclaration(source, name) {
-  const start = source.search(new RegExp(`^const ${name} = `, 'm'));
-  expect(start).toBeGreaterThan(-1);
-  let i = source.indexOf('=', start) + 1;
-  let depth = 0;
-  while (i < source.length) {
-    const skipped = skipInert(source, i);
-    if (skipped !== i) { i = skipped; continue; }
-    const ch = source[i];
-    if (ch === '(' || ch === '[' || ch === '{') depth += 1;
-    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
-    else if (ch === ';' && depth === 0) return source.slice(start, i + 1);
-    i += 1;
-  }
-  throw new Error(`unterminated declaration for ${name}`);
-}
-
 const { paymentRoutes } = new Function(
-  `${extractDeclaration(APP, 'paymentRoutes')}\nreturn { paymentRoutes };`
+  `${liftConst(APP, 'paymentRoutes')}\nreturn { paymentRoutes };`
 )();
 
 // The two shapes billing.js builds for a wallet, and the one it builds for
