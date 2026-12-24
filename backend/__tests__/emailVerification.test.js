@@ -15,6 +15,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const { listen } = require('./helpers/testServer');
 
 // Module stubs, installed in the require cache BEFORE routes/auth.js loads.
 const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
@@ -371,9 +372,7 @@ app.use('/api/flocks', stubRouter([
 
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
+test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((resolve) => server.close(resolve)));
 test.after(() => { pool.query = realQuery; pool.connect = realConnect; pool.end().catch(() => {}); });
 
