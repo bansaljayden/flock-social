@@ -456,10 +456,10 @@ describe('a container that hides its contents hides them from the keyboard too',
 
   it('the typing strip is unmounted rather than faded, on both threads', () => {
     const typingRow = stripComments(read('components/chat/TypingRow.js'));
-    // Nothing to hide: no pill exists until somebody is present or typing.
-    expect(typingRow).toMatch(/\{shown\.length > 0 && \(/);
+    // Nothing to hide: no pill exists until somebody is typing.
+    expect(typingRow).toMatch(/\{first && \(/);
     expect(typingRow).not.toMatch(/opacity: \w+ \? 1 : 0/);
-    expect(typingRow).toMatch(/<div className="chat-sr-only" aria-live="polite">\{spoken\}<\/div>/);
+    expect(typingRow).toMatch(/<div className="chat-sr-only" aria-live="polite">\{first && `/);
     // And neither screen kept its own faded slot behind.
     expect(code).not.toMatch(/opacity: (dmIsTyping|isTyping) \? 1 : 0/);
   });

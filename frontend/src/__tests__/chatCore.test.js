@@ -843,47 +843,18 @@ describe('StatusLine: a receipt, or nothing at all', () => {
 });
 
 
-describe('TypingRow: presence and typing, or an empty strip', () => {
-  it('draws no pill when nobody is here and nobody is typing, and still holds the region it speaks into', () => {
-    /* The visible strip still collapses to nothing, which is what the pill count asserts. */
-    const { container, rerender } = render(
-      <TypingRow members={[{ id: 1, name: 'Ava', colour: RUN_COLOUR, present: false, typing: false }]} />
-    );
+describe('TypingRow: who is typing, or an empty strip', () => {
+  it('draws no pill when nobody is typing, and still holds the region it speaks into', () => {
+    const { container, rerender } = render(<TypingRow name={null} />);
     const region = container.querySelector('[aria-live="polite"]');
-    expect(region).toBeTruthy();
     expect(region.className).toContain('chat-sr-only');
     expect(container.textContent).toBe('');
     expect(container.querySelector('span[aria-hidden="true"]')).toBeNull();
 
-    const none = render(<TypingRow members={[]} />);
-    expect(none.container.textContent).toBe('');
-
-    rerender(<TypingRow members={[{ id: 1, name: 'Ava', colour: RUN_COLOUR, typing: true }]} />);
+    rerender(<TypingRow name="Maya Chen" />);
     expect(container.querySelector('[aria-live="polite"]')).toBe(region);
-    expect(region.textContent).toBe('Ava is typing');
-  });
-
-  it('draws a pill per member and says in words what the pills show', () => {
-    render(
-      <TypingRow
-        members={[
-          { id: 1, name: 'Maya Chen', colour: RUN_COLOUR, present: true, typing: true },
-          { id: 2, name: 'Ava', colour: 'rgb(255, 181, 60)', present: true, typing: false },
-          { id: 3, name: 'Cal', colour: 'rgb(29, 179, 141)', present: false, typing: false },
-        ]}
-      />
-    );
+    expect(region.textContent).toBe('Maya is typing');
     expect(screen.getByText('Maya')).toBeInTheDocument();
-    expect(screen.getByText('Ava')).toBeInTheDocument();
-    expect(screen.queryByText('Cal')).toBeNull();
-    expect(screen.getByText('Maya is typing. Ava is in the chat')).toBeInTheDocument();
-  });
-
-  it('announces politely', () => {
-    const { container } = render(
-      <TypingRow members={[{ id: 1, name: 'Ava', colour: RUN_COLOUR, typing: true }]} />
-    );
-    expect(container.querySelector('[aria-live="polite"]')).toBeTruthy();
   });
 });
 

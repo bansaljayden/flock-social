@@ -1091,17 +1091,7 @@ export default function DmDetail({
         </div>
       )}
 
-      {/* Mounted unconditionally, and that is not an oversight. */}
-      <TypingRow
-        members={[{
-          id: selectedDmId,
-          name: dmTypingUser || selectedDm.name,
-          colour: 'var(--chat-name-fallback)',
-          avatarUrl: selectedDm.image,
-          present: false,
-          typing: !!dmIsTyping,
-        }]}
-      />
+      <TypingRow name={dmIsTyping && (dmTypingUser || selectedDm.name)} />
 
       {/* The preview goes with it. */}
 
