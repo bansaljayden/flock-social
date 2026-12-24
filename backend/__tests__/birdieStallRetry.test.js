@@ -1,5 +1,3 @@
-// Run: node --test __tests__/birdieStallRetry.test.js (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -193,7 +191,6 @@ const totals = (counts) => `This process: ${counts.stalls} stalls, ${counts.sent
   + `${counts.stalledAgain} stalled again, ${counts.failed} failed, ${counts.refused} refused by the spend ledger, ${counts.notSent} not sent`;
 const ZERO = { stalls: 1, sent: 0, answered: 0, stalledAgain: 0, failed: 0, refused: 0, notSent: 0 };
 
-
 test('a stall on our deadline is sent once more, and the reply answers the turn', async () => {
   const words = 'meet me by the zephyr quartz fountain, somewhere quiet?';
   sendImpl = (p, n) => (n === 1 ? stallOnSignal(p) : TEXT('mango street, quiet till 8', 50_000));
@@ -245,7 +242,6 @@ test('both attempts are charged to the spend ledger, each before it goes', async
   assert.strictEqual(geminiSpendStatus(r.userId).globalUsed, spent(r.userId), 'the process-wide day pays for both too');
 });
 
-
 test('a second stall on the first call answers 500 and hands the chirp back, as one stall did', async () => {
   sendImpl = (p) => stallOnSignal(p);
   const { result: r, lines } = await capturing(() => chat());
@@ -286,7 +282,6 @@ test('one retry a turn: a stall after the retry answered is not retried again', 
   assert.ok(said[1].startsWith('[AI] Birdie stall retry: not sent (the turn had its retry). '), said[1]);
   assert.ok(said[1].endsWith(totals({ ...ZERO, stalls: 2, sent: 1, answered: 1, notSent: 1 })), said[1]);
 });
-
 
 for (const [label, error, sends, status, code] of [
   ['a 402', () => geminiError(402, 'Your prepayment credits are depleted.'), 1, 429, 'BIRDIE_OFFLINE'],
@@ -331,7 +326,6 @@ test('the stall test is narrow: our deadline\'s own error, never one with a stat
   assert.strictEqual(geminiStalled(null), false);
 });
 
-
 test("no retry once Birdie's breaker opens: another turn's 402 lands while this one stalls", async () => {
   let stalledStarted;
   const firstCallInFlight = new Promise((resolve) => { stalledStarted = resolve; });
@@ -371,7 +365,6 @@ test("no retry while Roost's breaker is open: the two call Gemini on one key", a
   assert.strictEqual(ledgerCalls.length, 1);
   assert.ok(stallLines(lines)[0].startsWith('[AI] Birdie stall retry: not sent (an outage breaker is open). '));
 });
-
 
 test('the cap is the turn budget, so the longest turn still fits inside the app\'s 75 s', () => {
   const aiSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'ai.js'), 'utf8');
@@ -417,7 +410,6 @@ for (const [label, stalledAtMs, retried] of [
   });
 }
 
-
 test('the daily spend ceiling refuses a retry that does not fit, and the turn says so', async () => {
   // What this conversation costs a call, from one that answers.
   sendImpl = () => TEXT('ok');
@@ -458,7 +450,6 @@ test('a retry the ledger refuses mid-turn keeps what the tools delivered and nam
   assert.match(r.body.text, /^that's my limit for today\. i'm back /);
   assert.strictEqual(sendCalls.length, 2);
 });
-
 
 const ROOST_TIMEOUT = () => Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
 function roostSees() {

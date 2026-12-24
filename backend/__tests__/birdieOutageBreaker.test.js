@@ -1,5 +1,3 @@
-// Run: node --test __tests__/birdieOutageBreaker.test.js (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

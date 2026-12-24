@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 process.env.TZ = 'America/New_York';
 
 const test = require('node:test');

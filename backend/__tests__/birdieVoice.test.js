@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -22,7 +21,6 @@ function everyPrompt() {
 
 const adult = () => buildSystemPrompt('Jay', {}, { ageBracket: 'adult' });
 const minor = () => buildSystemPrompt('Jay', {}, { ageBracket: 'minor' });
-
 
 test('the prompt bans the assistant tells by name, not by vibe', () => {
   // when the string "Great question" appears next to the word never, and not before.
@@ -294,7 +292,6 @@ test('the confidence rule still sits inside the hard-rules block', () => {
   assert.ok(prompt.indexOf('Hard rules:') < prompt.indexOf('confidence_measurement'),
     'the confidence rule drifted out of the hard-rules block');
 });
-
 
 test('every tool is still declared to the model with what it does', () => {
   const tools = [

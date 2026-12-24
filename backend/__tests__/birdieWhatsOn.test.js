@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 // "What's on tonight?" (services/whatsOn.js) on a small list of its own, and through POST /api/ai/chat.
 const test = require('node:test');
 const { listen } = require('./helpers/testServer');
