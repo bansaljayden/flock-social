@@ -8,7 +8,7 @@ const { spawnSync } = require('node:child_process');
 
 const { Pool } = require('pg');
 const { stubModule } = require('./helpers/toStubModule');
-const { realDb } = require('./helpers/toRealDb');
+const { realDb, runStatements, pollUntil } = require('./helpers/toRealDb');
 
 const MIGRATION_FILE = '024_ml_training_data_unique_slot.sql';
 const MIGRATION_PATH = path.join(__dirname, '..', 'migrations', MIGRATION_FILE);
@@ -146,18 +146,7 @@ const byTag = (rows) => Object.fromEntries(
   Object.entries(ids).map(([tag, id]) => [tag, rows.find((r) => r.id === id)])
 );
 
-// Apply the migration exactly as db/migrate.js does in @noTransaction mode: each
-// statement separately, autocommitting, on ONE session.
-async function applyMigration() {
-  const client = await pool.connect();
-  try {
-    for (const stmt of splitStatements(fs.readFileSync(MIGRATION_PATH, 'utf8'))) {
-      await client.query(stmt);
-    }
-  } finally {
-    client.release(true);
-  }
-}
+const applyMigration = () => runStatements(pool, MIGRATION_PATH);
 
 async function indexState(name) {
   const { rows } = await pool.query(
@@ -718,16 +707,6 @@ function runRepair(...args) {
     encoding: 'utf8',
     timeout: 120000,
   });
-}
-
-async function pollUntil(fn, timeoutMs, everyMs = 100) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const v = await fn();
-    if (v) return v;
-    if (Date.now() > deadline) return null;
-    await new Promise((r) => setTimeout(r, everyMs));
-  }
 }
 
 // A backend blocked on pg_advisory_xact_lock shows in pg_locks as an advisory lock that
