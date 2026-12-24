@@ -33,7 +33,6 @@ const OTHER_WEEK_MS = 4 * 24 * 60 * 60 * 1000;
 
 const JOIN_NAME_MAX = 18;
 
-// The names shown before "Show all".
 const ROSTER_SHOWN = 14;
 
 // The most vote rows the server sends: guestTalliesWeighted in backend/routes/guest.js keeps the
@@ -234,7 +233,6 @@ const KEEP_UP_FOR_MS = 10 * 60 * 1000;
 const AMOUNT_MIN = 0.01;
 const AMOUNT_MAX = 10000;
 
-// This page talks to the guest routes with bare fetch, and that part stays.
 const REQUEST_TIMEOUT_MS = 15000;
 
 // Statuses this file invents so one number can carry both what the server said and what
@@ -242,12 +240,8 @@ const REQUEST_TIMEOUT_MS = 15000;
 const NO_REACH = 0; // the request never got an answer at all
 const TOO_SLOW = -1; // our own clock ran out
 
-// GET /api/guest/:token answers a signed-in viewer with the page the in-app
-// plan would show them: nobody they have blocked, or who has blocked them, on
-// the roster, and no host name when the block is with the host
-// (routes/guest.js viewerFrom). It can only do that if it is told who is
-// reading, and this page never said: it talks to the guest routes with bare
-// fetch and none of the app's client, so the filter never applied to anybody.
+// The app's session, sent with the read so the server leaves out whoever this viewer has blocked, or
+// is blocked by (routes/guest.js viewerFrom).
 const SESSION_KEY = 'flockToken';
 const previewOptions = () => {
   const session = lsGet(SESSION_KEY);
@@ -288,7 +282,6 @@ export const failureText = (r, fallback) => {
     return serverText || 'Too many tries from this network. Give it a few minutes.';
   }
   if (r.status >= 500) return 'Flock is having a problem on our end. Try that again in a second.';
-  // The torn cases sit BELOW the statuses, not above them.
   if (r.torn === 'foreign') {
     return 'This network answered instead of Flock. If this wifi has a sign-in page, open it, or switch to cellular data.';
   }
@@ -308,7 +301,6 @@ const ANSWERS = {
   none: { word: 'No answer', glyph: 'clock', tone: 'quiet' },
 };
 
-// Module scope, not a closure inside the component.
 function Feedback({ where, feedback }) {
   const isHere = feedback.where === where;
   return (
@@ -332,7 +324,6 @@ function Shell({ children }) {
       <div className="gi-wrap">
         <p className="gi-brand">
           <a className="gi-mark hit44" href="/">
-            {/* The 3.5 KB mark, not the 32.5 KB logo192.png. */}
             <img src="/marks/logo-64.png?v=2" width="24" height="24" alt="" aria-hidden="true" />
             Flock
           </a>
@@ -388,7 +379,6 @@ export default function GuestInvite() {
   // The venue just tapped, shown as this guest's vote while the vote is on its way, the
   // way pendingRsvp shows an answer.
   const [pendingVote, setPendingVote] = useState(null);
-  // A place nobody has put up yet, in this person's own words.
   const [placeText, setPlaceText] = useState('');
   const placeRef = useRef(null);
   const [feedback, setFeedback] = useState({ where: 'rsvp', kind: '', text: '' });
@@ -480,7 +470,6 @@ export default function GuestInvite() {
       viewer = undefined;
       r = await ask(url);
     }
-    // Warming up is a one-shot condition that fixes itself.
     if (r.status === TOO_SLOW && current()) r = await ask(url, viewer);
 
     if (r.status === 404) { fail('gone'); return; }
@@ -779,7 +768,6 @@ export default function GuestInvite() {
   const complain = (where, text) => setFeedback({ where, kind: 'problem', text });
   const hush = (where) => setFeedback({ where, kind: '', text: '' });
 
-  // The stored identity is dead server-side.
   const dropIdentity = (keepTyped) => {
     setGuest(null);
     clearStore(storageKey);
@@ -1035,8 +1023,6 @@ export default function GuestInvite() {
     const carried = (fresh && fresh.guestToken) || (held && held.guestToken) || (readStore(pendingKey) || {}).guestToken;
     // Only the host's band is on the page while they are hosting, so this is its button.
     stashInvite(token, flockName, carried, joinName, hosting);
-    // Best effort, and worth being precise about why it usually works rather than
-    // assuming it does.
     trackGuest((api) => api.trackInviteHandoffStarted(where));
     window.location.assign(where);
   };
@@ -1069,12 +1055,10 @@ export default function GuestInvite() {
       if (pending) writeStore(pendingKey, { guestToken: pending });
     }
 
-    // The person tapping again is the retry.
     const r = await post('rsvp', {
       name: typed,
       status,
       ...(weekly ? { when: flock.when } : {}),
-      // The store is the tabs' common ground.
       ...(startNew ? { guestToken: pending || undefined } : {
         guestToken: carried || (guest && guest.guestToken) || (readStore(storageKey) || {}).guestToken || pending || undefined,
       }),
@@ -1091,7 +1075,6 @@ export default function GuestInvite() {
     }
 
     if (r.status === 404) {
-      // Say so plainly rather than leaving a button that will never work.
       setPendingRsvp(null);
       claim();
       setPhase('gone');
@@ -1158,7 +1141,6 @@ export default function GuestInvite() {
     };
     setGuest(next);
     writeStore(storageKey, next);
-    // Answered: the identity is the one stored above now.
     clearStore(pendingKey);
     setPendingRsvp(null);
     setEditingName(false);
@@ -1212,18 +1194,15 @@ export default function GuestInvite() {
       return;
     }
     if (r.status === 400) {
-      // The group dropped that venue between the page load and the tap.
       complain('vote', 'That place is not on the list anymore. Getting the current options.');
       load({ quiet: true });
       return;
     }
     if (r.status < 200 || r.status >= 300 || r.torn) {
-      // Nothing is at risk in trying it again.
       complain('vote', failureText(r, 'Your vote did not save. Try again.'));
       return;
     }
 
-    // CLAIMED, and this is the same rule as the two 404s above read one channel over.
     claim();
     if (Array.isArray(body.venues)) {
       setData((d) => ({ ...d, venues: body.venues }));
@@ -1236,7 +1215,6 @@ export default function GuestInvite() {
     writeStore(storageKey, next);
     if (isNew) setPlaceText('');
     say('vote', `Counted. You picked ${String(picked).replace(/\.+$/, '')}.`);
-    // EVERY successful write starts a quiet refresh.
     load({ quiet: true });
   };
 
@@ -1540,7 +1518,6 @@ export default function GuestInvite() {
     const copy = {
       gone: {
         title: 'This invite has closed',
-        // Expiry is a real state and it is the common one.
         lead: 'Invite links stop working after a couple of weeks. The plan may also be over, or part of the link may be missing.',
         help: 'Ask whoever sent it to share the plan with you again.',
         retry: false,
@@ -1613,7 +1590,6 @@ export default function GuestInvite() {
   // The server's answer to "can a NEW account still be admitted", which is a different
   // question from "is this plan closed".
   const atCapacity = !!(data && data.full === true);
-  // The guest ledger's own ceiling.
   const guestsFull = !!(data && data.guestsFull === true);
   // Started on the website and not yet kept by an account: only its host can move it into the
   // app, so nobody else is offered the join.
@@ -1870,7 +1846,6 @@ export default function GuestInvite() {
           </p>
         ) : (
           <>
-            {/* Counts AND legend in one strip. */}
             <div className="gi-tally">
               {[['in', tally.in], ['out', tally.out], ['none', tally.none]].map(([key, n]) => (
                 <p className="gi-tally-cell" key={key}>
@@ -1925,7 +1900,6 @@ export default function GuestInvite() {
       {!closed && !unclaimed && !inApp && (
         <section className="gi-join" aria-labelledby="gi-join-h">
           <div className="gi-join-body">
-            {/* A full plan gets a different band, not a disabled button. */}
             <h2 id="gi-join-h">{atCapacity ? 'This plan is full' : 'Get in the chat'}</h2>
             {atCapacity ? (
               <>
@@ -1950,7 +1924,6 @@ export default function GuestInvite() {
                   is confirmed.
                 </p>
                 <button type="button" className="gi-join-btn" onClick={() => joinWhenAnswered('/signup')}>
-                  {/* Naming the plan makes the button specific, which is worth having. */}
                   {flockName && flockName.length <= JOIN_NAME_MAX
                     ? `Join "${flockName}"`
                     : 'Join this flock'}
@@ -2000,8 +1973,6 @@ export default function GuestInvite() {
           {reconfirm && answered && rsvpStatus === 'in' && (guest.reconfirmed ? (
             <p className="gi-sub">You're in. {reconfirm.count} of {reconfirm.total} still in.</p>
           ) : (
-            /* Outline, like the RSVP answers: the join band stays the only
-               filled control on the page. */
             <div className="gi-row">
               <button
                 type="button"
