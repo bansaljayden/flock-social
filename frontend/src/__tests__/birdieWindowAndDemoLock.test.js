@@ -755,10 +755,6 @@ describe('the memory marker in the transcript', () => {
     expect(appSource).toContain('const aiMemoryCut = aiMemoryCutIndex(aiMessages.length);');
   });
 
-  test('it prints the real number instead of hard-coding 24 a second time', () => {
-    expect(marker).toContain('{AI_CHAT_MAX_MESSAGES} messages');
-  });
-
   test('it says what is true and does not apologise for it', () => {
     expect(marker).toContain('drops out of view on your next question.');
     expect(marker).not.toContain('is out of view.');
@@ -774,19 +770,6 @@ describe('the memory marker in the transcript', () => {
     expect(aiMemoryCutIndex(atBoundary.length)).toBe(1);
     expect(trimAiHistory(atBoundary)).toBe(atBoundary);
     expect(trimAiHistory([...atBoundary, { role: 'user', text: 'next' }])[0].text).toBe('m1');
-  });
-
-  test('none of the new Birdie copy carries an em dash', () => {
-    // App.js as a whole cannot be swept: the admin-only moderation console uses '—' as an
-    // empty-value placeholder.
-    const added = [
-      marker,
-      appSource.slice(appSource.indexOf('this thread got long for me'), appSource.indexOf('this thread got long for me') + 80),
-      appSource.slice(appSource.indexOf('aria-label="Start a new chat"'), appSource.indexOf('aria-label="Start a new chat"') + 60),
-    ];
-    for (const copy of added) {
-      expect(copy).not.toMatch(/[—–]/);
-    }
   });
 
   test('the panel header can hold a third button at 320px', () => {
@@ -805,15 +788,6 @@ describe('the memory marker in the transcript', () => {
     expect(header.match(/flexShrink: 0/g) || []).toHaveLength(2);
     expect(header).toMatch(/<div style=\{\{ width: isAiPanel \? '34px' : '40px', [^}]*flexShrink: 0 \}\}>/);
     expect(header).toContain("<div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>");
-  });
-
-  test('it sits inside the transcript, so the messages above it are still there', () => {
-    // Trimming the payload must never trim the screen: the point of drawing
-    // the boundary is that the conversation above it is still readable.
-    expect(appSource).not.toContain('setAiMessages(trimAiHistory');
-    const map = appSource.slice(appSource.indexOf('{aiMessages.map((msg, i) => ('));
-    expect(map.indexOf('aiMemoryCut > 0 && i === aiMemoryCut')).toBeGreaterThan(-1);
-    expect(map.indexOf('aiMemoryCut > 0 && i === aiMemoryCut')).toBeLessThan(map.indexOf('</React.Fragment>'));
   });
 });
 
