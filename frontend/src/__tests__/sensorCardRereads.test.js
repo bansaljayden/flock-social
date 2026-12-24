@@ -62,12 +62,13 @@ function world() {
     onVenueSensorUpdate: (fn) => { socket.update = fn; return () => {}; },
     onVenueCheckin: (fn) => { socket.checkin = fn; return () => {}; },
     foldSensorReading,
+    liveSensorCard: new Function('payload', 'prev', `return ${APP.match(/const liveSensorCard = \(payload, prev\) => (\([\s\S]*?\n\}\));/)[1]};`),
   };
   return { server, socket, api };
 }
 
 const OWNER_NAMES = ['ownerVenuePlaceId', 'currentScreen', 'getSensorCurrent', 'getSensorHistory', 'getSensorStatus', 'setOwnerSensorData',
-  'setOwnerSensorHistory', 'setOwnerSensorStatus', 'ownerSensorRereadRef', 'joinVenueRoom', 'leaveVenueRoom', 'onVenueSensorUpdate', 'onVenueCheckin', 'foldSensorReading'];
+  'setOwnerSensorHistory', 'setOwnerSensorStatus', 'ownerSensorRereadRef', 'joinVenueRoom', 'leaveVenueRoom', 'onVenueSensorUpdate', 'onVenueCheckin', 'foldSensorReading', 'liveSensorCard'];
 const TRIGGER_NAMES = ['sensorRereadSeenRef', 'reconnectTick', 'docVisible', 'sensorRereadRef', 'ownerSensorRereadRef', 'venueProfileRetryRef'];
 
 function openOwnerCard() {
@@ -147,7 +148,7 @@ test('a check-in adds one at once, and the server\'s count of people replaces it
 });
 
 const SHEET_NAMES = ['activeVenue', 'getSensorCurrent', 'getSensorHistory', 'setSensorData', 'setSensorHistory', 'sensorRereadRef',
-  'joinVenueRoom', 'leaveVenueRoom', 'onVenueSensorUpdate', 'onVenueCheckin', 'foldSensorReading'];
+  'joinVenueRoom', 'leaveVenueRoom', 'onVenueSensorUpdate', 'onVenueCheckin', 'foldSensorReading', 'liveSensorCard'];
 
 test('one place\'s count is never drawn under the next, nor is a check-in saved at the last one', async () => {
   const w = world();
