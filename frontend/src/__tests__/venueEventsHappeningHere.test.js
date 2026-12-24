@@ -413,7 +413,7 @@ describe('App.js loads, retracts and hands over the list', () => {
     );
     const bar = { name: 'The Copper Finch', type: 'Bar', event_name: 'Quiz' };
     run(bar, { day: dayFromNow(4), time: '7 PM' });
-    expect(calls).toEqual({ venue: bar, day: dayFromNow(4), hour: '7 PM' });
+    expect(calls).toEqual({ venue: { ...bar, event_hour: '7 PM' }, day: dayFromNow(4), hour: '7 PM' });
     // The form no longer takes an hour it had moved to by itself for one nobody picked.
     expect(planAutoWhenRef.current).toBeNull();
     run({ name: 'Juniper Beans', type: 'Cafe' }, { day: dayFromNow(1), time: null });
