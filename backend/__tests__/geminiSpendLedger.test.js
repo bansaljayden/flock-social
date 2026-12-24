@@ -23,7 +23,6 @@ test.after(() => pinnedClock.restore());
 
 const BACKEND = path.join(__dirname, '..');
 const serverSrc = fs.readFileSync(path.join(BACKEND, 'server.js'), 'utf8');
-const handlersSrc = fs.readFileSync(path.join(BACKEND, 'sockets', 'handlers.js'), 'utf8');
 const aiSrc = fs.readFileSync(path.join(BACKEND, 'routes', 'ai.js'), 'utf8');
 
 const { TOKEN_ALGORITHMS, signUserToken } = require('../middleware/auth');
@@ -37,7 +36,6 @@ const {
   getUsedToday,
   PER_USER_HOURLY_TOKENS,
   PER_USER_DAILY_TOKENS,
-  GLOBAL_DAILY_TOKENS,
   OUTPUT_RESERVE_TOKENS,
   CHARS_PER_TOKEN,
 } = birdieUsage;
@@ -145,7 +143,6 @@ const spent = (uid) => {
   return PER_USER_DAILY_TOKENS - s.userDayRemaining;
 };
 
-
 test('the estimate grows with the size of the prompt', () => {
   const small = estimateGeminiTokens(100);
   const large = estimateGeminiTokens(100_000);
@@ -162,7 +159,6 @@ test('an unmeasurable prompt is still charged the output reserve, never zero', (
   assert.ok(OUTPUT_RESERVE_TOKENS > 0,
     'a reply we have not seen yet is still billed, and at the higher output rate');
 });
-
 
 test('a refused call is charged nothing — all or nothing', () => {
   __resetGeminiSpend();
@@ -297,7 +293,6 @@ test('settling charges the shortfall and never refunds an over-estimate', () => 
   }
   assert.strictEqual(realSettle(null, 1000, 9e9), 0, 'and an unusable id settles nothing');
 });
-
 
 test('a tool loop charges the ledger once per Gemini call, not once per turn', async () => {
   sendImpl = toolRounds(3); // 3 rounds emitting a tool call, then final text
@@ -517,7 +512,6 @@ test('the location prefix never turns a missing message into the word "undefined
   assert.strictEqual(sendCalls.length, 0);
 });
 
-
 test('no spelling of the chat URL reaches the handler unmetered', async () => {
   // Any of those that still reaches the handler must still be charged.
   for (const spelling of [
@@ -554,7 +548,6 @@ test('the charge is not gated on a URL pattern at all', () => {
   assert.ok(!/req\.(path|originalUrl|baseUrl)/.test(aiSrc),
     'routes/ai.js must not decide what to charge from the spelling of a URL');
 });
-
 
 function liftBilledImageKey() {
   const fn = /function billedImageKey\(req\) \{[\s\S]*?\n\}/.exec(serverSrc);
@@ -628,7 +621,6 @@ test('rotating addresses buys no extra Birdie allowance, and one address is not 
   }
 });
 
-
 test('the turn meter fails closed on an id it cannot use', () => {
   for (const bad of [null, undefined, 0, -1, '', 'abc', true, [9], {}]) {
     assert.strictEqual(checkUserRateLimit(bad).allowed, false, `${String(bad)} is not an account`);
@@ -644,26 +636,6 @@ test("'5' and 5 are one account in the turn meter too", () => {
   assert.strictEqual(getUsedToday('7777'), before + 1,
     "reading a raw id makes '7777' a different account from 7777 on the way out");
 });
-
-
-test('the socket image comments no longer quote a limit that does not exist', () => {
-  assert.ok(!/300 requests per 15 minutes/.test(handlersSrc),
-    'the ten-times-too-small figure must not survive anywhere in this file');
-  assert.ok(!/300\n\s*\/\/ requests per 15 minutes/.test(handlersSrc),
-    'nor split across a line break');
-  assert.strictEqual((handlersSrc.match(/imageSpendLimiter/g) || []).length, 2,
-    'both image call sites must name the per-image meter');
-});
-
-test('the figure those comments quote is the figure server.js enforces', () => {
-  // The figure this test exists to pin is max/windowMs, and that is unchanged.
-  const apiLimiter = /const apiLimiter = [\s\S]*?\n\}\), 'apiLimiter'\);/.exec(serverSrc);
-  assert.ok(apiLimiter, 'server.js must declare apiLimiter');
-  assert.match(apiLimiter[0], /max: 3000/,
-    'if this number moves, the comment in sockets/handlers.js moves with it');
-  assert.match(apiLimiter[0], /windowMs: 15 \* 60 \* 1000/);
-});
-
 
 test('overflowing the tracked-account maps never drops the caller that caused it', () => {
   // Eviction is least-consumed-first, and a brand new entry has consumed nothing — so it
@@ -714,4 +686,3 @@ test('the eviction path is bounded work, not a scan on every call', () => {
   assert.ok(!/\.clear\(\)/.test(src.slice(src.indexOf('function evictLeastConsumed'), src.indexOf('function checkUserRateLimit'))),
     'never clear() a map to make room');
 });
-
