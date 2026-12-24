@@ -1,5 +1,4 @@
-// Mode 2: Collect BestTime live busyness snapshots with real-time weather Produces ~250
-// rows per run (one per venue).
+// Collects BestTime live busyness with real-time weather, one row per venue called.
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
@@ -22,11 +21,9 @@ const REALTIME_SLOT_INDEX = 'ml_training_data_realtime_slot_uniq';
 
 const HOUR_AXIS_VENUE_LOCAL = 'venue_local';
 
-// A forecast row is a vendor model's output; a live row is an observation of foot
-// traffic.
+// A forecast row is a vendor model's output, a live row an observation. A row that says neither
+// ('unknown' to the exporter) is never written here.
 
-// `unknown` is deliberately NOT here — it is what the exporter says about a row that
-// never declared itself, never a value this collector may write.
 const LABEL_LIVE = 'live';
 const LABEL_FORECAST = 'forecast';
 
@@ -50,8 +47,7 @@ function classifyReading(live) {
 
 const clampPct = (v) => (v == null ? null : Math.max(0, Math.min(100, v)));
 
-// Stored per reading as three nullable columns, never guessed: anything that is not a
-// clean value is NULL.
+// Three nullable columns: anything that is not a clean value is NULL.
 const LIVE_LOCAL_TIME_MAX = 48;
 
 // The six event FEATURE columns of a realtime row, from a lookup's answer
@@ -106,13 +102,10 @@ function liveAnswerColumns(live) {
   ];
 }
 
-// This decides ONLY whether a venue is called. Nothing below it changes what a
-// row contains: hour, hour_axis, label_source, provenance and the ON CONFLICT
-// key are untouched.
+// Decides only whether a venue is called; what a row contains does not depend on it.
 const OPEN_HOUR_PAD = 2;
 
-// The 24 venue-local hours a venue may be called at, as a bitmask. Pure, and
-// exported, so the test can table-drive it with no database and no network.
+// The 24 venue-local hours a venue may be called at, as a bitmask.
 function buildOpenHourMask(hours, pad = OPEN_HOUR_PAD) {
   let mask = 0;
   for (const raw of hours || []) {
@@ -191,8 +184,6 @@ async function loadOpenHourMasks(cityScope, { weekDays = null, db = pool } = {})
   return masks;
 }
 
-// Main scope, 99,275 calls to venues with a full curve, 65,085 live: same weekday +/-1h
-// ...
 const NARROWER_OPEN_HOUR_RULES = [
   { label: 'same weekday +/-1h', sameDay: true, pad: 1 },
   { label: 'same weekday +/-2h', sameDay: true, pad: 2 },
@@ -254,9 +245,6 @@ function createNarrowRuleTally(weekDays, fillCities = new Set(), rules = NARROWE
   };
 }
 
-// The rate BestTime receives is the same one request a second (a fifth of the published
-// 300 a minute); what changes is how many answers may be outstanding.
-
 // One call STARTED per second, a fifth of BestTime's stated 300 a minute.
 const START_INTERVAL_MS = 1000;
 
@@ -264,19 +252,15 @@ const START_INTERVAL_MS = 1000;
 const DEFAULT_MAX_IN_FLIGHT = 8;
 const MAX_IN_FLIGHT_CEILING = 10;
 
-// The first step taken is 667 ms (90 a minute), what all 4,403 venues need inside the
-// budget; 500 only after runs at 667 show no 503s.
+// 667 ms fits every venue in the budget. Go to 500 only when runs at 667 show no 503s.
 const MIN_START_INTERVAL_MS = 500;
 const MAX_START_INTERVAL_MS = 60000;
 
-// The open-hours skip passes their shut venues without a call, so a US night's spare
-// minutes go to cities where it is midday, and a US afternoon's to Europe's evening.
+// A fill stops this long before the budget, for a baseline rebuild at the tail, or less when none
+// is due.
 const FILL_EARLY_STOP_MS = 6 * 60 * 1000;
 
-// Such a run's fill stops this much before the budget instead, and the three minutes go
-// to the fill (about 360 calls at 500 ms).
 const FILL_EARLY_STOP_NO_REBUILD_MS = 3 * 60 * 1000;
-
 
 const TRIGGER_MINUTE = 7;
 const LATEST_START_MINUTE = 12;
@@ -533,8 +517,6 @@ function createCallGate({
   };
 }
 
-// The write is `store`, which collectRealtime passes in as storeReading, and it returns
-// the counters the summary line and the refusals below read.
 async function sweepVenues(cityOrder, {
   store,
   openHourMasks = new Map(),
@@ -543,7 +525,6 @@ async function sweepVenues(cityOrder, {
   fillCities = new Set(),
   fillEarlyStopMs = FILL_EARLY_STOP_MS,
   beforeSweepMs = 0,
-  // Null asks nothing and calls as before.
   recordedThisHour = null,
   fetchLive = fetchLiveBusyness,
   weatherFor = getWeather,
@@ -553,26 +534,20 @@ async function sweepVenues(cityOrder, {
   if (typeof store !== 'function') throw new TypeError('sweepVenues needs a store(venue, at, live) function');
   let totalRows = 0;
   let skipped = 0;
-  // Venues never called because their own weekly curve says they are shut at their own
-  // local hour.
+  // Not called: shut at their own local hour.
   let closedSkips = 0;
-  // Venues never called because their row for this local hour is already in
-  // the table, so an answer could only be dropped by the unique key.
+  // Not called: their row for this local hour is already in the table.
   let recordedSkips = 0;
-  // Venues actually asked about. Counted rather than derived, so an aborted run
-  // reports what it spent instead of what it planned to.
   let called = 0;
   let liveRows = 0;
   let forecastRows = 0;
   let duplicateRows = 0;
-  // Venues that were in this run's list but, by the time their write came,
-  // had been retired or unmapped by scripts/ml/repairBestTimeDiscoveredVenues.js.
+  // Retired or unmapped by the venue repair after this run listed them.
   let vanished = 0;
-  // Transient errors bail after 10 in a row; fatal bails instantly.
+  // Three counts, because a throttle and our own timeout are not venue errors and get a longer
+  // run.
   let consecutiveErrors = 0;
-  // Throttles are counted apart from errors: see the catch block below.
   let consecutiveThrottles = 0;
-  // And so are OUR OWN timeouts, for the same reason and a worse incident.
   let consecutiveNetwork = 0;
   let aborted = false;
   let abortReason = null;
@@ -586,15 +561,8 @@ async function sweepVenues(cityOrder, {
     gate.stop();
   }
 
-  // The time budget. A sweep that outlives the hour forfeits the next hour:
-  // Railway skips a cron trigger while the previous execution is still
-  // running, which is what happened at 02:07 on 2026-09-04 after the 01:07
-  // sweep took 58 minutes (1 s pace, ~1 s BestTime latency, and a burst of
-  // 30 s timeouts). Fifty minutes leaves the slot free by the next trigger
-  // (the :07 trigger's container starts between :07 and :12; a sweep that
-  // starts early gets the difference, the budget runs from :12 above). What
-  // is not reached is counted and reported, not silently dropped, and the
-  // random start above gives it a different tail next time.
+  // A sweep that outlives the hour forfeits the next one: Railway skips a cron trigger while the
+  // last run is still going. What is not reached is counted and reported.
   const RUN_TIME_BUDGET_MS = 50 * 60 * 1000;
   const runClockStart = now();
   // Plus the minutes this sweep started before :12 (the budget runs from :12),
@@ -632,8 +600,6 @@ async function sweepVenues(cityOrder, {
         abortRun('fatal');
         return;
       }
-      // A 503 is BestTime asking for space, not a venue problem, so it gets its OWN
-      // budget.
       const throttled = err && /503/.test(String(err.message || ''));
       if (throttled) {
         consecutiveThrottles++;
@@ -685,8 +651,7 @@ async function sweepVenues(cityOrder, {
       totalRows++;
       if (outcome === LABEL_LIVE) liveRows++; else forecastRows++;
     }
-    // 'failed' is an insert that threw. storeReading logged it, and it is not
-    // a row, which is what the old loop counted it as too.
+    // 'failed' is an insert that threw, logged by storeReading.
   }
 
   let sweepError = null;
@@ -767,14 +732,10 @@ async function sweepVenues(cityOrder, {
         // `local` is the same clock the row's `hour` is written from, so the decision and
         // the row can never disagree about what time it is.
         const mask = openHourMasks.get(venue.id);
-        // Read ONCE, as an instant, and the clock is derived from it. The event
-        // lookup runs only when the answer lands, which can be in the next hour,
-        // so it is handed this same instant (storeReading) rather than taking
-        // the time again: a row filed under 21:00 gets 21:00's events.
+        // One instant for the row's clock and its event lookup, which can land in the next hour.
         const startedAt = new Date(now());
         const obs = getLocalTime(venue.timezone || cityConfig.tz, startedAt);
         const venueHour = obs.hour;
-        // Same reasoning for the DATE-derived columns.
         const obsSpecial = specialNightFor(cityKey, obs.dateStr);
         const obsHolidayEve = isHolidayEve(cityKey, obs.dateStr);
         if (!isOpenAtHour(mask, local.hour) && !isOpenAtHour(mask, venueHour)) {
@@ -787,7 +748,6 @@ async function sweepVenues(cityOrder, {
         }
 
         called++;
-        // Its instant, its clock, its date answers, and the weather as it stands now.
         gate.start(() => callVenue(venue, { obs, weather, obsSpecial, obsHolidayEve, startedAt }));
       }
     }
@@ -811,19 +771,13 @@ async function sweepVenues(cityOrder, {
   };
 }
 
-// Every stored reading asks Ticketmaster for the events near its venue, one request per
-// row.
 const EVENT_CELL_DEG = 0.01;
 const EVENT_EDGE_MARGIN_KM = 0.1;
 const EVENT_SHARED_PAGE = 100;
 
-// The collector may spend only the 1,300 of the day's 5,000 calls the app's
-// three ledgers leave (TM_APP_RESERVE in eventService), and cell-and-hour
-// sharing still asked 700 to 1,000 times a run once the sweep covered six
-// cities. So the first run or two after Ticketmaster's 03:04 UTC reset spent
-// all of it, and every later row of the day was stored with
-// events_observed = false ('lookup_failed'): the live rows had event features
-// only for the hour or two after midnight Eastern.
+// The app's own ledgers leave this collector about 1,300 of Ticketmaster's 5,000 calls a day
+// (TM_APP_RESERVE in eventService), so venues share one list per city and hour, or per cell and
+// hour where that list is incomplete.
 const EVENT_CITY_PAGE = 200;
 const EVENT_CITY_MAX_PAGES = 5;
 const EVENT_CITY_MAX_REACH_KM = 60;
@@ -846,8 +800,6 @@ function cityEventDisks(venues, {
   cities = CITIES, distance = distanceKm, nearbyKm = NEARBY_KM,
   marginKm = EVENT_EDGE_MARGIN_KM, maxReachKm = EVENT_CITY_MAX_REACH_KM,
 } = {}) {
-  // An event module without a distance (a test double that only answers
-  // getNearestEvent) has no city lists, as createEventLookup has no cells for it.
   if (typeof distance !== 'function') return new Map();
   const reach = new Map();
   for (const v of venues) {
@@ -866,16 +818,9 @@ function cityEventDisks(venues, {
   return disks;
 }
 
-// Built once per sweep. lookup(lat, lon, at) answers what
-// getNearestEvent(lat, lon, NEARBY_KM, at) would, sharing the Ticketmaster
-// request with the other venues of its cell and hour when the rules above
-// allow it. `at` is the moment the observation was taken, which storeReading
-// passes as the instant its BestTime call started; the cell's hour,
-// Discovery's window and the filter all read it, never the moment the answer
-// landed, which can be in the next hour. Without one it is now. Everything is
-// injectable for __tests__/collectRealtimeEventCache.test.js. An event module
-// without the shared-query parts (a test double that only answers
-// getNearestEvent) is asked per venue, as before.
+// Built once per sweep. lookup(lat, lon, at) answers what getNearestEvent(lat, lon, NEARBY_KM, at)
+// would, sharing the Ticketmaster request where it can. `at` is when the BestTime call started,
+// never when its answer landed. An event module without the shared-query parts is asked per venue.
 function createEventLookup({
   perVenue = getNearestEvent,
   fetchPage = fetchTicketmasterPage,
@@ -897,8 +842,6 @@ function createEventLookup({
   const cityStats = { lists: 0, calls: 0, answered: 0, failed: 0, unusable: 0 };
   const canShare = [fetchPage, fetchSeatGeek, answerFor, distance].every((f) => typeof f === 'function')
     && Number.isFinite(nearbyKm) && Number.isInteger(perVenuePage);
-  // The venue's own request, at getNearestEvent's own radius, about the same
-  // moment.
   const askPerVenue = (lat, lon, at) => {
     stats.perVenueCalls++;
     return perVenue(lat, lon, NEARBY_KM, at);
@@ -1034,7 +977,6 @@ async function storeReading(venue, at, live,
   const reading = classifyReading(live);
   if (!reading) return 'skipped';
   const { source: labelSource, busyness } = reading;
-  // Belt and braces on the one column this round exists to protect.
   if (labelSource !== LABEL_LIVE && labelSource !== LABEL_FORECAST) {
     throw new Error(`[ML:Realtime] classifyReading returned an unknown label_source: ${labelSource}`);
   }
@@ -1049,14 +991,11 @@ async function storeReading(venue, at, live,
        WHERE venue_id = $1 AND collection_mode = 'weekly'
          AND hour_axis = $4
          AND day_of_week = $2 AND hour = $3 AND busyness_pct IS NOT NULL`,
-      // A sweep crossing an hour boundary therefore wrote hour = 23 with the 22:00
-      // baseline attached to it.
       [venue.id, obs.dayOfWeek, obs.hour, HOUR_AXIS_VENUE_LOCAL]
     );
     baseline = baselineRows[0]?.avg ?? null;
   } catch (_) {}
 
-  // The default covers the throw path.
   let eventData = { event_nearby: null, event_distance_km: null, event_size: null, event_type: null, event_hours_until: null, observed: false, reason: 'lookup_failed' };
   try {
     eventData = await lookupEvents(venue.latitude, venue.longitude, startedAt, venue.city);
@@ -1091,11 +1030,8 @@ async function storeReading(venue, at, live,
     ['event_type', eventData.event_type],
     ['event_hours_until', eventData.event_hours_until],
     ['events_observed', eventData.observed === true],
-    // The SEVEN enrichment columns are written EXPLICITLY, because their
-    // defaults are false, false, 0 and 0: omitting them wrote a measured
-    // absence beside an events_observed of false, which is exactly the
-    // fabricated negative migration 045 exists to end. A 2026-09-01
-    // review found 132,432 rows already carrying it.
+    // The SEVEN enrichment columns are written EXPLICITLY: their defaults (false, false, 0, 0)
+    // would record a measured absence beside an events_observed of false.
     ...eventFeatureColumns(eventData),
     // Three states, not two (the fallback's size columns).
     ['events_unavailable_reason', eventData.observed === true ? null : (eventData.reason || 'lookup_failed')],
@@ -1113,24 +1049,10 @@ async function storeReading(venue, at, live,
   ];
 
   try {
-    // ON CONFLICT DO NOTHING against ml_training_data_realtime_slot_uniq
-    // (migration 024): one row per venue per venue-local hour per observed
-    // date. A second pull inside the same clock hour is the same observation
-    // re-read, not a new one.
-    //
-    // Under the corpus write lock, with the venue re-resolved first. The
-    // venue list was read once at the top of this sweep and a sweep runs
-    // up to fifty minutes. scripts/ml/repairBestTimeDiscoveredVenues.js
-    // retires `bt_` twins by deleting their ml_venues row, and
-    // ml_training_data.venue_id cascades on delete: a row inserted here
-    // between the repair moving the twin's rows and deleting the twin is
-    // deleted with it, and one inserted after the delete fails its foreign
-    // key, both after the credit is spent. It also unmaps a real place
-    // sharing an id, whose reading would otherwise be filed under a second
-    // name again. So the row's existence and its id are checked inside the
-    // same transaction as the write, under the lock the repair takes per
-    // group; the answer cannot change before COMMIT. The keeper of the id
-    // is in this same list and gets its own row.
+    // One row per venue, venue-local hour and date (migration 024); a second pull in the hour is
+    // the same observation. The venue is read again inside the write's transaction, under the lock
+    // repairBestTimeDiscoveredVenues.js takes: a venue it retires or unmaps mid-sweep would lose
+    // this row or file it under another name.
     const result = await withCorpusWriteLock(pool, async (client) => {
       const { rows: still } = await client.query(
         'SELECT review_count FROM ml_venues WHERE id = $1 AND besttime_venue_id = $2',
@@ -1164,7 +1086,6 @@ async function storeReading(venue, at, live,
 async function collectRealtime({ beforeSweepMs = 0 } = {}) {
   await ensureHolidayColumns();
   await requireSlotIndex(pool, REALTIME_SLOT_INDEX);
-  // The database's clock, not Node's.
   const { rows: [{ started_at: runStartedAt }] } = await pool.query('SELECT NOW() AS started_at');
   const citiesArg = process.argv.find((a) => a.startsWith('--cities='));
   const cityArg = process.argv.find((a) => a.startsWith('--city='));
@@ -1233,12 +1154,10 @@ async function collectRealtime({ beforeSweepMs = 0 } = {}) {
   const maxCredits = maxCreditsArg ? parseInt(maxCreditsArg.split('=')[1], 10) : 2500;
   if (!Number.isInteger(maxCredits) || maxCredits <= 0) {
     await pool.end();
-    // Thrown, not returned. See the ceiling refusal below for why.
     throw new Error('REFUSED: --max-credits must be a positive integer. Exiting non-zero so the scheduler records a failure.');
   }
   if (venues.length > maxCredits) {
     await pool.end();
-    // Every other refusal in this file throws; this one now does too.
     throw new Error(
       `REFUSED: this run would spend ~${venues.length} live credits `
       + `against a ceiling of ${maxCredits}. On a metered plan that is about `
@@ -1260,7 +1179,6 @@ async function collectRealtime({ beforeSweepMs = 0 } = {}) {
       + 'Exiting non-zero so the scheduler records a failure rather than a green run that collected nothing.');
   }
 
-  // How many calls may overlap (OVERLAPPING CALLS, above).
   const maxInFlightArg = process.argv.find((a) => a.startsWith('--max-in-flight='));
   const maxInFlight = maxInFlightArg ? Number(maxInFlightArg.split('=')[1]) : DEFAULT_MAX_IN_FLIGHT;
   if (!Number.isInteger(maxInFlight) || maxInFlight < 1 || maxInFlight > MAX_IN_FLIGHT_CEILING) {
@@ -1281,16 +1199,13 @@ async function collectRealtime({ beforeSweepMs = 0 } = {}) {
   }
 
   console.log(`[ML:Realtime] Starting real-time collection for ${venues.length} venues...`);
-  // Stated every run, like the holdout config above, so "did the flag arrive"
-  // is one line to read rather than something to infer from the timing.
   console.log(`[ML:Realtime] Pacing: at most one call started every ${startIntervalMs} ms, `
     + `up to ${maxInFlight} in flight at once.`);
 
   // The open-hours evidence, loaded once.
   const openHoursFilter = !process.argv.includes('--no-open-hours');
   let openHourMasks = new Map();
-  // Each judged venue's busy hours by weekday, for the counts of NARROWER
-  // OPEN-HOURS RULES; filled by the same query, empty when it fails.
+  // Busy hours by weekday, for the counts of NARROWER_OPEN_HOUR_RULES.
   const weekDays = new Map();
   if (openHoursFilter) {
     try {
@@ -1313,7 +1228,7 @@ async function collectRealtime({ beforeSweepMs = 0 } = {}) {
     byCity[venue.city].push(venue);
   }
 
-  // The rotation below is the right answer when every venue matters equally.
+  // Venues shown to real users first, then the rest from a random start.
   for (const k of Object.keys(byCity)) {
     const arr = byCity[k];
     const demanded = arr.filter((v) => v.demand_serves > 0)
@@ -1322,8 +1237,6 @@ async function collectRealtime({ beforeSweepMs = 0 } = {}) {
     const off = rest.length ? Math.floor(Math.random() * rest.length) : 0;
     byCity[k] = demanded.concat(rest.slice(off), rest.slice(0, off));
   }
-  // The fill's order (see FILL_SHARE_SPREAD), read only when there is a fill and an
-  // open-hours map to judge it by.
   let fillShares = null;
   if (fillCities.length && openHourMasks.size) {
     try {
@@ -1355,13 +1268,9 @@ async function collectRealtime({ beforeSweepMs = 0 } = {}) {
     perCity.set(city, row);
   };
   const cityOfVendorId = new Map(venues.map((v) => [v.besttime_venue_id, v.city]));
-  // Counted on each call and each live reading, never decided on, so a failure to count
-  // is swallowed rather than becoming a failed call.
   const narrowTally = createNarrowRuleTally(weekDays, fillSet);
   const venueOfVendorId = new Map(venues.map((v) => [v.besttime_venue_id, v]));
   const countNarrow = (fn) => { try { fn(); } catch (_) { /* a count, nothing more */ } };
-  // When the fill stops (FILL_EARLY_STOP_NO_REBUILD_MS): later when this run's tail has
-  // no baseline rebuild.
   let fillEarlyStopMs = FILL_EARLY_STOP_MS;
   if (process.argv.includes('--no-baseline-refresh')) {
     fillEarlyStopMs = FILL_EARLY_STOP_NO_REBUILD_MS;
@@ -1419,8 +1328,6 @@ async function collectRealtime({ beforeSweepMs = 0 } = {}) {
       + `${cs.answered} lookups; ${cs.failed} failed and ${cs.unusable} were incomplete or unplaced, so their `
       + `venues used the cells above for that hour.`);
   }
-  // How many of those were never sent, to leave the app its share of the day.
-  // An event module without the count (a test double) has nothing to say.
   const tm = typeof ticketmasterQuota === 'function' ? ticketmasterQuota() : null;
   if (tm && tm.held > 0) {
     console.log(`[ML:Realtime] Ticketmaster: ${tm.held} requests not sent, leaving the app ${tm.reserve} `
@@ -1447,7 +1354,6 @@ async function collectRealtime({ beforeSweepMs = 0 } = {}) {
 
   await auditProvenance(runStartedAt, liveRows + forecastRows);
 
-  // Railway recorded ~700 consecutive SUCCESSES.
   if (aborted) {
     const why = {
       fatal: 'A 403 on every BestTime endpoint (live, forecasts-by-id, venues) is an '
@@ -1509,8 +1415,6 @@ async function auditProvenance(runStartedAt, expected) {
     + `${audit.live} live, ${audit.forecast} forecast, 0 unlabelled.`);
 }
 
-// The holdout needs very little: about a hundred servable rows across five distinct
-// dates.
 const HOLDOUT = (() => {
   const cityArg = process.argv.find((a) => a.startsWith('--holdout-city='));
   const hoursArg = process.argv.find((a) => a.startsWith('--holdout-utc-hours='));
@@ -1524,13 +1428,8 @@ const HOLDOUT = (() => {
   return { city, hours, misconfigured, active: Boolean(city) && hours.includes(new Date().getUTCHours()) };
 })();
 
-// RUN WATCHDOG. The fifty-minute budget bounds the CALLS; nothing bounded the
-// PROCESS, and a run that never exits costs every hour after it, because a
-// cron run does not start while the previous one is still alive. No line in
-// the venue loop logs a success, so from outside a hang is indistinguishable
-// from a slow hour. A run still alive at MAX_RUN_MS is ended with its own
-// exit code so the next hour can collect; everything written so far is
-// committed per venue.
+// The time budget bounds the calls, not the process, and a run that never exits stops every later
+// cron run. Everything written so far is committed per venue.
 const MAX_RUN_MS = 3 * 60 * 60 * 1000;
 const WATCHDOG_EXIT_CODE = 3;
 
@@ -1548,8 +1447,7 @@ async function rebuildBeforeSweep(runStartedAt) {
   console.log(`[ML:Realtime] Baseline rebuild due: ${rebuild.reason}. Targeted, before the sweep, `
     + `for up to ${TARGETED_REBUILD_BUDGET_MS / 60000} minutes.`);
   try {
-    // Harvested venues' curves wait for the ship step (buildBaselines, harvested
-    // venues' curves wait for the ship step): the hourly rebuilds leave them out.
+    // Harvested venues wait for the ship step (buildBaselines).
     const result = await refreshCollectedBaselines(pool, { targeted: true, deadline: startedAt + TARGETED_REBUILD_BUDGET_MS, includeHarvested: false });
     if (!result.ok) {
       console.error(`[ML:Realtime] Baseline refresh ${REFUSAL_MESSAGE}`);
@@ -1571,15 +1469,8 @@ async function run() {
   }, MAX_RUN_MS);
   watchdog.unref();
   try {
-    // The API, checked from outside it. This service is the one thing that
-    // runs every hour and is not the API process, so it is the one thing that
-    // can say the API is down or crash-looping; Railway only calls
-    // /api/health at deploy time. One GET of ten seconds at most while the
-    // API is up; a failed one is asked again 25 seconds later before anyone
-    // is mailed, so a bad hour costs the sweep under a minute. It never
-    // throws or stops the sweep (services/apiUptimeCheck.js). Required here
-    // rather than at the top so the collector's own tests never load the
-    // email stack.
+    // This service runs every hour and is not the API process, so it is what can say the API is
+    // down. Never throws. Required here so the collector's own tests never load the email stack.
     await require('../../services/apiUptimeCheck').runApiUptimeCheck({ db: pool });
     // The daily rebuild belongs to the run that STARTS in its hour; both asks use this
     // instant (buildBaselines, the daily hour is the hour the run started).
@@ -1591,11 +1482,8 @@ async function run() {
       console.log('[ML:Realtime] Skipping the baseline refresh (--no-baseline-refresh); another collector owns it.');
     }
     if (!skipBaselines) {
-      // Only when something under the baselines moved, or once a day
-      // (buildBaselines.collectedBaselinesDue). Asked again here, not carried
-      // from the start of the run, so a repair that landed during the sweep
-      // is rebuilt now rather than next hour. Stamps that cannot be read
-      // mean rebuild, the old behaviour.
+      // Asked again, so a repair that landed during the sweep is rebuilt now. Unreadable stamps
+      // mean rebuild.
       let rebuild;
       try {
         rebuild = await collectedBaselinesDue(pool, { at: runStartedAt });
@@ -1656,8 +1544,6 @@ module.exports = {
   FILL_SHARE_SPREAD, fillOpenShares, loadBusyNow, loadRecordedThisHour, holdoutFirst,
   createEventLookup, sharedEventRadiusKm, cellHalfDiagonalKm, EVENT_CELL_DEG, EVENT_SHARED_PAGE,
   cityEventDisks, EVENT_CITY_PAGE, EVENT_CITY_MAX_PAGES, EVENT_CITY_MAX_REACH_KM,
-  // For __tests__/collectRealtimeEventCache.test.js, which hands it a reading
-  // whose call started before the hour turned.
   storeReading,
 };
 
