@@ -9,13 +9,11 @@ const router = express.Router();
 
 router.use(authenticate);
 
-// Both endpoints take latitude and longitude straight from the caller, and
-// weatherService's daily and per-minute ceilings are GLOBAL.
+// The coordinates are the caller's and weatherService's ceilings are everybody's.
 
 const scalarCoord = (name, min, max, label) =>
   scalarOnly(query(name), label).isFloat({ min, max }).withMessage(`Valid ${label} required`);
 
-// GET /api/weather?lat=...&lon=...
 router.get('/',
   scalarCoord('lat', -90, 90, 'latitude'),
   scalarCoord('lon', -180, 180, 'longitude'),
