@@ -15,34 +15,26 @@ import { forgetGuestName, pendingGuestName, pendingInvite } from '../../services
 
 const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup, initialEmail }) => {
   const [name, setName] = useState(pendingGuestName);
-  // The plan an invite is being kept for, which the app joins once the account is confirmed.
   const [invite] = useState(pendingInvite);
   const joining = invite?.flockName || null;
-  // The plan's starter keeps it; anybody invited joins it.
   const verb = invite?.keep ? 'keep' : 'join';
   useEffect(() => { forgetGuestName(); }, []);
   const [email, setEmail] = useState(() => (typeof initialEmail === 'string' ? initialEmail : ''));
   const [password, setPassword] = useState('');
   const [birthYear, setBirthYear] = useState('');
-  // The field, the December-31 derivation and the reasoning for both live in
-  // BirthYearField.
+  // See BirthYearField for the December 31 derivation.
   const dob = birthYearToDob(birthYear);
-  // lib/nativeShell.js says how the app is recognised.
   const askAge = asksForAge();
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  // Google's round trip, kept apart from the form's, so each button shows only its own progress.
   const [googleBusy, setGoogleBusy] = useState(false);
 
-  // Continue with Apple is the fastest way in, and its address is already confirmed, so wherever it
-  // is offered the provider buttons come first, Apple on top, with the email form under them. The
-  // sign-in screen and the venue portal use the same order. A host without it (a preview deploy)
-  // keeps the form first.
+  // Where Apple is offered the providers come first, Apple on top, as on the sign-in screen and the
+  // venue portal.
   const providersFirst = isAppleSignInAvailable();
-  // A provider's message is drawn beside the providers when they come first.
+  // Drawn beside the providers when they come first.
   const [providerError, setProviderError] = useState('');
-  // A new tap clears it with the errors.
   const [googleHint, setGoogleHint] = useState(false);
   const clearErrors = () => { setError(''); setProviderError(''); setGoogleHint(false); };
   const showProviderError = (message) => {
@@ -52,12 +44,10 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
   const google = useAppleYearStep({ fieldId: 'signup-google-year', provider: 'Google', onSuccess: onSignupSuccess });
   const stepOpen = Boolean(apple.step || google.step);
   const leaveSteps = () => { apple.leave(); google.leave(); };
-  // Messages about a provider tap go where the person is looking: into that
-  // provider's step while it is open, otherwise beside the providers.
+  // Into that provider's step while it is open, otherwise beside the providers.
   const showAppleError = (message) => (apple.step ? apple.setError(message) : showProviderError(message));
   const showGoogleError = (message) => (google.step ? google.setError(message) : showProviderError(message));
 
-  // The arrival event for the signup form.
   useEffect(() => { trackAuthScreen('signup'); }, []);
   const confirmEmail = useConfirmEmail({
     email,
@@ -66,21 +56,18 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
     onSignIn: () => onSwitchToLogin(email),
   });
 
-  // The date entered above is passed through and the server decides on it, the same as
-  // the form does.
+  // The date is passed through and the server decides on it.
   const startGoogle = useGoogleAuth({
     intent: 'create',
     onSlowDismiss: () => setGoogleHint(true),
     onSuccess: (user) => { google.leave(); onSignupSuccess(user); },
     onError: (msg, err, resume) => {
       if (err?.data?.needsDob && err.data.dobGranularity === 'year') {
-        // The server's own sentence says to tap Google again, which is exactly what the
-        // step makes unnecessary, so it is not shown.
+        // The step makes the server's "tap Google again" unnecessary, so it is not shown.
         clearErrors();
         apple.leave();
         if (resume) google.hold(resume);
-        // Nothing held means nothing to send again, so the step opens on the
-        // Google button, which carries the year.
+        // Nothing held means nothing to send again, so the step opens on the Google button.
         else google.retap('Add the year you were born, then tap Continue with Google again.');
         return;
       }
@@ -95,8 +82,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
 
   const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-  // The first thing wrong with the form, in the order the fields appear on screen, as
-  // [field id, what to say].
+  // In screen order, as [field id, what to say].
   const firstProblem = () => {
     if (!name.trim()) return ['signup-name', 'Add the name your friends know you by.'];
     if (!email.trim()) return ['signup-email', 'Add your email address.'];
@@ -115,8 +101,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
     e.preventDefault();
     clearErrors();
 
-    // This is the form's only validation, and it has to be, because the form carries
-    // `noValidate`.
+    // The form's only validation: it carries `noValidate`.
     const problem = firstProblem();
     if (problem) {
       const [fieldId, message] = problem;
@@ -152,7 +137,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
 
   const form = (
     <>
-      {/* noValidate, and this is the most load-bearing attribute on the screen. */}
+      {/* noValidate, or iOS refuses an incomplete form and draws nothing. */}
       <form
         id="signup-form"
         onSubmit={handleSubmit}
@@ -194,8 +179,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
           />
         </div>
 
-        {/* BirthYearField draws its own auth-field-row, so it is not wrapped
-            in a second one. Not in the iPhone app (askAge above). */}
+        {/* Not in the iPhone app (askAge above). */}
         {askAge && (
           <BirthYearField
             id="signup-dob"
@@ -232,8 +216,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
     </>
   );
 
-  // Hidden only when a native build carries no iOS Google client id, i.e. when the button
-  // could not work by any route.
+  // Hidden only when a native build carries no iOS Google client id.
   const googleButton = isGoogleSignInAvailable() && (
         <button
           type="button"
@@ -242,8 +225,8 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
           onClick={() => {
             clearErrors();
             google.setError('');
-            // The iPhone app has no year field to read or to wait for, and inside another app's
-            // browser the tap only says why Google cannot open.
+            // The iPhone app has no year field, and inside another app's browser the tap only says
+            // why Google cannot open.
             if (!askAge || inAppBrowser()) {
               startGoogle();
               return;
@@ -271,7 +254,6 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
         </button>
   );
 
-  // The same step as Apple's, with its own field id.
   const googleBlock = googleButton && (
     <>
       {google.step && (
@@ -287,8 +269,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
     </>
   );
 
-  // Apple guideline 4.8 parity with the Google button; native iOS only (AppleSignInButton
-  // returns null on web).
+  // Apple guideline 4.8 parity with the Google button.
   const appleButton = (
       <AppleSignInButton
         onSuccess={(user) => { leaveSteps(); onSignupSuccess(user); }}
@@ -297,8 +278,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
             clearErrors();
             google.leave();
             if (resume) apple.hold(resume);
-            // No credentials held means nothing to send again, so the step
-            // opens on the Apple button instead of Continue.
+            // Nothing held means nothing to send again, so the step opens on the Apple button.
             else apple.retap('Add the year you were born, then tap Continue with Apple again.');
             return;
           }
@@ -307,13 +287,11 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
             showProviderError('This Apple ID already has a Flock account. Tap Sign in below and continue with Apple there.');
             return;
           }
-          // Anything else is the server's answer in its own words: under 13
-          // among them, into the step if it is open.
+          // The server's own words, under 13 among them.
           showAppleError(m);
         }}
         dob={askAge ? dob : undefined}
         dobGranularity={askAge ? 'year' : undefined}
-        /* 'create', as Google's above. */
         intent="create"
         beforeAuthorize={() => {
           clearErrors();
@@ -331,8 +309,8 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
       />
   );
 
-  // The Apple step in the Apple button's place while the server is waiting on a year for
-  // a sheet already done, its Continue in the actions bar; otherwise the button.
+  // The Apple step takes the button's place while the server waits on a year for a sheet already
+  // done.
   const appleBlock = (
     <>
       {apple.step && (
@@ -347,15 +325,13 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
     </>
   );
 
-  // Quiet, not red, under the buttons: nothing is known to have failed. The
-  // sign-in screen draws the same line; LoginScreen.js has why.
+  // Not red: nothing is known to have failed.
   const googleHintLine = googleHint && (
     <p className="auth-hint" role="status" style={{ textAlign: 'center', marginTop: '12px' }}>
       {GOOGLE_BLOCKED_HINT}
     </p>
   );
 
-  // An account made here is a guest's, so an owner is shown the venue form before making one.
   const foot = (
     <>
       <p className="auth-foot">
@@ -369,8 +345,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
     </>
   );
 
-  // While either step is open the email form steps aside, in either order: one year field
-  // on screen and one thing to tap, the same rule the sign-in screen's step keeps.
+  // The email form steps aside while either step is open: one year field on screen.
   const emailInstead = (
     <button
       type="button"
@@ -382,8 +357,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
     </button>
   );
 
-  // The one filled button, in AuthShell's actions bar: a held step's Continue, otherwise
-  // Create account, which submits the form by its id.
+  // A held step's Continue, otherwise Create account, which submits the form by its id.
   let actions = null;
   if (apple.step === 'resume') {
     actions = <AppleStepContinue busy={apple.busy} busyLabel="Creating account…" onClick={() => apple.continueWith(birthYear)} />;
@@ -400,14 +374,11 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
   if (providersFirst) {
     return (
       <AuthShell hero={hero} actions={actions}>
-        {/* The legal line's own margin is for sitting under a button; here
-            it sits over one, so the gap goes below it instead. */}
+        {/* The legal line's own margin is for sitting under a button. */}
         <div style={{ marginBottom: '16px' }}><AuthConsent /></div>
         <AuthError>{providerError}</AuthError>
         {appleBlock}
-        {/* Wrapped for its gap: the stylesheet's .auth-provider + .auth-provider rule
-            needs the two buttons to be siblings, and the Apple step puts its field
-            between them. */}
+        {/* Wrapped for its gap: .auth-provider + .auth-provider needs siblings. */}
         {googleBlock && <div style={{ marginTop: '10px' }}>{googleBlock}</div>}
         {googleHintLine}
         {stepOpen ? emailInstead : (
@@ -421,7 +392,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
     );
   }
 
-  // The form first, where Apple is not offered (a preview deploy, a laptop).
+  // The form first, where Apple is not offered.
   return (
     <AuthShell hero={hero} actions={actions}>
       {!stepOpen && (
