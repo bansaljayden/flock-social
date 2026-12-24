@@ -17,42 +17,31 @@ const path = require('node:path');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
+const stubModule = require('./helpers/stubModule');
 
 // Module stubs, installed in the require cache BEFORE routes/auth.js loads.
-const jwksPath = require.resolve('jwks-rsa');
-require.cache[jwksPath] = {
-  id: jwksPath, filename: jwksPath, loaded: true,
-  exports: () => ({ getSigningKey: (_kid, cb) => cb(new Error('no apple in this file')) }),
-};
+stubModule(require.resolve('jwks-rsa'), () => ({ getSigningKey: (_kid, cb) => cb(new Error('no apple in this file')) }));
 
-const appleAuthPath = require.resolve('../services/appleAuth');
-require.cache[appleAuthPath] = {
-  id: appleAuthPath, filename: appleAuthPath, loaded: true,
-  exports: {
-    isConfigured: () => false,
-    exchangeAppleCode: async () => ({}),
-    revokeAppleToken: async () => {},
-  },
-};
+stubModule(require.resolve('../services/appleAuth'), {
+  isConfigured: () => false,
+  exchangeAppleCode: async () => ({}),
+  revokeAppleToken: async () => {},
+});
 
 const googlePayloads = new Map();
 let verifyCalls = 0;
-const googleLibPath = require.resolve('google-auth-library');
-require.cache[googleLibPath] = {
-  id: googleLibPath, filename: googleLibPath, loaded: true,
-  exports: {
-    OAuth2Client: class {
-      async verifyIdToken({ idToken, audience }) {
-        verifyCalls += 1;
-        assert.strictEqual(audience, process.env.GOOGLE_CLIENT_ID,
-          'the audience must still be pinned — an undefined one makes the check a no-op');
-        const payload = googlePayloads.get(idToken);
-        if (!payload) throw new Error('Invalid token');
-        return { getPayload: () => payload };
-      }
-    },
+stubModule(require.resolve('google-auth-library'), {
+  OAuth2Client: class {
+    async verifyIdToken({ idToken, audience }) {
+      verifyCalls += 1;
+      assert.strictEqual(audience, process.env.GOOGLE_CLIENT_ID,
+        'the audience must still be pinned — an undefined one makes the check a no-op');
+      const payload = googlePayloads.get(idToken);
+      if (!payload) throw new Error('Invalid token');
+      return { getPayload: () => payload };
+    }
   },
-};
+});
 
 const pool = require('../config/database');
 const authRouter = require('../routes/auth');
@@ -169,7 +158,6 @@ function reset() {
 
 const nonceOf = async () => (await post('/api/auth/google/nonce', {})).json().nonce;
 
-
 test('a captured Google credential cannot be replayed', async () => {
   reset();
   const credential = googleCredential({ sub: 'g-victim', email: 'victim@gmail.com' });
@@ -247,7 +235,6 @@ test('the replay cache is ONE cache shared with the Apple path', () => {
   assert.ok(/clearOauthIdentityClaims:\s*\(\)\s*=>\s*oauthTokensUsed\.clear\(\)/.test(clears[0]),
     `the surviving clear() is not the test-only export: ${clears[0].trim()}`);
 });
-
 
 test('a Google token bound to one of our nonces, sent without it, is refused', async () => {
   reset();
@@ -351,7 +338,6 @@ test('GOOGLE_REQUIRE_NONCE makes the nonce mandatory once clients send one', asy
     delete process.env.GOOGLE_REQUIRE_NONCE;
   }
 });
-
 
 const VICTIM = 'victim@example.com';
 
