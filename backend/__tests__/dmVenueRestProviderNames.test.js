@@ -5,6 +5,7 @@ const http = require('node:http');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen, close } = require('./helpers/testServer');
+const answerSql = require('./helpers/answerSql');
 
 process.env.JWT_SECRET = 'dm-venue-rest-provider-names-secret';
 
@@ -13,17 +14,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-async function dispatch(sql, params) {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  log.push({ sql: flat, params: params || [] });
-  for (const [re, fn] of handlers) {
-    if (re.test(flat)) {
-      const out = await fn(params || [], flat);
-      return out === undefined ? { rows: [], rowCount: 0 } : out;
-    }
-  }
-  throw new Error(`unscripted query: ${flat.slice(0, 160)}`);
-}
+const dispatch = (sql, params) => answerSql(handlers, log, sql, params);
 
 pool.query = (sql, params) => dispatch(sql, params);
 pool.connect = async () => ({
