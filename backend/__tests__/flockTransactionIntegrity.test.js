@@ -3,7 +3,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
@@ -11,27 +10,13 @@ const jsonRequest = require('./helpers/jsonRequest');
 const { listen } = require('./helpers/testServer');
 const bcrypt = require('bcrypt');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const realDb = require('./helpers/realDb');
 
-const PG_PORT = pickEmbeddedPgPort('flockTransactionIntegrity');
-const DB_NAME = 'flock_transaction_integrity_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
-process.env.NODE_ENV = 'test';
+const db = realDb('flockTransactionIntegrity');
 process.env.JWT_SECRET = 'test-secret-for-flock-transaction-integrity';
-delete process.env.RESEND_API_KEY;
 delete process.env.STRIPE_SECRET_KEY;
-delete process.env.FIREBASE_SERVICE_ACCOUNT;
 
-let pg;
 let pool;
-let dataDir;
 let server;
 let base;
 let signUserToken;
@@ -39,15 +24,7 @@ let ACCOUNT_FLOCK_LOCKS_SQL;
 let ACCOUNT_REPORT_LOCKS_SQL;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-txintegrity-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'flockTransactionIntegrity', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
   ({ signUserToken } = require('../middleware/auth'));
 
   const users = require('../routes/users');
@@ -64,12 +41,7 @@ test.before(async () => {
   base = await listen(server);
 });
 
-test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'flockTransactionIntegrity');
-});
+test.after(() => db.stop(server));
 
 const call = (method, p, { token, body } = {}) => jsonRequest(method, base + p, body, { token });
 

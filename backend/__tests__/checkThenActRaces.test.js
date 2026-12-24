@@ -1,29 +1,17 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const os = require('node:os');
-const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen } = require('./helpers/testServer');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const realDb = require('./helpers/realDb');
 
-const PG_PORT = pickEmbeddedPgPort('checkThenActRaces');
-const DB_NAME = 'flock_check_then_act_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
-process.env.NODE_ENV = 'test';
+const db = realDb('checkThenActRaces');
 process.env.JWT_SECRET = 'test-secret-for-check-then-act-races';
 delete process.env.BAN_TOMBSTONE_SECRET;
-delete process.env.RESEND_API_KEY;
 delete process.env.STRIPE_SECRET_KEY;
-delete process.env.FIREBASE_SERVICE_ACCOUNT;
 // Fake, assembled at runtime so nothing here looks like a real key.
 process.env.REVENUECAT_SECRET_API_KEY = ['rc', 'secret', 'r'.repeat(24)].join('-');
 
@@ -83,9 +71,7 @@ moderation.moderateImage = async () => {
   return { allowed: true };
 };
 
-let pg;
 let pool;
-let dataDir;
 let server;
 let base;
 let authRouter;
@@ -106,13 +92,7 @@ const dmIo = {
 };
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-check-then-act-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'checkThenActRaces', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 
   authRouter = require('../routes/auth');
   const app = express();
@@ -137,10 +117,7 @@ test.before(async () => {
 test.after(async () => {
   global.fetch = realFetch;
   if (dmServer) await new Promise((r) => dmServer.close(r));
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'checkThenActRaces');
+  await db.stop(server);
 });
 
 const call = (method, p, { token, body } = {}) => jsonRequest(method, base + p, body, { token });
