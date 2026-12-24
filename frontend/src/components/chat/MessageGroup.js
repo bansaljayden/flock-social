@@ -6,14 +6,12 @@ import './chat.css';
 function MessageGroup({
   run,
   colour = 'var(--chat-name-fallback)',
-  showName = true,
   myId = null,
   renderCard,
   renderStatus,
   onLongPress,
   onSwipeReply,
   onOpenImage,
-  onQuoteTap,
   onReactionTap,
 }) {
   if (!run || !Array.isArray(run.messages) || run.messages.length === 0) return null;
@@ -72,21 +70,19 @@ function MessageGroup({
       data-run-sender={run.senderId == null ? '' : String(run.senderId)}
       style={{ marginBottom: 'calc(var(--chat-run-gap) - var(--chat-reaction-overlap))' }}
     >
-      {showName && (
-        <div
-          style={{
-            padding: '0 16px 0 var(--chat-name-x)',
-            marginBottom: '4.4px',
-            fontSize: 'var(--chat-name-size)',
-            lineHeight: 'var(--chat-name-line)',
-            fontWeight: 600,
-            letterSpacing: 'var(--chat-name-track)',
-            color: colour,
-          }}
-        >
-          {run.senderName}
-        </div>
-      )}
+      <div
+        style={{
+          padding: '0 16px 0 var(--chat-name-x)',
+          marginBottom: '4.4px',
+          fontSize: 'var(--chat-name-size)',
+          lineHeight: 'var(--chat-name-line)',
+          fontWeight: 600,
+          letterSpacing: 'var(--chat-name-track)',
+          color: colour,
+        }}
+      >
+        {run.senderName}
+      </div>
 
       <div style={{ position: 'relative', paddingLeft: 'var(--chat-content-x)' }}>
         {/* The bar. Decorative: the name above it already says whose run this
@@ -114,7 +110,6 @@ function MessageGroup({
             onLongPress={onLongPress}
             onSwipeReply={onSwipeReply}
             onOpenImage={onOpenImage}
-            onQuoteTap={onQuoteTap}
             onReactionTap={onReactionTap}
             status={i === last ? null : rowStatus(m)}
             gapBelow={i === last ? '0px' : 'var(--chat-row-gap)'}

@@ -58,17 +58,12 @@ function MessageList({
   syntheticIds,
   threadKey,
   myId = null,
-  ownName = 'You',
-  ownColour = 'var(--chat-name-fallback)',
-  colours,
   colourFor,
-  showNames = true,
   renderCard,
   renderStatus,
   onLoadOlder,
   atTop = false,
   olderLoading = false,
-  bottomInset = 0,
   registerScroller,
   onTouch,
   emptyState = null,
@@ -76,9 +71,7 @@ function MessageList({
   onLongPress,
   onSwipeReply,
   onOpenImage,
-  onQuoteTap,
   onReactionTap,
-  now,
 }) {
   const list = Array.isArray(rows) ? rows : NO_ROWS;
   /* Which rows are messages. The scroll rules count only those: a nudge or a location row at the
@@ -122,8 +115,8 @@ function MessageList({
   useEffect(() => clearSettle, [clearSettle]);
 
   const isMineRow = useCallback((m) => (
-    !!m && (m.sender === ownName || (myId != null && m.senderId != null && String(m.senderId) === String(myId)))
-  ), [myId, ownName]);
+    !!m && (m.sender === 'You' || (myId != null && m.senderId != null && String(m.senderId) === String(myId)))
+  ), [myId]);
 
   /* The next pass then takes the mount branch and opens the new thread at its newest
      message. */
@@ -230,18 +223,7 @@ function MessageList({
     if (!off && newCount !== 0) setNewCount(0);
   };
 
-  const runs = useMemo(() => groupRows(list, { myId, ownName, now }), [list, myId, ownName, now]);
-
-  const colourOf = (run) => {
-    if (colourFor) return colourFor(run);
-    if (run.isMine) return ownColour;
-    if (colours) {
-      const key = run.senderId;
-      const found = typeof colours.get === 'function' ? colours.get(key) : colours[key];
-      if (found) return found;
-    }
-    return 'var(--chat-name-fallback)';
-  };
+  const runs = useMemo(() => groupRows(list, { myId }), [list, myId]);
 
   return (
     <div
@@ -260,7 +242,6 @@ function MessageList({
         overflowX: 'hidden',
         background: 'var(--chat-ground)',
         paddingTop: '8px',
-        paddingBottom: typeof bottomInset === 'number' ? `${bottomInset}px` : bottomInset,
         overscrollBehaviorY: 'contain',
         WebkitOverflowScrolling: 'touch',
       }}
@@ -302,14 +283,12 @@ function MessageList({
           <MessageGroup
             run={run}
             myId={myId}
-            colour={colourOf(run)}
-            showName={showNames}
+            colour={colourFor(run)}
             renderCard={renderCard}
             renderStatus={renderStatus}
             onLongPress={onLongPress}
             onSwipeReply={onSwipeReply}
             onOpenImage={onOpenImage}
-            onQuoteTap={onQuoteTap}
             onReactionTap={onReactionTap}
           />
         </React.Fragment>
