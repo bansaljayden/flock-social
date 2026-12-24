@@ -1,14 +1,10 @@
-// The bill, as one card in the chat that updates as people settle.
 import React from 'react';
 import { CardShell, MemberAvatar, formatMoney } from './SystemRow';
 import { isEstimateBill, isQuarantinedBill, shellEstimate } from '../../../lib/billShares';
 import './cards.css';
 
-/**
- * How much of a bill is settled, counted from `shares`: the server's own three figures are from
- * the first read, and every settle afterwards changes only `shares`. The server counts every row
- * and then drops the shares of anyone the reader has blocked, which is what `hidden` is.
- */
+/** Counted from `shares`: the server's own three figures are from the first read. `hidden` is
+ *  the shares of anyone the reader has blocked. */
 export const billTally = (bill) => {
   const shares = Array.isArray(bill?.shares) ? bill.shares : [];
   const visibleSettled = shares.filter((s) => !!s.settled).length;
@@ -22,7 +18,7 @@ export const billTally = (bill) => {
   };
 };
 
-// Settled by credit rather than by a tap, by the comparison the route makes.
+// The comparison the route makes.
 export const coveredByCredit = (share) => Number(share?.paidAmount) >= Number(share?.amount);
 
 const same = (a, b) => a != null && b != null && String(a) === String(b);
@@ -37,7 +33,6 @@ export default function BillCard({
   onUndo,
   onCommit,
   onOpen,
-  // The payer's "remind the people who owe me" (POST /api/billing/:id/remind).
   onRemind,
 }) {
   if (!bill) return null;
@@ -45,10 +40,9 @@ export default function BillCard({
   const shares = Array.isArray(bill.shares) ? bill.shares : [];
   const mine = shares.find((s) => same(s.userId, viewerId)) || null;
   const tally = billTally(bill);
-  // Two questions. `payerless`: is anybody recorded as having paid, which decides that nothing on
-  // this card pays or settles anyone. `isShell`: did anybody ever post the bill, which decides
-  // whether its figures are the budget's (lib/billShares.js isEstimateBill). A posted bill whose
-  // payer deleted their account is payerless and not a shell.
+  // `payerless`: nothing on this card pays or settles anyone. `isShell`: nobody posted the bill, so
+  // its figures are the budget's. A posted bill whose payer deleted their account is payerless and
+  // not a shell.
   const payerless = bill.hasPayer === false;
   const isShell = isEstimateBill(bill);
   const quarantined = isQuarantinedBill(bill);
@@ -60,13 +54,10 @@ export default function BillCard({
     if (typeof fn === 'function') fn(e);
   };
 
-  // A settle or an undo changes the row on the tap, so the control that takes its place
-  // would otherwise accept a second tap the parent is going to ignore.
+  // The control that takes a tapped one's place would otherwise accept a second tap.
   const busy = pendingAction != null;
 
-  // The title. A shell prints the viewer's estimated share: the settled budget number the parent
-  // holds (`estimatedShare`) or, failing that, the viewer's own committed row, which can be older.
-  // With neither there is no figure (lib/billShares.js, shared with the header).
+  // With no share known there is no figure.
   const shellFigure = formatMoney(shellEstimate(bill, viewerId, estimatedShare));
   const billFigure = formatMoney(
     typeof bill.totalWithTip === 'number' ? bill.totalWithTip
@@ -77,9 +68,7 @@ export default function BillCard({
     ? (shellFigure ? `Estimated share ${shellFigure}` : 'Estimated share')
     : (billFigure ? `Bill ${billFigure}` : 'Bill');
 
-  // The second line says who paid, and nothing else. A posted bill whose
-  // payer deleted their account keeps its title and its figures; what changes
-  // is who it is paid by, the one thing the server no longer has a name for.
+  // The server has no name for a payer who deleted their account.
   const subtitle = quarantined
     ? null
     : isShell
@@ -88,7 +77,6 @@ export default function BillCard({
         ? 'Paid by someone who has deleted their account'
         : (bill.paidBy?.name ? `Paid by ${bill.paidBy.name}` : 'Paid by a member'));
 
-  // The shell's footer is its action and nothing else.
   const footerLeft = (isShell || quarantined)
     ? null
     : (tally.all
@@ -128,12 +116,9 @@ export default function BillCard({
   let footerRight = null;
 
   if (quarantined) {
-    // No control, whatever the parent hands in. The server refuses a settle,
-    // an undo and a commit on this bill, so a button here could only fail.
+    // The server refuses a settle, an undo and a commit on this bill.
   } else if (isShell) {
-    // Committing to a figure nobody can see is not a thing this card will
-    // offer. With a number in hand the chip is the commit; without one there
-    // is no control at all.
+    // No committing to a figure nobody can see.
     if (mine?.committed) {
       footerRight = (
         <span style={{ fontSize: 'var(--t-meta)', fontWeight: 600, color: 'var(--accent-amber-text)' }}>
@@ -154,7 +139,6 @@ export default function BillCard({
       );
     }
   } else if (viewerIsPayer) {
-    // The payer does not settle.
     const waiting = Math.max(0, tally.total - tally.settled);
     footerRight = waiting > 0
       ? (
@@ -186,8 +170,8 @@ export default function BillCard({
       : (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
           <span style={{ fontSize: 'var(--t-meta)', fontWeight: 600, color: 'var(--accent-green-text)' }}>Paid</span>
-          {/* Not on a payerless bill. POST /settle refuses one, so a payment
-              taken back there could never be marked paid again. */}
+          {/* POST /settle refuses a payerless bill, so a payment taken back there could never
+              be marked paid again. */}
           {typeof onUndo === 'function' && !payerless && (
             <button
               type="button"
@@ -252,11 +236,10 @@ export default function BillCard({
           </div>
         )}
 
-        {/* No count and no action is a card with no footer, not a 44px band of nothing. */}
+        {/* No count and no action is a card with no footer. */}
         {(footerLeft || footerRight) && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', minHeight: '44px' }}>
-            {/* The count is the one thing on this card that changes under the
-                reader without them touching it, so it announces itself. */}
+            {/* It changes without a touch, so it announces itself. */}
             <span
               aria-live="polite"
               style={{
