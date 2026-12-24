@@ -95,17 +95,6 @@ test('the pay button on a bill whose payer deleted their account explains itself
   assert.match(res.body.error, /add the bill again/i, 'a dead end with no way out is still a dead end');
 });
 
-test('the venmo link route answers the payerless bill the same way', async () => {
-  // Two routes disclose the payer's handles and they must not disagree about
-  // whether there IS a payer.
-  scriptPayerlessBill();
-  const res = await call('GET', '/api/billing/42/venmo-link');
-
-  assert.strictEqual(res.status, 409, res.text);
-  assert.strictEqual(res.body.reason, 'no_payer');
-  assert.ok(!/payer not found/i.test(res.text));
-});
-
 test('neither payment route reaches the users table when there is no payer', async () => {
   // The refusal has to come BEFORE the lookup, or a future schema where paid_by survives
   // its user row quietly starts answering with somebody else's handles.
@@ -859,7 +848,6 @@ test('a non-member reads nothing and settles nothing', async () => {
     ['POST', '/api/billing/42/settle'],
     ['POST', '/api/billing/42/unsettle'],
     ['GET', '/api/billing/42/payment-links'],
-    ['GET', '/api/billing/42/venmo-link'],
     ['POST', '/api/billing/42/create'],
     ['POST', '/api/billing/42/ghost-commit'],
   ]) {

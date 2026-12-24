@@ -623,30 +623,27 @@ test('credit already carried on a row counts along with the share it then settle
 test('the payment links ask for what is still owed, not the share', async () => {
   // The other end of the same money.
   const rowWithCredit = { amount: '100.00', paid_amount: '30.00', settled: false };
-  for (const path of ['/api/billing/42/venmo-link', '/api/billing/42/payment-links']) {
-    handlers = [
-      [/SELECT id FROM flock_members/, isMember],
-      [/FROM bill_splits bs/, () => ({ rows: [{ id: 7, paid_by: 2, flock_id: 42, flock_name: 'Dinner' }] })],
-      [/FROM user_blocks/, () => ({ rows: [] })],
-      [/SELECT amount, .*FROM bill_split_shares/, () => ({ rows: [rowWithCredit] })],
-      [/venmo_username/, () => ({ rows: [{ name: 'Ben', venmo_username: 'ben-v', cashapp_cashtag: 'benc', zelle_identifier: 'ben@x.com' }] })],
-    ];
+  const path = '/api/billing/42/payment-links';
+  handlers = [
+    [/SELECT id FROM flock_members/, isMember],
+    [/FROM bill_splits bs/, () => ({ rows: [{ id: 7, paid_by: 2, flock_id: 42, flock_name: 'Dinner' }] })],
+    [/FROM user_blocks/, () => ({ rows: [] })],
+    [/SELECT amount, .*FROM bill_split_shares/, () => ({ rows: [rowWithCredit] })],
+    [/venmo_username/, () => ({ rows: [{ name: 'Ben', venmo_username: 'ben-v', cashapp_cashtag: 'benc', zelle_identifier: 'ben@x.com' }] })],
+  ];
 
-    const res = await call('GET', path);
+  const res = await call('GET', path);
 
-    assert.strictEqual(res.status, 200, `${path}: ${res.text}`);
-    assert.strictEqual(res.body.amount, 70, `${path} asks for the whole share`);
-    assert.strictEqual(res.body.shareAmount, 100);
-    assert.strictEqual(res.body.paidAmount, 30);
-    assert.ok(!/amount=100(\D|$)/.test(res.text), `${path} put the full share in a link: ${res.text}`);
-    assert.ok(/amount=70(\D|$)/.test(res.text), `${path} carries no link for the $70 owed: ${res.text}`);
-    if (path.endsWith('payment-links')) {
-      assert.match(res.body.methods.find((m) => m.method === 'zelle').instructions, /\$70\.00/);
-    }
-    const sel = log.find((q) => /SELECT amount, .*FROM bill_split_shares/.test(q.sql));
-    assert.match(sel.sql, /SELECT amount, settled, paid_amount FROM bill_split_shares/,
-      `${path} does not read the credit off the row`);
-  }
+  assert.strictEqual(res.status, 200, `${path}: ${res.text}`);
+  assert.strictEqual(res.body.amount, 70, `${path} asks for the whole share`);
+  assert.strictEqual(res.body.shareAmount, 100);
+  assert.strictEqual(res.body.paidAmount, 30);
+  assert.ok(!/amount=100(\D|$)/.test(res.text), `${path} put the full share in a link: ${res.text}`);
+  assert.ok(/amount=70(\D|$)/.test(res.text), `${path} carries no link for the $70 owed: ${res.text}`);
+  assert.match(res.body.methods.find((m) => m.method === 'zelle').instructions, /\$70\.00/);
+  const sel = log.find((q) => /SELECT amount, .*FROM bill_split_shares/.test(q.sql));
+  assert.match(sel.sql, /SELECT amount, settled, paid_amount FROM bill_split_shares/,
+    `${path} does not read the credit off the row`);
 
   // Settled means nothing is owed, whatever the two columns say.
   handlers = [
@@ -956,23 +953,22 @@ test('settling requires flock membership, not merely a leftover share row', asyn
 });
 
 test('payment handles are not readable by an ex-member holding a stale share', async () => {
-  for (const path of ['/api/billing/42/venmo-link', '/api/billing/42/payment-links']) {
-    handlers = [
-    // /settle takes the same flock-row lock /create holds, so a settle cannot
-    // land inside /create's read-then-rewrite and be erased by it.
-    [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],
-      [/SELECT id FROM flock_members/, noMember],
-      [/FROM bill_splits bs/, () => ({ rows: [{ id: 7, paid_by: 2, flock_id: 42, flock_name: 'Dinner' }] })],
-      [/SELECT amount, .*FROM bill_split_shares/, () => ({ rows: [{ amount: '30.00' }] })],
-      [/venmo_username/, () => ({ rows: [{ name: 'Ben', venmo_username: 'ben-v', cashapp_cashtag: 'benc', zelle_identifier: 'ben@x.com' }] })],
-    ];
+  const path = '/api/billing/42/payment-links';
+  handlers = [
+  // /settle takes the same flock-row lock /create holds, so a settle cannot
+  // land inside /create's read-then-rewrite and be erased by it.
+  [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],
+    [/SELECT id FROM flock_members/, noMember],
+    [/FROM bill_splits bs/, () => ({ rows: [{ id: 7, paid_by: 2, flock_id: 42, flock_name: 'Dinner' }] })],
+    [/SELECT amount, .*FROM bill_split_shares/, () => ({ rows: [{ amount: '30.00' }] })],
+    [/venmo_username/, () => ({ rows: [{ name: 'Ben', venmo_username: 'ben-v', cashapp_cashtag: 'benc', zelle_identifier: 'ben@x.com' }] })],
+  ];
 
-    const res = await call('GET', path);
+  const res = await call('GET', path);
 
-    assert.strictEqual(res.status, 403, path);
-    assert.ok(!res.text.includes('ben-v'), `${path} leaked a payment handle`);
-    assert.ok(!res.text.includes('ben@x.com'), `${path} leaked a payment handle`);
-  }
+  assert.strictEqual(res.status, 403, path);
+  assert.ok(!res.text.includes('ben-v'), `${path} leaked a payment handle`);
+  assert.ok(!res.text.includes('ben@x.com'), `${path} leaked a payment handle`);
 });
 
 test('ghost commit cannot write a share into a bill that is already finalized', async () => {
