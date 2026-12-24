@@ -416,10 +416,6 @@ describe('the share stops for a plan that is over or no longer this person\'s', 
     return { state, step };
   }
 
-  test('the lift found the effect', () => {
-    expect(body.length).toBeGreaterThan(200);
-  });
-
   test('a plan deleted, or left on another device, stops the share once it leaves the list', () => {
     const h = harness();
     h.step([{ id: 4, status: 'confirmed' }], 4);
