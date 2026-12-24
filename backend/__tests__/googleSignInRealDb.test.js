@@ -3,32 +3,18 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const os = require('node:os');
-const path = require('node:path');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { listen } = require('./helpers/testServer');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const realDb = require('./helpers/realDb');
 
-const PG_PORT = pickEmbeddedPgPort('googleSignInRealDb');
-const DB_NAME = 'flock_google_signin';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
-process.env.NODE_ENV = 'test';
+const db = realDb('googleSignInRealDb');
 process.env.JWT_SECRET = 'test-secret-for-google-signin';
 process.env.GOOGLE_CLIENT_ID = 'flock-server-test.apps.googleusercontent.com';
 delete process.env.GOOGLE_REQUIRE_NONCE;
-delete process.env.RESEND_API_KEY;
-delete process.env.FIREBASE_SERVICE_ACCOUNT;
 
 const IOS_CLIENT_ID = 'flock-ios-test.apps.googleusercontent.com';
 const IOS_ORIGIN = 'capacitor://localhost';
@@ -44,24 +30,13 @@ OAuth2Client.prototype.getFederatedSignonCertsAsync = async function testCerts()
   return { certs: { [KID]: GOOGLE_KEY.publicKey.export({ type: 'spki', format: 'pem' }) }, format: 'PEM' };
 };
 
-let pg;
 let pool;
-let dataDir;
 let server;
 let base;
 let seq = 0;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-google-signin-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'googleSignInRealDb', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 
   const app = express();
   app.use(express.json());
@@ -71,12 +46,7 @@ test.before(async () => {
   base = await listen(server);
 });
 
-test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'googleSignInRealDb');
-});
+test.after(() => db.stop(server));
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
