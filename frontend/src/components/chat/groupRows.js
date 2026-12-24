@@ -94,5 +94,3 @@ export function groupRows(messages, options = {}) {
 
   return runs;
 }
-
-export default groupRows;
