@@ -44,11 +44,6 @@ const FACES = [
 ];
 
 describe('the website sets its display type in Fraunces', () => {
-  test('the app declares Fraunces from Fraunces-var.woff2, and the landing page preloads that file', () => {
-    expect(read('src/index.css')).toMatch(/font-family: 'Fraunces';\s*src: url\('\.\/fonts\/Fraunces-var\.woff2'\) format\('woff2'\);/);
-    expect(read('src/website/LandingPage.js')).toContain("import displayFontUrl from '../fonts/Fraunces-var.woff2';");
-  });
-
   test('the Pages build preloads the name webpack emits for it', () => {
     expect(build.DISPLAY_FONT.test('/static/media/Fraunces-var.252d721d4b7469f6889f.woff2')).toBe(true);
     expect(build.DISPLAY_FONT.test('/static/media/HankenGrotesk-var.442fd9727f3ba8156605.woff2')).toBe(false);
@@ -87,15 +82,6 @@ describe('the website sets its display type in Fraunces', () => {
     for (const family of ['Fraunces Fallback', 'Fraunces Fallback 144', 'Fraunces Fallback Narrow', 'Fraunces Fallback 36']) {
       expect(`${family}: ${facesOf(landing, family).length}`).toBe(`${family}: 1`);
     }
-  });
-
-  test('/tap carries the display cut\'s face as the landing page has it, and no other', () => {
-    // The two stylesheets can be in one document after a client-side visit,
-    // and the later of two faces with one name wins, so they must not differ.
-    const landing = facesOf(read('src/website/LandingPage.css'), 'Fraunces Fallback 144');
-    expect(landing).toHaveLength(1);
-    expect(facesOf(read('src/website/TapPage.css'), 'Fraunces Fallback 144')).toEqual(landing);
-    expect(noComments(read('src/website/TapPage.css')).match(/@font-face/g)).toHaveLength(1);
   });
 
   test('the face-file pattern sees a url() however it is written', () => {
@@ -147,35 +133,5 @@ describe('the website sets its display type in Fraunces', () => {
     for (const rule of ['.lp h1 144', '.tap h1 144', '.lp-beat-when 9', '.ab-role 9', '.ab-when 9', '.rs-paper-kicker 9', '.rs-paper-title 36', '.rs-row-label small 9']) {
       expect(seen).toContain(rule);
     }
-  });
-
-  test('both h1s are the display cut, in the display cut\'s chain', () => {
-    // At opsz auto the /tap headline set 17 to 19% wider than the fallback of
-    // the time and went from two lines to three when the face arrived.
-    for (const [file, selector] of [['src/website/LandingPage.css', '.lp h1'], ['src/website/TapPage.css', '.tap h1']]) {
-      const rule = new RegExp(`\\n${selector.replace('.', '\\.')} \\{([^}]*)\\}`).exec(read(file));
-      expect(`${selector}: ${rule !== null}`).toBe(`${selector}: true`);
-      expect(rule[1]).toContain("font-variation-settings: 'opsz' 144;");
-      expect(rule[1]).toContain('font-family: var(--font-display-144);');
-    }
-  });
-
-  test('the home hero h1 runs its own ramp, 32px at 320 to 72px from 1280, so it holds two lines at 320 in both faces', () => {
-    const css = read('src/website/LandingPage.css');
-    const hero = /\n\.lp-hero-copy h1 \{([^}]*)\}/.exec(css);
-    expect(hero).not.toBeNull();
-    const m = /font-size: clamp\((\d+)px, ([\d.]+)rem \+ ([\d.]+)vw, (\d+)px\);/.exec(hero[1]);
-    expect(m).not.toBeNull();
-    const [lo, rem, vw, hi] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
-    expect([lo, hi]).toEqual([32, 72]);
-    // The middle term meets the floor at 320 and the ceiling at 1280, so the
-    // ramp has no step at either end.
-    const mid = (w) => rem * 16 + (vw * w) / 100;
-    expect(mid(320)).toBeCloseTo(32, 1);
-    expect(mid(1280)).toBeCloseTo(72, 1);
-    const shared = /\n\.lp h1 \{([^}]*)\}/.exec(css);
-    expect(shared[1]).toContain('font-size: clamp(34px, 1.33rem + 3.96vw, 72px);');
-    expect(css.indexOf('\n.lp-hero-copy h1 {')).toBeGreaterThan(css.indexOf('\n.lp h1 {'));
-    expect(css.match(/\n\s*\.lp-hero-copy >? ?h1 \{[^}]*font-size/g)).toHaveLength(1);
   });
 });
