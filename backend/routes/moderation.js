@@ -3,12 +3,12 @@
 //   POST   /api/blocks/:userId     — block a user (mutual invisibility)
 //   DELETE /api/blocks/:userId     — unblock
 const express = require('express');
-const { body, param, validationResult } = require('express-validator');
+const { body, param } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 const { invalidateBlockCache } = require('../utils/blocks');
 // Shape before content — see validators/shape.js.
-const { scalarOnly, freeText } = require('../validators/shape');
+const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 // The story feed's visibility rule, defined once.
 const { storyVisibilitySql } = require('../utils/relationships');
 // Per-user probe budget, the same primitive routes/users.js and routes/friends.js
@@ -75,8 +75,7 @@ router.post('/reports',
     try {
       // Reporting abuse is an App Review 1.2 obligation and the budget must only be spent
       // on real reports — validate first, meter second.
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
 
       const { content_type, content_id, reported_user_id, reason, details } = req.body;
 
@@ -317,16 +316,6 @@ router.get('/blocks', async (req, res) => {
   }
 });
 
-// POST /api/blocks/:userId — block a user.
-function badId(req, res) {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    res.status(400).json({ error: 'Invalid user id' });
-    return true;
-  }
-  return false;
-}
-
 // Blocking answers "is there an account behind this id", as GET /api/users/:id/card does, and
 // users.id counts up, so it has a probe budget like the others. A banned account gets the same 404
 // as a missing one.
@@ -336,7 +325,7 @@ const blockProbeBudget = createUserBudget({ name: 'block-probe', hourly: BLOCK_P
 
 router.post('/blocks/:userId', [param('userId').isInt({ min: 1, max: INT4_MAX })], async (req, res) => {
   try {
-    if (badId(req, res)) return;
+    if (rejectInvalid(req, res, 'Invalid user id')) return;
     const blockedId = parseInt(req.params.userId, 10);
     if (blockedId === req.user.id) return res.status(400).json({ error: 'You cannot block yourself' });
 
@@ -402,7 +391,7 @@ router.post('/blocks/:userId', [param('userId').isInt({ min: 1, max: INT4_MAX })
 // DELETE /api/blocks/:userId — unblock.
 router.delete('/blocks/:userId', [param('userId').isInt({ min: 1, max: INT4_MAX })], async (req, res) => {
   try {
-    if (badId(req, res)) return;
+    if (rejectInvalid(req, res, 'Invalid user id')) return;
     const blockedId = parseInt(req.params.userId, 10);
     const result = await pool.query(
       'DELETE FROM user_blocks WHERE blocker_id = $1 AND blocked_id = $2 RETURNING id',
