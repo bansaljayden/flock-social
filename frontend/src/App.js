@@ -1,22 +1,15 @@
 import React, { useState, useCallback, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { flushSync } from 'react-dom';
 import { useTheme } from './context/ThemeContext';
-// An ES import, not a require() down by the providers, so the package's unused exports stay out of
-// the bundle.
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import useKeyboardInset from './hooks/useKeyboardInset';
 import useLeaveOnNextTap from './hooks/useLeaveOnNextTap';
 import useScrollBoxKeyboard from './hooks/useScrollBoxKeyboard';
 import useSheetDrag from './hooks/useSheetDrag';
 import { getCurrentUser, logout, isLoggedIn, getFlocks, getFlock, reconfirmFlock as apiReconfirmFlock, createFlock as apiCreateFlock, getMessages, addReaction, removeReaction, sendMessage as apiSendMessage, searchVenues, searchUsers, getSuggestedUsers, sendFriendRequest, checkVenueClaim, getVenueDetails, getDMConversations, getDMs, sendDM as apiSendDM, getDmVenueVotes, getDmPinnedVenue, markDmRead, BASE_URL, inviteToFlock, acceptFlockInvite, declineFlockInvite, unsendFlockMessage, unsendDm, markFlockRead, markFlockOpened, markDmOpened, getFriends, acceptFriendRequest, declineFriendRequest, getPendingRequests, getOutgoingRequests, getFriendSuggestions, addFriendByCode, getMyFriendCode, findFriendsByPhone, getTrustedContacts, addTrustedContact, updateTrustedContact, deleteTrustedContact, sendEmergencyAlert, cancelEmergencyAlert, shareLocationWithContacts, getUserStats, getCrowdPrediction, getCrowdBatch, getCrowdAlternatives, getWeather, uploadProfileImage, saveProfileImageUrl, removeProfileImage, getBudgetStatus, getBillSplit, getFeaturedEvents, searchEvents, sendAiChat, getNightsNear, getWeatherForecast, getAdminAnalytics, getAdminCosts, getVenueProfile, updateVenueProfile, getVenuePromotions, getVenueEvents, getIncomingFlocks, getVenueReviews, getPublicReviews, getPublicPromotions, getPublicEvents, exportMyData, getVenueBusyNow, updateVenueBusyNow, clearVenueBusyNow, getVenueThisWeek, requestVenueVerification, getUserProfile, setPhoneDiscovery, pinDmVenue, unpinDmVenue as apiUnpinDmVenue, pinFlockMessage as apiPinFlockMessage, unpinFlockMessage as apiUnpinFlockMessage, markReachable, isOffline as isDeviceOffline, grantBirdieConsent, withdrawBirdieConsent, userMessage } from './services/api';
-// The address book lives behind one service, so nothing in this file has to know which
-// platform it is on or which API answers.
 import { contactsAvailable, contactsPermissionState, syncContacts } from './services/contacts';
 import { cancelFriendRequest, removeFriend, getFriendshipStatus, getFriendByCode } from './services/api';
-// A friend's code in every shape it arrives in, the code waiting through a
-// sign-in, and the share sheet that carries it. See lib/friendCode.js.
 import { friendCodeFrom, friendCodeLink, friendQrText, rememberFriendCode, pendingFriendCode, forgetFriendCode, shareFriendCode } from './lib/friendCode';
-// The sheet a friend's /add/ link raises: who the code is for, and one button.
 import FriendCodeSheet from './components/FriendCodeSheet';
 import PlanLinkSheet, { planVenueFrom } from './components/PlanLinkSheet';
 import { isPlaceId, forgetPlanPlace, keptPlanStillFits, bindPlanPlace } from './lib/planLink';
@@ -28,32 +21,23 @@ import { connectSocket, disconnectSocket, getSocket, joinFlock, leaveFlock, send
 import { syncPushRegistration, readNotificationPermission, pushSetupStatus, onForegroundMessage, onPushNavigate, unregisterPushToken, watchPendingNavigation, safetyIntentIsFor, noteSafetyStandDown, safetyAlarmWasStoodDown, standDownCovers, forgetDeliveredNotifications } from './services/firebase';
 import { forgetVenueIntent, hasVenueIntent, keepVenueFind, rememberVenueIntent } from './services/venueIntent';
 import { resendVerificationEmail, trackPurchaseCompleted, hasRenewableSession, renewSession, primeBootReads, takeBootRead, currentAccount } from './services/api';
-// The reasoning, and everything the token has to survive, is in the service.
 import { redeemPendingInvite, openJoinedFlock, rememberInvite, storedGuestTokens, pendingInvite } from './services/inviteHandoff';
 import { checkinPlaceFrom } from './services/pushNavigation';
 import { setAvailability, clearAvailability, getMyAvailability, getFriendsAvailability, getSensorCurrent, getSensorHistory, getSensorStatus, getSensorTables, getSensorTableHours, getSensorTableStats, getSensorTableCameraLooks, getSensorTableWaits, getSensorTableIncoming, getSensorTableSettings, checkInManual, getNfcCheckin, getCalendarEvents, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from './services/api';
 import { joinVenueRoom, leaveVenueRoom, joinVenueContentRoom, leaveVenueContentRoom, onVenueSensorUpdate, onVenueCheckin, onSessionRevoked, onSocketError, onAvailabilityUpdated, onBlockedBy, onUnblockedBy, onContentRemoved, onContentRestored } from './services/socket';
 import { pullSettings, queueSync, sameAsAccount, latestPull } from './services/userSettings';
 import { liftReaders } from './services/flockReaders';
-// html5-qrcode is NOT imported here on purpose.
+// html5-qrcode and deliverExport are fetched when used, not imported here.
 import LoginScreen from './components/auth/LoginScreen';
 import SignupScreen from './components/auth/SignupScreen';
 import AuthOpening, { firstAuthScreen } from './components/auth/AuthOpening';
-// The venue door is behind a link on the consumer login, and the report sheet is behind a
-// long-press on somebody else's content.
 import ErrorBoundary from './components/ErrorBoundary';
 import { isChunkLoadError, CHUNK_ERROR_TITLE, CHUNK_ERROR_BODY } from './components/ErrorBoundary';
-// What those two fallbacks say once the boundary has found the site on a newer
-// build than this tab, when only a reload brings the screen back.
 import { NEWER_BUILD_NOTE } from './lib/staleBuild';
-// "Send this to Flock" on the two screen-level crash fallbacks below, the same
-// button the app-wide one carries (components/CrashReportButton.js).
 import CrashReportButton, { CRASH_REPORT_NOTE, worthReporting } from './components/CrashReportButton';
 import EmergencySheet from './components/safety/EmergencySheet';
 import { createSosFollowUp } from './services/sosFollowUp';
-// deliverExport is NOT imported here.
 import { onVenuePhotoError } from './lib/venuePhoto';
-// Google's attribution, for the Nest's plan cards (they name their venues).
 import { GoogleMapsMark } from './components/ui/GoogleCredit';
 import { lsGet, lsSet, lsRemove } from './lib/storage';
 import WhenLoaded from './lib/whenLoaded';
@@ -68,12 +52,10 @@ import { AVATAR_EDGE, AVATAR_REFIT_MARKER_KEY, encodeAvatar, dataUrlToBlob, need
 // `&& process.env.REACT_APP_PURCHASES !== 'iap'` is whether it sells on the web
 // (Stripe, /pro, Roost's billing), which the App Store build (iap) never does.
 import { LOCATION_EMIT_MS, withoutFlockPins, withoutPersonPin, withoutStalePins } from './lib/livePins';
-// How old the position Birdie is sent is, when it is a device fix.
 import { birdieLocationAgeSec } from './lib/birdieLocation';
 import { foldSensorReading } from './lib/sensorHistory';
 import { freshCrowdReadFor } from './lib/crowdReadInHand';
 import { forgetTables, nextIncomingState, nextTablesState, nextWaitsState, rememberTables, startTableCameraLooksReading, startTableHoursReading, startTableIncomingReading, startTableSettingsReading, startTableStatsReading, startTableWaitsReading, startTablesReading, tablesRemembered } from './lib/venueTablesReading';
-// Whether the viewer's own Tonight pulse is still on. See lib/pulse.js.
 import { livePulse, pulseEndsAt, pulseTapAction, friendsDownLine, mergePlanFriends } from './lib/pulse';
 import { socketRefusalToShow } from './lib/socketRefusals';
 import { sosFailure } from './lib/sosFailure';
@@ -84,25 +66,18 @@ import { cameraErrorCopy } from './lib/cameraErrorCopy';
 // PaywallSheet is NOT imported here; it is fetched, at the lazy block below.
 import { trackScreenView, trackLocationError, trackEmailVerified, trackFlockMessageSent, trackDmSent, getEntitlements, getVenueIntelligence, getVenueStrip, getFlockVotes, voteForVenue, clearVenueVote, getBlockedUsers, unblockUser, blockUser, saveFlockVenue, setFlockStatus, setFlockEventTime, getUserCard, getFlockHistory, rerunFlock, getProStatus, confirmProCheckout, confirmVenueCheckout, syncProFromStore } from './services/api';
 import { readProReturn, settleProCheckout } from './lib/proReturn';
-// One message's reactions, re-read when a second device's tap turns out to have
-// been beaten by the first (see addReactionToMessage).
 import { getFlockMessageReactions } from './services/api';
 import { takeReturnAfterSignIn } from './lib/returnAfterSignIn';
 import { leaveSignupAddress } from './lib/appAddress';
 import { readVenueBillingReturn, settleVenueCheckout } from './lib/venueBillingReturn';
-// Whether this is the native app, the one answer every surface that sells
-// asks. Here it keeps Roost's price off every screen inside the app.
 import { isNativeShell } from './lib/nativeShell';
 import { DRINK_DEAL_LINE_PROMO, DRINK_EVENT_LINE } from './lib/drinkDeals';
 import { parseEventDay, eventPickerBounds, planDayChoice, timeShown } from './lib/venueEvents';
 import { hoursForVenue } from './lib/planHours';
 import { PROMO_CUSTOM, PROMO_CUSTOM_MAX, splitPromoChoice, joinPromoChoice } from './lib/promoChoice';
 import { MotionConfig, LazyMotion } from 'framer-motion';
-// BirdNote is the shape every empty and error state with a bird uses. The bird decorates a state
-// and never relabels one: error copy still says the load failed. WARM_BIRD is for here;
-// screens/VenueDashboard.js imports the cobalt BIRDIE.
+// WARM_BIRD is for here; screens/VenueDashboard.js imports the cobalt BIRDIE.
 import { BirdieStill, BirdNote, WARM_BIRD } from './components/ui/BirdieBird';
-// The crash screens inside the app carry the same game the root crash net and the 404 do.
 import FloppyBird from './components/ui/FloppyBird';
 import Icons from './components/ui/Icons';
 import MapsChooserHost, { openMapsChooser, closeMapsChooser } from './components/ui/MapsChooser';
@@ -110,17 +85,13 @@ import PlanChooserHost, { closePlanChooser } from './components/ui/PlanChooser';
 import { SessionBootSkeleton, VenueDashboardSkeleton, NestHeroSkeleton, RosterSkeleton, SkeletonBar, SkeletonCircle } from './components/ui/Skeleton';
 
 import { owedOn } from './lib/billShares';
-// How a budget answer lands on the status, shared with the chat screen's own
-// answer buttons for the reason owedOn is shared: see lib/budgetStatus.js.
 import { mergeBudgetUpdate } from './lib/budgetStatus';
 import { nestAsksHowItWas } from './lib/planNight';
 import { askedMemberIds, notGoingPeople, othersOnPlan, withMoreAsked } from './lib/planAsked';
 import { readUntilQuiet, spacedReads } from './lib/readUntilQuiet';
 import { tablePartyForFlockId } from './lib/tableSummaries';
 import { justYou, nestAsks, nestRows, owesOnBill } from './lib/nestAsks';
-// The Nest's own pieces (components/nest/). Module components fed by props,
-// mounted as JSX: HomeScreen is called, not mounted, so it cannot hold a hook,
-// and a piece that needs one (the day line's clock) keeps it to itself.
+// Mounted as JSX: HomeScreen is called, not mounted, so it cannot hold a hook.
 import NestDayLine from './components/nest/NestDayLine';
 import NestHero from './components/nest/NestHero';
 import NestRows from './components/nest/NestRows';
@@ -137,20 +108,11 @@ import { inDayOrder } from './lib/planDay';
 import { inkOf } from './lib/eventCategory';
 import { heroAction, heroFaces, heroNames, heroStatus, placeLine, planChip } from './lib/nestHero';
 
-
-
-
-
 import NewDmModal from './components/NewDmModal';
 import VerifyEmailSheet from './components/VerifyEmailSheet';
-// The confirm line as drawn.
 import EmailConfirmLineView from './components/EmailConfirmLine';
-// The one-sentence bar at the top of the app, which makes room for itself.
 import NoticeBar from './components/NoticeBar';
-// The support address in a sentence, as a link and text that copies.
 import { withSupportAddress } from './components/ui/SupportAddress';
-// What a "did not load" sheet adds when the site is on a newer build than
-// this tab (see chunkFallback).
 import NewerBuildNote from './components/ui/NewerBuildNote';
 import { useStableFn } from './components/chat/useStableFn';
 import { localeDate, localeDateTime, localeTime } from './lib/localeFormat';
@@ -166,12 +128,8 @@ import { onlySuggests, withMyVoteOn } from './lib/venuePick';
 import { initialOf } from './lib/initialOf';
 import { fetchWithin } from './lib/fetchWithin';
 
-/* Module scope, not state: restoring is a layout write on attach and re-rendering the app
-   to remember a number would be worse than the problem. */
-// The recording build sets this flag (codemagic.yaml, ios-review-recording) and
-// the banner stays out of the take; production never sets it and keeps the
-// banner, which is the truth a person should see. Nothing else changes: the
-// error state, the retry and the fallback venues all still happen.
+// The App Store recording build sets this (codemagic.yaml, ios-review-recording); production never
+// does.
 const REVIEW_HIDE_LOCATION_BANNER = process.env.REACT_APP_REVIEW_HIDE_LOCATION_BANNER === 'true';
 
 const TAB_SCROLL = new Map();
@@ -194,8 +152,6 @@ let CalendarScreen = React.lazy(() => import('./screens/CalendarScreen'));
 
 let ChatListScreen = React.lazy(() => import('./screens/ChatListScreen'));
 
-/* And the discover tab, the last screen in this file to move out and the one with the
-   strongest case against a lazy, which turns out not to hold. */
 let exploreChunkRejected = false;
 const loadExploreScreen = () => import('./screens/ExploreScreen')
   .catch((err) => {
@@ -210,10 +166,8 @@ const rearmExploreScreen = () => {
   ExploreScreen = React.lazy(loadExploreScreen);
 };
 
-/* A wrapper rather than the lazy binding itself. "Try again" on the boundary only re-renders the
-   children it was handed, and that element's type would be the lazy that remembers the failed
-   download. This reads the binding when it renders, after the re-arm, and its own type never
-   changes, so the permanent mount keeps its map and camera. */
+// A wrapper, not the lazy itself: "Try again" re-renders the same element type, and this one reads
+// the re-armed binding while the permanent mount keeps its map and camera.
 const EXPLORE_HIDDEN_IGNORES = new Set(['BottomNav', 'SafetyButton', 'renderConsumerVenueCard', 'startNewDmWithUser']);
 const exploreLayerUnchanged = (prev, next) => {
   if (prev.isExploreVisible || next.isExploreVisible) return false;
@@ -230,7 +184,6 @@ const chunkFallback = (Sheet, chunkError) => {
   return WithChunkError;
 };
 
-/* The wrap-up sheet, and the first lazy thing in this file that is not a screen. */
 const loadAttendanceModal = () => import('./components/overlays/AttendanceModal')
   .catch((err) => {
     console.warn('Attendance sheet chunk did not load', err);
@@ -238,19 +191,10 @@ const loadAttendanceModal = () => import('./components/overlays/AttendanceModal'
   });
 let AttendanceModal = React.lazy(loadAttendanceModal);
 
-/* Re-arming just this one, for the reason the event overlay, the pay sheets, the results
-   list, the venue sheet and Birdie below each have a narrow helper of their own. */
 const rearmAttendanceModal = () => {
   AttendanceModal = React.lazy(loadAttendanceModal);
 };
 
-/* The event detail screen, the second lazy thing in this file that is not a
-   screen in screens/. It is the full-bleed overlay a tap on "Details" on an
-   event card opens, 132 lines of JSX nothing else in the app can reach, so
-   inline it was boot weight in every session that never taps Details. It lives
-   in components/EventDetailOverlay.js and arrives the first time eventDetail
-   holds an event.
-*/
 const loadEventDetailOverlay = () => import(/* webpackChunkName: "overlays" */ './components/EventDetailOverlay')
   .catch((err) => {
     console.warn('Event detail chunk did not load', err);
@@ -258,13 +202,10 @@ const loadEventDetailOverlay = () => import(/* webpackChunkName: "overlays" */ '
   });
 let EventDetailOverlay = React.lazy(loadEventDetailOverlay);
 
-/* A failed overlay chunk is a different situation. */
 const rearmEventDetailOverlay = () => {
   EventDetailOverlay = React.lazy(loadEventDetailOverlay);
 };
 
-/* The friend-code scanner, a full-screen camera that only a tap on "Scan a friend's code"
-   ever opens. */
 const loadQrScanner = () => import('./components/QrScanner')
   .catch((err) => {
     console.warn('Scanner chunk did not load', err);
@@ -276,7 +217,6 @@ const rearmQrScanner = () => {
   QrScanner = React.lazy(loadQrScanner);
 };
 
-/* The two money sheets, the third lazy thing in this file that is not a screen. */
 const loadPaymentSheets = () => import('./components/PaymentSheets')
   .catch((err) => {
     console.warn('Payment sheets chunk did not load', err);
@@ -284,14 +224,10 @@ const loadPaymentSheets = () => import('./components/PaymentSheets')
   });
 let PaymentSheets = React.lazy(loadPaymentSheets);
 
-/* Re-arming just this one, for the same reason the event overlay has its own narrow
-   helper. */
 const rearmPaymentSheets = () => {
   PaymentSheets = React.lazy(loadPaymentSheets);
 };
 
-/* The full search results list, fetched the first time somebody asks for it: only "See All Results"
-   and the map's "All N results" pill open it. */
 const loadSearchResultsOverlay = () => import('./components/SearchResultsOverlay')
   .catch((err) => {
     console.warn('Search results chunk did not load', err);
@@ -299,15 +235,11 @@ const loadSearchResultsOverlay = () => import('./components/SearchResultsOverlay
   });
 let SearchResultsOverlay = React.lazy(loadSearchResultsOverlay);
 
-/* Re-arming just this one, for the same reason the event overlay and the pay sheets have
-   their own narrow helpers. */
 const rearmSearchResultsOverlay = () => {
   SearchResultsOverlay = React.lazy(loadSearchResultsOverlay);
 };
 
-/* The venue detail sheet, loaded the first time venueDetailModal turns truthy. Its own chunk: at 38
-   KB it pays for its round trip, and sharing one with a 1.5 KB overlay would make a tap on Details
-   download it. */
+// Its own chunk: sharing one with a 1.5 KB overlay would make a tap on Details download all 38 KB.
 const loadVenueDetailSheet = () => import('./components/overlays/VenueDetailSheet')
   .catch((err) => {
     console.warn('Venue detail chunk did not load', err);
@@ -315,15 +247,10 @@ const loadVenueDetailSheet = () => import('./components/overlays/VenueDetailShee
   });
 let VenueDetailSheet = React.lazy(loadVenueDetailSheet);
 
-/* Re-arming just this one, for the same reason the three overlays above have their own
-   narrow helpers, and with more to lose than any of them. */
 const rearmVenueDetailSheet = () => {
   VenueDetailSheet = React.lazy(loadVenueDetailSheet);
 };
 
-/* Birdie's panel: the thread, the cards a turn can stage, the chips and the composer, loaded the
-   first time somebody asks for Birdie. aiChatMode starts at 'bubble' and nothing stored or in the
-   URL changes that, so the first paint never needs it. */
 const loadBirdiePanel = () => import('./components/birdie/BirdiePanel')
   .catch((err) => {
     console.warn('Birdie panel chunk did not load', err);
@@ -331,13 +258,10 @@ const loadBirdiePanel = () => import('./components/birdie/BirdiePanel')
   });
 let BirdiePanel = React.lazy(loadBirdiePanel);
 
-/* Re-arming just this one, for the same reason the four overlays above have their own
-   narrow helpers. */
 const rearmBirdiePanel = () => {
   BirdiePanel = React.lazy(loadBirdiePanel);
 };
 
-/* Mounted unconditionally, a lazy sheet fetches its chunk during boot and buys nothing. */
 const loadModerationSheet = () => import('./components/ModerationSheet')
   .catch((err) => {
     console.warn('Report sheet chunk did not load', err);
@@ -345,17 +269,11 @@ const loadModerationSheet = () => import('./components/ModerationSheet')
   });
 let ModerationSheet = React.lazy(loadModerationSheet);
 
-/* Re-arming just this one, for the same reason the overlays above have their own narrow
-   helpers. */
 const rearmModerationSheet = () => {
   ModerationSheet = React.lazy(loadModerationSheet);
 };
 
-/* The Flock Pro paywall, the second of the three. It is the upgrade sheet the
-   Birdie meter and Settings open, and it is DORMANT: the whole consumer
-   subscription sits behind PAYWALL_ENABLED, which is unset in production, so
-   in every session shipping today this is a sheet no control can reach at all.
-*/
+// Dormant while PAYWALL_ENABLED is unset in production.
 const loadPaywallSheet = process.env.REACT_APP_PURCHASES === 'off'
   ? () => Promise.resolve({ default: () => null })
   : () => import('./components/PaywallSheet')
@@ -369,18 +287,14 @@ const rearmPaywallSheet = () => {
   PaywallSheet = React.lazy(loadPaywallSheet);
 };
 
-/* The venue sign-in, the one sign-in that is a whole screen. The catch matters here: nothing is
-   mounted behind it, so a failed download would reach the app's root boundary and show an owner a
-   crash page instead of a sign-in form. Drawn through WhenLoaded, which asks again each time the
-   screen is opened. */
+// The catch matters: nothing is mounted behind this one, so a failed download would reach the root
+// boundary and show an owner a crash page.
 const loadVenueLoginScreen = () => import(/* webpackChunkName: "venuelogin" */ './components/auth/VenueLoginScreen')
   .catch((err) => {
     console.warn('Venue sign-in chunk did not load', err);
     return { default: chunkFallback(VenueLoginUnavailable, err) };
   });
 
-/* ?venue=true is read by the authScreen initialiser on the very first render, so on that
-   path this chunk is wanted immediately. */
 try {
   if (typeof window !== 'undefined'
     && new URLSearchParams(window.location.search || '').get('venue') === 'true') {
@@ -388,8 +302,6 @@ try {
   }
 } catch { /* a search string this cannot parse is not a venue arrival */ }
 
-/* What an owner sees if the venue sign-in chunk cannot be fetched, the other half of
-   loadVenueLoginScreen's catch. */
 const VenueLoginUnavailable = ({ onSwitchToUserLogin, chunkError }) => {
   const back = () => { onSwitchToUserLogin?.(); };
   return (
@@ -408,13 +320,9 @@ const VenueLoginUnavailable = ({ onSwitchToUserLogin, chunkError }) => {
   );
 };
 
-/* Not on the first paint: activeVenue is null until a tap. A plain lazy, because the card sits
-   inside a screen whose error boundary already offers "Try again" and re-arms it. */
 let ConsumerVenueCard = React.lazy(() => import('./components/venue/ConsumerVenueCard'));
 
-/* The discover map (components/map/MapLibreMapView.js) downloads the first time Discover opens and
-   then stays mounted. A new React.lazy would unmount it and lose the camera, so the flag marks a
-   failed download and only that is rebuilt. */
+// A new React.lazy would unmount the map and lose the camera, so only a failed download is rebuilt.
 let mapChunkRejected = false;
 const loadMapLibreMapView = () => import(/* webpackChunkName: "maplibre-view" */ './components/map/MapLibreMapView')
   .catch((err) => {
@@ -429,86 +337,51 @@ const rearmMapLibreMapView = () => {
   MapLibreMapChunk = React.lazy(loadMapLibreMapView);
 };
 
-/* webpack caches a module once any import() for it resolves, so these calls are what make
-   the lazies above resolve from memory instead of over the network. */
-/* Save-data on, or a 2g-class link. */
+// Order matters below: what the core loop opens first is fetched first.
 const onMeteredConnection = () => {
   const c = typeof navigator !== 'undefined'
     && (navigator.connection || navigator.mozConnection || navigator.webkitConnection);
   return !!(c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || '')));
 };
 const warmScreenChunks = () => {
-  /* On save-data or 2g the lazy simply fetches on tap. */
   if (onMeteredConnection()) return;
 
   const go = () => {
     import('./screens/ChatListScreen').catch(() => {});
-    /* Chat and the DM thread next, behind the Messages list above them and nothing else,
-       and the order is load-bearing. */
     import('./screens/ChatDetail').catch(() => {});
     import('./screens/DmDetail').catch(() => {});
     import('./screens/FlockDetail').catch(() => {});
     import('./screens/ProfileSettings').catch(() => {});
     import('./screens/CreateScreen').catch(() => {});
     import('./screens/AddFriends').catch(() => {});
-    /* The plans tab, behind the six screens above it and ahead of past flocks. */
     import('./screens/CalendarScreen').catch(() => {});
     import('./screens/ExploreScreen').catch(() => {});
-    /* Past flocks is the smallest chunk of the nine and the least opened, so it must not
-       compete for the connection with chat, the DM thread or flock detail. */
     import('./screens/PastFlocksScreen').catch(() => {});
     import('./components/overlays/AttendanceModal').catch(() => {});
-    /* And the event detail overlay, warmed for a reason the sheet above does
-       not have. Its Suspense fallback is null and everything that makes the
-       overlay dismissible travelled into the chunk, so until it resolves there
-       is no Back button and no Escape binding: an unwarmed chunk is a tap on
-       Details that does nothing for a round trip. Same chunk name as the lazy
-       above, so this is the same request rather than a second one. */
     import(/* webpackChunkName: "overlays" */ './components/EventDetailOverlay').catch(() => {});
     import('./components/PaymentSheets').catch(() => {});
     import('./components/SearchResultsOverlay').catch(() => {});
-    /* The venue sheet after every screen and sheet above it: it brings the map card's chunk,
-       framer-motion and lib/crowd with it (about 100 KB minified) and must not take bandwidth from
-       chat and the DM thread. Warmed at all because a tap on a venue would otherwise show a bare
-       scrim until it lands. */
     import('./components/overlays/VenueDetailSheet').catch(() => {});
-    /* And the venue card, the chunk a pin tap needs, the most common interaction on
-       Discover. */
     import('./components/venue/ConsumerVenueCard').catch(() => {});
-    /* And the discover map, the last surface on the core loop and ahead of Birdie only. */
     import(/* webpackChunkName: "maplibre-view" */ './components/map/MapLibreMapView').catch(() => {});
-    /* And birdie, last in this list, because he is the one surface here that is not a
-       screen and not an overlay over one: nothing on the core loop waits on him. */
     import('./components/birdie/BirdiePanel').catch(() => {});
   };
-  // requestIdleCallback's timeout is a CEILING, not a delay: the callback runs at the
-  // first idle moment or at the timeout, whichever comes first.
   const idle = typeof window !== 'undefined' && window.requestIdleCallback;
   if (idle) idle(go, { timeout: 1000 });
   else setTimeout(go, 400);
 };
 
-// The crash screen's "Try again" arms a new lazy before it resets, for the reason above. Webpack
-// clears its own failed entry, so the retry asks for the file again.
 let VenueDashboard = React.lazy(() => import('./screens/VenueDashboard'));
 
-// The admin costs and revenue console. One account opens it, so it is its own chunk. `let`, because
-// React.lazy remembers a failed chunk fetch and "Try again" needs the lazy rebuilt. Why its state
-// stayed in FlockAppInner is at the top of its file.
+// One account opens this, so it is its own chunk.
 let RevenueScreen = React.lazy(() => import('./screens/RevenueScreen'));
 
-// Called by both ways out of the screen crash fallback. "Try again" calls it
-// directly, before reset. "Go to Nest" gets it through leaveCrashedScreen,
-// because a remembered rejection outlives the screen: walk away without
-// re-arming and the next tap on the dashboard, minutes later and back on wifi,
-// throws the stored error before it asks for anything, so the screen stays
-// broken for the life of the page.
+// Called by both ways out of the screen crash fallback: a rejected lazy is remembered for the life
+// of the page.
 const rearmLazyScreens = () => {
   VenueDashboard = React.lazy(() => import('./screens/VenueDashboard'));
   RevenueScreen = React.lazy(() => import('./screens/RevenueScreen'));
-  // The nine that joined them. All eleven, because "Try again" cannot know
-  // which chunk failed and a fresh lazy for a module already in the cache
-  // costs one element type and no request.
+  // All of them, because "Try again" cannot know which chunk failed.
   AddFriends = React.lazy(() => import('./screens/AddFriends'));
   CalendarScreen = React.lazy(() => import('./screens/CalendarScreen'));
   ChatListScreen = React.lazy(() => import('./screens/ChatListScreen'));
@@ -519,40 +392,22 @@ const rearmLazyScreens = () => {
   PastFlocksScreen = React.lazy(() => import('./screens/PastFlocksScreen'));
   ProfileSettings = React.lazy(() => import('./screens/ProfileSettings'));
   VenueOnboarding = React.lazy(() => import('./screens/VenueOnboarding'));
-  // The wrap-up sheet is here for a slightly different reason than the ten screens.
   rearmAttendanceModal();
-  // And the event detail overlay, for the same reason as the sheet above: its
-  // loader RESOLVES, to the "did not load" panel, rather than rejecting, so
-  // without a re-arm the next tap on Details would paint that panel again
-  // without asking the network. Through the narrow helper, so that this one
-  // line cannot quietly become the thing that remounts a live screen.
+  // These loaders resolve to the "did not load" panel, so without a re-arm the next tap paints it
+  // again.
   rearmEventDetailOverlay();
-  // Through their own narrow helper, so this line cannot become the thing that unmounts a
-  // live chat.
   rearmPaymentSheets();
-  // Through its own narrow helper, so this line cannot become the thing that remounts a
-  // list somebody is reading.
   rearmSearchResultsOverlay();
   rearmVenueDetailSheet();
-  // Through his own narrow helper, which is also what keeps a remount of an open panel to
-  // one findable line rather than a side effect of a screen crash.
   rearmBirdiePanel();
   rearmQrScanner();
-  // And the venue card a pin opens.
   ConsumerVenueCard = React.lazy(() => import('./components/venue/ConsumerVenueCard'));
-  // And the Discover map, through a helper that is a NO-OP unless the chunk
-  // actually failed to download. The lines above rebuild unconditionally
-  // because nothing they touch is on screen when this runs. The map is: it is
-  // mounted permanently and only hidden once Discover has been visited, so an
-  // unconditional rebuild here would hand React a new element type and remount
-  // MapLibre - losing the city, the zoom and the open pin - every time some
-  // other screen's "Try again" was tapped. See loadMapLibreMapView.
+  // No-ops unless their chunk failed: both are mounted permanently, and a rebuild would lose the
+  // map's city, zoom and open pin.
   rearmExploreScreen();
   rearmMapLibreMapView();
 };
 
-/* What the host sees if the wrap-up chunk cannot be fetched, which is the other half of
-   loadAttendanceModal's catch. */
 const AttendanceSheetUnavailable = ({ DialogBehavior, setShowAttendanceModal, chunkError }) => {
   const close = () => { rearmAttendanceModal(); setShowAttendanceModal(false); };
   return (
@@ -570,8 +425,6 @@ const AttendanceSheetUnavailable = ({ DialogBehavior, setShowAttendanceModal, ch
   );
 };
 
-/* What a tap on details shows if the overlay chunk cannot be fetched, the other half of
-   loadEventDetailOverlay's catch. */
 const EventDetailUnavailable = ({ DialogBehavior, setEventDetail, chunkError }) => {
   const close = () => { rearmEventDetailOverlay(); setEventDetail(null); };
   return (
@@ -589,8 +442,6 @@ const EventDetailUnavailable = ({ DialogBehavior, setEventDetail, chunkError }) 
   );
 };
 
-/* What the payer sees if the pay sheets chunk cannot be fetched, the other half of
-   loadPaymentSheets's catch. */
 const PaymentSheetsUnavailable = ({ DialogBehavior, setShowPaymentPicker, setPaymentFallback, chunkError }) => {
   const close = () => { rearmPaymentSheets(); setShowPaymentPicker(false); setPaymentFallback(null); };
   return (
@@ -608,8 +459,6 @@ const PaymentSheetsUnavailable = ({ DialogBehavior, setShowPaymentPicker, setPay
   );
 };
 
-/* What the searcher sees if the results chunk cannot be fetched, the other half of
-   loadSearchResultsOverlay's catch. */
 const SearchResultsUnavailable = ({ DialogBehavior, setShowSearchResults, chunkError }) => {
   const close = () => { rearmSearchResultsOverlay(); setShowSearchResults(false); };
   return (
@@ -627,8 +476,6 @@ const SearchResultsUnavailable = ({ DialogBehavior, setShowSearchResults, chunkE
   );
 };
 
-/* What a tap on a venue shows if the sheet chunk cannot be fetched, the other half of
-   loadVenueDetailSheet's catch. */
 const VenueDetailUnavailable = ({ DialogBehavior, setVenueDetailModal, reopenSearchList, chunkError }) => {
   const close = () => { rearmVenueDetailSheet(); if (reopenSearchList) reopenSearchList(); setVenueDetailModal(null); };
   return (
@@ -646,8 +493,6 @@ const VenueDetailUnavailable = ({ DialogBehavior, setVenueDetailModal, reopenSea
   );
 };
 
-/* What a tap on the bubble shows if birdie's chunk cannot be fetched, the other half of
-   loadBirdiePanel's catch. */
 const BirdiePanelUnavailable = ({ DialogBehavior, closeAiChat, chunkError }) => {
   const close = () => { rearmBirdiePanel(); closeAiChat(); };
   return (
@@ -665,8 +510,6 @@ const BirdiePanelUnavailable = ({ DialogBehavior, closeAiChat, chunkError }) => 
   );
 };
 
-/* What somebody reporting sees if the report sheet chunk cannot be fetched, the other
-   half of loadModerationSheet's catch. */
 const ModerationSheetUnavailable = ({ onClose, chunkError }) => {
   const close = () => { rearmModerationSheet(); onClose?.(); };
   return (
@@ -684,10 +527,6 @@ const ModerationSheetUnavailable = ({ onClose, chunkError }) => {
   );
 };
 
-/* What the upgrade tap shows if the paywall chunk cannot be fetched, the other
-   half of loadPaywallSheet's catch. Same shape and the same reason as the
-   report sheet above, and the fact it states is the one that matters about a
-   paywall: nothing was charged. */
 const PaywallSheetUnavailable = ({ onClose, chunkError }) => {
   const close = () => { rearmPaywallSheet(); onClose?.(); };
   return (
@@ -731,7 +570,6 @@ const SearchResultsSkeleton = () => (
     </div>
   </div>
 );
-
 
 // What stands in while the admin console chunk arrives.
 const RevenueScreenSkeleton = ({ colors }) => (
@@ -1122,7 +960,6 @@ const OfflineGate = () => {
   );
 };
 
-
 // `money` has never been passed to this component; the banknote artwork is a
 // marketing-site plate, drawn by website/LandingPage.js at a fixed size from
 // the -400 files directly, with no srcSet and so no 2x. Its 2x pair was
@@ -1142,7 +979,6 @@ const EmptyMark = ({ name, height = 160, style }) => (
     />
   </picture>
 );
-
 
 // An older sender's venue_card can carry an object here, so only a string is used.
 const resolveVenuePhoto = (u) => (typeof u === 'string' && u.startsWith('/api/') ? `${BASE_URL}${u}` : u || null);
@@ -2094,7 +1930,6 @@ const toAiCarded = (messages) => {
   }
   return [];
 };
-
 
 // How long the app has to disappear before we conclude the wallet app never opened.
 const PAYMENT_HANDOFF_MS = 1500;
@@ -3271,7 +3106,6 @@ const PROFILE_SUBSCREEN_TITLES = {
   invites: 'Invites and Quick Add',
 };
 
-
 /** The one thing standing between a crashed screen and a dead app. */
 export const ScreenSlot = ({ render }) => {
   const out = render();
@@ -3547,7 +3381,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       rememberMode('user');
     }
   }, [showModeSelection, authUser, userMode]);
-
 
   // Venue onboarding
   const [showVenueOnboarding, setShowVenueOnboarding] = useState(false);
@@ -4967,7 +4800,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }).catch(e => console.error('[AddFriends] Friends:', e.message));
   }, [authUser?.id, loadMyFriendCode, refreshFriendRequests]);
 
-
   const handleAcceptFriendRequest = useCallback(async (userId) => {
     if (friendRequestBusyRef.current.has(userId)) return;
     friendRequestBusyRef.current.add(userId);
@@ -6128,8 +5960,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onCalendarTab]);
 
-
-
   // The line over the Nest's greeting is components/nest/NestDayLine.js. It
   // reads the clock in its own component, so the app never re-renders for it.
 
@@ -6423,7 +6253,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   useEffect(() => {
     if (currentScreen === 'pastFlocks') loadPastFlocks();
   }, [currentScreen, loadPastFlocks]);
-
 
   // Web Share with a file where the platform has it (iOS 15+), the share sheet without
   // the file next, and a plain download last, so the button is never dead.
@@ -7817,7 +7646,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return pos;
   }, [fabDockBottom]);
 
-
   /* The map's Google mark never rests under SOS: Google's attribution has to stay readable while
      the pins show. With SOS docked on the left the map is told how far the docked row reaches up,
      and the mark stands above it (googleMarkBottom in MapLibreMapView.js). Keyed on Safety being on
@@ -8088,7 +7916,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [authUser]);
 
   // Out here it would have run once, found null, and never run again.
-
 
   // Birdie is a helper for the screen you are on, not a follower.
   useEffect(() => {
@@ -10634,7 +10461,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { unsubAdd(); unsubRemove(); };
   }, []);
 
-
   /* This interrupts, and that is the whole point of it. */
   const [safetyAlert, setSafetyAlert] = useState(null);
   // The alarm on screen, for the two ways a stand-down arrives (the live one
@@ -12707,7 +12533,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     </div>
   );
 
-
   // Every prop below is the same state/handler the inline modal used; behavior is
   // unchanged.
   const SOSModal = () => showSOS && (
@@ -12967,7 +12792,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // The newest read of the conversation list, by number: historyReadSeqRef's rule, for
   // the list.
   const dmListReadSeqRef = useRef(0);
-
 
   // Through a ref for the reason the hidden list is.
   const selectedDmIdRef = useRef(selectedDmId);
@@ -14062,7 +13886,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // AI Assistant Modal - Data.
   const aiSuggestedQuestions = fullChatChips(new Date()).map((text) => ({ text, icon: FULL_CHAT_CHIP_ICON[text] || Icons.search }));
 
-
   // AI Assistant — Expandable Chat (panel / fullscreen)
   const isAiPanel = aiChatMode === 'panel';
   const isAiFullscreen = aiChatMode === 'fullscreen';
@@ -14475,8 +14298,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           </div>
         </header>
 
-
-
         {/* An unconfirmed address, said before either button below is tapped. */}
         {emailConfirmLine && <div style={{ marginBottom: '8px' }}>{emailConfirmLine}</div>}
 
@@ -14701,7 +14522,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   /* The Discover tab is screens/ExploreScreen.js, fetched on demand. Everything it reads stays
      declared here and arrives as exploreScreenProps below, so the search text, the filter and the
      results survive leaving the tab. */
-
 
   // Two answers: still loading, or the conversation is gone.
   const MissingDmPanel = () => (dmsLoading ? (
@@ -15973,7 +15793,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       </>
     );
   };
-
 
   const NfcCheckinScreen = () => (
     <NfcCheckinView
