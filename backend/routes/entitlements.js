@@ -9,28 +9,17 @@ router.use(authenticate);
 // GET /api/entitlements — current user's premium status + Birdie quota.
 router.get('/', async (req, res) => {
   try {
-    // Per-account state on a route that answers differently for every caller,
-    // and the one answer in the app that decides whether somebody sees a
-    // paywall. Nothing between us and the client may keep a copy: a shared
-    // cache that held this for even a few seconds could hand one user another
-    // user's subscription state, and a client cache could keep serving "not a
-    // subscriber" after a purchase. `private` is not enough for the first of
-    // those, so it is no-store.
+    // Nothing may keep a copy: it could show one person another's subscription, or "not a
+    // subscriber" after a purchase.
     res.set('Cache-Control', 'no-store');
 
-    // authenticate() sets req.user, and every path through it either sets one or answers
-    // 401 itself.
     if (!req.user?.id) return res.status(401).json({ error: 'Authentication required' });
 
     const entitlements = await getEntitlements(req.user.id);
     res.json(entitlements);
   } catch (err) {
-    // getEntitlements throws rather than reporting isPremium:false when it
-    // could not read users.is_premium. The client holds this snapshot for the
-    // whole session, so answering 200 with a confident false during a database
-    // blip shows the upgrade sheet to somebody who already paid, and keeps
-    // showing it until they restart the app. 503 leaves the client with no
-    // snapshot, which renders as neither Pro nor paywalled, and is retryable.
+    // The client keeps this for the session, so a false read during a database blip would show the
+    // upgrade sheet to somebody who paid. A 503 is retried.
     if (err?.entitlementUnavailable) {
       console.error('Get entitlements unavailable:', err.reason);
       res.set('Retry-After', '5');
