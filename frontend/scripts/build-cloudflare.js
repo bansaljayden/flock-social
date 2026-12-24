@@ -213,6 +213,9 @@ function servableSnapshot(html, { scripts = [], font = null, css = () => null, l
   // The loader asks for main.js again itself.
   out = out.replace(/<script\b[^>]*\bsrc="\/start-again\.js"[^>]*><\/script>/, '');
 
+  // The list or the article is in the file, and reads with scripting off.
+  out = out.replace(/<noscript>[\s\S]*?<\/noscript>\s*/g, '');
+
   out = inlineStylesheets(out, css);
 
   if (font && !out.includes('href="' + font + '"')) {

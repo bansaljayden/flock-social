@@ -372,7 +372,7 @@ describe('finishing an output directory', () => {
       + '<script charset="utf-8" data-webpack="flock:chunk-landing" src="/static/js/landing.5e6f.chunk.js"></script>'
       + '<link rel="stylesheet" type="text/css" href="/static/css/7788.9a0b.chunk.css">'
       + '<link rel="stylesheet" href="/static/css/9999.dead.chunk.css">'
-      + '</head><body><div id="root"><main><h1>Flock is how a group decides where to go out.</h1></main></div><script defer="defer" src="/start-again.js"></script></body></html>';
+      + '</head><body><noscript>\n Flock needs JavaScript to run.\n</noscript>\n<div id="root"><main><h1>Flock is how a group decides where to go out.</h1></main></div><script defer="defer" src="/start-again.js"></script></body></html>';
     const font = '/static/media/Fraunces-var.9f9f.woff2';
     const sheets = {
       '/static/css/main.3c4d.css': 'body{margin:0}@font-face{src:url(/static/media/x.woff2)}',
@@ -386,6 +386,9 @@ describe('finishing an output directory', () => {
     expect(out).not.toContain('<script defer="defer" src="/static/js/main.1a2b.js">');
     expect(out).not.toMatch(/data-webpack/);
     expect(out).not.toContain('start-again.js');
+    // The page reads without scripts, so it does not say it needs them.
+    expect(out).not.toMatch(/noscript|JavaScript/);
+    expect(read('public/index.html')).toContain('<noscript>');
     expect(out).not.toMatch(/rel="preload" as="script"/);
 
     expect(out).toContain('<style data-href="/static/css/main.3c4d.css">body{margin:0}@font-face{src:url(/static/media/x.woff2)}</style>');
