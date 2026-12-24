@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const { Pool } = require('pg');
 const { stubModule } = require('./helpers/toStubModule');
-const { realDb } = require('./helpers/toRealDb');
+const { realDb, runStatements } = require('./helpers/toRealDb');
 
 const MIGRATION_FILE = '025_ml_label_provenance.sql';
 const MIGRATION_PATH = path.join(__dirname, '..', 'migrations', MIGRATION_FILE);
@@ -47,7 +47,7 @@ stubModule(require.resolve('../scripts/ml/eventService'), {
   }),
 });
 
-const { splitStatements, migrate } = require('../db/migrate');
+const { migrate } = require('../db/migrate');
 const exporter = require('../scripts/ml/train/export_training_data');
 const collectRealtime = require('../scripts/ml/collectRealtime');
 const { classifyReading, LABEL_LIVE, LABEL_FORECAST } = collectRealtime;
@@ -71,18 +71,7 @@ let pool;
 const venueIds = {};
 const legacyIds = {};
 
-// Apply the file exactly as db/migrate.js does in DEFAULT mode: statement by statement on
-// one session.
-async function applyMigration() {
-  const client = await pool.connect();
-  try {
-    for (const stmt of splitStatements(fs.readFileSync(MIGRATION_PATH, 'utf8'))) {
-      await client.query(stmt);
-    }
-  } finally {
-    client.release(true);
-  }
-}
+const applyMigration = () => runStatements(pool, MIGRATION_PATH);
 
 async function snapshotTraining() {
   const { rows } = await pool.query(
