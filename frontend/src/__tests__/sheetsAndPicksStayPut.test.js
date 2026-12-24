@@ -39,7 +39,7 @@ describe('a venue pick ends when Discover is left', () => {
     // Backing out of the new plan's chat showed Discover with the picker's search still up.
     const CARD = read('components', 'venue', 'ConsumerVenueCard.js');
     const EXPLORE = read('screens', 'ExploreScreen.js');
-    expect(CARD).toMatch(/setSelectedVenueForCreate\(venueData\);\s+setActiveVenue\(null\);\s+setPickingVenueForCreate\(false\);\s+\/\/ [^\n]+\n\s+setCurrentTab\('home'\);\s+setCurrentScreen\('create'\);/);
+    expect(CARD).toMatch(/setSelectedVenueForCreate\(venueData\);\s+setActiveVenue\(null\);\s+setPickingVenueForCreate\(false\);\s+setCurrentTab\('home'\);\s+setCurrentScreen\('create'\);/);
     expect(EXPLORE).toContain("} else { setCurrentTab('home'); setCurrentScreen('create'); } }}");
     // The same from the place's own sheet, which a search row opens. Found on Discover
     // with no pick under way, the plan form stays over Discover.
