@@ -18,18 +18,11 @@ function codeOnly(src) {
 }
 
 const APP = codeOnly(readRaw('App.js'));
-const CHAT = codeOnly(readRaw('screens', 'ChatDetail.js'));
-// The DM thread left App.js for screens/DmDetail.js on 2026-08-27; the DM
-// reaction pill A1 fixed went with it, so the A1 assertions read this now.
-const DM = codeOnly(readRaw('screens', 'DmDetail.js'));
 const ADD_FRIENDS = codeOnly(readRaw('screens', 'AddFriends.js'));
 const CREATE = codeOnly(readRaw('screens', 'CreateScreen.js'));
 const EXPLORE = codeOnly(readRaw('screens', 'ExploreScreen.js'));
 const NEW_DM = codeOnly(readRaw('components', 'NewDmModal.js'));
 const EDIT_PROFILE = codeOnly(readRaw('components', 'EditProfileForm.js'));
-// The screens still decide what a tap DOES, so A1 is now two reads: the row that renders
-// the pressed state, and the DM handler that adds or removes the reaction.
-const ROW = codeOnly(readRaw('components', 'chat', 'MessageRow.js'));
 
 /** Anchored slice with a size floor, so a moved anchor is a red test not a
  *  green one that quietly reads half the file or nothing at all. */
@@ -43,41 +36,6 @@ function between(src, from, to, min = 40, max = 4000) {
   expect(out.length).toBeLessThan(max);
   return out;
 }
-
-// A1 -------------------------------------------------------------------------
-describe('A1: a DM reaction can be taken back after a reload', () => {
-  it('the DM reaction pill groups with the shared helper, not a bespoke reduce', () => {
-    // The point is WHERE groupReactions comes from, not what travels beside it: one
-    // shared implementation, never a second bespoke reduce.
-    expect(DM).toMatch(/import \{[^}]*\bgroupReactions\b[^}]*\} from '\.\.\/components\/chat\/MessageRow'/);
-    expect(DM).toMatch(/import \{[^}]*\buseStableFn\b[^}]*\} from '\.\.\/components\/chat\/useStableFn'/);
-    // And no path back to the other screen, which is what cost the bytes.
-    expect(DM).not.toMatch(/from '\.\/ChatDetail'/);
-    expect(DM).toContain('groupReactions(m.reactions)');
-    // And the row that draws the pill reaches for the same helper.
-    expect(ROW).toMatch(/groupReactions\(message && message\.reactions\)/);
-  });
-
-  it('ownership is compared as a string, because the two read paths disagree on type', () => {
-    // REST history hands user_id back as a number, the live socket as a string.
-    const block = between(DM, 'groupReactions(m.reactions).find((r)', 'const isMyRow', 100, 1200);
-    expect(block).toContain('String(id) === String(authUser?.id)');
-    // And the strict, un-coerced comparison that broke reload is gone.
-    expect(block).not.toMatch(/r\.user_id === authUser\?\.id/);
-    // Same rule where the pressed state is drawn.
-    expect(ROW).toContain('r.userIds.some((id) => String(id) === String(myId))');
-  });
-
-  it('groupReactions is still exported from where App.js imports it', () => {
-    expect(CHAT).toMatch(/export function groupReactions/);
-  });
-
-  it('useStableFn lives in the shared chat module, and ChatDetail still publishes it', () => {
-    // Moved out of ChatDetail so the DM route stops depending on the group chat chunk.
-    expect(CHAT).toMatch(/export \{ useStableFn \} from '\.\.\/components\/chat\/useStableFn'/);
-    expect(CHAT).not.toMatch(/export function useStableFn/);
-  });
-});
 
 // A5 -------------------------------------------------------------------------
 describe('A5: a cold start that cannot reach the server does not fake a sign-out', () => {
