@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import request, { clearLocalSession, RESET_DONE_KEY, RESET_EMAIL_KEY, userMessage } from '../../services/api';
 import { hasVenueIntent, keepVenueClaim, rememberVenueIntent, venueClaim } from '../../services/venueIntent';
-import AuthShell, { AUTH, AuthError, AuthNotice, PasswordEye, returnGoesOn } from './AuthShell';
+import AuthShell, { AUTH, AuthError, AuthNotice, passwordChecks, PasswordEye, returnGoesOn } from './AuthShell';
 import Icons from '../ui/Icons';
 
 /* Password reset — the two screens either side of the email. */
@@ -192,11 +192,7 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
 
   // Mirrors backend/routes/auth.js exactly (8 characters, one uppercase, one number),
   // which is the same policy signup enforces.
-  const checks = [
-    { label: '8 characters', ok: password.length >= 8 },
-    { label: 'One uppercase letter', ok: /[A-Z]/.test(password) },
-    { label: 'One number', ok: /[0-9]/.test(password) },
-  ];
+  const checks = passwordChecks(password);
   const matches = confirm.length > 0 && confirm === password;
 
   const handleSubmit = async (e) => {

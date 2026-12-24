@@ -122,6 +122,12 @@ export const ageFromDob = (value) => {
   return age;
 };
 
+/* Present, and a date a living person could have been born on. */
+export const dobLooksReal = (value) => {
+  const years = ageFromDob(value);
+  return years !== null && years >= 0;
+};
+
 /* On a panel whose whole job is "check this date", showing a different date than the
    field holds is the one failure it cannot have. */
 export const formatDob = (value) => {
@@ -133,6 +139,78 @@ export const formatDob = (value) => {
   if (!month) return String(value);
   return `${month} ${Number(m[3])}, ${m[1]}`;
 };
+
+/* The last look at a full date that says under 13: the server ends the account it is saved to.
+   `idPrefix` names the date field, `<idPrefix>-dob`. */
+export const DobCheck = ({ idPrefix, dob, onChange, onConfirm }) => (
+  <div
+    className="auth-check"
+    role="group"
+    aria-labelledby={`${idPrefix}-dob-check-title`}
+    id={`${idPrefix}-dob-check`}
+    tabIndex={-1}
+  >
+    <h2 id={`${idPrefix}-dob-check-title`}>Check this date</h2>
+    <p>You entered {formatDob(dob)}.</p>
+    <p>
+      If that is right, Flock cannot keep an account for you and you will not be able to
+      sign in again. That cannot be undone. If it is a typo, change it now.
+    </p>
+    <div className="auth-check-actions">
+      <button type="button" onClick={() => { onChange(); document.getElementById(`${idPrefix}-dob`)?.focus(); }}>
+        Change the date
+      </button>
+      <button type="button" onClick={onConfirm}>
+        That date is right
+      </button>
+    </div>
+  </div>
+);
+
+/* Guideline 1.2 / EULA consent. */
+export const AuthConsent = () => (
+  <p className="auth-legal">
+    Creating an account means you agree to the{' '}
+    <a href="https://www.flockcorp.com/terms" target="_blank" rel="noopener noreferrer">Terms</a>,{' '}
+    <a href="https://www.flockcorp.com/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>, and{' '}
+    <a href="https://www.flockcorp.com/guidelines" target="_blank" rel="noopener noreferrer">Community Guidelines</a>, including the product analytics they describe.
+  </p>
+);
+
+export const passwordChecks = (password) => [
+  { label: '8 characters', ok: password.length >= 8 },
+  { label: 'One uppercase letter', ok: /[A-Z]/.test(password) },
+  { label: 'One number', ok: /[0-9]/.test(password) },
+];
+export const passwordPasses = (password) => passwordChecks(password).every((c) => c.ok);
+
+/* Every rule from the start, each in its not-yet state, so it is read before it is broken. The
+   state is said by the sr-only text and shown by glyph and colour together. */
+export const PasswordRules = ({ id, password }) => (
+  <>
+    <p className="sr-only" id={id}>
+      Password must be at least 8 characters, with one uppercase letter and one number.
+    </p>
+    <ul aria-label="Password requirements" style={{ listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'grid', gap: '7px' }}>
+      {passwordChecks(password).map(({ label, ok }) => (
+        <li
+          key={label}
+          style={{
+            display: 'flex', alignItems: 'center', gap: '8px',
+            fontSize: 'var(--t-meta)', fontWeight: '500',
+            color: ok ? AUTH.green : AUTH.cream2,
+          }}
+        >
+          <span aria-hidden="true" style={{ display: 'inline-flex', flexShrink: 0 }}>
+            {(ok ? Icons.check : Icons.minus)('currentColor', 14)}
+          </span>
+          {label}
+          <span className="sr-only">{ok ? ', met' : ', not met yet'}</span>
+        </li>
+      ))}
+    </ul>
+  </>
+);
 
 /* The link is the smaller, quieter half: it is a way out of the screen, not the thing the
    screen is for. */

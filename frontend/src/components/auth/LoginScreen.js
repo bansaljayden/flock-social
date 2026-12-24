@@ -4,7 +4,7 @@ import useGoogleAuth, { GOOGLE_BLOCKED_HINT, isGoogleSignInAvailable } from './u
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
 import AuthShell, {
-  ageFromDob, AuthError, AuthLabelRow, AuthNotice, AuthRule, formatDob, GoogleG, MIN_AGE, PasswordEye,
+  ageFromDob, AuthConsent, AuthError, AuthLabelRow, AuthNotice, AuthRule, DobCheck, GoogleG, MIN_AGE, PasswordEye,
   returnGoesOn, StartWithoutAccount,
 } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
@@ -12,11 +12,6 @@ import {
   ForgotPasswordScreen, ResetPasswordScreen, isPasswordResetRoute,
 } from './PasswordReset';
 import { asksForAge } from '../../lib/nativeShell';
-
-// The same three pages SignupScreen links, for the consent line below.
-const TERMS_URL = 'https://www.flockcorp.com/terms';
-const PRIVACY_URL = 'https://www.flockcorp.com/privacy';
-const GUIDELINES_URL = 'https://www.flockcorp.com/guidelines';
 
 const PROVIDER_LABEL = { apple: 'Apple', google: 'Google' };
 const NO_ACCOUNT_TEXT = {
@@ -351,17 +346,6 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
     </>
   );
 
-  // Guideline 1.2 / EULA consent, worded exactly as SignupScreen words it.
-  // Drawn in one of two places, never both: see where it is used below.
-  const consent = (
-    <p className="auth-legal">
-      Creating an account means you agree to the{' '}
-      <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">Terms</a>,{' '}
-      <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Privacy Policy</a>, and{' '}
-      <a href={GUIDELINES_URL} target="_blank" rel="noopener noreferrer">Community Guidelines</a>, including the product analytics they describe.
-    </p>
-  );
-
   if (view === 'reset') {
     return (
       <ResetPasswordScreen
@@ -443,35 +427,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
         )}
 
         {dobNeedsCheck && (
-          /* role="group", not "alert": nothing has failed and nothing has been sent. */
-          <div
-            className="auth-check"
-            role="group"
-            aria-labelledby="login-dob-check-title"
-            id="login-dob-check"
-            tabIndex={-1}
-          >
-            <h2 id="login-dob-check-title">Check this date</h2>
-            <p>You entered {formatDob(dob)}.</p>
-            <p>
-              If that is right, Flock cannot keep an account for you and you will not be able to
-              sign in again. That cannot be undone. If it is a typo, change it now.
-            </p>
-            <div className="auth-check-actions">
-              <button
-                type="button"
-                onClick={() => { setError(''); document.getElementById('login-dob')?.focus(); }}
-              >
-                Change the date
-              </button>
-              <button
-                type="button"
-                onClick={() => { setError(''); setDobConfirmed(dob); }}
-              >
-                That date is right
-              </button>
-            </div>
-          </div>
+          <DobCheck idPrefix="login" dob={dob} onChange={() => setError('')} onConfirm={() => { setError(''); setDobConfirmed(dob); }} />
         )}
 
         <div className="auth-field-row">
@@ -676,7 +632,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
       {/* The agreement therefore has to be on screen before those buttons are, from the
           start, rather than after a needsDob as on the website (see the consent line
           below). */}
-      {!askAge && <div style={{ marginBottom: '16px' }}>{consent}</div>}
+      {!askAge && <div style={{ marginBottom: '16px' }}><AuthConsent /></div>}
 
       {providersFirst ? (
         <>
@@ -704,7 +660,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
       {/* Guideline 1.2 / EULA consent, worded exactly as SignupScreen words it. */}
       {/* The no-account panel's Create account makes the account too, so the
           agreement is on screen while it asks. */}
-      {askAge && (needsDob || offer) && consent}
+      {askAge && (needsDob || offer) && <AuthConsent />}
 
       {/* Leaving drops the held sign-in, and a later provider tap opens a new sheet. */}
       {stepOpen ? (

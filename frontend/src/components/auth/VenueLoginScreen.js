@@ -6,23 +6,18 @@ import { inAppBrowser } from '../../lib/inAppBrowser';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
 import AuthShell, {
-  ageFromDob, AUTH, AuthError, AuthFieldError, AuthLabelRow, AuthNotice, AuthRule, formatDob, GoogleG, MIN_AGE,
-  PasswordEye, returnGoesOn, useFormError,
+  ageFromDob, AuthConsent, AuthError, AuthFieldError, AuthLabelRow, AuthNotice, AuthRule, DobCheck, dobLooksReal,
+  GoogleG, MIN_AGE, PasswordEye, passwordPasses, PasswordRules, returnGoesOn, useFormError,
 } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
 import useConfirmWait from './useConfirmWait';
 import useAfterReset from './useAfterReset';
 import { ForgotPasswordScreen } from './PasswordReset';
-import Icons from '../ui/Icons';
 import { asksForAge } from '../../lib/nativeShell';
 // The support address in a sentence, as a link and text that copies.
 import { withSupportAddress } from '../ui/SupportAddress';
 
 /* Venue portal — the operator's front door. */
-
-const TERMS_URL = 'https://www.flockcorp.com/terms';
-const PRIVACY_URL = 'https://www.flockcorp.com/privacy';
-const GUIDELINES_URL = 'https://www.flockcorp.com/guidelines';
 
 // The signup half of this form names no minimum age and enforces none, for the reasons
 // written out at length in SignupScreen.js.
@@ -119,18 +114,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
     }
   };
 
-  const pwChecks = [
-    { label: '8 characters', ok: password.length >= 8 },
-    { label: 'One uppercase letter', ok: /[A-Z]/.test(password) },
-    { label: 'One number', ok: /[0-9]/.test(password) },
-  ];
-
-  // Present, and a date a living person could have been born on.
-  const dobLooksReal = (value) => {
-    const years = ageFromDob(value);
-    return years !== null && years >= 0;
-  };
-
   // The same Apple step as the consumer screens (see AppleYearStep.js): a brand new Apple ID
   // is asked for a year, and Continue finishes the account with the same sign-in.
   const apple = useAppleYearStep({ fieldId: 'venue-apple-year', onSuccess: onLoginSuccess });
@@ -209,7 +192,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
     if (!password) return fail('venue-password', isSignup ? 'Choose a password.' : 'Add your password.');
 
     if (isSignup) {
-      if (!pwChecks.every((c) => c.ok)) {
+      if (!passwordPasses(password)) {
         return fail('venue-password', 'Your password is missing a requirement listed below it.');
       }
       // Shape only. What the date says about age is the server's call.
@@ -355,15 +338,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
     );
   }
 
-  const consent = (
-    <p className="auth-legal">
-      Creating an account means you agree to the{' '}
-      <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">Terms</a>,{' '}
-      <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Privacy Policy</a>, and{' '}
-      <a href={GUIDELINES_URL} target="_blank" rel="noopener noreferrer">Community Guidelines</a>, including the product analytics they describe.
-    </p>
-  );
-
   const form = (
     <>
       {/* noValidate: see the signup screen. */}
@@ -432,36 +406,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
         )}
 
         {dobNeedsCheck && (
-          <div
-            className="auth-check"
-            role="group"
-            aria-labelledby="venue-dob-check-title"
-            id="venue-dob-check"
-            tabIndex={-1}
-          >
-            <h2 id="venue-dob-check-title">Check this date</h2>
-            {/* dobNeedsCheck is gated on !isSignup AND !askYearOnly, so `dob` here is
-                always the date typed into the date field, never a derived December 31. */}
-            <p>You entered {formatDob(dob)}.</p>
-            <p>
-              If that is right, Flock cannot keep an account for you and you will not be able to
-              sign in again. That cannot be undone. If it is a typo, change it now.
-            </p>
-            <div className="auth-check-actions">
-              <button
-                type="button"
-                onClick={() => { setError(''); document.getElementById('venue-dob')?.focus(); }}
-              >
-                Change the date
-              </button>
-              <button
-                type="button"
-                onClick={() => { setError(''); setDobConfirmed(dob); }}
-              >
-                That date is right
-              </button>
-            </div>
-          </div>
+          <DobCheck idPrefix="venue" dob={dob} onChange={() => setError('')} onConfirm={() => { setError(''); setDobConfirmed(dob); }} />
         )}
 
         <div className="auth-field-row">
@@ -523,36 +468,10 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
             <PasswordEye shown={showPassword} onToggle={() => setShowPassword(!showPassword)} />
           </div>
           <AuthFieldError id="venue-password-problem">{problemAt('venue-password')}</AuthFieldError>
-          {isSignup && (
-            <p className="sr-only" id="venue-pw-rules">
-              Password must be at least 8 characters, with one uppercase letter and one number.
-            </p>
-          )}
-          {isSignup && (
-            <ul aria-label="Password requirements" style={{ listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'grid', gap: '7px' }}>
-              {pwChecks.map((c) => (
-                <li
-                  key={c.label}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: '8px',
-                    fontSize: 'var(--t-meta)', fontWeight: '500',
-                    color: c.ok ? AUTH.green : AUTH.cream2,
-                  }}
-                >
-                  {/* System glyphs, not a local <svg>. */}
-                  <span aria-hidden="true" style={{ display: 'inline-flex', flexShrink: 0 }}>
-                    {(c.ok ? Icons.check : Icons.minus)('currentColor', 14)}
-                  </span>
-                  {c.label}
-                  <span className="sr-only">{c.ok ? ', met' : ', not met yet'}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          {isSignup && <PasswordRules id="venue-pw-rules" password={password} />}
         </div>
 
-        {/* Guideline 1.2 / EULA consent. */}
-        {!providersFirst && (isSignup || needsDob || !askAge) && consent}
+        {!providersFirst && (isSignup || needsDob || !askAge) && <AuthConsent />}
       </form>
     </>
   );
@@ -731,7 +650,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
 
       {!providersFirst && stepOpen && <AuthError>{error}</AuthError>}
 
-      {providersFirst && (isSignup || !askAge) && <div style={{ marginBottom: '16px' }}>{consent}</div>}
+      {providersFirst && (isSignup || !askAge) && <div style={{ marginBottom: '16px' }}><AuthConsent /></div>}
 
       {providersFirst ? (
         <>
@@ -747,8 +666,8 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
         </>
       )}
 
-      {providersFirst && !isSignup && askAge && needsDob && consent}
-      {!providersFirst && stepOpen && consent}
+      {providersFirst && !isSignup && askAge && needsDob && <AuthConsent />}
+      {!providersFirst && stepOpen && <AuthConsent />}
 
       {stepOpen ? (
         <button

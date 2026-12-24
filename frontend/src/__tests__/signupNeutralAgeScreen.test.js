@@ -46,6 +46,7 @@ const REPO = path.resolve(__dirname, '..', '..', '..');
 const read = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8');
 const SIGNUP_SRC = read('frontend', 'src', 'components', 'auth', 'SignupScreen.js');
 const VENUE_SRC = read('frontend', 'src', 'components', 'auth', 'VenueLoginScreen.js');
+const SHELL_SRC = read('frontend', 'src', 'components', 'auth', 'AuthShell.js');
 const AUTH_ROUTE_SRC = read('backend', 'routes', 'auth.js');
 
 // The refusal a 12-year-old actually receives, taken from the server rather
@@ -401,20 +402,21 @@ describe('neither screen holds a second opinion on age', () => {
     expect(SIGNUP_SRC).not.toMatch(/maxDob/);
     // The one piece of age arithmetic left is dobLooksReal's "a living person
     // could have been born on this date" check, and it compares against zero.
-    expect(SIGNUP_SRC).toMatch(/years !== null && years >= 0/);
+    expect(SHELL_SRC).toMatch(/export const dobLooksReal = \(value\) => \{\s*const years = ageFromDob\(value\);\s*return years !== null && years >= 0;\s*\};/);
+    expect(SIGNUP_SRC).toMatch(/!dobLooksReal\(dob\)/);
     expect(codeOnly(SIGNUP_SRC)).not.toMatch(/\b13\b/);
   });
 
   it('the venue screen keeps MIN_AGE for its sign-in read-back and for nothing else', () => {
     expect(VENUE_SRC).not.toMatch(/maxDob/);
-    expect(VENUE_SRC).toMatch(/years !== null && years >= 0/);
+    expect(VENUE_SRC).toMatch(/askAge && !dobLooksReal\(dob\)/);
     expect(codeOnly(VENUE_SRC)).not.toMatch(/\b13\b/);
 
     // Two mentions survive: the import, and the line that decides whether the SIGN-IN
     // half shows its read-back panel.
     const mentions = codeOnly(VENUE_SRC).split('\n').filter((line) => line.includes('MIN_AGE'));
     expect(mentions).toHaveLength(2);
-    expect(mentions[0]).toMatch(/from '\.\/AuthShell'|ageFromDob/);
+    expect(mentions[0]).toMatch(/^\s+[\w, ]+,\s*$/);
     expect(mentions[1]).toMatch(/venueDobAge < MIN_AGE/);
   });
 
