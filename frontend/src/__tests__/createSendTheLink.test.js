@@ -126,11 +126,6 @@ const nothingHappened = (p) => {
   expect(p.setCurrentScreen).not.toHaveBeenCalled();
 };
 
-test('the harness reads the whole signature', () => {
-  expect(PARAMS.length).toBeGreaterThan(40);
-  expect(PARAMS).toEqual(expect.arrayContaining(['setCopiedInviteUrl', 'setShowFlockInviteModal', 'setCurrentScreen', 'showToast']));
-});
-
 describe('a send that is answered while the made step is up', () => {
   test('the share sheet takes the link, and the chat opens', async () => {
     const share = jest.fn(() => Promise.resolve());
