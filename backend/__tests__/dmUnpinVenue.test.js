@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen, close } = require('./helpers/testServer');
 
 process.env.JWT_SECRET = 'dm-unpin-test-secret';
 
@@ -62,13 +63,8 @@ app.use('/api', messagesRouter);
 
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((r) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; r(); });
-}));
-test.after(() => new Promise((r) => {
-  server.close(() => r());
-  pool.end?.().catch(() => {});
-}));
+test.before(async () => { base = await listen(server); });
+test.after(() => close(server, pool));
 
 test.beforeEach(() => {
   handlers = [];
