@@ -2,32 +2,17 @@
 // Run: node --test __tests__/profileSettingsAndStreak.test.js (from backend/)
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const os = require('node:os');
-const path = require('node:path');
-const http = require('node:http');
 const express = require('express');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('profileSettingsAndStreak');
-const DB_NAME = 'flock_profile_settings_streak';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
+const db = realDb('profileSettingsAndStreak');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret-for-profile-settings-and-streak';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 delete process.env.RESEND_API_KEY;
 
-let pg;
 let pool;
-let dataDir;
-let server;
 let base;
 let signUserToken;
 let seq = 0;
@@ -51,16 +36,7 @@ function holdNextSettingsStatement() {
 }
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-profile-settings-streak-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'profileSettingsAndStreak', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 
   const query = pool.query;
   pool.query = async function heldQuery(...args) {
@@ -85,18 +61,12 @@ test.before(async () => {
   app.use(express.json());
   app.set('io', null);
   app.use('/api/users', require('../routes/users'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = await db.serve(app);
 });
 
 test.after(async () => {
   gate = null;
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'profileSettingsAndStreak');
+  await db.stop(pool);
 });
 
 async function call(method, url, { token, body } = {}) {
