@@ -81,7 +81,6 @@ module.exports = {
   moneyLine,
   extras,
   digestCard,
-  DIGEST_TITLE,
   LOWEST_NOTE,
   LEVEL_NOTE,
   HIGHEST_NOTE,
