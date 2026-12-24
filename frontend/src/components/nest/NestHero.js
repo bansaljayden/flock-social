@@ -1,7 +1,4 @@
-/**
- * The one filled card on the Nest, so it is the first thing found and the thing
- * remembered.
- */
+/** The one filled card on the Nest. */
 import React, { useEffect, useState } from 'react';
 import Icons from '../ui/Icons';
 import { FaceRow } from './Face';
@@ -12,13 +9,10 @@ import { HERO_GAP } from './nestBand';
 
 const LOCK_STORE = { get: lsGet, set: lsSet };
 
-// The heading keeps the type it had as a span; the button inside it inherits
-// all of it (index.css .nest-stretch resets the button's own).
+// The button inside inherits this type (index.css .nest-stretch).
 const headingReset = { margin: 0, padding: 0 };
 
-// The Locked in pill. Its 3px above and below is given back by the same
-// negative margin, so the row keeps its height and the time beside it and the
-// name under it sit where they sit without the pill.
+// The 3px above and below is given back by the negative margin, so the row keeps its height.
 const LOCKED_PILL = {
   backgroundColor: 'var(--accent-blush)',
   color: 'var(--on-accent-blush)',
@@ -60,7 +54,7 @@ export default function NestHero({
     place: `${base}-place`,
     names: `${base}-names`,
   };
-  // What the open button says after its name, in the order the card shows it.
+  // In the order the card shows it.
   const described = [ids.when, status && ids.status, ids.place, ids.names].filter(Boolean).join(' ');
   return (
     <div data-nest-band="hero" style={{ marginBottom: HERO_GAP }}>
@@ -105,8 +99,8 @@ export default function NestHero({
           }}
         >
           <button type="button" className="nest-stretch nest-stretch--hero" onClick={onOpen} aria-describedby={described}>
-            {/* The settle moves this span, never an ancestor of the button: a transform
-                on one would shrink the stretched tap area to it. */}
+            {/* Never an ancestor of the button: a transform on one would shrink the stretched
+                tap area. */}
             <span className={settle ? 'nest-lock-settle' : undefined} style={{ display: 'inline-block' }}>{flock.name}</span>
           </button>
         </h2>
