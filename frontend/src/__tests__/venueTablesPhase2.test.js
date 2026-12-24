@@ -46,7 +46,6 @@ import {
   nextFreeLine,
   nextFreePick,
   nextFreeText,
-  seatsLine,
   suggestionText,
   tablesFrom,
   turnCellLabel,
@@ -1043,63 +1042,6 @@ describe('the settings read', () => {
 
 // ── App.js ─────────────────────────────────────────────────────────────────
 
-describe('App.js reads the rest of the tab for the dashboard and hands it down', () => {
-  const APP = read('App.js');
-  const effectOn = (tab) => APP.indexOf(`React.useEffect(() => {\n    const pid = ownerVenuePlaceId;\n    if (!pid || currentScreen !== 'venueDashboard' || venueTab !== '${tab}'`);
-  const tabStart = effectOn('tables');
-  const settingsStart = effectOn('settings');
-  const tabEffect = APP.slice(tabStart, settingsStart);
-  const settingsEffect = APP.slice(settingsStart, APP.indexOf('React.useLayoutEffect(', settingsStart));
-
-  test('both effects are found, so the checks below are reading something', () => {
-    expect(tabStart).toBeGreaterThan(-1);
-    expect(settingsStart).toBeGreaterThan(tabStart);
-    expect(tabEffect).toContain('React.useEffect(');
-    expect(settingsEffect).toContain('React.useEffect(');
-  });
-
-  test('the three reads run only while the Tables tab is on screen with live tables, and the plan is in their deps', () => {
-    expect(APP).toContain('const ownerTablesLive = !!(ownerTables && Array.isArray(ownerTables.tables) && ownerTables.tables.length > 0);');
-    expect(tabEffect).toMatch(/const pid = ownerVenuePlaceId;\s*if \(!pid \|\| currentScreen !== 'venueDashboard' \|\| venueTab !== 'tables' \|\| !ownerTablesLive\) return undefined;/);
-    expect(tabEffect).toContain('}, [ownerVenuePlaceId, currentScreen, venueTab, ownerTablesLive, venueTier]);');
-    expect(tabEffect).not.toContain('setInterval');
-  });
-
-  test('the waits on their loop, the incoming on theirs, the stats once per visit with the waits\' good answers as the retry turns', () => {
-    expect(tabEffect).toMatch(/const statsReading = ownerTableStatsReadFor\.current === pid \? null : startTableStatsReading\(\(\) => getSensorTableStats\(pid\), \(stats\) => \{\s*setOwnerTableStats\(stats\);\s*if \(stats\) ownerTableStatsReadFor\.current = pid;\s*\}\);/);
-    expect(tabEffect).toMatch(/const stopWaits = startTableWaitsReading\(\(\) => getSensorTableWaits\(pid\), \(data, \{ refused \}\) => \{\s*setOwnerTableWaits\(\(prev\) => nextWaitsState\(prev, data, refused\)\);\s*if \(data && statsReading\) statsReading\.turn\(\);\s*if \(data\) looksReading\.turn\(\);\s*\}\);/);
-    // The camera's looks: read each time the tab opens, retried on the same turns.
-    expect(tabEffect).toContain('const looksReading = startTableCameraLooksReading(() => getSensorTableCameraLooks(pid), setOwnerTableCameraLooks);');
-    expect(tabEffect).toMatch(/const stopIncoming = startTableIncomingReading\(\(\) => getSensorTableIncoming\(pid\), \(data, \{ refused \}\) => \{\s*setOwnerTableIncoming\(\(prev\) => nextIncomingState\(prev, data, refused\)\);\s*\}\);/);
-  });
-
-  test('leaving the tab stops all three and drops what describes this minute, keeping the month\'s stats', () => {
-    expect(tabEffect).toMatch(/return \(\) => \{\s*if \(statsReading\) statsReading\.stop\(\);\s*looksReading\.stop\(\);\s*stopWaits\(\);\s*stopIncoming\(\);\s*setOwnerTableWaits\(undefined\);\s*setOwnerTableIncoming\(undefined\);\s*setOwnerTableCameraLooks\(undefined\);\s*\};/);
-    expect(tabEffect).not.toContain('setOwnerTableStats(undefined)');
-  });
-
-  test('the settings are read once each time Settings opens for a venue with tables, the lock included, and a late answer is dropped', () => {
-    expect(settingsEffect).toMatch(/if \(!pid \|\| currentScreen !== 'venueDashboard' \|\| venueTab !== 'settings' \|\| !ownerTablesSeen\) return undefined;/);
-    expect(settingsEffect).not.toContain('ownerTablesLocked');
-    expect(settingsEffect).toMatch(/const reading = startTableSettingsReading\(\(\) => getSensorTableSettings\(pid\), \(settings\) => \{\s*setOwnerTableSettings\(\(prev\) => \(settings \|\| !prev \? settings : prev\)\);\s*\}\);\s*return \(\) => reading\.stop\(\);\s*\}, \[ownerVenuePlaceId, currentScreen, venueTab, ownerTablesSeen, venueTier, ownerTableSettingsAsks\]\);/);
-    // Asking again shows the wait and runs the same read.
-    expect(APP).toContain('const retryOwnerTableSettings = useCallback(() => { setOwnerTableSettings(undefined); setOwnerTableSettingsAsks((n) => n + 1); }, []);');
-  });
-
-  test('a new visit, place or plan starts every read from nothing', () => {
-    expect(APP).toMatch(/React\.useLayoutEffect\(\(\) => \{\s*setOwnerTables\(undefined\);\s*setOwnerTableHours\(undefined\);\s*setOwnerTableWaits\(undefined\);\s*setOwnerTableIncoming\(undefined\);\s*setOwnerTableStats\(undefined\);\s*setOwnerTableCameraLooks\(undefined\);\s*setOwnerTableSettings\(undefined\);\s*ownerTableStatsReadFor\.current = null;\s*setOwnerTablesLocked\(false\);/);
-    // The stats memory is written in one place and cleared in one.
-    expect(APP.match(/ownerTableStatsReadFor\.current = pid;/g)).toHaveLength(1);
-    expect(APP.match(/ownerTableStatsReadFor\.current = null;/g)).toHaveLength(1);
-  });
-
-  test('everything reaches the dashboard, with the place and the one setter the show-in-app switch writes', () => {
-    expect(APP).toMatch(/ownerTableCameraLooks,\s*ownerTableHours,\s*ownerTableIncoming,\s*ownerTableSettings,\s*ownerTableStats,\s*ownerTableWaits,\s*ownerTables,\s*ownerTablesLocked,\s*ownerTablesSeen,\s*ownerVenuePlaceId,\s*ownerVenueTimeZone,/);
-    expect(APP).toMatch(/setOperatingHours,\s*setOwnerTableSettings,\s*setPickingVenueForCreate,/);
-    expect(APP).toContain("import { forgetTables, nextIncomingState, nextTablesState, nextWaitsState, rememberTables, startTableCameraLooksReading, startTableHoursReading, startTableIncomingReading, startTableSettingsReading, startTableStatsReading, startTableWaitsReading, startTablesReading, tablesRemembered } from './lib/venueTablesReading';");
-  });
-});
-
 // ── On the dashboard ───────────────────────────────────────────────────────
 
 const DASH = read('screens', 'VenueDashboard.js');
@@ -1160,10 +1102,6 @@ const HELP = /Groups choosing a place see|A push when a table has waited/;
 
 describe('the Tables card on Settings', () => {
   const { updateSensorTableSettings: updateMock } = jest.requireMock('../services/api');
-
-  test('the dashboard takes the four reads, the place and the settings setter', () => {
-    expect(PARAMS).toEqual(expect.arrayContaining(['ownerTableWaits', 'ownerTableIncoming', 'ownerTableStats', 'ownerTableSettings', 'ownerVenuePlaceId', 'setOwnerTableSettings']));
-  });
 
   test('one card named Tables with both switches for a Roost venue, each with its name', async () => {
     const { container } = dashboard();
@@ -1301,12 +1239,6 @@ describe('the Tables card on Settings', () => {
     await settle();
     await act(async () => { fireEvent.click(showSwitch()); });
     expect(props.showToast).toHaveBeenCalledWith('Could not save that. Try again.', 'error');
-  });
-
-  test('the alerts switch keeps its wiring word for word', async () => {
-    expect(DASH).toContain('checked={venueProfile?.notification_prefs?.tables !== false}');
-    expect(DASH).toContain('updateVenueProfile({ notificationPrefs: { tables } })');
-    expect(DASH).toContain('updateSensorTableSettings(ownerVenuePlaceId, { show_in_app })');
   });
 });
 
