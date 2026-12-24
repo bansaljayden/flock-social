@@ -3,45 +3,26 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ExploreScreen from '../screens/ExploreScreen';
 import { searchWaitMs, nextKeyGaps, SEARCH_WAIT_MIN_MS, SEARCH_WAIT_MAX_MS } from '../lib/searchCadence';
+import { exploreProps } from './helpers/screenProps.cjs';
 
 const fs = require('fs');
 const path = require('path');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
-const EXPLORE_SRC = read('screens', 'ExploreScreen.js');
 const APP = read('App.js');
 const API = read('services', 'api.js');
 
-const EXPLORE_PARAMS = (() => {
-  const start = EXPLORE_SRC.indexOf('export default function ExploreScreen({');
-  const end = EXPLORE_SRC.indexOf('}) {', start);
-  return EXPLORE_SRC.slice(start, end).split('\n').map((l) => l.trim())
-    .filter((l) => /^[A-Za-z_]\w*(\s*=.*)?,$/.test(l))
-    .map((l) => l.replace(/\s*=.*$/, '').replace(/,$/, ''));
-})();
-const none = () => null;
-const exploreProps = (over = {}) => {
-  const p = {};
-  for (const name of EXPLORE_PARAMS) p[name] = jest.fn();
-  return Object.assign(p, {
-    DialogBehavior: none, EmptyMark: none, MapLibreMapView: none, BottomNav: none, SafetyButton: none, SearchInputLocal: none,
-    renderConsumerVenueCard: none, REVIEW_HIDE_LOCATION_BANNER: false, fmtMoney: String,
-    ListSkeleton: ({ label }) => <div data-testid="list-skeleton">{label}</div>,
-    activeVenue: null, allVenues: [], budgetFilteredVenues: [], budgetStatus: null, category: 'All', categoryExpanded: false,
-    colors: {}, connectResults: [], connectSearch: '', connectSearchError: '', connectSearching: false, discoverNavOpen: false,
-    eventsSearchQuery: '', eventsSearchTimerRef: { current: null }, featuredEvents: null, featuredEventsError: '', featuredEventsLoading: false,
-    flockMemberLocations: {}, friendStatuses: {}, isDark: false, isExploreVisible: true, locationEnabled: true, locationError: '',
-    locationLoading: false, mapVenuesLoaded: true, pickingVenueForCreate: false, pickingVenueForDm: false, pickingVenueForFlockId: null,
-    sharingLocationForFlock: null, showConnectPanel: false, showEventsView: false, showSearchDropdown: true, tableParty: 2,
-    userLocation: null, venueLoadError: '', venueQuery: '', venueResults: [], venueResultsFor: '', venueSearching: false,
-  }, over);
-};
+const screenProps = (over) => exploreProps({
+  ListSkeleton: ({ label }) => <div data-testid="list-skeleton">{label}</div>,
+  showSearchDropdown: true,
+  ...over,
+});
 const COPPER = { place_id: 'p_copper', name: 'Copper Finch Cantina', formatted_address: '214 Main St', rating: 4.3, user_ratings_total: 12 };
 const rowsBlock = () => screen.getByRole('button', { name: /Copper Finch Cantina/ }).parentElement;
 
 describe('rows for an older query stay while the new one is asked', () => {
   test('a search out over rows: the rows stay, dimmed, under a progress line, and no skeleton', () => {
-    render(<ExploreScreen {...exploreProps({ venueQuery: 'sparrow', venueResults: [COPPER], venueResultsFor: 'copper', venueSearching: true })} />);
+    render(<ExploreScreen {...screenProps({ venueQuery: 'sparrow', venueResults: [COPPER], venueResultsFor: 'copper', venueSearching: true })} />);
     expect(screen.getByRole('button', { name: /Copper Finch Cantina/ })).toBeTruthy();
     expect(rowsBlock().style.opacity).toBe('0.5');
     expect(rowsBlock().getAttribute('aria-busy')).toBe('true');
@@ -50,26 +31,26 @@ describe('rows for an older query stay while the new one is asked', () => {
   });
 
   test('typed past the rows, before the search goes: dimmed already, from the first key', () => {
-    render(<ExploreScreen {...exploreProps({ venueQuery: 'copper f', venueResults: [COPPER], venueResultsFor: 'copper', venueSearching: false })} />);
+    render(<ExploreScreen {...screenProps({ venueQuery: 'copper f', venueResults: [COPPER], venueResultsFor: 'copper', venueSearching: false })} />);
     expect(rowsBlock().style.opacity).toBe('0.5');
     expect(document.querySelector('[data-search-progress]')).not.toBeNull();
   });
 
   test('rows that answer the box are drawn at full strength with no line', () => {
-    render(<ExploreScreen {...exploreProps({ venueQuery: 'copper', venueResults: [COPPER], venueResultsFor: 'copper' })} />);
+    render(<ExploreScreen {...screenProps({ venueQuery: 'copper', venueResults: [COPPER], venueResultsFor: 'copper' })} />);
     expect(rowsBlock().style.opacity).toBe('1');
     expect(document.querySelector('[data-search-progress]')).toBeNull();
   });
 
   test('a first search with no rows yet still gets the skeleton', () => {
-    render(<ExploreScreen {...exploreProps({ venueQuery: 'copper', venueResults: [], venueSearching: true })} />);
+    render(<ExploreScreen {...screenProps({ venueQuery: 'copper', venueResults: [], venueSearching: true })} />);
     expect(screen.getByTestId('list-skeleton').textContent).toBe('Searching venues');
   });
 
   test('a row tapped while a search is waiting cancels that search', () => {
     const cancelPendingVenueSearch = jest.fn();
     const openVenueDetail = jest.fn();
-    render(<ExploreScreen {...exploreProps({ venueQuery: 'copper', venueResults: [COPPER], venueResultsFor: 'copper', cancelPendingVenueSearch, openVenueDetail })} />);
+    render(<ExploreScreen {...screenProps({ venueQuery: 'copper', venueResults: [COPPER], venueResultsFor: 'copper', cancelPendingVenueSearch, openVenueDetail })} />);
     fireEvent.click(screen.getByRole('button', { name: /Copper Finch Cantina/ }));
     expect(cancelPendingVenueSearch).toHaveBeenCalledTimes(1);
     expect(openVenueDetail).toHaveBeenCalledWith('p_copper', expect.objectContaining({ name: 'Copper Finch Cantina' }));
