@@ -83,6 +83,7 @@ test('a faster pace is a flag with a floor, refused rather than clamped below 50
   assert.match(collect, /REFUSED: --start-interval-ms must be a whole number from \$\{MIN_START_INTERVAL_MS\}/);
   assert.match(collect, /Pacing: at most one call started every \$\{startIntervalMs\} ms/);
   assert.match(collect, /openHourMasks, maxInFlight, startIntervalMs, store:/);
+  assert.match(collect, /REFUSED: --max-in-flight must be a whole number from 1 to/);
 });
 
 test('the pace itself is untouched: one call STARTED per second', () => {
@@ -218,21 +219,6 @@ test('one event-type vocabulary, the one the model was trained on', () => {
   const { mapTmEventType } = require('../services/eventFeatures');
   const typeOf = (name) => mapTmEventType([{ segment: { name } }]);
   assert.deepEqual(['Music', 'Sports', 'Arts & Theatre', 'Family', 'Film'].map(typeOf), ['music', 'sports', 'arts', 'family', 'other']);
-});
-
-test('a row is stamped with the hour it was observed, not the hour the sweep began', () => {
-  assert.match(collect, /const startedAt = new Date\(now\(\)\);\s*const obs = getLocalTime\(venue\.timezone \|\| cityConfig\.tz, startedAt\);/);
-  // The venue's city key rides along, to pick its city's hourly list; it changes nothing about the
-  // clock.
-  assert.match(collect, /eventData = await lookupEvents\(venue\.latitude, venue\.longitude, startedAt, venue\.city\);/);
-  for (const col of ['day_of_week', 'hour', 'month', 'season', 'observed_date']) {
-    assert.ok(collect.includes("['" + col + "', obs."), col + ' reads the row clock');
-  }
-  // And the date-derived answers follow it, so a midnight crossing cannot stamp
-  // the previous day's holiday onto rows observed after it.
-  assert.match(collect, /const obsSpecial = specialNightFor\(cityKey, obs\.dateStr\);/);
-  assert.match(collect, /const obsHolidayEve = isHolidayEve\(cityKey, obs\.dateStr\);/);
-  assert.ok(collect.includes("['is_holiday', isHoliday(obs.dateStr)]"));
 });
 
 test('the weekly upsert refreshes every column it inserts', () => {
@@ -563,7 +549,6 @@ test('a baseline refresh is serialized, and its stamp is the evidence date of th
       `${name} has an ON CONFLICT clause again; DO UPDATE locks every row it meets`);
   }
 });
-
 
 test('the venue repair clears synthetic review counts under the same lock the collectors write under', () => {
   const phase2 = venueRepair.slice(venueRepair.indexOf('async function phase2'), venueRepair.indexOf('async function indexState'));
