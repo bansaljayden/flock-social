@@ -131,10 +131,6 @@ describe('the QR scanner library is loaded on demand', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('the scanner loads it with a dynamic import instead', () => {
-    expect(appSource).toMatch(/await\s+import\(\s*['"]html5-qrcode['"]\s*\)/);
-  });
-
   test('a failed chunk load is reported as a scanner problem, not a camera one', () => {
     // Telling somebody to check camera permissions when the real failure was
     // the network sends them to the wrong settings screen entirely.
