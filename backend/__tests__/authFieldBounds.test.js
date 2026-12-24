@@ -20,6 +20,7 @@ const jsonRequest = require('./helpers/jsonRequest');
 const { listen, close } = require('./helpers/testServer');
 const { appleIdentityToken } = require('./helpers/appleKeys');
 const stubModule = require('./helpers/stubModule');
+const answerSql = require('./helpers/answerSql');
 const bcrypt = require('bcryptjs');
 
 const BACKEND = path.join(__dirname, '..');
@@ -138,17 +139,7 @@ test('the interests rule is the same rule on both routers, clause for clause', (
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  log.push({ sql: flat, params: params || [] });
-  for (const [re, fn] of handlers) {
-    if (re.test(flat)) {
-      const out = fn(params || [], flat);
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.resolve({ rows: [], rowCount: 0 });
-}
+const dispatch = (sql, params) => answerSql([...handlers, [/(?:)/, { rows: [], rowCount: 0 }]], log, sql, params || []);
 pool.query = (sql, params) => dispatch(sql, params);
 pool.connect = async () => ({
   query: (sql, params) => dispatch(sql, params),

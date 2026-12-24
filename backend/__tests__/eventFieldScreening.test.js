@@ -7,6 +7,7 @@ const path = require('node:path');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen } = require('./helpers/testServer');
+const answerSql = require('./helpers/answerSql');
 
 process.env.JWT_SECRET = 'event-field-screening-test-secret';
 // Billing off, so requireVenueTier is a no-op and nothing stops at a paywall
@@ -23,17 +24,7 @@ const routerSrc = fs.readFileSync(ROUTER_FILE, 'utf8');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  log.push({ sql: flat, params: params || [] });
-  for (const [re, fn] of handlers) {
-    if (re.test(flat)) {
-      const out = fn(params || [], flat);
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.resolve({ rows: [], rowCount: 0 });
-}
+const dispatch = (sql, params) => answerSql([...handlers, [/(?:)/, { rows: [], rowCount: 0 }]], log, sql, params || []);
 pool.query = (sql, params) => dispatch(sql, params);
 pool.connect = async () => ({ query: (sql, params) => dispatch(sql, params), release: () => {} });
 

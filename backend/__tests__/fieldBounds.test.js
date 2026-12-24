@@ -6,6 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
+const txClient = require('./helpers/txClient');
+const answerSql = require('./helpers/answerSql');
 const bcrypt = require('bcryptjs');
 
 process.env.JWT_SECRET = 'field-bounds-test-secret';
@@ -124,25 +126,9 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  log.push({ sql: flat, params: params || [] });
-  for (const [re, fn] of handlers) {
-    if (re.test(flat)) {
-      const out = fn(params || [], flat);
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.resolve({ rows: [], rowCount: 0 });
-}
+const dispatch = (sql, params) => answerSql([...handlers, [/(?:)/, { rows: [], rowCount: 0 }]], log, sql, params || []);
 pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({
-  query: (sql, params) => {
-    if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql)) { log.push({ sql: String(sql).trim(), params: [] }); return Promise.resolve({ rows: [] }); }
-    return dispatch(sql, params);
-  },
-  release: () => {},
-});
+pool.connect = async () => txClient(dispatch, log);
 
 const authMod = require('../middleware/auth');
 let CURRENT_USER = { id: 1, name: 'Ava', role: 'user', email: 'ava@example.com', email_verified: true };
