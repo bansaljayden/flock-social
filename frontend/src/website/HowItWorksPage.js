@@ -349,17 +349,7 @@ export default function HowItWorksPage() {
       </main>
 
       <div {...pageInert}>
-        <SiteFooter
-          variant="landing"
-          className="lp-footer"
-          photoCredit={VIDEO_PHOTO_CREDIT}
-          brand={(
-            <a className="lp-brand" href="/">
-              <img src="/marks/logo-64.png?v=2" width="24" height="24" alt="" aria-hidden="true" loading="lazy" style={{ borderRadius: '50%', display: 'block' }} />
-              Flock
-            </a>
-          )}
-        />
+        <SiteFooter variant="landing" className="lp-footer" photoCredit={VIDEO_PHOTO_CREDIT} />
       </div>
     </div>
   );

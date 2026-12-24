@@ -17,7 +17,6 @@ export default function SiteFooter({
   variant = 'legal',
   className,
   linkStyle,
-  brand,
   // A page's own credit for photos it shows that are not Flock's (landing
   // variant). /how-it-works passes one for its video (see below).
   photoCredit,
@@ -33,7 +32,10 @@ export default function SiteFooter({
       <footer className={className} {...rest}>
         <div className="lp-wrap">
           <div className="lp-footer-top">
-            {brand}
+            <a className="lp-brand" href="/">
+              <img src="/marks/logo-64.png?v=2" width="24" height="24" alt="" aria-hidden="true" loading="lazy" style={{ borderRadius: '50%', display: 'block' }} />
+              Flock
+            </a>
             <p className="lp-footer-blurb">
               Flock Social LLC, a Pennsylvania company. Made by Jayden Bansal.
             </p>
