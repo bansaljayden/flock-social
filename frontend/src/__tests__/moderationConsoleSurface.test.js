@@ -199,7 +199,7 @@ describe('iOS focus zoom: no focusable control renders under 16px', () => {
     // is the failure mode of every "grep for the bad thing" test.
     expect(focusableTags(sheetSrc).map((t) => t.tag)).toEqual(['textarea']);
     expect(focusableTags(venueSrc).filter((t) => t.tag === 'input').length).toBeGreaterThanOrEqual(4);
-    expect(focusableTags(consoleSrc).map((t) => t.tag)).toEqual(['input', 'input', 'input']);
+    expect(focusableTags(consoleSrc).map((t) => t.tag)).toEqual(['input']);
   });
 
   test.each(OWNED)('%s declares no inline font-size below 16px on a focusable control', (name, source) => {

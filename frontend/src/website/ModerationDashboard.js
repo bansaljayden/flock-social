@@ -665,16 +665,11 @@ export default function ModerationDashboard() {
                             ) : null}
                           </div>
                         ) : null}
-                        {/* maxLength matches that server cap so the console cannot
-                            compose a reason the server will refuse. */}
-                        <input
+                        <ReasonInput
+                          label="Reason for actions on this report"
                           value={own(reasons, r.id) || ''}
-                          onChange={(e) => { const v = e.target.value; setReasons((p) => ({ ...p, [r.id]: v })); }}
-                          disabled={busyId === r.id}
-                          maxLength={1000}
-                          placeholder="Reason (optional)"
-                          aria-label="Reason for actions on this report"
-                          style={S.reasonInput}
+                          busy={busyId === r.id}
+                          onReason={(value) => setReasons((p) => ({ ...p, [r.id]: value }))}
                         />
                       <div style={S.actions}>
                         {canHide ? (
@@ -1029,15 +1024,7 @@ function VenueClaim({ venue: v, busy, error, reason, onReason, onDecide }) {
 
       {linked ? (
         <>
-          <input
-            value={reason}
-            onChange={(e) => onReason(e.target.value)}
-            disabled={busy}
-            maxLength={1000}
-            placeholder="Reason (optional)"
-            aria-label={`Reason for the decision on ${v.business_name || 'this venue'}`}
-            style={S.reasonInput}
-          />
+          <ReasonInput label={`Reason for the decision on ${v.business_name || 'this venue'}`} value={reason} busy={busy} onReason={onReason} />
           {error ? <div style={{ ...S.imgErr, marginTop: 8 }} role="alert">{error}</div> : null}
           <div style={S.actions}>
             <button className="hit44" disabled={busy} onClick={() => onDecide(true)} style={S.btnHide}>Verify</button>
@@ -1085,20 +1072,27 @@ function WebPlan({ plan: p, busy, error, reason, onReason, onTakeDown }) {
           </a>
         ) : 'Its link no longer works.'}
       </div>
-      <input
-        value={reason}
-        onChange={(e) => onReason(e.target.value)}
-        disabled={busy}
-        maxLength={1000}
-        placeholder="Reason (optional)"
-        aria-label={`Reason for taking down ${p.title || 'this plan'}`}
-        style={S.reasonInput}
-      />
+      <ReasonInput label={`Reason for taking down ${p.title || 'this plan'}`} value={reason} busy={busy} onReason={onReason} />
       {error ? <div style={{ ...S.imgErr, marginTop: 8 }} role="alert">{error}</div> : null}
       <div style={S.actions}>
         <button className="hit44" disabled={busy} onClick={onTakeDown} style={S.btnHide}>Take down</button>
       </div>
     </div>
+  );
+}
+
+// maxLength is the server's own cap, so the console cannot compose a reason it will refuse.
+function ReasonInput({ label, value, busy, onReason }) {
+  return (
+    <input
+      value={value}
+      onChange={(e) => onReason(e.target.value)}
+      disabled={busy}
+      maxLength={1000}
+      placeholder="Reason (optional)"
+      aria-label={label}
+      style={S.reasonInput}
+    />
   );
 }
 
