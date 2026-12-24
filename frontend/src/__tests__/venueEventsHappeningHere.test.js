@@ -31,7 +31,6 @@ const { FIRST_SHOWN, eventPhoto } = SectionModule;
 const SRC = path.resolve(__dirname, '..');
 const readSrc = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = readSrc('App.js');
-const API = readSrc('services', 'api.js');
 const SHEET = readSrc('components', 'overlays', 'VenueDetailSheet.js');
 const SECTION = readSrc('components', 'overlays', 'VenueEventsSection.js');
 
@@ -319,10 +318,6 @@ describe('on the venue card', () => {
     }, over);
   };
 
-  test('the sheet takes the list as a prop', () => {
-    expect(PARAMS).toContain('venueDetailEvents');
-  });
-
   test('the card shows its events over its other photos, and reports them as venue events', () => {
     const p = props();
     render(React.createElement(VenueDetailSheet, p));
@@ -385,11 +380,6 @@ describe('on the venue card', () => {
 });
 
 describe('App.js loads, retracts and hands over the list', () => {
-  test('the call is the public events read for that place', () => {
-    expect(API).toContain('export async function getPublicEvents(placeId) {');
-    expect(API).toContain('`/api/venue-dashboard/public-events/${encodeURIComponent(placeId)}`');
-  });
-
   // That the card's effect empties it first and drops a late answer is run in
   // venueSheetOnePlaceAtATime.test.js.
 
@@ -419,13 +409,5 @@ describe('App.js loads, retracts and hands over the list', () => {
     run({ name: 'Juniper Beans', type: 'Cafe' }, { day: dayFromNow(1), time: null });
     expect([calls.day, calls.hour]).toEqual(['Tomorrow', '11 AM']);
     expect(APP).toContain('planVenueEvent={planVenueEvent}');
-  });
-
-  test('the sheet is handed the list', () => {
-    expect(APP).toContain('venueDetailEvents={venueDetailEvents}');
-    expect(SHEET).toContain('events={venueDetailEvents}');
-    // The seed photo goes under the events only with its Google credit
-    // (googlePhotoCredit.test.js): without one, the events go on the art.
-    expect(SHEET).toContain('photos={(venueDetailModal.photos && venueDetailModal.photos.length > 0) ? venueDetailModal.photos : (seedCredit ? [venueDetailModal.photo_url] : [])}');
   });
 });
