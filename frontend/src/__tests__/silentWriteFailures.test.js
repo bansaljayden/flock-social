@@ -98,6 +98,30 @@ describe('a DM venue vote that never left the device', () => {
   test('a vote that did not go out puts the tally back', () => {
     expect(dmVotes()).toMatch(/setDmVenueVotes\(previousVotes\);/);
   });
+
+  test('and says so, naming the action, as an error toast', () => {
+    const fn = dmVotes();
+    expect(fn).toMatch(/showToast\(.*'error'\)/);
+    expect(fn).toMatch(/You're not connected right now\./);
+    expect(APP).toMatch(/Your vote didn't save\./);
+    expect(APP).toMatch(/Clearing your vote didn't save\./);
+  });
+
+  test('all three vote buttons go through the one reconciled path', () => {
+    // A fourth added later that calls the raw emit would put the defect straight back, so
+    // the raw emit has exactly one caller on this screen.
+    expect(APP).toMatch(/const commitDmVote = \(venueName, venueId, previousVotes, lead\) => \{/);
+    const commits = APP.match(/commitDmVote\(/g) || [];
+    expect(commits.length).toBe(3);
+    // And the raw emit is called from exactly one place, inside commitDmVote.
+    const raw = APP.match(/dmVoteVenue\(selectedDmId,/g) || [];
+    expect(raw.length).toBe(1);
+  });
+
+  test('each caller captures the tally before its optimistic write', () => {
+    const captures = APP.match(/const previousVotes = dmVenueVotes;/g) || [];
+    expect(captures.length).toBe(3);
+  });
 });
 
 
@@ -106,6 +130,12 @@ describe('a calendar event that did not save', () => {
 
   test('the optimistic row is taken back off the calendar', () => {
     expect(cal()).toMatch(/setCalendarEvents\(prev => prev\.filter\(e => e\.id !== tempId\)\)/);
+  });
+
+  test('and the user is told, in words naming the calendar', () => {
+    const fn = cal();
+    expect(fn).toMatch(/That didn't get added to your calendar\./);
+    expect(fn).toMatch(/showToast\(.*'error'\)/);
   });
 });
 
@@ -116,6 +146,14 @@ describe('a calendar event that did not delete', () => {
 
   test('the row goes back on the calendar when the delete is refused', () => {
     expect(del()).toMatch(/setCalendarEvents\(prev => \(prev\.some\(e => e\.id === row\.id\) \? prev : \[\.\.\.prev, row\]\)\)/);
+  });
+
+  test('and the user is told, in words naming the calendar', () => {
+    const fn = del();
+    expect(fn).toMatch(/That didn't get removed from your calendar\./);
+    expect(fn).toMatch(/showToast\(.*'error'\)/);
+    // A dead session has already announced itself through api.js's own toast.
+    expect(fn).toMatch(/err\?\.sessionExpired/);
   });
 
   test('a row removed while its create was in flight is deleted once the id exists', () => {
@@ -133,8 +171,38 @@ describe('the friend request that goes with a first message', () => {
   // It went on the tap that opened the chat until 2026-12-16, and its refusal
   // was dropped. Now it carries the message (sendWithRequest.test.js runs it).
   const open = () => region(APP, 'const startNewDmWithUser = useCallback', 'const selectedDm =');
+  const send = () => region(APP, 'const sendWithRequest = useCallback', 'const transmitDm = useCallback');
+
   test('opening a chat sends nobody a request', () => {
     expect(open()).not.toMatch(/sendFriendRequest\(/);
+  });
+
+  test('a refusal is reported, and the bubble says it did not send', () => {
+    expect(send()).toMatch(/\} catch \(err\) \{\s*mark\(failed\);/);
+    expect(send()).toMatch(/showToast\(userMessage\(err, "That message didn't send\. Tap it to retry\."\), 'error'\);/);
+  });
+});
+
+
+describe('the venue card posted when a flock is created', () => {
+  const card = () => region(APP, 'const venueCardTempId', 'const invitedNames');
+
+  test('it goes out as a pending message, not a settled one', () => {
+    expect(card()).toMatch(/pending: true/);
+  });
+
+  test('a stored card settles and adopts the id the server issued', () => {
+    const fn = card();
+    expect(fn).toMatch(/isServerId\(savedId\)/);
+    expect(fn).toMatch(/pending: false/);
+  });
+
+  test('a refused card is marked failed, which is what draws tap to retry', () => {
+    const fn = card();
+    expect(fn).toMatch(/failed: true/);
+    expect(fn).toMatch(/showToast\(.*'error'\)/);
+    expect(fn).toMatch(/The flock is created, but the venue card didn't reach the chat\./);
+    expect(fn).not.toMatch(/\.catch\(\(\) => \{\}\)/);
   });
 });
 
@@ -153,6 +221,24 @@ describe('an avatar that did not save', () => {
     // Only while this avatar is still what shows: a newer change made during
     // the wait is not covered by the old picture.
     expect(fn).toMatch(/setProfilePic\(\(cur\) => \(cur === url \? previousPic : cur\)\);/);
+  });
+
+  test('and the user is told, in the same shape as the button beside it', () => {
+    const fn = avatar();
+    expect(fn).toMatch(/That avatar didn't save\. Try again\./);
+    expect(fn).toMatch(/showToast\(.*'error'\)/);
+    // A dead session has already announced itself through api.js's own toast.
+    expect(fn).toMatch(/err\?\.sessionExpired/);
+  });
+
+  test('success is claimed only after the write came back', () => {
+    const fn = avatar();
+    // Inside the one-at-a-time picture queue (changePicture), and held to the
+    // account that asked.
+    const awaited = fn.indexOf('await saveProfileImageUrl(url, { account });');
+    const claimed = fn.indexOf("showToast('Profile picture updated.', 'success')");
+    expect(awaited).toBeGreaterThan(-1);
+    expect(claimed).toBeGreaterThan(awaited);
   });
 });
 
@@ -175,6 +261,17 @@ describe('the safety screen, which is the one that matters most', () => {
     expect(empty).toMatch(/trustedContacts\.length === 0/);
   });
 
+  test('the failure says so, offers the retry, and is announced', () => {
+    const card = region(APP, '{!safetyLoading && trustedContactsError && (', 'Try again');
+    expect(card).toMatch(/role="alert"/);
+    expect(card).toMatch(/\{trustedContactsError\}/);
+    expect(APP).toMatch(/onClick=\{loadTrustedContacts\}/);
+  });
+
+  test('the count is only printed once the list is known', () => {
+    expect(APP).toMatch(/Trusted contacts\{trustedContactsLoaded \? ` \(\$\{trustedContacts\.length\}\)` : ''\}/);
+  });
+
   test('an emergency send is only refused on a zero that was actually measured', () => {
     const alert = region(APP, 'const handleEmergencyAlert = useCallback', 'cancelSosLocationFollowUp();');
     expect(alert).toMatch(/trustedContacts\.length === 0 && trustedContactsLoaded/);
@@ -189,6 +286,63 @@ describe('the safety screen, which is the one that matters most', () => {
     expect(APP).toMatch(/setTimeout\(\(\) => loadTrustedContacts\(\), attempt === 0 \? 0 : 2000 \* attempt\)/);
   });
 });
+
+describe('venue reviews', () => {
+  test('the count is only printed once the reviews are known', () => {
+    // The server total, when known, else the page length.
+    expect(APP).toMatch(/Flock reviews\{venueDetailReviews \? ` \(\$\{venueDetailReviewTotal \?\? venueDetailReviews\.length\}\)` : ''\}/);
+  });
+
+  test('the retry runs the same read the screen does', () => {
+    expect(APP).toMatch(/onClick=\{\(\) => loadVenueDetailReviews\(venueDetailPlaceId\)\}/);
+  });
+});
+
+describe('the venue votes in a direct message', () => {
+  test('a failed read is recorded and the stale conversation is cleared', () => {
+    const load = region(APP, 'const loadDmVenueVotes = useCallback', '}, []);');
+    expect(load).toMatch(/setDmVenueVotes\(\[\]\)/);
+    expect(load).toMatch(/setDmVenueVotesError\(/);
+    expect(load).not.toMatch(/\.catch\(\(\) => \{\}\)/);
+  });
+
+  test('"No votes yet" is not said about a chat nobody could read', () => {
+    expect(APP).toMatch(/\{dmVenueVotesError && \(/);
+    expect(APP).toMatch(/\) : !dmVenueVotesError && \(/);
+    expect(APP).toMatch(/onClick=\{\(\) => loadDmVenueVotes\(selectedDmId\)\}/);
+  });
+
+  test('the tally of other people is only printed when it was measured', () => {
+    expect(APP).toMatch(/\{!dmVenueVotesError && \(/);
+  });
+
+  test('a live vote arriving clears the failure it answers', () => {
+    const live = region(APP, 'const unsub = onDmNewVote(', 'return unsub;');
+    expect(live).toMatch(/setDmVenueVotesError\(''\)/);
+  });
+});
+
+describe('the events screen', () => {
+  test('every read goes through one function with three answers', () => {
+    const fetcher = region(APP, 'const fetchFeaturedEvents = useCallback', '}, [userInterests]);');
+    expect(fetcher).toMatch(/setFeaturedEventsLoading\(true\)/);
+    expect(fetcher).toMatch(/setFeaturedEventsError\(''\)/);
+    expect(fetcher).toMatch(/setFeaturedEvents\(null\)/);
+    // Through userMessage: api.js's words when it wrote them for people, the
+    // screen's own otherwise.
+    expect(fetcher).toMatch(/setFeaturedEventsError\(userMessage\(err, "Events aren't loading right now\."\)\)/);
+  });
+
+  test('"No events found nearby" waits for a read that landed', () => {
+    expect(APP).toMatch(/\{!featuredEventsLoading && !featuredEventsError && featuredEvents && featuredEvents\.length === 0 && \(/);
+    expect(APP).toMatch(/\{!featuredEventsLoading && featuredEventsError && \(/);
+  });
+
+  test('a failure keeps the retry on the screen it failed on', () => {
+    expect(APP).toMatch(/fetchFeaturedEvents\(`\$\{userLocation\.lat\},\$\{userLocation\.lng\}`, eventsSearchQuery\)/);
+  });
+});
+
 
 describe('a cropped photo that did not upload', () => {
   const crop = () => region(APP, 'const confirmCrop = useCallback', 'const avatarRefitTriedRef = useRef(false);');
