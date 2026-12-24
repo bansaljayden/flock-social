@@ -168,7 +168,6 @@ describe('stories are not described as something a user can do', () => {
 
   test('while there is no surface, the policy says so instead of advertising stories', () => {
     expect(privacy).toMatch(/there is no way to post or see a story/i);
-    // The old copy, which described a feature nobody can reach.
     expect(privacy).not.toMatch(/stories \(visible for 24 hours\)/i);
   });
 
@@ -511,8 +510,6 @@ describe('privacy claims that depend on how the code behaves', () => {
     const suppression = read('backend', 'services', 'emailSuppression.js');
     expect(suppression).toMatch(/console\.error\('\[emailSuppression\] lookup failed, mailing anyway/);
     expect(privacy).toMatch(/if that check cannot reach our database it lets the\s+message go/);
-    // The old sentence claimed nothing could walk past the list. Two things
-    // can: a database error, and an emergency.
     expect(privacy).not.toMatch(/so nothing can walk past it/);
   });
 
@@ -843,8 +840,6 @@ describe('the promised in-app data export exists and is gated the way the policy
   test('the export the policy promises is really wired to the route', () => {
     const api = read('frontend', 'src', 'services', 'api.js');
     expect(api).toContain("'/api/users/export'");
-    // And something calls it. An exported wrapper with no caller is the state
-    // this whole change existed to end.
     expect(APP_SOURCE).toContain('exportMyData(');
   });
 
@@ -855,8 +850,6 @@ describe('the promised in-app data export exists and is gated the way the policy
   });
 
   test('the policy no longer says email is the only way to get a copy', () => {
-    // The old sentence: "ask us at {mail} and we will send you one." Email is
-    // still offered, and it is no longer the only route.
     expect(privacy).not.toMatch(/copy of your data before you delete it, ask us at/);
   });
 });
