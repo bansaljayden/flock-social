@@ -1444,7 +1444,11 @@ test('the host moves the time, and the answers and votes stay', async () => {
   const later = inDays(40);
   const res = await change(plan, { eventTime: later });
   assert.strictEqual(res.status, 200, JSON.stringify(res.body));
-  assert.deepStrictEqual(res.body, { flock: { when: later, chosenVenue: VENUE.name, status: 'planning', weekly: null } });
+  assert.deepStrictEqual(res.body, {
+    flock: { when: later, chosenVenue: VENUE.name, status: 'planning', weekly: null },
+    venues: [{ venue_name: VENUE.name, votes: 1 }],
+    vote: VENUE.name,
+  });
   assert.strictEqual((await timeOf(plan.flockId)).toISOString(), later);
   assert.deepStrictEqual(await rosterOf(plan), { Maya: 'in', Riley: 'in', Sam: 'out' });
   assert.deepStrictEqual(await pageVenues(plan), [{ venue_name: VENUE.name, votes: 1 }]);
@@ -1455,7 +1459,9 @@ test('the host moves the time, and the answers and votes stay', async () => {
   for (const eventTime of [inDays(-1), inDays(61), 'soon', null, [later], 5]) {
     assert.strictEqual((await change(plan, { eventTime })).status, 400, JSON.stringify(eventTime));
   }
-  for (const body of [{}, { change: 'explode' }, { change: ['off'] }, { place: ['x'] }, { place: '' }]) {
+  for (const body of [{}, { change: 'explode' }, { change: ['off'] }, { place: ['x'] }, { place: '' },
+    { newPlace: '' }, { newPlace: null }, { newPlace: ['x'] }, { newPlace: 'x'.repeat(guest.WEB_PLAN_PLACE_MAX + 1) },
+    { remove: '' }, { remove: null }, { remove: VENUE.name, newPlace: 'Kome' }, { place: null, newPlace: 'Kome' }]) {
     assert.strictEqual((await change(plan, body)).status, 400, JSON.stringify(body));
   }
   assert.strictEqual((await timeOf(plan.flockId)).toISOString(), later);
@@ -1466,7 +1472,8 @@ test('nobody but the host changes the plan', async () => {
   const riley = await answerAs(plan, 'Riley');
   const before = await planRow(plan.flockId);
   for (const guestToken of [riley.body.guestToken, crypto.randomUUID()]) {
-    for (const body of [{ eventTime: inDays(9) }, { place: KOME.name }, { place: null }, { change: 'skip' }, { change: 'off' }]) {
+    for (const body of [{ eventTime: inDays(9) }, { place: KOME.name }, { place: null }, { newPlace: 'Tulum' }, { remove: KOME.name },
+      { change: 'skip' }, { change: 'off' }]) {
       const res = await change({ ...plan, guestToken }, body);
       assert.strictEqual(res.status, 403, JSON.stringify(body));
       assert.strictEqual(res.body.code, 'NOT_HOST');
@@ -1537,6 +1544,141 @@ test('a plan started at one place keeps it when a friend\'s place is locked in a
   const other = await started();
   assert.strictEqual((await change(other, { place: VENUE.name })).body.flock.status, 'confirmed');
   assert.strictEqual((await planRow(other.flockId)).venue_address, VENUE.address);
+});
+
+// What the page shows of a plan's places after a change, with the answer to that change holding the same.
+const placesAfter = async (plan, body) => {
+  const res = await change(plan, body);
+  assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+  const page = (await call('GET', `/api/guest/${plan.token}`)).body;
+  assert.deepStrictEqual(res.body.venues, page.venues);
+  assert.deepStrictEqual([res.body.flock.chosenVenue, res.body.flock.status], [page.flock.chosenVenue, page.flock.status]);
+  const me = await call('POST', `/api/guest/${plan.token}/me`, { body: { guestToken: plan.guestToken } });
+  assert.strictEqual(res.body.vote, me.body.vote);
+  return { at: page.flock.chosenVenue, status: page.flock.status, up: names(page.venues).sort(), vote: me.body.vote };
+};
+
+test('the host types where it is, instead of the one place it was at', async (t) => {
+  process.env.GUEST_VOTES_FULL = 'on';
+  t.after(() => { delete process.env.GUEST_VOTES_FULL; });
+  const plan = await started();
+  const riley = (await answerAs(plan, 'Riley')).body.guestToken;
+  assert.strictEqual((await voteAs(plan, riley, { venueName: VENUE.name })).status, 201);
+
+  // Another spelling is the same place, with its listing and the votes for it.
+  assert.deepStrictEqual(await placesAfter(plan, { newPlace: 'the copper  finch' }),
+    { at: 'the copper  finch', status: 'planning', up: ['the copper  finch'], vote: 'the copper  finch' });
+  assert.deepStrictEqual(await pageVenues(plan), [{ venue_name: 'the copper  finch', votes: 2 }]);
+  assert.strictEqual((await planRow(plan.flockId)).venue_id, VENUE.placeId);
+
+  assert.deepStrictEqual(await placesAfter(plan, { newPlace: ' Bonn Place ' }),
+    { at: 'Bonn Place', status: 'planning', up: ['Bonn Place'], vote: 'Bonn Place' });
+  let row = await planRow(plan.flockId);
+  assert.deepStrictEqual([row.venue_id, row.venue_address], [null, null]);
+  assert.deepStrictEqual(await stored(plan.flockId), []);
+  assert.deepStrictEqual(await pageVenues(plan), [{ venue_name: 'Bonn Place', votes: 1 }]);
+
+  // As the lists on the website name a place, it brings its id.
+  const [listed] = require('../services/listedNights').listedPlaces().filter((p) => !p.town.includes(','));
+  await placesAfter(plan, { newPlace: `${listed.name}, ${listed.town}, PA` });
+  row = await planRow(plan.flockId);
+  assert.strictEqual(row.venue_id, listed.id);
+
+  // Locked in, it stays locked in at the next one.
+  assert.strictEqual((await change(plan, { place: row.venue_name })).body.flock.status, 'confirmed');
+  await pool.query('UPDATE flocks SET reconfirm_opened_at = NOW() WHERE id = $1', [plan.flockId]);
+  assert.deepStrictEqual(await placesAfter(plan, { newPlace: 'Tulum' }), { at: 'Tulum', status: 'confirmed', up: ['Tulum'], vote: 'Tulum' });
+  assert.strictEqual((await planRow(plan.flockId)).reconfirm_opened_at, null, 'nobody has said they are still in for this one');
+
+  const bare = await started({ venue: undefined });
+  assert.deepStrictEqual(await placesAfter(bare, { newPlace: 'Kome' }), { at: 'Kome', status: 'planning', up: ['Kome'], vote: 'Kome' });
+});
+
+test('a place the host types leaves a friend\'s on the list, and is locked in', async () => {
+  const plan = await started();
+  const riley = (await answerAs(plan, 'Riley')).body.guestToken;
+  assert.strictEqual((await voteAs(plan, riley, { place: 'The Tap Room' })).status, 201);
+
+  assert.deepStrictEqual(await placesAfter(plan, { newPlace: 'Bonn Place' }),
+    { at: 'Bonn Place', status: 'confirmed', up: ['Bonn Place', 'The Tap Room'], vote: 'Bonn Place' });
+  // The friend's own, in the host's spelling.
+  assert.deepStrictEqual(await placesAfter(plan, { newPlace: 'the tap room' }),
+    { at: 'The Tap Room', status: 'confirmed', up: ['Bonn Place', 'The Tap Room'], vote: 'The Tap Room' });
+  assert.strictEqual((await change(plan, { place: null })).body.flock.chosenVenue, 'Bonn Place');
+});
+
+test('a place the host types joins the several they have up, until there is no room', async () => {
+  const plan = await started({ otherPlaces: [KOME, BOLETE] });
+  const typed = await placesAfter(plan, { newPlace: 'Tulum' });
+  assert.deepStrictEqual(typed, { at: 'Tulum', status: 'confirmed', up: [VENUE.name, 'Kome', 'Bolete', 'Tulum'].sort(), vote: 'Tulum' });
+  const open = await placesAfter(plan, { place: null });
+  assert.deepStrictEqual([open.at, open.status, open.up], [null, 'planning', typed.up]);
+
+  for (const name of ['Five', 'Six', 'Seven', 'Eight']) await placesAfter(plan, { newPlace: name });
+  const before = await planRow(plan.flockId);
+  const full = await change(plan, { newPlace: 'Nine', eventTime: inDays(5) });
+  assert.strictEqual(full.status, 409);
+  assert.strictEqual(full.body.error, 'There is no room for another place on this plan. Remove one first.');
+  assert.deepStrictEqual(await planRow(plan.flockId), before);
+});
+
+test('a place the host types is where the plan is the next week too', async () => {
+  const plan = await weeklyPlanLastNight();
+  await placesAfter(plan, { newPlace: 'Bonn Place' });
+  await sweep.runFlockCompletionSweep();
+  assert.strictEqual((await timeOf(plan.flockId)).getTime(), plan.next);
+  const { chosenVenue, status } = await flockOf(plan);
+  assert.deepStrictEqual([chosenVenue, status], ['Bonn Place', 'planning']);
+
+  // With the date of another week, it is that week's.
+  const at = new Date(plan.next + 14 * 24 * 60 * 60 * 1000).toISOString();
+  const moved = (await change(plan, { newPlace: 'Kome', eventTime: at })).body.flock;
+  assert.deepStrictEqual([moved.when, moved.chosenVenue, moved.status], [at, 'Kome', 'planning']);
+});
+
+test('the host takes a place off with its votes, and the last one left is where it is', async (t) => {
+  process.env.GUEST_VOTES_FULL = 'on';
+  t.after(() => { delete process.env.GUEST_VOTES_FULL; });
+  const plan = await started({ otherPlaces: [KOME] });
+  const riley = (await answerAs(plan, 'Riley')).body.guestToken;
+  const sam = (await answerAs(plan, 'Sam')).body.guestToken;
+  assert.strictEqual((await voteAs(plan, riley, { place: 'The Tap Room' })).status, 201);
+  assert.strictEqual((await voteAs(plan, sam, { venueName: KOME.name })).status, 201);
+
+  assert.strictEqual((await change(plan, { remove: 'Nowhere' })).status, 400);
+  assert.deepStrictEqual(await placesAfter(plan, { remove: 'The Tap Room' }),
+    { at: null, status: 'planning', up: [VENUE.name, 'Kome'].sort(), vote: null });
+  const mine = async (guestToken) => (await call('POST', `/api/guest/${plan.token}/me`, { body: { guestToken } })).body.vote;
+  assert.deepStrictEqual([await mine(riley), await mine(sam)], [null, 'Kome']);
+
+  assert.strictEqual((await change(plan, { place: KOME.name })).body.flock.status, 'confirmed');
+  const locked = await change(plan, { remove: KOME.name });
+  assert.strictEqual(locked.status, 409);
+  assert.strictEqual(locked.body.error, 'That place is locked in. Open the vote again first.');
+  await change(plan, { place: null });
+
+  assert.deepStrictEqual(await placesAfter(plan, { remove: VENUE.name }), { at: 'Kome', status: 'planning', up: ['Kome'], vote: 'Kome' });
+  assert.deepStrictEqual(await stored(plan.flockId), []);
+  assert.deepStrictEqual(await pageVenues(plan), [{ venue_name: 'Kome', votes: 2 }]);
+
+  // The only one: the plan is at no place, and somebody can put one up.
+  assert.deepStrictEqual(await placesAfter(plan, { remove: 'Kome' }), { at: null, status: 'planning', up: [], vote: null });
+  assert.strictEqual((await voteAs(plan, riley, { place: 'Bolete' })).status, 201);
+  assert.deepStrictEqual(names(await pageVenues(plan)), ['Bolete']);
+
+  // One with its listing keeps it.
+  const two = await started({ otherPlaces: [KOME] });
+  await placesAfter(two, { remove: KOME.name });
+  assert.strictEqual((await planRow(two.flockId)).venue_id, VENUE.placeId);
+});
+
+test('a place the host types is screened as any other', async () => {
+  const { PROVIDER_ALLOWED } = require('../utils/moderation');
+  const plan = await started();
+  for (const newPlace of [`${PROVIDER_ALLOWED[0]} tavern`, 'Text 555 123 4567', 'finch.club', 'ask @finch_bar']) {
+    assert.strictEqual((await change(plan, { newPlace })).status, 400, newPlace);
+  }
+  assert.strictEqual((await flockOf(plan)).chosenVenue, VENUE.name);
 });
 
 test('a time and a place change together, and a place that is not up changes neither', async () => {

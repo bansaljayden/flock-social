@@ -178,6 +178,11 @@ async function dispatch(sql, params) {
     return s ? { rows: [{ amount: s.amount, skipped: s.skipped }], rowCount: 1 } : { rows: [], rowCount: 0 };
   }
 
+  // Nobody votes here.
+  if (/^SELECT venue_name FROM guest_votes WHERE guest_rsvp_id = \$1 ORDER BY id DESC LIMIT 1$/.test(flat)) {
+    return { rows: [], rowCount: 0 };
+  }
+
   // Answered ONLY through a presence fragment (see above): the MIN and the totals through
   // PRESENT_ANSWERS, a reveal threshold through MEMBER_SUBMISSIONS.
   if (/^SELECT MIN\(amount\) AS ceiling FROM /.test(flat) && /WHERE bs\.flock_id = \$1 AND skipped = false$/.test(flat)) {

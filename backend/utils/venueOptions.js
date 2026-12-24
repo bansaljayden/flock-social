@@ -67,25 +67,26 @@ const NAMES_SQL = `SELECT vo.venue_name FROM ${PLACES_UP} WHERE vo.flock_id = $1
   UNION SELECT venue_name FROM guest_votes WHERE flock_id = $1
   UNION SELECT venue_name FROM flocks WHERE id = $1 AND venue_name IS NOT NULL`;
 
-const PUT_UP_BY_GUEST_SQL = `INSERT INTO flock_venue_options (flock_id, venue_name, added_by_guest)
-  SELECT $1::int, $2::text, g.id FROM guest_rsvps g
+const PUT_UP_BY_GUEST_SQL = `INSERT INTO flock_venue_options (flock_id, venue_name, venue_id, added_by_guest)
+  SELECT $1::int, $2::text, $4::text, g.id FROM guest_rsvps g
    WHERE g.id = $3::int
      AND (SELECT COUNT(*) FROM ${PLACES_UP} WHERE vo.flock_id = $1::int) < ${OPTIONS_PER_PLAN}
      AND (SELECT COUNT(*) FROM ${PLACES_UP} WHERE vo.flock_id = $1::int AND vo.added_by IS NULL AND vo.added_by_guest = g.id)
          < CASE WHEN g.is_host THEN ${OPTIONS_PER_MEMBER} ELSE ${OPTIONS_PER_GUEST} END
   ON CONFLICT (flock_id, venue_name) DO UPDATE
-    SET added_by = NULL, added_by_guest = EXCLUDED.added_by_guest, created_at = EXCLUDED.created_at
+    SET added_by = NULL, added_by_guest = EXCLUDED.added_by_guest, created_at = EXCLUDED.created_at,
+        venue_id = COALESCE(EXCLUDED.venue_id, flock_venue_options.venue_id)
   RETURNING id`;
 
 // A place in a guest's own words, before their vote for it and in the same transaction. Resolves to
 // the name to vote for, which is the plan's own when the place is there already, or to null when
 // there is no room for another.
-async function putUpGuestPlace(run, flockId, guestId, name) {
+async function putUpGuestPlace(run, flockId, guestId, name, placeId = null) {
   await run("SELECT pg_advisory_xact_lock(hashtext('flockoptions:' || $1::text))", [String(flockId)]);
   const there = (await run(NAMES_SQL, [flockId])).rows.map((r) => r.venue_name);
   const twin = there.includes(name) ? name : there.find((known) => samePlace({ name: known }, { name }));
   if (twin) return twin;
-  return (await run(PUT_UP_BY_GUEST_SQL, [flockId, name, guestId])).rows.length > 0 ? name : null;
+  return (await run(PUT_UP_BY_GUEST_SQL, [flockId, name, guestId, placeId])).rows.length > 0 ? name : null;
 }
 
 // The votes that keep a place are the ones the tally counts.
@@ -160,6 +161,7 @@ module.exports = {
   listVenueOptions,
   recordVenueOption,
   withdrawVenueOption,
+  samePlace,
   distinctPlaces,
   putUpHostPlaces,
   putUpGuestPlace,

@@ -443,8 +443,8 @@ describe('GuestInvite: the rebuilt screen', () => {
     const page = /const VENUES_SENT_MAX = (\d+);/.exec(readSrc('GuestInvite.js'));
     expect(page).not.toBeNull();
     expect(Number(page[1])).toBe(Number(cut[1]));
-    // The page's first read and the answer to a vote both take their list from it.
-    expect(route.split('guestTalliesWeighted(link.flock_id)').length - 1).toBe(2);
+    // The page's first read, and the answers to a vote and to a host's change, take their list from it.
+    expect(route.split('guestTalliesWeighted(link.flock_id)').length - 1).toBe(3);
   });
 
   test('a pick voted for under another spelling is one place on the page', async () => {
