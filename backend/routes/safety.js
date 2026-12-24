@@ -1,9 +1,7 @@
 const express = require('express');
 const router = express.Router();
-// What this does not fix, stated plainly. App.js signs a banned user out at
-// boot: GET /api/auth/me answers 403 and the app shows "This account is
-// suspended". So a banned account cannot reach the SOS button today no matter
-// what this file allows, and opening that screen up belongs in the app.
+// authenticateAllowBanned: a ban must not take SOS away. The app still signs a banned account out
+// at boot, so opening that screen to them is the app's job.
 const { authenticate, authenticateAllowBanned } = require('../middleware/auth');
 const pool = require('../config/database');
 const { stripHtml } = require('../utils/sanitize');
@@ -11,28 +9,20 @@ const { stripHtml } = require('../utils/sanitize');
 const emailService = require('../services/emailService');
 const { escapeHtml, isMailableAddress, maskAddress } = emailService;
 const { suppressionReason, HARD_REASONS, EMERGENCY_CATEGORY } = require('../services/emailSuppression');
-// The one push this file sends.
 const { pushAlways, newerSosAlarmReached } = require('../services/pushHelper');
-// What the alarm and the all-clear say. services/pushHelper.js builds the same
-// pushes from the same place when it has to send one again.
+// services/pushHelper.js builds the same pushes from here when it has to send one again.
 const { COARSE_FIX_METRES, accuracyPhrase, alarmPush, allClearPush } = require('../services/sosPushes');
 
-// Names are capped shorter than a whole subject line because a subject reads
-// "🚨 Emergency Alert from {name}" and the words that matter are at the front.
+// Short, because a subject reads "🚨 Emergency Alert from {name}".
 function safeSubjectText(str) {
   return String(str == null ? '' : str).replace(/[\r\n]+/g, ' ').trim().slice(0, 120);
 }
 
-// The display name is plain "Flock". It read "Flock Safety", which is the name
-// of an unrelated licence-plate camera company, so a parent's inbox showed an
-// emergency about their child arriving under another company's name. It is not
-// "Flock SOS" either, because this sender also carries the
-// all-clear and the share-my-location email, and neither of those is an
-// emergency. The address is what separates it from the rest of Flock's mail.
+// Plain "Flock": "Flock Safety" is another company, and this sender also carries mail that is no
+// emergency.
 const SAFETY_FROM = 'Flock <alerts@flockcorp.com>';
 
-// `category` is the do-not-mail list's question, and only ONE caller in this file answers
-// it 'emergency': POST /alert.
+// What the do-not-mail list asks. Only POST /alert says 'emergency'.
 async function sendAlertEmail(to, subject, htmlBody, { category = 'transactional', stillWanted } = {}) {
   const result = await emailService.sendEmail({
     to, subject, html: htmlBody, from: SAFETY_FROM, category, stillWanted,
@@ -66,9 +56,8 @@ async function sendShareEmail(to, subject, htmlBody, stopUrl) {
   return result;
 }
 
-// A type mismatch must cost an SOS its location, never the SOS. Both routes call toFixed on these,
-// which throws on a string, and on /alert that would happen after the alert row is committed, with
-// nothing sent.
+// A bad type must cost an SOS its location, never the SOS: toFixed on a string would throw after
+// the row is committed and before anything is sent.
 function readCoords(latitude, longitude) {
   const lat = typeof latitude === 'number' ? latitude
     : (typeof latitude === 'string' && latitude.trim() !== '' ? Number(latitude) : NaN);
@@ -79,20 +68,17 @@ function readCoords(latitude, longitude) {
   return { lat, lng };
 }
 
-// How sure the fix is, in metres, or null when the phone did not say. The email prints it, because
-// six decimal places look just as exact from a cell tower as from GPS.
+// Metres, or null. The email prints it, because a cell-tower fix looks as exact as GPS.
 function readAccuracy(value) {
   const n = typeof value === 'number' ? value
     : (typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN);
-  // Zero and negatives are not radii, and anything past 100 km is a broken
-  // sensor rather than a wide fix. Both read as "we were not told".
+  // Zero, a negative or over 100 km is a broken sensor, so it reads as not told.
   if (!Number.isFinite(n) || n <= 0 || n > 100000) return null;
   return n;
 }
 
-// `email_deliverable` is false when the address is on the do-not-mail list. An SOS is still sent to
-// it, so this is the only sign that the contact may be unreachable, and the person who typed the
-// address is the one who can fix it.
+// `email_deliverable` false means the address is on the do-not-mail list. An SOS still goes to it,
+// and only the person who typed it can fix it.
 router.get('/contacts', authenticateAllowBanned, async (req, res) => {
   try {
     const result = await pool.query(
@@ -116,12 +102,10 @@ const MAX_TRUSTED_CONTACTS = 5;
 // services/moderationAlerts.js already refused all three for the operator-facing list.
 const EMAIL_RE = emailService.MAILABLE_RE;
 
-// Email is the ONLY delivery channel an alert has — nothing in this file sends SMS — so a
-// contact without one is a contact who will never be told anything.
+// Email is the only way an alert is delivered, so a contact needs one.
 const FIELD_LIMITS = { name: 100, phone: 20, email: 254, relationship: 50 };
 
-// Editing one of those rows does have to fix the phone, and the message says which
-// character is the problem.
+// Names the character that is the problem.
 const PHONE_SHAPE_RE = /^\+?[\d ().-]+$/;
 const MIN_PHONE_DIGITS = 4;
 
@@ -143,8 +127,7 @@ function readContactFields(body) {
 
   if (!name || !phone) return { error: 'Name and phone are required' };
   if (!email) return { error: 'An email address is required. Alerts are sent by email.' };
-  // Length before shape, so an over-long address gets the message that names
-  // the actual problem instead of "does not look right".
+  // Length before shape, so the message names the real problem.
   if (email.length > FIELD_LIMITS.email) return { error: 'That email address is too long' };
   if (!isMailableAddress(email)) return { error: 'That email address does not look right. It has to be one address that can receive mail.' };
   if (name.length > FIELD_LIMITS.name) return { error: `Name must be ${FIELD_LIMITS.name} characters or fewer` };
@@ -156,8 +139,7 @@ function readContactFields(body) {
   return { name, phone, email, relationship: relationship || null };
 }
 
-// A trusted contact is an address the user types, and nothing verifies it — nobody asks
-// Mum whether she agreed to this.
+// Nobody confirms that a contact agreed to this.
 const MAX_CONTACT_WRITES_PER_HOUR = 20;
 const CONTACT_WRITE_WINDOW_MS = 60 * 60 * 1000;
 const CONTACT_WRITE_MAX_KEYS = 5000;
@@ -202,16 +184,14 @@ router.post('/contacts', authenticate, async (req, res) => {
     if (fields.error) return res.status(400).json({ error: fields.error });
     const { name, phone, email, relationship } = fields;
 
-    // Count and insert now run in ONE transaction under a per-user advisory lock, so
-    // concurrent adds serialize behind each other.
+    // One transaction under a per-user lock, so adds at once cannot pass the cap.
     const client = await pool.connect();
     let contact;
     try {
       await client.query('BEGIN');
       await client.query("SELECT pg_advisory_xact_lock(hashtext('safety:' || $1::text))", [String(req.user.id)]);
 
-      // Counting the rows this write will NOT touch asks the question the cap is actually
-      // for: will this add a sixth person.
+      // Counts the rows this write will not touch: would it add a sixth person?
       const count = await client.query(
         'SELECT COUNT(*)::int AS n FROM trusted_contacts WHERE user_id = $1 AND contact_phone IS DISTINCT FROM $2',
         [req.user.id, phone]
@@ -221,9 +201,8 @@ router.post('/contacts', authenticate, async (req, res) => {
         return res.status(400).json({ error: `You can have up to ${MAX_TRUSTED_CONTACTS} trusted contacts` });
       }
 
-      // Saving a contact you already have again. A changed address resets email_set_at, so the
-      // all-clear for an earlier SOS never goes to an address that did not get the alarm. A
-      // name or relationship edit does not reset it. Same CASE as PUT /contacts/:id.
+      // A changed address resets email_set_at, so an earlier SOS's all-clear never goes to an
+      // address that did not get the alarm. PUT /contacts/:id has the same CASE.
       const result = await client.query(
         `INSERT INTO trusted_contacts (user_id, contact_name, contact_phone, contact_email, relationship)
          VALUES ($1, $2, $3, $4, $5)
@@ -255,7 +234,6 @@ router.post('/contacts', authenticate, async (req, res) => {
   }
 });
 
-// Update trusted contact trusted_contacts.id is an integer key.
 const contactId = (raw) => {
   if (!/^\d{1,10}$/.test(String(raw))) return null;
   const id = parseInt(raw, 10);
@@ -270,8 +248,7 @@ router.put('/contacts/:id', authenticate, async (req, res) => {
     const fields = readContactFields(req.body);
     if (fields.error) return res.status(400).json({ error: fields.error });
     const { name, phone, email, relationship } = fields;
-    // email_set_at is when this address joined the list, and it moves only when the
-    // address does.
+    // email_set_at moves only when the address does.
     const result = await pool.query(
       `UPDATE trusted_contacts
           SET contact_name = $1, contact_phone = $2, contact_email = $3::text, relationship = $4,
@@ -297,7 +274,6 @@ router.put('/contacts/:id', authenticate, async (req, res) => {
   }
 });
 
-// ── Delete trusted contact ──
 router.delete('/contacts/:id', authenticate, async (req, res) => {
   try {
     const id = contactId(req.params.id);
@@ -316,8 +292,7 @@ router.delete('/contacts/:id', authenticate, async (req, res) => {
   }
 });
 
-// Concurrent taps all read the same empty cooldown and each sent a full round of mail to
-// every contact.
+// Or taps at once would each mail every contact.
 const ALERT_COOLDOWN_MS = 5 * 60 * 1000;
 const ALERT_FLOOR_MS = 60 * 1000;          // hard minimum between sends
 const ESCALATION_WINDOW_MS = 15 * 60 * 1000;
@@ -327,12 +302,11 @@ const ESCALATION_METERS = 250;             // "I have moved" threshold
 
 const LOCATION_FOLLOWUP_WINDOW_MS = 60 * 1000;
 
-// A location found late must not go out after "I'm OK". The app can take 30 s over the alert's own
-// answer, 46 s over the fix and 30 s over sending it, counted from the alert.
+// A location found late must not go out after "I'm OK": the app can take 30 s over the alert, 46 s
+// over the fix and 30 s over sending it.
 const STOOD_DOWN_CHASE_HOLD_MS = 120 * 1000;
 
-// How long after a withdrawn alert's claim this request is refused. See
-// STOOD_DOWN_CHASE_HOLD_MS for when it is the two minutes and when the floor.
+// How long after a withdrawn alert this request is refused.
 function standDownHoldMs(coords, includeLocation, withdrawnAlert, freshPress = false) {
   if (freshPress === true) return ALERT_FLOOR_MS;
   const hadNoLocation = withdrawnAlert.latitude == null && withdrawnAlert.longitude == null;
@@ -356,24 +330,21 @@ const STOOD_DOWN_CHASE_SOURCE_SQL = `SELECT id, latitude, longitude, withdrawn_a
 
 const CALL_911 = 'If you are in danger, call 911.';
 
-// "I'm OK" waits for an alert still being mailed, so the all-clear comes after the alarm. The row
-// says so itself, which holds when a deploy has the old server mailing and the new one answering:
-// nobody is confirmed on it yet and it is younger than both tries of an email take
-// (services/emailService.js). One that reached nobody has its created_at moved back past that.
+// "I'm OK" waits for an alert still being mailed. The row says so itself, so it holds across a
+// deploy: nobody is confirmed on it and it is younger than both tries of an email
+// (services/emailService.js).
 const SENDING_MAX_MS = 14000;
 const SENDING_POLL_MS = 250;
 const stillSending = (row) => !(Number(row.contacts_alerted) > 0) && Number(row.age_ms) < SENDING_MAX_MS;
 
-// A contact as an alert's row keeps them. `unconfirmed` is one the mail provider gave no answer
-// about, who may be holding the alarm all the same.
+// `unconfirmed`: the mail provider gave no answer, so they may be holding the alarm.
 const contactOnRow = (c, confirmed) => ({
   name: String(c.contact_name || '').slice(0, 100),
   email: c.contact_email,
   ...(confirmed ? {} : { unconfirmed: true }),
 });
 
-// Metres between two coordinate pairs (haversine). Only ever compared against
-// ESCALATION_METERS, so precision beyond a few metres is irrelevant.
+// Haversine, only ever compared with ESCALATION_METERS.
 function metresBetween(a, b) {
   const R = 6371000;
   const toRad = (d) => (d * Math.PI) / 180;
@@ -392,10 +363,8 @@ function isEscalation(coords, previous) {
   return metresBetween(coords, { lat: Number(previous.latitude), lng: Number(previous.longitude) }) > ESCALATION_METERS;
 }
 
-// A location sent after an alert adds to it, and is not a new alarm, only while that alert still
-// stands: after "I'm OK" (withdrawn_at, migration 084) there is nothing to add to. An older build
-// does not name the alert it follows, so that bound and the hold after a stand-down
-// (STOOD_DOWN_CHASE_HOLD_MS) are what stop it.
+// A later location adds to an alert only while it stands (withdrawn_at, migration 084). An older
+// build does not name the alert it follows, so the hold after a stand-down is what stops it.
 function escalationKind(previous) {
   const hadLocation = previous && previous.latitude != null && previous.longitude != null;
   return hadLocation ? 'moved' : 'location';
@@ -432,9 +401,7 @@ function agoPhrase(ms) {
   return `${m} minute${m === 1 ? '' : 's'} ago`;
 }
 
-// One recipient must not take down another. A trusted contact has one channel, email (no account,
-// so no device token), and Promise.allSettled below keeps a rejection or a dead address to that
-// contact.
+// Settled one by one, so a dead address never costs another contact.
 
 // The people on the sender's current plan, by socket and push (alertFlockMembers).
 const SOS_FLOCK_WINDOW_HOURS = 12;
@@ -458,8 +425,7 @@ const SOS_FLOCK_AUDIENCE_SQL = `SELECT DISTINCT fm.user_id
              OR (b.blocker_id = fm.user_id AND b.blocked_id = $1)
         )`;
 
-// `leg.audienceIds` is set for a LOCATION FOLLOW-UP only: the ids the alert it follows
-// recorded (migration 063).
+// Only for a location follow-up: the ids its alert recorded (migration 063).
 async function alertFlockMembers(io, user, coords, contactsAlerted, alertId = null, leg = {}) {
   const followed = Array.isArray(leg.audienceIds)
     ? leg.audienceIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)
@@ -470,8 +436,8 @@ async function alertFlockMembers(io, user, coords, contactsAlerted, alertId = nu
 
   // the newest alarm that still stands, or the all-clear when none does.
   const audience = members.rows.map((row) => Number(row.user_id));
-  // See "Which alarm a stand-down calls off", above notifyFlockStandDown, for why it is
-  // this clock and this moment.
+  // The alarm's own time, read from the database clock ("Which alarm a stand-down calls off", above
+  // notifyFlockStandDown).
   let toldMs = null;
   if (alertId) {
     const recorded = await pool.query(
@@ -498,8 +464,6 @@ async function alertFlockMembers(io, user, coords, contactsAlerted, alertId = nu
 
   if (members.rows.length === 0) return { notified: 0, recipientIds: [] };
 
-  // The words and the data come from services/sosPushes.js, which pushHelper also builds
-  // from when it has to send this alarm again.
   const { title, body, data: payload } = alarmPush({
     senderId: user.id,
     name: user.name,
@@ -510,15 +474,12 @@ async function alertFlockMembers(io, user, coords, contactsAlerted, alertId = nu
   });
 
   for (const row of members.rows) {
-    // The socket first: somebody with the app open should see this before a
-    // notification tray can draw it.
+    // The socket first: an open app should not wait for the notification tray.
     if (io) io.to(`user:${row.user_id}`).emit('safety_alert', payload);
   }
 
-  // Each push names the alert it belongs to (alertId), for the server only; it is stripped before
-  // anything goes to a device. The alarm and the all-clear share one lock-screen slot, so
-  // services/pushHelper.js uses it to drop an alarm whose alert has been stood down, and to know
-  // which alarm to send again when a stale all-clear lands on it.
+  // `alertId` is for the server only, stripped before a device sees it. pushHelper uses it to drop
+  // an alarm that has been stood down.
   const results = await Promise.allSettled(
     members.rows.map((row) => pushAlways(row.user_id, title, body, {
       ...payload,
@@ -526,24 +487,21 @@ async function alertFlockMembers(io, user, coords, contactsAlerted, alertId = nu
       ...(alertId ? { alertId: String(alertId) } : {}),
     }))
   );
-  // A member with no registered device answers { sent: 0 }, which is not
-  // reached; only a delivered push counts, so the log does not over-report.
+  // Only a delivered push counts as reached.
   const notified = results.filter((r) => r.status === 'fulfilled' && r.value && (r.value.sent || 0) > 0).length;
   console.log(`[Safety] SOS from user ${user.id} reached ${notified} of ${members.rows.length} flock members in the app.`);
   // Written on the alert row by the caller.
   return { notified, recipientIds: members.rows.map((row) => Number(row.user_id)) };
 }
 
-// The flock leg's audience, written on the alert row so the stand-down can go to exactly
-// those people (migration 063).
+// On the alert's row, so the all-clear goes to exactly those people (migration 063).
 function recordFlockRecipients(alertId, leg) {
   // A leg that stood itself down told nobody, and the row already says so.
   if (!alertId || !leg || leg.withdrawn || !Array.isArray(leg.recipientIds)) return null;
   return pool.query('UPDATE emergency_alerts SET flock_recipient_ids = $1::int[] WHERE id = $2', [leg.recipientIds, alertId]);
 }
 
-// The stand-down's audience when the alarm recorded who it reached (migration 063):
-// exactly those people, less anyone banned or blocked since.
+// Exactly those people, less anyone banned or blocked since.
 const SOS_STAND_DOWN_SNAPSHOT_SQL = `SELECT DISTINCT u.id AS user_id
        FROM users u
       WHERE u.id = ANY($2::int[])
@@ -555,10 +513,8 @@ const SOS_STAND_DOWN_SNAPSHOT_SQL = `SELECT DISTINCT u.id AS user_id
              OR (b.blocker_id = u.id AND b.blocked_id = $1)
         )`;
 
-// The app decides by time: an all-clear closes the alarm on screen, and refuses a later tap on one
-// in the tray, only when that alarm's `at` is no later than the all-clear's
-// (frontend/src/services/pushNavigation.js, standDownCovers). Both stamps are read from Postgres's
-// clock.
+// The app closes an alarm only when its `at` is no later than the all-clear's (standDownCovers in
+// frontend/src/services/pushNavigation.js), so both stamps come from Postgres's clock.
 
 // `stoodDownAt` is the stand-down's withdrawn_at in epoch milliseconds.
 async function notifyFlockStandDown(io, user, hoursSinceAlert = 0, recipientIds = null, stoodDownAt = null) {
@@ -573,26 +529,21 @@ async function notifyFlockStandDown(io, user, hoursSinceAlert = 0, recipientIds 
     : await pool.query(SOS_FLOCK_AUDIENCE_SQL, [user.id, windowHours]);
   if (members.rows.length === 0) return { notified: 0 };
 
-  // Built in services/sosPushes.js, like the alarm, so the copy pushHelper
-  // sends again when a phone ended on the wrong push says the same thing.
   const stamped = Number(stoodDownAt);
   const { title, body, data: payload } = allClearPush({
     senderId: user.id,
     name: user.name,
     at: new Date(Number.isFinite(stamped) && stamped > 0 ? stamped : Date.now()).toISOString(),
   });
-  // Rule 3 for the socket event, asked just before it goes: nobody a newer alarm from
-  // this person has reached is told the person is OK.
+  // Nobody a newer alarm has reached is told this person is OK.
   const superseded = await Promise.all(
     members.rows.map((row) => newerSosAlarmReached(row.user_id, payload))
   );
   members.rows.forEach((row, i) => {
     if (io && !superseded[i]) io.to(`user:${row.user_id}`).emit('safety_alert_cancelled', payload);
   });
-  // pushAlways for the same reason the alarm uses it: the person this must
-  // reach may have put the phone down to go help. It also rings through quiet
-  // hours (pushHelper), because anyone it reaches was already woken by the
-  // alarm and is worrying or moving; the all-clear cannot wait for morning.
+  // Rings through quiet hours: the alarm already woke them, and they may have put the phone down to
+  // go and help.
   const results = await Promise.allSettled(
     members.rows.map((row) => pushAlways(row.user_id, title, body, { ...payload, toUserId: String(row.user_id) }))
   );
@@ -608,20 +559,16 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
     // Parsed once, up front, before anything is committed or sent.
     const coords = includeLocation === false ? null : readCoords(latitude, longitude);
     const fixMetres = coords ? readAccuracy(accuracy) : null;
-    // Anything that is not a plausible id reads as "not a follow-up", which is exactly
-    // what an older build sends, so the tag can never cost a delivery.
+    // Anything else reads as "not a follow-up", so the tag can never cost a delivery.
     const followUpId = /^[1-9]\d{0,9}$/.test(String(followUpTo ?? '')) && Number(followUpTo) <= 2147483647
       ? Number(followUpTo)
       : null;
     const freshPress = req.body.fresh === true;
 
-    // Claim phase: cooldown check, contact read, and the emergency_alerts row are one
-    // atomic unit.
     const client = await pool.connect();
     let contacts;
     let userName;
     let alertId;
-    // Whether THIS send is an update to an alert already out, and which kind.
     let updateKind = null; // 'moved' | 'location'
     let updateAgeMs = 0;
     let original = null;
@@ -648,8 +595,7 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
         original = followed;
       }
 
-      // The most recent attempt of ANY kind, plus how many delivered alerts are inside
-      // the escalation window.
+      // The latest attempt of any kind, and how many delivered ones are in the escalation window.
       const recent = await client.query(
         `SELECT id,
                 created_at,
@@ -673,14 +619,12 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
       );
 
       const last = recent.rows[0] || null;
-      // Whether THIS send is an update to an alert already out, and which kind.
       if (last) {
         const ageMs = Number(last.age_ms) || 0;
         const delivered = last.contacts_alerted > 0;
         const withdrawn = last.withdrawn_at != null;
 
-        // The last alert was stood down, and for a while after it nothing untagged goes
-        // out.
+        // For a while after a stand-down nothing untagged goes out.
         let leftMs = withdrawn ? standDownHoldMs(coords, includeLocation, last, freshPress) - ageMs : 0;
         if (followUpId === null && freshPress !== true && (coords != null || includeLocation === true)) {
           const chased = (await client.query(STOOD_DOWN_CHASE_SOURCE_SQL, [req.user.id, STOOD_DOWN_CHASE_HOLD_MS])).rows[0];
@@ -709,8 +653,8 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
           if (!original) original = last;
         }
 
-        // In flight: a claim row with nothing confirmed yet. Only for as long as it can still be
-        // mailed, so a server that stopped halfway does not hold the next press back.
+        // Only while it can still be mailed, so a server that stopped halfway does not hold the
+        // next press back.
         if (stillSending(last) && !locationFollowUp) {
           await client.query('ROLLBACK');
           return res.status(429).json({
@@ -723,8 +667,7 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
           const sentAgo = agoPhrase(ageMs);
           const reached = `${last.contacts_alerted} contact${last.contacts_alerted === 1 ? '' : 's'}`;
 
-          // Same exemption on the delivered side: the first alert is confirmed
-          // out, it just could not say where. Everything else keeps the floor.
+          // The first alert went out but could not say where, so its follow-up is let through.
           if (ageMs < ALERT_FLOOR_MS && !locationFollowUp) {
             await client.query('ROLLBACK');
             return res.status(429).json({
@@ -792,14 +735,13 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
       const user = await client.query('SELECT name FROM users WHERE id = $1', [req.user.id]);
       userName = user.rows[0]?.name || 'A Flock user';
 
-      // Everyone about to be mailed is on the row from the start, unconfirmed until the provider
-      // answers, so a restart in between does not forget who may be holding the alarm.
+      // On the row, unconfirmed, from the start, so a restart does not forget who may hold the
+      // alarm.
       const mailing = contacts.rows
         .filter((c) => isMailableAddress(c.contact_email))
         .map((c) => contactOnRow(c, false));
       const claim = await client.query(
-        // clock_timestamp(): NOW() is when the transaction began, which may be a wait for the lock
-        // ago, and "I'm OK" counts this alert's mailing time from here (SENDING_MAX_MS).
+        // clock_timestamp(): NOW() is when the transaction began, before the wait for the lock.
         `INSERT INTO emergency_alerts (user_id, latitude, longitude, contacts_alerted, flock_recipient_ids, contact_recipients, created_at)
          VALUES ($1, $2, $3, 0, '{}'::int[], $4::jsonb, clock_timestamp() AT TIME ZONE 'UTC') RETURNING id`,
         [req.user.id, coords?.lat ?? null, coords?.lng ?? null, JSON.stringify(mailing)]
@@ -828,8 +770,7 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
     const alerts = [];
     let emailsSent = 0;
 
-    // Fan out and settle: contact 3 is not held hostage by contact 1's slow send, and no
-    // single rejection can abort the loop mid-alert.
+    // All at once, so a slow or failed send holds nobody else back.
     const withEmail = contacts.rows.filter((c) => isMailableAddress(c.contact_email));
 
     // coords is already numeric and in range, so nothing user-controlled reaches this HTML.
@@ -871,8 +812,7 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
 
     for (const c of contacts.rows) {
       if (!isMailableAddress(c.contact_email)) {
-        // The response says which contact could not be reached and why, because
-        // the only person who can fix it is the one reading it.
+        // Which contact and why, because the person reading this is the one who can fix it.
         alerts.push({
           contactName: c.contact_name,
           email: c.contact_email || null,
@@ -899,8 +839,7 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
       return mailed.get(key);
     };
     const settled = await Promise.allSettled(withEmail.map(mailOnce));
-    // Who the stand-down has to reach, whether or not they are still on the list by then
-    // (migration 063).
+    // Whether or not they are still on the list by then (migration 063).
     const recipients = [];
     settled.forEach((outcome, i) => {
       const c = withEmail[i];
@@ -909,7 +848,6 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
       // No answer is not a no: the provider may have taken the email and lost its reply.
       const unsure = !sent && !(result?.refused || result?.skipped);
       if (outcome.status === 'rejected') {
-        // This line put it into Railway's log in full on every send failure.
         console.error('[Safety] Alert email threw for', maskAddress(c.contact_email), outcome.reason?.message);
       }
       alerts.push({
@@ -930,8 +868,7 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
         `[Safety] alert ${alertId} was DELIVERED to ${emailsSent} contact(s) but the count could not be recorded: ${e.message}. The cooldown for this user is not armed.`
       ));
     } else {
-      // Telling someone their SOS failed and then refusing their retry is the worst
-      // behavior in this file.
+      // Somebody told their SOS failed must be able to try again.
       await pool.query(
         `UPDATE emergency_alerts
          SET created_at = NOW() - ($1::int || ' milliseconds')::interval,
@@ -941,8 +878,7 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
       ).catch((e) => console.error('[Safety] Failed to release alert claim:', e.message));
     }
 
-    // Who the alarm reached goes on the row (migration 063) so the all-clear
-    // can go to them; best effort, the live-audience fallback stands otherwise.
+    // Best effort; the live audience is the fallback.
     const flockLeg = {
       fixMetres,
       audienceIds: original && Array.isArray(original.flock_recipient_ids) ? original.flock_recipient_ids : null,
@@ -962,8 +898,7 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
           ? `We cannot tell whether your alert reached ${nameList(unconfirmed)}. ${CALL_911} You can try again right away.`
           : `Your alert could not be delivered to any contact. ${CALL_911} You can try again right away.`,
         canRetry: true,
-        // What the app's stand-down control says rests on these two: none were emailed, or it
-        // could not be confirmed.
+        // The app's "I'm OK" control reads these two.
         contactsAlerted: 0,
         contactsUnconfirmed: unconfirmed.length,
         alertId,
@@ -971,8 +906,7 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
       });
     }
 
-    // App.js puts it straight into the toast that is the only confirmation a frightened
-    // person gets, and it answered the machinery's question rather than theirs.
+    // The app shows this as it stands, so it says who was and was not reached.
     const notReached = contacts.rows.length - emailsSent - unconfirmed.length;
     const parts = [`${namePhrase(alerts.filter((a) => a.sent).map((a) => a.contactName))} been told`];
     if (unconfirmed.length > 0) parts.push(`We could not confirm it reached ${nameList(unconfirmed)}`);
@@ -982,15 +916,13 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
       success: true,
       message: parts.join('. '),
       contactsAlerted: emailsSent,
-      // The app's location chase names this alert when it sends the fix, so
-      // a follow-up can be refused once the person has said they are OK.
+      // So the location sent later names this alert, and is refused after "I'm OK".
       alertId,
       alerts,
     });
 
   } catch (err) {
-    // Every other failure here names 911 and says whether a retry is worth making; the
-    // one that means "we do not know what just happened" said the least.
+    // The outcome is unknown, so it names 911 and says to try again.
     console.error('[Safety] Alert error:', err);
     res.status(500).json({
       error: `Something went wrong on our end and we cannot tell whether your alert went out. ${CALL_911} Try again in a moment.`,
@@ -999,7 +931,6 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
   }
 });
 
-// That matters most in the case that is by far the most common one.
 const CANCEL_WINDOW_MS = 6 * 60 * 60 * 1000;
 const MAX_CANCELS_PER_WINDOW = 3;
 const CANCEL_METER_WINDOW_MS = 15 * 60 * 1000;
@@ -1022,18 +953,15 @@ function allowCancel(userId, now = Date.now()) {
     cancelWrites.set(userId, entry);
   }
   if (entry.count >= MAX_CANCELS_PER_WINDOW) return false;
-  // Never refunded. See MAX_CANCEL_ATTEMPTS_PER_WINDOW: this is the one that
-  // stops a stand-down whose sends always fail from being free forever.
+  // Never given back, so a stand-down whose sends always fail is not free forever.
   if ((entry.attempts || 0) >= MAX_CANCEL_ATTEMPTS_PER_WINDOW) return false;
   entry.count += 1;
   entry.attempts = (entry.attempts || 0) + 1;
   return true;
 }
 
-// An alert reached somebody when a contact's email was accepted, or may have been, or the flock leg
-// addressed anybody. contacts_alerted counts confirmed sends only, and the flock leg runs whatever
-// the email did, so an all-clear gated on the emails alone would leave the alarm on flockmates'
-// phones whenever the mail provider was down.
+// Reached: an email accepted or perhaps accepted, or the flock push addressed anybody. On emails
+// alone, a mail outage would leave the alarm on flockmates' phones.
 function reachedAnybody(row) {
   return (Number(row.contacts_alerted) || 0) > 0
     || (Array.isArray(row.contact_recipients) && row.contact_recipients.length > 0)
@@ -1051,11 +979,8 @@ const STAND_DOWN_COLUMNS = `id, created_at, withdrawn_at, contacts_alerted, floc
                 EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'UTC') - created_at)) * 1000 AS age_ms,
                 FLOOR(EXTRACT(EPOCH FROM (withdrawn_at AT TIME ZONE 'UTC')) * 1000)::bigint AS withdrawn_ms`;
 
-// The union is deduplicated: a contact is mailed one all-clear however many
-// alerts reached them, and a flockmate gets one push. A row from before the
-// snapshot (NULL, migration 064) keeps the fallback it always had: the live
-// flock audience, and the contacts whose address was on the list when that
-// alert went out (`legacyCutoff`, the newest such alert's time).
+// One all-clear each, however many alerts reached them. A row from before the snapshot (NULL,
+// migration 064) falls back to the live audience and the contacts of that time (`legacyCutoff`).
 function standDownCoverage(found, marked = []) {
   const fresh = new Map((marked || []).map((r) => [Number(r.id), r]));
   const rows = (found || []).map((was) => ({ was, now: fresh.get(Number(was.id)) || was }));
@@ -1069,8 +994,7 @@ function standDownCoverage(found, marked = []) {
 
   let flockIds = [];
   for (const { now } of covered) {
-    // NULL is a row from before the snapshot (migration 064) and means the
-    // live audience; an array, even an empty one, is exactly who was told.
+    // NULL is a row from before migration 064; an array, even an empty one, is who was told.
     const snapshot = Array.isArray(now.flock_recipient_ids) ? now.flock_recipient_ids : null;
     if (snapshot === null) { flockIds = null; break; }
     for (const id of snapshot) {
@@ -1099,8 +1023,7 @@ function standDownCoverage(found, marked = []) {
   };
   let legacyCutoff = null;
   for (const { was, now } of covered) {
-    // A recorded empty list is "no contact got this alarm", so nobody gets an
-    // all-clear from it; only the pre-snapshot NULL reads the contact list.
+    // An empty list means no contact got the alarm, so nobody gets an all-clear.
     if (!Array.isArray(now.contact_recipients)) {
       if (legacyCutoff === null) legacyCutoff = now.created_at;
       continue;
@@ -1110,18 +1033,15 @@ function standDownCoverage(found, marked = []) {
       else add(c);
     });
   }
-  // Anybody an earlier "I'm OK" did not tell, or was cut off before it could say, still holds that
-  // alarm, whichever one this is for.
+  // Anybody an earlier "I'm OK" missed still holds that alarm.
   const owed = reached.filter(({ was }) => was.withdrawn_at != null).map(({ now }) => ({
     id: now.id, contacts: (now.contact_recipients || []).filter((c) => c && c.told !== true),
   })).filter((row) => row.contacts.length > 0);
   owed.forEach((row) => row.contacts.forEach(add));
 
   const oldest = covered.length > 0 ? covered[covered.length - 1].now.created_at : null;
-  // When the stand-down covering these alerts took effect, for the all-clear's
-  // `at`: their withdrawn_at, which the statements read as epoch milliseconds
-  // (the column is a naive timestamp, and the driver would read it in this
-  // process's zone). On a repeat that is the earlier stand-down's own time.
+  // Read as epoch milliseconds: the column is naive and the driver would read it in this process's
+  // zone. A repeat gives the first stand-down's time.
   const stamps = covered.map(({ now }) => Number(now.withdrawn_ms)).filter((n) => Number.isFinite(n) && n > 0);
   const stoodDownAt = stamps.length > 0 ? Math.max(...stamps) : null;
   const ids = [...new Set([...covered.map(({ now }) => Number(now.id)), ...owed.map((row) => Number(row.id))])];
@@ -1135,19 +1055,15 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
   try {
     const { timezone } = req.body || {};
 
-    // The same per-user advisory lock the /alert claim takes, so a location follow-up is either
-    // claimed before this (and covered below) or refused after it. Every alert in the window is
-    // marked, one still sending included, whose flock leg then stands itself down. Written before
-    // any all-clear goes out, and kept even if every one fails: it is the person's word, not the
-    // mail provider's.
+    // The /alert claim's lock, so a follow-up is either covered here or refused after. Written
+    // before any all-clear goes out and kept if they fail: it is the person's word.
     const client = await pool.connect();
     let found;
     let marked = [];
     try {
       await client.query('BEGIN');
       await client.query("SELECT pg_advisory_xact_lock(hashtext('safety:' || $1::text))", [String(req.user.id)]);
-      // FOR UPDATE, so a flock leg writing who an alarm rang has finished
-      // before the stand-down is stamped.
+      // So a flock leg still writing who it rang finishes first.
       found = await client.query(
         `SELECT ${STAND_DOWN_COLUMNS}
            FROM emergency_alerts
@@ -1166,9 +1082,8 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
       }
       counted = reached;
 
-      // An alert that has reached nobody is marked too: its flock leg may still be on its way.
-      // withdrawn_at and nothing else: created_at and contacts_alerted are what the
-      // cooldown reads, and this must never block the next real SOS.
+      // Marked too, since its push may still be on its way. Only withdrawn_at: the cooldown reads
+      // the other columns, and this must never block the next SOS.
       const ids = found.rows.map((r) => Number(r.id)).filter((id) => Number.isInteger(id) && id > 0);
       if (ids.length > 0) {
         const withdrawn = await client.query(
@@ -1196,20 +1111,13 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
 
     const cover = standDownCoverage(found.rows, marked);
 
-    // A contact added afterwards never received the alert, and a stand-down is the wrong
-    // first message to send anybody.
+    // A contact added afterwards never got the alarm.
     const hoursSinceAlert = (Date.now() - new Date(cover.oldestAt).getTime()) / 3600000;
-    // The union of every covered alert's recorded audience, or null when one
-    // of them predates the snapshot and the live audience has to be asked.
+    // Null when an alert predates the snapshot, so the live audience is asked.
     const flockIds = cover.flockIds;
     const flockCount = Array.isArray(flockIds) ? flockIds.length : 0;
-    // A push the alarm queued for a retry (a device that timed out) must not
-    // be released after the all-clear: it would put "X needs help" back on a
-    // lock screen minutes after "X says they are OK". Best effort, and not the
-    // only guard: a retry queued after this runs, by a send that was still out
-    // at the provider's deadline, is dropped when it is released, because
-    // services/pushHelper.js sends no alarm for an alert that has been stood
-    // down (withdrawn_at).
+    // Or a retry would put "needs help" back after "is OK". pushHelper also drops an alarm that was
+    // stood down, for one queued after this.
     pool.query(
       `DELETE FROM push_outbox WHERE data->>'type' = 'safety_alert' AND data->>'fromUserId' = $1`,
       [String(req.user.id)]
@@ -1218,12 +1126,8 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
       console.error('[Safety] Flock stand-down fan-out failed:', fanErr?.message);
     });
 
-    // The contacts the alarms' emails reached, as recorded on each row; a
-    // contact removed since still gets the all-clear, because they still
-    // hold the alarm. An alarm still being mailed is waited for first. A row
-    // from before migration 063 falls back to the list as it stood when that
-    // alarm went out, merged in without repeating anybody the recorded lists
-    // already name.
+    // The contacts recorded on each row, one removed since included. A row from before migration
+    // 063 uses the list as it was then.
     let { contacts: withEmail, ids: coveredIds, alreadyTold } = cover;
     const alertIds = found.rows.map((r) => Number(r.id));
     let now = found;
@@ -1313,15 +1217,13 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
         <p style="color:#9ca3af;font-size:11px">This is an automated safety message from the Flock app. Replying to this message does not reach ${safeName}.</p>
       </div>`;
 
-    // Pressing SOS again can overtake an all-clear the mail provider is slow with, and one that
-    // lands on a live alarm is worse than none.
+    // An all-clear that lands on a live alarm is worse than none.
     const noNewerAlarm = async () => (await pool.query(
       'SELECT 1 FROM emergency_alerts WHERE user_id = $1 AND id > $2 LIMIT 1',
       [req.user.id, Math.max(...alertIds)]
     )).rows.length === 0;
 
-    // The whole reason a hard bounce does not stop an SOS is that a trusted contact never
-    // subscribed to anything and a deliverability fact is not a refusal.
+    // The do-not-mail list does not stop this: a trusted contact never subscribed to anything.
     const settled = await Promise.allSettled(
       withEmail.map((c) => sendAlertEmail(
         c.contact_email,
@@ -1359,8 +1261,7 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
 
     // Best-effort and never awaited by the response.
     if (told.length === 0) {
-      // The meter is given back, because an attempt that reached nobody has not withdrawn
-      // anything.
+      // An attempt that reached nobody has not withdrawn anything.
       giveBackCancel(req.user.id);
       return res.status(502).json({
         success: false,
@@ -1396,10 +1297,7 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
   }
 });
 
-// ── Share location with trusted contacts ──
-// Cooldown: sharing your location is a deliberate act, not a loop. 10 min
-// between sends per user keeps the email path un-abusable (SOS has its own
-// route and is NOT limited by this).
+// 10 minutes between sends. SOS has its own route and no such limit.
 const shareCooldowns = new Map();
 const SHARE_COOLDOWN_MS = 10 * 60 * 1000;
 const SHARE_COOLDOWN_MAX = 5000;
@@ -1408,8 +1306,7 @@ router.post('/share-location', authenticate, async (req, res) => {
   let giveBackWait = () => {};
   try {
     const { latitude, longitude, timezone } = req.body;
-    // Unlike /alert, a location share with no usable location is pointless, so this is a 400. The
-    // range check accepts 0, the equator and the prime meridian.
+    // Without a location there is nothing to share. 0 is a real coordinate.
     const coords = readCoords(latitude, longitude);
     if (!coords) {
       return res.status(400).json({ error: 'Location required' });
@@ -1422,8 +1319,7 @@ router.post('/share-location', authenticate, async (req, res) => {
     }
     shareCooldowns.set(req.user.id, now);
     giveBackWait = () => shareCooldowns.set(req.user.id, last);
-    // Expire what is actually stale instead, and only then evict oldest-first (matching
-    // checkin.js's tapCache).
+    // Expired first, then the oldest.
     if (shareCooldowns.size > SHARE_COOLDOWN_MAX) {
       for (const [k, ts] of shareCooldowns) {
         if (now - ts >= SHARE_COOLDOWN_MS) shareCooldowns.delete(k);
@@ -1457,12 +1353,8 @@ router.post('/share-location', authenticate, async (req, res) => {
     try { time = new Date().toLocaleString('en-US', { timeZone: tz, timeZoneName: 'short' }); }
     catch { time = `${new Date().toLocaleString('en-US', { timeZone: 'UTC' })} UTC`; }
 
-    // One body per recipient, because each carries that recipient's own stop
-    // link. The footer says who put the address on a Safety screen, which the
-    // contact is told nowhere else (adding a contact mails nobody), and how to
-    // stop these emails without signing in. See sendShareEmail for why this is
-    // optional mail, and the stop page (routes/unsubscribe.js) for what the
-    // link does. An SOS is not stopped by it, and the footer says that too.
+    // One body each, because each has its own stop link. The footer says who added them, which
+    // nothing else tells them, and that an SOS is not stopped by it.
     const shareBody = (stopUrl) => {
       const stop = stopUrl
         ? `<a href="${escapeHtml(stopUrl)}" style="color:#6b7280">Stop location emails to this address</a>.`
@@ -1485,12 +1377,10 @@ router.post('/share-location', authenticate, async (req, res) => {
 
     let emailsSent = 0;
     let emailsSkipped = 0;
-    // Refused by the recipient's own "Stop location emails": the list working,
-    // not a failure a retry could clear.
+    // Refused because this person asked for these to stop, not a failure.
     let emailsStopped = 0;
 
-    // The callback is async so that a throw while building one recipient's link is that
-    // recipient's rejected send, not the whole share's 500.
+    // async, so a throw while building one link rejects one send.
     const withEmail = contacts.rows.filter((c) => isMailableAddress(c.contact_email));
     emailsSkipped = contacts.rows.length - withEmail.length;
     const subject = `📍 ${safeSubjectText(userName)} shared their location with you`;
@@ -1551,8 +1441,7 @@ module.exports.__test = {
   EMAIL_RE,
   MAX_TRUSTED_CONTACTS,
   readContactFields,
-  // The column widths these have to stay under live in the migrations, and a limit wider
-  // than its column is a 22001 served as "Failed to add contact".
+  // A limit wider than its column would be a 500.
   FIELD_LIMITS,
   phoneError,
   MIN_PHONE_DIGITS,

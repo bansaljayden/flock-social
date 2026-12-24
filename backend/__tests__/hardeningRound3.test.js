@@ -29,7 +29,7 @@ test('safety: the audience is written before the alarm, and empty snapshots are 
   assert.match(src, /flock_recipient_ids : null;/);
   // The stand-down reads every covered alert's recorded contacts, and only a
   // pre-snapshot NULL falls back to the contact list; an empty list is nobody.
-  assert.match(src, /\/\/ A recorded empty list is "no contact got this alarm"[\s\S]{0,200}if \(!Array\.isArray\(now\.contact_recipients\)\) \{/);
+  assert.match(src, /for \(const \{ was, now \} of covered\) \{[\s\S]{0,200}if \(!Array\.isArray\(now\.contact_recipients\)\) \{/);
   const mig = read('migrations/064_emergency_alert_snapshot_sentinel.sql');
   assert.match(mig, /ALTER COLUMN flock_recipient_ids DROP DEFAULT/);
   assert.match(mig, /SET flock_recipient_ids = NULL, contact_recipients = NULL/);
