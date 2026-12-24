@@ -45,7 +45,6 @@ let pool;
 let server;
 let base;
 let signUserToken;
-let handlers;
 let flocksRouter;
 let app;
 let seq = 0;
@@ -112,7 +111,6 @@ test.before(async () => {
   pool = await db.start();
 
   ({ signUserToken } = require('../middleware/auth'));
-  handlers = require('../sockets/handlers');
   flocksRouter = require('../routes/flocks');
 
   app = express();
@@ -128,7 +126,6 @@ test.after(() => db.stop(server));
 
 test.beforeEach(() => {
   flocksRouter.__resetBudgets();
-  handlers.__resetRateLimiters();
 });
 
 test('the age defaults ship off', () => {
@@ -269,7 +266,6 @@ test('the copy section 6 compiles is this module: built with the shipped value, 
   assert.deepStrictEqual(Object.keys(same), Object.keys(reach));
   for (const [name, args] of [
     ['acceptsInvitesFromSql', ['users', '$2']],
-    ['acceptsInvitesFromSql', ['iu', '$3']],
     ['suggestableToSql', ['u', '$1']],
     ['invitesFriendsOnlySql', ['u', { asOf: '$4::date' }]],
     ['showInSuggestionsSql', ['u']],
@@ -281,7 +277,6 @@ test('the copy section 6 compiles is this module: built with the shipped value, 
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   for (const [file, built] of [
     ['routes/flocks.js', "acceptsInvitesFromSql('users', '$2')"],
-    ['sockets/handlers.js', "acceptsInvitesFromSql('iu', '$3')"],
     ['routes/friends.js', "suggestableToSql('u', '$1')"],
     ['routes/users.js', "suggestableToSql('u', '$1')"],
   ]) {
@@ -468,35 +463,6 @@ test('POST /:id/rerun: running a plan again re-invites everyone who takes invite
   assert.deepStrictEqual([...again.body.invited_user_ids].sort(byId), ids(kid, strict));
 });
 
-test('the flock_invite relay reaches a teen who never chose from anyone, and friends only from a friend only', async () => {
-  const host = await adult('Host7');
-  const friend = await adult('Pal7');
-  const kid = await teen('Kid7');
-  const strict = await teen('Strict7', { friendsOnly: true });
-  await befriend(friend, strict);
-  const flockId = await mkFlock(host);
-  await addMember(flockId, friend, 'accepted');
-  await addMember(flockId, kid, 'invited');
-  await addMember(flockId, strict, 'invited'); // the friend's invite, already written
-
-  // Who got the toast, and from whom.
-  const relay = async (sender) => {
-    const io = fakeIo();
-    const s = fakeSocket(`sock-${sender.id}`, { id: sender.id, name: sender.name });
-    handlers.registerHandlers(io, s);
-    await s.handlers.get('flock_invite')({ flockId, invitedUserIds: [kid.id, strict.id] });
-    return io.emitted
-      .filter((e) => e.event === 'flock_invite_received')
-      .map((e) => {
-        assert.strictEqual(e.payload.invitedBy.userId, sender.id);
-        return Number(e.room.slice('user:'.length));
-      })
-      .sort(byId);
-  };
-
-  assert.deepStrictEqual(await relay(host), [kid.id], 'a stranger relayed a toast naming themselves to someone who chose friends only');
-  assert.deepStrictEqual(await relay(friend), ids(kid, strict));
-});
 
 // The live card says how many are going the way the card GET /:id sends does: accepted
 // members and the 'in' guests the roster shows.

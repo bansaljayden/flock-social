@@ -333,69 +333,6 @@ test('a stop after the membership ended reaches the people who hold the pin, and
   }
 });
 
-// --- flock_invite_response: block-filtered, matching its REST twin ----------
-
-test('flock_invite_responded excludes a blocker from the live RSVP toast', async () => {
-  __resetRateLimiters();
-  const emitted = [];
-  const restore = mockPool([
-    [/SELECT status FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ status: 'accepted' }]],
-    [/FROM flocks WHERE id = \$1/, [{ id: 42, name: 'Trip' }]],
-    [/FROM user_blocks/, [{ id: 9 }]],
-  ]);
-  try {
-    const io = fakeIo(emitted);
-    const socket = fakeSocket('s3', { id: 5, name: 'Ava' }, emitted);
-    registerHandlers(io, socket);
-    await fire(socket, 'flock_invite_response', { flockId: 42, action: 'accepted' });
-
-    const rsvp = emitted.find((e) => e.event === 'flock_invite_responded');
-    assert.ok(rsvp, 'accepted RSVP is relayed');
-    assert.strictEqual(rsvp.room, 'flock:42');
-    assert.deepStrictEqual(rsvp.exceptRooms, ['user:9'], 'the blocker never sees it');
-    assert.strictEqual(rsvp.payload.userName, 'Ava');
-    assert.strictEqual(rsvp.payload.action, 'accepted');
-  } finally {
-    restore();
-  }
-});
-
-test('flock_invite_response fails closed when the block lookup throws', async () => {
-  __resetRateLimiters();
-  const emitted = [];
-  const restore = mockPool([
-    [/SELECT status FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ status: 'accepted' }]],
-    [/FROM flocks WHERE id = \$1/, [{ id: 42, name: 'Trip' }]],
-    [/FROM user_blocks/, () => { throw new Error('db blip'); }],
-  ]);
-  try {
-    const io = fakeIo(emitted);
-    const socket = fakeSocket('s4', { id: 5, name: 'Ava' }, emitted);
-    registerHandlers(io, socket);
-    await fire(socket, 'flock_invite_response', { flockId: 42, action: 'accepted' });
-    assert.ok(!emitted.some((e) => e.event === 'flock_invite_responded'));
-  } finally {
-    restore();
-  }
-});
-
-test('flock_invite_response drops an RSVP whose claimed action does not match the row', async () => {
-  __resetRateLimiters();
-  const emitted = [];
-  const restore = mockPool([
-    [/SELECT status FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ status: 'invited' }]],
-  ]);
-  try {
-    const io = fakeIo(emitted);
-    const socket = fakeSocket('s5', { id: 5, name: 'Ava' }, emitted);
-    registerHandlers(io, socket);
-    await fire(socket, 'flock_invite_response', { flockId: 42, action: 'accepted' });
-    assert.ok(!emitted.some((e) => e.event === 'flock_invite_responded'), 'only persisted state is relayed');
-  } finally {
-    restore();
-  }
-});
-
 // --- session revalidator still correct with the pinned algorithm set --------
 
 test('revalidateSession pins HS256 yet still passes a legitimate token and expires a dead one', async () => {

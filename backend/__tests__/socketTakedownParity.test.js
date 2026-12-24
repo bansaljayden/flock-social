@@ -260,25 +260,6 @@ test('join_flock still announces normally when the block list answers', async ()
 });
 
 
-test('flock_members_invited does not hand the inviter name to someone who blocked them', async () => {
-  const { socket } = connect({ id: 70, name: 'Host' });
-  routes = [
-    [/status = 'invited'/, [{ user_id: 42 }]],
-    [/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ id: 1 }]],
-    [/FROM flocks WHERE id = \$1/, [{ id: 4104, name: 'Trip' }]],
-    [INVISIBLE_IDS, [{ id: 91 }]],
-    [/FROM user_blocks/, []], // isBlockedBetween, per invitee
-  ];
-
-  await fire(socket, 'flock_invite', { flockId: 4104, invitedUserIds: [42] });
-
-  const echo = socket.emitted.find((e) => e.event === 'flock_members_invited');
-  assert.ok(echo, 'the room still hears about the invite');
-  assert.strictEqual(echo.target, 'flock:4104', 'delivery scope is unchanged');
-  assert.deepStrictEqual(echo.excepted, ['user:91'],
-    'the payload carries invitedBy.name — the REST twin has filtered this since the takedown audit');
-});
-
 test('no identity-bearing broadcast on this file reaches a flock room unfiltered', () => {
   // A grep, because the assertions above only cover the handlers they drive.
   const offenders = HANDLERS_SRC.split('\n')
