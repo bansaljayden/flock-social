@@ -751,8 +751,6 @@ module.exports = {
   parseReceipt,
   FORMATS: Object.keys(PARSERS),
   htmlToLines,
-  textLines,
-  decodeEntities,
   moneyLine,
   moneyIn,
   dateIn,

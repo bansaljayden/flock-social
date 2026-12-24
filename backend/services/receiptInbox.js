@@ -982,7 +982,6 @@ module.exports = {
   confirmReceipt,
   dismissReceipt,
   ignoredSinceStart,
-  DEFAULT_INBOX_LOCAL_PART,
   __testing: {
     canonicalAddress,
     isOwner,
