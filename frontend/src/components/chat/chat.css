@@ -58,8 +58,6 @@
 }
 
 [data-theme="dark"] {
-  /* Geometry is not restated on purpose: a measurement does not change with the theme,
-     and two copies of 1.7px is how one of them goes stale. */
   --chat-quote-bg: rgba(241, 237, 224, 0.08);
   --chat-pill-bg: #f1ede0;
   --chat-pill-ink: #0f172a;
@@ -111,8 +109,6 @@
   transition: none;
 }
 
-/* The callout is already off for the whole row above; this rule exists for the other half
-   of that decision. */
 .chat-row-body {
   -webkit-touch-callout: none;
   -webkit-user-select: text;
@@ -133,7 +129,6 @@
   border: 0;
 }
 
-/* This button is that way in. */
 .chat-actions-key {
   position: absolute;
   width: 1px;
