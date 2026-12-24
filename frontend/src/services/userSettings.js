@@ -1,7 +1,6 @@
 import { getUserSettings, updateUserSettings, isLoggedIn } from './api';
 
-// Map of synced setting keys → localStorage keys
-// Keep this list in sync with the state initializers that read from localStorage.
+// Synced setting -> localStorage key. Keep in sync with the state initializers that read them.
 const SYNCED_KEYS = {
   theme: 'flock-theme',
   themeMode: 'flock-theme-mode',
@@ -10,42 +9,39 @@ const SYNCED_KEYS = {
   sosCorner: 'flock_sos_corner',
   pinnedFlockIds: 'flock_pinned',
   flockOrder: 'flock_order',
-  // Dropped rather than repointed at flockVenueOnboardingComplete, which is the key that
-  // is really used.
+  // Venue onboarding is not synced (flockVenueOnboardingComplete).
   userMode: 'flockUserMode',
   locationEnabled: 'flock_location_enabled',
   safetyOn: 'flock_safety_on',
   userInterests: 'flock_interests',
-  // Crowd alerts opt-out (the pre-peak push).
+  // The pre-peak push.
   crowdAlerts: 'flock_crowd_alerts',
 };
 
 const JSON_KEYS = new Set(['pinnedFlockIds', 'flockOrder', 'userInterests']);
 
-// THE String() LANDMINE — read before adding a synced key.
+// READ BEFORE ADDING A SYNCED KEY: everything not in JSON_KEYS is stored with String(), so an array
+// or an object must be listed there.
 
 let pending = {};
 let timer = null;
 
-// A flush now waits for the write on the wire to settle, and what queued meanwhile goes
-// next, merged, newest value winning.
+// One write on the wire at a time; what queues meanwhile goes next, merged.
 let writing = false;
 let retryTimer = null;
 let retryDelay = 0;
 
 let session = 0;
 
-// pullSettings leaves those keys out of what it writes and hands on, so the screen keeps
-// the change and the account gets it.
+// pullSettings leaves these keys alone, so the screen keeps the change and the account gets it.
 const queuedAt = {};
 const settledAt = {};
 const inFlight = {};
-// Pulls are ordered by a count, not the clock: two asked in one millisecond
-// tied, and the older answer could land last and be applied.
+// A count, not the clock: two asked in one millisecond tied.
 let askCount = 0;
 let appliedAsk = 0;
 
-// A pull reads it as it starts (takeOwed).
+// Edits not yet confirmed by the server, kept across a reload (takeOwed).
 const OWED_KEY = 'flock_settings_owed';
 function readOwed() {
   try {
@@ -74,8 +70,7 @@ function forgetOwed(key, value) {
   writeOwed(record);
 }
 
-// What this does not cover: two tabs that each send an edit of the SAME key with both
-// requests on the wire at once can commit in either order on the server.
+// Not covered: two tabs sending the same key at once can commit in either order.
 const unverifiable = {};
 function localForm(key, value) {
   if (value === null || value === undefined) return null;
@@ -120,8 +115,7 @@ function settleOwed(payload) {
   });
   writeOwed(record);
 }
-// At a pull's start: what the record says is owed and this tab has nothing
-// newer for goes into the queue, counted as newer than the pull's answer.
+// At a pull's start: what is owed goes into the queue, counted as newer than the pull's answer.
 function takeOwed() {
   const record = readOwed();
   const now = Date.now();
@@ -135,8 +129,7 @@ function takeOwed() {
   return took;
 }
 
-// latestPull() hands that answer over when the listener attaches, numbered so it is taken
-// once, and checked again against anything this device changed since.
+// latestPull() hands the answer to a listener that attached late, numbered so it is taken once.
 let pullSeq = 0;
 let lastPull = null;
 
@@ -156,7 +149,7 @@ function newerHere(key, askedAt) {
   return settledAt[key] !== undefined && settledAt[key] >= askedAt;
 }
 
-// When it is not, it is recorded as held, because the caller is about to send it.
+// Recorded as held when it is not the same, because the caller is about to send it.
 export function sameAsAccount(held, key, value) {
   const json = JSON.stringify(value);
   if (held[key] === json) return true;
@@ -176,11 +169,9 @@ export function queueSync(partial) {
   timer = setTimeout(flush, 600);
 }
 
-// Lost on the way, or a server that could not take it just then (a deploy, a busy minute).
 const worthAnotherTry = (err) => Boolean(err) && (err.isNetworkError || err.status === 429 || err.status >= 500);
 
-// Sends what is queued, unless a write is already on the wire (it sends
-// this when it settles). Returns the write, which never rejects, or null.
+// Returns the write, which never rejects, or null.
 function flush() {
   if (timer) { clearTimeout(timer); timer = null; }
   if (writing) return null;
@@ -204,8 +195,7 @@ function flush() {
       settledAt[key] = at;
     });
   };
-  // What queued while this was on the wire goes next, unless its own
-  // debounce is still running, whichever session it belongs to.
+  // Unless its own debounce is still running.
   const next = () => { if (!timer && Object.keys(pending).length > 0) flush(); };
   return updateUserSettings(payload).then(() => {
     settle();
@@ -216,11 +206,10 @@ function flush() {
     next();
   }, (err) => {
     settle();
-    // A write for a session that has ended: its settings are not the next
-    // account's, so it is neither re-queued nor announced.
+    // The session has ended: neither re-queued nor announced.
     if (mine !== session) { next(); return; }
     console.warn('[settings] sync failed:', err.message);
-    // Dropped, it would also be undone: the next launch takes the account's older value.
+    // Dropped, the next launch would take the account's older value.
     const retryable = worthAnotherTry(err);
     if (retryable) {
       pending = { ...payload, ...pending };
@@ -237,15 +226,14 @@ function flush() {
 
 function retryLater() {
   if (retryTimer) return;
-  // Armed whatever the device says about being online.
+  // Whatever the device says about being online.
   retryDelay = Math.min(retryDelay ? retryDelay * 2 : 5000, 5 * 60 * 1000);
   retryTimer = setTimeout(() => { retryTimer = null; flush(); }, retryDelay);
 }
 
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
-    // Flush anything a dead spot stranded. queueSync({}) merges nothing and
-    // arms the normal debounce timer over the surviving pending payload.
+    // Arms the debounce over what a dead spot stranded.
     if (Object.keys(pending).length > 0) queueSync({});
   });
   window.addEventListener('flock-session-cleared', () => {
@@ -279,13 +267,12 @@ function readLocalSettings() {
 
 export async function pullSettings() {
   if (!isLoggedIn()) return null;
-  // A session is live: what is still owed (by an earlier load, or by another
-  // tab that has not sent it yet) goes up, and outranks this pull's answer.
+  // What is still owed goes up, and outranks this pull's answer.
   if (takeOwed() || (Object.keys(pending).length > 0 && !timer)) queueSync({});
   const askedAt = Date.now();
   const ask = ++askCount;
   const mine = session;
-  // The part of `values` this device holds nothing newer for.
+  // What this device holds nothing newer for.
   const takeable = (values) => {
     const out = {};
     Object.keys(values).forEach((key) => { if (!newerHere(key, askedAt)) out[key] = values[key]; });
@@ -298,8 +285,7 @@ export async function pullSettings() {
     const serverHasSettings = settings && typeof settings === 'object' && Object.keys(settings).length > 0;
 
     if (!serverHasSettings) {
-      // First-time sync: this account has nothing saved, so this device's values become
-      // the account's.
+      // The account has nothing saved, so this device's values become the account's.
       const local = takeable(readLocalSettings());
       if (Object.keys(local).length > 0) {
         queueSync(local);
@@ -310,11 +296,10 @@ export async function pullSettings() {
       return local;
     }
 
-    // Only what this device holds nothing newer for is written and handed on.
     const taken = takeable(settings);
     for (const [key, lsKey] of Object.entries(SYNCED_KEYS)) {
       if (taken[key] === undefined) continue;
-      // A null is a value the account cleared (Switch mode sends userMode: null).
+      // A value the account cleared.
       try {
         if (taken[key] === null) { localStorage.removeItem(lsKey); continue; }
         const value = JSON_KEYS.has(key) ? JSON.stringify(taken[key]) : String(taken[key]);
