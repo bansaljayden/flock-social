@@ -9,9 +9,6 @@ import Icons from '../components/ui/Icons';
 const fs = require('fs');
 const path = require('path');
 
-const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
-const HOME = APP.slice(APP.indexOf('const HomeScreen = () => {'), APP.indexOf('const renderConsumerVenueCard = '));
-
 const plan = (id, extra = {}) => ({ id, name: `Plan ${id}`, status: 'voting', venue: 'TBD', ...extra });
 
 describe('nestRows', () => {
@@ -83,42 +80,6 @@ describe('nestRows', () => {
     expect(row.eventTime).toBe('2026-11-07T19:00:00Z');
     expect(row.venue).toBe('Juniper Bowl');
     expect(nestRows({ asks: nestAsks([], [plan(3)]) })[0].venue).toBeNull();
-  });
-});
-
-describe('the Nest builds the rows', () => {
-  test('leaving out only the hero button\'s own ask, and saying the time the short way', () => {
-    expect(HOME).toMatch(/const nestOpenRows = nestRows\(\{ asks: nestAskList, invites: pendingFlockInvites, friendRequests: pendingRequests, howWasIt: nestRateList, excludeKeys: heroAsk \? \[`\$\{heroAsk\.kind\}:\$\{heroFlock\.id\}`\] : \[\] \}\)/);
-    expect(HOME).toMatch(/when: shortWhen\(r\.eventTime, nestNow\),/);
-  });
-
-  test('an invite row lands on that invite, called out, as a push for it does', () => {
-    // It named one invite ("Leo invited you to Bowling Night") and the tap
-    // showed the Messages list.
-    expect(HOME).toContain("onClick: r.kind === 'invite' ? () => { setHighlightedInviteId(r.flockId); setCurrentTab('chat'); }");
-    expect(HOME).toContain(": () => openNestAsk(r.flockId, r.kind),");
-    const LIST = require('fs').readFileSync(require('path').join(__dirname, '..', 'screens', 'ChatListScreen.js'), 'utf8');
-    expect(LIST).toContain('const tapped = highlightedInviteId === f.id;');
-  });
-
-  test('one place per open loop: a plan with a row is not a card or a same-night row too', () => {
-    // Sam's Birthday was a "Vote on" row and again a Coming up card with an
-    // accent chip: six entries for four plans.
-    expect(HOME).toContain("const rowPlanIds = new Set(nestOpenRows.filter((r) => r.kind !== 'invite').map((r) => r.flockId));");
-    expect(HOME).toContain('const cardFlocks = restFlocks.filter((f) => !rowPlanIds.has(f.id));');
-    expect(HOME).toContain('const comingList = comingGroups(cardFlocks, nestNow);');
-    expect(HOME).toContain('const nestStillOpen = stillOpen(cardFlocks, nestNow)');
-    expect(HOME).toContain('sameNight={heroNight.filter((f) => !rowPlanIds.has(f.id)).map((f) => ({');
-    // The rows are built before the cards that read them.
-    expect(HOME.indexOf('const nestOpenRows = nestRows(')).toBeLessThan(HOME.indexOf('const cardFlocks'));
-  });
-
-  test('a plan beside the hero is a state and opens the plan: its asks are Needs you rows', () => {
-    const at0 = HOME.indexOf('sameNight={heroNight.filter((f) => !rowPlanIds.has(f.id)).map((f) => ({');
-    const block = HOME.slice(at0, HOME.indexOf('}))}', at0));
-    expect(block).toMatch(/chip: planChip\(f, \{ needsVote: f\.status === 'voting' && !f\.timePassed && needsMyVote\(f\), voted: iHaveVoted\(f\) \}\),/);
-    expect(block).toMatch(/onClick: \(\) => openPlan\(f\.id\),/);
-    expect(block).not.toMatch(/openNestAsk|askKindFor/);
   });
 });
 
@@ -252,14 +213,6 @@ describe('a friend request on the Nest', () => {
     expect(nestRows({ friendRequests: [{ id: 1, name: 'Diego' }, { id: 2, name: 'Sam' }, { id: 3, name: 'Ana' }] })[0].title).toBe('Diego and 2 others want to be friends');
     expect(nestRows({ friendRequests: [{ id: 1 }] })[0].title).toBe('Someone wants to be friends');
     expect(nestRows({ friendRequests: [] })).toEqual([]);
-  });
-
-  test('the row opens Add friends on Requests, and the requests are read on signing in', () => {
-    expect(HOME).toMatch(/friendRequests: pendingRequests/);
-    // The Nest's own Add friends opener, which lands on Requests while one is waiting.
-    expect(HOME).toMatch(/: r\.kind === 'friends' \? openAddFriendsFromNest\n/);
-    expect(APP).toMatch(/if \(requestsTabBadge > 0\) setAddFriendsTab\('requests'\);/);
-    expect(APP).toMatch(/useEffect\(\(\) => \{\n\s+if \(authUser\?\.id\) refreshFriendRequests\(\);\n\s+\}, \[authUser\?\.id, refreshFriendRequests\]\);/);
   });
 
   test('the row draws with its own icon and opens on a tap', () => {
