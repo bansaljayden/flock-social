@@ -28,6 +28,8 @@ const {
   toLiveImageShape,
   CHAT_IMAGE_MAX_BYTES,
   sanitizeStoredImage,
+  readImageThumb,
+  EMPTY_MESSAGE,
   IMAGE_TOO_LARGE_MESSAGE,
   IMAGE_FORMAT_MESSAGE,
   markFlockDelivered,
@@ -68,17 +70,6 @@ function messageBody(req) {
     tooLarge: image !== null && Buffer.byteLength(image, 'utf8') > CHAT_IMAGE_MAX_BYTES,
   };
 }
-
-// The full image stays stored for a future full-size viewer.
-const THUMB_MAX_BYTES = 96 * 1024;
-function readImageThumb(value) {
-  if (typeof value !== 'string') return null;
-  if (!/^data:image\//.test(value)) return null;
-  if (Buffer.byteLength(value, 'utf8') > THUMB_MAX_BYTES) return null;
-  return value;
-}
-const EMPTY_MESSAGE = 'Message is required';
-
 
 async function verifyFlockMember(flockId, userId) {
   const result = await pool.query(

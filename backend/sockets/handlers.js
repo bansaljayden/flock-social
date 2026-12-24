@@ -28,7 +28,7 @@ const roomUsers = new Map(); // String(flockId) -> Map(socketId -> { userId, flo
 
 // Stored, and sent to every member with each page of history. routes/messages.js imports it.
 const CHAT_IMAGE_MAX_BYTES = 1024 * 1024;
-// As readImageThumb in routes/messages.js: a bad thumbnail is dropped, never the message.
+// A bad thumbnail is dropped, never the message.
 const THUMB_MAX_BYTES = 96 * 1024;
 function readImageThumb(value) {
   if (typeof value !== 'string') return null;
@@ -40,7 +40,6 @@ function readImageThumb(value) {
 // Wording for the refusals below.
 const IMAGE_TOO_LARGE_MESSAGE = 'That photo is too large to send. Try a smaller one.';
 const IMAGE_FORMAT_MESSAGE = 'Unsupported image format';
-// Matches routes/messages.js's EMPTY_MESSAGE exactly, for the same reason.
 const EMPTY_MESSAGE = 'Message is required';
 const MESSAGE_TOO_LONG_MESSAGE = 'Message too long (max 5000 characters)';
 
@@ -1766,6 +1765,7 @@ module.exports = {
   restampImageMime,
   // What the write paths actually call: restamp, then strip EXIF/XMP/IPTC.
   sanitizeStoredImage,
+  readImageThumb,
   IMAGE_TOO_LARGE_MESSAGE,
   IMAGE_FORMAT_MESSAGE,
   EMPTY_MESSAGE,
