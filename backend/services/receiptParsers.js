@@ -212,7 +212,6 @@ function cadenceOfPeriod(period) {
   return null;
 }
 
-// The words a product name carries about how often it renews.
 function cadenceOfWords(text) {
   const s = String(text || '');
   if (/\b(annual|annually|yearly|1 year|per year|a year)\b/i.test(s)) return 'yearly';
@@ -446,7 +445,6 @@ function parseStripe(mail) {
 // The older is a table with a copy of itself for phones further down (class
 // aapl-mobile-div), so only the part before that copy is read.
 
-// Lines inside an item that are never its product.
 const APPLE_META = /^(Renews|Renewal|Renewed|Expires|Expired|Ends|Ended|In-App Purchase|Report a Problem|Write a Review|Free Trial|Trial|Cancel|Manage)\b/i;
 
 function appleItem(chunkLines) {
@@ -615,7 +613,6 @@ function parseFastSpring(mail) {
     if (m) items.push({ name: m[1].trim(), cents: toCents(m[3], m[4]) });
   }
   if (!items.length) {
-    // The HTML puts the name in a heading and the price beside "x 1".
     const all = htmlToLines(mail.html);
     const at = all.findIndex((l) => /^Your Order$/i.test(l));
     if (at !== -1 && all[at + 1]) items.push({ name: all[at + 1], cents: null });
@@ -646,8 +643,6 @@ function parseFastSpring(mail) {
     }],
   });
 }
-
-// "Your invoice is available", "Invoice ID", "Due date" and "Amount".
 
 function parseCloudflare(mail) {
   const lines = mail.text ? textLines(mail.text) : htmlToLines(mail.html);

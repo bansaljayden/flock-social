@@ -30,10 +30,8 @@ const SENDERS = [
 // Senders a test adds beside the real ones (__testing.addSenders).
 let addedSenders = [];
 
-// The reconciled lines, by name, for the rows and the log.
 const LINE_NAMES = { railway: 'Railway', 'google-cloud': 'Google Cloud' };
 
-// What each kind of dropped email is, for the log line and the dashboard.
 const IGNORED_WORDS = {
   no_email_id: 'no usable email id in the event',
   not_recorded: 'read, and the database would not take it',
@@ -99,7 +97,6 @@ function addressesIn(value) {
   return out;
 }
 
-// '"Railway Corporation" <invoice@stripe.com>' -> { name, address }.
 function parseFrom(value) {
   const v = typeof value === 'string' ? value.trim() : '';
   const address = (addressesIn(v)[0] || '').toLowerCase() || null;
@@ -137,7 +134,6 @@ function extraSenders() {
     .filter((s) => s.indexOf('@') > 0 && s.indexOf('@') === s.lastIndexOf('@'));
 }
 
-// The list entry for a From address and display name, or null.
 function senderEntry(address, name, { nameUnknown = false } = {}) {
   const a = String(address || '').trim().toLowerCase();
   if (!a) return null;
@@ -310,7 +306,6 @@ const labelOf = (row) => (row.product ? `${row.vendor}, ${row.product}` : row.ve
 
 const newestFirst = (rows) => [...rows].sort((a, b) => String(b.lastChargedOn || '').localeCompare(String(a.lastChargedOn || '')) || b.id - a.id);
 
-// The App Store's half of planExpense below.
 function planAppStore(bill, rows, vendorRows, oneTime) {
   if (!oneTime) {
     const fits = rows.filter((r) => cadenceFits(r.cadence, bill.cadence) && appStoreItemIs(r, bill));
@@ -369,7 +364,6 @@ function dayWords(ymd) {
   return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
-// "November 2026" for any day in it.
 function monthWords(ymd) {
   const [y, m] = String(ymd).split('-').map(Number);
   return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(Date.UTC(y, m - 1, 1)));
@@ -801,7 +795,6 @@ const HUB_WAITING_SQL = `SELECT r.id, r.sender, r.subject, r.vendor, r.product, 
       ORDER BY r.received_at DESC, r.id DESC
       LIMIT 500`;
 
-// The newest twelve of the rest, for the card's list of what came in.
 const HUB_RECENT_SQL = `SELECT r.id, r.sender, r.subject, r.vendor, r.product, r.amount_cents, r.currency,
             r.paid_on::text AS paid_on, r.period_start::text AS period_start, r.period_end::text AS period_end,
             r.cadence, r.status, r.reconciled_line, r.expense_id, r.previous_cents,
@@ -813,7 +806,6 @@ const HUB_RECENT_SQL = `SELECT r.id, r.sender, r.subject, r.vendor, r.product, r
       ORDER BY r.received_at DESC, r.id DESC
       LIMIT 12`;
 
-// What came in this month in New York, and when the last receipt did.
 const HUB_COUNTS_SQL = `SELECT COUNT(*) FILTER (
               WHERE status <> 'dismissed'
                 AND received_at >= (date_trunc('month', $1::timestamptz AT TIME ZONE 'America/New_York') AT TIME ZONE 'America/New_York')
@@ -900,7 +892,6 @@ const SAME_BILL_SQL = `SELECT id, currency, last_charged_on::text AS last_charge
       LIMIT 1
         FOR UPDATE`;
 
-// Adds a new bill to the expense list, as the kind the owner picked.
 async function confirmReceipt(id, { kind = 'tooling', userId = null } = {}, db = pool) {
   if (!moneyHub.EXPENSE_KINDS.includes(kind)) return { status: 400, error: `kind must be one of ${moneyHub.EXPENSE_KINDS.join(', ')}` };
   const client = await db.connect();
