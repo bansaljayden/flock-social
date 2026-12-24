@@ -1,7 +1,8 @@
 'use strict';
 // /api/venue-billing: Roost bought on the web by a verified venue.
 const express = require('express');
-const { body, validationResult } = require('express-validator');
+const { body } = require('express-validator');
+const { rejectInvalid } = require('../validators/shape');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 const { getVenueEntitlement, venueBillingEnabled } = require('../services/venueEntitlements');
@@ -117,8 +118,7 @@ router.post('/checkout', [
   body('plan').isString().isIn(PLANS).withMessage('Choose monthly or yearly.'),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    if (rejectInvalid(req, res)) return;
     if (!venueBilling.checkoutState().ready) {
       return res.status(503).json({ error: 'Roost is not on sale on the web yet.', code: 'CHECKOUT_OFF' });
     }
@@ -148,8 +148,7 @@ router.post('/confirm', [
     .withMessage('That checkout reference is not valid.'),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    if (rejectInvalid(req, res)) return;
     if (!billing.stripeConfigured()) {
       return res.status(503).json({ error: 'Web billing is not available right now.', code: 'BILLING_OFF' });
     }
