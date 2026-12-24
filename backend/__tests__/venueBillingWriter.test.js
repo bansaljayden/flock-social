@@ -1,14 +1,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const os = require('node:os');
-const path = require('node:path');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
 const subs = {};
 // Every read, in order: the id, the status Stripe answered with, and the request options
@@ -229,14 +224,8 @@ function FakeStripe() {
 }
 require.cache[require.resolve('stripe')] = { id: require.resolve('stripe'), filename: require.resolve('stripe'), loaded: true, exports: FakeStripe };
 
-const PG_PORT = pickEmbeddedPgPort('venueBillingWriter');
-let pg;
+const db = realDb('venueBillingWriter');
 let testPool;
-let dataDir;
-// Before config/database is required: its Pool reads these at require time, and
-// backend/.env points at the live database.
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_venuebilling_test`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
 const appPool = require('../config/database');
 const realQuery = appPool.query;
 const realConnect = appPool.connect;
@@ -284,11 +273,8 @@ const { getVenueEntitlement, resolveGrantedTier } = require('../services/venueEn
 
 test.before(async () => {
   for (const [k, v] of Object.entries(ENV)) { savedEnv[k] = process.env[k]; process.env[k] = v; }
-  dataDir = path.join(os.tmpdir(), `flock-venuebilling-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'venueBillingWriter', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_venuebilling_test');
-  testPool = new Pool({ connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_venuebilling_test` });
+  await db.open();
+  testPool = new Pool({ connectionString: db.url });
   const { migrate } = require('../db/migrate');
   await migrate(testPool);
   appPool.query = async (text, params) => { await maybeHold(text); return testPool.query(text, params); };
@@ -307,9 +293,7 @@ test.after(async () => {
   appPool.query = realQuery;
   appPool.connect = realConnect;
   for (const [k, v] of Object.entries(savedEnv)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-  await testPool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'venueBillingWriter');
+  await db.stop(testPool);
 });
 
 let n = 0;
@@ -540,7 +524,6 @@ test('a subscription that names another venue on the second read is refused, not
   assert.strictEqual((await testPool.query('SELECT 1 FROM venue_subscriptions WHERE user_id = $1', [x])).rows.length, 0);
 });
 
-
 let adminServer = null;
 let adminBase = null;
 async function adminCall(method, urlPath, { as, body } = {}) {
@@ -657,7 +640,6 @@ test('a comp that has lapsed does not hold back the subscription behind it', asy
   assert.strictEqual(s.grant.status, 'canceled');
   assert.strictEqual(s.served, 'free');
 });
-
 
 const DAY_S = 86400;
 const YEAR_S = 365 * DAY_S;
@@ -964,7 +946,6 @@ test('a full refund of the year\'s payment ends it, even after a later proration
   assert.deepStrictEqual(result.revoked, ['sub_refund_year_then_prorate'], `a year refunded in full stood behind an adjustment: ${JSON.stringify(result)}`);
   assert.strictEqual((await state(id)).served, 'free');
 });
-
 
 // Two listings of its own for each test: one verified claim per listing is a
 // unique index (migration 002), and these tests verify claims on both.
@@ -1542,7 +1523,7 @@ test('deleting an account on a shared customer expires its own open checkouts th
 test('a checkout paid while the deletion of its account was looking is among the plans the deletion cancels', async () => {
   process.env.STRIPE_PRICE_ROOST_FOUNDING = 'price_roost_founding';
   try {
-    const { holder, other } = await twoVenuesOneCustomer('cus_SHARED_RACE', 'shared_race');
+    const { other } = await twoVenuesOneCustomer('cus_SHARED_RACE', 'shared_race');
     openSessions.push({ id: 'cs_paid_mid_deletion', customer: 'cus_SHARED_RACE', status: 'open', metadata: { kind: 'venue', flock_venue_user_id: String(other) } });
     paidBeforeExpire.set('cs_paid_mid_deletion', () => {
       sub('sub_paid_mid_deletion', other, 'active', { customer: 'cus_SHARED_RACE' });
@@ -1593,7 +1574,6 @@ test('revoking one venue\'s claim leaves the other venue\'s open checkout on a s
     if (i >= 0) openSessions.splice(i, 1);
   }
 });
-
 
 test('a failed account deletion keeps the customer on file, and the next checkout starts with no trial', async () => {
   const [PLACE] = placePair();
@@ -1735,7 +1715,6 @@ test('a revocation reads every page: a running plan behind a hundred that ended 
   assert.deepStrictEqual(res.body.roost.subscriptionsCancelled, ['sub_many_live']);
   assert.deepStrictEqual(openSessions.filter((s) => s.customer === 'cus_MANY_ENDED'), [], 'a checkout past the first page stayed payable');
 });
-
 
 function completedCheckout(id, subId, userId, placeId, invoiceId) {
   completedSessions[id] = {
@@ -1993,7 +1972,6 @@ test('a refusal recorded before the claim is verified keeps the plan undelivered
     [{ idempotencyKey: 'flock-claim-revoked-refund-in_refused_first' }], 'a refusal decided before the verification was dropped by it');
   assert.strictEqual((await state(id)).served, 'free');
 });
-
 
 async function refusedPurchase(tag, { refundStatuses = null, paid = null } = {}) {
   const [PLACE] = placePair();
@@ -2528,7 +2506,6 @@ test('a comp keeps its own end date on the card', async () => {
   assert.strictEqual(res.body.tier_trial_end, null);
   assert.strictEqual(res.body.tier_current_period_end, null);
 });
-
 
 test('a Stripe plan synced while its claim waited on verification is served once the claim is verified', async () => {
   const [PLACE] = placePair();
