@@ -137,10 +137,8 @@ async function lookupPoiPlace({ name, lat, lng, apiKey, charge, fetchImpl = fetc
 
 module.exports = {
   POI_FIELD_MASK,
-  POI_BOX_METERS,
   POI_NAME_MAX,
   normalizePoiName,
-  poiKey,
   boxAround,
   lookupPoiPlace,
   __test: {
