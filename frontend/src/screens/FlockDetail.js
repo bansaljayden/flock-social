@@ -192,6 +192,29 @@ export default function FlockDetail({
     // The chat's poll lists the same rows.
     const voteRows = withPlansPlace(flock.votes, flock.venue, flock.venueId);
     const lockNames = outvotedPlace(voteRows, flock.venue, flock.venueId, voteTotal);
+    const startSlide = (clientX) => {
+      if (clientX - slideRef.current.getBoundingClientRect().left < 56) slidingRef.current = true;
+    };
+    const moveSlide = (clientX, touch) => {
+      if (!slidingRef.current) return;
+      const rect = slideRef.current.getBoundingClientRect();
+      const pct = Math.max(0, Math.min(100, ((clientX - rect.left - 22) / (rect.width - 44)) * 100));
+      // Touch only: a mouse has no motor.
+      if (touch && pct > 85 && !(slidePctRef.current > 85)) hapticTap();
+      slidePctRef.current = pct;
+      if (slideFillRef.current) slideFillRef.current.style.width = `${Math.max(44, (pct / 100) * rect.width)}px`;
+      if (slideThumbRef.current) slideThumbRef.current.style.left = `${Math.max(3, (pct / 100) * (rect.width - 44))}px`;
+      setSlideStage(pct > 85 ? 'armed' : pct > 30 ? 'past30' : 'idle');
+    };
+    const endSlide = (released) => {
+      if (!slidingRef.current) return;
+      slidingRef.current = false;
+      if (released && slidePctRef.current > 85) markFlockCompleted(flock.id);
+      slidePctRef.current = 0;
+      if (slideFillRef.current) slideFillRef.current.style.width = '';
+      if (slideThumbRef.current) slideThumbRef.current.style.left = '';
+      setSlideStage('idle');
+    };
     // PUT /api/flocks/:id is creator-only, so only the creator gets the control.
     const isCreator = String(flock.creatorId) === String(authUser?.id);
     // Exactly one person is in, that person is you, and nobody else was asked.
@@ -316,64 +339,13 @@ export default function FlockDetail({
               // the back swipe listens on. This drag keeps its own touches.
               data-edge-swipe="off"
               style={{ position: 'relative', height: '44px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-default)', overflow: 'hidden', touchAction: 'none', userSelect: 'none' }}
-              onTouchStart={(e) => {
-                const rect = slideRef.current.getBoundingClientRect();
-                const x = e.touches[0].clientX - rect.left;
-                if (x < 56) { slidingRef.current = true; }
-              }}
-              onTouchMove={(e) => {
-                if (!slidingRef.current) return;
-                const rect = slideRef.current.getBoundingClientRect();
-                const x = e.touches[0].clientX - rect.left;
-                const pct = Math.max(0, Math.min(100, ((x - 22) / (rect.width - 44)) * 100));
-                // Touch only: a mouse has no motor.
-                if (pct > 85 && !(slidePctRef.current > 85)) hapticTap();
-                slidePctRef.current = pct;
-                if (slideFillRef.current) slideFillRef.current.style.width = `${Math.max(44, (pct / 100) * rect.width)}px`;
-                if (slideThumbRef.current) slideThumbRef.current.style.left = `${Math.max(3, (pct / 100) * (rect.width - 44))}px`;
-                const stage = pct > 85 ? 'armed' : pct > 30 ? 'past30' : 'idle';
-                setSlideStage(prev => (prev === stage ? prev : stage));
-              }}
-              onTouchEnd={() => {
-                slidingRef.current = false;
-                if (slidePctRef.current > 85) {
-                  // markFlockCompleted owns the toast now: announcing success
-                  // here fired even when the server refused the change.
-                  markFlockCompleted(flock.id);
-                }
-                slidePctRef.current = 0;
-                if (slideFillRef.current) slideFillRef.current.style.width = '';
-                if (slideThumbRef.current) slideThumbRef.current.style.left = '';
-                setSlideStage('idle');
-              }}
-              onMouseDown={(e) => {
-                const rect = slideRef.current.getBoundingClientRect();
-                const x = e.clientX - rect.left;
-                if (x < 56) { slidingRef.current = true; }
-              }}
-              onMouseMove={(e) => {
-                if (!slidingRef.current) return;
-                const rect = slideRef.current.getBoundingClientRect();
-                const x = e.clientX - rect.left;
-                const pct = Math.max(0, Math.min(100, ((x - 22) / (rect.width - 44)) * 100));
-                slidePctRef.current = pct;
-                if (slideFillRef.current) slideFillRef.current.style.width = `${Math.max(44, (pct / 100) * rect.width)}px`;
-                if (slideThumbRef.current) slideThumbRef.current.style.left = `${Math.max(3, (pct / 100) * (rect.width - 44))}px`;
-                const stage = pct > 85 ? 'armed' : pct > 30 ? 'past30' : 'idle';
-                setSlideStage(prev => (prev === stage ? prev : stage));
-              }}
-              onMouseUp={() => {
-                if (!slidingRef.current) return;
-                slidingRef.current = false;
-                if (slidePctRef.current > 85) {
-                  markFlockCompleted(flock.id);
-                }
-                slidePctRef.current = 0;
-                if (slideFillRef.current) slideFillRef.current.style.width = '';
-                if (slideThumbRef.current) slideThumbRef.current.style.left = '';
-                setSlideStage('idle');
-              }}
-              onMouseLeave={() => { if (slidingRef.current) { slidingRef.current = false; slidePctRef.current = 0; if (slideFillRef.current) slideFillRef.current.style.width = ''; if (slideThumbRef.current) slideThumbRef.current.style.left = ''; setSlideStage('idle'); } }}
+              onTouchStart={(e) => startSlide(e.touches[0].clientX)}
+              onTouchMove={(e) => moveSlide(e.touches[0].clientX, true)}
+              onTouchEnd={() => endSlide(true)}
+              onMouseDown={(e) => startSlide(e.clientX)}
+              onMouseMove={(e) => moveSlide(e.clientX)}
+              onMouseUp={() => endSlide(true)}
+              onMouseLeave={() => endSlide(false)}
             >
               {/* Fill track: width written imperatively during the drag; the
                   empty-string resets on release hand back to this default. */}
