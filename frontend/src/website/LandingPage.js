@@ -10,12 +10,10 @@ import SiteNav, { useSiteMenu } from './SiteNav';
 import AppStoreBadge from './AppStoreBadge';
 import AppStoreListing from './AppStoreListing';
 
-/* The live demo is code-split, and this is load-bearing rather than tidiness. */
 const LiveDemo = React.lazy(() => import('./LiveDemo'));
 
 const API = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
 
-/* Fraunces sets the h1, this page's largest contentful element. */
 if (typeof document !== 'undefined' && !document.querySelector('link[data-lp-font]')) {
   const l = document.createElement('link');
   l.rel = 'preload';
@@ -91,8 +89,6 @@ function WhenNear({ margin = '700px', settle = false, className, hold, id, child
   );
 }
 
-/* Until then nothing renders, so the homepage never advertises something nobody can buy
-   and never prints a price the checkout would not charge. */
 function useProOffer() {
   const [offer, setOffer] = useState(null);
   useEffect(() => {
@@ -139,16 +135,11 @@ export const HERO_VIDEO = '/bg-city.mp4';
 // poster, so the city is in the hero from the first paint.
 export const HERO_STILL = '/hero-city-still.webp';
 
-
-/* One Friday plan, the way it actually runs in the app. */
-
 export default function LandingPage() {
   const proOffer = useProOffer();
   const menu = useSiteMenu();
   const heroVideoRef = useRef(null);
 
-  // Until it plays, and in those cases instead, the hero shows the film's first frame as
-  // a still (its poster).
   useEffect(() => {
     const video = heroVideoRef.current;
     if (!video) return undefined;
@@ -203,8 +194,6 @@ export default function LandingPage() {
 
       <main id="lp-main" tabIndex={-1} {...pageInert}>
 
-      {/* Flat navy: the soft glow at the top of a dark hero is the stock generated-site
-          hero, and nothing in a printed field guide glows. */}
       <section className="lp-hero lp-on-navy" aria-labelledby="lp-h-hero">
         {/* Decoration: muted, looping, out of the tab order and hidden from screen
             readers. */}
@@ -247,7 +236,6 @@ export default function LandingPage() {
             <p><a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">Want to know the code?</a></p>
           </div>
         </div>
-        {/* HeroReel.js has the reasoning; the shots are REEL. */}
         <HeroReel shots={REEL} />
       </section>
 
@@ -653,7 +641,6 @@ export default function LandingPage() {
       </section>
       </main>
 
-      {/* footer The shared SiteFooter, landing variant. */}
       <SiteFooter variant="landing" className="lp-footer" {...pageInert} />
     </div>
   );

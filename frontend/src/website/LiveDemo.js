@@ -18,8 +18,6 @@ const DEMO_BASES = process.env.NODE_ENV === 'production'
   ? [`${BASE_URL}/api/public`, '/relay/public']
   : [`${BASE_URL}/api/public`];
 
-// Live crowd demo for the marketing site.
-
 // The demo draws the product's own map: "Flock Paper", the light Flock style,
 // built as an object (components/map/flockStyle), so the landing page and the
 // app show the same ground, the same POIs and the same labels. The site paper
@@ -35,7 +33,6 @@ const REFRESH_MS = 60_000; // live loop: re-score the open card every minute
 const REQUEST_TIMEOUT_MS = 15_000; // a request that hangs must not skeleton forever
 const MAP_BOOT_TIMEOUT_MS = 15_000; // no style by then and the basemap is not coming
 
-// The colour has to break where the WORD breaks.
 const CROWD_GREEN = '#2F8F5B';
 const CROWD_AMBER = '#B97A12';
 const CROWD_RED = '#CF4A33';
@@ -108,7 +105,6 @@ function whenScrollSettles(quietMs = 150, maxMs = 1500) {
   });
 }
 
-// Each state now says what happened, in words, and says whether trying again is worth it.
 const OFFLINE_MSG = 'You are offline. The demo needs a connection to score anything.';
 
 function demoError(message, { retry = true } = {}) {
@@ -150,7 +146,6 @@ async function fetchOnce(url, signal) {
     if (signal.aborted) ctrl.abort();
     else signal.addEventListener('abort', onAbort);
   }
-  // The clock covers the body read too.
   const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
   try {
     const unanswered = (e) => {
@@ -217,8 +212,6 @@ function cardSentence(card) {
   // the rest of the card is a boundary and not an omission.
   const tail = forecastIsLocked(card) ? ` ${LOCKED_FORECAST_COPY}` : '';
   if (card.is_open === false) return `${venueName(card)} is closed right now.${tail}`;
-  // "Good Dog Bar, 35 percent busy, Not Busy" is what reading the two fields in
-  // order gets you. Said as a sentence it is "Good Dog Bar is not busy, 35 percent".
   return `${venueName(card)} is ${(card.label || crowdLabelFor(s)).toLowerCase()}, ${s} percent.${tail}`;
 }
 
@@ -300,7 +293,6 @@ function DemoDial({ score, color, textColor, label }) {
     return () => cancelAnimationFrame(raf);
   }, [score, color]);
 
-  // A number counting up from zero inside a canvas ring is a picture, not a reading.
   return (
     <div className="lpd-dial" role="img" aria-label={label}>
       <div aria-hidden className="lpd-dial-glow" style={{ boxShadow: `0 4px 12px rgba(0,0,0,0.18), 0 0 8px ${color}30` }} />
@@ -449,8 +441,6 @@ export default function LiveDemo() {
   const loadCard = useCallback(async (placeId, { quiet } = {}) => {
     const path = `/demo/venue/${encodeURIComponent(placeId)}?${new URLSearchParams(clockParams())}`;
     if (quiet) {
-      // The minute loop. It borrows no state and reports no failures: the next
-      // tick tries again and the card keeps saying how old it really is.
       try {
         const data = await fetchDemo(path);
         if (selectedIdRef.current === placeId) applyCard(data);
@@ -472,7 +462,6 @@ export default function LiveDemo() {
     }
   }, [applyCard, beginRequest, showError]);
 
-  // 2 decimals is about 1km: neighborhood is all a venue search needs.
   const venuesPath = useCallback((center, q) => {
     const params = new URLSearchParams({ lat: center.lat.toFixed(2), lng: center.lng.toFixed(2), ...clockParams() });
     if (q) params.set('q', q);
@@ -594,7 +583,6 @@ export default function LiveDemo() {
         if (mapRef.current === map) { map.remove(); mapRef.current = null; }
       }, 0);
     };
-    // `style.load` is the honest signal: the sheet parsed and the map can draw.
     map.on('style.load', markReady);
     map.on('load', markReady);
     // maplibre reports a missing tile and a dead style sheet through the same event.
@@ -660,10 +648,8 @@ export default function LiveDemo() {
     return shown;
   }, [ranked]);
 
-  // What the section lists when there is no map.
   const listVenues = useMemo(() => ranked.slice(0, 5), [ranked]);
 
-  // Pins
   useEffect(() => {
     const map = mapRef.current;
     const ml = mlRef.current;
@@ -734,7 +720,6 @@ export default function LiveDemo() {
   };
 
   const useMyLocation = () => {
-    // Every branch here ends in either a map move or a sentence next to the button.
     if (locating) return;
     if (!navigator.geolocation) {
       setNotice('This browser will not share a location. Search a city or a kind of place instead.');
@@ -752,7 +737,6 @@ export default function LiveDemo() {
       },
       (err) => {
         setLocating(false);
-        // Say why, and what to do instead.
         setNotice(err && err.code === 1
           ? 'You kept your location private. Search a city or a kind of place instead.'
           : 'Could not get your location. Search a city or a kind of place instead.');
@@ -761,14 +745,12 @@ export default function LiveDemo() {
     );
   };
 
-  // Checked as an array, not for truthiness.
   const hourly = Array.isArray(selected?.hourly) ? selected.hourly : [];
   // The chart runs forward from the venue's current hour, so say so out loud
   // for anyone reading it with a screen reader.
   const chartSummary = hourly.length
     ? `Crowd forecast for the next ${hourly.length} hours, starting now: ${hourly.map(h => (h.open === false ? `${h.hour} closed` : `${h.hour} ${pct(h.score)} percent`)).join(', ')}`
     : 'Hour by hour crowd forecast';
-  // What made the numbers the note under the chart describes.
   const crowdBars = hourly.filter((h) => h && h.open !== false);
   const note = demoNoteLead(crowdBars, selected);
   const shut = isShut(selected);
@@ -829,7 +811,6 @@ export default function LiveDemo() {
           placeholder="Try “pizza” or a bar’s name"
           aria-label="What kind of place"
           enterKeyHint="search"
-          // type=search buys the phone keyboard a Search key and an inline clear button.
           style={{ WebkitAppearance: 'none', appearance: 'none' }}
         />
         <button className="lp-btn lp-btn-navy lpd-go" type="submit">Check it</button>
@@ -856,7 +837,6 @@ export default function LiveDemo() {
         <div
           className="lpd-map"
           role="region"
-          // Named for what is actually in it.
           aria-label={mapState === 'failed' ? 'Nearby venues' : 'Crowd map'}
           style={{ position: 'relative' }}
         >
@@ -993,7 +973,6 @@ export default function LiveDemo() {
                       {shut ? 'Closed right now' : (selected.label || crowdLabelFor(score))}
                     </p>
                   )}
-                  {/* Built by joining the parts that exist. */}
                   {metaParts.length > 0 && (
                     <p className="lpd-addr">
                       {metaParts.map((part, i) => (
@@ -1036,8 +1015,6 @@ export default function LiveDemo() {
 
               {bestTime && (
                 selected.best_is_now
-                  // "Best time to go: Packed now, and it stays that way" is not a
-                  // sentence.
                   ? <p className="lpd-best"><strong>{bestTime}</strong></p>
                   : <p className="lpd-best">Best time to go: <strong>{bestTime}</strong></p>
               )}
@@ -1060,8 +1037,6 @@ export default function LiveDemo() {
                         <div
                           className="lpd-bar"
                           style={{
-                            // Height is the percentage itself, the same number the dial
-                            // counts to.
                             height: closed ? '6%' : `${Math.max(6, hs)}%`,
                             backgroundColor: closed ? CROWD_CLOSED : crowdColor(hs),
                             opacity: closed ? 0.45 : 1,
