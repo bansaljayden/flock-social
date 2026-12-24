@@ -339,16 +339,14 @@ function readAuthToken() {
   try { return getAuthToken() || null; } catch (err) { return null; }
 }
 
-// signInKey (lib/sessionIdentity.js) names the account and the moment it signed in, which
-// a renewal keeps and a sign-out, a new sign-in or an account switch does not.
+// The account and the moment it signed in: a renewal keeps it, a new sign-in does not.
 function readSessionKey() {
   const token = readAuthToken();
   if (!token) return null;
   return signInKey(token) || token;
 }
 
-// Any successful registration settles this session, wherever it came from —
-// the watcher, the mount effect, or the Enable button in settings.
+// Wherever it came from: the watcher, the mount effect or the Enable button.
 function markSessionRegistered() {
   handledSession = readSessionKey();
   attempts = 0;
@@ -358,7 +356,7 @@ async function syncPushForSession() {
   const session = readSessionKey();
 
   if (!session) {
-    // Signed out. Arm for whoever signs in next.
+    // Armed for whoever signs in next.
     handledSession = null;
     attempts = 0;
     return;
@@ -367,15 +365,13 @@ async function syncPushForSession() {
 
   syncInFlight = true;
   try {
-    // This line ran about two seconds after signup, over an empty home screen, and drew
-    // the OS notification prompt there.
+    // Never the asking half: this runs on its own just after sign-in.
     const token = await syncPushRegistration();
     if (token) {
       handledSession = session;
       attempts = 0;
       return;
     }
-    // No token, for one of two very different reasons.
     const status = await readNotificationPermission();
     attempts += 1;
     if (status !== 'granted' || attempts >= MAX_ATTEMPTS) {
@@ -389,8 +385,7 @@ async function syncPushForSession() {
   }
 }
 
-// Coming back to the tab or regaining connectivity re-arms it — but only when permission
-// is already settled in our favour, so nobody is prompted twice.
+// Only when permission is already settled in our favour, so nobody is prompted twice.
 let rearmInFlight = false;
 async function rearmIfUnresolved() {
   if (currentPushToken || rearmInFlight) return;
@@ -405,15 +400,14 @@ async function rearmIfUnresolved() {
 async function rearmIfUnresolvedInner() {
   let status = getNotificationStatus();
   if (status === 'denied' && isNativeApp()) {
-    // The sticky marker says denied, but the person may have turned notifications on in
-    // Settings since.
+    // They may have turned notifications on in Settings since.
     try { status = await readNotificationPermission(); } catch (_) { /* keep the marker's answer */ }
   }
   if (status === 'denied' || status === 'unsupported') return;
   startOver();
 }
 
-// Registers the session signed in now, with a full set of tries.
+// With a full set of tries.
 function startOver() {
   handledSession = null;
   attempts = 0;
@@ -421,8 +415,7 @@ function startOver() {
   resumePoll();
 }
 
-// `sessionBefore` is the session that signed out, which its own sign-out must never
-// register again.
+// `sessionBefore` signed out, and its own sign-out must never register it again.
 function tokenDeletionLanded(sessionBefore) {
   tokenChanges += 1;
   phoneToken = null;
@@ -433,8 +426,7 @@ function tokenDeletionLanded(sessionBefore) {
   startOver();
 }
 
-// If somebody signs in while the deletion is out, their session registers again once it
-// lands, so it gets a fresh token rather than keeping the one just deleted.
+// Somebody who signs in meanwhile registers again once the deletion lands, for a fresh token.
 let owedDeleteInFlight = false;
 function settleOwedTokenDelete() {
   if (owedDeleteInFlight || !isNativeApp() || !tokenDeleteOwed() || readAuthToken()) return;
@@ -442,8 +434,7 @@ function settleOwedTokenDelete() {
   const deletion = import('@capacitor-firebase/messaging')
     .then(({ FirebaseMessaging }) => FirebaseMessaging.deleteToken())
     .then(() => tokenDeletionLanded(null));
-  // The window only lets the next attempt start. A deletion that lands after
-  // it still runs the line above.
+  // The window only lets the next attempt start; a later deletion still runs the line above.
   withinWindow(deletion, TOKEN_WINDOW_MS)
     .catch(() => { /* still owed; the next launch, focus or reconnect tries again */ })
     .finally(() => { owedDeleteInFlight = false; });
@@ -455,11 +446,8 @@ export function startPushSessionWatcher() {
   if (watcherStarted || typeof window === 'undefined') return;
   watcherStarted = true;
 
-  // This module is imported by App.js and two screens, so it is in the boot chunk and
-  // this runs on every cold start.
+  // This runs on every cold start.
   let pollId = null;
-  // The comment above says who that is: every signed-in web user, and the overwhelming
-  // majority of them have never granted notification permission.
   const settled = () => handledSession !== null && handledSession === readSessionKey();
   const stopPoll = () => { if (pollId !== null) { clearInterval(pollId); pollId = null; } };
 
@@ -479,10 +467,7 @@ export function startPushSessionWatcher() {
   });
 }
 
-/**
- * Removes THIS device's token only, so signing out of a laptop does not kill
- * notifications on the phone.
- */
+// This device's token only, so signing out of a laptop does not silence the phone.
 export function unregisterPushToken() {
   const sessionBefore = readSessionKey();
   handledSession = null;
@@ -493,9 +478,8 @@ export function unregisterPushToken() {
   try { handOverPushTokenForSignOut(token); } catch (err) { /* a sign-out never fails on this */ }
   rememberPushToken(null);
 
-  // The account-wide path is for a device that lost track of a token it had. On one that was
-  // never granted permission it would drop the token on the person's phone instead, so the
-  // permission decides.
+  // The account-wide path is for a device that lost track of its token. Where permission was never
+  // granted it would drop the phone's token instead.
   const everRegistered = !!token || getNotificationStatus() === 'granted';
   const request = token
     ? unregisterDeviceToken(token).catch(() => {})
@@ -503,21 +487,18 @@ export function unregisterPushToken() {
       ? unregisterAllTokens(isNativeApp() ? (window.Capacitor.getPlatform() === 'android' ? 'android' : 'ios') : 'web').catch(() => {})
       : Promise.resolve();
 
-  // Drop the token on the device too, so the next account on this device gets
-  // a fresh one rather than inheriting the previous user's subscription.
+  // On the device too, so the next account gets a fresh token.
   Promise.resolve().then(async () => {
     try {
       if (isNativeApp()) {
-        // Owed from here until a deletion lands (TOKEN_DELETE_OWED_KEY). This
-        // runs after api.js's sign-out sweep, so the note survives it.
+        // Owed until a deletion lands. After api.js's sign-out sweep, so the note survives it.
         if (token) markTokenDeleteOwed(true);
         const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
         await FirebaseMessaging.deleteToken();
         tokenDeletionLanded(sessionBefore);
         return;
       }
-      // The server side row is removed by the request above either way, and that is the
-      // half that stops the pushes.
+      // The request above already stops the pushes.
       if (!sdkPromise) return;
       const m = await getFirebaseMessaging();
       if (!m) return;
@@ -525,15 +506,13 @@ export function unregisterPushToken() {
       await deleteToken(m);
       tokenDeletionLanded(sessionBefore);
     } catch (err) {
-      // On the device the deletion stays owed and is retried while signed out
-      // (settleOwedTokenDelete). The server-side row goes with either request.
+      // Still owed, and retried while signed out (settleOwedTokenDelete).
     }
   });
 
   return request;
 }
 
-// Listen for foreground messages
 export function onForegroundMessage(callback) {
   if (isNativeApp()) {
     let cancelled = false;
@@ -573,7 +552,7 @@ export function onForegroundMessage(callback) {
     })().catch(() => {});
   };
 
-  // The wait is not a refusal.
+  // Waits for permission rather than asking.
   if (knownPushToken() || getNotificationStatus() === 'granted') attach();
   else pendingForegroundAttaches.add(attach);
 
@@ -584,11 +563,9 @@ export function onForegroundMessage(callback) {
   };
 }
 
-// Check current notification permission status
 export function getNotificationStatus() {
   if (isNativeApp()) {
-    // The web Notification API doesn't exist in the WKWebView; report from
-    // our own denial marker so the settings UI stays truthful.
+    // The WKWebView has no Notification API, so this reads our own denial marker.
     return localStorage.getItem('flock_notif_denied') === 'true' ? 'denied' : 'default';
   }
   if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
@@ -600,14 +577,10 @@ export function pushSetupStatus(permission) {
   return permission === 'granted' && !knownPushToken() ? 'default' : permission;
 }
 
-// Re-exported so App.js has a single import for "take me to the thing the
-// notification was about".
+// So App.js has a single import for a tapped notification.
 export { onPushNavigate, watchPendingNavigation, safetyIntentIsFor, noteSafetyStandDown, safetyAlarmWasStoodDown, standDownCovers } from './pushNavigation';
 
-/**
- * A sign-out takes this account's notifications with it: every one this device is still
- * showing, and any tap waiting in the push router's queue.
- */
+// On sign-out: every notification still showing, and any tap waiting in the push router's queue.
 export function forgetDeliveredNotifications() {
   clearPendingNavigation();
   try {
@@ -626,8 +599,7 @@ export function forgetDeliveredNotifications() {
   } catch (err) { /* a sign-out never fails on this */ }
 }
 
-// Both are safe to run at import time and both are no-ops outside a browser.
 startPushNavigation();
 startPushSessionWatcher();
-// Seed the socket from storage on a cold start.
+// On a cold start.
 try { setDevicePushToken(knownPushToken()); } catch (err) { /* private mode */ }
