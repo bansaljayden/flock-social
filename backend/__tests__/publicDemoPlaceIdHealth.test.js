@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
 process.env.WEATHER_API_KEY = 'test-weather-key';
@@ -24,7 +24,6 @@ global.fetch = async (url, opts) => {
   if (u.startsWith('http://127.0.0.1:')) return realFetch(url, opts);
   throw new Error(`outbound call from a test: ${u}`);
 };
-test.after(() => { global.fetch = realFetch; });
 
 const { placesHealthStatus, __resetPlacesHealth } = require('../utils/placesHealth');
 const { __resetPlacesBudget } = require('../utils/placesBudget');
@@ -32,12 +31,7 @@ const publicCrowd = require('../routes/publicCrowd');
 
 const app = express();
 app.use('/api/public', publicCrowd);
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => server.close(() => resolve())));
+const api = serve(app);
 
 test.beforeEach(() => {
   detailCalls = 0;
@@ -47,7 +41,7 @@ test.beforeEach(() => {
 });
 
 async function card(placeId) {
-  const res = await fetch(`${base}/api/public/demo/venue/${encodeURIComponent(placeId)}?localHour=20&localDay=2`);
+  const res = await fetch(`${api.base}/api/public/demo/venue/${encodeURIComponent(placeId)}?localHour=20&localDay=2`);
   return { status: res.status, text: await res.text() };
 }
 
