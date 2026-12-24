@@ -2,7 +2,6 @@ import React from 'react';
 import MessageRow from './MessageRow';
 import './chat.css';
 
-/** The name once, the coloured bar down the whole run, and the rows. */
 function MessageGroup({
   run,
   colour = 'var(--chat-name-fallback)',
@@ -19,8 +18,7 @@ function MessageGroup({
 
   if (run.isSystem) {
     return (
-      /* The rail on the left only, so a card in a system run is the same box as a card in
-         a sender run. */
+      /* A card in a system run is the same box as a card in a sender run. */
       <div style={{ padding: '4px 0 8px', paddingLeft: 'var(--chat-content-x)' }}>
         {run.messages.map((m, i) => {
           const node = renderCard ? renderCard(m) : null;
@@ -30,8 +28,7 @@ function MessageGroup({
             key={keyAt(i)}
             style={{
               margin: 0,
-              /* The rail is on the wrapper, so pull back off it to stay
-                 optically centred in the column. */
+              /* Pulled back off the rail to stay centred in the column. */
               marginLeft: 'calc(-1 * var(--chat-content-x))',
               paddingInline: 'var(--chat-content-x)',
               textAlign: 'center',
@@ -53,10 +50,8 @@ function MessageGroup({
 
   const last = run.messages.length - 1;
 
-  /* The receipt sits under the newest own message, which is always last. "Didn't send", with Retry
-     and Remove, belongs to the message that failed, which need not be last: fail one offline,
-     reconnect, send another, and both are in one run. So every row is asked, and a failed row
-     carries its status inside the block. */
+  /* A failed row need not be last: fail one offline, reconnect, send another, and both are in
+     one run. So every row is asked. */
   const statusNode = renderStatus ? renderStatus(run.messages[last]) : null;
 
   const rowStatus = (m) => {
@@ -85,8 +80,7 @@ function MessageGroup({
       </div>
 
       <div style={{ position: 'relative', paddingLeft: 'var(--chat-content-x)' }}>
-        {/* The bar. Decorative: the name above it already says whose run this
-            is, so a screen reader hearing "line" here would be noise. */}
+        {/* Decorative. */}
         <span
           aria-hidden="true"
           style={{
@@ -121,6 +115,5 @@ function MessageGroup({
   );
 }
 
-/* Memoised because the screen above this one re-renders on every socket event it holds
-   state for, and one person typing fires several of them. */
+/* The screen above re-renders on every socket event. */
 export default React.memo(MessageGroup);
