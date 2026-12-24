@@ -7,6 +7,7 @@ const path = require('node:path');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen, close } = require('./helpers/testServer');
+const answerSql = require('./helpers/answerSql');
 
 process.env.JWT_SECRET = 'admin-queue-pagination-test-secret';
 
@@ -15,16 +16,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(String(sql).replace(/\s+/g, ' '))) {
-      const out = fn(params || [], String(sql));
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).replace(/\s+/g, ' ').slice(0, 160)}`));
-}
+const dispatch = (sql, params) => answerSql(handlers, log, sql, params);
 
 pool.query = (sql, params) => dispatch(sql, params);
 pool.connect = async () => ({
