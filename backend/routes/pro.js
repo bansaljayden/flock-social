@@ -11,7 +11,7 @@ const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 const { getPremiumState } = require('../services/entitlements');
 const billing = require('../services/proBilling');
-const { syncPremiumFromRevenueCat } = require('./revenuecat');
+const { syncFresh, syncPremiumFromRevenueCat } = require('./revenuecat');
 const { acknowledgePurchase } = require('../services/proAcknowledgment');
 const { PLACE_ID_RE } = require('../utils/places');
 
@@ -216,30 +216,6 @@ router.post('/confirm', [
 // After an App Store purchase or restore in the app. A restore sends no new event, and a webhook
 // missed while the server was down stays missed, so this asks RevenueCat for the signed-in
 // account's whole state and writes it, as the webhook does. The client sends nothing.
-// Per account, one read runs and one waits, shared by everybody who asks before it starts.
-// Otherwise a burst from one account could hold every pooled connection behind that account's lock.
-const syncQueues = new Map();
-const settle = () => {};
-function syncFresh(userId) {
-  let queue = syncQueues.get(userId);
-  if (queue && queue.waiting) return queue.waiting;
-  if (!queue) {
-    queue = { tail: null, waiting: null };
-    syncQueues.set(userId, queue);
-  }
-  const before = queue.tail;
-  const read = (before ? before.then(settle, settle) : Promise.resolve())
-    .then(() => {
-      // Started: anybody who asks from now on needs the read after this one.
-      if (queue.waiting === read) queue.waiting = null;
-      return syncPremiumFromRevenueCat(userId);
-    })
-    .finally(() => { if (queue.tail === read) syncQueues.delete(userId); });
-  queue.tail = read;
-  if (before) queue.waiting = read;
-  return read;
-}
-
 router.post('/sync', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
