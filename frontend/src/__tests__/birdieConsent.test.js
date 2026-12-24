@@ -14,6 +14,7 @@ jest.mock('../components/ui/BirdieBird', () => {
   const Stub = () => null;
   return { __esModule: true, default: Stub, BirdieStill: Stub, WARM_BIRD: {} };
 });
+import { birdiePanelDefaults } from './helpers/screenProps.cjs';
 
 const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
@@ -23,61 +24,14 @@ const CHIP = 'Pick a spot for tonight';
 // Every prop BirdiePanel takes, the way FlockAppInner builds them.
 function panelProps(overrides = {}) {
   return {
-    AI_CHAT_MAX_MESSAGES: 24,
-    AI_CHAT_MAX_MESSAGE_CHARS: 4000,
-    DialogBehavior: () => null,
+    ...birdiePanelDefaults(),
     aiChatEndRef: React.createRef(),
-    aiInputHasTextRef: { current: false },
     aiInputRef: React.createRef(),
-    aiInputValueRef: { current: '' },
-    aiMemoryCut: 0,
-    aiMessages: [],
-    aiMsgCountRef: { current: 0 },
-    aiRemaining: null,
-    aiResetsAt: null,
-    aiShareVenue: null,
     aiSuggestedQuestions: [
       { text: CHIP, icon: () => null },
       { text: 'When should we head out?', icon: () => null },
     ],
-    aiTyping: false,
-    answerBirdieConsent: jest.fn(() => Promise.resolve(true)),
-    birdieActionBusy: false,
-    birdieConsentBusy: false,
-    birdieConsentError: '',
     birdieConsented: false,
-    birdieCorner: 'bottom-right',
-    canSendAi: false,
-    closeAiChat: jest.fn(),
-    colors: { navy: '#0d2847', navyBg: '#0d2847', navyMidBg: '#1e3a5c' },
-    confirmBirdieDraft: jest.fn(),
-    confirmBirdieVoteStage: jest.fn(),
-    entitlements: {},
-    fabDockBottom: '90px',
-    fillAiInput: jest.fn(),
-    flocks: [],
-    formatEventTime: (t) => String(t),
-    isAiFullscreen: false,
-    isAiPanel: true,
-    isDark: false,
-    isPro: false,
-    loadTrustedContacts: jest.fn(),
-    memberCountLabel: () => '',
-    openExternal: jest.fn(),
-    openVenueDetail: jest.fn(),
-    outOfChirps: false,
-    sendAiMessage: jest.fn(),
-    setAiInputHasText: jest.fn(),
-    setAiShareVenue: jest.fn(),
-    setCurrentScreen: jest.fn(),
-    setCurrentTab: jest.fn(),
-    setPaywallTrigger: jest.fn(),
-    setProfileScreen: jest.fn(),
-    setSelectedFlockId: jest.fn(),
-    setSelectedVenueForCreate: jest.fn(),
-    startNewAiChat: jest.fn(),
-    toggleAiFullscreen: jest.fn(),
-    transmitFlockMessage: jest.fn(),
     ...overrides,
   };
 }
