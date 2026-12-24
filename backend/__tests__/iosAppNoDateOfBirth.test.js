@@ -18,6 +18,7 @@ const { listen } = require('./helpers/testServer');
 const { appleIdentityToken } = require('./helpers/appleKeys');
 const stubModule = require('./helpers/stubModule');
 const withGoogle = require('./helpers/withGoogle');
+const jsonRequest = require('./helpers/jsonRequest');
 const pinnedClock = pinClock(Date.UTC(2026, 9, 18, 12, 0, 0));
 test.after(() => pinnedClock.restore());
 
@@ -135,27 +136,10 @@ test.after(() => { pool.query = realQuery; pool.end().catch(() => {}); });
 const APP_ORIGIN = 'capacitor://localhost';
 const WEB_ORIGIN = 'https://www.flockcorp.com';
 
-// http.request rather than fetch, because a fetch implementation may treat
-// Origin as a header it sets itself.
-function post(path, body, origin) {
-  return new Promise((resolve, reject) => {
-    const payload = JSON.stringify(body);
-    const url = new URL(base + path);
-    const headers = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) };
-    if (origin) headers.Origin = origin;
-    const req = http.request({ hostname: url.hostname, port: url.port, path: url.pathname, method: 'POST', headers }, (res) => {
-      let data = '';
-      res.on('data', (chunk) => { data += chunk; });
-      res.on('end', () => {
-        let json = null;
-        try { json = JSON.parse(data); } catch { json = null; }
-        resolve({ status: res.statusCode, json });
-      });
-    });
-    req.on('error', reject);
-    req.end(payload);
-  });
-}
+const post = async (path, body, origin) => {
+  const res = await jsonRequest('POST', base + path, body, { headers: origin ? { Origin: origin } : {} });
+  return { status: res.status, json: res.body };
+};
 const fromApp = (path, body) => post(path, body, APP_ORIGIN);
 // The Google route refuses a replayed access token, so every call gets its own.
 const freshToken = () => `opaque-${crypto.randomUUID()}`;
