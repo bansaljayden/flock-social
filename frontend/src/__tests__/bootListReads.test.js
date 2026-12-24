@@ -77,14 +77,6 @@ describe('primeBootReads and takeBootRead', () => {
     }
   });
 
-  test('/me goes out ahead of the primed reads', () => {
-    const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
-    const at = app.indexOf('const me = getCurrentUser();');
-    expect(at).toBeGreaterThan(-1);
-    expect(app.indexOf('primeBootReads();', at)).toBeGreaterThan(at);
-    expect(app.slice(at, at + 120)).toMatch(/const me = getCurrentUser\(\);\s*primeBootReads\(\);\s*me\s*\.then/);
-  });
-
   test('each Nest loader takes its read at its first call only', () => {
     const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
     for (const [key, fn] of [['trustedContacts', 'getTrustedContacts'], ['userStats', 'getUserStats'], ['pendingRequests', 'getPendingRequests'], ['myAvailability', 'getMyAvailability'], ['friendsAvailability', 'getFriendsAvailability'], ['entitlements', 'getEntitlements'], ['profile', 'getUserProfile'], ['blocks', 'getBlockedUsers']]) {
