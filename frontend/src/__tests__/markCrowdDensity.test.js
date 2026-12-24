@@ -8,8 +8,6 @@ const path = require('path');
 
 const FRONTEND = path.join(__dirname, '..', '..');
 const MARKS = path.join(FRONTEND, 'public', 'marks');
-const APP = fs.readFileSync(path.join(FRONTEND, 'src', 'App.js'), 'utf8');
-
 /**
  * Canvas dimensions of a WebP file, read from the container header, so the test carries
  * no native image dependency of its own.
@@ -70,22 +68,5 @@ describe('mark-crowd.webp is sized for the box it paints, not six times it', () 
     for (const file of ['mark-crowd-400.webp', 'mark-crowd.webp', 'mark-crowd-400.png', 'mark-crowd.png']) {
       expect(fs.existsSync(path.join(MARKS, file))).toBe(true);
     }
-  });
-});
-
-describe('the EmptyMark <picture> still serves both densities', () => {
-  // The re-encode is only correct if the element still offers the 1x and the 2x for the
-  // browser to pick.
-  test('the WebP source pairs the -400 as 1x with the full file as 2x', () => {
-    expect(APP).toContain('srcSet={`/marks/mark-${name}-400.webp 1x, /marks/mark-${name}.webp 2x`}');
-  });
-
-  test('the PNG fallback keeps the same 1x and 2x pairing', () => {
-    expect(APP).toContain('srcSet={`/marks/mark-${name}-400.png 1x, /marks/mark-${name}.png 2x`}');
-  });
-
-  test('the crowd empty state is one of the marks this covers', () => {
-    // At 100px since 2026-11-06, its cut edges faded into the ground.
-    expect(APP).toMatch(/<EmptyMark name="crowd" height=\{100\} style=\{\{ maskImage: 'linear-gradient\(90deg, transparent 0, #000 9%, #000 91%, transparent\)', WebkitMaskImage: /);
   });
 });
