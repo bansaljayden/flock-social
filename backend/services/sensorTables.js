@@ -55,7 +55,6 @@ function parseTables(raw) {
   return { ok: true, tables };
 }
 
-/** What the ingest makes of the field. */
 function readTables(value, refusedByValidator) {
   if (refusedByValidator) {
     return { tables: null, ignored: `not one string of at most ${MAX_TABLES_LENGTH} characters` };
@@ -66,7 +65,6 @@ function readTables(value, refusedByValidator) {
   return parsed.ok ? { tables: parsed.tables, ignored: null } : { tables: null, ignored: parsed.reason };
 }
 
-/** The four counts stored on the reading, for the "tables in use by hour" chart. */
 function tableCounts(tables) {
   if (!tables) return { tablesTotal: null, tablesOccupied: null, tablesWaiting: null, tablesToClear: null };
   let occupied = 0;
@@ -80,13 +78,11 @@ function tableCounts(tables) {
   return { tablesTotal: tables.length, tablesOccupied: occupied, tablesWaiting: waiting, tablesToClear: toClear };
 }
 
-// Two log lines, each once an hour per key at most.
 const NOTE_INTERVAL_MS = 60 * 60 * 1000;
 const NOTE_MAX_KEYS = 1000;
 const ignoredNotedAt = new Map();
 const clashNotedAt = new Map();
 
-// Whether a line may be written for `key` now, and the note that it was.
 function noteOnceAnHour(notes, key, now) {
   const last = notes.get(key);
   if (last !== undefined && now - last < NOTE_INTERVAL_MS) return false;
@@ -111,7 +107,6 @@ function noteIgnoredTables(deviceId, reason, now = Date.now()) {
   return true;
 }
 
-/** Say that two units at a place report the same table number(s). */
 function noteTableClash(placeId, clashes, now = Date.now()) {
   if (!noteOnceAnHour(clashNotedAt, placeId, now)) return false;
   const units = [...new Set(clashes.flatMap((c) => [c.shown, c.hidden]))].sort();
@@ -395,7 +390,6 @@ function tableAlertCopy(change) {
   return { title, body: "The party left and the table hasn't been cleared." };
 }
 
-// The tables in a write that changed INTO a state worth telling the owner about.
 function alertWorthy(written) {
   return written.filter((r) => r.prior_state != null && r.prior_state !== r.state && ALERT_STATES.has(r.state));
 }
@@ -447,10 +441,6 @@ async function alertOwner(device, changes) {
   }
 }
 
-/**
- * Apply a stored live reading's tables to the floor, then, if the reading is recent,
- * alert the owner about any table that changed into waiting or needs clearing.
- */
 function applyTableReading(device, tables, recordedAt) {
   const run = (async () => {
     const written = await storeTableStates(device, tables, recordedAt);

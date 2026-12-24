@@ -73,7 +73,6 @@ async function queryInZone(sql, placeId, zone, nowIso, extra = []) {
 
 const utcNote = (timeZone) => (timeZone ? '' : ' Hours are in UTC, because we do not know your time zone yet.');
 
-// Last night at your tables.
 const LAST_NIGHT_SEATINGS_SQL = `
   SELECT COUNT(*)::int AS seatings,
          COUNT(*) FILTER (WHERE s.waited)::int AS waited,
@@ -167,7 +166,6 @@ const WEEK_FULL_SQL = `
      AND v.recorded_at < $3::timestamptz
    GROUP BY 1, 2`;
 
-/** This week's full hours: { timeZone, cells: [{ dow, hour, share }] } in weekday then hour order. */
 async function weekFullHours(placeId, now = new Date()) {
   const zone = await zoneFor(placeId);
   const { rows, timeZone } = await queryInZone(WEEK_FULL_SQL, placeId, zone, new Date(now).toISOString(), [WEEK_DAYS]);
@@ -206,7 +204,6 @@ const TURNS_BY_DAY_SQL = `
    GROUP BY 1
    ORDER BY 1`;
 
-/** [{ dow, seatings, turn_minutes, waited_percent }] (nulls under the floor) and timeZone. */
 async function turnsByDay(placeId, now = new Date(), days = TURNS_WINDOW_DAYS) {
   const zone = await zoneFor(placeId);
   const { rows, timeZone } = await queryInZone(TURNS_BY_DAY_SQL, placeId, zone, new Date(now).toISOString(), [days, MAX_TURN_HOURS]);
@@ -237,7 +234,6 @@ const TABLES_WAITED_SQL = `
      AND s.seated_at < $2::timestamptz
    GROUP BY s.table_no`;
 
-/** Up to three table numbers whose seatings most often waited, each over TABLE_MIN_SEATINGS. */
 async function tablesWaitingMost(placeId, now = new Date(), days = TURNS_WINDOW_DAYS) {
   const { rows } = await pool.query(TABLES_WAITED_SQL, [placeId, new Date(now).toISOString(), days, MAX_TURN_HOURS]);
   return rows
@@ -362,10 +358,6 @@ function weekFacts(stats, asOf) {
   return out;
 }
 
-/**
- * The digest's "Your tables" section: last night plus the last seven days, venue wide
- * only (no table number).
- */
 async function buildDigestTableFacts(placeId, now = new Date()) {
   const stats = await weekFigures(placeId, now);
   if (!stats || !(stats.seatings > 0)) return null;
@@ -377,7 +369,6 @@ async function buildDigestTableFacts(placeId, now = new Date()) {
   return facts;
 }
 
-/** A venue with no table history gets one refusal naming what would fill it. */
 async function buildTableFacts(ctx, { now = new Date() } = {}) {
   const { makeFact, makeRefusal } = factKit();
   const placeId = ctx && ctx.profile ? ctx.profile.google_place_id : null;

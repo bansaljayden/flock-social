@@ -33,7 +33,6 @@ const PUBLIC_PARTY_DEFAULT = 2;
 const PUBLIC_PARTY_MAX = 30;
 const SUMMARIES_MAX_PLACES = 50;
 
-// The venue's zone, from the corpus.
 const VENUE_ZONES_SQL = 'SELECT google_place_id, timezone FROM ml_venues WHERE google_place_id = ANY($1::varchar[])';
 
 /**
@@ -74,7 +73,6 @@ async function queryInZones(sql, placeIds, zones, days, extra = []) {
   }
 }
 
-// The turn medians: how long parties sit, by weekday and hour, per venue.
 const TURN_MEDIANS_SQL = `
   SELECT g.venue_place_id, g.dow, g.hour,
          COUNT(*)::int AS seatings,
@@ -101,10 +99,6 @@ const numberOrNull = (v) => (v === null || v === undefined ? null : Number(v));
 const round1 = (v) => (v === null ? null : Math.round(v * 10) / 10);
 const cellKey = (dow, hour) => `${dow}:${hour}`;
 
-/**
- * The medians over the last `days` days for every place in `placeIds`, each in its zone:
- * { byVenue: Map<placeId, { overall, cells }>, fellBack }.
- */
 async function turnMedians(placeIds, zones, days = TURN_WINDOW_DAYS) {
   const byVenue = new Map();
   if (!placeIds.length) return { byVenue, fellBack: false };
@@ -152,7 +146,6 @@ function likelyFreeAt(since, zone, venue) {
   return median === null ? null : new Date(ms + Math.round(median * 60000));
 }
 
-// The floor, with the seats fallback joined in.
 const TABLE_FLOOR_SQL = `
   SELECT s.venue_place_id, s.sensor_device_id, s.table_no, s.people, s.state, s.state_since, s.seats, s.updated_at,
          s.updated_at < NOW() - $2::int * INTERVAL '1 minute' AS stale,
@@ -219,7 +212,6 @@ function fits(seats, party) {
 
 const fitOf = (r, party) => fits(seatsOf(r), party);
 
-// Each kept row's likely_free_at (a Date or null), once per floor read.
 function likelyByTable(kept, zone, venue) {
   const out = new Map();
   for (const r of kept) out.set(Number(r.table_no), hasParty(r) ? likelyFreeAt(r.state_since, zone, venue) : null);
@@ -290,7 +282,6 @@ async function floorContext(placeId) {
   return { zone, floor, venue, likely };
 }
 
-// The floor's clock words, shared by the floor and the waits.
 function floorClock(floor) {
   if (!floor) return { updated_at: null, stale: true };
   return { updated_at: new Date(floor.newest.updated_at).toISOString(), stale: floor.stale };
@@ -340,7 +331,6 @@ function waitFor(kept, party, likely, nowMs) {
   return { party, open_now: false, minutes: minutesUntil(soon.at, nowMs), table: Number(soon.row.table_no) };
 }
 
-/** Over the live units' rows. */
 async function tableIncoming(placeId) {
   const [flocks, ctx] = await Promise.all([listIncomingFlocks(placeId), floorContext(placeId)]);
   const kept = ctx.floor ? liveRows(ctx.floor.kept) : [];
@@ -437,7 +427,6 @@ async function tableStats(placeId, days = TURN_WINDOW_DAYS) {
   };
 }
 
-// The owner's two switches: GET and PUT /tables/settings.
 const TABLE_SETTINGS_READ_SQL = `
   SELECT tables_in_app, notification_prefs
     FROM venue_profiles
@@ -459,7 +448,6 @@ function settingsView(row) {
   return { show_in_app: row.tables_in_app !== false, alerts: wantsTableAlerts(row.notification_prefs) };
 }
 
-/** { show_in_app, alerts } for the caller's verified claim on the place, or null. */
 async function readTableSettings(callerId, placeId) {
   const { rows } = await pool.query(TABLE_SETTINGS_READ_SQL, [callerId, placeId]);
   return rows.length ? settingsView(rows[0]) : null;
@@ -470,7 +458,6 @@ async function writeTableSettings(callerId, placeId, { showInApp = null, alerts 
   return rows.length ? settingsView(rows[0]) : null;
 }
 
-// What the Flock app may know about a venue's tables.
 const HIDDEN_IN_APP_SQL = `
   SELECT google_place_id
     FROM venue_profiles
