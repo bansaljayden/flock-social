@@ -530,4 +530,12 @@ describe('joining from an invite card', () => {
     expect(h.calls.screens).toEqual([]);
     expect(h.calls.accepting).toEqual([41, null]);
   });
+
+  it('re-joining a declined plan holds and lands the same way', () => {
+    const source = liftCallback('handleRejoinDeclinedFlock');
+    expect(source).toContain('if (acceptingInviteRef.current != null) return;');
+    expect(source).toContain('setAcceptingInviteId(flockId);');
+    expect(source).toMatch(/await loadFlocks\(\);\s+if \(from\) openChatAfterJoin\(flockId, from\);/);
+    expect(source).toMatch(/finally \{\s+acceptingInviteRef\.current = null;\s+setAcceptingInviteId\(null\);/);
+  });
 });

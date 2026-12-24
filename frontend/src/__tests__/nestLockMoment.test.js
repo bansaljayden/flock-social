@@ -43,6 +43,14 @@ describe('takeLockMoment', () => {
     });
   });
 
+  test('the list read carries the stamp to the card', () => {
+    const APP = require('fs').readFileSync(require('path').join(__dirname, '..', 'App.js'), 'utf8');
+    expect(APP).toContain('confirmedAt: f.confirmed_at || null,');
+    const HERO = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'nest', 'NestHero.js'), 'utf8');
+    expect(HERO).toContain('takeLockMoment(lockId, LOCK_STORE, { lockedAt })');
+    expect(HERO).toContain('const lockedAt = flock ? flock.confirmedAt || null : null;');
+  });
+
   test('storage that refuses every read and write still plays it only once a session', () => {
     jest.isolateModules(() => {
       const { takeLockMoment } = require('../lib/nestHero');
