@@ -2,10 +2,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'unsend-test-secret';
 
@@ -52,30 +52,10 @@ const app = express();
 app.use(express.json());
 app.set('io', fakeIo);
 app.use('/api', require('../routes/messages'));
-const server = http.createServer(app);
+const api = serve(app);
 
-function del(urlPath) {
-  return new Promise((resolve, reject) => {
-    const addr = server.address();
-    const req = http.request({ agent: false,
-      host: '127.0.0.1', port: addr.port, path: urlPath, method: 'DELETE',
-      headers: { Authorization: `Bearer ${TOKEN}` },
-    }, (res) => {
-      let raw = '';
-      res.on('data', (c) => (raw += c));
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-        resolve({ status: res.statusCode, body: parsed });
-      });
-    });
-    req.on('error', reject);
-    req.end();
-  });
-}
+const del = (path) => api.call('DELETE', path, undefined, { Authorization: `Bearer ${TOKEN}` });
 
-test.before(() => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve)));
-test.after(() => new Promise((resolve) => server.close(resolve)));
 test.beforeEach(() => {
   blockedPair = false;
   bannedIds = [];
