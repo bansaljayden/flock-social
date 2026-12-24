@@ -8,9 +8,9 @@ const SOURCE = read('public', 'start-again.js');
 const MAIN = '/static/js/main.1a2b3c4d.js';
 
 const asked = () => Array.from(document.head.querySelectorAll('script:not([defer])'));
-const run = (tag = `<script defer="defer" src="${MAIN}"></script>`) => {
+const run = (tag = `<script defer="defer" src="${MAIN}"></script>`, root = '<div id="root"></div>') => {
   document.head.innerHTML = tag;
-  document.body.innerHTML = '<div id="root"></div>';
+  document.body.innerHTML = root;
   new Function(SOURCE)();
 };
 const fail = () => { const all = asked(); all[all.length - 1].onerror(); };
@@ -56,6 +56,23 @@ test('a main.js that arrives and cannot run says so at once', () => {
   jest.advanceTimersByTime(1000);
   asked()[0].onload();
   expect(document.querySelector('#root button').textContent).toBe('Reload the page');
+});
+
+test('a page whose heading came with its file gets the reload in place of it, and only once nothing will run', () => {
+  const words = '<main><h1>Start a plan</h1></main>';
+  const root = () => document.getElementById('root');
+  run(undefined, `<div id="root" data-prerendered="">${words}</div>`);
+  for (const wait of [1000, 3000]) { jest.advanceTimersByTime(wait); fail(); }
+  expect(root().innerHTML).toBe(words);
+  jest.advanceTimersByTime(6000);
+  fail();
+  expect([...root().querySelectorAll('h1')].map((h) => h.textContent)).toEqual(["This page didn't finish loading"]);
+  expect(root().querySelector('button').textContent).toBe('Reload the page');
+
+  // Anything else already on the page is left there.
+  run(undefined, `<div id="root">${words}</div>`);
+  for (const wait of [1000, 3000, 6000]) { jest.advanceTimersByTime(wait); fail(); }
+  expect(root().innerHTML).toBe(words);
 });
 
 test('a prerendered page, whose loader adds main.js itself, is not touched', () => {

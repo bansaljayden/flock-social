@@ -1,4 +1,6 @@
 {
   "title": "Start a group plan, no account needed | Flock",
-  "description": "Name the plan, pick a time and a few places, and send one link to the group chat. Friends vote on the place and say if they are in, with no account."
+  "description": "Name the plan, pick a time and a few places, and send one link to the group chat. Friends vote on the place and say if they are in, with no account.",
+  "line": "Where a group picks the place and the time.",
+  "heading": "Start a plan"
 }

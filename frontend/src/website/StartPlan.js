@@ -9,7 +9,7 @@ import { guestKeyFor } from '../lib/guestLink';
 import { samePlace } from '../lib/venuePick';
 import useRestoredPage from '../hooks/useRestoredPage';
 import { ask, failureText, mintGuestToken, writeStore } from './GuestInvite';
-import { publicVenue } from './PlanLink';
+import { publicVenue } from '../lib/publicVenue';
 import HEAD from './startPlanHead.json';
 import './GuestInvite.css';
 
@@ -377,10 +377,10 @@ export default function StartPlan() {
             <img src="/marks/logo-64.png?v=2" width="24" height="24" alt="" aria-hidden="true" />
             Flock
           </a>
-          <span className="gi-brand-line">Where a group picks the place and the time.</span>
+          <span className="gi-brand-line">{HEAD.line}</span>
         </p>
         <header className="gi-header">
-          <h1>Start a plan</h1>
+          <h1>{HEAD.heading}</h1>
         </header>
 
         {notOpen ? (

@@ -239,7 +239,7 @@ const stylesheetIn = (out) => (href) => {
 // of after it has run. The hints follow the main.js <script> at its priority, so the script that
 // draws the loading screen is not queued behind a larger chunk.
 function shellPage(html, { css = () => null, preload = [] } = {}) {
-  const hints = preload.map((url) => (url.endsWith('.css')
+  const hints = preload.filter((url) => !html.includes('href="' + url + '"')).map((url) => (url.endsWith('.css')
     ? '<link rel="preload" as="style" href="' + url + '">'
     : '<link rel="preload" as="script" href="' + url + '" fetchpriority="low">')).join('');
   return inlineStylesheets(html, css).replace('</head>', () => hints + '</head>');
@@ -264,6 +264,36 @@ function withHead(html, route) {
     out = out.replace(new RegExp('(<meta ' + key + ' content=")[^"]*'), (all, start) => start + text(value));
   }
   return out;
+}
+
+// What the pages people are sent links to draw first, in the file itself, so a slow phone is not
+// shown a blank page until main.js has run. Nothing here needs a script: a tap or a word typed
+// before then would be lost. Each needs its stylesheet beside it, or it would be drawn bare.
+const START = SHELL_HEADS['/start'];
+const LETTERHEAD = '<p class="gi-brand"><a class="gi-mark hit44" href="/">'
+  + '<img src="/marks/logo-64.png?v=2" width="24" height="24" alt="" aria-hidden="true">Flock</a>'
+  + '<span class="gi-brand-line">' + START.line + '</span></p>';
+const INVITE_OPENING = '<main class="gi"><a class="gi-skip" href="#gi-content">Skip to the invitation</a><div class="gi-wrap">'
+  + LETTERHEAD + '<div id="gi-content" tabindex="-1"><p class="gi-sr" role="status">Loading the plan.</p>'
+  + ['h1', 'meta', 'row', 'row', 'block'].map((bar) => '<span class="gi-skel gi-skel-' + bar + '"></span>').join('')
+  + '</div></div></main>';
+const OPENINGS = {
+  '/start': {
+    css: 'guestinvite',
+    html: '<main class="gi gi-start"><div class="gi-wrap">' + LETTERHEAD
+      + '<header class="gi-header"><h1>' + START.heading + '</h1></header></div></main>',
+  },
+  '/i': { css: 'guestinvite', html: INVITE_OPENING },
+  '/w': { css: 'guestinvite', html: INVITE_OPENING },
+  '/plan': { css: 'planlink', html: '<main class="pl"><div class="pl-wrap"><a class="pl-mark hit44" href="/">Flock</a></div></main>' },
+};
+
+function withOpening(html, route, out) {
+  const opening = OPENINGS[route];
+  const css = opening && chunkFile(manifestUrls(out) || [], opening.css, 'css');
+  if (!css || !fs.existsSync(path.join(out, css)) || !html.includes('<div id="root"></div>')) return html;
+  return html.replace('</head>', () => '<link href="' + css + '" rel="stylesheet"></head>')
+    .replace('<div id="root"></div>', () => '<div id="root" data-prerendered="">' + opening.html + '</div>');
 }
 
 // What a SHELL_CHUNKS route's copy preloads: the named chunk's files, when the manifest lists
@@ -519,7 +549,7 @@ function finishOutput(out, { prerendered = [] } = {}) {
   for (const { file } of PRERENDER) {
     if (!fs.existsSync(path.join(out, file))) shell(path.join(out, file));
   }
-  for (const route of APP_ROUTES) shell(path.join(out, route.slice(1) + '.html'), shellPreloads(out, route), withHead(plain, route));
+  for (const route of APP_ROUTES) shell(path.join(out, route.slice(1) + '.html'), shellPreloads(out, route), withOpening(withHead(plain, route), route, out));
   shell(path.join(out, '404.html'));
 
   const headers = joinHeaderBlocks(headersFile(), routePreloads(out, prerendered));
@@ -544,7 +574,7 @@ function finishOutput(out, { prerendered = [] } = {}) {
 module.exports = {
   outputDir, checkHeaders, headersFile, checkRoutes, appSiteAssociation, finishOutput, routePreloads, joinHeaderBlocks,
   servableSnapshot, shellPage, paintFirst, prerender, ROUTE_CHUNKS, SHELL_CHUNKS, DISPLAY_FONT, PRERENDER, MAX_HEADER_RULES, MAX_HEADER_LINE,
-  APP_ROUTES, withHead, parseRedirects, pagesAnswer, checkRedirects, servedFiles,
+  APP_ROUTES, withHead, OPENINGS, parseRedirects, pagesAnswer, checkRedirects, servedFiles,
 };
 
 if (require.main === module) {

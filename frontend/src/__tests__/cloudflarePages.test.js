@@ -476,6 +476,7 @@ describe('finishing an output directory', () => {
       'startplan.js': '/static/js/startplan.0a0a0a0a.chunk.js',
       'app.css': '/static/css/app.2c2c2c2c.chunk.css',
       'app.js': '/static/js/app.1b1b1b1b.chunk.js',
+      'planlink.css': '/static/css/planlink.7b7b7b7b.chunk.css',
       'planlink.js': '/static/js/planlink.3d3d3d3d.chunk.js',
       'guestinvite.css': '/static/css/guestinvite.4e4e4e4e.chunk.css',
       'guestinvite.js': '/static/js/guestinvite.5f5f5f5f.chunk.js',
@@ -497,17 +498,26 @@ describe('finishing an output directory', () => {
       '/start': script(files['startplan.js']),
       '/app': app,
       '/signup': app,
-      '/i': style(files['guestinvite.css']),
-      '/w': style(files['guestinvite.css']),
+      '/i': '',
+      '/w': '',
       '/plan': script(files['planlink.js']),
     };
     expect(build.SHELL_CHUNKS.map((s) => s.route).sort()).toEqual(Object.keys(hints).sort());
+    // The link pages' files hold what they draw first and its styles, which are then not asked for.
+    expect(Object.keys(build.OPENINGS).sort()).toEqual(['/i', '/plan', '/start', '/w']);
+    const opened = (route) => {
+      const html = build.withHead(plain, route);
+      const opening = build.OPENINGS[route];
+      return !opening ? html : html
+        .replace('</head>', `<style data-href="${files[`${opening.css}.css`]}"></style></head>`)
+        .replace('<div id="root"></div>', `<div id="root" data-prerendered="">${opening.html}</div>`);
+    };
     const check = () => {
       expect(page('index.html')).toBe(plain);
       expect(page('404.html')).toBe(plain);
       for (const route of build.APP_ROUTES) {
         // After the main.js <script>, so the hint is not asked for ahead of it.
-        expect([route, page(route.slice(1) + '.html')]).toEqual([route, build.withHead(plain, route).replace('</head>', (hints[route] || '') + '</head>')]);
+        expect([route, page(route.slice(1) + '.html')]).toEqual([route, opened(route).replace('</head>', (hints[route] || '') + '</head>')]);
       }
       for (const file of build.servedFiles(out).filter((f) => f.endsWith('.html'))) {
         const html = page(file.slice(1));

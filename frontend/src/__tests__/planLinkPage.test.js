@@ -104,13 +104,13 @@ describe("the website's page for a venue's link", () => {
   });
 
   test('only the headline waits for the name, in room kept for three lines, and nothing is hidden from a screen reader', () => {
-    const src = read('website', 'PlanLink.js');
+    const src = read('website', 'PlanLink.js') + read('website', 'PlanLink.css');
     expect(src).toContain('.pl-title { height: calc(3 * 1.15em); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; opacity: 0; }');
     expect(src).not.toMatch(/visibility:\s*hidden|aria-hidden|aria-busy/);
   });
 
   test("the one thing the page asks for is the venue's name, from Flock's own server", () => {
-    const src = read('website', 'PlanLink.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const src = (read('website', 'PlanLink.js') + read('lib', 'publicVenue.js')).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     expect(src).not.toMatch(/services\/api|XMLHttpRequest|googleapis/);
     expect(src.match(/fetch\(/g)).toHaveLength(1);
     expect(src).toMatch(/fetch\(`\$\{API\}\/api\/venues\/public-name\/\$\{encodeURIComponent\(placeId\)\}`, \{ signal, credentials: 'omit' \}\)/);
