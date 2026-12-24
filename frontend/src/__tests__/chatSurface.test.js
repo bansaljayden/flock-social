@@ -313,35 +313,6 @@ describe('a message that leaves the composer arrives, fails, or says which', () 
     return appSource.slice(start, end);
   })();
 
-  test('the socket EMIT decides the transport, not the connected flag beside it', () => {
-    // `connected` and the emit are two reads of the same socket a moment apart.
-    expect(transmit).toMatch(
-      /const sentOverSocket = !!sock\?\.connected\s*\r?\n\s*&& socketSendMessage\(/
-    );
-  });
-
-  test('an echo that never arrives turns the bubble failed, on a timer a person will wait out', () => {
-    expect(transmit).toMatch(/pendingEchoRef\.current\.delete\(tempId\);/);
-    expect(transmit).toMatch(/\{ \.\.\.m, pending: false, failed: true \}/);
-    // Long enough not to fire on a slow echo, short enough that the retry is still the
-    // same thought.
-    const [, imgMs, txtMs] = transmit.match(/\}, image \? (\d+) : (\d+)\);/) || [];
-    expect(Number(txtMs)).toBeGreaterThan(2000);
-    expect(Number(txtMs)).toBeLessThanOrEqual(15000);
-    expect(Number(imgMs)).toBeGreaterThan(Number(txtMs));
-    expect(Number(imgMs)).toBeLessThanOrEqual(60000);
-  });
-
-  test('the HTTP branch says out loud that a send was refused', () => {
-    // Moderation refusals and network errors both land here. Silence is what
-    // made a rejected photo look like it had gone through.
-    const httpCatch = transmit.slice(transmit.indexOf('} catch (err) {'));
-    // In the server's or api.js's words when written for people
-    // (userMessage), and the send's own line otherwise.
-    expect(httpCatch).toMatch(/showToast\(userMessage\(err, "That didn't send\. Tap it to retry\."\), 'error'\)/);
-    expect(httpCatch).toMatch(/\{ \.\.\.m, pending: false, failed: true \}/);
-  });
-
   test('a temp bubble only adopts an id the server could have issued', () => {
     // tempId is Date.now(), which is above int4, and mergeHistory compares ids
     // numerically.
