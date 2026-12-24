@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
+const { listen } = require('./helpers/testServer');
 
 process.env.JWT_SECRET = 'test-secret-for-analytics-opt-out';
 delete process.env.FIREBASE_SERVICE_ACCOUNT; // push stays a no-op
@@ -60,9 +61,7 @@ app.use('/api/users', usersRouter);
 
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((r) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; r(); });
-}));
+test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((r) => server.close(() => r())));
 
 test.beforeEach(() => {
