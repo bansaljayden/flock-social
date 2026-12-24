@@ -4,18 +4,11 @@ const pool = require('../config/database');
 const { getWeather } = require('../services/weatherService');
 const mlPredictor = require('../services/mlPredictor');
 const { upstreamSignal } = require('../utils/upstream');
-// The ONE shape rule for a Google place id. routes/checkin.js, flocks.js,
-// feedback.js, venueProfile.js, venueDashboard.js, venueSearch.js, crowd.js and
-// sockets/handlers.js all gate on this; the badge was the last paid Places
-// surface that did not. Imported, never re-typed: a second copy of the regex is
-// a second thing to keep in step with the first.
 const { isPlaceIdShaped } = require('../utils/places');
 const { allowGlobalPlacesCall, GLOBAL_DAILY } = require('../utils/placesBudget');
-// Outage detection for the public venue badge. See utils/placesHealth.js.
 const { recordPlacesResult, isPlaceNotFoundAnswer } = require('../utils/placesHealth');
 const { setRetryAfter, msUntilUtcMidnight } = require('../utils/retryAfter');
 const { weekdayOffset, venueLocalNow, hedgeLabel, NO_CURVE_FALLBACK_METHOD } = require('../services/crowdEngine');
-// The venue's IANA zone off the Places payload (utils/venueZone.js).
 const { placeTimeZone } = require('../utils/venueZone');
 // When the hour's live readings are in, for the badge cache below.
 const { readingsExpiry, secondsUntilReadingsExpiry } = require('../utils/liveReadingsClock');
@@ -23,14 +16,10 @@ const { priceLevelToNum } = require('../utils/priceLevel');
 
 const router = express.Router();
 
-// The badge is not behind the forecast gate: it shows one word for right now, on the site
-// of a venue that has been verified.
+// Not behind the forecast gate: one word for right now, on a verified venue's own site.
 
 const GOOGLE_KEY = process.env.GOOGLE_PLACES_API_KEY;
 
-// Bounded like its siblings (services/weatherService.js, routes/venueSearch.js): expired first,
-// then oldest first down to a low-water mark, with delete-before-set so a refreshed key moves to
-// the end.
 const cache = new Map();
 const TTL = 15 * 60 * 1000;
 const BADGE_CACHE_MAX = 500;
@@ -43,8 +32,7 @@ function getBadge(placeId) {
   return hit.svg;
 }
 
-// `madeAt` is when the request started making the badge, so one scored just
-// before a boundary and stored just after it still ends at that boundary.
+// `madeAt` is when the request began, so a badge scored just before a boundary still ends there.
 function setBadge(placeId, svg, madeAt = Date.now()) {
   cache.delete(placeId);
   const ts = Math.min(madeAt, Date.now());
@@ -62,9 +50,8 @@ function badgeCacheControl(placeId) {
   return `public, max-age=${hit ? secondsUntilReadingsExpiry(hit.ts, TTL, Date.now()) : 0}`;
 }
 
-// A door with no account is limited by source address and by its own share of the day. Expired
-// entries are dropped first, then the least used, so a flood of fresh addresses evicts its own
-// counters and never a real one.
+// Nobody is signed in, so an address has its own limit and this route its own share of the day.
+// Expired first, then the least used, so a flood evicts its own counters.
 const ANON = Object.freeze({ anonymous: true });
 
 const BADGE_IP_HOURLY = 120;
@@ -100,8 +87,7 @@ function badgeRetryMs(req) {
   return Math.max(1, hits[hits.length - BADGE_IP_HOURLY] + BADGE_IP_WINDOW_MS - now);
 }
 
-// The day's count is a ceiling on Google spend, and only a verified venue reaches Google:
-// chargeBadgeDay below spends it, after that check.
+// Only a verified venue reaches Google, so chargeBadgeDay is spent after that check.
 function allowBadgeMiss(req) {
   const today = new Date().toISOString().slice(0, 10);
   if (today !== badgeDayKey) { badgeDayKey = today; badgeDayCount = 0; }
@@ -117,8 +103,7 @@ function allowBadgeMiss(req) {
   return true;
 }
 
-// One unit of the day's badge count, for a miss on a verified venue, which is the miss
-// that goes on to a paid Place Details call.
+// For a miss that goes on to a paid call.
 function chargeBadgeDay() {
   const today = new Date().toISOString().slice(0, 10);
   if (today !== badgeDayKey) { badgeDayKey = today; badgeDayCount = 0; }
@@ -138,11 +123,8 @@ const LABEL_COLORS = {
   'Very Busy': ['#ef4444', 'Packed right now'],
 };
 
-// Scored at the venue's own local time, worked out from its coordinates. A badge is an image on
-// someone else's website, so there is no client clock to ask.
 function venueLocalTime(lat, lng, now = new Date(), timeZone = null) {
-  // The offset in force at the venue right now, from its zone when there is
-  // one, else the longitude estimate.
+  // From its zone, else estimated from the longitude.
   const zoned = timeZone ? venueLocalNow(null, now, timeZone) : null;
   const offsetHours = zoned && Number.isFinite(zoned.utcOffsetMinutes)
     ? zoned.utcOffsetMinutes / 60
@@ -152,16 +134,14 @@ function venueLocalTime(lat, lng, now = new Date(), timeZone = null) {
   const localHour = asIfUtc.getUTCHours();
   const localDay = asIfUtc.getUTCDay();
 
-  // Same construction as routes/crowd.js: shift the server-local Date so its
-  // getDay()/getHours() report the venue's wall clock.
+  // Shifted, so getDay() and getHours() read as the venue's, as in routes/crowd.js.
   const scoreTime = new Date(now);
   scoreTime.setDate(scoreTime.getDate() + weekdayOffset(scoreTime.getDay(), localDay));
   scoreTime.setHours(localHour, 0, 0, 0);
   return { localHour, localDay, offsetHours, scoreTime };
 }
 
-// `live: false` for a pill that is not a reading of the venue (the category's typical
-// level, see the route below), so its spoken label does not call it live either.
+// `live: false` for a typical level, so the spoken label does not call it live.
 function svgBadge(text, dotColor, { live = true } = {}) {
   // Simple pill: dot + status + wordmark. Width fits the text loosely.
   const width = 150 + text.length * 6;
@@ -181,12 +161,10 @@ router.get('/:placeId.svg',
       if (!errors.isEmpty()) return res.status(400).send('');
       const placeId = req.params.placeId;
 
-      // Shape before anything that costs: an id that is not shaped like one cannot match a row, so
-      // refusing it here saves the query. 404, the answer an unknown venue gets.
+      // Cannot match a row, so it saves the query. An unknown venue gets the same 404.
       if (!isPlaceIdShaped(placeId)) return res.status(404).send('');
 
-      // When this request starts making the badge, which is what its cached
-      // copy's expiry is counted from (setBadge).
+      // What the cached copy's expiry counts from.
       const startedAt = Date.now();
       const cachedSvg = getBadge(placeId);
       if (cachedSvg) {
@@ -195,8 +173,7 @@ router.get('/:placeId.svg',
         return res.send(cachedSvg);
       }
 
-      // Everything past this line costs: one Postgres round trip, and on a verified venue
-      // a paid Place Details call.
+      // Everything past here costs a query, or a paid call.
       if (!allowBadgeMiss(req)) {
         const ms = badgeRetryMs(req);
         setRetryAfter(res, ms);
@@ -206,8 +183,7 @@ router.get('/:placeId.svg',
         return res.status(429).send(svgBadge('Live status paused', '#98937f'));
       }
 
-      // Claimed AND verified venues only — the badge burns Google quota and
-      // speaks with Flock's name; unverified claims get neither.
+      // The badge speaks with Flock's name and spends Google quota.
       const claimed = await pool.query(
         'SELECT 1 FROM venue_profiles WHERE google_place_id = $1 AND verified = true LIMIT 1',
         [placeId]
@@ -221,8 +197,7 @@ router.get('/:placeId.svg',
         return res.status(429).send(svgBadge('Live status paused', '#98937f'));
       }
 
-      // Charged BEFORE the fetch, because Google bills a request it received even if we
-      // abort it.
+      // Before the fetch: Google bills a request even if we abort it.
       if (!allowGlobalPlacesCall(1)) {
         console.warn('[Badge] Global Places budget spent; serving no badge for', placeId);
         const ms = msUntilUtcMidnight();
@@ -235,8 +210,7 @@ router.get('/:placeId.svg',
       const r = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
         headers: {
           'X-Goog-Api-Key': GOOGLE_KEY,
-          // Dropping them made the public badge disagree with the in-app number for the
-          // same venue.
+          // Or the badge would disagree with the app about the same venue.
           'X-Goog-FieldMask': 'id,displayName,types,location,rating,userRatingCount,priceLevel,currentOpeningHours,timeZone',
         },
         signal: upstreamSignal('places'), // see utils/upstream.js
@@ -255,8 +229,7 @@ router.get('/:placeId.svg',
         user_ratings_total: p.userRatingCount ?? 0,
         price_level: priceLevelToNum(p.priceLevel),
         isOpen: p.currentOpeningHours?.openNow ?? null,
-        // Null when Google sent none. With it, predictBusyness reads the event
-        // window at the venue's real instant; without it, as before.
+        // Null when Google sent none.
         timeZone: placeTimeZone(p),
       };
 
@@ -264,9 +237,7 @@ router.get('/:placeId.svg',
       if (venue.isOpen === false) {
         svg = svgBadge('Closed right now', '#98937f');
       } else {
-        // Nobody is signed in behind a badge, so its weather and event calls draw on the share kept
-        // for doors with no account (services/weatherService.js WX_UNAUTH_DAILY,
-        // services/mlPredictor.js EVENT_UNAUTH_DAILY) and cannot take the whole day.
+        // The share kept for doors with no account, so a badge cannot take the whole day.
         const weather = venue.location
           ? await getWeather(venue.location.latitude, venue.location.longitude, ANON).catch(() => null)
           : null;
