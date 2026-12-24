@@ -27,6 +27,12 @@ test('the Messages header buttons sit on a 44pt pitch', () => {
   widths.forEach((w) => expect(w + gap).toBeGreaterThanOrEqual(44));
 });
 
+test('the two Messages toggles say which state they are in', () => {
+  const list = read('screens', 'ChatListScreen.js');
+  expect(list).toContain('aria-label="Reorder your flocks" aria-pressed={editingFlockList}');
+  expect(list).toContain('aria-label="Search chats" aria-expanded={showChatSearch}');
+});
+
 // A band placed from the padding box: its drawn height, less the border it
 // sits inside, plus the band above and below.
 const bandHeight = (drawn, border, top, bottom) => drawn - 2 * border + top + bottom;

@@ -18,6 +18,12 @@ describe('the card is drawn, not fetched', () => {
 });
 
 describe('the share ladder has all three rungs', () => {
+  test('file share is gated on canShare, sheet share on share, download last', () => {
+    expect(fn).toContain('navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share');
+    expect(fn).toContain('} else if (navigator.share) {');
+    expect(fn).toContain("a.download = 'flock-night.png';");
+  });
+
   test('closing the share sheet is not an error', () => {
     expect(fn).toContain("err?.name !== 'AbortError'");
   });

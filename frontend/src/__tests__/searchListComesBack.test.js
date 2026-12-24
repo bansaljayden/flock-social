@@ -8,6 +8,9 @@ const path = require('path');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = read('App.js');
+const LIST = read('components', 'SearchResultsOverlay.js');
+const SHEET = read('components', 'overlays', 'VenueDetailSheet.js');
+
 const start = APP.indexOf('  const listUnderSheetRef = useRef(false);');
 const end = APP.indexOf('\n', APP.indexOf('useEffect(() => { if (!venueDetailModal) listUnderSheetRef.current = false; }, [venueDetailModal]);', start));
 const block = APP.slice(start, end);
@@ -42,6 +45,21 @@ test('a sheet that closed some other way leaves no list to come back to', () => 
   rerender(<Harness modal={{ name: 'A map pin' }} setShowSearchResults={setShowSearchResults} out={out} />);
   out.reopenSearchList();
   expect(setShowSearchResults).not.toHaveBeenCalled();
+});
+
+test('the list marks itself before it hides, and the sheet asks for it back on every close the user makes', () => {
+  expect(start).toBeGreaterThan(-1);
+  const tap = LIST.slice(LIST.indexOf('if (keepListUnderSheet) keepListUnderSheet(listRef.current ? listRef.current.scrollTop : 0, listPlaces);'));
+  expect(tap.indexOf('setShowSearchResults(false);')).toBeGreaterThan(-1);
+  expect(tap.indexOf('setShowSearchResults(false);')).toBeLessThan(tap.indexOf('openVenueDetail('));
+  expect(SHEET).toMatch(/const closeVenueDetail = \(\) => \{ if \(reopenSearchList\) reopenSearchList\(\); setVenueDetailModal\(null\); \};/);
+  expect(SHEET).toMatch(/<PlaceNotLoaded [^\n]*onClose=\{\(\) => \{ if \(reopenSearchList\) reopenSearchList\(\); setVenueDetailModal\(null\); \}\}/);
+  expect(APP).toMatch(/setVenueDetailModal=\{closeVenueDetailSheet\}\n\s*reopenSearchList=\{reopenSearchList\}/);
+  expect(APP).toMatch(/handleVenueQueryChange,\n\s*keepListUnderSheet,\n\s*openVenueDetail,/);
+});
+
+test("the card shown when a place's page cannot download goes back to the list too", () => {
+  expect(APP).toMatch(/const VenueDetailUnavailable = \(\{[^}]*reopenSearchList[^}]*\}\) => \{\n  const close = \(\) => \{ rearmVenueDetailSheet\(\); if \(reopenSearchList\) reopenSearchList\(\); setVenueDetailModal\(null\); \};/);
 });
 
 test('back from the sheet, the list opens where it was left, once', () => {

@@ -35,6 +35,19 @@ describe('a venue pick ends when Discover is left', () => {
     expect(leave('explore', 'create')).toEqual([['create', false], ['flock', null], ['dm', false]]);
   });
 
+  test('a pick for a new plan hands back to the form over the Nest, picked or cancelled', () => {
+    // Backing out of the new plan's chat showed Discover with the picker's search still up.
+    const CARD = read('components', 'venue', 'ConsumerVenueCard.js');
+    const EXPLORE = read('screens', 'ExploreScreen.js');
+    expect(CARD).toMatch(/setSelectedVenueForCreate\(venueData\);\s+setActiveVenue\(null\);\s+setPickingVenueForCreate\(false\);\s+\/\/ [^\n]+\n\s+setCurrentTab\('home'\);\s+setCurrentScreen\('create'\);/);
+    expect(EXPLORE).toContain("} else { setCurrentTab('home'); setCurrentScreen('create'); } }}");
+    // The same from the place's own sheet, which a search row opens. Found on Discover
+    // with no pick under way, the plan form stays over Discover.
+    const SHEET = read('components', 'overlays', 'VenueDetailSheet.js');
+    expect(SHEET).toMatch(/setVenueDetailModal\(null\);\s+\/\/ [^\n]+\n\s+if \(pickingVenueForCreate\) setCurrentTab\('home'\);\s+setCurrentScreen\('create'\);/);
+    expect(APP).toMatch(/<VenueDetailSheet[\s\S]{0,2500}pickingVenueForCreate=\{pickingVenueForCreate\}/);
+  });
+
   test('every place that starts a pick moves to Discover in the same tap', () => {
     const sources = [read('screens', 'ChatDetail.js'), read('screens', 'DmDetail.js'), read('screens', 'FlockDetail.js'), read('screens', 'CreateScreen.js')];
     let starts = 0;
@@ -72,5 +85,19 @@ describe('what is drawn over the venue sheet', () => {
     const report = zOf(read('components', 'ModerationSheet.js'), "style={{ position: 'absolute', inset: 0, zIndex:");
     expect(report).toBeGreaterThan(venueSheet);
     expect(report).toBeLessThan(zOf(APP, "top: 'max(50px, calc(var(--notice-h, 0px) + 8px))'"));
+  });
+});
+
+test('a search answered from the cache clears an earlier failure line', () => {
+  const hit = APP.slice(APP.indexOf('const cached = searchCacheRef.current[cacheKey];'), APP.indexOf('setVenueSearching(true);\n    setShowSearchDropdown(true);'));
+  expect(hit).toMatch(/setVenueResultsFor\(q\.trim\(\)\);\s*(\/\/[^\n]*\s*)*setVenueLoadError\(''\);/);
+});
+
+describe('Edit profile shows what a save came back with', () => {
+  const FORM = read('components', 'EditProfileForm.js');
+
+  test('Save no longer flashes a check before the server has answered', () => {
+    expect(FORM).not.toMatch(/confirmClick/);
+    expect(FORM).toMatch(/onClick=\{\(\) => handleSaveProfile\(\)\}/);
   });
 });

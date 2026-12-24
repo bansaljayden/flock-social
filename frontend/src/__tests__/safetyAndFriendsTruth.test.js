@@ -6,6 +6,7 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').repla
 const app = read('App.js');
 const sheet = read('components/safety/EmergencySheet.js');
 const profile = read('screens/ProfileSettings.js');
+const addFriends = read('screens/AddFriends.js');
 const safety = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'safety.js'), 'utf8').replace(/\r\n/g, '\n');
 const friends = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'friends.js'), 'utf8').replace(/\r\n/g, '\n');
 
@@ -56,6 +57,24 @@ test('the safety card promises the channel and the location the code has', () =>
   // everyone on a confirmed plan within SOS_FLOCK_WINDOW_HOURS, in the app.
   expect(safety).toMatch(/const SOS_FLOCK_WINDOW_HOURS = 12;/);
   expect(profile).toMatch(/People on a confirmed plan with you around now also get an alert in the app, with the same location\./);
+});
+
+test('a number the server could not read is not a number nobody has', () => {
+  expect(app).toMatch(/if \(data && data\.checked === 0\) \{/);
+  expect(app).toMatch(/We could not read that as a phone number\. Try it with the area code\./);
+});
+
+test('an address book with no readable numbers says that, not "0 numbers"', () => {
+  expect(addFriends).toMatch(/\{contactsResult\.total === 0/);
+  expect(addFriends).toMatch(/None of your contacts have a phone number Flock can check\. Add someone by their number below\./);
+});
+
+test('requests that arrived while the app was closed are loaded at boot', () => {
+  expect(app).toMatch(/\(takeBootRead\('pendingRequests'\) \|\| getPendingRequests\(\)\)\.then\(rows => setPendingRequests\(/);
+});
+
+test('clearing the name search clears its error and its queued request', () => {
+  expect(addFriends).toMatch(/aria-label="Clear search" className="hit44" onClick=\{\(\) => handleAddFriendsSearch\(''\)\}/);
 });
 
 test('a declined request still reads as pending to the person who sent it', () => {
