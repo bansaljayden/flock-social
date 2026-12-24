@@ -5,6 +5,7 @@ import ExploreScreen from '../screens/ExploreScreen';
 import SearchResultsOverlay from '../components/SearchResultsOverlay';
 import NewDmModal from '../components/NewDmModal';
 import { searchRetryHelps } from '../lib/searchRetry';
+import { exploreProps } from './helpers/screenProps.cjs';
 
 const fs = require('fs');
 const path = require('path');
@@ -17,17 +18,8 @@ const paramsOf = (src, head) => src.slice(src.indexOf(head), src.indexOf('}) {',
   .split('\n').map((l) => l.trim()).filter((l) => /^[A-Za-z_]\w*(\s*=.*)?,$/.test(l)).map((l) => l.replace(/\s*=.*$/, '').replace(/,$/, ''));
 const mocked = (names, over) => Object.assign(Object.fromEntries(names.map((n) => [n, jest.fn()])), over);
 
-const EXPLORE = paramsOf(read('screens', 'ExploreScreen.js'), 'export default function ExploreScreen({');
-const explore = (over) => mocked(EXPLORE, {
-  DialogBehavior: none, EmptyMark: none, MapLibreMapView: none, BottomNav: none, SafetyButton: none, SearchInputLocal: none, ListSkeleton: none,
-  renderConsumerVenueCard: none, REVIEW_HIDE_LOCATION_BANNER: false, fmtMoney: String, activeVenue: null, allVenues: [], budgetFilteredVenues: [],
-  budgetStatus: null, category: 'All', categoryExpanded: false, colors: {}, connectResults: [], connectSearch: '', connectSearchError: '',
-  connectSearching: false, discoverNavOpen: false, eventsSearchQuery: '', eventsSearchTimerRef: { current: null }, featuredEvents: null,
-  featuredEventsError: '', featuredEventsLoading: false, flockMemberLocations: {}, friendStatuses: {}, isDark: false, isExploreVisible: true,
-  locationEnabled: true, locationError: '', locationLoading: false, mapVenuesLoaded: true, pickingVenueForCreate: false, pickingVenueForDm: false,
-  pickingVenueForFlockId: null, sharingLocationForFlock: null, showConnectPanel: false, showEventsView: false, showSearchDropdown: true, tableParty: 2,
-  userLocation: null, venueSearching: false, mapFitRequest: null, pinsFor: '',
-  venueLoadError: DOWN, venueQuery: 'torre', venueResults: [], venueResultsFor: 'torre', ...over,
+const explore = (over) => exploreProps({
+  showSearchDropdown: true, mapFitRequest: null, pinsFor: '', venueLoadError: DOWN, venueQuery: 'torre', venueResultsFor: 'torre', ...over,
 });
 const tryAgain = () => screen.queryAllByRole('button', { name: 'Try again' });
 
