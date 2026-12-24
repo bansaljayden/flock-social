@@ -1,4 +1,3 @@
-// Run: node --test __tests__/dmBannedCounterpart.test.js (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -82,7 +81,6 @@ function script({ blocked = false, banned = [] } = {}) {
 const ran = (re) => log.filter((q) => re.test(q.sql));
 const banAsks = () => ran(/is_banned IS TRUE$/).map((q) => Number(q.params[0]));
 
-
 test('the venue-vote tally still reads for an ordinary pair', async () => {
   script();
   const res = await call('GET', `/api/dm/${BO}/venue-votes`);
@@ -107,7 +105,6 @@ test('a blocked pair is refused before the ban is asked, with the same answer', 
   assert.deepStrictEqual(banAsks(), [], 'one refusal is enough; the block is the cheaper question');
   assert.strictEqual(ran(/FROM dm_venue_votes/).length, 0);
 });
-
 
 test('the pinned venue still reads for an ordinary pair', async () => {
   script();
@@ -152,7 +149,6 @@ test('a reaction on a banned counterpart\'s DM is refused and announced to nobod
   assert.strictEqual(ran(/^INSERT INTO dm_emoji_reactions/).length, 0, 'no reaction row is written');
   assert.deepStrictEqual(emits, [], 'and neither side hears of one');
 });
-
 
 const REMOVE = `/api/dm/messages/${DM_FROM_BO}/react/${encodeURIComponent('🔥')}`;
 function scriptRemoval({ removed = true, ...rest } = {}) {

@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const answerSql = require('./helpers/answerSql');
@@ -43,7 +42,6 @@ function connect(user = { id: 1, name: 'Ava' }) {
 
 const fire = (socket, event, ...args) => socket.handlers.get(event)(...args);
 const wrote = (table) => calls.filter((c) => new RegExp(`INSERT INTO ${table}`, 'i').test(c.sql));
-
 
 test('send_dm refuses a DM addressed to yourself, exactly as the REST route does', async () => {
   const { socket } = connect({ id: 1, name: 'Ava' });
@@ -149,7 +147,6 @@ test("a socket reply's quote names its author, as the REST twin's and the histor
   assert.deepStrictEqual(echo.payload.reply_to, quote, "the sender's own echo carries the same quote");
 });
 
-
 test('dm_react will not relay an emoji the column could never hold', async () => {
   const { socket } = connect({ id: 1, name: 'Ava' });
 
@@ -213,7 +210,6 @@ test('dm_react refuses a banned counterpart, as POST /api/dm/messages/:id/react 
   assert.ok(!io.emitted.some((e) => e.event === 'dm_reaction_added'), 'the reactor\'s devices were told it landed');
 });
 
-
 test('leave_flock cannot be used to run unbounded membership queries', async () => {
   const { socket } = connect({ id: 1, name: 'Ava' });
   routes = [[/FROM flock_members/, []]];
@@ -274,7 +270,6 @@ test('stop_sharing_location still has a ceiling of its own', async () => {
   assert.ok(membershipQueries <= 30, `saw ${membershipQueries} queries for 200 events`);
 });
 
-
 test('image sends have their own, much tighter ceiling than text sends', async () => {
   // Each accepted image is a PAID Vision call, a row up to Socket.IO's 8MB frame ceiling,
   // and that payload again per recipient.
@@ -319,7 +314,6 @@ test('the image ceiling does not silence ordinary chat', async () => {
 
   assert.strictEqual(wrote('messages').length, afterImages + 1, 'a text message must not be blocked by the image bucket');
 });
-
 
 const dmVoteRoutes = () => [
   [/FROM user_blocks/, []],
@@ -515,7 +509,6 @@ test('dm_venue_pinned reaches the pinner\'s other devices, and the two payloads 
   assert.strictEqual(echo.payload.pinned_by, 1);
   assert.ok(!socket.emitted.some((e) => e.target === 'self'));
 });
-
 
 test('going offline is hidden from blocked users, exactly as arriving is', async () => {
   const { socket } = connect({ id: 1, name: 'Ava' });
@@ -731,7 +724,6 @@ test('one disconnect costs one block lookup, however many flocks were open', asy
   );
 });
 
-
 test('a coordinate that is not a real coordinate never reaches anyone map', async () => {
   const { io, socket } = connect({ id: 1, name: 'Ava' });
   routes = [
@@ -771,7 +763,6 @@ test('DM typing will not put junk into the shared block cache', async () => {
   assert.strictEqual(calls.length, 0, 'nothing should reach utils/blocks or the database');
   assert.strictEqual(socket.emitted.length, 0);
 });
-
 
 test('one pending friend request cannot be rung into a victim client repeatedly', async () => {
   const { io, socket } = connect({ id: 1, name: 'Ava' });
@@ -842,7 +833,6 @@ test('a flood is refused before it costs a database query', async () => {
   assert.strictEqual(calls.length, 0, 'the pair ceiling is checked before the block and row lookups');
 });
 
-
 test('socket-originated flock events carry the integer id the client matches on', async () => {
   const { io, socket } = connect({ id: 1, name: 'Ava' });
   routes = [
@@ -862,7 +852,6 @@ test('socket-originated flock events carry the integer id the client matches on'
   assert.strictEqual(selected.payload.flockId, 42);
   assert.strictEqual(selected.room, 'flock:42', 'and the room name is unchanged');
 });
-
 
 test('vote_venue tallies group by venue_name alone, so one venue is one row', async () => {
   const { socket } = connect({ id: 1, name: 'Ava' });
@@ -896,7 +885,6 @@ test('vote_venue tallies group by venue_name alone, so one venue is one row', as
   assert.ok(/COALESCE\(EXCLUDED\.venue_id/.test(upsert.sql), upsert.sql);
 });
 
-
 test('a socket that disconnects while dm_share_location is still authorizing registers nothing', async () => {
   // The handler awaits the block and relationship checks, then adds the peer and moves
   // the account-level count up.
@@ -917,7 +905,6 @@ test('a socket that disconnects while dm_share_location is still authorizing reg
   assert.strictEqual(dmStops(io, dead, live).length, before + 1,
     'the stop was swallowed by a share the dead socket left behind');
 });
-
 
 test('send_dm echoes to every device of the sender, the way the reaction and pin echoes do', async () => {
   // The counterpart still hears it over socket.to; the sender's copy leaves through io,
