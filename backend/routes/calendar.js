@@ -7,14 +7,12 @@ const { scalarOnly, rejectInvalid } = require('../validators/shape');
 
 const router = express.Router();
 
-// Every validator below coerces its value before testing it, so an array passes isLength and
-// reaches a VARCHAR or DATE column as a 500. Scalars only.
+// Scalars only: an array passes isLength and would be a 500 at the column.
 const MAX_EVENT_ID = 2147483647;
 const eventId = () => param('id').isInt({ min: 1, max: MAX_EVENT_ID }).withMessage('Invalid event id');
 router.use(authenticate);
 
-// validator's isISO8601() is NON-STRICT by default: it checks the SHAPE of an ISO string,
-// not whether the day it names exists.
+// isISO8601() checks the shape, not whether the day exists.
 const CAL_DATE_RE = /^(?:(\d{4})-(\d{2})-(\d{2})|(\d{4})(\d{2})(\d{2}))(?:[T ][\s\S]*)?$/;
 function toCalendarDate(value) {
   if (typeof value !== 'string') return null;
@@ -24,8 +22,7 @@ function toCalendarDate(value) {
   const [y, mo, d] = hyphenated ? [m[1], m[2], m[3]] : [m[4], m[5], m[6]];
   const [year, month, day] = [Number(y), Number(mo), Number(d)];
   if (year < 1000) return null;
-  // Date.UTC, not the local constructor: this is an existence check on a
-  // calendar day, and it must not depend on the server's timezone.
+  // Date.UTC, so the server's timezone does not matter.
   const probe = new Date(Date.UTC(year, month - 1, day));
   if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) {
     return null;
@@ -34,16 +31,14 @@ function toCalendarDate(value) {
 }
 const isCalendarDate = (value) => toCalendarDate(value) !== null;
 
-// Shape guard first (a number is a scalar and still breaks a string method, so the type
-// has to be settled too), then the day check, then the canonicalising sanitizer.
+// The type, then the day, then the canonical form.
 const calendarDate = (chain, label) =>
   scalarOnly(chain, label)
     .trim()
     .custom(isCalendarDate).withMessage(`Enter a real ${label} (YYYY-MM-DD)`)
     .customSanitizer(toCalendarDate);
 
-// A day with an early dinner and a late show rendered them backwards, and the client does
-// not re-sort — App.js's getEventsForDate only filters.
+// The client does not sort, so an early dinner has to come before a late show here.
 const minutesOfDay = (label) => {
   const m = /^(\d{1,2}):(\d{2})\s*([AaPp])\.?[Mm]\.?$/.exec(String(label || '').trim())
     || /^(\d{1,2}):(\d{2})$/.exec(String(label || '').trim());
@@ -58,8 +53,7 @@ const minutesOfDay = (label) => {
   return hour * 60 + minutes;
 };
 
-// Same day: timed plans in clock order, then anything whose label is not a time ("TBD",
-// ""), which belongs at the end of the day rather than the start.
+// "TBD" and blank go to the end of the day.
 const byDayThenTime = (a, b) => {
   if (a.date !== b.date) return a.date < b.date ? -1 : 1;
   const ta = minutesOfDay(a.time);
@@ -70,11 +64,7 @@ const byDayThenTime = (a, b) => {
   return ta - tb;
 };
 
-// calendar_events table lives in migrations/003 — route-owned DDL raced the
-// migration runner on fresh deployments.
-
-// node-postgres parses a DATE (oid 1082) with pg-types' parser, which builds `new
-// Date(year, month - 1, day)` — LOCAL midnight.
+// node-postgres builds a DATE as local midnight.
 const pad2 = (n) => String(n).padStart(2, '0');
 const dateOnly = (v) => (typeof v === 'string'
   ? v.slice(0, 10)
@@ -87,15 +77,13 @@ const rowToEvent = (r) => ({
   date: dateOnly(r.event_date),
   time: r.time_label || '',
   color: r.color || null,
-  // A personal calendar entry is one person's: this is not read from a column and nothing
-  // writes one.
+  // A personal entry is one person's.
   members: 1,
 });
 
 // rowToEvent keeps six columns; the table has nine.
 const CALENDAR_MAX_EVENTS = 1000;
 
-// GET /api/calendar?start=YYYY-MM-DD&end=YYYY-MM-DD — the signed-in user's events
 router.get('/', [
   calendarDate(query('start').optional({ nullable: true }), 'start date'),
   calendarDate(query('end').optional({ nullable: true }), 'end date'),
@@ -132,7 +120,6 @@ const TITLE_TOO_LONG = 'Keep the title under 120 characters';
 const TIME_TOO_LONG = 'Keep the time under 20 characters';
 const COLOR_TOO_LONG = 'Keep the color under 30 characters';
 
-// POST /api/calendar — create an event
 router.post('/', [
   scalarOnly(body('title'), 'title').trim().notEmpty().withMessage(TITLE_REQUIRED).isLength({ max: 120 }).withMessage(TITLE_TOO_LONG),
   calendarDate(body('date'), 'date'),
@@ -155,7 +142,6 @@ router.post('/', [
   }
 });
 
-// PUT /api/calendar/:id — update own event
 router.put('/:id', [
   eventId(),
   scalarOnly(body('title').optional({ nullable: true }), 'title').trim().notEmpty().withMessage(TITLE_REQUIRED).isLength({ max: 120 }).withMessage(TITLE_TOO_LONG),
@@ -188,7 +174,6 @@ router.put('/:id', [
   }
 });
 
-// DELETE /api/calendar/:id — delete own event
 router.delete('/:id', [eventId()], async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
@@ -208,7 +193,5 @@ router.delete('/:id', [eventId()], async (req, res) => {
 
 module.exports = router;
 
-// `toCalendarDate` is exported beside it so the day-existence rule can be checked without
-// a round trip.
 module.exports.__rowToEvent = rowToEvent;
 module.exports.__toCalendarDate = toCalendarDate;
