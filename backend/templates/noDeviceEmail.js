@@ -6,8 +6,7 @@ const SENDER_POSTAL = 'Flock Social LLC, 2610 Long Ridge Dr, Hellertown, PA 1805
 const MAX_PERSON = 40;
 const MAX_PLAN = 60;
 
-// A letter or digit, a dot, then two or more letters with no space between them
-// ("flock.app", "bit.ly/x"), or a scheme.
+// "flock.app", "bit.ly/x", or a scheme.
 const LOOKS_LIKE_A_LINK = /[\p{L}\p{N}\p{M}][.\u3002][\p{L}\p{M}]{2,}|\p{Nd}{1,3}(?:[.\u3002]\p{Nd}{1,3}){3}|:\/\//u;
 
 function shown(value, max) {
