@@ -7,6 +7,7 @@ const path = require('node:path');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const jwt = require('jsonwebtoken');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'image-spend-limits-test-secret';
 
@@ -262,19 +263,7 @@ test.before(() => new Promise((resolve) => {
 }));
 test.after(() => new Promise((resolve) => { server.close(() => resolve()); }));
 
-async function send(path, body, token) {
-  const res = await fetch(base + path, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(body),
-  });
-  let json = null;
-  try { json = JSON.parse(await res.text()); } catch { /* not JSON */ }
-  return { status: res.status, body: json };
-}
+const send = (path, body, token) => jsonRequest('POST', base + path, body, { token });
 
 const PHOTO = A_PHOTO;
 let nextTestUser = 90000;
