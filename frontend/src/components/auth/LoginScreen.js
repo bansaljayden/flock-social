@@ -19,7 +19,7 @@ const NO_ACCOUNT_TEXT = {
   google: 'No account uses this Google account. Make a new one, or sign in the way you made your account.',
 };
 
-// The panel that no flock account yet (below) draws in the error line's place.
+// Drawn in the error line's place when the server says there is no Flock account.
 const NoAccountPanel = ({ provider, busy, error, onCreate, onNotNow }) => {
   const ref = useRef(null);
   useEffect(() => {
@@ -52,20 +52,17 @@ const NoAccountPanel = ({ provider, busy, error, onCreate, onNotNow }) => {
 };
 
 const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, initialEmail }) => {
-  // Nothing in App.js needs to know.
   const [view, setView] = useState(() => (isPasswordResetRoute() ? 'reset' : 'login'));
-  // Carried back from the reset flow, e.g. "Your password is set. Sign in."
   const [notice, setNotice] = useState('');
-  // Drives the heading only. See the hero below for why it exists.
+  // Drives the heading only.
   const [hasSignedInHere] = useState(() => {
     try { return Boolean(window.localStorage.getItem('flockToken')); } catch (e) { return false; }
   });
 
-  // Fires whenever the login view is the one actually on screen.
   useEffect(() => { if (view === 'login') trackAuthScreen('login'); }, [view]);
 
-  // The standalone /reset-password page finishes with a full navigation to /app, which
-  // cannot carry the onSignIn({ updated: true }) the in-app flow passes.
+  // The standalone /reset-password page ends in a full navigation, which cannot carry onSignIn({
+  // updated: true }).
   useEffect(() => {
     let flagged = false;
     try {
@@ -74,9 +71,8 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
     } catch { /* private mode */ }
     if (flagged) setNotice('Password updated. Sign in with the new one.');
   }, []);
-  // Opens with the address typed on the screen before this one.
   const [email, setEmail] = useState(() => (typeof initialEmail === 'string' ? initialEmail : ''));
-  // Or with the one a reset on the standalone page was for (PasswordResetPage.goHome).
+  // Or with the one a reset on the standalone page was for.
   useEffect(() => {
     let kept = '';
     try {
@@ -89,11 +85,9 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  // Google's round trip, kept apart from the email form's, so each button shows only its own
-  // progress.
   const [googleBusy, setGoogleBusy] = useState(false);
-  // Legacy accounts created before the age gate have no DOB on file. The
-  // backend answers 403 {needsDob: true}; we collect a date and retry.
+  // Accounts from before the age gate have no DOB: the backend answers 403 {needsDob: true} and we
+  // retry with a date.
   const [needsDob, setNeedsDob] = useState(false);
   const [dob, setDob] = useState('');
   // The exact date the user has confirmed is not a typo.
@@ -104,32 +98,23 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
   const [birthYear, setBirthYear] = useState('');
   const askYearOnly = dobGranularity === 'year';
   const askAge = asksForAge();
-  // What actually gets sent, whichever field is on screen.
   const dobToSend = askYearOnly ? birthYearToDob(birthYear) : dob;
-  // Apple, google, email, wherever Apple is one of the ways in: the iPhone app and
-  // flockcorp.com.
+  // Apple, Google, email, wherever Apple is offered.
   const providersFirst = isAppleSignInAvailable();
-  // Where the date read-back sits, seen from the provider buttons.
   const dobCheckWhere = providersFirst ? 'below' : 'above';
 
-  // The step's states and its Continue live in AppleYearStep.js, shared with the sign-up
-  // screen; this screen decides only when to open it and what to show around it.
+  // The states and Continue live in AppleYearStep.js.
   const apple = useAppleYearStep({ fieldId: 'login-apple-year', onSuccess: onLoginSuccess });
   const appleStep = apple.step;
-  // The Google step for a new account. Its 403 comes with the proof from Google's sheet held
-  // (makeResume in useGoogleAuth.js), so the year is asked in the Google button's place and
-  // Continue posts the same proof with it.
+  // Its 403 comes with Google's proof held (makeResume in useGoogleAuth.js), so Continue posts the
+  // same proof with the year.
   const google = useAppleYearStep({ fieldId: 'login-google-year', provider: 'Google', onSuccess: onLoginSuccess });
-  // One step open at a time, so there is only ever one year field on screen.
   const stepOpen = Boolean(appleStep || google.step);
   const leaveSteps = () => { apple.leave(); google.leave(); };
 
-  // No Flock account yet. Apple and Google taps here send intent 'signin' (services/api.js,
-  // opts.intent), and the server answers 409 {noAccount, canCreate} instead of making an
-  // account: Hide My Email would otherwise give somebody a second, empty one.
-  //
-  // `createFor` is the provider whose button Create account has just sent the person back to,
-  // so that tap may create. The year ask sets it too.
+  // Provider taps here send intent 'signin', and the server answers 409 {noAccount, canCreate}
+  // instead of making an account: Hide My Email would otherwise make a second, empty one.
+  // `createFor` is the provider whose next tap may create.
   const [offer, setOffer] = useState(null);
   const offerRef = useRef(null);
   const offerVisit = useRef(0);
@@ -151,8 +136,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
     offerRef.current = resume;
     setOffer(provider);
   };
-  // Also closes the other provider's year step, which is only ever a 'create', because this
-  // tap has just spent the createFor that made it one. The tapped provider's own step stays.
+  // Also closes the other provider's year step, whose createFor this tap has spent.
   const freshAttempt = (provider) => {
     setError('');
     closeOffer();
@@ -161,13 +145,11 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
     (provider === 'apple' ? google : apple).leave();
   };
 
-  // This field is not a signup question.
   const dobAge = ageFromDob(dob);
   const dobUnderMin = dobAge !== null && dobAge < MIN_AGE;
   const dobNeedsCheck = needsDob && dobUnderMin && dobConfirmed !== dob;
 
-  // The hook picks the path: native Google Sign-In on iOS, the GIS browser flow
-  // everywhere else.
+  // Native Google Sign-In on iOS, the GIS browser flow elsewhere.
   const startGoogle = useGoogleAuth({
     intent: 'signin',
     onSlowDismiss: () => setGoogleHint(true),
@@ -177,31 +159,27 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
         openOffer('google', resume);
         return;
       }
-      // Only a 'create' gets this (a 'signin' is told noAccount first): a hold that ran out, or a
-      // warning the server has forgotten. Its sentence ends "tap Continue with Google again", so
-      // that next tap creates too (createFor above).
+      // Only a 'create' gets this. Its sentence ends "tap Continue with Google again", so that next
+      // tap creates too.
       if (err?.data?.unconfirmedAccount) setCreateFor('google');
       if (err?.data?.needsDob) {
         const granularity = err.data.dobGranularity || null;
         setNeedsDob(true);
         setDobGranularity(granularity);
         if (granularity === 'year') setCreateFor('google');
-        // The server's sentence says to tap Google again, which is what the step makes
-        // unnecessary, so it is not shown.
+        // The step makes the server's "tap Google again" unnecessary, so it is not shown.
         if (granularity === 'year' && resume) {
           setError('');
           apple.leave();
           google.hold(resume);
           return;
         }
-        // Nothing held, or the full date a backfill needs: the field goes
-        // up to the form, as it always did.
+        // Nothing held, or the full date a backfill needs: the field goes up to the form.
         leaveSteps();
         setError(granularity === 'year'
           ? 'Add the year you were born below, then tap Continue with Google again.'
           : 'Add your date of birth below, then tap Continue with Google again.');
       } else if (google.step) {
-        // The retap after a timeout, answered: beside the button tapped.
         google.setError(msg || 'Google sign-in failed');
       } else {
         setError(msg || 'Google sign-in failed');
@@ -210,7 +188,6 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
     setBusy: setGoogleBusy,
   });
 
-  // Create account, in the panel: the held proof again, with intent 'create'.
   const createAccount = async () => {
     if (offerBusy || !offer) return;
     const provider = offer;
@@ -219,33 +196,30 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
     // Used once, whatever happens next.
     offerRef.current = null;
     const visit = offerVisit.current;
-    // createFor is not set here.
     setOfferError('');
     setOfferBusy(true);
     try {
       if (!resume) throw Object.assign(new Error(`${name} sign-in timed out`), { expired: true });
       const data = await resume();
-      // An account made is followed even if the panel was closed meanwhile:
-      // the server has made it and handed over a session.
+      // Followed even if the panel was closed meanwhile: the server has made the account.
       closeOffer();
       leaveSteps();
       onLoginSuccess(data.user);
     } catch (err) {
       if (offerVisit.current !== visit) return;
-      // The same handle is still good, so the panel stays and Create account works again.
+      // The same handle is still good, so Create account works again.
       if (err?.cancelled || ((err?.isOffline || err?.isCaptivePortal) && !err?.expired)) {
         offerRef.current = resume;
         if (!err?.cancelled) setOfferError(err.message);
         return;
       }
       closeOffer();
-      // The year step takes over exactly as it does for any other new account.
+      // The year step takes over as for any other new account.
       if (err?.data?.needsDob && err.data.dobGranularity === 'year') {
         const step = provider === 'apple' ? apple : google;
         setNeedsDob(true);
         setDobGranularity('year');
-        // The step's button after a lost hold, or the line below, is the
-        // provider's button, and its next tap finishes this account.
+        // The next tap on the provider's button finishes this account.
         setCreateFor(provider);
         if (err.resume) {
           step.hold(err.resume);
@@ -254,22 +228,20 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
         }
         return;
       }
-      // The proof ran out where there is no sheet to reopen: the website's Google popup,
-      // which a Continue must not wait on (useGoogleAuth.js says why).
+      // The proof ran out with no sheet to reopen: the website's Google popup must not wait on a
+      // Continue (useGoogleAuth.js).
       if (err?.expired) {
         setCreateFor(provider);
         setError(`Tap Continue with ${name} to make your account.`);
         return;
       }
-      // The server's warning about an unconfirmed account that holds something
-      // (warnBeforeEvictingUsedAccount in backend/routes/auth.js).
+      // warnBeforeEvictingUsedAccount in backend/routes/auth.js.
       if (err?.data?.unconfirmedAccount) {
         setCreateFor(provider);
         setError(userMessage(err, `${name} sign-in didn't finish. Try again, or use email.`));
         return;
       }
-      // Anything else is the server's own sentence when it wrote one: an address that
-      // belongs to another account says which way to sign in.
+      // The server's own sentence when it wrote one: it can say which way to sign in.
       setError(userMessage(err, `${name} sign-in didn't finish. Try again, or use email.`));
     } finally {
       setOfferBusy(false);
@@ -287,15 +259,13 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
     closeOffer();
     setCreateFor(null);
 
-    // The form carries noValidate, so these checks are the only thing standing between an
-    // incomplete form and a request.
+    // The form carries noValidate, so these checks are all there is.
     if (needsDob && !askYearOnly && !dob) {
       setError('Add your date of birth to continue.');
       document.getElementById('login-dob')?.focus();
       return;
     }
-    // Nothing leaves this screen while the date on it is unconfirmed. The
-    // block above the declaration says what sending it would do.
+    // Nothing leaves this screen while the date on it is unconfirmed.
     if (dobNeedsCheck) {
       setError('Check the date of birth below before you continue.');
       document.getElementById('login-dob-check')?.focus();
@@ -336,8 +306,6 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
     }
   };
 
-  // A stored token, valid or expired, is the evidence that somebody has signed in on this
-  // device before.
   const hero = (
     <>
       <img className="auth-mark" src="/logo192.png" alt="" aria-hidden="true" />
@@ -374,15 +342,14 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
 
   const form = (
     <>
-      {/* noValidate, for the reason written out at length on the signup form. */}
+      {/* noValidate: see the signup form. */}
       <form
         id="login-form"
         onSubmit={handleSubmit}
         onKeyDown={(e) => returnGoesOn(e, ['login-dob', 'login-email', 'login-password'])}
         noValidate
       >
-        {/* No flock account yet takes the error line's place while it asks;
-            openOffer clears the line, so the two never stand together. */}
+        {/* The offer takes the error line's place; openOffer clears the line. */}
         {offer ? (
           <NoAccountPanel
             provider={offer}
@@ -396,7 +363,6 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
         )}
         <AuthNotice>{notice}</AuthNotice>
 
-        {/* The retry field the error message points at. */}
         {needsDob && !stepOpen && (
           askYearOnly ? (
             <BirthYearField
@@ -418,7 +384,6 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
               aria-describedby="login-dob-hint"
               required
             />
-            {/* The warning that costs nothing and arrives before the mistake. */}
             <p className="auth-hint" id="login-dob-hint">
               This is saved to your account and cannot be changed later, so check the year.
             </p>
@@ -432,8 +397,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
 
         <div className="auth-field-row">
           <label className="auth-label" htmlFor="login-email">Email</label>
-          {/* "email" autofills an address but does not reliably bind the saved credential
-              to it. */}
+          {/* "email" autofills an address but does not reliably bind the saved credential. */}
           <input
             id="login-email"
             name="username"
@@ -451,15 +415,13 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
         </div>
 
         <div className="auth-field-row">
-          {/* The way back in for anyone who cannot remember it. */}
           <AuthLabelRow>
             <label className="auth-label" htmlFor="login-password">Password</label>
             <button
               type="button"
               className="auth-link hit44"
-              /* Forgets createFor for the reason handleSubmit does: this screen stays
-                 mounted under the forgot-password one, and its way back lands here with
-                 the line gone. */
+              /* This screen stays mounted under the forgot-password one, so createFor is
+                 forgotten here. */
               onClick={() => { setError(''); setNotice(''); setCreateFor(null); setPassword(''); setShowPassword(false); setView('forgot'); }}
             >
               Forgot password?
@@ -487,8 +449,6 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
 
   const googleBlock = isGoogleSignInAvailable() && (
     <>
-      {/* Hidden only when a native build carries no iOS Google client id, i.e. when the
-          button could not work by any route. */}
       {google.step && (
         <AppleYearStep
           idPrefix="login"
@@ -527,10 +487,8 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
 
   const appleBlock = (
     <>
-      {/* Apple guideline 4.8: Google login is offered, so the iOS app must offer Sign in with Apple
-          too.
-          Apple never sends a date of birth, so the server answers a new account without one 403
-          {needsDob:true}. The needsDob branch asks for it on this screen. */}
+      {/* Apple guideline 4.8: Google login is offered, so Sign in with Apple must be too. Apple
+          never sends a date of birth, so a new account is answered 403 {needsDob:true}. */}
       {appleStep && (
         <AppleYearStep
           idPrefix="login"
@@ -545,8 +503,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
         onSuccess={(user) => { leaveSteps(); onLoginSuccess(user); }}
         dob={needsDob && dobToSend ? dobToSend : undefined}
         dobGranularity={askYearOnly ? 'year' : undefined}
-        /* 'signin' unless a Create account has just sent the person back to this button
-           to finish their account (createFor, no flock account yet above). */
+        /* 'signin' unless Create account has just sent the person back to this button. */
         intent={createFor === 'apple' ? 'create' : 'signin'}
         /* Returning false stops the native sheet before it opens. */
         beforeAuthorize={() => {
@@ -566,13 +523,11 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
           }
           if (err?.data?.unconfirmedAccount) setCreateFor('apple');
           if (err?.data?.needsDob) {
-            // Read off the answer, not off screen state: askYearOnly is still the previous render's
-            // value here.
+            // Off the answer: askYearOnly is still the previous render's value here.
             const granularity = err.data.dobGranularity || null;
             setNeedsDob(true);
             setDobGranularity(granularity);
-            // A year ask answers only a 'create', so the button's next tap finishes the
-            // account, for the reason the Google button's handler gives.
+            // A year ask answers only a 'create', so the button's next tap finishes the account.
             if (granularity === 'year') setCreateFor('apple');
             if (granularity === 'year' && resume) {
               setError('');
@@ -597,7 +552,6 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
     </>
   );
 
-  // The one filled button, in AuthShell's actions bar, where it is on every auth screen.
   let actions = null;
   if (appleStep === 'resume') {
     actions = <AppleStepContinue busy={apple.busy} busyLabel="Signing in…" onClick={() => apple.continueWith(birthYear)} />;
@@ -620,8 +574,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
 
   return (
     <AuthShell hero={hero} actions={actions}>
-      {/* The order (providersFirst above): Apple, Google, then the email form wherever
-          Apple is offered; the form on top and the providers under it where it is not. */}
+      {/* See providersFirst above for the order. */}
       {!providersFirst && !stepOpen && (
         <>
           {form}
@@ -629,17 +582,13 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
         </>
       )}
 
-      {/* The agreement therefore has to be on screen before those buttons are, from the
-          start, rather than after a needsDob as on the website (see the consent line
-          below). */}
+      {/* The agreement has to be on screen before those buttons are. */}
       {!askAge && <div style={{ marginBottom: '16px' }}><AuthConsent /></div>}
 
       {providersFirst ? (
         <>
           {appleBlock}
-          {/* Wrapped for its gap: the stylesheet's .auth-provider + .auth-provider rule
-              needs the two buttons to be siblings, and the Apple step puts its field
-              between them. */}
+          {/* Wrapped for its gap: .auth-provider + .auth-provider needs siblings. */}
           {googleBlock && <div style={{ marginTop: '10px' }}>{googleBlock}</div>}
         </>
       ) : (
@@ -649,20 +598,18 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
         </>
       )}
 
-      {/* Quiet, not red: nothing is known to have failed, only that Google's sheet stayed
-          open a while and closed without an answer. */}
+      {/* Not red: nothing is known to have failed. */}
       {googleHint && (
         <p className="auth-hint" role="status" style={{ textAlign: 'center', marginTop: '12px' }}>
           {GOOGLE_BLOCKED_HINT}
         </p>
       )}
 
-      {/* Guideline 1.2 / EULA consent, worded exactly as SignupScreen words it. */}
-      {/* The no-account panel's Create account makes the account too, so the
-          agreement is on screen while it asks. */}
+      {/* Guideline 1.2 / EULA consent. */}
+      {/* Create account in the panel makes the account too, so the agreement shows with it. */}
       {askAge && (needsDob || offer) && <AuthConsent />}
 
-      {/* Leaving drops the held sign-in, and a later provider tap opens a new sheet. */}
+      {/* Leaving drops the held sign-in. */}
       {stepOpen ? (
         <button
           type="button"
@@ -674,8 +621,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
         </button>
       ) : providersFirst && (
         <>
-          {/* Up here, under the Apple button: at the foot of the form it sat behind the
-              Sign in bar on a fresh install, so a new person saw no way to sign up. */}
+          {/* Under the Apple button: at the foot it sat behind the Sign in bar. */}
           {newHere('auth-foot auth-foot-early')}
           <AuthRule label="or sign in with email" />
           {form}
