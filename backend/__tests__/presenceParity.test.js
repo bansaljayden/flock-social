@@ -1,10 +1,10 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'presence-parity-test-secret';
 // Captured at module load by both routers.
@@ -88,7 +88,6 @@ global.fetch = (url, opts) => {
   }
   return realFetch(url, opts);
 };
-test.after(() => { global.fetch = realFetch; });
 
 const crowdEngine = require('../services/crowdEngine');
 const mlPredictor = require('../services/mlPredictor');
@@ -119,18 +118,7 @@ app.use(express.json());
 app.use('/api/crowd', crowdRouter);
 app.use('/api/venue-dashboard', venueDashboardRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -146,20 +134,7 @@ test.beforeEach(() => {
   crowdRouter.__test.clearCache();
 });
 
-async function call(method, path_, body) {
-  const res = await realFetch(base + path_, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
-  return { status: res.status, body: json, text };
-}
-
 const ran = (re) => log.filter((q) => re.test(q.sql));
-
 
 const FEEDBACK_SOURCE = fs.readFileSync(require.resolve('../routes/feedback'), 'utf8');
 const FEEDBACK_PRESENCE_SQL = (() => {
@@ -254,7 +229,6 @@ test('a presence check that says no still refuses the review', async () => {
   assert.strictEqual(ran(/INSERT INTO venue_reviews/).length, 0, 'the review was written anyway');
 });
 
-
 function scriptFeedback(rows) {
   handlers = [
     [/FROM venue_feedback/, () => ({ rows })],
@@ -341,7 +315,6 @@ test('no calibration row can arrive without an account attached to it', () => {
   }
   assert.ok(sawDefinition, 'venue_feedback is no longer created by any migration; this guard is looking at nothing');
 });
-
 
 // The fields the meter sells.
 const PREMIUM_FIELDS = ['bestTime', 'hourly', 'peak', 'bestHour', 'bestIndex', 'bestIsNow'];
@@ -520,7 +493,6 @@ test('a place id cannot walk out of /v1/places/ on the alternatives list', async
   }
 });
 
-
 function scriptStripCtx(placeId) {
   handlers = [
     [/FROM venue_profiles WHERE user_id/, () => ({ rows: [{ id: 5, google_place_id: placeId, verified: true }] })],
@@ -618,7 +590,6 @@ test('a refused neighbour search is never cached as a list of venues', async () 
   const retry = await call('GET', '/api/crowd/ALT_REFUSED/alternatives?localHour=20&localDay=5');
   assert.strictEqual(retry.status, 200, 'the refusal was cached and outlived the outage');
 });
-
 
 const spendMonthExcept = (uid, kept) => {
   for (const id of kept) recordView(uid, id);

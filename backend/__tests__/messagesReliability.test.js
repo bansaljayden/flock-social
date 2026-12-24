@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'messages-reliability-test-secret';
 
@@ -56,34 +56,13 @@ app.use(express.json({ limit: '8mb' }));
 app.set('io', null);
 app.use('/api', messagesRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
   log = [];
   CURRENT_USER = { id: 1, name: 'Ava', email_verified: true, role: 'user' };
 });
-
-async function call(method, p, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
-
 
 // A query that needs a particular tie order has to ask for it.
 function hostileTimeSortDesc(rows, tiebreakIdDesc) {
@@ -302,7 +281,6 @@ function scriptDmList(corpus, { invisibleIds = [] } = {}) {
 
 const ids = (res) => res.body.messages.map((m) => m.id);
 
-
 function pagedCorpus() {
   return [
     { id: 1, flock_id: 7, sender_id: 2, message_text: 'm1', message_type: 'text', is_hidden: false, created_at: '2026-08-14T10:00:00.000Z' },
@@ -368,7 +346,6 @@ test('flock history: each page arrives chronological and carries a reactions arr
   assert.deepStrictEqual(res.body.messages.find((m) => m.id === 6).reactions.map((r) => r.emoji), ['🔥']);
 });
 
-
 test('a deleted account\'s messages survive for viewers who hold a block anywhere', async () => {
   const corpus = pagedCorpus();
   corpus.push({ id: 9, flock_id: 7, sender_id: null, message_text: 'from a deleted account', message_type: 'text', is_hidden: false, created_at: '2026-08-14T10:00:40.000Z' });
@@ -393,7 +370,6 @@ test('with no blocks at all, the deleted account\'s messages were already visibl
   const res = await call('GET', '/api/flocks/7/messages?limit=50');
   assert.ok(ids(res).includes(9));
 });
-
 
 test('a taken-down flock message with reactions: absent from the page, and its id never reaches the reactions query', async () => {
   const corpus = pagedCorpus();
@@ -424,7 +400,6 @@ test('a blocked user\'s reaction on a visible third-party message is filtered fr
   assert.deepStrictEqual(msg5.reactions.map((r) => r.user_id), [4],
     'the blocked user\'s name and activity leaked through the reactions list');
 });
-
 
 function dmThreadCorpus() {
   // Conversation between 1 and 2, staged like the flock corpus: ids 13/14 tie
@@ -492,7 +467,6 @@ test('DM thread: a banned counterpart hands back an empty thread, and the histor
   assert.ok(!log.some((q) => /\) dm JOIN users u ON u\.id = dm\.sender_id/.test(q.sql)),
     'the thread was read anyway and only filtered afterwards');
 });
-
 
 test('a hidden unread DM is not counted, and opening the thread sweeps it read so an unhide cannot resurrect a stale badge', async () => {
   const corpus = [
@@ -581,7 +555,6 @@ test('a mark on a row that is not yours sweeps nothing and learns only 404', asy
   assert.deepStrictEqual(corpus.map((m) => m.read_status), [false, false]);
 });
 
-
 test('when a partner\'s last two messages tie on created_at, the preview is the LATER one', async () => {
   const corpus = [
     { id: 31, sender_id: 3, receiver_id: 1, message_text: 'first of the burst', message_type: 'text', is_hidden: false, read_status: true, reply_to_id: null, created_at: '2026-08-14T13:00:00.000Z' },
@@ -595,7 +568,6 @@ test('when a partner\'s last two messages tie on created_at, the preview is the 
     'DISTINCT ON with no id tiebreak picks an arbitrary row of the tie — the inbox preview ' +
     'showed a message the sender had already followed up on');
 });
-
 
 test('flock history: query count for a 50-message page equals the count for 1 message', async () => {
   const one = [{ id: 1, flock_id: 7, sender_id: 2, message_text: 'm', message_type: 'text', is_hidden: false, created_at: '2026-08-14T10:00:00.000Z', reactionRows: [{ emoji: '🔥', user_id: 2 }] }];
