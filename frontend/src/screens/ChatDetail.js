@@ -1454,7 +1454,6 @@ export default function ChatDetail({
         return (
           <VenueCardRow
             venue={vc}
-            surface="flock"
             actionActive={voted}
             count={m.vote ? m.vote.count : null}
             tables={m.tables || null}

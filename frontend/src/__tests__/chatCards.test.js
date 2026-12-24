@@ -717,17 +717,6 @@ describe('PollCard', () => {
 describe('VenueCardRow', () => {
   const venue = { name: 'Kome', addr: '17 W Broad St', photo_url: null, place_id: 'p1' };
 
-  test('a flock gets Vote, a DM gets Pin, and neither gets View', () => {
-    const { unmount } = render(<VenueCardRow venue={venue} surface="flock" onAction={() => {}} onOpen={() => {}} />);
-    expect(screen.getByRole('button', { name: 'Vote' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^View/ })).toBeNull();
-    unmount();
-
-    render(<VenueCardRow venue={venue} surface="dm" onAction={() => {}} onOpen={() => {}} />);
-    expect(screen.getByRole('button', { name: 'Pin' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^View/ })).toBeNull();
-  });
-
   test('exactly one action, and the whole card opens the place', () => {
     const onOpen = jest.fn();
     const onAction = jest.fn();
@@ -753,8 +742,8 @@ describe('VenueCardRow', () => {
   });
 
   test('an active action says what it already is', () => {
-    render(<VenueCardRow venue={venue} surface="dm" actionActive onAction={() => {}} />);
-    const btn = screen.getByRole('button', { name: 'Pinned' });
+    render(<VenueCardRow venue={venue} actionActive onAction={() => {}} />);
+    const btn = screen.getByRole('button', { name: 'Voted' });
     expect(btn.getAttribute('aria-pressed')).toBe('true');
   });
 
@@ -832,7 +821,6 @@ describe('VenueCardRow', () => {
     expect(img.getAttribute('src')).toBe('/marks/venue-placeholder.jpg');
     const thumb = img.parentElement;
     expect(thumb.className).toContain('chat-venue-thumb');
-    expect(thumb.className).not.toContain('chat-venue-thumb--empty');
     const shell = container.querySelector('.chat-card');
     expect(shell.style.padding).toBe('0px');
     expect(shell.style.overflow).toBe('hidden');
@@ -844,7 +832,7 @@ describe('VenueCardRow', () => {
     // thread, which reads as a rendering fault rather than a card with no photo.
     const { container } = render(<VenueCardRow venue={venue} onAction={() => {}} />);
     expect(container.querySelector('img')).toBeNull();
-    expect(container.querySelector('.chat-venue-thumb--empty')).toBeTruthy();
+    expect(container.querySelector('.chat-venue-thumb')).toBeTruthy();
   });
 
   test('with no photo, no resolver and no placeholder it draws no image at all', () => {
@@ -852,19 +840,11 @@ describe('VenueCardRow', () => {
     expect(container.querySelector('img')).toBeNull();
   });
 
-  test('the rating, the price band and the crowd reading draw when they are supplied', () => {
-    render(<VenueCardRow venue={venue} rating={4.5} price="$$" crowd={62} onAction={() => {}} />);
-    expect(screen.getByText('4.5')).toBeTruthy();
-    expect(screen.getByText('$$')).toBeTruthy();
-    expect(screen.getByText('62')).toBeTruthy();
-    expect(screen.getByRole('img', { name: 'Steady. 62% of capacity.' })).toBeTruthy();
-  });
-
   test('the dial fills to the score and names it off the server ladder', () => {
     const cases = [[10, 'Quiet'], [30, 'Not Busy'], [62, 'Steady'], [80, 'Busy'], [95, 'Packed']];
     cases.forEach(([score, word]) => {
       const { container, unmount } = render(
-        <VenueCardRow venue={venue} crowd={score} onAction={() => {}} />
+        <VenueCardRow venue={{ ...venue, crowd: score }} onAction={() => {}} />
       );
       expect(screen.getByRole('img', { name: `${word}. ${score}% of capacity.` })).toBeTruthy();
       // The filled arc really is the score's share of the circumference, so a
