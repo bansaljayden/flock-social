@@ -1,5 +1,6 @@
 // The prices are the ones in Terms 9.6 (roostNotice.test.js compares them).
-const { escapeHtml, baseWebUrl } = require('../services/emailService');
+const { baseWebUrl } = require('../services/emailService');
+const { letterText, letterHtml } = require('./letter');
 
 // Changing it means changing the Terms, with the 30 days' notice they promise.
 const ROOST_MONTHLY_USD = 99;
@@ -36,22 +37,8 @@ function roostNoticeSubject({ chargeNotBefore }) {
   return `Roost, Flock's venue plan, starts on ${longDate(chargeNotBefore)}`;
 }
 
-function renderRoostNoticeText(input) {
-  const l = lines(input);
-  return [l.greeting, '', ...l.paragraphs.flatMap((p) => [p, '']), l.signoff].join('\n');
-}
-
-function renderRoostNoticeHtml(input) {
-  const l = lines(input);
-  const p = (text) => `<p style="font-size: 15px; color: #1a2b4a; line-height: 1.6; margin: 0 0 14px;">${escapeHtml(text)}</p>`;
-  return [
-    '<div style="max-width: 560px; margin: 0 auto; padding: 32px 24px; font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;">',
-    p(l.greeting),
-    ...l.paragraphs.map(p),
-    p(l.signoff),
-    '</div>',
-  ].join('\n');
-}
+const renderRoostNoticeText = (input) => letterText(lines(input));
+const renderRoostNoticeHtml = (input) => letterHtml(lines(input));
 
 module.exports = {
   roostNoticeSubject,
