@@ -8,7 +8,7 @@ const React = require('react');
 const { render, cleanup, fireEvent, within } = require('@testing-library/react');
 const { default: NestNights, NIGHT_ROWS, MORE_NIGHTS } = require('../components/nest/NestNights');
 const { default: Icons } = require('../components/ui/Icons');
-const { nightIcon, nightRows, nightsDay, roughSpot } = require('../lib/nightsNear');
+const { nightIcon, nightRows, nightsHour, roughSpot } = require('../lib/nightsNear');
 
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
 
@@ -89,10 +89,12 @@ test('only a rough spot is sent, and not at all without one', () => {
   expect(APP).toMatch(/if \(!nightsSpot\) return undefined;[\s\S]{0,200}?getNightsNear\(nightsSpot\)/);
 });
 
-test('a page left open reads them again the next day', () => {
-  expect(nightsDay(new Date(2027, 0, 5, 23, 59))).toBe('2027-01-05');
-  expect(nightsDay(new Date(2027, 0, 6, 0, 1))).toBe('2027-01-06');
-  expect(APP).toMatch(/\}, \[nightsSpot, nightsToday\]\);/);
+test('a page left open reads them again each hour, as the nights that have begun drop out', () => {
+  const hour = (h, min, d = 5) => nightsHour(new Date(2027, 0, d, h, min));
+  expect(hour(18, 0)).toBe(hour(18, 59));
+  expect(new Set([hour(18, 0), hour(19, 0), hour(18, 0, 6)]).size).toBe(3);
+  expect(APP).toMatch(/const nightsRead = nightsHour\(\);/);
+  expect(APP).toMatch(/\}, \[nightsSpot, nightsRead\]\);/);
 });
 
 test('on the Nest it is under Start a flock, and only with no plan, no answer open and location on', () => {

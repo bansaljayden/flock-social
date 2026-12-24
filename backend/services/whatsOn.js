@@ -2,9 +2,9 @@
 // day they asked for, or what comes closest to it, with a note that says so.
 const { nightsAround } = require('./nightsNear');
 const { isHoliday, listedNightsAt, listedPlace } = require('./listedNights');
-const { eventDay } = require('../utils/venueEventDate');
+const { eventDay, startOfEvent } = require('../utils/venueEventDate');
 const { venueEventIsOver21 } = require('../utils/over21');
-const { DEFAULT_VENUE_TIMEZONE, civilTime, instantForWallClock, validTimeZone, zoneOffsetMinutes } = require('../utils/venueZone');
+const { DEFAULT_VENUE_TIMEZONE, civilTime, validTimeZone, zoneOffsetMinutes } = require('../utils/venueZone');
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -101,13 +101,6 @@ function pick(nights, { several, onePerPlace = several }) {
   return most.sort(several ? byDay : byDistance);
 }
 
-// An hour before 4 AM belongs to the night it ends.
-function startOf(e, zone, now) {
-  if (!e.starts_at) return null;
-  const [hour, minute] = e.starts_at.split(':').map(Number);
-  const [year, month, day] = dayPlus(e.event_date, hour < 4 ? 1 : 0).split('-').map(Number);
-  return instantForWallClock({ year, month, day, hour, minute }, zone, now.getTime());
-}
 const two = (n) => String(n).padStart(2, '0');
 /** An instant as "2027-01-07T19:30-05:00". */
 function withOffset(ms, zone) {
@@ -150,7 +143,7 @@ async function whatsOn({ near = null, location, kind, day, place: named, young =
   const around = (await nightsAround(at, { viewerId, now: new Date(`${from}T17:00:00Z`) })).flatMap(({ place, e }) => {
     if (!over21 && venueEventIsOver21(e)) return [];
     const placeZone = listedPlace(place.id) ? DEFAULT_VENUE_TIMEZONE : asker;
-    const start = startOf(e, placeZone, now);
+    const start = startOfEvent(e, placeZone, now);
     if (start !== null && now.getTime() - start > BEGAN_MS) return [];
     return [{ place, e, start, zone: placeZone, kind: kindOf(e.title) }];
   });

@@ -850,11 +850,8 @@ router.get('/nights',
       if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
       const at = { lat: Number(req.query.lat), lng: Number(req.query.lng) };
       if (!Number.isFinite(at.lat) || !Number.isFinite(at.lng)) return res.status(400).json({ error: 'That spot is not on the map.' });
-      let nights = await nightsNear(at, { viewerId: req.user.id });
-      if (nights.some(venueEventIsOver21) && !(await viewerKnownOver21(pool, req.user.id))) {
-        nights = nights.filter((e) => !venueEventIsOver21(e));
-      }
-      return res.json({ nights });
+      const over21 = await viewerKnownOver21(pool, req.user.id);
+      return res.json({ nights: await nightsNear(at, { viewerId: req.user.id, over21 }) });
     } catch (err) {
       console.error('Nights near a point error:', err);
       return res.status(500).json({ error: 'Could not load what is on near you' });

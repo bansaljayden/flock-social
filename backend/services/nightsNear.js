@@ -3,6 +3,9 @@
 const { metresBetween } = require('../utils/searchRowDedupe');
 const { listedNightsAt, listedPlace, listedPlaces, venuesRunHere } = require('./listedNights');
 const { upcomingEventsAt } = require('./upcomingVenueEvents');
+const { startOfEvent } = require('../utils/venueEventDate');
+const { venueEventIsOver21 } = require('../utils/over21');
+const { DEFAULT_VENUE_TIMEZONE } = require('../utils/venueZone');
 
 const NEAR_METRES = 30 * 1000;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -36,10 +39,17 @@ async function nightsAround(at, { viewerId = null, now = new Date() } = {}) {
   return nights.sort((a, b) => a.e.event_date.localeCompare(b.e.event_date) || a.place.metres - b.place.metres || hour(a.e).localeCompare(hour(b.e)));
 }
 
-/** The first of them in the coming week. */
-async function nightsNear(at, { viewerId = null, now = new Date() } = {}) {
+/** The first of them in the coming week. One about drinks is for somebody we know is 21. */
+async function nightsNear(at, { viewerId = null, over21 = false, now = new Date() } = {}) {
   const before = new Date(now.getTime() + WEEK_MS).toISOString().slice(0, 10);
-  const nights = (await nightsAround(at, { viewerId, now })).filter(({ e }) => e.event_date < before);
+  // Every listed place is on New York's clock. Another venue's is not on file, and the app leaves out
+  // what has begun there.
+  const begun = ({ place, e }) => {
+    const start = listedPlace(place.id) && startOfEvent(e, DEFAULT_VENUE_TIMEZONE, now);
+    return start !== null && start <= now.getTime();
+  };
+  const nights = (await nightsAround(at, { viewerId, now }))
+    .filter((night) => night.e.event_date < before && !begun(night) && (over21 || !venueEventIsOver21(night.e)));
   return nights.slice(0, MOST).map(({ place, e: { id: _id, ...event } }) => ({
     ...event,
     place_id: place.id,
