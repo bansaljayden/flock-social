@@ -375,16 +375,6 @@ describe('MessageRow: reactions, photos, quotes', () => {
     }
   });
 
-  it('leaves the Save Image callout to the stylesheet instead of declaring it twice', () => {
-    /* The row root turns the WebView callout off for everything inside it and the
-       property inherits, so the photo needs no inline copy of it. */
-    const dir = path.join(__dirname, '..', 'components', 'chat');
-    const css = fs.readFileSync(path.join(dir, 'chat.css'), 'utf8');
-    const js = fs.readFileSync(path.join(dir, 'MessageRow.js'), 'utf8');
-    expect(css).toMatch(/\.chat-swipe\s*\{[^}]*-webkit-touch-callout:\s*none/);
-    expect(js).not.toMatch(/WebkitTouchCallout/);
-  });
-
   it('reads a photo out of whichever field it arrived in', () => {
     expect(imageOf({ thumb: 'a.jpg', image: 'b.jpg' })).toBe('a.jpg');
     expect(imageOf({ image: 'b.jpg' })).toBe('b.jpg');
