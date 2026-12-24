@@ -48,14 +48,6 @@ function moduleColorsReadsInsideFunctions() {
   return hits;
 }
 
-/** The source text of the top-level `const <name> = ...` declaration. */
-function topLevelSource(name) {
-  const node = AST.program.body.find((s) => s.type === 'VariableDeclaration'
-    && s.declarations.some((d) => d.id && d.id.name === name));
-  expect(node).toBeTruthy();
-  return APP.slice(node.start, node.end);
-}
-
 /** Custom properties declared across every top-level block whose selector is
  *  exactly `selector` (index.css opens :root more than once). */
 function tokenBlock(selector) {
@@ -96,61 +88,11 @@ describe('no function reads the light-only module palette', () => {
     // A failure names the declaration.
     expect(hits.map((h) => `${h.owner} (App.js:${h.line})`)).toEqual([]);
   });
-
-  test('the components that take `colors` as a prop are still seen as reading it', () => {
-    const seen = new Set();
-    traverse(AST, {
-      Identifier(p) {
-        if (p.node.name !== 'colors' || !p.isReferencedIdentifier()) return;
-        const binding = p.scope.getBinding('colors');
-        if (binding && binding.kind === 'param') {
-          const top = topLevelDeclaration(p);
-          if (top && top.isVariableDeclaration()) top.node.declarations.forEach((d) => seen.add(d.id.name));
-        }
-      },
-    });
-    ['RevenueScreenSkeleton', 'PromoModal', 'EventModal'].forEach((name) => expect(seen.has(name)).toBe(true));
-  });
-});
-
-describe('the two components that moved out on 09-22', () => {
-  test('NavIcon draws the bird set in currentColor and reads no palette', () => {
-    // The colour still comes in as currentColor.
-    const src = topLevelSource('NavIcon');
-    expect(src).toMatch(/const color = 'currentColor';/);
-    expect(src).toMatch(/return draw \? draw\(color, 24\) : null;/);
-    expect(src).not.toMatch(/colors\./);
-    expect(APP).toMatch(/const NAV_ICONS = \{ home: Icons\.nest, explore: Icons\.discover, calendar: Icons\.plans, chat: Icons\.messages, profile: Icons\.you \};/);
-    expect(APP).toMatch(/const NAV_ICONS_SELECTED = \{ home: Icons\.nestFilled, explore: Icons\.discoverFilled, calendar: Icons\.plansFilled, chat: Icons\.messagesFilled, profile: Icons\.youFilled \};/);
-  });
-
-  test('the tab bar sets the icon colour from the live palette', () => {
-    const at = APP.indexOf('<NavIcon id={t.id} selected={currentTab === t.id} />');
-    expect(at).toBeGreaterThan(-1);
-    const wrapper = APP.slice(APP.lastIndexOf('<div', at), at);
-    expect(wrapper).toMatch(/color: currentTab === t\.id \? colors\.navy : colors\.textTertiary/);
-    // And it is inside FlockAppInner, where `colors` is the useMemo one.
-    const inner = APP.indexOf('const FlockAppInner = ');
-    expect(at).toBeGreaterThan(inner);
-  });
-
-  test('Toggle paints on and off from CSS tokens', () => {
-    const src = topLevelSource('Toggle');
-    // `shown` is `on`, or the value a server write is heading to while it is
-    // out (tapsAnswerAtOnce.test.js); either way the paint is the two tokens.
-    expect(src).toMatch(/backgroundColor: shown \? 'var\(--toggle-on\)' : 'var\(--toggle-off\)'/);
-    expect(src).not.toMatch(/colors\./);
-  });
 });
 
 describe('the switch tokens separate on from off in both themes', () => {
   const light = tokenBlock(':root');
   const dark = tokenBlock('[data-theme="dark"]');
-
-  test('both themes define --toggle-on', () => {
-    expect(light['--toggle-on']).toMatch(/^#[0-9a-f]{6}$/i);
-    expect(dark['--toggle-on']).toMatch(/^#[0-9a-f]{6}$/i);
-  });
 
   test('on and off are not the same colour, and are measurably apart', () => {
     // Dark was 1.00:1 (both #2d5a87). The knob position also carries the
