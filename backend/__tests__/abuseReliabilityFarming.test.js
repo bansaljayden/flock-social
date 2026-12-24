@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'abuse-reliability-farming-test-secret';
 
@@ -259,17 +260,7 @@ test.beforeEach(() => {
   flocksRouter.__resetBudgets();
 });
 
-async function call(method, p, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, p, body) => jsonRequest(method, base + p, body);
 
 // The farm: a flock that exists only in the database, created by A, accepted by B.
 function seedPairFlock(id, a, b, {
