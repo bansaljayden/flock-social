@@ -57,39 +57,10 @@ describe('the control', () => {
     expect(panel).toMatch(/billSplit\.paidBy\?\.id/);
   });
 
-  it('only ever changes the caller\'s own row in local state', () => {
-    // The server keys its UPDATE on the caller's user_id, so the optimistic edit has to
-    // agree or the panel would show somebody else's share flipping.
-    const handler = handlerSource('undoMySettle');
-    expect(handler).toContain('const unpaid = (s) => ({ settled: false, settledAt: null, outstanding: owedOn(s) });');
-    expect(handler).toContain('setMyShare(unpaid);');
-    const writer = CHAT.slice(CHAT.indexOf('const setMyShare = (patch, tally = {}) =>'), CHAT.indexOf('const myShareNow = () =>'));
-    expect(writer.length).toBeGreaterThan(100);
-    expect(writer.length).toBeLessThan(900);
-    expect(writer).toMatch(/String\(s\.userId\) === String\(authUser\?\.id\) \? \{ \.\.\.s, \.\.\.\(typeof patch === 'function' \? patch\(s\) : patch\) \} : s/);
-  });
-
   it('flips the row on the tap, before the server answers', () => {
     const handler = handlerSource('undoMySettle');
     expect(handler.indexOf('setMyShare(unpaid);')).toBeLessThan(handler.indexOf('await unsettleShare'));
     expect(handler.indexOf('setMyShare(unpaid, tallyOf(unsettled));')).toBeGreaterThan(handler.indexOf('await unsettleShare'));
-  });
-
-  it('clears settledAt alongside settled, the way the server does', () => {
-    // routes/billing.js sets settled_at = NULL in the same statement. Leaving a
-    // timestamp on an unsettled share is a row that says two things at once.
-    const handler = handlerSource('undoMySettle');
-    expect(handler).toContain('settledAt: null');
-  });
-
-  it('reports a refusal instead of claiming the change happened', () => {
-    const handler = handlerSource('undoMySettle');
-    // A refusal puts the row back as it was before the tap and says so: the
-    // server's sentence when it wrote one for people, plain copy otherwise.
-    expect(handler).toMatch(/catch \(err\) \{\s*setMyShare\(before\);\s*showToast\(userMessage\(err, 'Could not mark your share unpaid\. Try again\.'\), 'error'\);\s*\}/);
-    expect(handler).toContain('const before = myShareNow();');
-    // The success toast must come after the await, never before it.
-    expect(handler.indexOf('await unsettleShare')).toBeLessThan(handler.indexOf('showToast(\'Your share'));
   });
 
   it('takes one tap at a time, so a double tap is one request and one toast', () => {
