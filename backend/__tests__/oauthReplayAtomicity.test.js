@@ -1,87 +1,34 @@
 // Run: node --test (from backend/)
 
-// Env must be set before ANY require.
-process.env.JWT_SECRET = 'oauth-replay-atomicity-secret';
-process.env.GOOGLE_CLIENT_ID = 'flock-atomicity.apps.googleusercontent.com';
-process.env.APPLE_BUNDLE_ID = 'com.flockcorp.flock';
-process.env.PUBLIC_WEB_URL = 'http://localhost:3000';
-process.env.PUBLIC_API_URL = 'http://localhost:5000';
-delete process.env.RESEND_API_KEY;
-delete process.env.APPLE_REQUIRE_NONCE;
-delete process.env.GOOGLE_REQUIRE_NONCE;
-delete process.env.NODE_ENV;
-
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
-const jwt = require('jsonwebtoken');
-
-// One RSA keypair, standing in for both providers' signing keys.
-const { publicKey: PROVIDER_PUB, privateKey: PROVIDER_PRIV } = crypto.generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-});
-
-const jwksPath = require.resolve('jwks-rsa');
-require.cache[jwksPath] = {
-  id: jwksPath, filename: jwksPath, loaded: true,
-  exports: () => ({ getSigningKey: (_kid, cb) => cb(null, { getPublicKey: () => PROVIDER_PUB }) }),
-};
+const { fakeProviders, serveBursts } = require('./helpers/toSocialSignIn');
 
 // Apple's code exchange, with a fault injector.
 let appleIsConfigured = false;
 let appleExchangeFailures = 0;
 let appleExchangeCalls = 0;
-const appleAuthPath = require.resolve('../services/appleAuth');
-require.cache[appleAuthPath] = {
-  id: appleAuthPath, filename: appleAuthPath, loaded: true,
-  exports: {
-    isConfigured: () => appleIsConfigured,
-    exchangeAppleCode: async () => {
-      appleExchangeCalls += 1;
-      await new Promise((r) => setImmediate(r));
-      if (appleExchangeFailures > 0) {
-        appleExchangeFailures -= 1;
-        throw new Error('simulated Apple token endpoint outage');
-      }
-      return { refresh_token: `refresh-${appleExchangeCalls}` };
-    },
-    revokeAppleToken: async () => true,
+const { google, googleToken, appleToken } = fakeProviders('oauth-replay-atomicity', {
+  isConfigured: () => appleIsConfigured,
+  exchangeAppleCode: async () => {
+    appleExchangeCalls += 1;
+    await new Promise((r) => setImmediate(r));
+    if (appleExchangeFailures > 0) {
+      appleExchangeFailures -= 1;
+      throw new Error('simulated Apple token endpoint outage');
+    }
+    return { refresh_token: `refresh-${appleExchangeCalls}` };
   },
-};
-
-// Google's verifier: the real signature + audience check, over the same key.
-let verifyCalls = 0;
-const googleLibPath = require.resolve('google-auth-library');
-require.cache[googleLibPath] = {
-  id: googleLibPath, filename: googleLibPath, loaded: true,
-  exports: {
-    OAuth2Client: class {
-      async verifyIdToken({ idToken, audience }) {
-        verifyCalls += 1;
-        // A real verifier does network-cached certificate work; yield like one,
-        // so the window between verification and the claim is a real window.
-        await new Promise((r) => setImmediate(r));
-        const payload = jwt.verify(idToken, PROVIDER_PUB, {
-          algorithms: ['RS256'],
-          audience,
-          issuer: 'https://accounts.google.com',
-        });
-        return { getPayload: () => payload };
-      }
-    },
-  },
-};
+});
 
 const pool = require('../config/database');
 const authRouter = require('../routes/auth');
 const {
-  oauthIdentityKey, oauthIdentityWasUsed, markOauthIdentityUsed,
+  oauthIdentityWasUsed, markOauthIdentityUsed,
   claimOauthIdentity, releaseOauthIdentityClaim,
   canonicalEmail,
 } = authRouter.__testing;
@@ -102,7 +49,6 @@ let nextUserId = 1;
 let statements = [];
 let queryFailures = 0;   // fault injector: N next queries throw
 
-const realQuery = pool.query;
 pool.query = async (text, params = []) => {
   const sql = String(text).replace(/\s+/g, ' ').trim();
   statements.push(sql);
@@ -161,67 +107,18 @@ pool.query = async (text, params = []) => {
   throw new Error(`unstubbed query: ${sql.slice(0, 140)}`);
 };
 
-let subSeq = 0;
-function googleToken(claims = {}) {
-  subSeq += 1;
-  return jwt.sign({
-    iss: 'https://accounts.google.com',
-    aud: process.env.GOOGLE_CLIENT_ID,
-    azp: process.env.GOOGLE_CLIENT_ID,
-    sub: `g-${subSeq}`,
-    email: `g${subSeq}@gmail.com`,
-    email_verified: true,
-    name: 'Ava',
-    ...claims,
-  }, PROVIDER_PRIV, { algorithm: 'RS256', expiresIn: '1h', keyid: 'g-kid' });
-}
-
-function appleToken(claims = {}) {
-  subSeq += 1;
-  return jwt.sign({
-    iss: 'https://appleid.apple.com',
-    aud: process.env.APPLE_BUNDLE_ID,
-    sub: `a-${subSeq}`,
-    email: `a${subSeq}@icloud.com`,
-    email_verified: true,
-    ...claims,
-  }, PROVIDER_PRIV, { algorithm: 'RS256', expiresIn: '10m', keyid: 'a-kid' });
-}
-
 const app = express();
 app.use(express.json());
 app.set('io', { in: () => ({ disconnectSockets: () => {} }) });
 app.use('/api/auth', authRouter);
 
-const server = app.listen(0);
-const base = () => `http://127.0.0.1:${server.address().port}`;
-test.after(() => { server.close(); pool.query = realQuery; });
-
-function post(pathname, body) {
-  return new Promise((resolve, reject) => {
-    const payload = JSON.stringify(body);
-    const req = http.request(`${base()}${pathname}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
-      agent: new http.Agent({ keepAlive: false, maxSockets: 64 }),
-    }, (res) => {
-      let data = '';
-      res.on('data', (d) => { data += d; });
-      res.on('end', () => resolve({
-        status: res.statusCode,
-        json: () => (data ? JSON.parse(data) : {}),
-      }));
-    });
-    req.on('error', reject);
-    req.end(payload);
-  });
-}
+const post = serveBursts(app);
 
 function reset() {
   users = [];
   nextUserId = 1;
   statements = [];
-  verifyCalls = 0;
+  google.verifyCalls = 0;
   queryFailures = 0;
   appleIsConfigured = false;
   appleExchangeFailures = 0;
@@ -245,7 +142,6 @@ const tally = (responses) => responses.reduce((acc, r) => {
   acc[r.status] = (acc[r.status] || 0) + 1;
   return acc;
 }, {});
-
 
 test('the window is real — check-then-record admits BOTH presentations', async () => {
   const key = `r4a1-window-${crypto.randomBytes(8).toString('hex')}`;
@@ -296,7 +192,6 @@ test('a released claim is usable again, and only the winner can release it', () 
   assert.strictEqual(claimOauthIdentity(null, exp), false);
   assert.doesNotThrow(() => releaseOauthIdentityClaim(null));
 });
-
 
 test('two simultaneous Google presentations yield exactly one session and one 401', async () => {
   reset();
@@ -364,7 +259,6 @@ test('an existing account is just as protected as a new one — both providers',
     assert.strictEqual(users.length, 1);
   }
 });
-
 
 test('a needsDob refusal releases the claim — Google', async () => {
   reset();
@@ -496,7 +390,6 @@ test('a genuinely new token for the same user still signs in — both providers'
     assert.strictEqual(second.json().user.id, first.json().user.id);
   }
 });
-
 
 test('claimOauthIdentity contains no await between the read and the write', () => {
   // Comment-stripped: the comment inside the function says the word "await",
