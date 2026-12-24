@@ -1982,7 +1982,6 @@ export async function sendDM(userId, text, opts = {}) {
       image_url: opts.image_url || undefined,
       thumb_url: opts.thumb_url || undefined,
       reply_to_id: opts.reply_to_id || undefined,
-      // See sendMessage above.
       client_id: opts.client_id || undefined,
     }),
   });
@@ -1990,17 +1989,12 @@ export async function sendDM(userId, text, opts = {}) {
   return sent;
 }
 
-// PUT /api/dm/:messageId/read has existed and been hardened for rounds with no
-// caller at all, which is why a DM that arrived while its thread was OPEN stayed
-// unread in the database forever: GET /api/dm/:userId marks read as a side
-// effect of fetching history, so it can only ever cover what was already there
-// when the screen opened. The badge came back on the next reload for a message
-// the user had watched land. App.js calls this per arriving message now.
+// For a message that arrives while its thread is open: GET /api/dm/:userId marks read only what was
+// there when it opened.
 export async function markDmRead(messageId) {
   return request(`/api/dm/${messageId}/read`, { method: 'PUT', changes: ['dms'] });
 }
 
-// The DM half of the opened receipt.
 export async function markDmOpened(userId, lastMessageId) {
   return request(`/api/dm/${userId}/opened`, {
     method: 'PUT',
@@ -2016,7 +2010,6 @@ export async function removeDmReaction(dmId, emoji) {
   return request(`/api/dm/messages/${dmId}/react/${encodeURIComponent(emoji)}`, { method: 'DELETE' });
 }
 
-// The fallback App.js uses when the socket answers false.
 export async function pinDmVenue(userId, v) {
   return request(`/api/dm/${userId}/pinned-venue`, {
     method: 'PUT',
@@ -2031,8 +2024,6 @@ export async function pinDmVenue(userId, v) {
   });
 }
 
-/* dm_pinned_venues upserts on the pair, so a pin could be replaced forever and never
-   cleared. */
 export async function unpinDmVenue(userId) {
   return request(`/api/dm/${userId}/pinned-venue`, { method: 'DELETE', changes: [`dm:${userId}`] });
 }
@@ -2050,11 +2041,6 @@ export async function voteDmVenue(userId, venueName, venueId) {
   return data;
 }
 
-// The socket-path tracker for a DM venue vote, the same shape sendDM and
-// trackDmSent have. App.js emits dm_vote_venue over the websocket and never
-// calls voteDmVenue above, so a capture that lived only in that REST helper
-// would never fire, which is exactly the flock_message_sent mistake. Called at
-// the moment a vote is cast, never on an unvote.
 export function trackDmVenueVote() {
   track('venue_vote_cast', { surface: 'dm' });
 }
@@ -2063,21 +2049,15 @@ export async function getDmPinnedVenue(userId) {
   return readList(`dm:${userId}`, `/api/dm/${userId}/pinned-venue`);
 }
 
-// Resolve relative photo URLs to full backend URLs
 function resolvePhotoUrl(url) {
   if (url && url.startsWith('/api/')) return `${BASE_URL}${url}`;
   return url;
 }
 
-// Venues
 export async function searchVenues(query, location, { signal } = {}) {
   let endpoint = `/api/venues/search?query=${encodeURIComponent(query)}`;
   if (location) endpoint += `&location=${encodeURIComponent(location)}`;
-  // retry: false. This is a GET, but every call bills a paid Google Places
-  // request server-side (backend/routes/venues.js), so the automatic
-  // 502/503/504 retry would spend two more paid searches on one flaky tap. A
-  // failed search surfaces its error once and the user decides whether to try
-  // again, the same reason exportMyData and the NFC check-in opt out.
+  // retry: false, because every call bills a paid Google Places request.
   const data = await request(endpoint, signal ? { retry: false, signal } : { retry: false });
   if (data.venues) {
     data.venues = data.venues.map(v => ({ ...v, photo_url: resolvePhotoUrl(v.photo_url) }));
@@ -2085,34 +2065,25 @@ export async function searchVenues(query, location, { signal } = {}) {
   return data;
 }
 
-// What is on in the coming week near a spot written "40.6,-75.4" (lib/nightsNear.js roughSpot).
 export async function getNightsNear(spot) {
   const [lat, lng] = String(spot).split(',');
   return request(`/api/venues/nights?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`);
 }
 
-// A place tapped on the Discover map (a glyph the basemap draws from street
-// zoom) turned into a Google place id, so it opens like a search result.
-// retry: false for the same reason as searchVenues: an uncached lookup spends a
-// unit of the caller's Places allowance, so a flaky tap fails once and the
-// person taps again if they want to.
+// A place tapped on the Discover map turned into a Google place id. retry: false, as in
+// searchVenues.
 export async function resolveMapPlace({ name, lat, lng }) {
   const qs = `name=${encodeURIComponent(name)}&lat=${encodeURIComponent(String(lat))}&lng=${encodeURIComponent(String(lng))}`;
   return request(`/api/venues/resolve-poi?${qs}`, { retry: false });
 }
 
 export async function getVenueDetails(placeId) {
-  // retry: false, same reason as searchVenues: /api/venues/details is a paid
-  // Google Places Details call, so an automatic retry buys a duplicate bill,
-  // not a better answer.
+  // retry: false: a paid Google Places Details call.
   const data = await request(`/api/venues/details?place_id=${encodeURIComponent(placeId)}`, { retry: false });
   if (data.venue && data.venue.photos) {
     data.venue.photos = data.venue.photos.map(url => resolvePhotoUrl(url));
   }
-  // photo_url as well as photos. searchVenues resolves this key and this one
-  // did not, so a venue opened from its detail sheet was the one surface in the
-  // app holding a RELATIVE proxy path, which renders as a broken image against
-  // the web origin rather than the API origin.
+  // A relative proxy path would render as a broken image on the web origin.
   if (data.venue && data.venue.photo_url) {
     data.venue.photo_url = resolvePhotoUrl(data.venue.photo_url);
   }
@@ -2120,17 +2091,15 @@ export async function getVenueDetails(placeId) {
 }
 
 export async function uploadProfileImage(file, { account } = {}) {
-  // `account` as request() takes it (currentAccount): a caller that waited
-  // first holds the upload to the account that asked.
+  // `account` as request() takes it (currentAccount).
   if (account === null) throw sessionEndedError();
   if (isOffline()) throw connectionError();
-  // The same renewal request() does, ahead of time and once after a 401 "Token expired".
+  // The same renewal request() does.
   refuseIfAccountMoved();
   const madeFor = account !== undefined ? String(account) : accountOf(getToken());
   if (renewalIsDue()) await renewIfDue();
   let token = getToken();
-  // The photo would land on whichever account is stored, so a tab whose
-  // account was replaced sends nothing.
+  // The photo would land on whichever account is stored.
   refuseIfAccountMoved(token);
   if (madeFor && accountOf(token) !== madeFor) throw sessionEndedError();
   const formData = new FormData();
@@ -2152,8 +2121,6 @@ export async function uploadProfileImage(file, { account } = {}) {
     }
   }
   if (!res.ok) throw buildHttpError(res, data === PARSE_FAILED ? null : data, '/api/users/upload-image', !!token);
-  // Same 200-but-not-JSON guard as request(): venue wifi portals intercept
-  // multipart POSTs too, and never retried for the same reason as above.
   const guardErr = badResponseGuard(res, data, 'POST');
   if (guardErr) throw guardErr;
   return data;
@@ -2171,7 +2138,6 @@ export async function removeProfileImage({ account } = {}) {
   return request('/api/users/profile-image', { method: 'DELETE', ...(account !== undefined ? { account } : {}) });
 }
 
-// Users
 export async function searchUsers(query) {
   return request(`/api/users/search?q=${encodeURIComponent(query)}`);
 }
@@ -2180,8 +2146,7 @@ export async function getSuggestedUsers() {
   return request('/api/users/suggested');
 }
 
-// The device's own zone rides along so the profile streak counts this person's calendar
-// days.
+// The device's zone, so the streak counts this person's calendar days.
 export async function getUserStats() {
   let tz = '';
   try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* no Intl zone */ }
@@ -2199,10 +2164,8 @@ export async function updateUserSettings(partial) {
   });
 }
 
-// What a refused friend request says in place of the server's "User not found". routes/friends.js
-// gives that one 404 for a spent probe budget, a blocked pair, a banned account and a missing one,
-// on purpose. Every tap that reaches here starts from a person on the screen, so this says
-// something true in every case and tells nobody which.
+// For a spent probe budget, a blocked pair, a banned account and a missing one alike, so it tells
+// nobody which.
 export const FRIEND_REQUEST_REFUSED = "That friend request didn't send. Try again later.";
 
 export async function sendFriendRequest(userId, first = null) {
@@ -2213,15 +2176,13 @@ export async function sendFriendRequest(userId, first = null) {
       body: JSON.stringify({ user_id: userId, ...(first ? { message: first.message, client_id: first.client_id } : {}) }),
     });
   } catch (err) {
-    // Not userFacing any more, so a caller's own sentence (userMessage's
-    // fallback) is what shows; a caller that reads err.message gets this one.
+    // Not userFacing, so a caller's own sentence shows.
     if (err && err.status === 404) {
       err.message = FRIEND_REQUEST_REFUSED;
       err.userFacing = false;
     }
     throw err;
   }
-  // That a request was sent, never to whom.
   track('friend_request_sent', {});
   return data;
 }
@@ -2235,8 +2196,6 @@ export async function acceptFriendRequest(userId) {
     method: 'POST',
     body: JSON.stringify({ user_id: userId }),
   });
-  // The graph formed. An edge exists only on accept, so sent and accepted
-  // together are the funnel's two halves.
   track('friend_request_accepted', {});
   return data;
 }
@@ -2252,21 +2211,17 @@ export async function removeFriend(userId) {
   return request(`/api/friends/${userId}`, { method: 'DELETE' });
 }
 
-// Cancel on a Sent request.
 export async function cancelFriendRequest(userId) {
   return request(`/api/friends/request/${encodeURIComponent(userId)}`, { method: 'DELETE' });
 }
 
-// Where the caller stands with one person: { status, requester_id }, the declined row
-// masked as the server always masks it.
+// -> { status, requester_id }, a declined row masked by the server.
 export async function getFriendshipStatus(userId) {
   return request(`/api/friends/status/${encodeURIComponent(userId)}`);
 }
 
-// { user: { id, name, profile_image_url }, status }, status one of none, outgoing, incoming,
-// accepted or self. Read-only, and charged to the same probe budget as add-by-code, so retry:
-// false: a lost answer must not cost three of the twenty looks an hour. The sheet has its own Try
-// again.
+// -> { user, status }, status one of none, outgoing, incoming, accepted or self. retry: false,
+// because each look is charged to a budget of twenty an hour.
 export async function getFriendByCode(code) {
   return request(`/api/friends/by-code/${encodeURIComponent(code)}`, { retry: false });
 }
@@ -2283,8 +2238,7 @@ export async function getFriendSuggestions() {
   return request('/api/friends/suggestions');
 }
 
-// { code, url, qr }: the account's code, its link for the share sheet, and what the QR
-// carries, which the server decides (lib/friendCode.js friendQrText).
+// -> { code, url, qr }
 export async function getMyFriendCode() {
   return request('/api/friends/my-code');
 }
@@ -2311,8 +2265,8 @@ export async function setPhoneDiscovery(enabled) {
   });
 }
 
-// "Invites and Quick Add" in Settings: who can add this account to a flock ('everyone' or
-// 'friends') and whether Flock suggests it to people who are not its friends.
+// Who can add this account to a flock ('everyone' or 'friends'), and whether Flock suggests it to
+// strangers.
 export async function getPrivacySettings() {
   return request('/api/users/me/privacy');
 }
@@ -2324,12 +2278,11 @@ export async function setPrivacySettings(changes) {
   });
 }
 
-// Stories have no screen in the app. The backend route works and is tested, so the wrapper stays.
+// No screen calls it; the backend route works and is tested.
 export async function getStories() {
   return request('/api/stories');
 }
 
-// Safety
 export async function getTrustedContacts() {
   return readList('contacts', '/api/safety/contacts');
 }
