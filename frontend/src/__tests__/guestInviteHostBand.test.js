@@ -76,7 +76,7 @@ describe('the host of a plan started on the website', () => {
     expect(calls.find((c) => c.route === '/me')).toMatchObject({ method: 'POST', body: { guestToken: HOST } });
 
     expect(band().querySelector('.gi-host-link').textContent).toBe(`flockcorp.com/i/${TOKEN}`);
-    expect([...band().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link', 'Keep this plan in the app']);
+    expect([...band().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link', 'Keep this plan with an account']);
     // The button says what it does, so no line under the heading explains it.
     expect(band().querySelector('.gi-join-lead')).toBeNull();
     expect(band().querySelectorAll('p.gi-sub')).toHaveLength(0);
@@ -96,7 +96,7 @@ describe('the host of a plan started on the website', () => {
     await waitFor(() => expect(calls.some((c) => c.route === '/me')).toBe(true));
     await screen.findByText('Riley');
     expect(band()).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Keep this plan in the app' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Keep this plan with an account' })).toBeNull();
     expect(document.querySelector('.gi-eyebrow').textContent).toBe('Sam invited you to');
   });
 
@@ -142,7 +142,7 @@ describe('the host of a plan started on the website', () => {
     Object.defineProperty(window.navigator, 'share', { configurable: true, value: share });
     mount({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(true)) });
     await waitFor(() => expect(band()).not.toBeNull());
-    expect([...band().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link', 'Share', 'Keep this plan in the app']);
+    expect([...band().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link', 'Share', 'Keep this plan with an account']);
     fireEvent.click(screen.getByRole('button', { name: 'Share' }));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(share).toHaveBeenCalledWith({ title: 'Dinner Friday', text: "Dinner Friday. Say if you're in, no app needed.", url: LINK });
@@ -165,11 +165,11 @@ describe('the host of a plan started on the website', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(LINK));
   });
 
-  test('Keep this plan in the app starts the sign-up handoff with the host\'s guest token on it', async () => {
+  test('Keep this plan with an account starts the sign-up handoff with the host\'s guest token on it', async () => {
     asHost();
     mount({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(true)) });
     await waitFor(() => expect(band()).not.toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this plan in the app' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep this plan with an account' }));
     expect(assign).toHaveBeenCalledWith('/signup');
     const stash = JSON.parse(window.localStorage.getItem('flock_pending_invite'));
     expect(stash).toMatchObject({ token: TOKEN, flockName: 'Dinner Friday', guestToken: HOST });
@@ -508,7 +508,7 @@ describe('the handoff a button starts', () => {
     asHost();
     mount({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(true)) });
     await waitFor(() => expect(band()).not.toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this plan in the app' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep this plan with an account' }));
     expect(stashed().keep).toBe(true);
   });
 

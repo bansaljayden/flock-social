@@ -483,7 +483,7 @@ describe('the save that could never report itself', () => {
     const save = form.slice(at, form.indexOf('const pwFieldStyle', at));
     expect(save.length).toBeGreaterThan(1000);
     const setName = save.indexOf('setProfileName(data.user.name);');
-    const setSuccess = save.indexOf("setEditSuccess('Profile updated successfully!');");
+    const setSuccess = save.indexOf("setEditSuccess('Profile updated');");
     expect(setName).toBeGreaterThan(-1);
     expect(setSuccess).toBeGreaterThan(setName);
     expect(form).toContain('{editSuccess && (');

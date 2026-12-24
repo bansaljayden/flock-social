@@ -1029,7 +1029,7 @@ const FlockBirdGame = () => {
         ctx.textAlign = 'center';
         ctx.fillStyle = CREAM;
         ctx.font = "600 17px 'Hanken Grotesk', sans-serif";
-        ctx.fillText(newBest ? 'New best!' : `${score} pillar${score === 1 ? '' : 's'}`, W / 2, H / 2 - 10);
+        ctx.fillText(newBest ? 'New best' : `${score} pillar${score === 1 ? '' : 's'}`, W / 2, H / 2 - 10);
         ctx.font = "500 13px 'Hanken Grotesk', sans-serif";
         ctx.fillStyle = DIM;
         ctx.fillText('Tap to go again', W / 2, H / 2 + 14);

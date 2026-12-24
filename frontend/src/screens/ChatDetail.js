@@ -2764,7 +2764,7 @@ export default function ChatDetail({
                         <BirdieStill size={64} style={{ margin: '0 auto 8px' }} />
                         <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-tertiary)', margin: 0, fontWeight: '500' }}>{suggestedVenues.length > 0
                           ? 'No votes yet. Vote for a place below, or share one of your own.'
-                          : 'No votes yet. Be the first to suggest a venue!'}</p>
+                          : 'No votes yet. Put the first place up.'}</p>
                       </>
                     ) : (
                       <>

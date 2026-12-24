@@ -30,6 +30,17 @@ const atHourOf = (label, day) => {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, m && m[2] ? Number(m[2]) : 0, 0, 0);
 };
 
+// A new plan's link, asked for again when the connection drops the answer.
+async function mintInviteLink(flockId, waits = [1500, 5000]) {
+  try {
+    return await createFlockInviteLink(flockId);
+  } catch (err) {
+    if (!err?.isNetworkError || !waits.length) throw err;
+    await new Promise((resolve) => { setTimeout(resolve, waits[0]); });
+    return mintInviteLink(flockId, waits.slice(1));
+  }
+}
+
 // The group signpost, outside the container.
 const GroupLabel = ({ children, aside }) => (
   <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '10px', margin: '0 4px 6px' }}>
@@ -341,7 +352,7 @@ export default function CreateScreen({
         if (openRef.current) setSelectedFlockId(f.id);
         else if (!invitesShort) showToast(`${f.name} is in your plans.`);
         const held = { flockId: f.id, settled: false, result: null, promise: null };
-        held.promise = createFlockInviteLink(f.id)
+        held.promise = mintInviteLink(f.id)
           .then((r) => ({ url: r?.url || null }), (err) => ({ error: err }))
           .then((r) => { held.settled = true; held.result = r; return r; });
         inviteLinkRef.current = held;

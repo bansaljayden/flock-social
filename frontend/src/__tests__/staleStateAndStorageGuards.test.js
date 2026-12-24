@@ -231,7 +231,7 @@ describe('edit profile on a 200 that carries no user', () => {
     await waitFor(() => expect(api.updateProfile).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(getByText('The profile did not come back from the server. Try again.')).toBeTruthy());
     expect(queryByText(/Cannot read properties/)).toBeNull();
-    expect(queryByText('Profile updated successfully!')).toBeNull();
+    expect(queryByText('Profile updated')).toBeNull();
     expect(props.setProfileName).not.toHaveBeenCalled();
     expect(props.onUserUpdated).not.toHaveBeenCalled();
   });

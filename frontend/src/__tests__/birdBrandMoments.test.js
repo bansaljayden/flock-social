@@ -309,7 +309,7 @@ describe('the 2026-09-01 sweep: every remaining empty or error state has a bird'
       ['add friends: number matched nobody', 'Nobody on Flock has that number'],
       // Flock chat
       ['flock chat: no venue yet strip', 'No venue yet</p>'],
-      ['flock chat: no votes yet', 'No votes yet. Be the first to suggest a venue!'],
+      ['flock chat: no votes yet', 'No votes yet. Put the first place up.'],
       ['flock chat: no votes and no location', 'No votes yet. To see places to suggest'],
       ['flock chat: venue sheet has nothing to pick', "? 'No venues to show here."],
       // DMs

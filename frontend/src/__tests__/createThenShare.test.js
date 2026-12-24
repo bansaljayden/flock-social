@@ -45,7 +45,7 @@ test('a successful create lands on the made step, and the chat is not navigated 
 
 test('the invite link starts minting the moment the flock exists, into a ref, without being awaited', () => {
   const fn = successPath();
-  expect(fn).toContain('held.promise = createFlockInviteLink(f.id)');
+  expect(fn).toContain('held.promise = mintInviteLink(f.id)');
   expect(fn).toContain('held.settled = true; held.result = r;');
   expect(fn).toContain('inviteLinkRef.current = held;');
   // Both outcomes settle, so a refused mint is neither an unhandled rejection
