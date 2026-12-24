@@ -9,8 +9,6 @@ const { serve } = require('./helpers/toServe');
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
 
 const pool = require('../config/database');
-const realQuery = pool.query;
-const realConnect = pool.connect;
 
 const usersRouter = require('../routes/users');
 const {
@@ -262,11 +260,6 @@ app.use(express.json());
 app.use('/api/users', usersRouter);
 
 const api = serve(app);
-test.after(() => {
-  pool.query = realQuery;
-  pool.connect = realConnect;
-  return pool.end().catch(() => {});
-});
 test.beforeEach(reset);
 
 function tokenFor(id) {

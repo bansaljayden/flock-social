@@ -72,9 +72,6 @@ function acquireFixtureLock(key) {
 
 // ── Fixture-backed pool.query ───────────────────────────────────────────────
 
-const realQuery = pool.query;
-const realConnect = pool.connect;
-
 async function dispatch(text, params = [], sink) {
   const sql = String(text).replace(/\s+/g, ' ').trim();
   const rec = { sql, params };
@@ -279,11 +276,6 @@ app.use('/api/venue-dashboard', venueDashboardRouter);
 app.use('/api', messagesRouter);
 
 const api = serve(app);
-test.after(() => {
-  pool.query = realQuery;
-  pool.connect = realConnect;
-  return pool.end().catch(() => {});
-});
 test.beforeEach(reset);
 
 const TOKENS = {

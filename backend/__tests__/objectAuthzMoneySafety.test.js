@@ -90,8 +90,6 @@ function memberStatus(flockId, userId) {
 }
 
 // ── Fixture-backed pool.query ───────────────────────────────────────────────
-const realQuery = pool.query.bind(pool);
-const realConnect = pool.connect.bind(pool);
 
 async function dispatch(text, params = []) {
   const sql = String(text).replace(/\s+/g, ' ').trim();
@@ -300,11 +298,6 @@ app.use('/api', require('../routes/messages'));
 app.use('/api/flocks', require('../routes/venues'));
 
 const api = serve(app);
-test.after(() => {
-  pool.query = realQuery;
-  pool.connect = realConnect;
-  return pool.end().catch(() => {});
-});
 
 test.beforeEach(() => {
   reset();
