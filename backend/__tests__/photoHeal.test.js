@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 // Captured at load by routes/venueSearch.js; the details cache reads it per call.
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key-never-sent';
@@ -85,7 +86,6 @@ const NOT_FOUND = {
   body: { error: { code: 404, message: 'Requested entity was not found.', status: 'NOT_FOUND' } },
 };
 
-const realFetch = global.fetch;
 global.fetch = async (url, opts = {}) => {
   const u = String(url);
   if (u.startsWith(V1) && u.includes('/media?')) {
@@ -127,7 +127,6 @@ global.fetch = async (url, opts = {}) => {
   }
   throw new Error(`a test reached for the network: ${u}`);
 };
-test.after(() => { global.fetch = realFetch; });
 
 // A place whose current photos are `names`, as Places (New) answers a Place
 // Details request.
@@ -158,17 +157,10 @@ const { placesBudgetStatus, allowGlobalPlacesCall, __resetPlacesBudget } = requi
 
 const app = express();
 app.use('/api/venues', venueSearch);
-const server = http.createServer(app);
-let base;
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => server.close(() => resolve())));
+const api = serve(app);
 
 // The proxy logs every refusal; the tests make a lot of them on purpose.
-const realError = console.error;
 test.before(() => { console.error = () => {}; });
-test.after(() => { console.error = realError; });
 
 test.beforeEach(() => {
   setClock(NOON);
@@ -196,7 +188,7 @@ test.beforeEach(() => {
 
 function get(ref, width = 400, headers = {}) {
   return new Promise((resolve, reject) => {
-    http.get(`${base}/api/venues/photo?ref=${encodeURIComponent(ref)}&maxwidth=${width}`, { headers }, (res) => {
+    http.get(`${api.base}/api/venues/photo?ref=${encodeURIComponent(ref)}&maxwidth=${width}`, { headers }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => resolve({
@@ -213,7 +205,7 @@ function get(ref, width = 400, headers = {}) {
 function getWithin(ref, width = 400, ms = 10000) {
   return new Promise((resolve, reject) => {
     let timer = null;
-    const req = http.get(`${base}/api/venues/photo?ref=${encodeURIComponent(ref)}&maxwidth=${width}`, (res) => {
+    const req = http.get(`${api.base}/api/venues/photo?ref=${encodeURIComponent(ref)}&maxwidth=${width}`, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => {
@@ -277,7 +269,6 @@ const OLD = `places/${P}/photos/AU_expired_name_kept_by_a_flock_row`;
 const OLD_TOO = `places/${P}/photos/AU_another_expired_name_for_the_place`;
 const FIRST = `places/${P}/photos/AU_current_first_photo`;
 const SECOND = `places/${P}/photos/AU_current_second_photo`;
-
 
 test('a dead name heals to the place\'s current first photo', async () => {
   expired.add(OLD);
@@ -418,7 +409,6 @@ test('the demo\'s photo warm and a pin asking for the same photo while it is out
   assertDrained();
 });
 
-
 test('a place with no photos keeps the 404', async () => {
   expired.add(OLD);
   placeWithPhotos(P, []);
@@ -468,7 +458,6 @@ test('a name whose place segment is not a place id is never looked up', async ()
   assertBird(await get(odd));
   assert.deepEqual(seen(), [`media ${odd}`]);
 });
-
 
 test('a heal is three units on the unauthenticated share, two photo charges, and a repeat moves nothing', async () => {
   expired.add(OLD);
@@ -1143,7 +1132,6 @@ test('the guard holds even when the dead-name memory lets go in the middle of tw
   assertDrained();
 });
 
-
 async function newerHealWhileFirstIsBought() {
   // A venue card is open, so its payload lists both photos.
   placeWithPhotos(P, [FIRST, SECOND]);
@@ -1197,7 +1185,6 @@ test('a late fault for an old pick does not point the place back at it', async (
   await assertStillHealsToSecond();
 });
 
-
 test('a healed answer is kept for a day, never pinned as immutable, and still revalidates', async () => {
   // Google refuses a live photo once (a blip, or a 400 misread as a dead name),
   // and the URL is answered with the place's other photo.
@@ -1240,7 +1227,6 @@ test('a name Google lists is used only if it is shaped like a photo name', async
   assert.deepEqual(seen(), [`media ${OLD}`, `details ${P}`, `media ${FIRST}`, `cdn ${FIRST}`],
     'a malformed name from Google was put into a request');
 });
-
 
 test('healedPlaces is bounded, oldest out first, and a refreshed place moves to the back', () => {
   const MAX = vs.MAX_HEALED_PLACES;
