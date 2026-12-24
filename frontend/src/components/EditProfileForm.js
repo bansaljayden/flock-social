@@ -1,11 +1,9 @@
-/** What that looked like on a phone. */
 import React from 'react';
 import Icons from './ui/Icons';
 import { canRecrop } from '../lib/avatarImage';
 import { updateProfile, resendVerificationEmail, userMessage } from '../services/api';
 import { connectSocket } from '../services/socket';
 import { syncPushRegistration } from '../services/firebase';
-// The support address in a sentence, as a link and text that copies.
 import { withSupportAddress } from './ui/SupportAddress';
 import { cutTo } from '../lib/initialOf';
 
@@ -43,11 +41,9 @@ const EditProfileForm = ({
                   if (editError || editSuccess) resultRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
                 }, [editError, editSuccess]);
                 const [editLoading, setEditLoading] = React.useState(false);
-                // How this account signs in.
                 const passwordAccount = !authUser?.sign_in_method || authUser.sign_in_method === 'password';
-                // The person then waits for mail that will never arrive while every plan,
-                // friend request and payment handle answers 403, on a screen that offered
-                // no way to ask again.
+                // Until the new address is confirmed, plans, friend requests and payment handles
+                // answer 403.
                 const [verifyPending, setVerifyPending] = React.useState(false);
                 const [verifyLinkSent, setVerifyLinkSent] = React.useState(false);
                 const [verifyRefused, setVerifyRefused] = React.useState(false);
@@ -59,10 +55,9 @@ const EditProfileForm = ({
                   return () => clearTimeout(t);
                 }, [resendCooldown]);
 
-                // The same three answers SignupScreen reads, worded the same way.
                 const applyResendResult = (data) => {
-                  // Already confirmed (the link was opened somewhere else):
-                  // nothing is sent, so nothing here says a link is coming.
+                  // Already confirmed somewhere else: nothing was sent, so nothing says a link is
+                  // coming.
                   if (data?.email_verified === true) {
                     setVerifyPending(false);
                     setResendCooldown(0);
@@ -87,29 +82,23 @@ const EditProfileForm = ({
                   try {
                     applyResendResult(await resendVerificationEmail());
                   } catch (err) {
-                    // The server words a 429 with the real window and api.js
-                    // carries that sentence. Render it rather than guessing.
+                    // The server words a 429 with the real window.
                     setEditSuccess('Saved. ' + userMessage(err, 'We could not send the confirmation link just now.'));
                   }
                 };
 
-                // The eye the sign-in screen draws (AuthShell), struck when
-                // the password shows.
                 const EyeSvg = ({ show }) => (show ? Icons.eyeOff : Icons.eye)('var(--text-secondary)', 18);
 
                 const handleSaveProfile = async () => {
                   setEditError('');
                   setEditSuccess('');
-                  // Cleared per save, not left standing. Nothing turned this off
-                  // once an email change had turned it on, so every later save
-                  // of an unrelated field drew a Send the link control under
-                  // "Profile updated successfully!", including after the person
-                  // had already confirmed the address.
+                  // Cleared per save, or a later save of another field would still offer Send the
+                  // link.
                   setVerifyPending(false);
 
                   if (!editName.trim()) { setEditError('Name is required'); return; }
                   if (!editEmail.trim()) { setEditError('Email is required'); return; }
-                  // Only a new address, phone number or password needs the current password (the server's rule).
+                  // Only a new address, phone number or password needs the current password.
                   const lastTen = (p) => String(p || '').replace(/\D/g, '').slice(-10);
                   const movesAddress = editEmail.trim() !== String(authUser?.email || '').trim();
                   const movesPhone = lastTen(editPhone) !== lastTen(profilePhone);
@@ -117,13 +106,11 @@ const EditProfileForm = ({
                     setEditError('Enter your current password to change your email, phone or password.');
                     return;
                   }
-                  // All three of the server's rules, said together.
                   if (newPw && (newPw.length < 8 || !/[A-Z]/.test(newPw) || !/[0-9]/.test(newPw))) { setEditError('New password needs at least 8 characters, with one uppercase letter and one number'); return; }
                   if (newPw && newPw !== confirmPw) { setEditError('New passwords do not match'); return; }
 
                   setEditLoading(true);
-                  // Optimistic: the bio shows everywhere it renders the moment
-                  // Save is tapped, and rolls back if the server says no.
+                  // Optimistic: rolls back if the server says no.
                   const trimmedBio = cutTo(editBio.trim(), 200);
                   const prevBio = profileBio;
                   setProfileBio(trimmedBio);
@@ -133,31 +120,22 @@ const EditProfileForm = ({
                       email: editEmail.trim(),
                       bio: trimmedBio,
                     };
-                    // Only a password account has one to send, and only when it was typed.
                     if (passwordAccount && currentPw) payload.current_password = currentPw;
-                    // Left out entirely when the field is blank: undefined falls out of
-                    // JSON.stringify, and the server reads an absent phone as "leave the
-                    // column alone".
+                    // Blank is left out: the server reads an absent phone as "leave the column
+                    // alone".
                     if (editPhone.trim()) payload.phone = editPhone.trim();
-                    // An emptied field on an account that HAD a number is a removal,
-                    // spelled null: the server clears the number, its digest and the
-                    // discovery switch together.
+                    // null is a removal: the server clears the number, its digest and the discovery
+                    // switch.
                     else if (profilePhone) payload.phone = null;
                     if (newPw) payload.new_password = newPw;
 
                     const data = await updateProfile(payload);
-                    // The server bumps users.token_version and mints a replacement token
-                    // in the same answer, which api.js stores, so every later HTTP call
-                    // is fine.
+                    // The server bumps users.token_version, so the socket needs the new token.
                     if (newPw) connectSocket();
-                    // Never a prompt: syncPushRegistration only registers where
-                    // permission is already granted.
+                    // Never a prompt: it only registers where permission is already granted.
                     if (newPw) syncPushRegistration().catch(() => {});
-                    // Push the row of record up to the app shell.
                     if (!data || !data.user) throw Object.assign(new Error('The profile did not come back from the server. Try again.'), { userFacing: true });
-                    // email_verified too: moving the address un-verifies the row, and
-                    // App.js's emailUnconfirmed and the confirm line read it off
-                    // authUser.
+                    // email_verified too: App.js's emailUnconfirmed reads it off authUser.
                     if (onUserUpdated && data.user) {
                       onUserUpdated({
                         name: data.user.name,
@@ -168,17 +146,13 @@ const EditProfileForm = ({
                       });
                     }
                     setProfileName(data.user.name);
-                    // Keep the server's word for the bio when it gives one; a backend
-                    // that has not learned the field yet answers without it, and the
-                    // optimistic value stands.
+                    // The server's word for the bio when it gives one.
                     if (typeof data.user.bio === 'string') setProfileBio(data.user.bio);
-                    // The row of record, not what was typed, so the switch
-                    // under Safety and privacy reads what actually got stored.
+                    // What got stored, not what was typed.
                     if ('phone' in data.user) setProfilePhone(data.user.phone || '');
                     if ('phone_discoverable' in data.user && setPhoneDiscoverable) setPhoneDiscoverable(Boolean(data.user.phone_discoverable));
                     if (data.emailVerificationRequired) {
-                      // The address moved, so the account is unverified again and the
-                      // next plan, request or payment handle would 403.
+                      // The account is unverified again.
                       setVerifyPending(true);
                       setResendCooldown(60);
                       try {
@@ -222,8 +196,8 @@ const EditProfileForm = ({
                       <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '4px' }} htmlFor="profile-email-input">Email *</label>
                       <input id="profile-email-input" type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} style={styles.input} autoComplete="off" />
                     </div>
-                    {/* Signup does not accept a phone number, on purpose, so this field
-                        is the only way one ever reaches an account. */}
+                    {/* Signup does not accept a phone number, so this field is the only way one
+                        reaches an account. */}
                     <div style={{ marginBottom: '12px' }}>
                       <label htmlFor="profile-phone-input" style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '4px' }}>Phone</label>
                       <input id="profile-phone-input" type="tel" inputMode="tel" value={editPhone} maxLength={20} onChange={(e) => setEditPhone(e.target.value)} placeholder="(555) 555-0123" style={styles.input} autoComplete="tel" />
@@ -245,9 +219,7 @@ const EditProfileForm = ({
                       />
                     </div>
 
-                    {/* An Apple or Google account has no password to confirm and none to
-                        change here; the server refuses to bolt one on without proof that
-                        the address is theirs. */}
+                    {/* An Apple or Google account has no password to confirm or change. */}
                     {passwordAccount && (
                     <div style={{ borderTop: `1px solid ${colors.creamDark}`, marginTop: '16px', paddingTop: '16px' }}>
                       <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, marginBottom: '12px' }}>Security</p>
@@ -278,7 +250,6 @@ const EditProfileForm = ({
                     </div>
                     )}
 
-                    {/* The answer to Save, beside it. */}
                     <div ref={resultRef} />
                     {editError && (
                       <div role="alert" style={{ backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 'var(--r-sm)', padding: '10px 14px', marginBottom: '14px', color: colors.redText, fontSize: 'var(--t-label)', fontWeight: '600' }}>{editError}</div>
@@ -286,8 +257,7 @@ const EditProfileForm = ({
                     {editSuccess && (
                       <div role="status" style={{ backgroundColor: 'rgba(45,90,135,0.10)', border: '1px solid rgba(45,90,135,0.35)', borderRadius: 'var(--r-sm)', padding: '10px 14px', marginBottom: '14px', color: colors.steel, fontSize: 'var(--t-label)', fontWeight: '600' }}>
                         {withSupportAddress(editSuccess)}
-                        {/* Only after an address change, and only while the mailbox is
-                            one we can still write to. */}
+                        {/* Only while the mailbox is one we can still write to. */}
                         {verifyPending && !verifyRefused && (
                           <button
                             type="button"
