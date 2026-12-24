@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'vote-deals-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -147,28 +147,16 @@ const app = express();
 app.use(express.json());
 app.use((req, _res, next) => { req.app.set('io', io); next(); });
 app.use('/api/flocks', venuesRouter);
-const server = http.createServer(app);
-let base;
-test.before(() => new Promise((resolve) => server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); })));
-test.after(() => new Promise((resolve) => { server.close(() => resolve()); pool.end?.().catch(() => {}); }));
+const api = serve(app);
 test.beforeEach(() => { reset(); io = fakeIo(); });
 
 async function call(method, url, who, body) {
   CURRENT_USER = { id: who.id, name: who.name, email_verified: true, role: 'user' };
-  const res = await fetch(base + url, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, body: json, text };
+  return api.call(method, url, body);
 }
 
 const dealsByName = (rows) => Object.fromEntries((rows || []).map((o) => [o.venue_name, 'deal' in o ? o.deal : 'none']));
 const toRoom = (who) => io.emitted.find((e) => e.room === `user:${who.id}` && e.event === 'new_vote');
-
 
 test('a row carries the recipient\'s deal when its venue has one, and no deal key otherwise', () => {
   const rows = [
@@ -202,7 +190,6 @@ test('voteDealsFor: no place id among the options asks nothing', async () => {
   assert.strictEqual(dealsOf(ADA.id).size, 0);
   assert.strictEqual(calls.length, 0);
 });
-
 
 test('GET /votes: each member reads their own deal on each option', async () => {
   const expected = {
@@ -239,7 +226,6 @@ test('a deals read that fails costs the options their deals, never the vote', as
   assert.strictEqual(g.status, 200, g.text);
   assert.ok(g.body.votes.every((o) => !('deal' in o)));
 });
-
 
 test('vote_venue: the voter and every member are sent their own view of each option\'s deal', async () => {
   __resetRateLimiters();

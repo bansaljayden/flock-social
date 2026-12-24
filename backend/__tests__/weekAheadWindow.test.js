@@ -1,9 +1,9 @@
 // Run: node --test __tests__/weekAheadWindow.test.js (from backend/)
+const { serve } = require('./helpers/toServe');
 
 process.env.TZ = 'UTC'; // Railway's clock, as server.js sets it.
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
 
 // Wednesday 4 November 2026, 10 AM: the week ahead runs Thursday to Tuesday.
@@ -101,21 +101,13 @@ const venueDashboardRouter = require('../routes/venueDashboard');
 const app = express();
 app.use(express.json());
 app.use('/api/venue-dashboard', venueDashboardRouter);
-const server = http.createServer(app);
-let base;
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  global.fetch = realFetch;
-  server.close(resolve);
-}));
+const api = serve(app);
 
 async function intel(id, l) {
   placeId = id;
   listing = l;
   runs = [];
-  const res = await fetch(`${base}/api/venue-dashboard/intelligence`);
+  const res = await fetch(`${api.base}/api/venue-dashboard/intelligence`);
   const body = await res.json();
   assert.strictEqual(res.status, 200, JSON.stringify(body));
   assert.strictEqual(body.available, true, JSON.stringify(body));
