@@ -1,4 +1,3 @@
-// Background sweeps have the same shape.
 const { AsyncLocalStorage } = require('node:async_hooks');
 
 const WINDOW_MS = 15 * 60 * 1000;

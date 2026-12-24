@@ -55,7 +55,6 @@ async function acquireLock(client) {
   }
 }
 
-// One scanner, two views of a file.
 function scanSql(sql) {
   const blank = (s) => s.replace(/[^\n]/g, ' ');
   let comments = '';

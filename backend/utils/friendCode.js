@@ -42,7 +42,6 @@ function createFriendCodeReader({ alphabet, length }) {
 
   const spelled = (body) => `${PREFIX}-${body}`;
 
-  // The whole text is a code.
   function fromCode(text) {
     const upper = String(text).toUpperCase();
     const run = upper.match(PREFIXED_RUN);
@@ -76,7 +75,6 @@ function createFriendCodeReader({ alphabet, length }) {
     return fromCode(segment);
   }
 
-  // A code with its prefix somewhere in a sentence.
   function fromSentence(text) {
     const named = text.toUpperCase().match(inText);
     return named ? spelled(named[1]) : null;

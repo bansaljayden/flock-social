@@ -2,7 +2,6 @@
 
 const { moderateText, moderateVenueText } = require('./moderation');
 
-// Our own photo proxy is the only photo source that renders.
 function safeVenuePhotoUrl(url) {
   if (typeof url !== 'string') return null;
   const i = url.indexOf('/api/venues/photo?');

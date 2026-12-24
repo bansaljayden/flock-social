@@ -72,7 +72,6 @@ for (const f of [filter, chatFilter, providerFilter]) {
 const TEXT_REJECTED_MESSAGE =
   "That doesn't fit our community guidelines. Rephrase and try again.";
 
-/** Screen user-supplied text before storing it. */
 function moderateText(text) {
   if (typeof text !== 'string' || text.trim() === '') {
     return { allowed: true, flagged: false, reason: null };
@@ -83,10 +82,6 @@ function moderateText(text) {
   return { allowed: true, flagged: false, reason: null };
 }
 
-/**
- * Screen a chat body (flock message or DM). Same verdict shape as
- * moderateText, on the chat list: swearing passes, slurs do not.
- */
 function moderateChatText(text) {
   if (typeof text !== 'string' || text.trim() === '') {
     return { allowed: true, flagged: false, reason: null };
@@ -118,7 +113,6 @@ function rejectIfProfane(res, text) {
   return false;
 }
 
-/** Screen a venue name or address. */
 function moderateVenueText(text, placeId) {
   if (typeof text !== 'string' || text.trim() === '') {
     return { allowed: true, flagged: false, reason: null };
@@ -371,7 +365,6 @@ function tiffIsMultiPage(buf) {
   return false;
 }
 
-/** What kind of file is this, and does it hold more than one frame? */
 function inspectImageFrames(buf) {
   try {
     return inspectImageFramesUnguarded(buf, 0);
@@ -429,7 +422,6 @@ function inspectImageFramesUnguarded(buf, depth = 0) {
   return { format: 'unknown', animated: false };
 }
 
-/** Screen an uploaded image before it becomes visible. */
 async function moderateImage(imageUrl, { userId } = {}) {
   // No provider configured AND screening is mandatory: nothing below can change
   // the answer, so refuse before spending a fetch on it.
@@ -438,7 +430,6 @@ async function moderateImage(imageUrl, { userId } = {}) {
     return { allowed: false, reason: 'moderation_unavailable' };
   }
 
-  // Obtain the bytes ONCE, up front.
   let bytes;
   try {
     const blob = await imageToBlob(imageUrl);

@@ -12,7 +12,6 @@ const VISION_GLOBAL_DAILY = 2000;
 // and the tests quote one number rather than three copies of it.
 const VISION_UNIT_PRICE_USD = 0.0015;
 
-// Warn before the wall, not only at it.
 const GLOBAL_WARN_AT = Math.floor(VISION_GLOBAL_DAILY * 0.8);
 
 // One error line per leg per minute; the rest are counted and reported on the
@@ -48,7 +47,6 @@ function rollDay() {
   }
 }
 
-// Loud, greppable, and not floodable.
 function reportExhaustion(scope, userId) {
   const now = Date.now();
   if (now - lastLog[scope] < LOG_THROTTLE_MS) {
@@ -118,7 +116,6 @@ function allowVisionCall(userId) {
   return { allowed: true, scope: null };
 }
 
-/** Non-consuming read, for tests and diagnostics. */
 function visionBudgetStatus(userId) {
   rollDay();
   const perUser = userId == null

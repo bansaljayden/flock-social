@@ -5,8 +5,6 @@
 
 'use strict';
 
-// ── Text helpers ────────────────────────────────────────────────────────────
-
 // Lowercase words separated by single spaces, padded with a space at each end, so " word
 // " tests a whole word.
 const norm = (s) => ` ${String(s == null ? '' : s)
@@ -35,8 +33,6 @@ function hasWords(hay, phrase) {
   if (!words.length) return false;
   return words.every((w) => hay.includes(` ${stem(w)}`));
 }
-
-// ── What the turn's tools returned, per venue ───────────────────────────────
 
 const SKIP_KEY = /^(?:place_id|photo_url|id|lat|lng|location|button|error|confidence|confidence_measurement)$|_note$/;
 // Where a venue's deal lives, whatever a branch names it: a deal, deals, an active deal,
@@ -76,7 +72,6 @@ const TYPE_FAMILIES = [
   [/\bvegetarian\b/, ['vegetarian']],
 ];
 
-// Every string a payload carries, and the ones under a deal key, as plain text.
 function collectStrings(value, key, into, deal, inDeal = false) {
   if (key && SKIP_KEY.test(key)) return;
   const dealHere = inDeal || (key ? DEAL_KEY.test(key) : false);
@@ -92,7 +87,6 @@ function collectStrings(value, key, into, deal, inDeal = false) {
   }
 }
 
-// The words a venue's types and price make facts about it.
 function impliedWords(typesText, priceLevel) {
   const out = new Set();
   for (const [re, words] of TYPE_FAMILIES) if (re.test(typesText)) for (const w of words) out.add(w);
@@ -100,7 +94,6 @@ function impliedWords(typesText, priceLevel) {
   return out;
 }
 
-/** The facts a turn's tools returned, per venue. */
 function createVenueFacts() {
   const venues = [];
   const byKey = new Map();
@@ -172,12 +165,9 @@ function notePlan(facts, plan) {
   }
 }
 
-// ── The claims ──────────────────────────────────────────────────────────────
-
 const NUM = '(?:[3-9]|1\\d|[2-9]\\d|\\d{3}|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|a dozen)';
 const CROWD = '(?:everyone|everybody|y\'?all|all of (?:you|us)|the (?:whole )?(?:group|crew)|your (?:whole )?(?:group|crew|squad|flock|party)|a (?:big |large )?(?:group|crowd|party)|big groups|large groups|groups)';
 
-// Dishes and drinks a reply can claim.
 const DISH_WORDS = [
   'pizza', 'pizzas', 'pie', 'pies', 'slice', 'slices', 'calzone', 'calzones', 'stromboli', 'garlic knots',
   'taco', 'tacos', 'burrito', 'burritos', 'quesadilla', 'quesadillas', 'nachos', 'birria', 'al pastor', 'carnitas', 'elote', 'churros', 'guacamole', 'guac',
@@ -289,7 +279,6 @@ function claimSupported(claim, venue) {
 }
 const STOP = new Set(['the', 'and', 'for', 'all', 'out', 'with', 'your', 'you', 'its', 'our', 'their', 'big', 'large', 'huge', 'giant', 'good', 'great', 'fast', 'quick', 'slow', 'low', 'dim', 'soft', 'warm', 'moody', 'live', 'local', 'freshly', 'made']);
 
-// Every claim in a stretch of text, with offsets into it.
 function findClaims(s) {
   const out = [];
   const push = (c) => {
@@ -310,8 +299,6 @@ function findClaims(s) {
   for (const m of s.matchAll(DISH_RE)) push({ kind: 'dish', text: m[0], start: m.index, end: m.index + m[0].length });
   return out.sort((a, b) => a.start - b.start);
 }
-
-// ── Where the venues are named ──────────────────────────────────────────────
 
 const GENERIC_TAIL = /\s+(?:philly|philadelphia|restaurant|pizzeria|cafe|café|bar|grill|kitchen|bistro|tavern|co\.?|inc\.?|llc|tacos|taqueria|diner|lounge|pub|room|lanes|arcade|wings|house|tap|taproom|eatery|cantina|shop|pie)$/i;
 function nameForms(name) {
@@ -373,8 +360,6 @@ function mask(text, mentions) {
   return out;
 }
 
-// ── Sentences and their clauses ─────────────────────────────────────────────
-
 const ABBREV = /(?:\b(?:st|ave|rd|blvd|dr|mt|ft|jr|sr|no|vs|approx|co|inc|ltd|ste)|\b[ap]\.m|\be\.g|\bi\.e)\.$/i;
 
 // (and any closing quote) followed by space, or a line break.
@@ -428,9 +413,6 @@ function segmentsOf(maskedSentence) {
   return segs;
 }
 
-// ── The check ───────────────────────────────────────────────────────────────
-
-/** The reply with every unsupported venue detail taken out (see the header). */
 function groundVenueDetails(text, facts) {
   const original = typeof text === 'string' ? text : '';
   const venues = facts && typeof facts.list === 'function' ? facts.list() : [];
@@ -532,8 +514,6 @@ function groundVenueDetails(text, facts) {
   return { text: out, removed };
 }
 
-// ── Never a fragment ────────────────────────────────────────────────────────
-
 // Such a sentence goes whole instead, and the reply's other sentences stay.
 const SUBORDINATE_START = /^(?:if|when|whenever|because|'?cause|although|though|while|whilst|unless|once|whether|even if|even though|so that|in case|as long as|as soon as|whereas|given that|now that|(?:since|after|before|until|till)\s+(?:you|u|y'?all|we|they|it|i|he|she|there|everyone|everybody|people|you're|we're|they're|it's|there's)(?![\p{L}\p{N}]))/iu;
 const DANGLING_END = /\b(?:and|but|or|nor|plus|because|than|the|a|an|your|their|its|our|my)$/i;
@@ -552,8 +532,6 @@ function leftHanging(sOrig, segs, drop, rebuilt) {
   const last = kept[kept.length - 1];
   return subordinate(last.text) && clauses.some((g) => g.i > last.i && drop.has(g.i));
 }
-
-// ── What may not be said at all ─────────────────────────────────────────────
 
 // A remainder that is only the opener of the talk that went ("Heads up, they
 // card at the door." leaves "Heads up.") goes with it.

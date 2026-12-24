@@ -64,7 +64,6 @@ function discoveryPepper() {
 // form can be a new namespace and a rebuild rather than a silent mismatch.
 const DISCOVERY_NAMESPACE = 'contact-discovery:v1';
 
-/** Keyed digest of an already-canonical E.164 string. */
 function discoveryDigest(e164) {
   const key = discoveryPepper();
   if (!key || typeof e164 !== 'string' || e164.length === 0) return null;
@@ -80,7 +79,6 @@ function phoneDiscoveryHash(raw) {
   return e164 ? discoveryDigest(e164) : null;
 }
 
-/** Normalise a caller-supplied list, drop what cannot be resolved, de-duplicate, and cap. */
 function normalizePhoneList(list, limit) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();

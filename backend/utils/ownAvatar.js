@@ -1,4 +1,3 @@
-// The caller's own photo, for a live event that shows their face.
 const pool = require('../config/database');
 
 async function ownAvatar(userId, db = pool) {

@@ -1,9 +1,7 @@
 // Read receipts — the one place that turns stored state into the word the client draws.
 
-/** The five words StatusLine knows. Exported so a test can pin the set. */
 const CLIENT_STATUSES = ['sending', 'sent', 'delivered', 'opened', 'failed'];
 
-/** The three this file may ever produce. */
 const SERVER_STATUSES = ['sent', 'delivered', 'opened'];
 
 /**
@@ -17,7 +15,6 @@ function firstName(name) {
   return trimmed.split(/\s+/)[0];
 }
 
-/** The status of one DM, from the viewer's side. */
 function dmStatusFor(row, viewerId) {
   if (!row || viewerId == null) return null;
   if (Number(row.sender_id) !== Number(viewerId)) return null;
@@ -27,7 +24,6 @@ function dmStatusFor(row, viewerId) {
   return 'sent';
 }
 
-/** Attach `status` to every row of a DM page. */
 function attachDmStatus(rows, viewerId) {
   if (!Array.isArray(rows)) return rows;
   for (const row of rows) {
@@ -37,7 +33,6 @@ function attachDmStatus(rows, viewerId) {
   return rows;
 }
 
-/** Normalise the roster a flock history read hands to the group ladder. */
 function flockRoster(rows) {
   if (!Array.isArray(rows)) return [];
   return rows.map((r) => ({
@@ -50,7 +45,6 @@ function flockRoster(rows) {
   })).filter((r) => Number.isInteger(r.userId) && r.userId > 0);
 }
 
-/** The status of one flock message, plus who opened it. */
 function flockStatusFor(messageId, roster) {
   const id = Number(messageId);
   if (!Number.isFinite(id)) return { status: null, openedBy: [] };
@@ -69,7 +63,6 @@ function flockStatusFor(messageId, roster) {
   return { status: 'sent', openedBy: [] };
 }
 
-/** Attach `status` and `openedBy` to the viewer's OWN rows on a flock page. */
 function attachFlockStatus(rows, viewerId, roster) {
   if (!Array.isArray(rows)) return rows;
   const list = flockRoster(roster);
@@ -78,7 +71,6 @@ function attachFlockStatus(rows, viewerId, roster) {
     const { status, openedBy } = flockStatusFor(row.id, list);
     if (!status) continue;
     row.status = status;
-    // Only when there is something to draw.
     if (openedBy.length > 0) row.openedBy = openedBy;
   }
   return rows;

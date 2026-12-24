@@ -9,7 +9,6 @@ const ADULT_AGE = 18;
 // test reads to compile its switched-on copy of this file.
 const MINOR_SAFER_DEFAULTS = false;
 
-/** True only when a stored date of birth makes the account under 18 today. */
 function knownMinor(dob, now = new Date()) {
   const age = ageFromDob(dob, now);
   return age !== null && age < ADULT_AGE;
@@ -68,13 +67,11 @@ function ageDefaultSql(alias, opts) {
   return MINOR_SAFER_DEFAULTS ? minor : 'FALSE';
 }
 
-/** The account's choice, else the default (ageDefaultSql). Never NULL. */
 function invitesFriendsOnlySql(alias, opts) {
   const a = identifier(alias, 'alias');
   return `COALESCE(${a}.invites_friends_only, ${ageDefaultSql(a, opts)})`;
 }
 
-/** The account's choice, else the default (ageDefaultSql). Never NULL. */
 function showInSuggestionsSql(alias, opts) {
   const a = identifier(alias, 'alias');
   return `COALESCE(${a}.show_in_suggestions, NOT ${ageDefaultSql(a, opts)})`;
@@ -87,12 +84,10 @@ function friendsWithSql(alias, other) {
   return `EXISTS (SELECT 1 FROM friendships reach_f WHERE reach_f.status = 'accepted' AND ((reach_f.requester_id = ${o} AND reach_f.addressee_id = ${a}.id) OR (reach_f.requester_id = ${a}.id AND reach_f.addressee_id = ${o})))`;
 }
 
-/** May the person in `inviter` add the account `alias` to a plan? */
 function acceptsInvitesFromSql(alias, inviter, opts) {
   return `(${invitesFriendsOnlySql(alias, opts)} IS NOT TRUE OR ${friendsWithSql(alias, inviter)})`;
 }
 
-/** May the account `alias` be suggested to the person in `viewer`? */
 function suggestableToSql(alias, viewer, opts) {
   return `(${showInSuggestionsSql(alias, opts)} IS NOT FALSE OR ${friendsWithSql(alias, viewer)})`;
 }

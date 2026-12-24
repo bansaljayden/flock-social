@@ -42,7 +42,6 @@ function skipTag(s, i) {
   return n;
 }
 
-// Lowercased tag name starting at `i`.
 function readTagName(s, i) {
   let j = i;
   while (j < s.length && !isSpace(s[j]) && s[j] !== '/' && s[j] !== '>') j++;
@@ -75,7 +74,6 @@ function skipDeclaration(s, lt) {
   return skipToGt(s, lt + 2);
 }
 
-// One tokenizing pass: copy text through, drop markup.
 function stripOnce(s) {
   let out = '';
   let i = 0;
@@ -121,7 +119,6 @@ function stripHtml(str) {
   return cur.replace(/[<>]/g, '');
 }
 
-/** Sanitize each element of an array of strings (profile interests are the only caller). */
 function sanitizeArray(arr) {
   if (!Array.isArray(arr)) return arr;
   const out = [];

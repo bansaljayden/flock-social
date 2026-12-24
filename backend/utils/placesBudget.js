@@ -20,7 +20,6 @@ const EVICT_TARGET = 18000;
 const userHits = new Map(); // userId (number) -> number[] of charge timestamps
 let dayKey = utcDay();
 let dayCount = 0;
-// The unauthenticated slice of dayCount.
 let unauthDayCount = 0;
 // The photo proxy's share of dayCount, for the admin cost panel only, never a gate. It lives and
 // resets exactly as dayCount does, so the panel can subtract one from the other; the durable
@@ -65,7 +64,6 @@ function evictIfOversized(now) {
   }
 }
 
-/** Charge the shared paid-Places budget for an authenticated user. */
 function allowPlacesSearch(userId, cost = 1) {
   // `cost` is always a literal in the calling code, never user input, so a bad one is a
   // programming error.
@@ -140,7 +138,6 @@ function placesRetryAfter(userId, cost = 1) {
   return { leg: null, ms: 0 };
 }
 
-/** The same question for the doors with no authenticated caller. */
 function globalPlacesRetryAfter(cost = 1) {
   const units = Number.isInteger(cost) && cost >= 1 && cost <= PER_USER_HOURLY ? cost : 1;
   rollDay();
@@ -149,7 +146,6 @@ function globalPlacesRetryAfter(cost = 1) {
   return { leg: null, ms: 0 };
 }
 
-/** Non-consuming read, for tests and diagnostics. */
 function placesBudgetStatus(userId) {
   rollDay();
   const now = Date.now();
@@ -161,7 +157,6 @@ function placesBudgetStatus(userId) {
     globalRemaining: Math.max(0, GLOBAL_DAILY - dayCount),
     unauthUsed: unauthDayCount,
     unauthRemaining: Math.max(0, UNAUTH_DAILY - unauthDayCount),
-    // The photo proxy's share of globalUsed, same window. For the cost panel.
     photoUsed: photoDayCount,
     userRemaining: id === null ? 0 : Math.max(0, PER_USER_HOURLY - hits.length),
     trackedUsers: userHits.size,

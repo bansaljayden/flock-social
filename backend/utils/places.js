@@ -78,5 +78,4 @@ module.exports = {
   KNOWN_VENUE_MAX_ENTRIES,
 };
 
-// Exposed for backend/__tests__/checkinFlow.test.js only.
 module.exports.__test = { knownVenueCache, rememberKnownVenue };

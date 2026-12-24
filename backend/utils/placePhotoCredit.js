@@ -31,7 +31,6 @@ function googleHttpsUrl(value) {
   return u.toString();
 }
 
-// One Places (New) Photo object in, one credit (or null) out.
 function photoCredit(photo) {
   if (!photo || typeof photo !== 'object') return null;
   const authors = Array.isArray(photo.authorAttributions) ? photo.authorAttributions : [];
