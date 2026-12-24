@@ -5,35 +5,13 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ExploreScreen from '../screens/ExploreScreen';
+import { exploreProps } from './helpers/screenProps.cjs';
 
 const fs = require('fs');
 const path = require('path');
 
 const EXPLORE_SRC = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ExploreScreen.js'), 'utf8').replace(/\r\n/g, '\n');
 const APP_SRC = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
-const EXPLORE_PARAMS = (() => {
-  const start = EXPLORE_SRC.indexOf('export default function ExploreScreen({');
-  const end = EXPLORE_SRC.indexOf('}) {', start);
-  return EXPLORE_SRC.slice(start, end).split('\n').map((l) => l.trim())
-    .filter((l) => /^[A-Za-z_]\w*(\s*=.*)?,$/.test(l))
-    .map((l) => l.replace(/\s*=.*$/, '').replace(/,$/, ''));
-})();
-const none = () => null;
-const exploreProps = (over = {}) => {
-  const p = {};
-  for (const name of EXPLORE_PARAMS) p[name] = jest.fn();
-  return Object.assign(p, {
-    DialogBehavior: none, EmptyMark: none, MapLibreMapView: none, BottomNav: none, SafetyButton: none, SearchInputLocal: none,
-    renderConsumerVenueCard: none, REVIEW_HIDE_LOCATION_BANNER: false, fmtMoney: String, ListSkeleton: none,
-    activeVenue: null, allVenues: [], budgetFilteredVenues: [], budgetStatus: null, category: 'All', categoryExpanded: false,
-    colors: {}, connectResults: [], connectSearch: '', connectSearchError: '', connectSearching: false, discoverNavOpen: false,
-    eventsSearchQuery: '', eventsSearchTimerRef: { current: null }, featuredEvents: null, featuredEventsError: '', featuredEventsLoading: false,
-    flockMemberLocations: {}, friendStatuses: {}, isDark: false, isExploreVisible: true, locationEnabled: true, locationError: '',
-    locationLoading: false, mapVenuesLoaded: true, pickingVenueForCreate: false, pickingVenueForDm: false, pickingVenueForFlockId: null,
-    sharingLocationForFlock: null, showConnectPanel: false, showEventsView: false, showSearchDropdown: false, tableParty: 2,
-    userLocation: null, venueLoadError: '', venueQuery: '', venueResults: [], venueResultsFor: '', venueSearching: false,
-  }, over);
-};
 const MELT = { place_id: 'p_melt', name: 'Melt', formatted_address: '2880 Center Valley Pkwy' };
 const box = () => screen.getByRole('textbox', { name: 'Search venues' });
 
