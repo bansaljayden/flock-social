@@ -424,7 +424,7 @@ test('(a) one event-type vocabulary in three files, and the two legacy words map
 });
 
 test('(c)(g) a missing weather reading is filled the way serving fills it, and the norms see only readings', () => {
-  // Weekly rows carry no weather since repairWeeklyWeather.js.
+  // Weekly rows carry no weather.
   assert.ok(!/city_month_temp/.test(PREPARE_PY), 'the city-month median fill is back');
   assert.ok(!/global_temp_median/.test(PREPARE_PY), 'the global median fill is back');
   assert.ok(!/= 20\.0\s*$/m.test(PREPARE_PY.split('def add_weather_features')[1].split('\ndef ')[0]),
