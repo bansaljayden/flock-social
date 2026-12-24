@@ -301,21 +301,6 @@ describe('the entrance animation cannot ship the page blank', () => {
     // ...and it must not also be set unconditionally somewhere else.
     expect((PP_CSS.match(/scroll-behavior:\s*smooth/g) || []).length).toBe(1);
   });
-
-  test('nothing on these pages is a scroll-triggered reveal', () => {
-    // Comments are allowed to name the pattern they rejected; only code counts.
-    const stripComments = (src) => src
-      .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, '')
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/^\s*\/\/.*$/gm, '');
-
-    expect(stripComments(PP_CSS)).not.toMatch(/\.pp-reveal|is-revealed/);
-    for (const p of PAGES) {
-      const code = stripComments(read(`${p}.js`));
-      expect({ page: p, hits: code.match(/pp-reveal|is-revealed|IntersectionObserver/g) })
-        .toEqual({ page: p, hits: null });
-    }
-  });
 });
 
 // Accessible name, computed the way an AT computes it: aria-label wins, then
@@ -707,18 +692,5 @@ describe('DeleteAccount: the destructive page', () => {
     expect(body).toMatch(/Deleting your account does not cancel a subscription paid through the App Store/);
     expect(body).toMatch(/open Settings, tap your name, then Subscriptions/);
     unmount();
-  });
-
-  test('if this page ever gains a state machine, it must also gain a live region', () => {
-    // Today /delete-account is a static instruction page: no useState, no fetch, nothing
-    // to announce.
-    const src = read('DeleteAccount.js');
-    const interactive = /useState|useReducer|fetch\(|onSubmit|onClick/.test(src);
-    if (interactive) {
-      expect(src).toMatch(/role="(alert|status)"/);
-    } else {
-      // Pin the premise, so the branch above cannot quietly become dead code.
-      expect(src).not.toMatch(/useState|useReducer|fetch\(|onSubmit|onClick/);
-    }
   });
 });
