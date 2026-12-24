@@ -120,8 +120,6 @@ module.exports = {
   costHeartbeatEnabled,
   reconciledFinding,
   photoFinding,
-  daysSince,
   SWEEP_INTERVAL_MS,
   RECONCILED_STALE_DAYS,
-  PHOTO_WARN_FRACTION,
 };
