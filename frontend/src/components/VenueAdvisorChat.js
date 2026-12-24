@@ -7,8 +7,7 @@ import { isNativeShell } from '../lib/nativeShell';
 import { landingTop, awayFromEnd } from '../lib/threadLanding';
 import { CARD_STYLE } from './VenueInsightCards';
 
-// Roost, the chat half of the venue advisor: a Q&A thread on the venue dashboard, below
-// the insight cards.
+// Roost, the chat half of the venue advisor.
 
 const ADVISOR_NAME = 'Roost';
 const BLOCK_TITLE = 'Ask a question';
@@ -39,7 +38,6 @@ const QUIET_LINK_STYLE = {
 };
 const QUIET_TOGGLE_STYLE = { ...QUIET_LINK_STYLE, padding: '8px 0' };
 
-// Human names for fact sources, mirroring the server's vocabulary.
 const SOURCE_LABELS = {
   intake: 'your settings',
   owner_report: 'your own readings',
@@ -50,26 +48,22 @@ const SOURCE_LABELS = {
   weather: 'weather service',
   served_prediction: 'what Flock served',
   google_baseline: "your Google profile's pattern",
-  // The opening hours on the venue's Google listing: a weekend it has the
-  // venue shut (backend services/advisorFacts.js weekendClosedFact).
+  // See advisorFacts.js weekendClosedFact.
   google_listing: 'your Google listing',
   arithmetic: 'arithmetic on your numbers',
-  // Said the way the answer itself says it.
   category_pattern: "Flock's forecast for places like yours",
   cohort_reported: 'readings from venues like yours',
   corpus: 'Google patterns of venues like yours',
   table_sensor: 'your table sensor',
-  // An advice answer's own source: what works in the trade. The server adds
-  // it to every advice answer (advisorFreeText TRADE_SOURCE).
+  // The server adds it to every advice answer (advisorFreeText TRADE_SOURCE).
   trade_practice: 'general restaurant practice',
-  // An answer built from Roost's own playbook of tested moves, with no model
-  // call (backend services/roostPlaybook.js PLAYBOOK_SOURCE).
+  // Tested moves, with no model call (roostPlaybook.js PLAYBOOK_SOURCE).
   roost_playbook: 'Roost playbook',
 };
 const sourceLabel = (s) => SOURCE_LABELS[s] || String(s || '').replace(/_/g, ' ');
 
-// A week-ahead peak keeps source 'model_holdout' even then, and the server sends the
-// served arithmetic beside it as numberSource (only while a switch is on).
+// A week-ahead peak keeps source 'model_holdout'; numberSource says what the served number really
+// came from.
 const SERVED_SOURCE_LABELS = {
   venue_pattern: "your venue's usual pattern",
   venue_pattern_live: "your venue's usual pattern and live readings",
@@ -82,7 +76,6 @@ export const answerSourceLabel = (s) => {
   return sourceLabel(s && s.source);
 };
 
-// The date a source speaks for, the way every card on this screen writes one.
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const sourceDate = (asOf) => {
   const m = typeof asOf === 'string' ? asOf.match(/^(\d{4})-(\d{2})-(\d{2})/) : null;
@@ -93,8 +86,7 @@ const sourceDate = (asOf) => {
   return `${month} ${Number(m[3])}${sameYear ? '' : `, ${m[1]}`}`;
 };
 
-// One line, at the end, naming every distinct source an answer used and the latest date
-// it speaks for.
+// One line naming every distinct source and the latest date it speaks for.
 export const sourcesLine = (sources) => {
   if (!Array.isArray(sources) || sources.length === 0) return null;
   const order = [];
@@ -114,10 +106,8 @@ export const sourcesLine = (sources) => {
   return `Sources: ${parts.join(', ')}.`;
 };
 
-// The bullet the server writes in front of each point (advisorAnswer BULLET).
 const POINT = /^•\s+/;
 
-// The short answer first, a little heavier so it reads alone, then the points as a list.
 const AnswerText = ({ text, quiet }) => {
   const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
   const ink = quiet ? 'quiet' : 'answer';
@@ -169,11 +159,8 @@ const AnswerText = ({ text, quiet }) => {
 const PENDING_CHIP = 'Reading your numbers…';
 const PENDING_TYPED = 'Working on it…';
 
-// He does not blink out of existence at the exact moment there is finally something to
-// read.
 const AVATAR_SIZE = 44;
 
-// What to ask next, under the latest answer only (backend services/advisorFollowUps.js).
 const NEXT_MAX = 2;
 const NEXT_MAX_CHARS = 80;
 export const nextSteps = (followUps, { offered, labelFor, typedOk }) => {
@@ -191,8 +178,7 @@ export const nextSteps = (followUps, { offered, labelFor, typedOk }) => {
   return out.filter((f) => (f.kind === 'intent' ? f.label : f.text));
 };
 
-// A refusal or a greeting carries none, and a turn still pending or failed is passed
-// over, so a follow-on after an error reads the answer before it.
+// The last answer with context. A refusal, a greeting, a pending or a failed turn is passed over.
 export const followOnFrom = (thread) => {
   const turns = Array.isArray(thread) ? thread : [];
   for (let i = turns.length - 1; i >= 0; i -= 1) {
@@ -237,11 +223,9 @@ const ThreadTurn =({ turn, first, navy, navyBg, onRetry, next = [], onNext }) =>
           {turn.question}
         </p>
       </div>
-      {/* Roost's side, and Birdie standing in it. */}
       <div data-roost-answer="" style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', margin: `${ANSWER_GAP_PX}px 0 0` }}>
         <span
-          /* The two classes are the ONLY difference between a turn in flight and a turn
-             that has resolved. */
+          /* The two classes are the only difference between a turn in flight and one resolved. */
           className={pending ? 'roost-pop' : undefined}
           data-roost="avatar"
           aria-hidden="true"
@@ -271,11 +255,8 @@ const ThreadTurn =({ turn, first, navy, navyBg, onRetry, next = [], onNext }) =>
           )}
           {turn.status === 'done' && (
             <>
-              {/* A refusal wears the same chrome as an answer: quieter ink, no lock icon,
-                  no upsell, and the same bird beside it holding the same still pose. */}
-              {/* Roost's answer and its sources line select and copy, as Birdie's answers
-                  do (index.css .selectable): an owner pastes them into a note or a
-                  message to staff. */}
+              {/* A refusal wears the same chrome as an answer: no lock icon, no upsell. */}
+              {/* The answer selects and copies: an owner pastes it into a message to staff. */}
               <div className="selectable">
                 <AnswerText text={turn.answer.text} quiet={turn.answer.mode === 'refusal'} />
                 {sourcesLine(turn.answer.sources) && (
@@ -306,28 +287,21 @@ const ThreadTurn =({ turn, first, navy, navyBg, onRetry, next = [], onNext }) =>
   );
 };
 
-// The server rejects anything longer with a plain message; this stops the owner writing
-// past it in the first place, which is the kinder half of the same rule.
+// The server rejects anything longer.
 const QUESTION_MAX_CHARS = 280;
-// Where the character count starts showing itself.
 const COUNTER_FROM = 220;
 
-// The composer's resting height and its ceiling.
 const COMPOSER_MIN_HEIGHT = 44;
 const COMPOSER_MAX_HEIGHT = 132;
 
-// How tall the scrollback gets before it becomes scrollback.
 const THREAD_MAX_HEIGHT = 340;
 
-// The room between the owner's question and Roost's answer under it.
 const ANSWER_GAP_PX = 10;
 
 const PLACEHOLDER_TEXT = 'Your numbers, prices, or how to fill the room';
-// Said in the field itself while the server declines typed questions.
 const PLACEHOLDER_OFF = 'Typed questions are off right now';
 
-// The venue dashboard unmounts this card the moment the owner switches to Promotions,
-// Reviews or Settings, and Roost's own cards send them to Settings by name.
+// Module scope, because the dashboard unmounts this card on every tab change.
 const EMPTY_STORE = { key: null, turns: [], draft: '' };
 let threadStore = EMPTY_STORE;
 
@@ -339,8 +313,7 @@ let onScreen = null;
 const NO_SESSION = 'anon';
 const UNREADABLE_SESSION = 'storage-unreadable';
 
-// signInKey names the account and the moment it signed in, which a renewal keeps and a
-// switch does not.
+// signInKey survives a token renewal and changes with the account.
 const sessionKey = () => {
   try {
     const token = window.localStorage.getItem('flockToken') || '';
@@ -354,8 +327,7 @@ const sessionKey = () => {
 const IDENTITY_POLL_MS = 400;
 
 const restoreThread = () => {
-  // Sign-out is not the trigger and must not have to be: the next read after the session
-  // changes is.
+  // Read under a different session, the store starts empty.
   if (threadStore.key !== sessionKey()) {
     threadStore = EMPTY_STORE;
     return [];
@@ -364,16 +336,13 @@ const restoreThread = () => {
 };
 const restoreDraft = () => (threadStore.key === sessionKey() ? threadStore.draft : '');
 
-// Sign out is the real caller if a screen ever wants one; the suite calls it between
-// tests so one conversation cannot leak into the next.
+// For the suite, so one conversation cannot leak into the next test.
 export const clearAdvisorThread = () => { threadStore = EMPTY_STORE; waiting.clear(); };
 
-// `unverifiedNote`: what the greeter says in place of the server's reason while the venue
-// is not verified.
+// `unverifiedNote`: the greeter's words while the venue is not verified.
 const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, withdrawConsent, colors, unverifiedNote = null }) => {
   const navy = colors?.navy || 'var(--text-primary)';
   const navyBg = colors?.navyBg || navy;
-  // 'loading' | 'ready' | 'locked' | 'error'
   const [state, setState] = useState('loading');
   const [name, setName] = useState(ADVISOR_NAME);
   const [lead, setLead] = useState([]);
@@ -384,8 +353,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
   const [consentDeclined, setConsentDeclined] = useState(false);
   const [consentBusy, setConsentBusy] = useState(false);
   const [consentError, setConsentError] = useState('');
-  // The server's one sentence for a venue it will not answer yet (unverified
-  // or unlinked), in place of a menu of chips that all refused.
+  // The server's one sentence for a venue it will not answer yet.
   const [offReason, setOffReason] = useState('');
   const [showMore, setShowMore] = useState(false);
   const [showChips, setShowChips] = useState(false);
@@ -393,8 +361,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
   const [focused, setFocused] = useState(false);
   const [lockedReason, setLockedReason] = useState(null);
   const [thread, setThread] = useState(restoreThread);
-  // Lazy initialiser: read at mount alongside restoreThread above, so the two agree about
-  // whose card this is on the first render.
+  // Read at mount with restoreThread, so the two agree about whose card this is.
   const [ownerKey, setOwnerKey] = useState(sessionKey);
   // The same value, reachable from a callback created under an older render.
   const ownerKeyRef = useRef(ownerKey);
@@ -420,8 +387,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     };
   }, []);
 
-  // `ownerKeyRef` is written first and synchronously, so a turn resolving in this same
-  // tick reads the new identity instead of the one React has not committed yet.
+  // The ref is written first, so a turn resolving in this tick reads the new identity.
   const forgetOwner = useCallback((nextKey) => {
     ownerKeyRef.current = nextKey;
     threadStore = EMPTY_STORE;
@@ -444,20 +410,18 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     setFocused(false);
   }, []);
 
-  // Who is signed in NOW. It returns that key, so a caller about to issue a
-  // request can stamp the request with the same read it just checked.
+  // Who is signed in NOW. Returned, so a request can be stamped with the read it just checked.
   const checkOwner = useCallback(() => {
     const live = sessionKey();
     if (live !== ownerKeyRef.current) forgetOwner(live);
     return live;
   }, [forgetOwner]);
 
-  // Four ways to hear that the token moved, because no one of them hears all of it.
+  // No single signal catches every session change, so several are watched.
   useEffect(() => {
     if (typeof window === 'undefined' || !window.addEventListener) return undefined;
     const onStorage = (e) => {
-      // A storage event names the key that moved, and names none when the whole
-      // store was cleared. A clear is a sign-out, so it counts.
+      // A storage event with no key is a clear, which is a sign-out.
       if (e && e.key && e.key !== 'flockToken') return;
       checkOwner();
     };
@@ -477,7 +441,6 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
   // No dependency array, so this runs after every commit of this card.
   useEffect(() => { checkOwner(); });
 
-  // See the comment above restoreThread.
   useEffect(() => {
     if (sessionKey() !== ownerKey) {
       threadStore = EMPTY_STORE;
@@ -498,7 +461,6 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
       const data = await fetchQuestions();
       if (!current()) return;
       setName(data?.name || ADVISOR_NAME);
-      // `lead` is the four the server chose.
       const grouped = Array.isArray(data?.groups) ? data.groups : [];
       const flat = grouped.flatMap((g) => (Array.isArray(g.questions) ? g.questions : []));
       setLead(Array.isArray(data?.lead) && data.lead.length ? data.lead : flat.slice(0, 4));
@@ -509,14 +471,10 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
       setState('ready');
     } catch (err) {
       if (!current()) return;
-      // A 403 that says the plan could not be CHECKED is a retryable error,
-      // not a lock; the locked state has no retry.
+      // A 403 that says the plan could not be CHECKED is retryable; the locked state has no retry.
       if (err?.status === 403 && err?.data?.reason !== 'ENTITLEMENT_UNAVAILABLE') {
-        // A build that does not sell on the web (off, and iap, the App Store
-        // one) names no plan (see lib/purchasesBuild.js), including the
-        // server's own wording. Nor does a web build inside the app: that
-        // wording asks for a venue plan upgrade, and Roost is sold on the
-        // website only (lib/nativeShell.js).
+        // A build that does not sell on the web names no plan, the server's wording included; nor
+        // does a web build inside the app (lib/nativeShell.js).
         setLockedReason(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap' && !isNativeShell()
           ? (err?.data?.error || 'This is part of Roost.')
           : 'This is not turned on for your venue.');
@@ -530,13 +488,11 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
   // `ownerKey` is a real input to this, not a spare dependency.
   useEffect(() => { if (ownerKey) load(); }, [load, ownerKey]);
 
-  // The box grows with what is in it.
   const fitBox = useCallback(() => {
     const el = boxRef.current;
     if (!el || !el.style || typeof el.scrollHeight !== 'number') return;
     el.style.height = 'auto';
     let content = el.scrollHeight;
-    // An empty box still has to be tall enough for its own invitation.
     if (!el.value) {
       el.value = el.placeholder || '';
       content = el.scrollHeight;
@@ -549,23 +505,20 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
 
   useLayoutEffect(fitBox, [fitBox, draft, state, freeText]);
 
-  // Rotation and a resized desktop window change where the words wrap, and a
-  // box sized for the old width is either clipped or padded out.
+  // A new width changes where the words wrap.
   useEffect(() => {
     if (typeof window === 'undefined' || !window.addEventListener) return undefined;
     window.addEventListener('resize', fitBox);
     return () => window.removeEventListener('resize', fitBox);
   }, [fitBox]);
 
-  // It pinned to its end on every change.
   useLayoutEffect(() => {
     const box = scrollRef.current;
     if (!box || typeof box.scrollHeight !== 'number') return;
     const last = thread.length > 0 ? thread[thread.length - 1] : null;
     const seen = landedRef.current;
     landedRef.current = { box, key: last ? last.key : null, status: last ? last.status : null };
-    // A scroller that was not there last time has no place of the owner's to
-    // keep: it starts at the top whatever they did in the one before it.
+    // A scroller that was not there last time starts at the top.
     const reopened = seen.box !== box;
     const asked = !!last && last.status === 'pending' && last.key !== seen.key;
     const answered = !!last && last.status !== 'pending' && last.key === seen.key && seen.status === 'pending';
@@ -578,7 +531,6 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     box.scrollTop = top != null ? top : box.scrollHeight;
   }, [thread, state]);
 
-  // The owner's own scrolling: away from the end on purpose, or back at it.
   const onThreadScroll = useCallback((e) => {
     const box = e.currentTarget;
     const auto = autoTopRef.current;
@@ -587,8 +539,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     readerAwayRef.current = awayFromEnd(box);
   }, []);
 
-  // `run` is the call that produces the answer; the thread does not care which endpoint
-  // answered, only that the answer arrived carrying its own mode.
+  // `run` is the call that produces the answer.
   const runTurn = useCallback(async (key, question, run, typed = false, previous = null) => {
     // Who is asking, read at the moment the request is issued rather than at mount.
     const askedUnder = ownerKeyRef.current;
@@ -600,8 +551,8 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     waiting.add(key);
     setBusy(true);
     setThread((t) => [...t, { key, question, typed, status: 'pending', answer: null, ...(previous ? { previous } : {}) }]);
-    // The token can also move while this one request is in flight, and it is the answer
-    // that carries the other account's business.
+    // The session can move while a request is in flight, and the answer carries the other account's
+    // business.
     const stillMine = () => sessionKey() === issuedUnder;
     // Into this card, the one opened since, or the store when the owner is on another tab.
     const land = (change, words = '') => {
@@ -622,8 +573,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     } catch (err) {
       waiting.delete(key);
       if (!stillMine()) return;
-      // The turn comes back out of the thread, the words go back in the box, and the
-      // question is shown in the composer's place.
+      // The words go back in the box and the consent question takes the composer's place.
       if (Number(err?.status) === 403 && err?.data?.code === 'ROOST_CONSENT_REQUIRED') {
         land((t) => t.filter((turn) => turn.key !== key), typed ? question : '');
         if (!alive.current) return;
@@ -631,10 +581,8 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         setConsentDeclined(false);
         return;
       }
-      // A build that does not sell on the web (off, and iap, the App Store
-      // one) names no plan, so a plan refusal (the server's "needs a venue
-      // plan upgrade") is reworded there like the locked state, and so it is
-      // inside the app in any build, where Roost is not sold.
+      // A plan refusal is reworded where the build or the app does not sell Roost, like the locked
+      // state.
       const planRefusal = Number(err?.status) === 403 && err?.data?.code === 'UPGRADE_REQUIRED';
       const said = planRefusal && (process.env.REACT_APP_PURCHASES === 'off' || process.env.REACT_APP_PURCHASES === 'iap' || isNativeShell())
         ? 'This is not turned on for your venue.'
@@ -645,7 +593,6 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         ? (said ? { ...turn, status: 'done', answer: { mode: 'refusal', text: said } } : { ...turn, status: 'error' })
         : turn)));
     } finally {
-      // Only the account that issued this request gets its busy flag back.
       if (alive.current && stillMine()) setBusy(false);
     }
   }, [forgetOwner]);
@@ -655,22 +602,19 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     runTurn(`${id}-${Date.now()}`, label, () => ask(id));
   }, [ask, busy, runTurn]);
 
-  // Every chip this venue was offered, by id, with its label. A follow-up chip
-  // is drawn only when it is one of these (nextSteps above).
+  // A follow-up chip is drawn only when it is one of these.
   const offeredChips = useMemo(() => {
     const all = [...lead, ...groups.flatMap((g) => (Array.isArray(g.questions) ? g.questions : []))];
     return new Map(all.map((q) => [q.id, q.label]));
   }, [lead, groups]);
 
-  // The second argument tags the analytics event as a tapped follow-up (services/api.js
-  // advisorVia); a retry of the turn is an ordinary ask.
+  // The second argument tags the analytics event as a tapped follow-up.
   const askNext = useCallback((f) => {
     if (busy || !f) return;
     if (f.kind === 'intent' && typeof ask === 'function') {
       runTurn(`${f.id}-${Date.now()}`, f.label, () => ask(f.id, { via: 'follow_up' }));
       return;
     }
-    // sets that answer's moves aside (backend services/advisorFollowOn.js).
     if (f.kind === 'question' && typeof askQuestion === 'function') {
       const previous = followOnFrom(thread);
       runTurn(`typed-${Date.now()}`, f.text,
@@ -678,8 +622,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     }
   }, [ask, askQuestion, busy, runTurn, thread]);
 
-  // A typed question carries the last answer's context, so "what else" and "what about
-  // Wednesdays" are read against it (followOnFrom above).
+  // A typed question carries the last answer's context, so "what else" is read against it.
   const submitQuestion = useCallback((e) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     const text = draft.trim();
@@ -689,7 +632,6 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     runTurn(`typed-${Date.now()}`, text, () => askQuestion(text, previous ? { previous } : undefined), true, previous);
   }, [askQuestion, busy, draft, runTurn, thread]);
 
-  // Enter sends, Shift and Enter make a line.
   const onKeyDown = useCallback((e) => {
     if (e.key !== 'Enter' || e.shiftKey) return;
     if (e.nativeEvent && e.nativeEvent.isComposing) return;
@@ -697,11 +639,9 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     submitQuestion();
   }, [submitQuestion]);
 
-  // One value for the send control's look and its behaviour.
   const canAsk = !busy && freeText && draft.trim().length > 0;
 
-  // The question in the composer's place: drawn while typed questions are on and the
-  // owner has not said yes, unless they chose Not now.
+  // Drawn until the owner says yes or chooses Not now.
   const canRecordConsent = typeof grantConsent === 'function';
   const askingConsent = freeText && !aiConsent && canRecordConsent;
 
@@ -722,13 +662,11 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
       if (!current()) return;
       setConsentError('That did not save. Try again.');
     } finally {
-      // A switch of account has already cleared it, and the next owner may be saving now.
       if (current()) setConsentBusy(false);
     }
   };
 
   const retry = useCallback((turn) => {
-    // The same guard askIntent and submitQuestion have.
     if (busy) return;
     setThread((t) => t.filter((x) => x.key !== turn.key));
     if (turn.key.startsWith('typed-')) {
@@ -800,7 +738,6 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     </button>
   );
 
-  // The four the server picked for this venue, and the rest behind a word.
   const chipBlock = (
     <>
       <div>
@@ -834,7 +771,6 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     <div style={CARD_STYLE}>
       <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: navy, margin: 0 }}>{BLOCK_TITLE}</p>
 
-      {/* Once there is a conversation, the conversation is the thing to read. */}
       {!started && (
         <div data-roost="greeter" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '14px 0 2px' }}>
           <BirdieStill size={88} eager />
@@ -846,8 +782,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         </div>
       )}
 
-      {/* The opacity is a token (index.css --roost-whisper) because the same photograph
-          needs a little more presence on the dark surface. */}
+      {/* The opacity is a token (index.css --roost-whisper), which differs in dark. */}
       {started && (
         <div style={{ position: 'relative', margin: '12px 0 2px' }}>
           <div
@@ -885,7 +820,6 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         </div>
       )}
 
-      {/* Empty, the chips are the offer. */}
       <div style={{ marginTop: started ? '6px' : '10px' }}>
         {started ? (
           <>
@@ -903,8 +837,6 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         ) : chipBlock}
       </div>
 
-      {/* Last thing in the card, so it is the last thing the eye lands on and the thing a
-          thumb reaches first, which is where Birdie puts its box for the same reason. */}
       {askingConsent && !consentDeclined && (
         <div
           role="group"
@@ -972,8 +904,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         >
           <textarea
             ref={boxRef}
-            /* Gives up the app-wide input focus ring, because the box around
-               it already shows focus. See index.css. */
+            /* The box around it shows focus, so it gives up the app-wide ring (index.css). */
             className="roost-composer"
             rows={1}
             value={draft}
@@ -1004,8 +935,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
               overflowY: 'hidden',
             }}
           />
-          {/* hit44: drawn at thirty four so it sits inside the box without growing it,
-              with a transparent forty four point target laid over it (index.css). */}
+          {/* Drawn at 34 with a transparent 44 point target over it (index.css). */}
           <button
             className="hit44"
             type="submit"
@@ -1026,18 +956,16 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
               transition: 'background-color 0.2s ease',
             }}
           >
-            {/* The paper plane the chat composer sends with. */}
             {Icons.send(canAsk ? 'white' : 'var(--text-tertiary)', 16)}
           </button>
         </div>
 
-        {/* The count appears only once it matters. */}
         {freeText && draft.length > COUNTER_FROM && (
           <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '4px 0 0', textAlign: 'right' }}>
             {QUESTION_MAX_CHARS - draft.length} characters left
           </p>
         )}
-        {/* The way back out of the yes, where the card said it would be. */}
+        {/* The way back out of the yes, where the consent card said it would be. */}
         {freeText && aiConsent && typeof withdrawConsent === 'function' && (
           <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '5px 0 0', lineHeight: 1.5 }}>
             Typed questions go to Google's Gemini.{' '}
