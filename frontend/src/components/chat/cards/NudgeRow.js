@@ -57,7 +57,6 @@ export default function NudgeRow({
     setDx(0);
   };
 
-  // A fade leaves a box behind, so the row's height goes too.
   return (
     <div
       className={`${settling ? 'chat-nudge-settling ' : ''}${leaving ? 'chat-nudge-leaving ' : ''}`.trim()}
