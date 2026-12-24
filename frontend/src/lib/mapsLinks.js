@@ -1,9 +1,7 @@
-// Where a place opens in a maps app.
-
 const MAX_LABEL = 120;
 const MAX_ADDRESS = 240;
 
-// One half of a UTF-16 surrogate pair, without the other half.
+// Half of a UTF-16 surrogate pair.
 function loneSurrogate(c) {
   const unit = c.charCodeAt(0);
   return c.length === 1 && unit >= 0xd800 && unit <= 0xdfff;
@@ -16,7 +14,6 @@ function clean(text, max) {
   return Array.from(whole.replace(/\s+/g, ' ').trim()).slice(0, max).join('');
 }
 
-// A usable latitude and longitude, or null.
 export function coordinates(lat, lng) {
   if (lat === null || lat === undefined || lat === '' || lng === null || lng === undefined || lng === '') return null;
   const la = Number(lat);
@@ -37,8 +34,7 @@ export function appleMapsUrl({ name, address, lat, lng } = {}) {
     params.push(`ll=${at.lat},${at.lng}`);
     params.push(`q=${encodeURIComponent(label || where || 'Location')}`);
   } else if (label) {
-    // Not `address` with `q`: Apple Maps shows that as the bare address card and titles
-    // it with the street address, not the name.
+    // Not `address` with `q`: Apple Maps titles that with the street address, not the name.
     params.push(`q=${encodeURIComponent(where ? `${label}, ${where}` : label)}`);
   } else if (where) {
     params.push(`address=${encodeURIComponent(where)}`);
@@ -52,18 +48,15 @@ function userAgent() {
   return typeof navigator !== 'undefined' && navigator ? String(navigator.userAgent || '') : '';
 }
 
-// iPhone, iPad and Mac, which all have Apple Maps.
 export function onAppleDevice(ua = userAgent(), protocol = typeof window !== 'undefined' && window.location ? window.location.protocol : '') {
   return protocol === 'capacitor:' || /iPhone|iPad|iPod|Macintosh/i.test(ua);
 }
 
-// Apple Maps has no Android app, and its web version does not run in
-// Android browsers, so an Android phone is offered Google Maps only.
+// No Apple Maps app or web version there.
 export function onAndroid(ua = userAgent()) {
   return /Android/i.test(ua);
 }
 
-// The caller's Google link as https, or null.
 function httpsLink(url) {
   if (typeof url !== 'string') return null;
   const link = url.trim();
@@ -72,8 +65,7 @@ function httpsLink(url) {
   return null;
 }
 
-// The maps apps to offer for one place, in order. `googleUrl` is the caller's
-// Google Maps link. Each choice carries an https link or is left out.
+// In order. Each choice carries an https link or is left out.
 export function mapsChoices({ place, googleUrl } = {}, { apple = onAppleDevice(), android = onAndroid() } = {}) {
   const choices = [];
   const appleUrl = android ? null : appleMapsUrl(place || {});
