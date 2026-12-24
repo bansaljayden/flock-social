@@ -1,4 +1,3 @@
-// A direct message thread.
 import React from 'react';
 import { sendFriendRequest, FRIEND_REQUEST_REFUSED, trackDmVenueVote, getDmMessageImage, addDmReaction, removeDmReaction, userMessage } from '../services/api';
 import NotifyAsk, { turnOnNotifications } from '../components/ui/NotifyAsk';
@@ -13,32 +12,20 @@ import { createDraftStore } from '../lib/draftStore';
 import useMenuKeys from '../hooks/useMenuKeys';
 import { hasWaiting } from '../lib/firstMessage';
 import { MESSAGE_MAX_CHARS } from '../lib/messageLimits';
-// "Your vote" in the DM tally, by account id, by name only for an old server.
 import { votedFor, moveMyVote, takeBackMyVote, votersCounted } from '../lib/dmVoteMine';
-/* The keyboard lane, the same hook the flock thread calls. See the block at
-   its call below, and the longer version of the reasoning in ChatDetail.js. */
 import useKeyboardComposer from '../hooks/useKeyboardComposer';
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 import useSheetDrag from '../hooks/useSheetDrag';
 import Icons from '../components/ui/Icons';
-/* A venue's deal on its vote option, as this reader's venue page leads with
-   it; the server sends it per person on each row of the DM's tally. */
 import VenueDealLine, { dealOf } from '../components/venue/VenueDealLine';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
-// Google's attribution for the venue lists and the pinned venue, and the
-// button that takes a list row's photo to the venue sheet that credits it.
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { initialOf } from '../lib/initialOf';
 
-/* The stream is the chat module's now, and this is the first screen wired to it. */
-
-/* One shared empty array, so a render before the thread's rows exist does not
-   hand the list a fresh reference and reset its anchor. */
+/* Shared, so a render before the rows exist does not reset the list's anchor. */
 const NO_DM_ROWS = [];
 
 export default function DmDetail({
-  // Module-level helpers, constants and components that live in App.js and are shared
-  // with screens other than this one, so they stay declared there and arrive here.
   ChatSkeleton,
   DM_PAGE_SIZE,
   DialogBehavior,
@@ -47,7 +34,6 @@ export default function DmDetail({
   oldestServerId,
   onVenuePhotoError,
   resolveVenuePhoto,
-  // Everything else is declared in FlockAppInner and stays declared there.
   allVenues,
   authUser,
   chatInputHasText,
@@ -66,8 +52,7 @@ export default function DmDetail({
   dmMessagesError,
   reloadDmMessages,
   dmNotConnected,
-  // True when the two are known not to be friends: the first message goes with
-  // a friend request, and the empty thread says so before it is typed.
+  // Known not to be friends: the first message goes with a friend request.
   dmFirstMessageAsks,
   dmPendingImage,
   dmPinnedVenue,
@@ -128,11 +113,8 @@ export default function DmDetail({
   showDmVotePanel,
   tapSeq,
   showToast,
-  // Added after the extraction, not part of the original 93.
   userLocation,
   handleUnsendDm,
-  // The notifications row under the header: the same four the flock chat
-  // and Add Friends are handed.
   dismissNotifAsk,
   notifAskDismissed,
   notifStatus,
@@ -140,8 +122,7 @@ export default function DmDetail({
 }) {
   const leaveDmScreen = () => {
     setChatInput('');
-    /* Moving the preview into the composer's own row removed both of those accidental
-       guards at once, so the clear has to be explicit and it has to live here. */
+    /* The preview sits in the composer's own row, so it has to be cleared here. */
     setShowDmImagePreview(false);
     setDmPendingImage(null);
     setShowDmMenu(false);
@@ -156,17 +137,13 @@ export default function DmDetail({
   };
 
 
-  // The strip's tap: the pinned venue's sheet, over the thread like a venue card's.
   const openPinnedVenue = () => {
     const pinned = dmPinnedVenue;
     if (pinned?.place_id) openVenueDetail(pinned.place_id, { name: pinned.name, formatted_address: pinned.addr, place_id: pinned.place_id, rating: pinned.rating });
   };
 
-  // A photo in the vote panel or the share list. Those rows vote or share
-  // when tapped, so the photo is a button of its own (ThumbToSheet in
-  // components/ui/GoogleCredit.js) and lands here: the venue's sheet, which
-  // credits the photo in full, over the list, so closing it is back at the
-  // rows. The seed hands the sheet the row's photo with its own credit.
+  // Rows vote or share on a tap, so the photo is its own button and opens the venue's sheet, which
+  // credits it.
   const openListVenue = (venue) => {
     openVenueDetail(venue.place_id, { name: venue.name, formatted_address: venue.addr || venue.formatted_address, place_id: venue.place_id, rating: venue.stars ?? venue.rating ?? null, photo_url: resolveVenuePhoto(venue.photo_url), photo_attribution: venue.photo_attribution || null, lat: venue.location?.latitude, lng: venue.location?.longitude });
   };
@@ -190,19 +167,16 @@ export default function DmDetail({
   const photo = usePhotoViewer('image_url', getDmMessageImage);
   const connectionState = useConnectionState();
 
-  /* The rows the stream draws Two arrays, and the distinction between them is load
-     bearing. */
+  /* Two arrays: the thread's rows, and the rows the stream draws. Do not send the second to a
+     server. */
   const dmSearchQuery = showDmChatSearch && dmChatSearch.trim() ? dmChatSearch : '';
   const dmSourceRows = selectedDm?.messages || NO_DM_ROWS;
-  // Whether this person has said anything here yet. A thread they have only
-  // read holds nothing they are waiting on.
+  // A thread this person has only read holds nothing they are waiting on.
   const dmSentOne = React.useMemo(() => dmSourceRows.some(m => m.sender === 'You'), [dmSourceRows]);
-  // The first message to somebody who is not a friend yet, held on the friend request
-  // until they accept (lib/firstMessage.js).
+  // Held on the friend request until they accept (lib/firstMessage.js).
   const dmWaiting = React.useMemo(() => hasWaiting(dmSourceRows), [dmSourceRows]);
   const myDmId = authUser?.id;
-  /* Who the viewer is in a DM tally: the account id each option's voter_ids lists, and
-     the name, which an answer from an older server lists alone (lib/dmVoteMine.js). */
+  /* An older server's tally lists names alone (lib/dmVoteMine.js). */
   const myDmName = authUser?.name;
   const DM_OWN_COLOUR = 'var(--chat-accent, var(--accent-purple-text))';
 
@@ -219,8 +193,7 @@ export default function DmDetail({
     const base = q
       ? dmSourceRows.filter(m => m.text?.toLowerCase().includes(q) || m.sender?.toLowerCase().includes(q))
       : dmSourceRows;
-    /* A venue card is drawn by renderDmCard, which MessageRow calls while it renders, and
-       MessageRow is React.memo over the row it is handed. */
+    /* MessageRow is memoised on its row, so the vote a card draws has to ride on the row. */
     const voteOnDmCard = (vd) => {
       const tally = dmVenueVotes.find(v => v.venue_name === vd.name);
       return {
@@ -232,28 +205,21 @@ export default function DmDetail({
       const quoted = m.reply_to
         ? { ...m, reply_to: { ...m.reply_to, text: messagePreview({ ...m.reply_to, hadContent: true }) } }
         : m;
-      /* MessageRow draws a card AND its text, so the caption is dropped from the DISPLAY
-         row rather than repeated under a card whose first line is the venue's name. */
+      /* The caption is dropped from the DISPLAY row: the card already names the venue. */
       const isCard = quoted.message_type === 'venue_card' && quoted.venue_data;
-      /* See voteOnDmCard above for why the vote rides on the row. */
       const carded = isCard ? { ...quoted, text: '', vote: voteOnDmCard(quoted.venue_data) } : quoted;
-      /* A card is a card whether or not a search is running. */
       if (isCard || !q || typeof m.text !== 'string' || !m.text.toLowerCase().includes(q)) return carded;
       return { ...carded, text: highlightMatches(m.text, dmSearchQuery) };
     });
   }, [dmSourceRows, dmSearchQuery, messagePreview, dmVenueVotes, myDmId, myDmName]);
 
-  // The count line above the stream. Only drawn on a live query, and only when
-  // something matched, exactly as it was.
   const dmMatchCount = dmSearchQuery ? dmRows.length : 0;
 
-  /* A search is a filtered view of what is already loaded, so paging behind it would be
-     paging into a list the reader cannot see. */
+  /* Paging behind a search would page into a list the reader cannot see. */
   const dmCanLoadOlder = !dmMessagesLoading && !(showDmChatSearch && dmChatSearch.trim()) && !dmAtTop[selectedDmId] && dmSourceRows.length >= DM_PAGE_SIZE;
 
   const lastDmThreadRow = dmSourceRows[dmSourceRows.length - 1];
-  /* Off the thread, not off the rows being drawn: a search filters the stream
-     and must not move a receipt. */
+  /* Off the thread, not the rows drawn: a search must not move a receipt. */
   const dmReceiptRowId = lastDmThreadRow && lastDmThreadRow.sender === 'You'
     && !lastDmThreadRow.pending && !lastDmThreadRow.failed && !lastDmThreadRow.waiting
     ? lastDmThreadRow.id
@@ -275,13 +241,11 @@ export default function DmDetail({
     if (m.pending) return <StatusLine status="sending" />;
     if (m.waiting) return <StatusLine status="waiting" />;
     if (m.id !== dmReceiptRowId) return null;
-    /* Straight off the row, with no derivation and no default. */
     if (!m.status) return null;
     return <StatusLine status={m.status} />;
   };
 
-  /* A shared venue, as a message. The button says Vote because a vote is what it writes. Tapping
-     the card opens the place. */
+  /* The button writes a vote; tapping the card opens the place. */
   const renderDmCard = (m) => {
     if (!(m.message_type === 'venue_card' && m.venue_data)) return null;
     const vd = m.venue_data;
@@ -293,8 +257,7 @@ export default function DmDetail({
         venue={vd}
         actionActive={iVoted}
         count={tallyCount}
-        /* The card is presentational and has no BASE_URL, so the path resolver is handed
-           in, the same way the flock side hands it in. */
+        /* The card has no BASE_URL. */
         resolvePhoto={resolveVenuePhoto}
         placeholder={VENUE_PHOTO_PLACEHOLDER}
         onOpen={vd.place_id ? () => {
@@ -316,29 +279,23 @@ export default function DmDetail({
     );
   };
 
-  /* The trigger moved from a tap on the bubble to a long press, which MessageRow reports
-     through onLongPress with the message and the row's own bounding rect. */
+  /* Where the long-pressed row sits, for placing its menu. */
   const [dmActionRect, setDmActionRect] = React.useState(null);
 
-  /* The bar rides on top of the keys and nothing jumps. */
   const keyboard = useKeyboardComposer();
 
   const leaveToList = () => { setCurrentScreen('main'); leaveDmScreen(); };
-  // From anywhere on the screen, not only the edge.
   const edgeBack = useEdgeSwipeBack(leaveToList, { anywhere: true });
-  // A pull down on the grabber or header of the vote sheet closes it, the
-  // same close its X uses (hooks/useSheetDrag.js).
   const dmVoteSheetDrag = useSheetDrag(() => setShowDmVotePanel(false));
   const dmMenuRef = React.useRef(null);
   const dmMenuButtonRef = React.useRef(null);
   useMenuKeys(showDmMenu, () => setShowDmMenu(false), dmMenuRef, dmMenuButtonRef);
 
-  /* It is cleared on the FALLING EDGE of chatInputHasText, never on the value itself. */
-  /* The text sits in a store that only ChatInputBar listens to (lib/draftStore.js), so a
-     keystroke re-renders the bar and not the thread. */
+  /* Cleared on the FALLING EDGE of chatInputHasText, never on the value itself. */
+  /* The text sits in a store only ChatInputBar listens to (lib/draftStore.js), so a keystroke
+     does not re-render the thread. */
   const dmDraftStoreRef = React.useRef(null);
   if (!dmDraftStoreRef.current) dmDraftStoreRef.current = createDraftStore('');
-  /* What the box holds right now, readable from the effect below and from the send. */
   const dmDraftRef = React.useRef('');
   const writeDmDraft = React.useCallback((next) => {
     dmDraftRef.current = next;
@@ -356,7 +313,6 @@ export default function DmDetail({
   const [dmComposerHasRealText, setDmComposerHasRealText] = React.useState(false);
   const canSendDmText = chatInputHasText && dmComposerHasRealText;
 
-  /* The "+" at the right of the bar. */
   const [dmPlusOpen, setDmPlusOpen] = React.useState(false);
   const openDmActions = (m, detail) => {
     setDmActionRect(detail && detail.rect ? { top: detail.rect.top, bottom: detail.rect.bottom } : null);
@@ -374,7 +330,7 @@ export default function DmDetail({
   }, [tapSeq]);
   const dmActionMessage = showDmReactionPicker == null ? null : (dmRowsById.get(showDmReactionPicker) || null);
 
-  /* Menu height is the 44 target plus its padding, so 56 is the box it needs to clear. */
+  /* 56 is the 44 target plus its padding. */
   const dmActionTop = (() => {
     const viewportH = typeof window !== 'undefined' ? window.innerHeight : 640;
     if (!dmActionRect) return Math.max(12, Math.round(viewportH / 2) - 28);
@@ -383,14 +339,12 @@ export default function DmDetail({
     return Math.max(12, dmActionRect.top - 64);
   })();
 
-  // Swipe right to reply, and the tap on Reply in the menu, are the same act.
   const startDmReply = (m) => {
     const row = originalDmRow(m);
     if (canQuote(row)) setDmReplyingTo(row);
     closeDmActions();
   };
 
-  /* A reaction, tapped: a pill under a message, or an emoji in the long-press menu. */
   const dmReactionBusyRef = React.useRef(new Set());
   const toggleDmReaction = (emoji, m) => {
     const otherUser = selectedDmId;
@@ -421,10 +375,7 @@ export default function DmDetail({
     dmReactionBusyRef.current.add(busyKey);
     (mine ? removeDmReaction(messageId, g.emoji) : addDmReaction(messageId, g.emoji))
       .catch((err) => {
-        // The same account on another device got there first: an add
-        // answered "Already reacted" means the reaction is on the server, and
-        // a remove answered 404 means it is already gone. Both are what the
-        // tap drew, so nothing goes back.
+        // "Already reacted" and a 404 on remove both mean the server is where the tap drew it.
         const alreadyThere = !mine && err?.status === 400 && /already reacted/i.test(err?.message || '');
         const alreadyGone = mine && err?.status === 404;
         if (alreadyThere || alreadyGone) return;
@@ -437,8 +388,7 @@ export default function DmDetail({
 
   /* The seven props MessageList forwards into a memoised MessageRow. */
   const stableDmColour = useStableFn((run) => (run.isMine ? DM_OWN_COLOUR : DM_FRIEND_COLOUR));
-  /* The two renderers MessageRow calls while it renders, and why they are the one pair
-     here that does not go through useStableFn. */
+  /* MessageRow calls these while it renders, so they do not go through useStableFn. */
   const renderCardRef = React.useRef(null);
   const renderStatusRef = React.useRef(null);
   const stableDmCard = React.useCallback((m) => (renderCardRef.current ? renderCardRef.current(m) : null), []);
@@ -449,19 +399,16 @@ export default function DmDetail({
   const stableDmOpenImage = useStableFn((m) => photo.open(originalDmRow(m)));
   const stableDmReactionTap = useStableFn((emoji, m) => toggleDmReaction(emoji, m));
 
-  /* Every child of this component renders after this line, so a row drawn in this render
-     is drawn by this render. */
+  /* Children render after this line, so they call this render's copy. */
   renderCardRef.current = renderDmCard;
   renderStatusRef.current = renderDmStatus;
 
   return currentScreen === 'dmDetail' && selectedDm && (
-    /* The keyboard's committed height, spent once, on this column. */
+    /* The keyboard's height is spent once, on this column. */
     <div key="dm-detail-screen" ref={edgeBack} className="screen-enter" style={{ display: 'flex', flexDirection: 'column', height: '100%', boxSizing: 'border-box', paddingBottom: keyboard.bottomInset, backgroundColor: 'var(--bg-card-solid)' }}>
-      {/* Header */}
       <div style={{ padding: '6px 10px 5px 4px', background: colors.navyBg, flexShrink: 0, boxShadow: '0 2px 10px rgba(0,0,0,0.1)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <button aria-label="Back" className="hit44" onClick={leaveToList} style={{ width: '34px', height: '34px', borderRadius: 'var(--r-pill)', background: 'none', border: 'none', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{Icons.arrowLeft('white', 20)}</button>
-          {/* The avatar opens the person card. */}
           <button
             className="hit44"
             aria-label={`About ${selectedDm.name}`}
@@ -472,8 +419,6 @@ export default function DmDetail({
           </button>
           <h2 style={{ flex: 1, fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontWeight: '600', color: 'white', fontSize: 'var(--t-title)', margin: 0, lineHeight: '1.3', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selectedDm.name}</h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-            {/* Snapchat's chat header is a name and three small glyphs; everything else
-                is behind the plus, which is the control the thumb is already on. */}
           </div>
           <div style={{ position: 'relative', flexShrink: 0 }}>
             <button aria-label="More options" className="hit44" onClick={() => setShowDmMenu(!showDmMenu)} ref={dmMenuButtonRef} aria-expanded={showDmMenu} style={{ width: '34px', height: '34px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.15)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.moreVertical('white', 16)}</button>
@@ -490,15 +435,12 @@ export default function DmDetail({
           </div>
         </div>
         {connectionState !== 'online' && <div style={{ display: 'flex', alignItems: 'center', gap: '5px', paddingLeft: '80px', marginTop: '2px' }}>
-          {/* That this phone is not connected. */}
           <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500' }}>{connectionState === 'offline' ? 'You are offline' : 'reconnecting...'}</span>
         </div>}
       </div>
 
-      {/* Dismiss DM menu */}
       {showDmMenu && <div onClick={() => setShowDmMenu(false)} style={{ position: 'absolute', inset: 0, zIndex: 55 }} />}
 
-      {/* Chat search bar */}
       {showDmChatSearch && (
         <div style={{ padding: '8px 14px', backgroundColor: 'var(--bg-card-solid)', borderBottom: '1px solid var(--divider)', display: 'flex', gap: '8px', alignItems: 'center', flexShrink: 0 }}>
           <SearchInputLocal aria-label="Search messages" inputRef={dmChatSearchRef} type="text" initialValue={dmChatSearch} onCommit={setDmChatSearch} placeholder="Search messages..." style={{ flex: 1, padding: '8px 12px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--bg-hover)', color: 'var(--text-primary)', border: 'none', fontSize: 'var(--t-label)', outline: 'none' }} />
@@ -538,14 +480,11 @@ export default function DmDetail({
         </div>
       )}
 
-      {/* What the strip stopped drawing, and why that is not a loss. */}
       <PinStrip
         model={dmPinnedVenue ? {
           kind: 'venue',
           name: dmPinnedVenue.name,
-          // A Google photo only where the strip's tap reaches the venue's sheet, which
-          // credits it; the place id is also what puts Google's attribution beside
-          // "Pinned".
+          // A Google photo only where the strip's tap reaches the venue's sheet, which credits it.
           thumbUrl: dmPinnedVenue.place_id ? resolveVenuePhoto(dmPinnedVenue.photo_url) : null,
           placeId: dmPinnedVenue.place_id || null,
         } : null}
@@ -555,21 +494,18 @@ export default function DmDetail({
       />
 
       {showDmVotePanel && (() => {
-        /* Me by account, and by name for an older server's tally that lists names alone
-           (lib/dmVoteMine.js). */
+        /* By name too, for an older server's tally. */
         const me = { id: authUser?.id, name: authUser?.name };
         const totalVoters = votersCounted(dmVenueVotes);
         const myVote = dmVenueVotes.find(v => votedFor(v, me))?.venue_name || null;
         const pinnedName = dmPinnedVenue?.name || null;
 
         const handleDmQuickVote = (venueName, venueId) => {
-          // Captured before the optimistic rewrite below, so a send that never
-          // left the device has something to put back. See commitDmVote.
+          // For putting back a send that never left the device.
           const previousVotes = dmVenueVotes;
           const existing = dmVenueVotes.find(v => v.venue_name === venueName);
           if (existing && votedFor(existing, me)) return; // already voted here
-          // Mine moves: off the option that held it, onto this one (made new
-          // if nobody had voted for it).
+          // Off the option that held it, onto this one.
           setDmVenueVotes(moveMyVote(dmVenueVotes, venueName, venueId, me));
           if (commitDmVote(venueName, venueId, previousVotes, "Your vote didn't save.")) trackDmVenueVote();
         };
@@ -593,18 +529,15 @@ export default function DmDetail({
         return (
           <div className="modal-backdrop" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'flex-end', zIndex: 50 }}>
             <DialogBehavior onClose={() => setShowDmVotePanel(false)} label="Vote on a venue" />
-            {/* SAFE-AREA rule 1: the last row sat in the home indicator strip
-                under a flat 20px. Same fix as the flock chat's vote sheet. */}
+            {/* The safe area is inside the padding, or the last row sits under the home
+                indicator. */}
             <div ref={dmVoteSheetDrag.sheetRef} className="modal-content sheet-rise" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl) var(--r-xl) 0 0', padding: '20px 20px calc(20px + var(--safe-bottom))', width: '100%', maxHeight: '80%', overflowY: 'auto' }}>
-              {/* Header, and the handle: a grabber and the header row, run out to the
-                  edges of the sheet, as on the vote sheet in the flock chat. */}
               <div className="sheet-grab" {...dmVoteSheetDrag.handleProps} style={{ margin: '-20px -20px 0', padding: '12px 20px 0' }}>
               <div aria-hidden="true" style={{ width: '40px', height: '4px', backgroundColor: 'var(--pill-bg)', borderRadius: '2px', margin: '0 auto 12px' }} />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                 <div>
                   <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>{Icons.vote(colors.navy, 20)} Vote for a venue</h2>
-                  {/* The tally is a count of other people, so it is only
-                      printed when the read that produced it landed. */}
+                  {/* Printed only when the read behind it landed. */}
                   {!dmVenueVotesError && (
                     <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '2px 0 0' }}>{totalVoters} vote{totalVoters !== 1 ? 's' : ''} cast{myVote ? ` · You voted for ${myVote}` : ''}</p>
                   )}
@@ -624,7 +557,6 @@ export default function DmDetail({
                 />
               )}
 
-              {/* Current votes */}
               {sortedVotes.length > 0 ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
                   {sortedVotes.map((v, idx) => {
@@ -635,12 +567,9 @@ export default function DmDetail({
                     const iconBg = v.isPinned
                       ? colors.navyBg
                       : isLeading ? colors.steel : `${colors.navy}1F`;
-                    /* The deal this reader's venue page leads with, when the venue has
-                       one for them. */
                     const deal = dealOf(v.deal);
                     return (
                       <button key={v.venue_name} className="hit44 glass-btn glass-secondary" onClick={(e) => { confirmClick(e); isMyVote ? handleDmUnvote() : handleDmQuickVote(v.venue_name, v.venue_id); }} style={{ width: '100%', textAlign: 'left', padding: '12px 14px', borderRadius: 'var(--r-md)', border: v.isPinned ? `2px solid ${colors.navy}` : isMyVote ? `2px solid ${colors.navy}` : '1.5px solid var(--border-default)', backgroundColor: v.isPinned ? `${colors.navy}05` : isMyVote ? `${colors.navy}06` : 'var(--bg-card-solid)', cursor: 'pointer', position: 'relative', overflow: 'hidden', transition: 'opacity 0.2s' }}>
-                        {/* Progress bar background */}
                         <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${votePercent}%`, backgroundColor: isMyVote ? `${colors.navy}10` : 'var(--bg-tertiary)', transition: 'width 0.4s ease', borderRadius: 'var(--r-md)' }} />
                         <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '10px' }}>
                           <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', background: iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -652,9 +581,6 @@ export default function DmDetail({
                               {v.isPinned && <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'white', backgroundColor: colors.navyBg, padding: '1px 6px', borderRadius: 'var(--r-xs)', flexShrink: 0 }}>Pinned</span>}
                               {isLeading && <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.steel, backgroundColor: `${colors.steel}15`, padding: '1px 6px', borderRadius: 'var(--r-xs)', flexShrink: 0 }}>Leading</span>}
                             </div>
-                            {/* The venue's deal, in the venue page's deal style, two
-                                lines at most: under the name and above who voted,
-                                where the flock's vote sheet draws it. */}
                             {deal && <VenueDealLine deal={deal} iconColor={colors.steel} style={{ marginTop: '2px' }} />}
                             <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '1px 0 0' }}>{(v.voters || []).length > 0 ? (v.voters || []).join(', ') : 'No votes yet'}</p>
                           </div>
@@ -668,9 +594,7 @@ export default function DmDetail({
                   })}
                 </div>
               ) : !dmVenueVotesError && (
-                /* Somebody else may well have voted. Saying nobody has, on the
-                   strength of a request that never came back, is the version
-                   of this panel that changes what the user does next. */
+                /* Only when the read landed: somebody else may well have voted. */
                 <div style={{ padding: '20px', textAlign: 'center', backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--r-md)', marginBottom: '16px' }}>
                   {userLocation ? (
                     <>
@@ -680,13 +604,8 @@ export default function DmDetail({
                         : 'No votes yet. Put the first place up.'}</p>
                     </>
                   ) : (
-                    /* The DM half of the fix ChatDetail already carries. With no
-                       coordinate, suggestedVenues is location-fed and stays
-                       empty, so this panel told a fresh account to "be the first
-                       to suggest a venue" with nothing to suggest from, and the
-                       only other door (Share a venue to chat) then claimed venue
-                       search was down. Two screens in a row, both wrong about
-                       the cause. Name the real one and open the door to it. */
+                    /* With no location suggestedVenues stays empty, so this names that and
+                       opens the door to it. */
                     <>
                       <BirdieStill bird={WARM_BIRD} size={64} style={{ margin: '0 auto 8px' }} />
                       <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-tertiary)', margin: '0 0 12px', fontWeight: '500' }}>No votes yet. To see places to suggest, Flock needs your location.</p>
@@ -706,7 +625,6 @@ export default function DmDetail({
                 onVenuePhotoError={onVenuePhotoError}
               />
 
-              {/* Browse more button */}
               <button className="hit44 glass-btn glass-secondary" onClick={() => { setShowDmVotePanel(false); setShowDmVenueSearch(true); }} style={{ width: '100%', padding: '12px', borderRadius: 'var(--r-md)', border: `2px dashed ${colors.creamDark}`, backgroundColor: 'transparent', color: 'var(--text-tertiary)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', marginTop: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
                 {Icons.plus(colors.textTertiary, 14)} Share a venue to chat
               </button>
@@ -715,18 +633,15 @@ export default function DmDetail({
         );
       })()}
 
-      {/* Venue Share Modal — matches flock style exactly */}
       {showDmVenueSearch && (
         <div className="modal-backdrop" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'flex-end', zIndex: 50 }}>
             <DialogBehavior onClose={() => setShowDmVenueSearch(false)} label="Share a venue" />
-          {/* SAFE-AREA rule 1, as on the vote sheet above. */}
           <div className="modal-content sheet-rise" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl) var(--r-xl) 0 0', padding: '20px 20px calc(20px + var(--safe-bottom))', width: '100%', maxHeight: '70%', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>{Icons.mapPin(colors.navy, 20)} Share a venue</h2>
               <button aria-label="Close" className="hit44" onClick={() => setShowDmVenueSearch(false)} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--bg-hover)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.x(colors.textSecondary, 18)}</button>
             </div>
 
-            {/* Current pinned venue display */}
             {dmPinnedVenue ? (
               <div style={{ padding: '12px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--accent-purple-bg)', border: `2px solid ${colors.steel}40`, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <div style={{ width: '40px', height: '40px', borderRadius: 'var(--r-sm)', background: colors.steel, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -736,16 +651,12 @@ export default function DmDetail({
                   <p style={{ fontSize: 'var(--t-micro)', fontWeight: '700', color: colors.steel, margin: '0 0 2px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Pinned venue</p>
                   <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dmPinnedVenue.name}</p>
                   {dmPinnedVenue.addr && <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dmPinnedVenue.addr}</p>}
-                  {/* A Google place's name and address are Google Maps data,
-                      so the block carries Google's attribution
-                      (components/ui/GoogleCredit.js). */}
+                  {/* Name and address are Google Maps data, so the block credits Google. */}
                   {dmPinnedVenue.place_id && <GoogleMapsMark style={{ display: 'block', marginTop: '2px' }} />}
                 </div>
                 <button className="hit44 glass-btn glass-primary" onClick={(e) => { confirmClick(e); sendDmMessage({ text: `Check out ${dmPinnedVenue.name}!`, message_type: 'venue_card', venue_data: { name: dmPinnedVenue.name, addr: dmPinnedVenue.addr, stars: dmPinnedVenue.rating, rating: dmPinnedVenue.rating, photo_url: dmPinnedVenue.photo_url, place_id: dmPinnedVenue.place_id }, noReply: true }); setShowDmVenueSearch(false); }} style={{ padding: '8px 12px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.steel, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', whiteSpace: 'nowrap', position: 'relative', overflow: 'hidden' }}>Share this</button>
               </div>
             ) : (
-              /* This sheet is where the door belongs: it is the place sheet, and the "+"
-                 opens it under "Suggest a place". */
               <div style={{ padding: '12px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-default)', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, flex: 1 }}>Nothing is pinned to this chat yet. Pick a place to pin it, or share one from the list below.</p>
                 <button className="hit44 glass-btn glass-secondary" onClick={pickAPlaceForThisDm} style={{ padding: '8px 12px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, background: 'var(--bg-card-solid)', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}>Pick a place</button>
@@ -756,8 +667,7 @@ export default function DmDetail({
             <ShareVenueList
               venues={allVenues}
               empty={(
-                /* Venue search down = an empty list under "Or select a different venue",
-                   the blank dead end B3 fixed on the flock sheet (ChatDetail). */
+                /* Venue search down, not an empty list. */
                 <div style={{ padding: '16px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-default)', textAlign: 'center' }}>
                   <BirdieStill size={64} style={{ margin: '0 auto 8px' }} />
                   <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 12px', lineHeight: '1.5' }}>{userLocation
@@ -786,7 +696,6 @@ export default function DmDetail({
         </div>
       )}
 
-      {/* Delete DM Confirmation Modal */}
       {showDeleteDmConfirm && (
         <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: '16px' }}>
             <DialogBehavior onClose={() => setShowDeleteDmConfirm(false)} label="Delete conversation" />
@@ -814,12 +723,10 @@ export default function DmDetail({
 
       <PhotoViewer photo={photo} DialogBehavior={DialogBehavior} />
 
-      {/* Rows, not messages: dmRows is the search-filtered, quote-resolved,
-          match-highlighted view of the thread. */}
+      {/* dmRows is the filtered, quote-resolved, highlighted view of the thread. */}
       <MessageList
         /* The scroller, handed to the dock. */
         registerScroller={keyboard.registerList}
-        /* A downward drag at the bottom of the thread puts the keyboard away. */
         onTouch={keyboard.dismissOnDrag}
         rows={dmRows}
         threadKey={`${selectedDmId}:${tapSeq || 0}`}
@@ -827,8 +734,6 @@ export default function DmDetail({
         colourFor={stableDmColour}
         renderCard={stableDmCard}
         renderStatus={stableDmStatus}
-        /* Scrollback. The button and its Loading state are the module's; the
-           condition behind atTop is this screen's, unchanged. */
         onLoadOlder={stableDmLoadOlder}
         atTop={!dmCanLoadOlder}
         olderLoading={olderLoading}
@@ -839,11 +744,8 @@ export default function DmDetail({
         loadingState={dmMessagesLoading && selectedDm.messages.length === 0 ? (
           <ChatSkeleton label={`Loading your messages with ${selectedDm.name}`} />
         ) : null}
-        // ChatDetail's equivalent terminates in null and is the shape this follows.
         emptyState={dmRows.length > 0 ? null : dmMessagesError && !dmSearchQuery ? (
-          /* The blocked-pair notice further down already refuses to let that sentence
-             stand for the same reason; this covers the other way a thread comes back
-             empty. */
+          /* A failed read must not read as an empty thread. */
           <div role="alert" style={{ textAlign: 'center', padding: '40px 20px' }}>
             <BirdieStill bird={WARM_BIRD} size={64} style={{ margin: '0 auto 12px' }} />
             <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 14px' }}>This conversation did not load</h3>
@@ -865,9 +767,7 @@ export default function DmDetail({
         )}
       />
 
-      {/* The server refused this conversation. */}
-      {/* The composer below is replaced rather than disabled: a greyed-out text field
-          with no explanation is the state this is fixing. */}
+      {/* The composer below is replaced rather than disabled, so the reason is on screen. */}
       {dmBlocked[String(selectedDmId)] && (
         <div style={{ padding: '14px 16px calc(14px + var(--safe-bottom))', borderTop: '1px solid var(--divider)', backgroundColor: 'var(--bg-tertiary)', flexShrink: 0 }}>
           <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-primary)', margin: '0 0 4px' }}>You can no longer message {selectedDm.name}</p>
@@ -906,32 +806,25 @@ export default function DmDetail({
 
       <TypingRow name={dmIsTyping && (dmTypingUser || selectedDm.name)} />
 
-      {/* The preview goes with it. */}
-
-      {/* Input bar — text + camera + venue search + send */}
       {!dmBlocked[String(selectedDmId)] && (
       <>
-        {/* Two controls do not move, they go. */}
         <ChatInputBar
           variant="dm"
           maxLength={MESSAGE_MAX_CHARS}
           disabled={dmWaiting}
           disabledReason={dmWaiting ? `You can write more once ${selectedDm.name} accepts your friend request.` : ''}
           threadName={selectedDm.name}
-          /* The keyboard comes up on a tap in the box. */
           registerBar={keyboard.registerBar}
           registerInput={keyboard.registerInput}
           draftStore={dmDraftStoreRef.current}
           onChange={(next) => {
             writeDmDraft(next);
             setDmComposerHasRealText(next.trim().length > 0);
-            /* App.js's handler is written against a change event and owns the shared
-               draft ref, the typing emit and chatInputHasText. */
+            /* App.js's handler is written against a change event. */
             handleDmInputChange({ target: { value: next } });
           }}
           onSend={() => {
-            /* A photo waiting to go wins, and it takes the draft with it as its caption,
-               which is exactly what the flock side does. */
+            /* A photo waiting to go takes the draft with it as its caption. */
             if (showDmImagePreview && dmPendingImage) {
               const image = dmPendingImage;
               const caption = dmDraftRef.current.trim();
@@ -939,9 +832,7 @@ export default function DmDetail({
               setDmPendingImage(null);
               writeDmDraft('');
               setDmComposerHasRealText(false);
-              /* Cleared through App.js as well, because it owns the shared draft ref and
-                 chatInputHasText, and the local mirror above is only what the controlled
-                 field renders. */
+              /* App.js owns the shared draft ref, so it is cleared there as well. */
               setChatInput('');
               sendDmMessage({ text: caption, message_type: 'image', image_url: image });
               return;
@@ -951,7 +842,6 @@ export default function DmDetail({
           onCamera={() => openCameraViewfinder('dm')}
           onLibrary={() => dmGalleryInputRef.current?.click()}
           onPlus={() => setDmPlusOpen(true)}
-          /* The photo waiting to go, in a row above the field. */
           pendingImage={showDmImagePreview ? dmPendingImage : null}
           onRemoveImage={() => { setShowDmImagePreview(false); setDmPendingImage(null); }}
             replyTo={dmReplyingTo && { ...dmReplyingTo, preview: messagePreview(dmReplyingTo) }}
@@ -965,7 +855,6 @@ export default function DmDetail({
         />
         <input ref={dmGalleryInputRef} type="file" accept="image/*" onChange={handleDmImageSelect} style={{ display: 'none' }} />
 
-        {/* The "+" sheet, four tiles, each a thing you SEND into this thread. */}
         <ComposerPlusSheet
           open={dmPlusOpen}
           onClose={() => setDmPlusOpen(false)}
@@ -984,8 +873,6 @@ export default function DmDetail({
       </>
       )}
 
-      {/* Every action the tap-to-open picker carried is here and none of them changed:
-          the quick emoji, View photo, Unsend, Reply, Report. */}
       {dmActionMessage && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 300 }}>
           <DialogBehavior onClose={closeDmActions} label="Message actions" />
