@@ -1,6 +1,4 @@
-// A crash report the person chooses to send The crash screen
-// (components/ErrorBoundary.js, and the screen-level fallbacks in App.js) offers "Send
-// this to Flock".
+// The report behind "Send this to Flock" on the crash screens.
 import { scrubUrlTokens } from '../lib/scrubUrlTokens';
 import { detectNativeShell } from '../lib/nativeShell';
 
@@ -10,8 +8,7 @@ export const MESSAGE_MAX = 200;
 export const MAX_COMPONENTS = 8;
 const SEND_TIMEOUT_MS = 10000;
 
-// The same closed shapes the route accepts. A value outside them is dropped
-// or replaced here rather than sent to be refused.
+// The shapes the route accepts. A value outside them is dropped or replaced here.
 const NAME_RE = /^[A-Za-z_$][\w$.]{0,59}$/;
 const EMAIL_SHAPE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 
@@ -20,8 +17,7 @@ function cleanLabel(label) {
   return /^[A-Za-z0-9]/.test(s) ? s : `b${s}`.slice(0, 40);
 }
 
-// React writes one frame per line, " at Name (url:1:2)" in React 19 and " in Name (at
-// file.js:12)" before it.
+// One frame per line: " at Name (url:1:2)" in React 19, " in Name (at file.js:12)" before it.
 export function componentNames(componentStack) {
   const out = [];
   for (const line of String(componentStack || '').split('\n')) {
@@ -36,7 +32,7 @@ export function componentNames(componentStack) {
   return out;
 }
 
-// Null on a development server, which has none.
+// Null on a development server.
 export function buildId(doc = typeof document === 'undefined' ? undefined : document) {
   try {
     const scripts = doc && doc.scripts ? Array.from(doc.scripts) : [];
@@ -48,8 +44,7 @@ export function buildId(doc = typeof document === 'undefined' ? undefined : docu
   return null;
 }
 
-// Read when a report is built rather than once at load, so a test can stand
-// in for either build. The production bundle has the value inlined.
+// Read when a report is built, so a test can stand in for either build.
 function isMinifiedBuild() {
   return process.env.NODE_ENV === 'production';
 }
@@ -72,8 +67,7 @@ export function crashReportPayload({ error, componentStack, label }, { minified 
   };
 }
 
-// Resolves true when the server kept the report, false otherwise. Never
-// rejects: this runs on a screen that has already failed once.
+// True when the server kept the report. Never rejects.
 export async function sendCrashReport(payload, fetchImpl = typeof fetch === 'function' ? fetch : null) {
   if (!fetchImpl) return false;
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -82,7 +76,7 @@ export async function sendCrashReport(payload, fetchImpl = typeof fetch === 'fun
     const res = await fetchImpl(`${BASE_URL}/api/client-crash`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      // No cookie and no token: a report is not tied to an account.
+      // A report is not tied to an account.
       credentials: 'omit',
       body: JSON.stringify(payload),
       ...(controller ? { signal: controller.signal } : {}),
