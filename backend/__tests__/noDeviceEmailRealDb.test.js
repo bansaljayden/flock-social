@@ -2,21 +2,11 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
-const os = require('node:os');
-const path = require('node:path');
 const express = require('express');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('noDeviceEmailRealDb');
-const DB_NAME = 'flock_no_device_email_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
+const db = realDb('noDeviceEmailRealDb');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret-for-no-device-email-real-db';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -27,10 +17,7 @@ delete process.env.PUBLIC_API_URL;
 // hour, so nothing here depends on when the suite runs.
 delete process.env.PUSH_QUIET_DEFAULT_TZ;
 
-let pg;
 let pool;
-let dataDir;
-let server;
 let base;
 let noDeviceEmail;
 let pushHelper;
@@ -57,13 +44,7 @@ emailService.sendEmail = async (message) => {
 const provider = { calls: 0, answer: { sent: 0, failed: 0 } };
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-no-device-email-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'noDeviceEmailRealDb', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 
   firebaseService = require('../services/firebaseService');
   firebaseService.isEnabled = () => true;
@@ -83,18 +64,12 @@ test.before(async () => {
   app.set('io', io);
   app.use('/api/unsubscribe', require('../routes/unsubscribe'));
   app.use('/api/friends', require('../routes/friends'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = await db.serve(app);
 });
 
 test.after(async () => {
   delete process.env.NO_DEVICE_EMAIL_ENABLED;
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'noDeviceEmailRealDb');
+  await db.stop(pool);
 });
 
 test.beforeEach(async () => {
@@ -185,12 +160,7 @@ async function signedIn(name, opts) {
 }
 
 async function post(path, who, body) {
-  const res = await fetch(base + path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${who.token}` },
-    body: JSON.stringify(body),
-  });
-  return { status: res.status, body: await res.json().catch(() => null) };
+  return db.call('POST', path, body, { Authorization: `Bearer ${who.token}` });
 }
 
 const viaCode = async (from, to) => (await pool.query(
@@ -216,7 +186,6 @@ async function until(check, ms = 3000) {
 
 const quiet = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 
-
 test('with the switch off nothing is sent and nothing is written', async () => {
   delete process.env.NO_DEVICE_EMAIL_ENABLED;
   const maya = await user('Maya Patel');
@@ -228,7 +197,6 @@ test('with the switch off nothing is sent and nothing is written', async () => {
   assert.strictEqual(sent.length, 0);
   assert.deepStrictEqual(await ledger(sam.id), []);
 });
-
 
 test('a pending friend request mails the recipient once, as optional mail, with the stop link', async () => {
   const maya = await user('Maya Patel', { code: 'FLOCK-ABCD2345' });
@@ -648,7 +616,6 @@ test('ids that are not ids, a request to oneself and other kinds are refused bef
   assert.strictEqual(sent.length, 0);
 });
 
-
 test('a request from somebody with no link to the recipient waits in the app and is not mailed', async () => {
   const maya = await user('Maya Patel');
   const sam = await user('Sam Lee');
@@ -897,7 +864,6 @@ test('a request put back to pending carries the door of the new request, not of 
   assert.strictEqual(sent[0].to, lee.email);
 });
 
-
 test('a second request the same day, from anybody and of either kind, sends nothing more', async () => {
   const maya = await user('Maya Patel');
   const noor = await user('Noor Khan');
@@ -960,7 +926,6 @@ test('a send that never left hands the day back; one whose fate is unknown keeps
   assert.strictEqual(sent.length, 0);
 });
 
-
 test('one account can cause ten emails an hour and no more, and the refused ones keep their day', async () => {
   const maya = await user('Maya Patel');
   const results = [];
@@ -979,7 +944,6 @@ test('one account can cause ten emails an hour and no more, and the refused ones
   const noor = await user('Noor Khan');
   assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(last.id, await request(noor, last)), { sent: true });
 });
-
 
 test('the stop page reads on GET, writes on POST, and the next email is refused', async () => {
   const maya = await user('Maya Patel');
@@ -1013,7 +977,6 @@ test('the stop page reads on GET, writes on POST, and the next email is refused'
   const bad = await fetch(`${base}/api/unsubscribe/activity?token=not-a-token`);
   assert.strictEqual(bad.status, 400);
 });
-
 
 const io = { sockets: { adapter: { rooms: new Map() } }, to: () => ({ emit: () => {} }) };
 
