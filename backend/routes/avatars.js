@@ -1,6 +1,5 @@
 'use strict';
-// GET /api/avatars/:style/svg?seed=<seed> — the cartoon avatars, drawn here
-// (services/avatarArt.js says why).
+// The cartoon avatars, drawn here (services/avatarArt.js).
 const express = require('express');
 const { isAvatarStyle, isAvatarSeed, renderAvatarSvg } = require('../services/avatarArt');
 
@@ -15,11 +14,9 @@ router.get('/:style/svg', async (req, res) => {
     const svg = await renderAvatarSvg(style, seed);
     res.set({
       'Content-Type': 'image/svg+xml; charset=utf-8',
-      // A style and seed always draw the same picture, so a copy can be kept
-      // for a year: each person's avatar is fetched once per device.
+      // A style and seed always draw the same picture.
       'Cache-Control': 'public, max-age=31536000, immutable',
-      // Opened on its own, the file can do nothing: no scripts, no fetches,
-      // nothing but its own inline styles and images.
+      // Opened on its own, the file can run and fetch nothing.
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
     });
     return res.send(svg);
