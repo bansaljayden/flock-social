@@ -1,8 +1,9 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'upload-mime-trust-test-secret';
 process.env.VISION_API_KEY = '';
@@ -14,18 +15,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(sql)) {
-      const out = fn(params || [], String(sql));
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).replace(/\s+/g, ' ').slice(0, 140)}`));
-}
-pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({ query: (sql, params) => dispatch(sql, params), release: () => {} });
+scriptPool(pool, () => ({ handlers, log }));
 
 // Replaced BEFORE any router require: each is destructured at module load.
 const authMod = require('../middleware/auth');
@@ -54,15 +44,7 @@ app.use(express.json({ limit: CHAT_IMAGE_MAX_BYTES + 64 * 1024 }));
 app.use('/api', messagesRouter);
 app.use('/api/stories', storiesRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -71,18 +53,6 @@ test.beforeEach(() => {
 });
 
 function on(re, fn) { handlers.push([re, fn]); }
-
-async function call(method, path, body) {
-  const res = await fetch(base + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
 
 const wrote = (table) => log.filter((q) => new RegExp(`INSERT INTO ${table}`, 'i').test(q.sql));
 
@@ -122,7 +92,6 @@ const REJECT_CLAIMS = [
   ['double-extension subtype', `data:image/png.html;base64,${PNG_BYTES.toString('base64')}`],
 ];
 
-
 test('restampImageMime sniffs through whitespace padding — front-padded, interleaved, and en masse', () => {
   const jpegB64 = JPEG_BYTES.toString('base64');
   const variants = [
@@ -145,7 +114,6 @@ test('a truthful label with a line-wrapped payload is left character-for-charact
   const url = `data:image/png;base64,${wrapped}`;
   assert.strictEqual(restampImageMime(url), url);
 });
-
 
 test('the chat/story byte-typer and the avatar byte-typer agree, format for format', () => {
   const { detectImageFormat, DETECTED_MIME } = require('../routes/users').__testing;
@@ -170,7 +138,6 @@ test('the chat/story byte-typer and the avatar byte-typer agree, format for form
     }
   }
 });
-
 
 function scriptFlockSend() {
   on(/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2 AND status = 'accepted'/, () => ({ rows: [{ id: 1 }] }));
@@ -243,7 +210,6 @@ test('stories: whitespace in the payload never gets in at all (whole-string allo
   assert.strictEqual(wrote('stories').length, 0);
 });
 
-
 test('an honestly labelled GIF still sends over chat, verbatim', async () => {
   scriptFlockSend();
   const gif = asDataUrl('image/gif', GIF89_BYTES);
@@ -258,7 +224,6 @@ test('an honestly labelled GIF is still refused by stories (its allowlist never 
   assert.strictEqual(res.status, 400, res.text);
   assert.strictEqual(wrote('stories').length, 0);
 });
-
 
 function fakeSocket(id, user) {
   const socketHandlersMap = new Map();
