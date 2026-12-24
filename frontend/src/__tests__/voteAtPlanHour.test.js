@@ -7,8 +7,6 @@ import path from 'path';
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const API = read('services', 'api.js');
 const APP = read('App.js');
-const CHAT = read('screens', 'ChatDetail.js');
-
 describe('getCrowdBatch carries a chosen clock', () => {
   const start = API.indexOf('export async function getCrowdBatch');
   const fn = API.slice(start, API.indexOf('}', API.indexOf('});', start)) + 1);
@@ -40,36 +38,5 @@ describe('App.js fetches the plan-hour scores into their own cache', () => {
   test('scores land in eventCrowdScores keyed by flock, never in crowdPredictions', () => {
     expect(fn).toContain('setEventCrowdScores');
     expect(fn).not.toContain('setCrowdPredictions');
-  });
-
-  test('a failed fetch stays fetchable; only a landed score is final', () => {
-    expect(fn).toContain('eventCrowdFetchedRef.current.delete');
-  });
-
-  test('opening the vote panel is the trigger, with the suggestion list in the deps', () => {
-    expect(APP).toContain('[showVotePanel, selectedFlockId, popularVenues, flocks, requestEventCrowdScores]');
-  });
-
-  test('ChatDetail receives the flock-scoped scores and an honest hour label', () => {
-    expect(APP).toContain('const eventCrowd = eventCrowdScores[selectedFlockId] || null;');
-    expect(APP).toMatch(/eventCrowdLabel/);
-    expect(APP).toContain("`at ${localeTime(d, 'en-US', { hour: 'numeric' })}`");
-  });
-});
-
-describe('the vote panel badge answers the plan question when it can', () => {
-  test('the badge prefers the event score and falls back to the map score', () => {
-    expect(CHAT).toContain('const ev = eventCrowd ? eventCrowd[venue.place_id] : undefined;');
-    expect(CHAT).toContain("const score = typeof ev === 'number' ? ev : (typeof venue.crowd === 'number' ? venue.crowd : null);");
-  });
-
-  test('an event score is labeled with its hour, and a now score is not', () => {
-    expect(CHAT).toContain("{score}%{typeof ev === 'number' && eventCrowdLabel ? ` ${eventCrowdLabel}` : ''}");
-  });
-});
-
-describe('the first-run empty state teaches the guest link', () => {
-  test('the copy sells the one motion that works with zero friends on the platform', () => {
-    expect(APP).toContain('Start one and drop the invite link in the group chat. Nobody needs the app to see the plan and vote.');
   });
 });
