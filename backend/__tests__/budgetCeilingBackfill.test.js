@@ -3,25 +3,15 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 
-const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const realDb = require('./helpers/realDb');
 
+const db = realDb('budgetCeilingBackfill');
 const { bandCeiling } = require('../routes/budget');
 
 const MIGRATION_FILE = '027_backfill_banded_budget_ceilings.sql';
 const MIGRATION_PATH = path.join(__dirname, '..', 'migrations', MIGRATION_FILE);
-
-// This suite boots its own embedded Postgres, so its port must be distinct from
-// e2e-local.js's 59595 and from every sibling suite that does the same.
-const PG_PORT = pickEmbeddedPgPort('budgetCeilingBackfill');
 
 // tag -> the value the pre-fix code cached. `null` means the column was never
 // written. Strings, because that is how a DECIMAL arrives and leaves pg.
@@ -45,9 +35,7 @@ const SEEDS = {
   columnMax:      '999999.99',
 };
 
-let pg;
 let pool;
-let dataDir;
 const ids = {};       // tag -> flocks.id
 // tag -> the xmin the seeding INSERT stamped.
 const seedXmin = {};
@@ -70,23 +58,9 @@ const runMigrationSql = () => pool.query(fs.readFileSync(MIGRATION_PATH, 'utf8')
 const asNumber = (v) => (v === null ? null : Number(v));
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), 'flock-ceilingband-pg-' + Date.now());
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'budgetCeilingBackfill', port: PG_PORT, databaseDir: dataDir,
-  });
-  // Not pg.start(): the wrapper turns embedded-postgres's bare reject() into an
-  // error that names the suite, the port, and whether an orphan is holding it.
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_ceilingband_test');
-
-  pool = new Pool({
-    connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_ceilingband_test`,
-  });
-
   // The REAL chain, via the REAL runner: 027 must apply cleanly in order, or
   // production's boot (server.js awaits migrate() before listen) dies with it.
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 
   const creator = await pool.query(
     `INSERT INTO users (email, password, name) VALUES ('ceilingband@example.com', 'x', 'Band Tester') RETURNING id`
@@ -103,11 +77,7 @@ test.before(async () => {
   }
 });
 
-test.after(async () => {
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'budgetCeilingBackfill');
-});
+test.after(() => db.stop());
 
 test('the migration runner applied 027 as part of the real chain', async () => {
   const { rows } = await pool.query(
