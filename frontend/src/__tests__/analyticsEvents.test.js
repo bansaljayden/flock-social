@@ -220,16 +220,9 @@ describe('the funnel events carry the count and never the content', () => {
   });
 
   test('a DM venue vote is the same event as a member vote, on a third surface', async () => {
-    // App.js casts a DM vote over the socket (trackDmVenueVote); the REST helper below is
-    // the unused fallback.
-    respondWith(200, { ok: true });
-    await api.voteDmVenue(9, "Molly's Irish Pub", 'ChIJdmvenuevote');
     api.trackDmVenueVote();
     await flush();
-    expect(events('venue_vote_cast')).toEqual([{ surface: 'dm' }, { surface: 'dm' }]);
-    const sent = JSON.stringify(mockCapture.mock.calls);
-    expect(sent).not.toContain('Molly');
-    expect(sent).not.toContain('ChIJ');
+    expect(events('venue_vote_cast')).toEqual([{ surface: 'dm' }]);
   });
 
   test('a message reports its kind and not a word of it', async () => {
@@ -323,7 +316,6 @@ describe('a failed request never reports the step as done', () => {
   test.each([
     ['acceptFlockInvite', () => api.acceptFlockInvite(7), 'flock_rsvp'],
     ['voteForVenue', () => api.voteForVenue(7, 'Bar'), 'venue_vote_cast'],
-    ['voteDmVenue', () => api.voteDmVenue(9, 'Bar'), 'venue_vote_cast'],
     ['submitBudget', () => api.submitBudget(7, { amount: 20 }), 'budget_submitted'],
     ['sendAiChat', () => api.sendAiChat([], null, null), 'birdie_message'],
   ])('%s does not fire %s on a 500', async (_label, run, event) => {

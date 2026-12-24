@@ -1979,15 +1979,8 @@ export async function getDmVenueVotes(userId) {
   return readList(`dm:${userId}`, `/api/dm/${userId}/venue-votes`);
 }
 
-// The REST fallback for a DM venue vote; App.js casts over the socket (socket.js dmVoteVenue). Both
-// report venue_vote_cast with surface 'dm', and never the venue's name or place id: an event
-// carrying those would say where a person is going tonight.
-export async function voteDmVenue(userId, venueName, venueId) {
-  const data = await request(`/api/dm/${userId}/venue-votes`, { method: 'POST', changes: [`dm:${userId}`], body: JSON.stringify({ venue_name: venueName, venue_id: venueId }) });
-  track('venue_vote_cast', { surface: 'dm' });
-  return data;
-}
-
+// App.js casts a DM vote over the socket. Never the venue's name or place id: an event carrying those
+// would say where a person is going tonight. Never on an unvote.
 export function trackDmVenueVote() {
   track('venue_vote_cast', { surface: 'dm' });
 }
