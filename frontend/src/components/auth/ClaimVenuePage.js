@@ -5,6 +5,7 @@ import {
 import { forgetVenueClaim, keepVenueClaim, rememberVenueIntent } from '../../services/venueIntent';
 import { eventWhenLine, weeklyWhenLine } from '../../lib/venueEvents';
 import WhenLoaded from '../../lib/whenLoaded';
+import useRestoredPage from '../../hooks/useRestoredPage';
 import AuthOpening from './AuthOpening';
 import AuthShell, {
   ageFromDob, AUTH, AuthError, AuthFieldError, AuthLabelRow, PasswordEye, returnGoesOn, useFormError,
@@ -74,10 +75,16 @@ const placeOf = (invite) => [invite.name, invite.town].filter(Boolean).join(', '
 const setUpPath = (invite, asked = '') => `/app?venue=true${asked}${invite
   ? `&find=${encodeURIComponent(`${invite.name} ${String(invite.town || '').split(',')[0]}`.trim().slice(0, 80))}` : ''}`;
 
+// One mailbox however it is written, as the server has it (canonicalEmail in backend/routes/auth.js):
+// Gmail reads no dots, and nothing from a +.
+const mailbox = (address) => {
+  const [local, domain] = String(address || '').trim().toLowerCase().split('@');
+  return /^(gmail|googlemail)\.com$/.test(domain) ? `${local.split('+')[0].replace(/\./g, '')}@gmail.com` : `${local}@${domain}`;
+};
 const signedInAs = async (email) => {
   if (!isLoggedIn()) return false;
   const me = await getCurrentUser().catch(() => null);
-  return String((me?.user || me)?.email || '').toLowerCase() === email.toLowerCase();
+  return mailbox((me?.user || me)?.email) === mailbox(email);
 };
 
 const ClaimVenuePage = () => {
@@ -144,6 +151,8 @@ const ClaimVenuePage = () => {
     return () => { left = true; };
   }, [token, takeUp]);
   useEffect(() => read(), [read]);
+  // Back from the app: the link is read again, so an account it already made goes on.
+  useRestoredPage(() => { setSaving(false); read(); });
 
   const submit = async (e) => {
     e.preventDefault();
