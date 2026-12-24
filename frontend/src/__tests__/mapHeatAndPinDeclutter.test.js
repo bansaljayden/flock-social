@@ -37,6 +37,15 @@ describe('first-load heat', () => {
     // And it dedupes against scores already in hand instead of re-asking.
     expect(scorer).toContain('crowdPredictionsRef.current');
   });
+
+  it('resolved scores are written back into the pin list the map reads', () => {
+    // Without this effect the heatmap stayed empty until a SECOND search
+    // rebuilt the list. Guarded against looping: unchanged returns prev.
+    const sync = codeOnly(region('// Write freshly landed batch scores back into the pin list', '// Request user geolocation'));
+    expect(sync).toContain('setAllVenues(prev');
+    expect(sync).toContain('return changed ? next : prev;');
+    expect(sync).toContain('}, [crowdPredictions]);');
+  });
 });
 
 
@@ -94,5 +103,41 @@ describe('heat paint', () => {
       expect(seen(46, z)).toBeGreaterThan(0.25);
       expect(seen(90, z)).toBeGreaterThan(seen(10, z) * 2);
     }
+  });
+});
+
+
+describe('pin overlaps', () => {
+  // The end anchor is the component below it.
+  const hide = codeOnly(region('function setPinHidden(', '\nconst MapLibreMapView = React.memo(', MAP));
+  const mapCode = codeOnly(MAP);
+  it('the active venue, then the owner, then the busier place keeps the spot', () => {
+    const pri = codeOnly(region('function pinPriority(', '\nfunction resolvePinOverlaps(', MAP));
+    const act = pri.indexOf('act(bv) - act(av)');
+    const own = pri.indexOf('own(bv) - own(av)');
+    const crowd = pri.indexOf('crowd(bv) - crowd(av)');
+    expect(act).toBeGreaterThan(-1);
+    expect(own).toBeGreaterThan(act);
+    expect(crowd).toBeGreaterThan(own);
+    expect(pri).toContain('.localeCompare(');
+  });
+
+  it('a covered pin fades through the marker, stops taking taps, and leaves the tree; the survivor counts it', () => {
+    expect(hide).toContain("marker.setOpacity('0')");
+    expect(hide).toContain("marker.setOpacity('1')");
+    expect(hide).toContain("el.style.pointerEvents = 'none'");
+    expect(hide).toContain("el.setAttribute('aria-hidden', 'true')");
+    expect(hide).toContain("badge.className = 'mlb-cluster-badge'");
+    expect(hide).toContain('const text = `+${behind}`;');
+    expect(MAP).toContain('.mlb-cluster-badge {');
+    expect(MAP).toContain('.mlb-venue-marker { user-select: none; -webkit-user-select: none; transition: opacity 0.16s ease; }');
+  });
+
+  it('runs after markers are built, throttled while the map moves, and once more when it settles', () => {
+    expect(mapCode).toContain('if (overlapPassRef.current) overlapPassRef.current();');
+    expect(mapCode).toContain("map.on('move', scheduleOverlapPass);");
+    expect(mapCode).toContain("map.on('moveend', overlapPass);");
+    expect(mapCode).toContain('window.requestAnimationFrame(overlapPass)');
+    expect(mapCode).toContain('PIN_OVERLAP_MIN_INTERVAL_MS - (performance.now() - lastOverlapAt)');
   });
 });
