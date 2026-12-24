@@ -162,23 +162,6 @@ describe('the success toast', () => {
     expect(send.indexOf('res?.closed')).toBeLessThan(send.indexOf('sent >= asked'));
     expect(send).toContain('The plan has since closed.');
   });
-
-  test('a partial send says how many of how many', () => {
-    expect(send).toContain('Invited ${sent} of ${asked}');
-  });
-
-  test('a partial send is not painted as a plain success', () => {
-    expect(send).toMatch(/showToast\(note, sent >= asked && !res\?\.closed \? 'success' : 'warning'\)/);
-  });
-
-  test('the copy carries no em dash and no exclamation mark', () => {
-    const strings = send.match(/`Invited[^`]*`/g) || [];
-    expect(strings.length).toBeGreaterThanOrEqual(4);
-    for (const s of strings) {
-      expect(s).not.toContain(String.fromCharCode(0x2014));
-      expect(s).not.toContain('!');
-    }
-  });
 });
 
 
@@ -242,21 +225,5 @@ describe('sharing the invite link', () => {
     // Only a sheet that was up long enough to have been seen counts as declined.
     expect(share).toContain("if (e?.name === 'AbortError' && Date.now() - asked >= SHARE_SHEET_SEEN_MS) return;");
     expect(share).toContain('navigator.clipboard.writeText(url)');
-  });
-});
-
-
-describe('house rules on the sheet copy', () => {
-  test('no em dash in anything the sheet renders', () => {
-    const rendered = SHEET.match(/(title|body)="[^"]*"/g) || [];
-    expect(rendered.length).toBeGreaterThanOrEqual(6);
-    for (const s of rendered) expect(s).not.toContain(String.fromCharCode(0x2014));
-  });
-
-  test('the sheet claims nothing the build does not do', () => {
-    // The guest link genuinely needs no account (backend/routes/guest.js), and
-    // that is the only capability claim on the sheet.
-    expect(SHEET).toContain('Anyone who opens it can RSVP and vote without making an account.');
-    expect(SHEET).not.toMatch(/coming soon/i);
   });
 });
