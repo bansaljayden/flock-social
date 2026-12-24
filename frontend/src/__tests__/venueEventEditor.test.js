@@ -113,6 +113,49 @@ describe('an event with a calendar date', () => {
   });
 });
 
+describe('an event that repeats every week', () => {
+  const weekly = () => screen.getByRole('switch', { name: 'Every week' });
+
+  test('is off for a new event, and turning it on asks for the first date', async () => {
+    const { onSave } = mount();
+    expect(weekly().getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText('Date')).toBeTruthy();
+    fireEvent.click(weekly());
+    expect(weekly().getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText('First date')).toBeTruthy();
+    type('Event title', 'Quiz night');
+    expect(screen.getByRole('button', { name: 'Create' }).disabled).toBe(true);
+    pick(dayFromNow(6));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Create' })); });
+    expect(onSave.mock.calls[0][0]).toMatchObject({ title: 'Quiz night', date: dayFromNow(6), weekly: true });
+  });
+
+  test('one that began months ago opens on, and saves without its first date being touched', async () => {
+    const first = dayFromNow(-70);
+    const { onSave } = mount({ editing: { id: 7, title: 'Quiz', date: first, time: '7 PM', weekly: true } });
+    expect(weekly().getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryByRole('alert')).toBeNull();
+    type('Event title', 'Pub quiz');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })); });
+    expect(onSave.mock.calls[0][0]).toMatchObject({ title: 'Pub quiz', date: first, weekly: true });
+  });
+
+  test('an old event typed as words needs its date before it can repeat', () => {
+    mount({ editing: { id: 8, title: 'Quiz', date: 'this Friday', time: 'doors 9' } });
+    expect(screen.getByRole('button', { name: 'Save Changes' }).disabled).toBe(false);
+    fireEvent.click(weekly());
+    expect(screen.getByRole('button', { name: 'Save Changes' }).disabled).toBe(true);
+    pick(dayFromNow(1));
+    expect(screen.getByRole('button', { name: 'Save Changes' }).disabled).toBe(false);
+  });
+
+  test('the switch is sent with every save, and kept on the owner\'s row', () => {
+    expect(DASH.match(/repeatsWeekly: form\.weekly \}\);/g)).toHaveLength(2);
+    expect(DASH).toContain('weekly: saved.repeats_weekly === true });');
+    expect(APP).toContain('weekly: e.repeats_weekly === true,');
+  });
+});
+
 describe('the dashboard around the form', () => {
   test('the form carries no line about who will see the event', () => {
     expect(APP).not.toContain('eventAudienceLine');
@@ -127,9 +170,9 @@ describe('the dashboard around the form', () => {
   });
 
   test('says under each event whether people can see it, and dates read as days', () => {
-    expect(DASH).toContain("import { eventWhenLine, EVENT_STATUS_LINE } from '../lib/venueEvents';");
+    expect(DASH).toContain("import { eventWhenLine, weeklyWhenLine, EVENT_STATUS_LINE } from '../lib/venueEvents';");
     expect(DASH).toContain('const statusLine = hidden ? null : (EVENT_STATUS_LINE[event.public_status] || null);');
-    expect(DASH).toContain('const when = eventWhenLine(event.date, event.time, undefined, words);');
+    expect(DASH).toContain('const when = event.weekly ? weeklyWhenLine(event.date, event.time) : eventWhenLine(event.date, event.time, undefined, words);');
     expect(DASH).not.toContain("[event.date, event.time].filter(Boolean).join(' at ')");
   });
 

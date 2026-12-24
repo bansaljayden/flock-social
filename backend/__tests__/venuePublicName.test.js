@@ -21,6 +21,7 @@ const PLACE = 'ChIJStubCopperKettleTap02';
 let world;
 let queries;
 let unknown;
+let eventReads;
 let failNext = false;
 
 const NAME_SQL = 'SELECT vp.business_name, vp.category FROM venue_profiles vp JOIN users u ON u.id = vp.user_id AND u.is_banned IS NOT TRUE WHERE vp.google_place_id = $1 AND vp.verified = true ORDER BY vp.id DESC LIMIT 1';
@@ -36,6 +37,12 @@ pool.query = async (sql, params) => {
       .filter((p) => owners.has(p.user_id) && owners.get(p.user_id).is_banned !== true)
       .sort((a, b) => b.id - a.id)[0];
     return hit ? { rows: [{ business_name: hit.business_name, category: hit.category ?? null }], rowCount: 1 } : { rows: [], rowCount: 0 };
+  }
+  if (flat.startsWith('SELECT e.id, e.title, e.event_date, e.event_time, e.repeats_weekly FROM venue_events e JOIN venue_profiles vp')) {
+    if (world.eventsFail) throw new Error('connection terminated: host db.internal');
+    eventReads.push(params);
+    const rows = params[0] === PLACE ? world.events : [];
+    return { rows, rowCount: rows.length };
   }
   unknown.push(flat);
   return { rows: [], rowCount: 0 };
@@ -58,7 +65,9 @@ test.beforeEach(() => {
   world = {
     users: [{ id: 7, is_banned: false }, { id: 8, is_banned: true }, { id: 9, is_banned: null }],
     profiles: [{ id: 3, user_id: 7, google_place_id: PLACE, business_name: 'Copper Kettle Tap Room', verified: true }],
+    events: [],
   };
+  eventReads = [];
   queries = [];
   unknown = [];
   signInAsked = 0;
@@ -95,6 +104,42 @@ test('a place says which hours fit it, and an evening one says nothing', async (
     world.profiles[0].category = category;
     assert.deepStrictEqual((await get(`/api/venues/public-name/${PLACE}`)).body, { name: 'Copper Kettle Tap Room' }, String(category));
   }
+});
+
+// The dates are on the real clock, which the route judges them by.
+const dayAhead = (n) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+test('what is on there next comes with the name, for someone with no account', async () => {
+  world.events = [
+    { id: 41, title: 'Quiz', event_date: dayAhead(-14), event_time: '7 PM', repeats_weekly: true },
+    { id: 42, title: 'Wine tasting', event_date: dayAhead(2), event_time: '6 PM', repeats_weekly: false },
+    { id: 43, title: 'Open mic', event_date: dayAhead(9), event_time: 'doors at 9', repeats_weekly: false },
+  ];
+  const r = await get(`/api/venues/public-name/${PLACE}`);
+  assert.strictEqual(r.status, 200);
+  // The tasting is about drinks and nobody here has said their age.
+  assert.deepStrictEqual(r.body.events, [
+    { title: 'Quiz', event_date: dayAhead(0), event_time: '7 PM', starts_at: '19:00', repeats_weekly: true },
+    { title: 'Open mic', event_date: dayAhead(9), event_time: 'doors at 9' },
+  ]);
+  // Read for nobody in particular: no account's reports are looked up.
+  assert.deepStrictEqual(eventReads.map((p) => [p[0], p[2]]), [[PLACE, null]]);
+  assert.strictEqual(r.cache, 'no-store');
+
+  world.events = Array.from({ length: 9 }, (_, i) => ({ id: i, title: `Night ${i}`, event_date: dayAhead(i + 1), event_time: null, repeats_weekly: false }));
+  assert.deepStrictEqual((await get(`/api/venues/public-name/${PLACE}`)).body.events.map((e) => e.title), ['Night 0', 'Night 1', 'Night 2', 'Night 3', 'Night 4']);
+});
+
+test('the name still comes when the events cannot be read, and an unchecked claim\'s are never asked for', async () => {
+  world.eventsFail = true;
+  const r = await get(`/api/venues/public-name/${PLACE}`);
+  assert.strictEqual(r.status, 200);
+  assert.deepStrictEqual(r.body, { name: 'Copper Kettle Tap Room' });
+  world.eventsFail = false;
+  world.events = [{ id: 41, title: 'Quiz', event_date: dayAhead(3), event_time: null, repeats_weekly: false }];
+  world.profiles[0].verified = false;
+  assert.strictEqual((await get(`/api/venues/public-name/${PLACE}`)).status, 404);
+  assert.deepStrictEqual(eventReads, []);
 });
 
 test('an unchecked claim gets the same answer as no venue at all', async () => {

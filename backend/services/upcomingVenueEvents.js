@@ -1,0 +1,48 @@
+// A verified venue's upcoming events, as people see them: on its card (routes/venueDashboard.js) and
+// on its /plan/ page, which someone with no account opens (routes/venueSearch.js).
+const pool = require('../config/database');
+const { dayOfEvent, eventTimeMinutes, firstUpcomingDay, soonestFirst } = require('../utils/venueEventDate');
+
+const two = (n) => String(n).padStart(2, '0');
+
+// - An event typed as free text by the old editor ("Friday") is never shown: nobody can say which
+//   Friday.
+// - One this viewer reported is gone for them at once, and for everyone once a moderator takes it
+//   down. Someone with no account has no viewerId.
+// - One that repeats carries its next date. starts_at is there when the typed time can be read.
+async function upcomingVenueEvents(placeId, { viewerId = null, now = new Date() } = {}) {
+  const { rows } = await pool.query(
+    `SELECT e.id, e.title, e.event_date, e.event_time, e.repeats_weekly FROM venue_events e
+     JOIN venue_profiles vp ON vp.user_id = e.venue_user_id
+       AND vp.google_place_id = e.google_place_id
+       AND vp.verified = true
+     JOIN users ou ON ou.id = vp.user_id AND ou.is_banned IS NOT TRUE
+     WHERE e.google_place_id = $1
+       AND COALESCE(e.is_hidden, false) = false
+       AND e.owner_deleted_at IS NULL
+       AND btrim(e.event_date) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+       AND (e.repeats_weekly OR btrim(e.event_date) >= $2)
+       AND NOT EXISTS (
+         SELECT 1 FROM content_reports cr
+         WHERE cr.content_type = 'venue_event' AND cr.content_id = e.id AND cr.reporter_id = $3::int
+       )
+     ORDER BY btrim(e.event_date) ASC, e.created_at ASC, e.id ASC
+     LIMIT 50`,
+    [placeId, firstUpcomingDay(now), viewerId]
+  );
+  return soonestFirst(rows.flatMap((e) => {
+    const day = dayOfEvent(e, now);
+    if (day === null) return [];
+    const mins = eventTimeMinutes(e.event_time);
+    return [{
+      id: e.id,
+      title: e.title,
+      event_date: day,
+      event_time: e.event_time,
+      ...(mins === null ? {} : { starts_at: `${two(Math.floor(mins / 60))}:${two(mins % 60)}` }),
+      ...(e.repeats_weekly === true ? { repeats_weekly: true } : {}),
+    }];
+  }));
+}
+
+module.exports = { upcomingVenueEvents };

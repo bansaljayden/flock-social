@@ -70,7 +70,9 @@ describe('the page only sells things that exist', () => {
     // GET /public-events/:placeId now fills the venue card's "Happening here" for anyone
     // signed in to the web app, and only for a venue holding a VERIFIED claim.
     const route = fs.readFileSync(path.join(REPO, 'backend', 'routes', 'venueDashboard.js'), 'utf8');
-    expect(route).toMatch(/router\.get\('\/public-events\/:placeId'[\s\S]{0,1200}AND vp\.verified = true/);
+    expect(route).toMatch(/router\.get\('\/public-events\/:placeId'[\s\S]{0,400}await upcomingVenueEvents\(/);
+    const read = fs.readFileSync(path.join(REPO, 'backend', 'services', 'upcomingVenueEvents.js'), 'utf8');
+    expect(read).toMatch(/FROM venue_events e[\s\S]{0,200}AND vp\.verified = true/);
     const venueCard = visible.slice(visible.indexOf('id="venues"'), visible.indexOf('lp-cta'));
     expect(venueCard.length).toBeGreaterThan(200);
     const sentences = venueCard.replace(/\s+/g, ' ').split(/(?<=[.!?])\s+|<[^>]*>|"/);

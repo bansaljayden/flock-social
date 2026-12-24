@@ -23,7 +23,8 @@ const { venueEventIsOver21, viewerKnownOver21 } = require('../utils/over21');
 const { activeDealsForVenues } = require('../utils/venueDeals');
 // When a venue event is on and whether it has passed: only a real calendar date
 // can be shown to anyone (utils/venueEventDate.js says why).
-const { eventDay, isUpcoming, firstUpcomingDay, soonestFirst, eventDayProblem } = require('../utils/venueEventDate');
+const { eventDay, isUpcoming, dayOfEvent, eventDayProblem } = require('../utils/venueEventDate');
+const { upcomingVenueEvents } = require('../services/upcomingVenueEvents');
 
 const router = express.Router();
 router.use(authenticate);
@@ -246,7 +247,7 @@ router.delete('/promotions/:id', param('id').isInt({ min: 1, max: INT4_MAX }), a
 function eventPublicStatus(e, venue, now = new Date()) {
   if (!e) return null;
   if (e.is_hidden === true) return 'hidden';
-  const day = eventDay(e.event_date);
+  const day = dayOfEvent(e, now);
   if (!day) return 'needs_date';
   if (!isUpcoming(day, now)) return 'past';
   if (!venue || e.google_place_id !== venue.google_place_id) return 'other_place';
@@ -268,7 +269,7 @@ router.get('/events', async (req, res) => {
     // `public_status` answers the other question an owner has about an event they typed
     // in, whether people can see it (eventPublicStatus above).
     const now = new Date();
-    const events = rows.map((e) => ({ ...e, hidden_by_moderation: e.is_hidden === true, public_status: eventPublicStatus(e, venue, now) }));
+    const events = rows.map((e) => ({ ...e, hidden_by_moderation: e.is_hidden === true, public_status: eventPublicStatus(e, venue, now), next_date: dayOfEvent(e, now) }));
     res.json({ events });
   } catch (err) {
     console.error('Get events error:', err);
@@ -285,6 +286,7 @@ router.post('/events', [
   freeText(body('eventDate').optional({ nullable: true }), 'event date').isLength({ max: 40 }).withMessage('Event date is too long (max 40 characters)'),
   freeText(body('eventTime').optional({ nullable: true }), 'event time').isLength({ max: 40 }).withMessage('Event time is too long (max 40 characters)'),
   scalarOnly(body('capacity').optional({ nullable: true }), 'capacity').isInt({ min: 1, max: INT4_MAX }).withMessage('Capacity must be a whole number of people'),
+  body('repeatsWeekly').optional({ nullable: true }).isBoolean({ strict: true }).withMessage('Every week is either on or off'),
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -294,24 +296,27 @@ router.post('/events', [
     for (const field of ['title', 'eventDate', 'eventTime']) {
       if (req.body[field] && rejectIfProfane(res, req.body[field])) return;
     }
+    const { title, eventDate, eventTime, capacity } = req.body;
+    const repeatsWeekly = req.body.repeatsWeekly === true;
     // A date from the picker has to be a real day within the next year. Free
-    // text from an older app is not judged (utils/venueEventDate.js).
-    const dateProblem = eventDayProblem(req.body.eventDate);
+    // text from an older app is not judged (utils/venueEventDate.js), except that
+    // a weekly event is on its first date's day of the week and so needs one.
+    const dateProblem = eventDayProblem(eventDate)
+      || (repeatsWeekly && !eventDay(eventDate) ? 'Pick its first date on the calendar.' : null);
     if (dateProblem) return res.status(400).json({ error: dateProblem });
 
     const venue = await getVenueCtx(req.user.id);
     if (!venue) return res.status(404).json({ error: 'No venue profile found' });
 
-    const { title, eventDate, eventTime, capacity } = req.body;
     // No capacity given is no capacity.
     const { rows } = await pool.query(
-      `INSERT INTO venue_events (venue_user_id, google_place_id, title, event_date, event_time, capacity)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [req.user.id, venue.google_place_id, title, eventDate || null, eventTime || null, capacity == null ? null : capacity]
+      `INSERT INTO venue_events (venue_user_id, google_place_id, title, event_date, event_time, capacity, repeats_weekly)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [req.user.id, venue.google_place_id, title, eventDate || null, eventTime || null, capacity == null ? null : capacity, repeatsWeekly]
     );
     // The same answer GET /events gives, so the owner's list can say at once
     // whether people can see what was just saved.
-    res.status(201).json({ ...rows[0], public_status: eventPublicStatus(rows[0], venue) });
+    res.status(201).json({ ...rows[0], public_status: eventPublicStatus(rows[0], venue), next_date: dayOfEvent(rows[0]) });
   } catch (err) {
     console.error('Create event error:', err);
     res.status(500).json({ error: 'Failed to create event' });
@@ -328,6 +333,7 @@ router.put('/events/:id', [
   freeText(body('eventDate').optional({ nullable: true }), 'event date').isLength({ max: 40 }).withMessage('Event date is too long (max 40 characters)'),
   freeText(body('eventTime').optional({ nullable: true }), 'event time').isLength({ max: 40 }).withMessage('Event time is too long (max 40 characters)'),
   scalarOnly(body('capacity').optional({ nullable: true }), 'capacity').isInt({ min: 1, max: INT4_MAX }).withMessage('Capacity must be a whole number of people'),
+  body('repeatsWeekly').optional({ nullable: true }).isBoolean({ strict: true }).withMessage('Every week is either on or off'),
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -342,8 +348,9 @@ router.put('/events/:id', [
 
     // An endpoint that reports success for work the product declines to honour is worse
     // than one that says no.
-    const { title, eventDate, eventTime, capacity } = req.body;
-    // The title stays COALESCE: it cannot be empty.
+    const { title, eventDate, eventTime, capacity, repeatsWeekly } = req.body;
+    // The title stays COALESCE: it cannot be empty. An app from before weekly events sends no
+    // repeatsWeekly, which leaves it as it was.
     const sent = (k) => Object.prototype.hasOwnProperty.call(req.body, k);
     const { rows } = await pool.query(
       `WITH target AS (
@@ -356,6 +363,7 @@ router.put('/events/:id', [
            event_date = CASE WHEN $7::boolean THEN $2 ELSE event_date END,
            event_time = CASE WHEN $8::boolean THEN $3 ELSE event_time END,
            capacity = CASE WHEN $9::boolean THEN $4 ELSE capacity END,
+           repeats_weekly = COALESCE($10::boolean, repeats_weekly),
            updated_at = NOW()
          WHERE id = $5 AND venue_user_id = $6
            AND EXISTS (SELECT 1 FROM target t WHERE t.is_hidden = false)
@@ -364,7 +372,7 @@ router.put('/events/:id', [
        SELECT t.is_hidden AS target_hidden, u.*
        FROM target t LEFT JOIN upd u ON true`,
       [title || null, eventDate || null, eventTime || null, capacity == null ? null : capacity, req.params.id, req.user.id,
-        sent('eventDate'), sent('eventTime'), sent('capacity')]
+        sent('eventDate'), sent('eventTime'), sent('capacity'), typeof repeatsWeekly === 'boolean' ? repeatsWeekly : null]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'Event not found' });
     const row = rows[0];
@@ -386,7 +394,7 @@ router.put('/events/:id', [
     } catch (venueErr) {
       console.error('Event status read failed:', venueErr.message);
     }
-    res.json({ ...event, public_status: venue ? eventPublicStatus(event, venue) : null });
+    res.json({ ...event, public_status: venue ? eventPublicStatus(event, venue) : null, next_date: dayOfEvent(event) });
   } catch (err) {
     console.error('Update event error:', err);
     res.status(500).json({ error: 'Failed to update event' });
@@ -945,37 +953,14 @@ router.get('/public-promotions/:placeId', placeIdParam, async (req, res) => {
 });
 
 // GET /api/venue-dashboard/public-events/:placeId: a venue's upcoming events, for the venue card's
-// "Happening here". Signed-in users only.
-// - An event typed as free text by the old editor ("Friday") is never shown: nobody can say which
-//   Friday.
-// - One this viewer reported is hidden from them at once, and from everyone once a moderator takes
-//   it down.
-// - One about drinks shows only when we know the viewer is 21 (utils/over21.js).
+// "Happening here". Signed-in users only. One about drinks shows only when we know the viewer is 21
+// (utils/over21.js).
 router.get('/public-events/:placeId', placeIdParam, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
 
-    const { rows } = await pool.query(
-      `SELECT e.id, e.title, e.event_date, e.event_time FROM venue_events e
-       JOIN venue_profiles vp ON vp.user_id = e.venue_user_id
-         AND vp.google_place_id = e.google_place_id
-         AND vp.verified = true
-       JOIN users ou ON ou.id = vp.user_id AND ou.is_banned IS NOT TRUE
-       WHERE e.google_place_id = $1
-         AND COALESCE(e.is_hidden, false) = false
-         AND e.owner_deleted_at IS NULL
-         AND btrim(e.event_date) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-         AND btrim(e.event_date) >= $2
-         AND NOT EXISTS (
-           SELECT 1 FROM content_reports cr
-           WHERE cr.content_type = 'venue_event' AND cr.content_id = e.id AND cr.reporter_id = $3
-         )
-       ORDER BY btrim(e.event_date) ASC, e.created_at ASC, e.id ASC
-       LIMIT 50`,
-      [req.params.placeId, firstUpcomingDay(), req.user.id]
-    );
-    let served = soonestFirst(rows.filter((e) => eventDay(e.event_date) !== null));
+    let served = await upcomingVenueEvents(req.params.placeId, { viewerId: req.user.id });
     // Same rule and the same economy as the promotions read: the birthday is
     // read only when a drink event is in the set.
     if (served.some(venueEventIsOver21) && !(await viewerKnownOver21(pool, req.user.id))) {

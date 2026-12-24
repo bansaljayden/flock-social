@@ -138,7 +138,66 @@ test('only upcoming events with a real date reach the card, soonest first', asyn
   assert.deepStrictEqual(titles(events), ['Tonight', 'Karaoke', 'Comedy hour', 'Trivia', 'Late set']);
   // What a card needs and nothing about the owner: no account id, no
   // capacity, no flags.
-  for (const e of events) assert.deepStrictEqual(Object.keys(e).sort(), ['event_date', 'event_time', 'id', 'title']);
+  for (const e of events) {
+    assert.deepStrictEqual(Object.keys(e).filter((k) => k !== 'starts_at').sort(), ['event_date', 'event_time', 'id', 'title']);
+  }
+  // A time that can be read comes as a clock time too, for a plan started from the event.
+  assert.deepStrictEqual(events.map((e) => e.starts_at), [undefined, '21:00', '18:00', '20:00', undefined]);
+});
+
+test('a weekly event is on the card at its next date for as long as the owner keeps it', async () => {
+  const place = newPlace();
+  const owner = await venue('Quiz Bar', place);
+  const viewer = await user('ViewerWeekly');
+  const first = dayAhead(-20);
+  const made = await event(owner, place, 'Quiz', first, { time: '7 PM' });
+  assert.deepStrictEqual(await card(viewer, place), [], 'a single night that has passed is gone');
+
+  const on = await call('PUT', `/api/venue-dashboard/events/${made.id}`, owner, { repeatsWeekly: true });
+  assert.strictEqual(on.status, 200, JSON.stringify(on.body));
+  assert.strictEqual(on.body.public_status, 'shown');
+  assert.strictEqual(on.body.event_date, first, 'its first date stays as the owner gave it');
+  const next = on.body.next_date;
+  assert.strictEqual(new Date(next).getUTCDay(), new Date(first).getUTCDay());
+  const { firstUpcomingDay } = require('../utils/venueEventDate');
+  assert.ok(next >= firstUpcomingDay() && next < dayAhead(8), next);
+
+  await event(owner, place, 'Far off', dayAhead(30));
+  assert.deepStrictEqual(await card(viewer, place).then((l) => l.map((e) => [e.title, e.event_date, e.starts_at, e.repeats_weekly])), [
+    ['Quiz', next, '19:00', true],
+    ['Far off', dayAhead(30), undefined, undefined],
+  ]);
+  const mine = await call('GET', '/api/venue-dashboard/events', owner);
+  const row = mine.body.events.find((e) => e.id === made.id);
+  assert.deepStrictEqual([row.repeats_weekly, row.next_date, row.public_status], [true, next, 'shown']);
+
+  // An app from before weekly events edits it without a word about the repeat, which stays.
+  const renamed = await call('PUT', `/api/venue-dashboard/events/${made.id}`, owner, { title: 'Pub quiz', eventDate: first, eventTime: '7 PM' });
+  assert.strictEqual(renamed.body.repeats_weekly, true);
+  const off = await call('PUT', `/api/venue-dashboard/events/${made.id}`, owner, { repeatsWeekly: false });
+  assert.strictEqual(off.body.public_status, 'past');
+  assert.deepStrictEqual(titles(await card(viewer, place)), ['Far off']);
+});
+
+test('a weekly event is made with its first date, which can be weeks away', async () => {
+  const place = newPlace();
+  const owner = await venue('League Lanes', place);
+  const viewer = await user('ViewerLeague');
+  for (const eventDate of [undefined, null, '', 'Tuesdays']) {
+    const r = await call('POST', '/api/venue-dashboard/events', owner, { title: 'League night', eventDate, repeatsWeekly: true });
+    assert.strictEqual(r.status, 400, String(eventDate));
+    assert.match(r.body.error, /first date/);
+  }
+  for (const repeatsWeekly of ['true', 1, 'weekly']) {
+    const r = await call('POST', '/api/venue-dashboard/events', owner, { title: 'League night', eventDate: dayAhead(3), repeatsWeekly });
+    assert.strictEqual(r.status, 400, String(repeatsWeekly));
+  }
+  const made = await call('POST', '/api/venue-dashboard/events', owner, { title: 'League night', eventDate: dayAhead(17), eventTime: '18:30', repeatsWeekly: true });
+  assert.strictEqual(made.status, 201, JSON.stringify(made.body));
+  assert.deepStrictEqual([made.body.repeats_weekly, made.body.next_date, made.body.public_status], [true, dayAhead(17), 'shown']);
+  assert.deepStrictEqual((await card(viewer, place)).map((e) => [e.event_date, e.starts_at, e.repeats_weekly]), [[dayAhead(17), '18:30', true]]);
+  const once = await call('POST', '/api/venue-dashboard/events', owner, { title: 'One night', eventDate: dayAhead(4) });
+  assert.strictEqual(once.body.repeats_weekly, false);
 });
 
 test('a date stored with spaces around it reads the same on the card as on the owner\'s list', async () => {

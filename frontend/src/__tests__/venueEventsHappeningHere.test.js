@@ -22,7 +22,7 @@ jest.mock('../services/api', () => ({
 const SectionModule = require('../components/overlays/VenueEventsSection');
 const VenueDetailSheet = require('../components/overlays/VenueDetailSheet').default;
 const {
-  parseEventDay, eventDayLabel, eventWhenLine, eventPickerBounds, localDayString, EVENT_STATUS_LINE,
+  parseEventDay, eventDayLabel, eventWhenLine, weeklyWhenLine, eventPlanWhen, planDayChoice, eventPickerBounds, localDayString, EVENT_STATUS_LINE,
 } = require('../lib/venueEvents');
 
 const VenueEventsSection = SectionModule.default;
@@ -88,6 +88,49 @@ describe('the dates read on the reader\'s own calendar', () => {
     expect(eventWhenLine('2026-10-22', '25:99', NOW)).toBe('Tomorrow · 25:99');
     expect(eventWhenLine(null, null, NOW)).toBe('');
     expect(`${eventWhenLine('2026-10-22', '9 PM', NOW)}`).not.toMatch(/—/);
+  });
+
+  test('a weekly event is every Tuesday, but today on its day and tomorrow the day before', () => {
+    const line = (date) => eventWhenLine(date, '19:00', NOW, { weekly: true });
+    expect(line('2026-10-21')).toBe('Today · 7 PM');
+    expect(line('2026-10-22')).toBe('Tomorrow · 7 PM');
+    expect(line('2026-10-27')).toBe('Every Tuesday · 7 PM');
+    // Still served the morning after its night.
+    expect(line('2026-10-20')).toBe('Every Tuesday · 7 PM');
+    // One that has not begun says when it does.
+    expect(line('2026-11-03')).toBe('Tue, Nov 3 · 7 PM');
+  });
+
+  test('the owner\'s list says which day a weekly event is on, and from when while that is far off', () => {
+    expect(weeklyWhenLine('2026-08-04', '7 PM', NOW)).toBe('Every Tuesday · 7 PM');
+    expect(weeklyWhenLine('2026-10-21', null, NOW)).toBe('Every Wednesday');
+    expect(weeklyWhenLine('2026-10-27', '19:30', NOW)).toBe('Every Tuesday · 7:30 PM');
+    expect(weeklyWhenLine('2026-11-03', '7 PM', NOW)).toBe('Every Tuesday from Nov 3 · 7 PM');
+    expect(weeklyWhenLine('Tuesdays', '7 PM', NOW)).toBe('Tuesdays · 7 PM');
+  });
+
+  test('a plan from an event starts on its next night, and never on one that has gone', () => {
+    const plan = (e) => eventPlanWhen(e, NOW);
+    expect(plan({ event_date: '2026-10-24', starts_at: '19:30' })).toEqual({ day: '2026-10-24', time: '7:30 PM' });
+    expect(plan({ event_date: '2026-10-24', event_time: 'doors at 9' })).toEqual({ day: '2026-10-24', time: null });
+    // Tonight, an hour from now and an hour ago: it is eight in the evening.
+    expect(plan({ event_date: '2026-10-21', starts_at: '21:00' })).toEqual({ day: '2026-10-21', time: '9 PM' });
+    expect(plan({ event_date: '2026-10-21', starts_at: '19:00' })).toEqual({ day: '2026-10-21', time: null });
+    expect(plan({ event_date: '2026-10-20', starts_at: '21:00' })).toBeNull();
+    expect(plan({ event_date: 'Friday', starts_at: '21:00' })).toBeNull();
+    expect(plan(null)).toBeNull();
+    // A weekly one that has started, or was last night, is next week's.
+    const weekly = { repeats_weekly: true };
+    expect(plan({ ...weekly, event_date: '2026-10-21', starts_at: '21:00' })).toEqual({ day: '2026-10-21', time: '9 PM' });
+    expect(plan({ ...weekly, event_date: '2026-10-21', starts_at: '20:00' })).toEqual({ day: '2026-10-28', time: '8 PM' });
+    expect(plan({ ...weekly, event_date: '2026-10-20', starts_at: '19:00' })).toEqual({ day: '2026-10-27', time: '7 PM' });
+    expect(plan({ ...weekly, event_date: '2026-10-21' })).toEqual({ day: '2026-10-21', time: null });
+  });
+
+  test('that day in the create form\'s own words', () => {
+    expect(planDayChoice('2026-10-21', NOW)).toBe('Tonight');
+    expect(planDayChoice('2026-10-22', NOW)).toBe('Tomorrow');
+    expect(planDayChoice('2026-10-23', NOW)).toBe('2026-10-23');
   });
 
   test('the picker offers today through a year on, inside what the server takes', () => {
@@ -195,6 +238,25 @@ describe('the Happening here section', () => {
     expect(onReport.mock.calls[0][0]).toMatchObject({ id: 32, title: 'Trivia night' });
   });
 
+  test('an event starts a flock from its card, with its next night', () => {
+    const onPlan = jest.fn();
+    const events = [
+      { id: 41, title: 'Quiz', event_date: dayFromNow(4), event_time: '19:00', starts_at: '19:00', repeats_weekly: true },
+      { id: 42, title: 'Last night', event_date: dayFromNow(-1), event_time: '9 PM', starts_at: '21:00' },
+    ];
+    mount({ events, onPlan });
+    // One that has gone by is still listed until the morning, with nothing to start.
+    expect(screen.getAllByRole('button', { name: /^Start a flock for/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Start a flock for Quiz' }));
+    expect(onPlan).toHaveBeenCalledTimes(1);
+    expect(onPlan.mock.calls[0]).toEqual([events[0], { day: dayFromNow(4), time: '7 PM' }]);
+  });
+
+  test('a card that cannot start one offers none', () => {
+    mount();
+    expect(screen.queryByRole('button', { name: /Start a flock/ })).toBeNull();
+  });
+
   test('a long list shows the first few and offers the rest', () => {
     mount({ events: EVENTS });
     expect(FIRST_SHOWN).toBe(3);
@@ -275,6 +337,31 @@ describe('on the venue card', () => {
     for (const img of section.querySelectorAll('img')) expect(img.getAttribute('src')).toBe(`${PHOTO}&seed=1`);
   });
 
+  test('Start a flock on an event opens the create form with the place, the event and its night', () => {
+    const p = props();
+    render(React.createElement(VenueDetailSheet, p));
+    fireEvent.click(screen.getByRole('button', { name: 'Start a flock for Trivia night' }));
+    expect(p.planVenueEvent).toHaveBeenCalledTimes(1);
+    const [venue, when] = p.planVenueEvent.mock.calls[0];
+    expect(venue).toMatchObject({ name: 'The Copper Finch', place_id: 'ChIJcopperFinch01', event_name: 'Trivia night' });
+    // The day and hour stay the person's to change, so no fixed event time goes with them.
+    expect(Object.keys(venue).filter((k) => /^event_(date|time)/.test(k))).toEqual([]);
+    expect(when).toEqual({ day: dayFromNow(1), time: null });
+    expect(p.setVenueDetailModal).toHaveBeenCalledWith(null);
+    expect(p.setCurrentScreen).toHaveBeenCalledWith('create');
+    // The place on its own is not picked as well.
+    expect(p.setSelectedVenueForCreate).not.toHaveBeenCalled();
+  });
+
+  test('a card opened to pick a place for something else, or by the owner, starts no flock from an event', () => {
+    for (const over of [{ pickingVenueForDm: true }, { pickingVenueForFlockId: 7 }, { venueDetailReturnTo: { tab: 'chat', screen: 'chatDetail', flockId: 7 } }, { venueOwnerView: true }]) {
+      const { unmount } = render(React.createElement(VenueDetailSheet, props(over)));
+      expect(screen.getByRole('heading', { name: /Happening here/ })).toBeTruthy();
+      expect([over, screen.queryAllByRole('button', { name: /^Start a flock/ }).length]).toEqual([over, 0]);
+      unmount();
+    }
+  });
+
   test('a venue with no events looks exactly as it did', () => {
     render(React.createElement(VenueDetailSheet, props({ venueDetailEvents: [] })));
     expect(screen.queryByText(/Happening here/)).toBeNull();
@@ -303,6 +390,28 @@ describe('App.js loads, retracts and hands over the list', () => {
     const branch = APP.slice(APP.indexOf("        case 'venue_event':"), APP.indexOf("        case 'venue_review':"));
     expect(branch).toContain('if (hidden) setVenueDetailEvents(prev => dropContentById(prev, ev.contentId));');
     expect(APP).toContain("if (ev.contentType === 'venue_event') setVenueDetailEvents(prev => dropContentById(prev, ev.contentId));");
+  });
+
+  // App.js's own handler, run against spies.
+  test('the create form takes the event\'s night, and an event with no hour starts on the place\'s usual one', () => {
+    const { hoursForVenue } = require('../lib/planHours');
+    const at = APP.indexOf('  const planVenueEvent = useCallback(');
+    const src = APP.slice(at, APP.indexOf('  }, []);', at) + '  }, []);'.length);
+    const calls = {};
+    const spy = (name) => (v) => { calls[name] = v; };
+    const planAutoWhenRef = { current: { date: 'Tonight', time: '9 PM' } };
+    // eslint-disable-next-line no-new-func
+    const run = new Function('useCallback', 'planAutoWhenRef', 'setSelectedVenueForCreate', 'setFlockDate', 'setFlockTime', 'planDayChoice', 'hoursForVenue', `${src}\nreturn planVenueEvent;`)(
+      (fn) => fn, planAutoWhenRef, spy('venue'), spy('day'), spy('hour'), planDayChoice, hoursForVenue
+    );
+    const bar = { name: 'The Copper Finch', type: 'Bar', event_name: 'Quiz' };
+    run(bar, { day: dayFromNow(4), time: '7 PM' });
+    expect(calls).toEqual({ venue: bar, day: dayFromNow(4), hour: '7 PM' });
+    // The form no longer takes an hour it had moved to by itself for one nobody picked.
+    expect(planAutoWhenRef.current).toBeNull();
+    run({ name: 'Juniper Beans', type: 'Cafe' }, { day: dayFromNow(1), time: null });
+    expect([calls.day, calls.hour]).toEqual(['Tomorrow', '11 AM']);
+    expect(APP).toContain('planVenueEvent={planVenueEvent}');
   });
 
   test('the sheet is handed the list', () => {

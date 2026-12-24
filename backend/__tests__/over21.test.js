@@ -320,7 +320,7 @@ const WINE = { id: 22, title: 'Wine tasting', event_date: dayAhead(5), event_tim
 // Nothing in the title, and the time box says it.
 const AFTER = { id: 23, title: 'Open mic', event_date: dayAhead(6), event_time: 'happy hour first' };
 const scriptEvents = (rows, ...extra) => {
-  handlers = [[/^SELECT e\.id, e\.title, e\.event_date, e\.event_time FROM venue_events e/, () => ({ rows })], ...extra];
+  handlers = [[/^SELECT e\.id, e\.title, e\.event_date, e\.event_time, e\.repeats_weekly FROM venue_events e/, () => ({ rows })], ...extra];
 };
 const eventIds = (res) => res.body.events.map((e) => e.id);
 
@@ -466,24 +466,21 @@ test('Birdie is handed a deal only through the 21 rule, and no event', () => {
   assert.match(read('utils/venueDeals.js'), /dealsSeenBy\(byPlace, await viewerKnownOver21\(db, viewer \? viewer\.userId : null, now\)\)/);
 });
 
-test('venue events reach their owner, admins, moderators, and the venue card through ONE gated read', () => {
-  // GET /public-events is the one change to that: a single read, gated the way the
-  // promotions read is, with the 21 rule on its way out.
-  const readers = fs.readdirSync(path.join(__dirname, '..', 'routes'))
-    .filter((f) => f.endsWith('.js') && /venue_events/.test(read(`routes/${f}`)))
+test('venue events reach their owner, admins, moderators, and everyone else through ONE gated read', () => {
+  // Everyone else reads services/upcomingVenueEvents.js: a single read, gated the way the
+  // promotions read is, with the 21 rule on both of its ways out.
+  const readersIn = (dir) => fs.readdirSync(path.join(__dirname, '..', dir))
+    .filter((f) => f.endsWith('.js') && /venue_events/.test(read(`${dir}/${f}`)))
     .sort();
-  assert.deepStrictEqual(readers, ['admin.js', 'moderation.js', 'venueDashboard.js']);
+  assert.deepStrictEqual(readersIn('routes'), ['admin.js', 'moderation.js', 'venueDashboard.js']);
+  assert.deepStrictEqual(readersIn('services'), ['upcomingVenueEvents.js']);
   const src = read('routes/venueDashboard.js').replace(/\r\n/g, '\n');
-  // In the dashboard, every read of the table is scoped to the caller's own
-  // rows, except that one.
+  // In the dashboard, every read of the table is scoped to the caller's own rows.
   const reads = src.match(/FROM venue_events[^`']*/g) || [];
   assert.ok(reads.length > 1);
-  const unscoped = reads.filter((r) => !/venue_user_id = \$/.test(r));
-  assert.strictEqual(unscoped.length, 1, unscoped.join('\n---\n'));
-  const at = src.indexOf("router.get('/public-events/:placeId'");
-  assert.ok(at > 0, 'the public read lives in GET /public-events');
-  const route = src.slice(at, src.indexOf('\n});', at));
-  assert.ok(route.includes(unscoped[0].trim()), 'the one unscoped read is the public route');
+  assert.deepStrictEqual(reads.filter((r) => !/venue_user_id = \$/.test(r)), []);
+  const shared = read('services/upcomingVenueEvents.js');
+  assert.strictEqual((shared.match(/FROM venue_events/g) || []).length, 1);
   for (const gate of [
     /AND vp\.verified = true/,
     /JOIN users ou ON ou\.id = vp\.user_id AND ou\.is_banned IS NOT TRUE/,
@@ -491,6 +488,15 @@ test('venue events reach their owner, admins, moderators, and the venue card thr
     /e\.owner_deleted_at IS NULL/,
     /btrim\(e\.event_date\) >= \$2/,
     /cr\.content_type = 'venue_event' AND cr\.content_id = e\.id AND cr\.reporter_id = \$3/,
-    /served\.some\(venueEventIsOver21\) && !\(await viewerKnownOver21\(pool, req\.user\.id\)\)/,
-  ]) assert.match(route, gate);
+  ]) assert.match(shared, gate);
+  const callers = ['routes', 'services'].flatMap((dir) => fs.readdirSync(path.join(__dirname, '..', dir))
+    .filter((f) => f.endsWith('.js') && /await upcomingVenueEvents\(/.test(read(`${dir}/${f}`))));
+  assert.deepStrictEqual(callers, ['venueDashboard.js', 'venueSearch.js']);
+  const at = src.indexOf("router.get('/public-events/:placeId'");
+  assert.ok(at > 0, 'the venue card reads GET /public-events');
+  const route = src.slice(at, src.indexOf('\n});', at));
+  assert.match(route, /upcomingVenueEvents\(req\.params\.placeId, \{ viewerId: req\.user\.id \}\)/);
+  assert.match(route, /served\.some\(venueEventIsOver21\) && !\(await viewerKnownOver21\(pool, req\.user\.id\)\)/);
+  // The /plan/ page is open to anyone, so nobody there is known to be 21.
+  assert.match(read('routes/venueSearch.js'), /await upcomingVenueEvents\(placeId\);\s+return events\.filter\(\(e\) => !venueEventIsOver21\(e\)\)/);
 });

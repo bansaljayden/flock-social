@@ -19,7 +19,7 @@ import { sensorUnitOf, sinceWords } from '../lib/sensorUnit';
 import { DRINK_DEAL_LINE_PROMO } from '../lib/drinkDeals';
 import { PROMO_CUSTOM, PROMO_CUSTOM_MAX, joinPromoChoice } from '../lib/promoChoice';
 // How an event's date reads, and what the list says about who can see it.
-import { eventWhenLine, EVENT_STATUS_LINE } from '../lib/venueEvents';
+import { eventWhenLine, weeklyWhenLine, EVENT_STATUS_LINE } from '../lib/venueEvents';
 import {
   BASE_URL,
   askAdvisor,
@@ -1770,7 +1770,7 @@ export default function VenueDashboard({
                   const hidden = isModerationHidden(event);
                   // A taken-down event's notice is ModerationHiddenNotice below.
                   const statusLine = hidden ? null : (EVENT_STATUS_LINE[event.public_status] || null);
-                  const when = eventWhenLine(event.date, event.time, undefined, words);
+                  const when = event.weekly ? weeklyWhenLine(event.date, event.time) : eventWhenLine(event.date, event.time, undefined, words);
                   return (
                   <div key={event.id} style={{ padding: '10px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-sm)', marginBottom: '8px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -2496,13 +2496,13 @@ export default function VenueDashboard({
               onCancel={closeEventModal}
               onSave={async (form, stillOpen) => {
                 if (!form.title.trim()) return;
-                const toRow = (saved) => ({ id: saved.id, title: saved.title, date: saved.event_date, time: saved.event_time, capacity: saved.capacity, hidden_by_moderation: isModerationHidden(saved), public_status: saved.public_status || null });
+                const toRow = (saved) => ({ id: saved.id, title: saved.title, date: saved.event_date, time: saved.event_time, capacity: saved.capacity, hidden_by_moderation: isModerationHidden(saved), public_status: saved.public_status || null, weekly: saved.repeats_weekly === true });
                 try {
                   if (editingEvent) {
-                    const updated = await updateVenueEvent(editingEvent.id, { title: form.title, eventDate: form.date, eventTime: form.time, capacity: parseInt(form.capacity) || null });
+                    const updated = await updateVenueEvent(editingEvent.id, { title: form.title, eventDate: form.date, eventTime: form.time, capacity: parseInt(form.capacity) || null, repeatsWeekly: form.weekly });
                     setVenueEventsList(prev => prev.map(e => e.id === editingEvent.id ? toRow(updated) : e));
                   } else {
-                    const created = await createVenueEvent({ title: form.title, eventDate: form.date, eventTime: form.time, capacity: parseInt(form.capacity) || null });
+                    const created = await createVenueEvent({ title: form.title, eventDate: form.date, eventTime: form.time, capacity: parseInt(form.capacity) || null, repeatsWeekly: form.weekly });
                     setVenueEventsList(prev => [toRow(created), ...prev]);
                   }
                 } catch (e) {

@@ -286,8 +286,8 @@ test('an edit clears the fields it sends empty and keeps the ones it leaves out'
   let update = null;
   handlers.push([/UPDATE venue_events SET/, (p) => { update = p; return { rows: [{ id: 2, target_hidden: false }] }; }]);
   await call('PUT', '/api/venue-dashboard/events/2', { title: 'Quiz night', eventDate: '', capacity: null });
-  // [title, date, time, capacity, id, owner, sentDate, sentTime, sentCapacity]
-  assert.deepStrictEqual(update.slice(6), [true, false, true]);
+  // [title, date, time, capacity, id, owner, sentDate, sentTime, sentCapacity, everyWeek]
+  assert.deepStrictEqual(update.slice(6), [true, false, true, null]);
   assert.strictEqual(update[1], null);
   assert.strictEqual(update[3], null);
 });
