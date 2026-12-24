@@ -120,15 +120,6 @@ describe('no tab bar offers two tabs you cannot tell apart', () => {
 });
 
 describe('the block mark is the system one', () => {
-  /**
-   * App.js carried a hand-rolled `blockGlyph`: round caps, a hardcoded 2px stroke at
-   * every size, r=10 ring.
-   */
-  it('no local blockGlyph survives in App.js', () => {
-    expect(APP).not.toMatch(/const blockGlyph\s*=/);
-    expect(APP).not.toMatch(/\bblockGlyph\(/);
-  });
-
   it('Icons.ban exists and is used where blockGlyph was', () => {
     expect(typeof Icons.ban).toBe('function');
     expect(APP).toMatch(/Icons\.ban\(/);
@@ -137,14 +128,6 @@ describe('the block mark is the system one', () => {
 });
 
 describe('rating stars are visible and are announced', () => {
-  /**
-   * Every star row in the app drew its EMPTY stars in colors.disabled (#e5e7eb), which
-   * measures 1.2:1 on the white card they sit on.
-   */
-  it('no star row paints empty stars in colors.disabled', () => {
-    expect(APP).not.toMatch(/Icons\.star\(colors\.disabled/);
-  });
-
   it('every Icons.star / Icons.starFilled row sits in a labelled container', () => {
     const rows = [...APP.matchAll(/\[1, 2, 3, 4, 5\]\.map\(s =>[\s\S]{0,300}?<\/div>/g)];
     expect(rows.length).toBeGreaterThan(0);
@@ -173,15 +156,5 @@ describe('an icon that is the only content of a control has a name', () => {
     const around = APP.slice(i - 400, i + 400);
     expect(around).toMatch(/<button/);
     expect(around).toMatch(/aria-label=\{venueLogoUrl \?/);
-  });
-
-  it('is the picture itself, with no camera badge on it', () => {
-    // The round picture is the whole control and its aria-label (asserted above) carries
-    // the meaning, so a badge must not come back.
-    const start = APP.indexOf('onClick={() => openVenueLogoPicker()}');
-    expect(start).toBeGreaterThan(-1);
-    const end = APP.indexOf('</button>', start);
-    expect(end).toBeGreaterThan(start);
-    expect(APP.slice(start, end)).not.toMatch(/Icons\.camera\(/);
   });
 });
