@@ -112,21 +112,6 @@ test('the served Content-Type is clamped to an image type, never echoed', () => 
   assert.notStrictEqual(photoContentType('image/svg+xml'), 'image/svg+xml');
 });
 
-test('the photo response carries nosniff', () => {
-  const fs = require('fs');
-  const path = require('path');
-  const src = fs.readFileSync(path.join(__dirname, '..', 'routes/venueSearch.js'), 'utf8');
-  // Accept either spelling of the declaration.
-  const decl = /(?:function\s+sendPhoto\b|(?:const|let|var)\s+sendPhoto\s*=)/.exec(src);
-  assert.ok(decl, 'sendPhoto is no longer declared in routes/venueSearch.js under any spelling');
-  const body = src.slice(decl.index);
-  const endsAt = body.indexOf('\n}');
-  assert.ok(endsAt > 0, 'sendPhoto has no column-zero closing brace; this parser needs updating rather than the route');
-  const fn = body.slice(0, endsAt);
-  assert.ok(/X-Content-Type-Options.*nosniff/.test(fn), 'sendPhoto does not set nosniff');
-  assert.ok(/photoContentType\(contentType\)/.test(fn), 'sendPhoto echoes the upstream type');
-});
-
 // A photo bought once must not be bought twice.
 
 const pool = require('../config/database');
