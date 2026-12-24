@@ -1,8 +1,3 @@
-/**
- * Which bubble a stored row is, where it goes, and what a late answer from the server may
- * put back.
- */
-
 const fs = require('fs');
 const path = require('path');
 
@@ -133,7 +128,6 @@ describe('an echo settles the bubble that sent it, not the one that looks like i
     const first = bubble(101, '', { clientId: 'cA', type: 'image', image: 'data:image/jpeg;base64,AAA' });
     const second = bubble(102, '', { clientId: 'cB', type: 'image', image: 'data:image/jpeg;base64,BBB' });
     const echo = { id: 900, message_text: '', message_type: 'image', image_url: 'data:image/jpeg;base64,BBB', client_id: 'cB' };
-    // On content alone they are the same send, which was the whole defect.
     expect(H.sameSend(first, echo)).toBe(true);
     expect(H.sameSend(second, echo)).toBe(true);
     // By client id there is exactly one answer.
@@ -1075,7 +1069,6 @@ describe('a photo sent over REST whose row a history read already brought in', (
     expect(run.state.flocks[0].messages.map((m) => m.id)).toEqual([20, 21, bubbleId]);
     run.sends[0].resolve({ message: { id: 21, created_at: AT, status: 'sent' } });
     await done;
-    // One row under id 21, the server's, where there used to be two.
     expect(run.state.flocks[0].messages.map((m) => m.id)).toEqual([20, 21]);
     expect(run.state.flocks[0].messages[1]).toBe(landed);
   });

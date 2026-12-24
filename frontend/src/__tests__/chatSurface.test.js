@@ -10,20 +10,12 @@ const apiPath = path.join(__dirname, '..', 'services', 'api.js');
 const appSource = fs.readFileSync(appPath, 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'ChatDetail.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'DmDetail.js'), 'utf8')
-  // The badge is still server truth and the assertion on it is unchanged; the row that
-  // draws it is simply in a fourth file now.
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'ChatListScreen.js'), 'utf8')
-  // The rule is about the app's long-string sites, not about which file holds them, so
-  // the file is read here rather than the count lowered.
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'PaymentSheets.js'), 'utf8');
 const apiSource = fs.readFileSync(apiPath, 'utf8');
 
-/* The stream itself is `components/chat` NOW, and that is why several counts below
-   dropped from two to one and then to none. */
 const dmScreenSource = fs.readFileSync(path.join(__dirname, '..', 'screens', 'DmDetail.js'), 'utf8');
 const flockScreenSource = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ChatDetail.js'), 'utf8');
-/* A concatenated source cannot tell you that BOTH have the fix; it only tells you that
-   one of them does. */
 const CHAT_SCREENS = [['flock', flockScreenSource], ['DM', dmScreenSource]];
 const chatModule = (f) => fs.readFileSync(path.join(__dirname, '..', 'components', 'chat', f), 'utf8');
 const messageListSource = chatModule('MessageList.js');
