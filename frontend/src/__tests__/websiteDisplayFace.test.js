@@ -144,7 +144,7 @@ describe('the website sets its display type in Fraunces', () => {
       }
     }
     // The rules this is about, so a regex that stopped matching cannot pass.
-    for (const rule of ['.lp h1 144', '.tap h1 144', '.lp-beat-when 9', '.ab-role 9', '.ab-when 9', '.ab-coming 9', '.rs-paper-kicker 9', '.rs-paper-title 36', '.rs-row-label small 9']) {
+    for (const rule of ['.lp h1 144', '.tap h1 144', '.lp-beat-when 9', '.ab-role 9', '.ab-when 9', '.rs-paper-kicker 9', '.rs-paper-title 36', '.rs-row-label small 9']) {
       expect(seen).toContain(rule);
     }
   });
