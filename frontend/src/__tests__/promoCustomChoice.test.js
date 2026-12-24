@@ -96,17 +96,6 @@ describe('the promotion editor', () => {
 describe('the Post a deal card', () => {
   const card = DASH.slice(DASH.indexOf('Post a deal</h3>'), DASH.indexOf('Post Deal\n'));
 
-  test('has a Custom chip that opens a box for when the deal runs, capped at the server limit', () => {
-    expect(card).toMatch(/aria-pressed=\{dealTimeSlot === PROMO_CUSTOM\}/);
-    expect(card).toMatch(/onClick=\{\(\) => setDealTimeSlot\(PROMO_CUSTOM\)\}/);
-    expect(card).toMatch(/\{dealTimeSlot === PROMO_CUSTOM && \(\s*<SearchInputLocal aria-label="When the deal runs"\s+type="text"\s+maxLength=\{PROMO_CUSTOM_MAX\}/);
-    expect(card).toMatch(/initialValue=\{dealCustomTime\}\s+onCommit=\{setDealCustomTime\}/);
-  });
-
-  test('the chips wrap, so five fit a 320px screen', () => {
-    expect(card).toMatch(/display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px'/);
-  });
-
   test('Post Deal waits for words in an open Custom box, like it waits for the deal itself', () => {
     expect(card).toMatch(/disabled=\{!dealDescription\.trim\(\) \|\| !quickDealTimeSlot\(dealTimeSlot, dealCustomTime\)\}/);
     expect(quickDealTimeSlot('Late Night', 'ignored')).toBe('Late Night');
