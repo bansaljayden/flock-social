@@ -1,11 +1,7 @@
 import { localeDate } from '../../lib/localeFormat';
-/**
- * The flat message array, turned into runs. System rows (`message_type === 'system'`, migration
- * 067) belong to nobody, so consecutive ones make one run flagged `isSystem`, with no sender and no
- * bar, which MessageGroup draws centred.
- */
+/** System rows belong to nobody, so consecutive ones make one run with no sender and no bar. */
 
-/** Calendar day of an ISO instant, in the reader's own zone. Null when absent or unparseable. */
+/** In the reader's own zone. Null when absent or unparseable. */
 export function dayKeyOf(iso) {
   if (!iso) return null;
   const d = new Date(iso);
@@ -13,7 +9,6 @@ export function dayKeyOf(iso) {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
 
-/** Today / Yesterday / the weekday / the dated weekday. */
 export function dayLabelOf(iso, now = new Date()) {
   if (!iso) return null;
   const d = new Date(iso);
@@ -27,18 +22,17 @@ export function dayLabelOf(iso, now = new Date()) {
   return localeDate(d, 'en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
-/** A plan event, a join, an unsend trace. Belongs to the room, not to a person. */
+/** Belongs to the room, not to a person. */
 export function isSystemRow(m) {
   return m != null && m.message_type === 'system';
 }
 
-/** Who sent this, as a grouping key, for everyone who is not the viewer. */
+/** For everyone who is not the viewer. */
 function senderKeyOf(m) {
   if (m.senderId != null && m.senderId !== '') return `id:${String(m.senderId)}`;
   return `name:${String(m.sender == null ? '' : m.sender)}`;
 }
 
-/** `firstOfDay` is the boolean the contract asks for. */
 export function groupRows(messages, options = {}) {
   const { myId = null, now } = options;
   const rows = Array.isArray(messages) ? messages : [];
@@ -46,8 +40,8 @@ export function groupRows(messages, options = {}) {
   let lastDayKey = null;
   let current = null;
 
-  /* A sent message keeps the key it was drawn under when the server's id replaces its temporary
-     one, so its photo is not loaded again and a press on it is not lost. */
+  /* A sent message keeps its key when the server's id replaces its temporary one, so its photo
+     is not loaded again. */
   const taken = new Set();
   const rowKeyOf = (m) => {
     const key = m.clientId && !taken.has(m.clientId) ? m.clientId : m.id;
