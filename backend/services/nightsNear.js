@@ -58,4 +58,4 @@ async function nightsNear(at, { viewerId = null, over21 = false, now = new Date(
   }));
 }
 
-module.exports = { nightsAround, nightsNear, NEAR_METRES };
+module.exports = { nightsAround, nightsNear };
