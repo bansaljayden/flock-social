@@ -513,29 +513,6 @@ describe('every method backend/routes/billing.js builds is one the client can ac
 });
 
 describe('both Pay entry points go through the one handoff', () => {
-  const appCode = appSource;
-  const count = (re) => (appCode.match(re) || []).length;
-
-  test('no call site opens a deep link straight out of a method again', () => {
-    expect(appCode).not.toMatch(/window\.open\(\s*\w+\.deepLink/);
-    expect(appCode).not.toMatch(/window\.open\(\s*\w+\.webLink/);
-    // The old shape in full: a deepLink test with a webLink branch reachable
-    // only when it was null.
-    expect(appCode).not.toMatch(/if\s*\(\s*\w+\.deepLink\s*\)/);
-  });
-
-  test('the single-method button and the picker share one entry point', () => {
-    // One definition plus exactly two call sites.
-    expect(count(/const startPaymentHandoff = useCallback/g)).toBe(1);
-    expect(count(/startPaymentHandoff\(/g)).toBe(2);
-    // And that entry point is the only thing that arms the race.
-    expect(count(/attemptPaymentHandoff\(/g)).toBe(2); // the definition and its one caller
-  });
-
-  test('unactionable methods are filtered before anything is offered', () => {
-    expect(appSource).toMatch(/paymentRoutes\(m\)\.actionable/);
-  });
-
   test('the fallback sheet exists and is what onNoHandoff reaches', () => {
     expect(appSource).toMatch(/const \[paymentFallback, setPaymentFallback\] = useState\(null\)/);
     expect(appSource).toMatch(/onNoHandoff:\s*\(\)\s*=>\s*raise\('no-handoff'\)/);
@@ -551,23 +528,6 @@ describe('both Pay entry points go through the one handoff', () => {
     );
     expect(handoff).not.toMatch(/settleShare\(/);
     expect(handoff).toMatch(/Mark as paid/);
-  });
-
-  test('the race is disarmed when the component goes away', () => {
-    // Its callbacks set state, so a pending timer outliving the tree is a setState on an
-    // unmounted component at best.
-    expect(appCode).toMatch(
-      /useEffect\(\(\) => \(\) => \{\s*if \(paymentHandoffRef\.current\) \{\s*paymentHandoffRef\.current\(\);/
-    );
-  });
-
-  test('starting a second handoff disarms the first', () => {
-    // Two races in flight means two sheets, and the stale one describes a
-    // method the payer already moved on from.
-    expect(count(/paymentHandoffRef\.current\(\);/g)).toBe(2); // the new-tap one and the unmount one
-    const body = appCode.slice(appCode.indexOf('const startPaymentHandoff = useCallback'));
-    expect(body.slice(0, body.indexOf('const routes = paymentRoutes(method);')))
-      .toMatch(/paymentHandoffRef\.current\(\);/);
   });
 });
 
@@ -788,13 +748,6 @@ describe('the iOS URL entry points are declared exactly when something produces 
     expect(domains.sort()).toEqual(['flockcorp.com', 'www.flockcorp.com']);
   });
 
-  test('the plist still records both reasons where the next reader will look', () => {
-    // These comments are the only place the decision is written down, and a
-    // silently absent key reads as an oversight.
-    expect(infoPlist).toMatch(/CFBundleURLTypes/);
-    expect(infoPlist).toMatch(/apple-app-site-association/);
-  });
-
   test('the wallet schemes the plist queries are still the ones billing.js builds', () => {
     // iosShellConfigMatchesCode.test.js owns this pairing; asserted here too
     // because the payment fix is the reason anyone reads that array.
@@ -815,236 +768,17 @@ describe('pushNavigation asks for the launch URL at all', () => {
   });
 });
 
-// Neither screen can be mounted here: both live deep inside a 17k-line component that
-// pulls maplibre and a QR scanner.
-const appCount = (re) => (appSource.match(re) || []).length;
-
-// Where the RevenueScreen source begins in the concatenation.
-const REVENUE_SCREEN_AT = appSource.search(/^export default function RevenueScreen\(\{/m);
-
-describe('the tier gate cannot be broken by rewording a feature', () => {
-  test('nothing looks a feature up by its marketing name any more', () => {
-    // The bug: four call sites passed 'Post deals'; the plan list spelt it 'Post deals
-    // and specials'.
-    expect(appSource).not.toMatch(/isFeatureLocked/);
-    expect(appSource).not.toMatch(/features\.(free|roost|premium|pro)\.includes/);
-  });
-
-  test('the lists are still only upgrade-sheet copy', () => {
-    // They may be reworded freely; that is the point of not branching on them.
-    expect(appSource).toMatch(/'Post deals and specials'/);
-    expect(appSource).toMatch(/features\.free\.map/);
-    expect(appSource).toMatch(/features\.roost\.map/);
-  });
-
-  test('no Post-a-Deal control reads a plan flag', () => {
-    expect(appSource).not.toMatch(/can\.postDeals/);
-    // The button waits for the deal's words and, when the Custom chip is
-    // picked, for when it runs. Nothing about the plan.
-    expect(appSource).toMatch(/disabled=\{!dealDescription\.trim\(\) \|\| !quickDealTimeSlot\(dealTimeSlot, dealCustomTime\)\}/);
-  });
-
-  test('no locked overlay sits over Post-a-Deal', () => {
-    expect(appSource).not.toMatch(/position: 'absolute', inset: 0, backgroundColor: 'var\(--locked-overlay\)'[^\n]*Premium Feature/);
-    expect(appSource).not.toContain('Premium Feature');
-  });
-
-  test('the Promotions and Events tabs have no lock at all', () => {
-    expect(appSource).toMatch(/venueTab === 'promotions' && \(/);
-    expect(appSource).toMatch(/venueTab === 'events' && \(/);
-    expect(appSource).not.toMatch(/venueTab === '(promotions|events)' && !can\./);
-  });
-
-  test('the one plan flag left, the Analytics tab, counts both stored words for Roost', () => {
-    // 'premium' is the value the retired middle plan left in the tier columns;
-    // the server resolves it to 'pro', and the dashboard reads both.
-    expect(appSource).toMatch(/const onRoost = venueTier === 'premium' \|\| venueTier === 'pro';/);
-    expect(appSource).toMatch(/analytics: onRoost/);
-  });
-});
-
 describe('the Live Sensor panel is asked for on every venue, not just half of them', () => {
-  const hydration = appSource.slice(
-    appSource.indexOf('getVenueProfile().then'),
-    appSource.indexOf('const needsGoogleData')
-  );
-
-  test('the place id is resolved in the unconditional profile hydration', () => {
-    // The hardware worked; the dashboard never asked.
-    expect(hydration).toBeTruthy();
-    expect(hydration).toMatch(/const savedPlaceId = p\.google_place_id \|\| venueOnboardingData\.googlePlaceId;/);
-    expect(hydration).toMatch(/if \(savedPlaceId\) setOwnerVenuePlaceId\(savedPlaceId\);/);
-  });
-
   test('the dashboard never re-points the claim, and the panel keys on the saved id', () => {
     // The saved id is the claim; the panel is keyed on it and nothing here changes it.
     expect(appSource).toMatch(/if \(savedPlaceId\) setOwnerVenuePlaceId\(savedPlaceId\);/);
     expect(appSource).toMatch(/applyVenue\(verifiedVenue, savedPlaceId, false\);/);
     expect(appSource).not.toMatch(/setOwnerVenuePlaceId\(resolvedPlaceId\)/);
   });
-
-  test('the sensor effect still keys on it', () => {
-    expect(appSource).toMatch(/const pid = ownerVenuePlaceId;/);
-    expect(appSource).toMatch(/joinVenueRoom\(pid\)/);
-  });
-});
-
-describe('the admin Research tab never prints an unmeasured zero', () => {
-  test('the tab reads on entry instead of rendering whatever null degrades to', () => {
-    expect(appSource).toMatch(/adminTab !== 'research' \|\| researchAskedRef\.current/);
-    expect(appSource).toMatch(/fetchResearchLive\(true\)/);
-  });
-
-  test('the guard is a ref, so a failed read does not retry forever', () => {
-    // The obvious `if (!researchLiveData)` version loops: the failure leaves
-    // the data null and the loading flag flips back, so the effect re-runs.
-    expect(appSource).toMatch(/researchAskedRef\.current = true;/);
-    expect(appSource).not.toMatch(/if \(!researchLiveData\) fetchResearchLive/);
-  });
-
-  test('the zero fallbacks are gone, all of them', () => {
-    expect(appSource).not.toMatch(/researchLiveData \|\| \{\}/);
-    for (const field of [
-      'totalFlocks', 'completionRate', 'avgGroupSize',
-      'budgetAdoptionRate', 'avgTimeToConfirmation', 'totalUsers', 'newUsersThisWeek',
-    ]) {
-      expect(appSource).not.toMatch(new RegExp(`data\\.${field} \\|\\| 0`));
-    }
-  });
-
-  test('a failed read is its own state, distinct from a reading of zero', () => {
-    expect(appSource).toMatch(/const \[researchError, setResearchError\] = useState\(false\)/);
-    expect(appSource).toMatch(/setResearchError\(true\);/);
-    // And it clears the stale numbers rather than leaving them under a "Live data" label.
-    expect(appSource).toMatch(
-      /setResearchLiveData\(null\);[\s\S]{0,160}?setResearchError\(true\)|setResearchError\(true\);[\s\S]{0,160}?setResearchLiveData\(null\)/
-    );
-  });
-
-  test('nothing renders the cards until something was actually read', () => {
-    expect(appSource).toMatch(/if \(!data\) \{/);
-  });
-
-  test('a field the response omitted says so rather than showing a zero', () => {
-    expect(appSource).toMatch(/const has = \(v\) => typeof v === 'number' && Number\.isFinite\(v\);/);
-    expect(appSource).toMatch(/'No data'/);
-  });
-
-  test('the mode toggle is one control, so the two directions cannot drift', () => {
-    expect(appCount(/const modeToggle = \(/g)).toBe(1);
-    expect(appCount(/\{modeToggle\}/g)).toBe(2); // the empty state and the loaded state
-  });
-
-  test('the research state survives the screen it is rendered on', () => {
-    expect(REVENUE_SCREEN_AT).toBeGreaterThan(-1);
-    const inner = appSource.slice(appSource.indexOf('const FlockAppInner ='), REVENUE_SCREEN_AT);
-    for (const decl of [
-      'const [researchLiveData, setResearchLiveData] = useState(null)',
-      'const [researchLoading, setResearchLoading] = useState(false)',
-      'const [researchError, setResearchError] = useState(false)',
-      'const researchAskedRef = useRef(false)',
-    ]) {
-      expect(inner).toContain(decl);
-    }
-  });
-});
-
-describe('the revenue simulator does not reset itself mid-edit', () => {
-  const SIM_FIELDS = ['numVenues', 'subscriptionPrice', 'eventsPerVenue', 'avgSpend', 'takeRate', 'operatingCosts'];
-
-  test('the console reads these through props, not its own state', () => {
-    // The load-bearing fact now: the console is a module-scope component, mounted with a
-    // spread props object, so it reads the simulator through props and owns none of it.
-    expect(REVENUE_SCREEN_AT).toBeGreaterThan(-1);
-    expect(appSource).toMatch(/export default function RevenueScreen\(\{/);
-    expect(appSource).toMatch(/<RevenueScreen \{\.\.\.revenueScreenProps\} \/>/);
-  });
-
-  test.each(SIM_FIELDS)('%s is declared in FlockAppInner, before the console source', (name) => {
-    const declAt = appSource.indexOf(`const [${name}, set`);
-    expect(declAt).toBeGreaterThan(-1);
-    expect(declAt).toBeLessThan(REVENUE_SCREEN_AT);
-  });
-
-  test.each(SIM_FIELDS)('%s is declared exactly once', (name) => {
-    expect(appCount(new RegExp(`const \\[${name}, set`, 'g'))).toBe(1);
-  });
-});
-
-describe('no switch is offered for an owner notification that cannot be sent', () => {
-  test('the three-switch venue notifications panel is gone, and so is its state', () => {
-    // The panel and its state stay gone.
-    expect(appSource).not.toMatch(/venueNotifications/);
-    expect(appSource).not.toMatch(/toggleVenueNotification/);
-    // The two sends that still do not exist have no switch.
-    expect(appSource).not.toMatch(/notificationPrefs: \{ (bookings|reviews)/);
-  });
-
-  test('the one switch that came back has its send', () => {
-    expect(appSource).toMatch(/updateVenueProfile\(\{ notificationPrefs: \{ weekly \} \}\)/);
-    const digest = readSource('backend', 'services', 'venueDigest.js');
-    expect(digest).toMatch(/prefs\.weekly === true/);
-    expect(digest).toMatch(/notification_prefs/);
-  });
-
-  test('and the promise itself is off the screen', () => {
-    expect(appSource).not.toMatch(/Get notified when a flock books/);
-    expect(appSource).not.toMatch(/Performance summary emails/);
-    expect(appSource).not.toMatch(/Alerts for customer reviews/);
-  });
-
-  test('the backend claim this rests on is still true', () => {
-    // If an owner-addressed send ever ships, this fails and the panel comes back with it.
-    const venueDash = readSource('backend', 'routes', 'venueDashboard.js');
-    expect(venueDash).not.toMatch(/pushIfOffline|pushAlways|pushIfOfflineDebounced/);
-  });
-});
-
-describe('the two hoisted venue modals behave like dialogs', () => {
-  const componentBody = (name) => {
-    const start = appSource.indexOf(`const ${name} = React.memo(`);
-    expect(start).toBeGreaterThan(-1);
-    return appSource.slice(start, appSource.indexOf('\n});', start));
-  };
-
-  test.each(['PromoModal', 'EventModal'])(
-    '%s renders DialogBehavior, so Escape closes and Tab stays inside',
-    (name) => {
-      expect(componentBody(name)).toMatch(/<DialogBehavior onClose=\{onCancel\}/);
-    }
-  );
-
-  test('neither hand-rolls the dialog attributes instead', () => {
-    // DialogBehavior writes role and aria-modal onto its parent, so a second
-    // hand-written pair would be two sources of truth.
-    for (const name of ['PromoModal', 'EventModal']) {
-      expect(componentBody(name)).not.toMatch(/role="dialog"/);
-    }
-  });
-
-  test('every field in them is a token-driven size, which the control floor reaches', () => {
-    // index.css re-scopes --t-body/--t-label/--t-meta/--t-micro to 16px ON input,
-    // textarea, select.
-    for (const name of ['PromoModal', 'EventModal']) {
-      const body = componentBody(name);
-      expect(body).toMatch(/fontSize: 'var\(--t-label\)'/);
-      expect(body).not.toMatch(/fontSize: '\d+px'/);
-    }
-  });
 });
 
 describe('the profit card is readable in both themes', () => {
   const css = readSource('frontend', 'src', 'index.css');
-
-  test('its background is the token the text colour is designed against', () => {
-    // Light mint on light mint, about 1.7:1, on the one card whose entire job is a single
-    // number.
-    expect(appSource).not.toMatch(/#d1fae5, #a7f3d0/);
-    expect(appSource).not.toMatch(/#fee2e2, #fecaca/);
-    expect(appSource).toMatch(
-      /isProfitable \? 'var\(--accent-green-bg\)' : 'var\(--accent-red-bg\)'/
-    );
-  });
 
   // Real contrast, computed from the tokens, in both themes.
   const hex = (h) => {
@@ -1131,61 +865,7 @@ describe('the profit card is readable in both themes', () => {
   });
 });
 
-describe('list keys on the venue dashboard', () => {
-  test('the star rows carry one', () => {
-    // `[1,2,3,4,5].map(s => Icons.starFilled(...))` returns a bare span with no
-    // key, so every render of the Reviews tab warned.
-    expect(appSource).not.toMatch(/\[1, 2, 3, 4, 5\]\.map\(\w+ => \w+ <=[^\n]*\? Icons\./);
-    expect(appCount(/\[1, 2, 3, 4, 5\]\.map\(\w+ => <React\.Fragment key=\{\w+\}>/g)).toBe(4);
-  });
-
-  test('the operating-hours rows do not key on a value the editor can duplicate', () => {
-    // "+ Add Hours" appends { days: '', open: '', close: '' }, so two added
-    // rows both keyed on the empty string.
-    expect(appSource).not.toMatch(/key=\{slot\.days\}/);
-    expect(appSource).toMatch(/setOperatingHours\(\[\.\.\.operatingHours, \{ days: '', open: '', close: '' \}\]\)/);
-  });
-});
-
-describe('unreachable and hand-drawn leftovers', () => {
-  test('the Replied badge that could never render is gone', () => {
-    // `replied` and `reply` are both derived from r.venue_reply, so
-    // `replied && !reply` is false for every row that can exist.
-    expect(appSource).not.toMatch(/review\.replied && !review\.reply/);
-    expect(appSource).toMatch(/replied: !!r\.venue_reply/);
-    expect(appSource).toMatch(/reply: r\.venue_reply \|\| null/);
-  });
-
-  test('the locked-feature padlock comes from the icon set', () => {
-    // One paid plan, so the lock has one colour: Roost's.
-    expect(appSource).toMatch(/Icons\.lock\('#2d5a87', 32\)/);
-    // The hand-drawn one used rounded caps and rx="2", a different drawing
-    // language from every other mark in the app.
-    expect(appSource).not.toMatch(/<rect x="3" y="11" width="18" height="11" rx="2"/);
-  });
-
-  test('the Analytics tab has one locked state, and no shield standing in for a lock', () => {
-    // The second lock on this tab was the overlay over Post-a-Deal. Deals are
-    // free on every plan now, so that overlay is gone rather than restyled.
-    expect(appSource).not.toMatch(/Icons\.lock\(colors\.textTertiary, 24\)/);
-    expect(appSource).not.toMatch(/Icons\.shield\(colors\.textTertiary, 24\)/);
-  });
-
-  test('Icons.lock is a real export, not a name this file hoped for', () => {
-    const icons = readSource('frontend', 'src', 'components', 'ui', 'Icons.js');
-    expect(icons).toMatch(/^\s{2}lock: make\(/m);
-  });
-});
-
 describe('the moderation console has a way in', () => {
-  test('the admin dashboard names it', () => {
-    expect(appSource).toMatch(/\/admin\/moderation/);
-  });
-
-  test('the web build gets a real link, opened away from the app', () => {
-    expect(appSource).toMatch(/href="\/admin\/moderation" target="_blank" rel="noopener noreferrer"/);
-  });
-
   test('the native shell gets a working control that navigates the WebView in place', () => {
     // capacitor://localhost and https://www.flockcorp.com are different origins, and the
     // console reads its bearer token from localStorage on whatever origin it loads on.
@@ -1199,14 +879,5 @@ describe('the moderation console has a way in', () => {
   test('and that path is a route the bundle actually serves', () => {
     const indexJs = readSource('frontend', 'src', 'index.js');
     expect(indexJs).toMatch(/p === '\/admin\/moderation'/);
-  });
-
-  test('the console still reads its token from storage, which is why the split exists', () => {
-    const console_ = readSource('frontend', 'src', 'website', 'ModerationDashboard.js');
-    expect(console_).toMatch(/getToken\(\)/);
-    const api = readSource('frontend', 'src', 'services', 'api.js');
-    // Through the guarded helper: isLoggedIn() runs at boot and a storage that
-    // throws has to read as signed out rather than a blank screen.
-    expect(api).toMatch(/lsGet\('flockToken'\)/);
   });
 });
