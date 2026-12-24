@@ -9,21 +9,11 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
 // This suite boots its own embedded Postgres, so its port must be distinct from
 // e2e-local.js's 59595 and from every sibling suite that does the same.
-const PG_PORT = pickEmbeddedPgPort('mlFeedbackLabels');
-const DB_NAME = 'flock_feedback_label_test';
-const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-
-process.env.DATABASE_URL = CONN;
-process.env.PGSSLMODE = 'disable';
+const db = realDb('mlFeedbackLabels');
 
 const TRAIN_DIR = path.join(__dirname, '..', 'scripts', 'ml', 'train');
 const PREPARE_SRC = fs.readFileSync(path.join(TRAIN_DIR, 'prepare_features.py'), 'utf8');
@@ -253,23 +243,14 @@ const PLACE_A = 'ChIJfeedbackPhilly1';
 const PLACE_B = 'ChIJfeedbackPhilly2';   // no ml_training_data rows at all
 const PLACE_OFFCORPUS = 'ChIJfeedbackNotOurs';  // not in ml_venues
 
-let pg;
 let pool;
 let roPool;
-let dataDir;
 const venueIds = {};
 const userIds = [];
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), 'flock-fblabel-pg-' + Date.now());
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'mlFeedbackLabels', port: PG_PORT, databaseDir: dataDir,
-  });
-  // Not pg.start(): the wrapper turns embedded-postgres's bare reject() into an
-  // error that names the suite, the port, and whether an orphan is holding it.
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = new Pool({ connectionString: CONN });
+  await db.open();
+  pool = new Pool({ connectionString: db.url });
 
   const { migrate } = require('../db/migrate');
   await migrate(pool);
@@ -311,22 +292,16 @@ test.before(async () => {
   assert.equal(refresh.ok, true);
 
   roPool = new Pool({
-    connectionString: CONN,
+    connectionString: db.url,
     options: '-c default_transaction_read_only=on',
   });
 });
 
 test.after(async () => {
   if (roPool) await roPool.end();
-  if (pool) await pool.end();
   // Nothing after this point is a result: it is a temp directory under os.tmpdir() that
   // the sweep will reap.
-  try {
-    if (pg) await pg.stop();
-  } catch (err) {
-    console.warn(`[mlFeedbackLabels] could not stop postgres cleanly: ${err.message}`);
-  }
-  removeTempDir(dataDir, 'mlFeedbackLabels');
+  await db.stop(pool);
 });
 
 const AT_UTC = '2026-05-08T01:00:00Z';
