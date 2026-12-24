@@ -3,32 +3,19 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const os = require('node:os');
-const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
 // Everything that touches the database is required lazily inside test.before() so it
 // binds to this.
-const PG_PORT = pickEmbeddedPgPort('planFlowRaces');
-const DB_NAME = 'flock_plan_flow_races';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-process.env.PGSSLMODE = 'disable';
+const db = realDb('planFlowRaces');
 process.env.JWT_SECRET = 'test-secret-for-plan-flow-races';
 process.env.NODE_ENV = 'test';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 
-let pg;
 let pool;
-let dataDir;
-let server;
 let base;
 let runFlockCompletionSweep;
 let carryGuestVote;
@@ -142,16 +129,7 @@ async function carry(flockId, user, guestIds) {
 }
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), 'flock-plan-flow-races-pg-' + Date.now());
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'planFlowRaces', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 
   ({ signUserToken } = require('../middleware/auth'));
   ({ runFlockCompletionSweep } = require('../services/flockSweep'));
@@ -162,19 +140,10 @@ test.before(async () => {
   app.use('/api/flocks', require('../routes/flocks'));
   app.use('/api/guest', require('../routes/guest').router);
   app.use('/api/flocks', require('../routes/venues'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = await db.serve(app);
 });
 
-test.after(async () => {
-  await new Promise((r) => (server ? server.close(r) : r()));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'planFlowRaces');
-});
-
+test.after(() => db.stop(pool));
 
 test('a second sweep pass cannot rewrite a plan the first pass completed as cancelled', async () => {
   const host = await mkUser('Host One');
@@ -228,7 +197,6 @@ test('a plan nobody is touching still completes, and a planning one is still can
   assert.strictEqual(await statusOf(confirmed), 'completed');
   assert.strictEqual(await statusOf(planning), 'cancelled');
 });
-
 
 test('a newer guest pick replaces the member\'s older vote for another venue', async () => {
   const host = await mkUser('Host Four');
@@ -293,7 +261,6 @@ test('a plan that is over takes no carried vote and keeps the one it had', async
   assert.deepStrictEqual(await votesOf(flockId, sam), ['Old Place']);
 });
 
-
 test('the link, the app and momentum count the same voters and name the same leader', async () => {
   const ava = await mkUser('Ava Eight');
   const bo = await mkUser('Bo Eight');
@@ -345,7 +312,6 @@ test('the link, the app and momentum count the same voters and name the same lea
   const appAfter = await call('GET', `/api/flocks/${flockId}/votes`, { token: ava.token });
   assert.deepStrictEqual(appAfter.body.votes.map((v) => [v.venue_name, v.vote_count]), [['Kome', 2]]);
 });
-
 
 test('accepting the in-app invite retires this plan\'s guest row, carries its vote, and nothing else', async () => {
   const host = await mkUser('Host Nine');
@@ -585,7 +551,6 @@ test('a plan made before its evening still counts at the evening it was for', as
   const { rows } = await pool.query('SELECT total_plans_joined FROM users WHERE id = $1', [cal.id]);
   assert.strictEqual(rows[0].total_plans_joined, 2);
 });
-
 
 const KOME_PHOTO = '/api/venues/photo?ref=kome0001';
 
@@ -974,7 +939,6 @@ async function mkLinkRow(flockId, creator, { revoked, expiresInDays }) {
   );
   return token;
 }
-
 
 async function sayAs(linkToken, body) {
   return call('POST', `/api/guest/${linkToken}/rsvp`, { body });
@@ -1392,7 +1356,6 @@ test('a "Still in?" push that waited is not sent once the plan has begun, been c
   const left = await pool.query('SELECT id FROM push_outbox WHERE id = ANY($1::bigint[])', [rows]);
   assert.deepStrictEqual(left.rows, [], 'the refused row is dropped, not kept to be tried again');
 });
-
 
 const guestRowsNamed = async (flockId) => (await pool.query(
   'SELECT guest_token, name, status FROM guest_rsvps WHERE flock_id = $1 ORDER BY id', [flockId]
