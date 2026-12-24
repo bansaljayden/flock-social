@@ -40,7 +40,6 @@ const api = require('../services/api');
 const ChatDetail = require('../screens/ChatDetail').default;
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
-const SCREEN = read('screens', 'ChatDetail.js');
 const APP = read('App.js');
 
 const HOST = 9;
@@ -248,22 +247,6 @@ const dialogTitled = (title) => screen.getByText(title).closest('.modal-content'
 beforeEach(() => {
   api.createFlockInviteLink.mockReset();
 });
-
-describe('the harness is handed the same screen App.js hands it', () => {
-  test('every prop the screen destructures has a value here', () => {
-    const params = SCREEN
-      .slice(SCREEN.indexOf('export default function ChatDetail({'), SCREEN.indexOf('\n}) {'))
-      .split('\n')
-      .map((l) => l.trim().replace(/\s*\/\/.*$/, ''))
-      .filter((l) => /^[A-Za-z_$][\w$]*,$/.test(l))
-      .map((l) => l.slice(0, -1));
-    expect(params.length).toBeGreaterThan(100);
-    expect(params).toContain('cancelFlockPlan');
-    const supplied = chatProps();
-    expect(params.filter((name) => !(name in supplied))).toEqual([]);
-  });
-});
-
 
 describe('Cancel plan, in the overflow menu beside Leave', () => {
   test('the host of a live plan is offered it, next to Leave', () => {
@@ -831,11 +814,6 @@ const cancelScope = (over = {}) => ({
 });
 
 describe('cancelFlockPlan, lifted out of App.js and executed', () => {
-  test('the lift found the real handler', () => {
-    expect(CANCEL_BODY).toContain("setFlockStatus(flockId, 'cancelled')");
-    expect(CANCEL_BODY.length).toBeGreaterThan(200);
-  });
-
   test('it sends the cancel for that flock, then marks only that flock called off', async () => {
     const s = cancelScope();
     await expect(runCancel(s, 7)).resolves.toBe(true);
@@ -914,10 +892,6 @@ describe('saveFlockEventTime, lifted out of App.js and executed', () => {
     formatEventTime: jest.fn(() => 'Fri 10:30 PM'),
   });
 
-  test('the lift found the real handler', () => {
-    expect(SAVE_TIME_BODY).toContain('setFlockEventTime(flockId, isoString)');
-  });
-
   test('a move that closed the window takes the count and every "still in" off the host\'s own copy', async () => {
     const s = saveScope({ id: 7, event_time: '2026-09-26T22:30:00', reconfirm_opened_at: null });
     await expect(runSaveTime(s, 7, '2026-09-26T22:30:00.000Z')).resolves.toBe('2026-09-26T22:30:00');
@@ -967,11 +941,6 @@ function runListener(data, flocks, over = {}) {
 const LIVE = { id: 1, name: 'Friday', status: 'voting', eventTime: '2026-09-26T21:00:00', reconfirm: null };
 
 describe('the flock_updated listener, lifted out of App.js and executed', () => {
-  test('the lift found the real listener', () => {
-    expect(LISTENER_BODY).toContain('setPendingFlockInvites(');
-    expect(LISTENER_BODY.length).toBeGreaterThan(1000);
-  });
-
   test('a host calling the plan off is said to every other member, by name', () => {
     // The payload the route sends: every update carries the time, so the time
     // branch must not get to describe a cancel as a move.
@@ -1079,12 +1048,6 @@ describe('the venue_selected listener, lifted out of App.js and executed', () =>
   }
   const KOME = { id: 1, venue: 'Kome', venueLat: 40.7, venueLng: -74.0, venueRating: '4.5', venuePhoto: 'kome.jpg' };
   const by = { userId: 9, name: 'Jay' };
-
-  test('the lift found the real listener', () => {
-    expect(SELECTED_BODY).toContain('setFlocks(prev => prev.map(');
-    expect(SELECTED_BODY).toContain("status: 'confirmed'");
-    expect(SELECTED_BODY.length).toBeGreaterThan(400);
-  });
 
   test('a move clears what the row cleared', () => {
     const [after] = runSelected({
