@@ -14,32 +14,24 @@ export const formatMoney = (value) => {
   return `${n < 0 ? '-' : ''}$${trimmed}`;
 };
 
-/* Radius 16, padding 14, one hairline, no bubble tail and no sender name. */
 const TONES = {
   default: { bg: 'var(--chat-card-bg)', border: 'var(--chat-card-border)' },
   settled: { bg: 'var(--chat-card-settled-bg)', border: 'var(--chat-card-settled-border)' },
-  alert: { bg: 'var(--chat-card-alert-bg)', border: 'var(--chat-card-alert-border)' },
 };
 
 export function CardShell({
   tone = 'default',
   onOpen,
   ariaLabel,
-  className = '',
   style,
   children,
   ...rest
 }) {
   const tappable = typeof onOpen === 'function';
-  const paint = TONES[tone] || TONES.default;
+  const paint = TONES[tone];
 
-  // Only a key pressed ON the shell opens the card. Every card in this folder
-  // puts real buttons inside the shell (Settle up, Commit, Undo, Try again,
-  // Vote, Pin, Stop, Lock it in) and their keydown bubbles to here. Without
-  // this guard the preventDefault below cancels the focused button's own
-  // activation and opens the card instead, so the primary action of every
-  // card was unreachable by keyboard whenever onOpen was supplied. Their
-  // stop() helpers only cover click, which is why the mouse path was fine.
+  // Only a key pressed ON the shell opens the card: the buttons inside it
+  // bubble their keydown to here, and preventDefault would cancel their own.
   const onKeyDown = tappable
     ? (e) => {
       if (e.target !== e.currentTarget) return;
@@ -52,7 +44,7 @@ export function CardShell({
 
   return (
     <div
-      className={`chat-card${tappable ? ' chat-card-tappable' : ''}${className ? ` ${className}` : ''}`}
+      className={`chat-card${tappable ? ' chat-card-tappable' : ''}`}
       data-card-tone={tone}
       role={tappable ? 'button' : undefined}
       tabIndex={tappable ? 0 : undefined}
@@ -91,7 +83,6 @@ export function MemberAvatar({
   color,
   size = 28,
   badge = null,
-  style,
 }) {
   const label = badge && BADGE_LABEL[badge]
     ? `${name || 'Member'}, ${BADGE_LABEL[badge]}`
@@ -108,7 +99,6 @@ export function MemberAvatar({
         width: `${size}px`,
         height: `${size}px`,
         flexShrink: 0,
-        ...style,
       }}
     >
       <div
@@ -190,7 +180,6 @@ export function MemberAvatar({
     </div>
   );
 }
-
 
 /** One line of the plan's own history. An accented part is the value that changed. */
 export default function SystemRow({ kind, parts }) {

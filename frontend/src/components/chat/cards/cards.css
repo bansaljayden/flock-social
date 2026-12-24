@@ -8,8 +8,6 @@
   --chat-card-border: #e8e0d0;
   --chat-card-settled-bg: #ecfdf5;
   --chat-card-settled-border: #a7f3d0;
-  --chat-card-alert-bg: #fef2f2;
-  --chat-card-alert-border: #fecaca;
   --chat-accent: #2d5a87;
   --chat-vote-track: #e8e0d5;
   --chat-vote-fill: #d5dee7;
@@ -21,8 +19,6 @@
   --chat-card-border: #1e3a5c;
   --chat-card-settled-bg: rgba(16, 185, 129, 0.12);
   --chat-card-settled-border: rgba(16, 185, 129, 0.35);
-  --chat-card-alert-bg: rgba(239, 68, 68, 0.12);
-  --chat-card-alert-border: rgba(239, 68, 68, 0.4);
   --chat-accent: #6d9ac3;
   --chat-vote-track: #1e3a5c;
   --chat-vote-fill: rgba(109, 154, 195, 0.22);
