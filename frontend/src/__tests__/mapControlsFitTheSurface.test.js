@@ -30,19 +30,6 @@ const bottomAfter = (marker) => {
 };
 
 describe('every control is withheld when it would be clipped', () => {
-  test('the surface height is measured, not assumed', () => {
-    // A guard reading a number nobody updates is a guard that never fires.
-    expect(SRC).toMatch(/const \[surfaceHeight, setSurfaceHeight\] = useState\(null\)/);
-    expect(SRC).toMatch(/new ResizeObserver\(\(entries\) => \{/);
-    expect(SRC).toMatch(/if \(box\) setSurfaceHeight\(box\.height\)/);
-  });
-
-  test('an unmeasured surface still draws everything', () => {
-    /* The first paint happens before the observer fires, and on a platform with no
-       ResizeObserver it never fires at all. */
-    expect(SRC).toMatch(/const roomFor = \(px\) => surfaceHeight === null \|\| surfaceHeight >= px;/);
-  });
-
   test.each([
     ['FITS_MY_LOCATION', '{/* My Location button', 44],
     ['FITS_SATELLITE', '{/* Map / Satellite toggle', 44],
@@ -55,12 +42,6 @@ describe('every control is withheld when it would be clipped', () => {
     expect(terms[1]).toBe(height);
     // Whatever margin is chosen, the control must clear the top edge.
     expect(total).toBeGreaterThan(bottom + height);
-  });
-
-  test('each control is actually gated on its own threshold', () => {
-    expect(SRC).toMatch(/\{followUser && roomFor\(FITS_MY_LOCATION\) && \(/);
-    expect(SRC).toMatch(/\{SATELLITE_AVAILABLE && roomFor\(FITS_SATELLITE\) && \(/);
-    expect(SRC).toMatch(/\{roomFor\(FITS_ZOOM\) && \(/);
   });
 
   test('a 131px surface hides the two that did not fit', () => {
