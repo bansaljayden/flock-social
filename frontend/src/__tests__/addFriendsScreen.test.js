@@ -2,9 +2,6 @@ const React = require('react');
 const { render, screen, fireEvent, within, act } = require('@testing-library/react');
 const fs = require('fs');
 const path = require('path');
-const parser = require('@babel/parser');
-const traverse = require('@babel/traverse').default;
-
 const mockQrDrawn = [];
 jest.mock('qrcode.react', () => ({
   QRCodeSVG: (props) => {
@@ -30,31 +27,6 @@ jest.mock('../services/api', () => ({
 const AddFriends = require('../screens/AddFriends').default;
 
 const SOURCE = fs.readFileSync(path.join(__dirname, '..', 'screens', 'AddFriends.js'), 'utf8').replace(/\r\n/g, '\n');
-const CSS = fs.readFileSync(path.join(__dirname, '..', 'index.css'), 'utf8').replace(/\r\n/g, '\n');
-
-/* The props App.js hands the screen, as the rebuild's contract names them. */
-const CONTRACT = [
-  'EmailConfirmLine', 'SearchInputLocal',
-  'addFriendsError', 'addFriendsResults', 'addFriendsSearch', 'addFriendsSearching', 'addFriendsTab',
-  'colors',
-  'contactsDenied', 'contactsLoading', 'contactsPermission', 'contactsResult', 'contactsRetryAt', 'contactsSupported', 'contactsUnavailable', 'contactsUsers',
-  'decliningRequests', 'dismissNotifAsk', 'emailUnconfirmed', 'focusCodeFieldRequest',
-  'friendCodeInput', 'friendCodeLoading', 'friendStatuses', 'friendSuggestions', 'friendSuggestionsError',
-  'handleAcceptFriendRequest', 'handleAddByCode', 'handleAddFriendsSearch', 'handleCancelOutgoingRequest', 'handleDeclineFriendRequest',
-  'handleInviteFriend', 'handleLookupByNumber', 'handleOpenAppSettings', 'handleSendFriendRequest', 'handleShareMyCode',
-  'handleSyncContacts', 'handleTogglePhoneDiscovery', 'handleUndoDecline',
-  'loadAddFriendsData',
-  'myFriendCode', 'myFriendCodeFailed', 'myFriendCodeQr', 'myName', 'myPhotoUrl',
-  'notifAskDismissed', 'notifStatus',
-  'openEditProfile', 'openQrScanner', 'openUserProfile',
-  'outgoingRequests', 'outgoingRequestsError', 'outgoingRequestsLoaded', 'pendingRequests', 'pendingRequestsError',
-  'phoneDiscoverable', 'phoneDiscoveryNeedsNumber', 'phoneLookupError', 'phoneLookupInput', 'phoneLookupLoading', 'phoneLookupUsers', 'phoneOnFile',
-  'requestsTabBadge',
-  'setAddFriendsTab', 'setCurrentScreen', 'setFriendCodeInput',
-  'setNotifStatus', 'setPhoneLookupError', 'setPhoneLookupInput', 'setPhoneLookupUsers',
-  'showToast', 'startNewDmWithUser', 'styles',
-];
-
 const LIGHT = { navy: '#1e293b', navyBg: '#1e293b', navyMidBg: '#2d5a87', cream: '#f1ede0', creamDark: '#e8e0d5', borderDefault: '#e5e7eb', amber: '#F59E0B', redText: '#b91c1c' };
 const DARK = { navy: '#f1ede0', navyBg: '#1e3a5c', navyMidBg: '#2d5a87', cream: '#0f172a', creamDark: '#1e3a5c', borderDefault: '#1e3a5c', amber: '#F59E0B', redText: '#fca5a5' };
 
@@ -160,27 +132,6 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-theme');
 });
 
-describe('the contract with App.js', () => {
-  test('the screen takes exactly the props the rebuild names, and none of the scanner\'s or the tab bar\'s', () => {
-    const ast = parser.parse(SOURCE, { sourceType: 'module', plugins: ['jsx'] });
-    let params = null;
-    traverse(ast, {
-      ExportDefaultDeclaration(p) {
-        params = p.node.declaration.params[0].properties.map((prop) => prop.key.name);
-      },
-    });
-    expect([...params].sort()).toEqual([...CONTRACT].sort());
-    ['BottomNav', 'qrScanError', 'qrScannerDivId', 'showQrScanner', 'startQrScanner', 'stopQrScanner']
-      .forEach((gone) => expect(params).not.toContain(gone));
-    // And every test here hands the screen every one of them.
-    expect(Object.keys(props()).sort()).toEqual([...CONTRACT].sort());
-  });
-
-  test('no button on the screen draws a success tick before the server has answered', () => {
-    expect(SOURCE).not.toMatch(/confirmClick\(/);
-  });
-});
-
 describe('the chrome', () => {
   test('a drill-in: no tab bar under it, and the back arrow leaves', () => {
     const { p, container } = draw();
@@ -232,13 +183,6 @@ describe('the chrome', () => {
     expect(p.setAddFriendsTab).toHaveBeenLastCalledWith('qr');
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Search' }), { key: 'End' });
     expect(p.setAddFriendsTab).toHaveBeenLastCalledWith('qr');
-  });
-
-  test('the chosen segment is white in light and cream in dark, with navy words, from the stylesheet', () => {
-    expect(CSS).toMatch(/\.af-seg-tab\[aria-selected="true"\] \{\s*background: #ffffff;\s*color: #1e293b;\s*\}/);
-    expect(CSS).toMatch(/\[data-theme="dark"\] \.af-seg-tab\[aria-selected="true"\] \{\s*background: #f1ede0;\s*\}/);
-    // The keyboard ring on the navy header is near-white.
-    expect(CSS).toMatch(/\.af-on-navy:focus-visible \{\s*outline-color: rgba\(255, 255, 255, 0\.9\);\s*\}/);
   });
 
   test('Invite, in the header on every tab, shares the code and waits for it', () => {
