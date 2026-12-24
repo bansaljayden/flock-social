@@ -40,7 +40,7 @@ function senderKeyOf(m) {
 
 /** `firstOfDay` is the boolean the contract asks for. */
 export function groupRows(messages, options = {}) {
-  const { myId = null, ownName = 'You', now } = options;
+  const { myId = null, now } = options;
   const rows = Array.isArray(messages) ? messages : [];
   const runs = [];
   let lastDayKey = null;
@@ -67,7 +67,7 @@ export function groupRows(messages, options = {}) {
 
     const system = isSystemRow(m);
     const mine = !system && (
-      m.sender === ownName ||
+      m.sender === 'You' ||
       (myId != null && m.senderId != null && String(m.senderId) === String(myId))
     );
     /* One key for every own row, in flight or settled. */
@@ -77,7 +77,7 @@ export function groupRows(messages, options = {}) {
       current = {
         key: runKey,
         senderId: system ? null : (m.senderId == null ? null : m.senderId),
-        senderName: system ? null : (mine ? ownName : (m.sender || 'Unknown')),
+        senderName: system ? null : (mine ? 'You' : (m.sender || 'Unknown')),
         isMine: mine,
         isSystem: system,
         firstOfDay: opensDay,

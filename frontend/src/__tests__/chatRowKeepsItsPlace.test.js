@@ -16,7 +16,7 @@ const theirs = (id) => ({ ...mine({ id, text: 'where are you' }), sender: 'Ava',
 const waiting = (over) => mine({ id: 1797748013046, clientId: 'cabc123', pending: true, ...over });
 const confirmed = (over) => mine({ id: 41, clientId: 'cabc123', ...over });
 
-const list = (rows, props = {}) => <MessageList rows={rows} myId={ME} threadKey="t" {...props} />;
+const list = (rows, props = {}) => <MessageList rows={rows} myId={ME} threadKey="t" colourFor={() => 'red'} {...props} />;
 const rowOf = (container, id) => container.querySelector(`[data-message-id="${id}"]`);
 
 describe('a sent message stays the same row when the server confirms it', () => {

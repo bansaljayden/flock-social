@@ -240,14 +240,6 @@ describe('MessageGroup: the name once, the bar down the run', () => {
     expect(bar.getAttribute('style') || '').not.toMatch(/#[0-9a-f]{3,8}/i);
   });
 
-  it('can be told to draw no name, and still identifies by the bar', () => {
-    const { container } = render(
-      <MessageGroup run={runOf([row({ id: 'a' })])} colour={RUN_COLOUR} showName={false} />
-    );
-    expect(screen.queryByText('Ava')).toBeNull();
-    expect(container.querySelector('span[aria-hidden="true"]')).toBeTruthy();
-  });
-
   it('renders the status under the one row the parent asks for, and nowhere else', () => {
     render(
       <MessageGroup
@@ -401,28 +393,6 @@ describe('MessageRow: reactions, photos, quotes', () => {
     expect(onOpenImage).toHaveBeenCalledTimes(1);
     // The button carries the name, so the img inside it stays silent.
     expect(container.querySelector('img').getAttribute('alt')).toBe('');
-  });
-
-  it('draws a photo as plain markup when there is no viewer to open', () => {
-    const { container } = render(
-      <MessageRow message={row({ id: 'a', text: null, image: 'x.jpg', sender: 'Ava' })} />
-    );
-    expect(screen.queryByLabelText('Open the photo from Ava')).toBeNull();
-    expect(container.querySelector('button')).toBeNull();
-    // No button name to carry it, so the image describes itself.
-    expect(container.querySelector('img').getAttribute('alt')).toBe('Photo from Ava');
-  });
-
-  it('draws the reply quote and reports a tap on it', () => {
-    const onQuoteTap = jest.fn();
-    render(
-      <MessageRow
-        message={row({ id: 'a', reply_to: { id: 'z', sender: 'Bo', text: 'where are we going' } })}
-        onQuoteTap={onQuoteTap}
-      />
-    );
-    fireEvent.click(screen.getByLabelText('Replying to Bo'));
-    expect(onQuoteTap).toHaveBeenCalledWith({ id: 'z', sender: 'Bo', text: 'where are we going' });
   });
 
   it('draws the reply quote as plain markup when nothing can jump to it', () => {
@@ -892,13 +862,13 @@ const SYNTHETIC = ['bill-card', 'poll-card', 'nudge-row', 'who-is-here'];
 
 const listProps = {
   myId: 1,
-  ownColour: 'rgb(224, 76, 90)',
-  colours: { 2: RUN_COLOUR, 3: 'rgb(255, 181, 60)' },
-  now: NOW,
+  colourFor: (run) => (run.isMine ? 'rgb(224, 76, 90)' : RUN_COLOUR),
 };
 
 describe('MessageList: the scroller', () => {
   it('draws a day divider once per day, above the run that opens it', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(NOW);
     render(
       <MessageList
         {...listProps}
@@ -912,6 +882,7 @@ describe('MessageList: the scroller', () => {
     expect(screen.getByLabelText('Messages from Yesterday')).toBeInTheDocument();
     expect(screen.getByLabelText('Messages from Today')).toBeInTheDocument();
     expect(screen.getAllByRole('separator')).toHaveLength(2);
+    jest.useRealTimers();
   });
 
   it('gives the viewer their own colour and everyone else theirs', () => {

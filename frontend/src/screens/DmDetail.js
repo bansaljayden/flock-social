@@ -254,8 +254,6 @@ export default function DmDetail({
   /* Who the viewer is in a DM tally: the account id each option's voter_ids lists, and
      the name, which an answer from an older server lists alone (lib/dmVoteMine.js). */
   const myDmName = authUser?.name;
-  /* Your own runs, in one place, because MessageList is handed it twice: once
-     as ownColour and once from colourFor, and two copies of a colour drift. */
   const DM_OWN_COLOUR = 'var(--chat-accent, var(--accent-purple-text))';
 
   const dmRowsById = React.useMemo(() => {
@@ -1005,12 +1003,6 @@ export default function DmDetail({
         rows={dmRows}
         threadKey={`${selectedDmId}:${tapSeq || 0}`}
         myId={myDmId}
-        ownName="You"
-        /* A member's colour is a fact about a conversation, so it arrives as a prop
-           rather than out of a stylesheet. */
-        ownColour={DM_OWN_COLOUR}
-        /* `colourFor` rather than `colours`, because there is exactly one other person in
-           this thread. */
         colourFor={stableDmColour}
         renderCard={stableDmCard}
         renderStatus={stableDmStatus}

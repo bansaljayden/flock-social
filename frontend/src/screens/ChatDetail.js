@@ -1935,9 +1935,6 @@ export default function ChatDetail({
           syntheticIds={SYNTHETIC_ROW_IDS}
           threadKey={`${flock.id}:${tapSeq || 0}`}
           myId={authUser?.id}
-          ownName="You"
-          ownColour={OWN_RUN_COLOUR}
-          /* Nothing in the app imported runColourFor. */
           colourFor={stableColourFor}
           renderCard={stableRenderCard}
           renderStatus={stableRenderStatus}

@@ -72,7 +72,6 @@ function MessageRow({
   onLongPress,
   onSwipeReply,
   onOpenImage,
-  onQuoteTap,
   onReactionTap,
   status,
   gapBelow = 'var(--chat-row-gap)',
@@ -237,74 +236,6 @@ function MessageRow({
     setTimeShown((shown) => !shown);
   };
 
-  /* Shared by the tappable and the plain form of each, so the two cannot drift apart. Whether the
-     photo and the quote are buttons is decided by the handlers: a button that opens nothing is a
-     promise the row cannot keep. chat.css turns the WebView's own Save Image sheet off on
-     `.chat-swipe`. */
-  const mediaBox = {
-    display: 'block',
-    width: '100%',
-    maxWidth: '260px',
-    padding: 0,
-    border: 'none',
-    /* Known ratio: an exact box. Unknown: a 4:5 box the photo is drawn
-       inside. Either way the box exists before the bytes do. */
-    aspectRatio: ratio ? String(ratio) : '4 / 5',
-    borderRadius: 'var(--r-sm)',
-    overflow: 'hidden',
-    background: 'var(--chat-media-ph)',
-    marginBottom: message && message.text ? '4px' : 0,
-    lineHeight: 0,
-  };
-
-  const mediaImg = {
-    display: 'block',
-    width: '100%',
-    height: '100%',
-    objectFit: ratio ? 'cover' : 'contain',
-  };
-
-  const quoteBox = {
-    display: 'block',
-    width: '100%',
-    textAlign: 'left',
-    border: 'none',
-    background: 'var(--chat-quote-bg)',
-    borderLeft: `1.5px solid ${colour}`,
-    borderRadius: '0 4px 4px 0',
-    padding: '3px 8px',
-    marginBottom: '3px',
-  };
-
-  const quoteInner = reply ? (
-    <>
-      <span
-        style={{
-          display: 'block',
-          fontSize: 'var(--t-meta)',
-          lineHeight: '15px',
-          fontWeight: 600,
-          color: colour,
-        }}
-      >
-        {reply.sender || 'Message'}
-      </span>
-      <span
-        style={{
-          display: 'block',
-          fontSize: 'var(--t-meta)',
-          lineHeight: '15px',
-          color: 'var(--chat-quote-ink)',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        {reply.text || 'Photo'}
-      </span>
-    </>
-  ) : null;
-
   return (
     <div
       ref={hostRef}
@@ -337,53 +268,68 @@ function MessageRow({
       onClick={onRowClick}
     >
       {reply && (
-        /* Name in the quoted person's colour, one line of what they said, ellipsised. */
-        onQuoteTap ? (
-          <button
-            type="button"
-            className="hit44"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (consumeClick()) return;
-              onQuoteTap(reply);
+        <div
+          style={{
+            background: 'var(--chat-quote-bg)',
+            borderLeft: `1.5px solid ${colour}`,
+            borderRadius: '0 4px 4px 0',
+            padding: '3px 8px',
+            marginBottom: '3px',
+            fontSize: 'var(--t-meta)',
+            lineHeight: '15px',
+          }}
+        >
+          <span style={{ display: 'block', fontWeight: 600, color: colour }}>
+            {reply.sender || 'Message'}
+          </span>
+          <span
+            style={{
+              display: 'block',
+              color: 'var(--chat-quote-ink)',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
             }}
-            aria-label={`Replying to ${reply.sender || 'a message'}`}
-            style={{ ...quoteBox, cursor: 'pointer' }}
           >
-            {quoteInner}
-          </button>
-        ) : (
-          <div style={quoteBox}>{quoteInner}</div>
-        )
+            {reply.text || 'Photo'}
+          </span>
+        </div>
       )}
 
       {src && (
-        onOpenImage ? (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (consumeClick()) return;
-              onOpenImage(message);
-            }}
-            aria-label={isMine ? 'Open the photo you sent' : `Open the photo from ${who}`}
-            style={{ ...mediaBox, cursor: 'pointer' }}
-          >
-            {/* The button carries the name, so the image stays silent. */}
-            <img src={src} alt="" loading="lazy" style={mediaImg} />
-          </button>
-        ) : (
-          <div style={mediaBox}>
-            {/* No viewer to open, so no button name exists to describe this.
-                The alt text is the only thing a screen reader has. */}
-            <img
-              src={src}
-              alt={isMine ? 'Photo you sent' : `Photo from ${who}`}
-              loading="lazy"
-              style={mediaImg}
-            />
-          </div>
-        )
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (consumeClick()) return;
+            onOpenImage(message);
+          }}
+          aria-label={isMine ? 'Open the photo you sent' : `Open the photo from ${who}`}
+          style={{
+            display: 'block',
+            width: '100%',
+            maxWidth: '260px',
+            padding: 0,
+            border: 'none',
+            /* Known ratio: an exact box. Unknown: a 4:5 box the photo is drawn
+               inside. Either way the box exists before the bytes do. */
+            aspectRatio: ratio ? String(ratio) : '4 / 5',
+            borderRadius: 'var(--r-sm)',
+            overflow: 'hidden',
+            background: 'var(--chat-media-ph)',
+            marginBottom: message && message.text ? '4px' : 0,
+            lineHeight: 0,
+            cursor: 'pointer',
+          }}
+        >
+          {/* The button carries the name, so the image stays silent. */}
+          <img
+            src={src}
+            alt=""
+            loading="lazy"
+            style={{ display: 'block', width: '100%', height: '100%', objectFit: ratio ? 'cover' : 'contain' }}
+          />
+        </button>
       )}
 
       {card}
