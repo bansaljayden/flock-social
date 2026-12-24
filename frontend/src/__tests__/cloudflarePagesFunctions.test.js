@@ -579,7 +579,7 @@ describe('who gets what', () => {
 
 describe('the weekly nights pages (functions/_lib/tonight.js)', () => {
   const PAGE = '<!DOCTYPE html><div id="root" data-prerendered=""><main class="tn"><div class="tn-list" data-day="" data-show="">'
-    + '<a class="tn-kind" data-kind="trivia" href="/tonight/poconos?show=trivia">Trivia</a></div></main></div>';
+    + '<a class="tn-kind" data-kind="trivia" href="/tonight/poconos?show=trivia">Trivia</a><li class="tn-row" data-kind="trivia"></li></div></main></div>';
   const LINK = '<https://www.flockcorp.com/tonight/poconos>; rel="canonical"';
   const file = () => new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"abc"', 'Content-Length': String(PAGE.length), Link: LINK } });
 

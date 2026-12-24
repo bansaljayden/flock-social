@@ -290,6 +290,24 @@ describe('/tonight/<area>', () => {
     });
   });
 
+  test('a kind with no night this week has no chip, and no day a heading with nothing under it', () => {
+    for (const area of DATA.areas) {
+      const { container, unmount } = open(`/tonight/${area.id}`, '2026-12-24T17:00:00Z');
+      const shown = [...container.querySelectorAll('.tn-row')].filter((row) => !row.hidden);
+      const has = new Set(shown.flatMap((row) => row.getAttribute('data-kind').split(' ')));
+      const chips = [...container.querySelectorAll('.tn-kind')].filter((chip) => !chip.hidden).map((chip) => chip.getAttribute('data-kind'));
+      expect([area.id, chips.slice(1).sort()]).toEqual([area.id, [...has].sort()]);
+      unmount();
+    }
+    const dancing = DATA.areas.filter((area) => kindsIn(area).some(([id]) => id === 'dancing')
+      && !kindsIn(nightsWithin(area, { date: '2026-12-24', through: '2026-12-30' })).some(([id]) => id === 'dancing'));
+    expect(dancing.map(({ id }) => id)).toContain('delaware');
+    const { container } = open('/tonight/delaware?show=dancing', '2026-12-24T17:00:00Z');
+    expect(list(container).getAttribute('data-show')).toBe('');
+    expect(CSS).toContain('.tn a.tn-kind[hidden] { display: none; }');
+    expect(CSS).toContain('.tn-list .tn-day:not(:has(.tn-row:not([hidden]))),');
+  });
+
   test('Christmas Eve and Christmas Day say so', () => {
     const { container } = open('/tonight/lehigh-valley', '2026-12-24T17:00:00Z');
     const said = Object.fromEntries([...container.querySelectorAll('.tn-note')].map((n) => [n.getAttribute('data-for'), n.textContent]).filter(([, text]) => text));
@@ -381,7 +399,7 @@ describe('the stylesheet does the ordering and the filtering', () => {
     for (const kind of kinds) {
       expect(CSS).toContain(`.tn-list[data-show="${kind}"] a.tn-kind[data-kind="${kind}"]`);
       expect(CSS).toContain(`.tn-list[data-show="${kind}"] .tn-row:not([data-kind~="${kind}"])`);
-      expect(CSS).toContain(`.tn-list[data-show="${kind}"] .tn-day:not(:has([data-kind~="${kind}"]))`);
+      expect(CSS).toContain(`.tn-list[data-show="${kind}"] .tn-day:not(:has([data-kind~="${kind}"]:not([hidden])))`);
     }
   });
 
@@ -439,6 +457,23 @@ describe('the served file, opened on another day than the build', () => {
     expect(['trivia', 'open-mic', 'nothing', '"><b>', '', null].map(shown)).toEqual(['trivia', 'open-mic', '', '', '', '']);
     const plain = made(NOON_THU, `/tonight/${without('karaoke').id}`);
     expect(forTonight(plain, 'karaoke', new Date(NOON_THU))).toBe(plain);
+  });
+
+  test('a kind whose first night is weeks away has its chip from the week it begins in', () => {
+    const [before, after] = ['2026-12-24T17:00:00Z', '2027-01-04T17:00:00Z'];
+    const built = made(before, '/tonight/delaware');
+    const shown = (now) => /data-show="([^"]*)"/.exec(forTonight(built, 'dancing', new Date(now)))[1];
+    expect([shown(before), shown(after)]).toEqual(['', 'dancing']);
+    expect(forTonight(built, null, new Date(after))).toBe(made(after, '/tonight/delaware'));
+
+    // And until its last night is over.
+    const area = without('dancing');
+    withNight(area, ['fri', '05:15', 'Salsa', '', '2027-01-01'], () => {
+      const address = `/tonight/${area.id}`;
+      expect(made(before, address)).toContain('?show=dancing">Dancing</a>');
+      expect(forTonight(made(before, address), 'dancing', new Date(after))).toBe(made(after, address));
+      expect(made(after, address)).toContain('?show=dancing" hidden="">Dancing</a>');
+    });
   });
 
   test('a page with no list, /tonight itself, is left as it is', () => {
