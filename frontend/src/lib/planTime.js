@@ -35,6 +35,9 @@ export const hourGoneAt = (label, now) => {
   return !daysLate(h) && new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, min) <= now;
 };
 
+/** The next full hour as a choice. After 11 PM it is the midnight that ends the night. */
+export const nextHourChoice = (now) => timeChoiceOf(new Date(2000, 0, 1, now.getHours() + 1));
+
 // Clock order for the chips: the small hours of a night out come after 11 PM.
 const chipOrder = (label) => {
   const { h, min } = timeOfChoice(label);

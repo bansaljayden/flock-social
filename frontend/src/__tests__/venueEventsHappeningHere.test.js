@@ -114,9 +114,11 @@ describe('the dates read on the reader\'s own calendar', () => {
     const plan = (e) => eventPlanWhen(e, NOW);
     expect(plan({ event_date: '2026-10-24', starts_at: '19:30' })).toEqual({ day: '2026-10-24', time: '7:30 PM' });
     expect(plan({ event_date: '2026-10-24', event_time: 'doors at 9' })).toEqual({ day: '2026-10-24', time: null });
-    // Tonight, an hour from now and an hour ago: it is eight in the evening.
+    // Tonight, an hour from now, an hour ago and long ago: it is eight in the evening.
     expect(plan({ event_date: '2026-10-21', starts_at: '21:00' })).toEqual({ day: '2026-10-21', time: '9 PM' });
-    expect(plan({ event_date: '2026-10-21', starts_at: '19:00' })).toEqual({ day: '2026-10-21', time: null });
+    expect(plan({ event_date: '2026-10-21', starts_at: '19:00' })).toEqual({ day: '2026-10-21', time: '9 PM' });
+    expect(plan({ event_date: '2026-10-21', starts_at: '18:00' })).toBeNull();
+    expect(eventPlanWhen({ event_date: '2026-12-31', starts_at: '21:30' }, new Date(2026, 11, 31, 23, 10))).toEqual({ day: '2026-12-31', time: '12 AM' });
     expect(plan({ event_date: '2026-10-20', starts_at: '21:00' })).toBeNull();
     expect(plan({ event_date: 'Friday', starts_at: '21:00' })).toBeNull();
     expect(plan(null)).toBeNull();
@@ -126,6 +128,10 @@ describe('the dates read on the reader\'s own calendar', () => {
     expect(plan({ ...weekly, event_date: '2026-10-21', starts_at: '20:00' })).toEqual({ day: '2026-10-28', time: '8 PM' });
     expect(plan({ ...weekly, event_date: '2026-10-20', starts_at: '19:00' })).toEqual({ day: '2026-10-27', time: '7 PM' });
     expect(plan({ ...weekly, event_date: '2026-10-21' })).toEqual({ day: '2026-10-21', time: null });
+    // The one after a holiday, and none after a season's last, as the server says.
+    expect(plan({ ...weekly, event_date: '2026-10-21', starts_at: '19:00', next_date: '2026-11-04' })).toEqual({ day: '2026-11-04', time: '7 PM' });
+    expect(plan({ ...weekly, event_date: '2026-10-21', starts_at: '21:00', next_date: '2026-11-04' })).toEqual({ day: '2026-10-21', time: '9 PM' });
+    expect(plan({ ...weekly, event_date: '2026-10-21', starts_at: '19:00', next_date: null })).toBeNull();
   });
 
   test('that day in the create form\'s own words', () => {

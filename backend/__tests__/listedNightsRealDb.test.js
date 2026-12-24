@@ -183,6 +183,18 @@ test('a night skips a holiday, waits for its first date, and goes when the list 
   assert.deepStrictEqual(listedNightsAt(LISTED.corner[0], new Date(Date.now() + (GOOD_FOR_DAYS + 1) * DAY_MS)), []);
 });
 
+test('a weekly night says its following date only where that is not simply a week later', () => {
+  const next = (place, n, title) => {
+    const night = listedNightsAt(place[0], new Date(`${dayAhead(n)}T20:00:00Z`)).find((e) => e.title === title);
+    return [night.event_date, night.next_date];
+  };
+  assert.deepStrictEqual(next(LISTED.corner, 0, 'Trivia night'), [dayAhead(2), undefined]);
+  // Its last date, and a date with none of the season left after it.
+  assert.deepStrictEqual(next(LISTED.season, 0, 'Ice skating'), [dayAhead(2), undefined]);
+  assert.deepStrictEqual(next(LISTED.season, 5, 'Ice skating'), [dayAhead(9), null]);
+  assert.strictEqual(listedNightsAt(ONCE.only[0])[0].next_date, undefined);
+});
+
 test('a night of a season is over after its last date, and when its last date is a holiday', () => {
   const on = (n) => listedNightsAt(LISTED.season[0], new Date(Date.parse(dayAhead(n)) + 15 * 60 * 60 * 1000)).map((e) => [e.title, e.event_date]);
   assert.deepStrictEqual([0, 3, 9, 10].map(on), [[['Ice skating', dayAhead(2)]], [['Ice skating', dayAhead(9)]], [['Ice skating', dayAhead(9)]], []]);

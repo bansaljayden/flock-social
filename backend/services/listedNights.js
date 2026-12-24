@@ -57,26 +57,35 @@ const isOver = (night, now) => Boolean(night[4]) && nextDay(night, now) > night[
 const nightsAt = (placeId, now) => (listedPlace(placeId)?.nights || [])
   .filter((night) => (isWeekly(night) ? stillGood(now) && !isOver(night, now) : isUpcoming(night[0], now)));
 
+const weekOn = (day) => iso(Date.parse(day) + 7 * DAY_MS);
+// On a holiday (list.off) a weekly night is most likely not on.
+const offHolidays = (day) => (isHoliday(day) ? offHolidays(weekOn(day)) : day);
 // A night's next date, from the first one it gives or its weekday in the week the list was read.
-// On a holiday (list.off) it is most likely not on.
 function nextDay(night, now) {
   if (!isWeekly(night)) return night[0];
   const [weekday, , , from] = night;
-  let day = nextWeeklyDay(from || iso(monday + WEEK.indexOf(weekday) * DAY_MS), now);
-  while (isHoliday(day)) day = iso(Date.parse(day) + 7 * DAY_MS);
-  return day;
+  return offHolidays(nextWeeklyDay(from || iso(monday + WEEK.indexOf(weekday) * DAY_MS), now));
+}
+// The date after that one where it is not simply a week later, and null where there is none.
+function dateAfter([, , , , last], day) {
+  const next = offHolidays(weekOn(day));
+  if (last && next > last) return { next_date: null };
+  return next === weekOn(day) ? {} : { next_date: next };
 }
 
 /** A place's listed nights, soonest first, in the shape its card shows events (services/upcomingVenueEvents.js). */
 function listedNightsAt(placeId, now = new Date()) {
-  return nightsAt(placeId, now).map((night) => ({
-    id: nightId(placeId, night),
-    title: night[2],
-    event_date: nextDay(night, now),
-    event_time: typed(night[1]),
-    starts_at: night[1],
-    ...(isWeekly(night) ? { repeats_weekly: true } : {}),
-  })).sort((a, b) => a.event_date.localeCompare(b.event_date) || a.starts_at.localeCompare(b.starts_at));
+  return nightsAt(placeId, now).map((night) => {
+    const day = nextDay(night, now);
+    return {
+      id: nightId(placeId, night),
+      title: night[2],
+      event_date: day,
+      event_time: typed(night[1]),
+      starts_at: night[1],
+      ...(isWeekly(night) ? { repeats_weekly: true, ...dateAfter(night, day) } : {}),
+    };
+  }).sort((a, b) => a.event_date.localeCompare(b.event_date) || a.starts_at.localeCompare(b.starts_at));
 }
 
 /** What the listed night with that id says, for a report about it, or null when there is none. */

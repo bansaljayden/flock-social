@@ -1,4 +1,5 @@
 // What is on near a person in the coming week (GET /api/venues/nights), for the Nest.
+import { choiceOfClock } from './planTime';
 import { eventPlanWhen, localDayString } from './venueEvents';
 
 const tenth = (n) => (Math.round(n * 10) / 10).toFixed(1);
@@ -13,9 +14,9 @@ export const nightRows = (nights, now = new Date()) => {
   const places = new Set();
   return (Array.isArray(nights) ? nights : []).filter((e) => {
     if (!e || !e.place_id || places.has(e.place_id)) return false;
-    // A plan for one that has started would be next week's, or have no hour.
+    // A plan for one that has begun would be for another day or hour.
     const when = eventPlanWhen(e, now);
-    if (!when || when.day !== e.event_date || (e.starts_at && !when.time)) return false;
+    if (!when || when.day !== e.event_date || when.time !== choiceOfClock(e.starts_at)) return false;
     places.add(e.place_id);
     return true;
   });
