@@ -687,9 +687,9 @@ const byScore = (a, z) => Number(z.value.peakScore) - Number(a.value.peakScore);
 // and the whole answer when a block holds one day of the card.
 const dayPeak = (f) => `${DayName(f)} peaks ${peakAt(f)} on our 0 to 100 index.`;
 
+const betweenPeaks = (low, top) => `between ${Number(low.value.peakScore)} and ${Number(top.value.peakScore)}`;
 const peakRange = (low, top) => (Number(low.value.peakScore) === Number(top.value.peakScore)
-  ? `at ${Number(top.value.peakScore)}`
-  : `between ${Number(low.value.peakScore)} and ${Number(top.value.peakScore)}`);
+  ? `at ${Number(top.value.peakScore)}` : betweenPeaks(low, top));
 
 // The venue's own forecast reads exactly as it always has.
 function weekVoice(days) {
@@ -706,7 +706,11 @@ function weekVoice(days) {
 let advisorFactsModule = null;
 const weekendMarks = () => (advisorFactsModule = advisorFactsModule || require('./advisorFacts'));
 
-function shapeWeek(which) {
+// `main`: an answer on main's path says each day as main always has.
+function shapeWeek(which, main = false) {
+  const Name = main ? dayName : DayName;
+  const range = main ? betweenPeaks : peakRange;
+  const besideWeek = (f) => !main && isBesideWeek(f);
   const askedIn = (facts, both, dates, besides) => {
     const out = [];
     both.forEach((w, i) => {
@@ -801,7 +805,7 @@ function shapeWeek(which) {
   };
   const shape = (facts, { named = null, quietAsked = false } = {}) => {
     const marks = weekendMarks();
-    const shut = facts.find((f, i) => f && (f.id === marks.WEEKEND_CLOSED_ID || (i === 0 && f.id === marks.TODAY_CLOSED_ID)));
+    const shut = !main && facts.find((f, i) => f && (f.id === marks.WEEKEND_CLOSED_ID || (i === 0 && f.id === marks.TODAY_CLOSED_ID)));
     if (shut) {
       const after = facts.filter((f) => f !== shut);
       const next = after.length ? shape(after, {}) : null;
@@ -813,8 +817,8 @@ function shapeWeek(which) {
       };
     }
     const peaks = facts.filter(isPeakFact);
-    const today = named ? peaks.find((f) => isBesideWeek(f) && f.value.weekday === named) : null;
-    const days = peaks.filter((f) => !isBesideWeek(f)).sort(byScore);
+    const today = named ? peaks.find((f) => besideWeek(f) && f.value.weekday === named) : null;
+    const days = peaks.filter((f) => !besideWeek(f)).sort(byScore);
     const rest = facts.filter((f) => !isPeakFact(f));
     if (today) {
       return { lead: weekVoice([today]).open(dayPeak(today)), points: rest.map(templateLine), used: [today, ...rest] };
@@ -822,8 +826,8 @@ function shapeWeek(which) {
     // The card's week starts tomorrow, so a venue shut on Sundays has one open weekend
     // day in it on a Friday (Saturday) and on a Saturday (next Friday).
     const lone = days.length === 1 ? days[0] : null;
-    const nextDay = Boolean(lone) && weekendMarks().isNextWeekendDay(lone);
-    const comingDay = Boolean(lone) && weekendMarks().isComingWeekendDay(lone);
+    const nextDay = !main && Boolean(lone) && weekendMarks().isNextWeekendDay(lone);
+    const comingDay = !main && Boolean(lone) && weekendMarks().isComingWeekendDay(lone);
     if (lone && (isKindForecast(lone) || nextDay || comingDay || (which === 'weekend' && quietAsked))) {
       let said = nextDay ? `next ${dayPeak(lone)}` : dayPeak(lone);
       if (comingDay) said = `${DayName(lone)} of the coming weekend, ${lone.comingWeekend}, peaks ${peakAt(lone)} on our 0 to 100 index.`;
@@ -853,11 +857,11 @@ function shapeWeek(which) {
       const points = [];
       const used = [asked];
       if (level) {
-        points.push(`No day stands out this week: every day peaks ${peakRange(low, top)}.`);
+        points.push(`No day stands out this week: every day peaks ${range(low, top)}.`);
         used.push(top, low);
       } else {
         if (top !== asked) { points.push(`${v.Your} busiest day this week is ${dayName(top)}, ${peakAt(top)}.`); used.push(top); }
-        if (low !== asked && low !== top) { points.push(`${DayName(low)} is the quietest, ${peakAt(low)}.`); used.push(low); }
+        if (low !== asked && low !== top) { points.push(`${Name(low)} is the quietest, ${peakAt(low)}.`); used.push(low); }
         if (top === asked) points.unshift(`That makes it ${v.your} busiest day this week.`);
         if (low === asked) points.unshift(`That makes it ${v.your} quietest day this week.`);
       }
@@ -870,36 +874,36 @@ function shapeWeek(which) {
     if (which === 'quiet') {
       // The plan hands over the two lowest, lowest first, and refuses a level week before
       // it gets here (routes/advisor.js quiet_nights).
-      const [first, second] = peaks.filter((f) => !isBesideWeek(f))
+      const [first, second] = peaks.filter((f) => !besideWeek(f))
         .sort((a, z) => Number(a.value.peakScore) - Number(z.value.peakScore));
       return {
         lead: v.open(`${v.Your} quietest day this week is ${dayName(first)}, with its peak ${peakAt(first)} on our 0 to 100 index.`),
-        points: [`${DayName(second)} is next, ${peakAt(second)}.`, ...rest.map(templateLine)],
+        points: [`${Name(second)} is next, ${peakAt(second)}.`, ...rest.map(templateLine)],
         used: [first, second, ...rest],
       };
     }
     // Next weekend's days, each marked so, are said as next weekend's, and
     // the coming weekend asked about as next weekend says which one it is.
     const scope = which === 'weekend'
-      ? (days.every((f) => weekendMarks().isNextWeekendDay(f)) ? 'next weekend' : 'this weekend')
+      ? (!main && days.every((f) => weekendMarks().isNextWeekendDay(f)) ? 'next weekend' : 'this weekend')
       : 'this week';
-    const coming = which === 'weekend' && days.every((f) => weekendMarks().isComingWeekendDay(f)) ? days[0].comingWeekend : null;
+    const coming = !main && which === 'weekend' && days.every((f) => weekendMarks().isComingWeekendDay(f)) ? days[0].comingWeekend : null;
     // A level week has no busiest day. Below the measured ordering floor the
     // gap is noise, and naming a winner inside it reads as advice to staff it.
     if (Number(top.value.peakScore) - Number(low.value.peakScore) < HOUR_ORDERING_MIN_GAP) {
       return {
-        lead: v.open(`No day stands out ${coming ? `over the coming weekend, ${coming}` : scope}: every day peaks ${peakRange(low, top)} on our 0 to 100 index.`),
+        lead: v.open(`No day stands out ${coming ? `over the coming weekend, ${coming}` : scope}: every day peaks ${range(low, top)} on our 0 to 100 index.`),
         points: rest.map(templateLine),
         // Days that peak alike are each the range's end, so each is a source.
-        used: [...(Number(low.value.peakScore) === Number(top.value.peakScore) ? days : [top, low]), ...rest],
+        used: [...(!main && Number(low.value.peakScore) === Number(top.value.peakScore) ? days : [top, low]), ...rest],
       };
     }
     const second = days[1];
     const close = Number(top.value.peakScore) - Number(second.value.peakScore) < HOUR_ORDERING_MIN_GAP;
-    const points = [`${DayName(second)} is ${close ? 'close behind' : 'next'}, ${peakAt(second)}.`];
+    const points = [`${Name(second)} is ${close ? 'close behind' : 'next'}, ${peakAt(second)}.`];
     const used = [top, second];
     if (low !== second) {
-      points.push(`${DayName(low)} is the quietest, ${peakAt(low)}.`);
+      points.push(`${Name(low)} is the quietest, ${peakAt(low)}.`);
       used.push(low);
     }
     return {
@@ -908,6 +912,7 @@ function shapeWeek(which) {
       used: [...used, ...rest],
     };
   };
+  if (main) return shape;
   return (facts, opts = {}) => ((opts.both && opts.both.length) || facts.some((f) => isPeakFact(f) && weekendMarks().isBesideAnswer(f)) ? withBoth(facts, opts) : shape(facts, opts));
 }
 
@@ -992,10 +997,9 @@ function shapeVerdict(facts) {
 }
 
 // The plan hands over the lowest and the highest projected day.
-function shapeMoneyMove(facts) {
-  // The week's days only: today beside a card's week is never ranked in it
-  // (shapeWeek), and the money move is a ranking.
-  const days = facts.filter((f) => isPeakFact(f) && !isBesideWeek(f)).sort(byScore);
+const shapeMoneyMove = (main) => (facts) => {
+  // Today beside a card's week is never ranked in it (shapeWeek).
+  const days = facts.filter((f) => isPeakFact(f) && (main || !isBesideWeek(f))).sort(byScore);
   if (!days.length) return null;
   const top = days[0];
   const low = days[days.length - 1];
@@ -1003,7 +1007,7 @@ function shapeMoneyMove(facts) {
   const v = weekVoice(days);
   if (days.length < 2 || Number(top.value.peakScore) - Number(low.value.peakScore) < HOUR_ORDERING_MIN_GAP) {
     return {
-      lead: v.open(`No day stands out this week, so the money is in each check rather than in one day: every day peaks ${peakRange(low, top)} on our 0 to 100 index.`),
+      lead: v.open(`No day stands out this week, so the money is in each check rather than in one day: every day peaks ${(main ? betweenPeaks : peakRange)(low, top)} on our 0 to 100 index.`),
       points: rest.map(templateLine),
       used: [...new Set([low, top]), ...rest],
     };
@@ -1013,7 +1017,7 @@ function shapeMoneyMove(facts) {
     points: rest.map(templateLine),
     used: [low, top, ...rest],
   };
-}
+};
 
 // The venue's own today reads its fact's own sentence, as it always has.
 function shapeToday(facts) {
@@ -1026,123 +1030,20 @@ function shapeToday(facts) {
   };
 }
 
-const TEMPLATE_SHAPERS = Object.freeze({
-  money_move: shapeMoneyMove,
+const templateShapers = (main) => ({
+  money_move: shapeMoneyMove(main),
   tonight_outlook: shapeToday,
-  peak_hours: shapeWeek('week'),
-  quiet_nights: shapeWeek('quiet'),
-  weekend_outlook: shapeWeek('weekend'),
+  peak_hours: shapeWeek('week', main),
+  quiet_nights: shapeWeek('quiet', main),
+  weekend_outlook: shapeWeek('weekend', main),
   week_recap: shapeRecap,
   last_night_verdict: shapeVerdict,
 });
-
-// The others are main's already.
-function mainShapeWeek(which) {
-  return (facts, { named = null } = {}) => {
-    const days = facts.filter(isPeakFact).sort(byScore);
-    const rest = facts.filter((f) => !isPeakFact(f));
-    if (days.length === 1 && isKindForecast(days[0])) {
-      return { lead: weekVoice(days).open(dayPeak(days[0])), points: rest.map(templateLine), used: [days[0], ...rest] };
-    }
-    if (days.length < 2) return null;
-    const top = days[0];
-    const lowest = Number(days[days.length - 1].value.peakScore);
-    const low = days.find((f) => Number(f.value.peakScore) === lowest);
-    const v = weekVoice(days);
-    const asked = named ? days.find((f) => f.value.weekday === named) : null;
-    if (asked && days.length < 6) {
-      return {
-        lead: v.open(dayPeak(asked)),
-        points: rest.map(templateLine),
-        used: [asked, ...rest],
-      };
-    }
-    if (asked) {
-      const level = Number(top.value.peakScore) - Number(low.value.peakScore) < HOUR_ORDERING_MIN_GAP;
-      const points = [];
-      const used = [asked];
-      if (level) {
-        points.push(`No day stands out this week: every day peaks between ${Number(low.value.peakScore)} and ${Number(top.value.peakScore)}.`);
-        used.push(top, low);
-      } else {
-        if (top !== asked) { points.push(`${v.Your} busiest day this week is ${dayName(top)}, ${peakAt(top)}.`); used.push(top); }
-        if (low !== asked && low !== top) { points.push(`${dayName(low)} is the quietest, ${peakAt(low)}.`); used.push(low); }
-        if (top === asked) points.unshift(`That makes it ${v.your} busiest day this week.`);
-        if (low === asked) points.unshift(`That makes it ${v.your} quietest day this week.`);
-      }
-      return {
-        lead: v.open(dayPeak(asked)),
-        points: [...points, ...rest.map(templateLine)],
-        used: [...new Set(used), ...rest],
-      };
-    }
-    if (which === 'quiet') {
-      const [first, second] = facts.filter(isPeakFact)
-        .sort((a, z) => Number(a.value.peakScore) - Number(z.value.peakScore));
-      return {
-        lead: v.open(`${v.Your} quietest day this week is ${dayName(first)}, with its peak ${peakAt(first)} on our 0 to 100 index.`),
-        points: [`${dayName(second)} is next, ${peakAt(second)}.`, ...rest.map(templateLine)],
-        used: [first, second, ...rest],
-      };
-    }
-    const scope = which === 'weekend' ? 'this weekend' : 'this week';
-    if (Number(top.value.peakScore) - Number(low.value.peakScore) < HOUR_ORDERING_MIN_GAP) {
-      return {
-        lead: v.open(`No day stands out ${scope}: every day peaks between ${Number(low.value.peakScore)} and ${Number(top.value.peakScore)} on our 0 to 100 index.`),
-        points: rest.map(templateLine),
-        used: [top, low, ...rest],
-      };
-    }
-    const second = days[1];
-    const close = Number(top.value.peakScore) - Number(second.value.peakScore) < HOUR_ORDERING_MIN_GAP;
-    const points = [`${dayName(second)} is ${close ? 'close behind' : 'next'}, ${peakAt(second)}.`];
-    const used = [top, second];
-    if (low !== second) {
-      points.push(`${dayName(low)} is the quietest, ${peakAt(low)}.`);
-      used.push(low);
-    }
-    return {
-      lead: v.open(`${v.Your} busiest day ${scope} is ${dayName(top)}, with its peak ${peakAt(top)} on our 0 to 100 index.`),
-      points: [...points, ...rest.map(templateLine)],
-      used: [...used, ...rest],
-    };
-  };
-}
-
-function mainShapeMoneyMove(facts) {
-  const days = facts.filter(isPeakFact).sort(byScore);
-  if (!days.length) return null;
-  const top = days[0];
-  const low = days[days.length - 1];
-  const rest = facts.filter((f) => !isPeakFact(f));
-  const v = weekVoice(days);
-  if (days.length < 2 || Number(top.value.peakScore) - Number(low.value.peakScore) < HOUR_ORDERING_MIN_GAP) {
-    return {
-      lead: v.open(`No day stands out this week, so the money is in each check rather than in one day: every day peaks between ${Number(low.value.peakScore)} and ${Number(top.value.peakScore)} on our 0 to 100 index.`),
-      points: rest.map(templateLine),
-      used: [...new Set([low, top]), ...rest],
-    };
-  }
-  return {
-    lead: `Fill ${dayName(low)}. ${v.open(`It is ${v.your} quietest day this week, with its peak ${peakAt(low)} on our 0 to 100 index, against ${Number(top.value.peakScore)} on ${dayName(top)}.`)}`,
-    points: rest.map(templateLine),
-    used: [low, top, ...rest],
-  };
-}
-
-const MAIN_TEMPLATE_SHAPERS = Object.freeze({
-  money_move: mainShapeMoneyMove,
-  tonight_outlook: shapeToday,
-  peak_hours: mainShapeWeek('week'),
-  quiet_nights: mainShapeWeek('quiet'),
-  weekend_outlook: mainShapeWeek('weekend'),
-  week_recap: shapeRecap,
-  last_night_verdict: shapeVerdict,
-});
+const TEMPLATE_SHAPERS = templateShapers(false);
+const MAIN_TEMPLATE_SHAPERS = templateShapers(true);
 
 function renderTemplate(block, question = '') {
   const facts = Array.isArray(block?.facts) ? block.facts : [];
-  // Main's path, said as main said it (MAIN_TEMPLATE_SHAPERS above).
   const onMain = Boolean(block) && block.dayReading === 'main';
   const shaper = (onMain ? MAIN_TEMPLATE_SHAPERS : TEMPLATE_SHAPERS)[block?.intent];
   let named = block && Object.prototype.hasOwnProperty.call(block, 'askedDay')
