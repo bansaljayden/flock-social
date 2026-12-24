@@ -1217,8 +1217,7 @@ export async function appleLogin(identityToken, fullName, authorizationCode, dat
   return data;
 }
 
-// Venue intelligence: the owner's own model-powered forecast + the
-// competitor strip view. Real computation, replaces the old demo numbers.
+// The owner's own model-powered forecast and the competitor strip.
 export async function getVenueIntelligence() {
   return request('/api/venue-dashboard/intelligence');
 }
@@ -1226,7 +1225,6 @@ export async function getVenueStrip() {
   return request('/api/venue-dashboard/strip');
 }
 
-// The owner's live 0-100 number.
 export async function getVenueBusyNow() {
   return request('/api/venue-dashboard/busy-now');
 }
@@ -1237,18 +1235,14 @@ export async function clearVenueBusyNow() {
   return request('/api/venue-dashboard/busy-now', { method: 'DELETE' });
 }
 
-// Deterministic weekly summary — SQL aggregates over the venue's own rows,
-// nothing modelled, nothing invented.
 export async function getVenueThisWeek() {
   return request('/api/venue-dashboard/this-week');
 }
 
-// Roost's T0 insight cards (components/VenueInsightCards.js).
 export async function getVenueAdvisorCards() {
   return request('/api/venue/advisor/cards', { timeout: AI_TIMEOUT_MS });
 }
 
-// Roost, the venue advisor's chat surface (components/VenueAdvisorChat.js).
 export async function getAdvisorQuestions() {
   return request('/api/venue/advisor/questions');
 }
@@ -1268,40 +1262,27 @@ export async function askAdvisor(intentId, opts = {}) {
   const data = await request('/api/venue/advisor/ask', {
     method: 'POST',
     body: JSON.stringify({ intentId }),
-    // Roost is charged before it runs and never refunds, so a client that gives up early
-    // does not save money, it throws the answer away.
+    // Charged before it runs and never refunded, so giving up early only throws the answer away.
     timeout: AI_TIMEOUT_MS,
   });
-  // Which chip, because the intent id is a fixed key from a registry in this repo and not
-  // anything a person typed.
+  // A fixed key from a registry in this repo, not anything a person typed.
   track('roost_question_asked', { kind: 'chip', intent: String(intentId || 'unknown').slice(0, 64), answer: advisorAnswerMode(data), ...advisorVia(opts) });
   return data;
 }
 
-// The typed path. One question, answered as exactly one of three things, and
-// the response says which: a grounded answer built from this venue's facts, a
-// labeled piece of general operating advice, or a refusal naming what is
-// missing. ADVISOR_FREETEXT_ENABLED gates it on the server and defaults ON, so
-// /questions reports freeText true on an ordinary deploy; the component still
-// asks, because the answer decides whether the field it always draws is live or
-// drawn quiet with the reason under it.
+// The typed path. ADVISOR_FREETEXT_ENABLED gates it on the server.
 export async function askAdvisorQuestion(question, opts = {}) {
   const previous = opts && opts.previous && typeof opts.previous === 'object' ? opts.previous : null;
   const data = await request('/api/venue/advisor/question', {
     method: 'POST',
     body: JSON.stringify(previous ? { question, previous } : { question }),
-    // Two sequential model calls at up to 30 s each; see askAdvisor.
     timeout: AI_TIMEOUT_MS,
   });
-  // NOT the question, and not the answer text either.
+  // Not the question, and not the answer text either.
   track('roost_question_asked', { kind: 'typed', answer: advisorAnswerMode(data), ...advisorVia(opts) });
   return data;
 }
 
-// Recorded beside Birdie's answer under /api/ai, because the advisor route
-// has no write path. POST /api/venue/advisor/question refuses with
-// ROOST_CONSENT_REQUIRED until it is given; GET /questions reports it as
-// `aiConsent`.
 export async function grantRoostConsent() {
   return request('/api/ai/roost-consent', { method: 'POST' });
 }
@@ -1309,7 +1290,7 @@ export async function withdrawRoostConsent() {
   return request('/api/ai/roost-consent', { method: 'DELETE' });
 }
 
-// Shareable guest invite link for a flock (guests RSVP + vote, no account).
+// Guests RSVP and vote with no account.
 export async function createFlockInviteLink(flockId, regenerate = false, { quiet = false } = {}) {
   const data = await request(`/api/flocks/${flockId}/invite-link`, {
     method: 'POST',
@@ -1319,12 +1300,9 @@ export async function createFlockInviteLink(flockId, regenerate = false, { quiet
   return data;
 }
 
-// The invite page's primary action, and the only authenticated route on the
-// guest surface. Answers { flockId, flockName, joined }, where `joined: false`
-// means the caller was already a member and should simply be taken to the chat.
+// Answers { flockId, flockName, joined }; joined: false means the caller was already a member.
 export async function joinFlockByInviteToken(token, guestToken) {
-  // Optional, and never load-bearing: the server hides on a UUID match and quietly
-  // ignores anything else.
+  // Optional: the server ignores anything but a UUID match.
   const data = await request(`/api/guest/${encodeURIComponent(token)}/join`, {
     method: 'POST',
     changes: ['plans'],
@@ -1340,23 +1318,19 @@ export async function getCurrentUser() {
   return data;
 }
 
-// POST /api/auth/logout takes the bearer token, this device's push token as { pushToken } and its
-// refresh credential as { refreshToken }. The server retires this sign-in's refresh credentials, so
-// nothing left anywhere can renew the session, and deletes the push registration, so the next DM or
-// SOS does not ring a phone on the sign-in screen. The access token itself is not revoked: that
-// would sign the person out of their laptop too.
+// The server retires this sign-in's refresh credentials and deletes the push registration, so the
+// next DM or SOS does not ring a phone on the sign-in screen. The access token is not revoked: that
+// would sign out their laptop too.
 const LOGOUT_TIMEOUT_MS = 4000;
 
-// Held for the one logout() that follows and cleared by it, so it can never ride along
-// with a later session's sign-out.
+// Held for the one logout() that follows.
 let signOutPushToken = null;
 export function handOverPushTokenForSignOut(token) {
   signOutPushToken = typeof token === 'string' && token.length >= 8 && token.length <= 1024 ? token : null;
 }
 
 export async function logout() {
-  // Carrying on would retire the other account's refresh credential on the server and
-  // wipe its session from this browser, signing out the tab that just signed in.
+  // Carrying on would sign out the tab that just signed in.
   if (!storedSessionIsThisTabs()) {
     announceAccountSwitch();
     return;
@@ -1371,8 +1345,7 @@ export async function logout() {
     ...(pushToken ? { pushToken } : {}),
     ...(refreshToken ? { refreshToken } : {}),
   };
-  // Issued before the wipe so it carries a live credential, with the header pinned
-  // explicitly so the order of these two lines can never quietly become load-bearing.
+  // Before the wipe, with the header pinned, so it carries a live credential.
   const told = token
     ? request('/api/auth/logout', {
       method: 'POST',
@@ -1381,50 +1354,42 @@ export async function logout() {
       ...(Object.keys(body).length > 0 ? { body: JSON.stringify(body) } : {}),
     }).catch(() => null)
     : null;
-  // The token that session died holding (endedSessionToken) rides along only so the
-  // server can drop the push row; it is not a live session.
+  // endedSessionToken only lets the server drop the push row; it is not a live session.
   clearLocalSession({ keepInviteHandoff: !storedToken && !sessionSeenLive });
   if (told) await told;
 }
 
-// Flock Pro — { isPremium, paywallEnabled, birdie: { limit, used, remaining } }.
+// { isPremium, paywallEnabled, birdie: { limit, used, remaining } }
 export async function getEntitlements() {
   return request('/api/entitlements');
 }
 
-// The Pro and Roost billing calls below refuse without asking the server in a build that does not
-// sell them (lib/purchasesBuild.js). The App Store build (iap) sells Flock Pro through Apple only,
-// so it keeps the status read and the sync after a purchase, and refuses Stripe's calls and all of
-// Roost's.
+// The billing calls below refuse without asking the server in a build that does not sell them
+// (lib/purchasesBuild.js). The iap build keeps the status read and the sync, and refuses Stripe's
+// calls and all of Roost's.
 function purchasesOffInThisBuild() {
   const err = new Error('This is not available in the app.');
   err.code = 'PURCHASES_OFF';
   return Promise.reject(err);
 }
 
-// Flock Pro bought on the web (backend/routes/pro.js). Stripe is the checkout,
-// RevenueCat stays the one record of who is Pro, so /status and /api/entitlements
-// agree once the purchase has been told to RevenueCat.
-//
-// GET /api/pro/status -> { isPremium, checkoutAvailable, plans, trialDays,
-// taxAdded, canManageWeb, hasWebSubscription, cancelAtPeriodEnd, periodEnd }.
+// Stripe is the checkout, and RevenueCat stays the one record of who is Pro
+// (backend/routes/pro.js). -> { isPremium, checkoutAvailable, plans, trialDays, taxAdded,
+// canManageWeb, hasWebSubscription, cancelAtPeriodEnd, periodEnd }
 export async function getProStatus() {
   if (!(process.env.REACT_APP_PURCHASES !== 'off')) return purchasesOffInThisBuild();
   return request('/api/pro/status');
 }
 
-// POST /api/pro/sync -> { isPremium }. After an App Store purchase or restore:
-// the server asks RevenueCat for this account's state and writes it, so a
-// purchase whose webhook never arrived is still put right. A 503 means "not
-// yet"; the caller keeps polling /api/entitlements either way.
+// After an App Store purchase or restore, so one whose webhook never arrived is still put right. A
+// 503 means "not yet".
 export async function syncProFromStore() {
   if (!(process.env.REACT_APP_PURCHASES !== 'off')) return purchasesOffInThisBuild();
   return request('/api/pro/sync', { method: 'POST', retry: false });
 }
 
-// POST /api/pro/checkout { plan } -> { url } of a Stripe hosted checkout.
-// 409 ALREADY_PRO / ALREADY_SUBSCRIBED and 503 CHECKOUT_OFF arrive as
-// err.code. retry: false because a replay would open a second session.
+// -> { url }. err.code: ALREADY_PRO, ALREADY_SUBSCRIBED, CHECKOUT_OFF. retry: false because a
+// replay would open a second session.
 export async function startProCheckout(plan, options = {}) {
   if (!(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap')) return purchasesOffInThisBuild();
   const body = { plan };
@@ -1438,8 +1403,7 @@ export async function startProCheckout(plan, options = {}) {
   });
 }
 
-// POST /api/pro/cancel and /resume -> { cancelAtPeriodEnd, periodEnd }. Flock's
-// own buttons for a web subscription, since Stripe's portal is for adults.
+// Flock's own buttons for a web subscription, since Stripe's portal is for adults.
 export async function cancelProSubscription() {
   if (!(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap')) return purchasesOffInThisBuild();
   return request('/api/pro/cancel', { method: 'POST', retry: false });
@@ -1450,16 +1414,15 @@ export async function resumeProSubscription() {
   return request('/api/pro/resume', { method: 'POST', retry: false });
 }
 
-// POST /api/pro/portal -> { url } of the Stripe customer portal, where a web
-// subscriber cancels or changes their card. 404 NO_WEB_SUBSCRIPTION when this
-// account never bought on the web.
+// -> { url } of the Stripe customer portal. 404 NO_WEB_SUBSCRIPTION when this account never bought
+// on the web.
 export async function openProPortal() {
   if (!(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap')) return purchasesOffInThisBuild();
   return request('/api/pro/portal', { method: 'POST', retry: false });
 }
 
-// POST /api/pro/confirm { sessionId } after Stripe sends the buyer back to
-// /app?pro=success&session_id=cs_... -> { complete, isPremium }.
+// After Stripe sends the buyer back to /app?pro=success&session_id=cs_... -> { complete, isPremium
+// }
 export async function confirmProCheckout(sessionId) {
   if (!(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap')) return purchasesOffInThisBuild();
   return request('/api/pro/confirm', {
@@ -1469,18 +1432,15 @@ export async function confirmProCheckout(sessionId) {
   });
 }
 
-// Roost bought on the web by a verified venue (backend/routes/venueBilling.js).
-//
-// GET /api/venue-billing/status -> { billingEnabled, checkoutAvailable, plans,
-// trialDays, taxAdded, verified, tier, source, status, expiresAt, canManage }.
+// -> { billingEnabled, checkoutAvailable, plans, trialDays, taxAdded, verified, tier, source,
+// status, expiresAt, canManage }
 export async function getVenueBillingStatus() {
   if (!(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap')) return purchasesOffInThisBuild();
   return request('/api/venue-billing/status');
 }
 
-// POST /api/venue-billing/checkout { plan } -> { url }. 409 VENUE_NOT_VERIFIED,
-// ALREADY_SUBSCRIBED, PLAN_ALREADY_GRANTED and 503 CHECKOUT_OFF arrive as
-// err.code. retry: false because a replay would open a second session.
+// -> { url }. err.code: VENUE_NOT_VERIFIED, ALREADY_SUBSCRIBED, PLAN_ALREADY_GRANTED, CHECKOUT_OFF.
+// retry: false because a replay would open a second session.
 export async function startVenueCheckout(plan) {
   if (!(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap')) return purchasesOffInThisBuild();
   return request('/api/venue-billing/checkout', {
@@ -1490,14 +1450,12 @@ export async function startVenueCheckout(plan) {
   });
 }
 
-// POST /api/venue-billing/portal -> { url } of the Stripe customer portal.
 export async function openVenuePortal() {
   if (!(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap')) return purchasesOffInThisBuild();
   return request('/api/venue-billing/portal', { method: 'POST', retry: false });
 }
 
-// POST /api/venue-billing/confirm { sessionId } after Stripe sends the owner
-// back to /app?venue_billing=success&session_id=cs_... -> { complete, tier }.
+// After /app?venue_billing=success&session_id=cs_... -> { complete, tier }
 export async function confirmVenueCheckout(sessionId) {
   if (!(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap')) return purchasesOffInThisBuild();
   return request('/api/venue-billing/confirm', {
@@ -1513,11 +1471,7 @@ export async function checkVenueClaim(placeId) {
 
 export async function createVenueProfile(data) {
   const created = await request('/api/venue-profile', { method: 'POST', body: JSON.stringify(withReadableTimes(data)) });
-  // The request field is `googlePlaceId` (the onboarding state in App.js and
-  // the validator in backend/routes/venueProfile.js both use that spelling);
-  // `google_place_id` is the COLUMN. Reading the column name off the request
-  // body would have made this property false for every owner who did claim a
-  // real place, which is a chart that says the opposite of the truth.
+  // The request field is `googlePlaceId`; `google_place_id` is the column.
   const claimed = data && (data.googlePlaceId || data.google_place_id);
   track('venue_profile_created', { has_place: !!claimed });
   return created;
