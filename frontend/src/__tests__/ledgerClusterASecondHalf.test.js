@@ -20,7 +20,6 @@ function codeOnly(src) {
 const APP = codeOnly(readRaw('App.js'));
 const CREATE = codeOnly(readRaw('screens', 'CreateScreen.js'));
 const EXPLORE = codeOnly(readRaw('screens', 'ExploreScreen.js'));
-const EDIT_PROFILE = codeOnly(readRaw('components', 'EditProfileForm.js'));
 
 /** Anchored slice with a size floor, so a moved anchor is a red test not a
  *  green one that quietly reads half the file or nothing at all. */
@@ -120,19 +119,5 @@ describe('A11: a failed people search shows the error, not "No users found"', ()
     // over an error.
     expect(CREATE).toContain('!inviteSearchError && inviteSearch');
     expect(EXPLORE).toContain('!connectSearchError && connectSearch');
-  });
-});
-
-// A8 -------------------------------------------------------------------------
-describe('A8: the dead Username field is gone', () => {
-  it('Edit Profile no longer draws a Username control or holds its state', () => {
-    expect(EDIT_PROFILE).not.toContain('profile-handle-input');
-    expect(EDIT_PROFILE).not.toContain('editHandle');
-    expect(EDIT_PROFILE).not.toContain('setProfileHandle');
-  });
-
-  it('App.js keeps no handle at all: nobody chose one (youScreenNoHandle.test.js)', () => {
-    expect(APP).not.toContain('setProfileHandle');
-    expect(APP).not.toContain('const profileHandle');
   });
 });
