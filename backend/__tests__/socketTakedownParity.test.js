@@ -105,93 +105,11 @@ function connect(user = { id: 1, name: 'Ava' }, socketId = 's1') {
 }
 
 const fire = (socket, event, ...args) => socket.handlers.get(event)(...args);
-const sqlFor = (re) => calls.find((c) => re.test(c.sql));
 const ran = (re) => calls.filter((c) => re.test(c.sql));
 const HANDLERS_SRC = fs.readFileSync(path.join(__dirname, '..', 'sockets', 'handlers.js'), 'utf8').replace(/\r\n/g, '\n');
 
-const DM_LOOKUP = /SELECT sender_id, receiver_id FROM direct_messages/;
 const INVISIBLE_IDS = /blocked_id AS id FROM user_blocks/; // getInvisibleUserIds
-// hasDmRelationship, which dm_react asks after the block check so a banned
-// counterpart is refused on this transport as on the REST one.
-const RELATIONSHIP = /SELECT 1 WHERE EXISTS/;
 
-// The PREDICATE is what refuses it, so a lookup that forgot the predicate would see the
-// row.
-const dmRow = [{ sender_id: 2, receiver_id: 1 }];
-const hiddenDm = (_p, sql) => (/COALESCE\(is_hidden, false\) = false/.test(sql) ? [] : dmRow);
-
-
-test('dm_react asks for the takedown flag, exactly as its REST twin does', async () => {
-  const { socket } = connect({ id: 1, name: 'Ava' });
-  routes = [
-    [DM_LOOKUP, dmRow],
-    [/FROM user_blocks/, []],
-    [RELATIONSHIP, [{ '?column?': 1 }]],
-    [/INSERT INTO dm_emoji_reactions/, []],
-  ];
-
-  await fire(socket, 'dm_react', { dmId: 5, emoji: '🔥' });
-
-  const lookup = sqlFor(DM_LOOKUP);
-  assert.ok(lookup, 'the message lookup still runs');
-  assert.match(
-    lookup.sql,
-    /COALESCE\(is_hidden, false\) = false/,
-    'POST /api/dm/messages/:id/react has this predicate; the socket must not be the way around it'
-  );
-});
-
-test('a moderator-hidden DM is not reactable over the socket', async () => {
-  const { io, socket } = connect({ id: 1, name: 'Ava' });
-  routes = [
-    [DM_LOOKUP, hiddenDm],
-    [/FROM user_blocks/, []],
-    [/INSERT INTO dm_emoji_reactions/, []],
-  ];
-
-  await fire(socket, 'dm_react', { dmId: 5, emoji: '🔥' });
-
-  assert.strictEqual(ran(/INSERT INTO dm_emoji_reactions/).length, 0,
-    'no reaction row may be written against taken-down content');
-  assert.strictEqual(io.emitted.length, 0);
-  assert.strictEqual(socket.emitted.filter((e) => e.event === 'dm_reaction_added').length, 0,
-    'and nobody is told a reactor interacted with a message that was removed');
-});
-
-test('a visible DM is still reactable — the predicate is a filter, not an off switch', async () => {
-  const { io, socket } = connect({ id: 1, name: 'Ava' });
-  routes = [
-    [DM_LOOKUP, dmRow], // a row that is not hidden: the predicate lets it through
-    [/FROM user_blocks/, []],
-    [RELATIONSHIP, [{ '?column?': 1 }]], // a related pair, counterpart not banned
-    [/INSERT INTO dm_emoji_reactions/, []],
-  ];
-
-  await fire(socket, 'dm_react', { dmId: 5, emoji: '🔥' });
-
-  assert.strictEqual(ran(/INSERT INTO dm_emoji_reactions/).length, 1);
-  // Still two copies, counterpart plus the reactor's own.
-  const announced = socket.emitted.filter((e) => e.event === 'dm_reaction_added')
-    .concat(io.emitted.filter((e) => e.event === 'dm_reaction_added'));
-  assert.strictEqual(announced.length, 2, 'counterpart room + the reactor\'s own account room');
-});
-
-test('removing a reaction after a takedown stays possible, on both transports', async () => {
-  const { socket } = connect({ id: 1, name: 'Ava' });
-  routes = [
-    [DM_LOOKUP, hiddenDm], // returns the row, because this path asks no predicate
-    [/FROM user_blocks/, []],
-    [/DELETE FROM dm_emoji_reactions/, []],
-  ];
-
-  await fire(socket, 'dm_remove_react', { dmId: 5, emoji: '🔥' });
-
-  const lookup = sqlFor(DM_LOOKUP);
-  assert.ok(!/is_hidden/.test(lookup.sql),
-    'cleaning up after a takedown is not interaction — the REST DELETE twin does not filter either');
-  assert.strictEqual(ran(/DELETE FROM dm_emoji_reactions/).length, 1,
-    'someone who reacted before the takedown must still be able to take it back');
-});
 
 test('the reply-target lookup keeps its predicate, so the sweep stays swept', () => {
   // send_dm may not quote a hidden message back into the thread.

@@ -49,8 +49,7 @@ const {
   // The tally itself, the socket vote's own statement: each option's voters by
   // name and by account id, in the same order.
   DM_VOTE_TALLY_SQL,
-  // A reaction is one emoji, by the rule dm_react applies. The two add routes
-  // below take it rather than a length, which let a word through.
+  // A reaction is one emoji. A length check let a word through.
   normalizeEmoji,
 } = require('../sockets/handlers');
 const { pushIfOfflineDebounced, pushBadgeSync } = require('../services/pushHelper');
@@ -1666,7 +1665,6 @@ function dmPairKey(a, b) {
 router.post('/dm/messages/:id/react',
   [
     param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid message ID'),
-    // One emoji, the rule the flock twin above and dm_react apply.
     body('emoji').isString().withMessage('Emoji is required')
       .trim().custom((v) => normalizeEmoji(v) !== null).withMessage('Emoji is required'),
   ],
@@ -1704,10 +1702,6 @@ router.post('/dm/messages/:id/react',
         [dmId, req.user.id, emoji]
       );
       if (result.rows.length === 0) return res.status(400).json({ error: 'Already reacted' });
-      // The socket path (sockets/handlers.js dm_react) tells both sides live;
-      // this route told nobody, so a reaction that arrived here, which is the
-      // client's fallback when its socket is down, stayed invisible to the
-      // other person until a reload. Same payload as the socket path.
       const io = req.app.get('io');
       if (io) {
         const payload = { dmId, emoji, userId: req.user.id, userName: req.user.name };

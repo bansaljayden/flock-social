@@ -27,13 +27,11 @@ function on(re, fn) { handlers.push([re, fn]); }
 const authMod = require('../middleware/auth');
 authMod.authenticate = (req, _res, next) => { req.user = { id: 1, name: 'Ava', email_verified: true, role: 'user' }; next(); };
 
-// Push is destructured at module load by sockets/handlers.js, so it has to be
-// replaced BEFORE the handlers (and the router that imports them) are required.
+// Destructured at module load, so replaced before the router is required.
 const pushMod = require('../services/pushHelper');
 pushMod.pushIfOfflineDebounced = async () => ({ skipped: true });
 pushMod.pushIfOffline = async () => ({ skipped: true });
 
-const { registerHandlers, __resetRateLimiters } = require('../sockets/handlers');
 const messagesRouter = require('../routes/messages');
 
 let emits = [];
@@ -81,72 +79,22 @@ function script() {
   on(/^DELETE FROM dm_emoji_reactions/, () => ({ rows: [], rowCount: 0 }));
 }
 
-function fakeSocket(user) {
-  const socketHandlers = new Map();
-  const emitted = [];
-  return {
-    id: 's1',
-    user,
-    rooms: new Set(),
-    handshake: null, // no handshake => the session watchdog timer stays off
-    on(event, handler) { socketHandlers.set(event, handler); },
-    join() {},
-    leave() {},
-    emit(event, payload) { emitted.push({ target: 'self', event, payload }); },
-    to(room) {
-      const op = {
-        except() { return op; },
-        emit(event, payload) { emitted.push({ target: room, event, payload }); },
-      };
-      return op;
-    },
-    disconnect() {},
-    handlers: socketHandlers,
-    emitted,
-  };
-}
-
-function connect() {
-  __resetRateLimiters();
-  const socketIo = {
-    emitted: [],
-    sockets: { sockets: new Map(), adapter: { rooms: new Map() } },
-    to(room) {
-      const op = {
-        except() { return op; },
-        emit(event, payload) { socketIo.emitted.push({ room, event, payload }); },
-      };
-      return op;
-    },
-  };
-  const socket = fakeSocket({ id: 1, name: 'Ava' });
-  registerHandlers(socketIo, socket);
-  socket.emitted.length = 0;
-  return { socketIo, socket };
-}
-
-const fire = (socket, event, ...args) => socket.handlers.get(event)(...args);
 const inserts = (table) => calls.filter((c) => new RegExp(`^INSERT INTO ${table}`).test(c.sql));
 
 // One of the five words the chat screen refuses, and a word it does not.
 const SLUR = 'faggot';
 const WORDS = [SLUR, 'lol', 'x'];
 
-test('a word is not a reaction, on any of the three ways to add one', async () => {
+test('a word is not a reaction, on either way to add one', async () => {
   for (const word of WORDS) {
     script();
     const flock = await call('POST', '/api/messages/5/react', { emoji: word });
     assert.strictEqual(flock.status, 400, `flock reaction ${JSON.stringify(word)}: ${flock.text}`);
     const dm = await call('POST', '/api/dm/messages/5/react', { emoji: word });
     assert.strictEqual(dm.status, 400, `DM reaction ${JSON.stringify(word)}: ${dm.text}`);
-    const { socketIo, socket } = connect();
-    await fire(socket, 'dm_react', { dmId: 5, emoji: word });
-
     assert.strictEqual(inserts('emoji_reactions').length, 0, 'the flock reaction was stored');
     assert.strictEqual(inserts('dm_emoji_reactions').length, 0, 'the DM reaction was stored');
     assert.deepStrictEqual(emits, [], 'a REST reaction was announced');
-    assert.deepStrictEqual(socket.emitted, [], 'the socket reaction reached the counterpart');
-    assert.deepStrictEqual(socketIo.emitted, [], "the socket reaction reached the reactor's devices");
   }
 });
 
@@ -157,8 +105,6 @@ test('six hearts are a 400 before the insert, not a 500 from the column', async 
   assert.strictEqual(flock.status, 400, flock.text);
   const dm = await call('POST', '/api/dm/messages/5/react', { emoji: hearts });
   assert.strictEqual(dm.status, 400, dm.text);
-  const { socket } = connect();
-  await fire(socket, 'dm_react', { dmId: 5, emoji: hearts });
   assert.strictEqual(inserts('emoji_reactions').length + inserts('dm_emoji_reactions').length, 0);
 });
 
@@ -175,10 +121,7 @@ test('every emoji the app offers still lands, and so do skin tones, joined emoji
     const dm = await call('POST', '/api/dm/messages/5/react', { emoji });
     assert.strictEqual(dm.status, 201, `DM reaction ${emoji}: ${dm.text}`);
     assert.strictEqual(inserts('dm_emoji_reactions')[0].params[2], emoji);
-    const { socket } = connect();
-    await fire(socket, 'dm_react', { dmId: 5, emoji });
-    assert.strictEqual(inserts('dm_emoji_reactions').length, 2, `socket reaction ${emoji} was not stored`);
-    assert.ok(socket.emitted.some((e) => e.target === 'user:7' && e.event === 'dm_reaction_added' && e.payload.emoji === emoji));
+    assert.ok(emits.some((e) => e.room === 'user:7' && e.event === 'dm_reaction_added' && e.payload.emoji === emoji));
   }
 });
 

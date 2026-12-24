@@ -514,31 +514,6 @@ test('send_dm refuses a blocked pair and a stranger, and persists nothing either
   } finally { restore(); }
 });
 
-test('dm_react refuses hidden messages and non-participants', async () => {
-  __resetRateLimiters();
-  const calls = [];
-  let dmRows = [];
-  const restore = mockPool([
-    [/COALESCE\(is_hidden, false\) = false/, () => dmRows],
-  ], calls);
-  try {
-    const io = fakeIo();
-    const s = fakeSocket('reactor', { id: 1100, name: 'Reactor' }, io);
-    registerHandlers(io, s);
-
-    // Moderator-hidden DM: same 404-shaped silence as the REST twin.
-    await fire(s, 'dm_react', { dmId: 5, emoji: '🔥' });
-    assert.ok(!calls.some((c) => /INSERT INTO dm_emoji_reactions/.test(c.text)));
-    assert.ok(!s.emitted.some((e) => e.event === 'dm_reaction_added'));
-
-    // A DM between two OTHER people: the participant check refuses it.
-    dmRows = [{ sender_id: 1101, receiver_id: 1102 }];
-    await fire(s, 'dm_react', { dmId: 6, emoji: '🔥' });
-    assert.ok(!calls.some((c) => /INSERT INTO dm_emoji_reactions/.test(c.text)));
-    assert.ok(!s.emitted.some((e) => e.event === 'dm_reaction_added'));
-  } finally { restore(); }
-});
-
 test('dm_vote_venue and dm_pin_venue refuse a pair with no relationship before any write', async () => {
   __resetRateLimiters();
   const calls = [];
