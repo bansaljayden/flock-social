@@ -9,9 +9,9 @@ export const birthYearToDob = (year) => (/^\d{4}$/.test(year) ? `${year}-12-31` 
 export const cleanBirthYear = (raw) => String(raw || '').replace(/\D/g, '').slice(0, 4);
 
 // A plain numeric text input, NOT <input type="date">.
-const BirthYearField = ({ id, hintId, value, onChange, label = 'Year of birth', hint, problem }) => (
+const BirthYearField = ({ id, hintId, value, onChange, hint, problem }) => (
   <div className="auth-field-row">
-    <label className="auth-label" htmlFor={id}>{label}</label>
+    <label className="auth-label" htmlFor={id}>Year of birth</label>
     <input
       id={id}
       className="auth-field"

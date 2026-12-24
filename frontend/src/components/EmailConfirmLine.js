@@ -26,7 +26,6 @@ export default function EmailConfirmLine({
   refused,
   checking,
   note,
-  style,
 }) {
   const canResend = !(cooldown > 0) && !refused;
   return (
@@ -37,7 +36,6 @@ export default function EmailConfirmLine({
         borderTop: '1px solid var(--border-default)',
         borderBottom: '1px solid var(--border-default)',
         padding: '10px 2px 4px',
-        ...style,
       }}
     >
       <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-primary)', margin: 0, lineHeight: 1.45, overflowWrap: 'anywhere' }}>

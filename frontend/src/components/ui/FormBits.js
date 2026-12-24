@@ -8,11 +8,8 @@ import { choiceOfClock, clockOfChoice } from '../../lib/planTime';
 export const FLOCK_DAY_CHOICES = ['Tonight', 'Tomorrow', 'This Weekend', 'Next Week'];
 export const FLOCK_HOUR_CHOICES = ['7 PM', '8 PM', '9 PM', '10 PM', '11 PM'];
 
-export const FormGroup = ({ label, children, style }) => (
-  <section style={{ marginBottom: '18px', ...style }}>
-    {label && (
-      <p style={{ fontSize: 'var(--t-micro)', fontWeight: '700', color: 'var(--text-tertiary)', margin: '0 0 6px 4px', textTransform: 'uppercase', letterSpacing: '0.6px' }}>{label}</p>
-    )}
+export const FormGroup = ({ children }) => (
+  <section style={{ marginBottom: '18px' }}>
     <div style={{ backgroundColor: 'var(--bg-card-solid)', border: '1px solid var(--border-default)', borderRadius: 'var(--r-md)', boxShadow: 'var(--card-shadow-sm)' }}>
       {children}
     </div>
