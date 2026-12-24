@@ -2,29 +2,15 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
-const os = require('node:os');
-const path = require('node:path');
 const express = require('express');
 const { listen } = require('./helpers/testServer');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const realDb = require('./helpers/realDb');
 
-const PG_PORT = pickEmbeddedPgPort('friendFirstMessageRealDb');
-const DB_NAME = 'flock_friend_first_message_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
-process.env.NODE_ENV = 'test';
+const db = realDb('friendFirstMessageRealDb');
 process.env.JWT_SECRET = 'test-secret-for-friend-first-message';
-delete process.env.FIREBASE_SERVICE_ACCOUNT;
-delete process.env.RESEND_API_KEY;
 
-let pg;
 let pool;
-let dataDir;
 let server;
 let base;
 let signUserToken;
@@ -41,13 +27,7 @@ const io = {
 const heard = (userId, event) => emitted.filter(([room, e]) => room === `user:${userId}` && e === event).map(([, , p]) => p);
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-friend-first-message-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'friendFirstMessageRealDb', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
   ({ signUserToken } = require('../middleware/auth'));
   ({ hasDmRelationship } = require('../utils/relationships'));
   const app = express();
@@ -60,12 +40,7 @@ test.before(async () => {
   base = await listen(server);
 });
 
-test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'friendFirstMessageRealDb');
-});
+test.after(() => db.stop(server));
 
 async function user(name) {
   seq += 1;
