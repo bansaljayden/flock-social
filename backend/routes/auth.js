@@ -38,7 +38,7 @@ const { readInvite, placeHolder, openInvitedVenue } = require('../services/venue
 const { listedNightsAt } = require('../services/listedNights');
 // Shape before content — see validators/shape.js. Used ONLY where a sanitizer
 // runs ahead of rejectNonStringFields below; see the note there.
-const { freeText, EMAIL_FORM } = require('../validators/shape');
+const { freeText, EMAIL_FORM, rejectInvalid } = require('../validators/shape');
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
@@ -1445,10 +1445,7 @@ router.post('/signup', signupValidation, async (req, res) => {
     if (rejectNonStringFields(req, res, ['email', 'password', 'name', 'date_of_birth', 'venue_invite'],
       'Check the details you entered and try again.')) return;
 
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
 
     const { email, password, name, interests, date_of_birth } = req.body;
     const safeInterests = sanitizeArray(interests || []).map((v) => String(v).trim());
@@ -1571,10 +1568,7 @@ router.post('/verify-email', [
   body('token').isString().isLength({ max: MAX_LINK_TOKEN }),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: 'This link is not valid. Ask for a new one.' });
-    }
+    if (rejectInvalid(req, res, 'This link is not valid. Ask for a new one.')) return;
     const result = await consumeVerification(req.body.token);
     if (!result.ok) {
       const expired = result.reason === 'expired';
@@ -1679,10 +1673,7 @@ router.post('/forgot-password', [
     if (typeof req.body.email !== 'string') {
       return res.status(400).json({ error: 'Enter the email you sign in with' });
     }
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
 
     const { email } = req.body;
     const emailKey = resetBucketKey(email);
@@ -1781,10 +1772,7 @@ router.post('/reset-password', [
         return res.status(400).json({ error: 'This link is not valid. Ask for a new one.' });
       }
     }
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
 
     const result = await consumeReset(req.body.token, req.body.password);
     if (!result.ok) {
@@ -1830,10 +1818,7 @@ router.post('/login', loginValidation, async (req, res) => {
     // TYPE before CONTENT — see rejectNonStringFields.
     if (rejectNonStringFields(req, res, ['email', 'password'], 'Invalid email or password')) return;
 
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
 
     const { email, password } = req.body;
 
@@ -1925,12 +1910,7 @@ router.post('/refresh', [
   body('refreshToken').isString().isLength({ max: MAX_REFRESH_TOKEN }),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      // Not something this app ever sends, so it is refused before any query, as a 400
-      // like every malformed body on this router.
-      return res.status(400).json({ error: 'Session expired, please sign in again' });
-    }
+    if (rejectInvalid(req, res, 'Session expired, please sign in again')) return;
     const result = await exchangeRefreshToken(req.body.refreshToken);
     if (!result.ok) {
       // The reason goes to the log and never into the answer, which is the same for every dead
@@ -1994,10 +1974,7 @@ router.post('/logout', authenticateAllowExpired, [
     .isLength({ max: MAX_REFRESH_TOKEN }).withMessage('Invalid refresh token'),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
     const refreshToken = typeof req.body?.refreshToken === 'string' ? req.body.refreshToken : '';
     if (refreshToken) {
       try {
@@ -2127,10 +2104,7 @@ router.post('/google', [
     if (rejectNonStringFields(req, res, ['credential', 'access_token', 'nonce', 'date_of_birth'],
       'Google sign-in failed')) return;
 
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
     if (!req.body.credential && !req.body.access_token) {
       return res.status(400).json({ error: 'Google credential is required' });
     }
@@ -2503,10 +2477,7 @@ router.post('/apple', [
     if (rejectNonStringFields(req, res, ['identityToken', 'nonce', 'authorizationCode', 'date_of_birth'],
       "Apple sign-in didn't complete. Try again in a moment.")) return;
 
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
 
     const { identityToken, fullName, authorizationCode } = req.body;
 
