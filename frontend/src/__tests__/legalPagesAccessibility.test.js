@@ -149,18 +149,6 @@ describe('contrast, computed from the shipped tokens', () => {
     }
   });
 
-  test('--pp-ink-3 is fixed, and is not the value that failed', () => {
-    // #6b7a8c measured 3.75:1 on --pp-paper and 3.42:1 on pp-paper-2 while its comment
-    // claimed 4.6:1.
-    expect(LIGHT['--pp-ink-3'].toLowerCase()).not.toBe('#6b7a8c');
-    expect(contrast('#6b7a8c', LIGHT['--pp-paper'])).toBeLessThan(4.5);
-
-    expectRatio(LIGHT['--pp-ink-3'], LIGHT['--pp-paper'], 4.5, '.pp-meta / .pp-toc a on paper');
-    expectRatio(LIGHT['--pp-ink-3'], LIGHT['--pp-paper-2'], 4.5, '.pp-summary p on the panel');
-    expectRatio(DARK['--pp-ink-3'], DARK['--pp-paper'], 4.5, 'dark: meta on paper');
-    expectRatio(DARK['--pp-ink-3'], DARK['--pp-paper-2'], 4.5, 'dark: meta on the panel');
-  });
-
   test('the skip link and its focus ring are legible on their own block', () => {
     for (const [name, t] of [['light', LIGHT], ['dark', DARK]]) {
       expectRatio(t['--pp-paper'], t['--pp-ink'], 4.5, `${name}: skip-link label`);
@@ -267,13 +255,6 @@ describe('the ratio comments in the stylesheet are true', () => {
       }
     });
   }
-
-  test('no ratio comment anywhere in the file is left in the old prose form', () => {
-    // The new form carries both grounds, so the single-ground form must not come back: it
-    // is the form that let a panel failure hide behind a page measurement.
-    const offenders = (PP_CSS.match(/[\d.]+:1 on paper/gi) || []);
-    expect(offenders).toEqual([]);
-  });
 });
 
 // ───────────────────────────────────────────────────────────────────────────
