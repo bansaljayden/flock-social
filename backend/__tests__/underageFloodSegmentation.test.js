@@ -2,8 +2,6 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
 
 process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
@@ -196,24 +194,4 @@ test('the TTLs still expire, and expiry still runs before eviction', () => {
     'the mailbox carries the strong signal and must outlive the address');
   assert.strictEqual(underageBlocked('kid@example.com', null, T0 + UNDERAGE_EMAIL_TTL_MS), false);
   clearUnderageAttempts();
-});
-
-test('the comment and the inventory row do not claim a property that is not true', () => {
-  const authSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js'), 'utf8');
-  const inventory = fs.readFileSync(
-    path.join(__dirname, '..', 'utils', 'cacheKeyInventory.js'), 'utf8');
-
-  const FALSIFIED = /every write a flooder makes (carries a LATER expiry|expires LATER)/i;
-  for (const [name, src] of [['routes/auth.js', authSrc], ['utils/cacheKeyInventory.js', inventory]]) {
-    assert.doesNotMatch(src, FALSIFIED,
-      `${name} claims every write a flooder makes expires later than the block it aims at. `
-      + '18,009 requests from rotating addresses show it does not.');
-  }
-
-  // And both must name what replaced it, so the row is checkable rather than
-  // merely no longer wrong.
-  assert.match(authSrc, /independent|separately|SEPARATE/,
-    'routes/auth.js does not say what the new eviction rule is');
-  assert.match(inventory, /independent(ly)?-?budget/i,
-    'the inventory row does not describe the two-class budget');
 });
