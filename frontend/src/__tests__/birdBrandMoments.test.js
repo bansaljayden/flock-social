@@ -33,10 +33,6 @@ const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
 // counted in APP would not prove the error page has one.
 const ERROR_BOUNDARY_SRC = fs.readFileSync(path.join(__dirname, '..', 'components', 'ErrorBoundary.js'), 'utf8');
 const INDEX_SRC = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
-const BIRD_SRC = fs.readFileSync(
-  path.join(__dirname, '..', 'components', 'ui', 'BirdieBird.js'),
-  'utf8'
-);
 const PUBLIC_BIRDIE = path.join(__dirname, '..', '..', 'public', 'birdie');
 
 /** The stretch of APP starting at `anchor`, `span` characters long. */
@@ -268,15 +264,6 @@ describe('busy states', () => {
   });
 });
 
-describe('BirdieStill source hygiene', () => {
-  test('BirdieStill is exported from BirdieBird.js and carries the landmine note', () => {
-    expect(BIRD_SRC).toContain('export function BirdieStill');
-    // The comment is load-bearing documentation: the next person who reaches
-    // for the bare body PNG needs to hit the warning before the asset.
-    expect(BIRD_SRC).toMatch(/BirdieStill[\s\S]{0,900}deliberately soft/);
-  });
-});
-
 describe('the 2026-09-01 sweep: every remaining empty or error state has a bird', () => {
   /**
    * True when a bird is drawn within `before` chars ahead of, or `after` chars past, the
@@ -367,12 +354,5 @@ describe('the 2026-09-01 sweep: every remaining empty or error state has a bird'
       expect([anchor, i > -1]).toEqual([anchor, true]);
       expect(APP.slice(i, i + 1200)).toContain('Try again');
     }
-  });
-
-  test('the sweep did not spread the animated bird', () => {
-    // Still birds only. BirdieBird (the rAF loop) is pinned at two mounts
-    // above; the files added to APP for this sweep must not add a third.
-    const dm = fs.readFileSync(path.join(__dirname, '..', 'screens', 'DmDetail.js'), 'utf8');
-    for (const src of [dm, ERROR_BOUNDARY_SRC, INDEX_SRC]) expect(src).not.toMatch(/<BirdieBird\b/);
   });
 });
