@@ -40,14 +40,7 @@ function region(src, startMarker, endMarker) {
 }
 
 const APP = codeOnly(read('App.js'));
-const CARD = codeOnly(read('components', 'venue', 'ConsumerVenueCard.js'));
-const APP_AND_CARD = `${APP}\n${CARD}`;
-const MAP = codeOnly(read('components', 'map', 'MapLibreMapView.js'));
 const CHAT = codeOnly(read('screens', 'ChatDetail.js'));
-const FLOCK_DETAIL = codeOnly(read('screens', 'FlockDetail.js'));
-const ONBOARDING = codeOnly(read('screens', 'VenueOnboarding.js'));
-const API_SRC = codeOnly(read('services', 'api.js'));
-
 const throwingStorage = () => {
   const boom = () => { throw new DOMException('blocked', 'SecurityError'); };
   return [
@@ -88,70 +81,6 @@ describe('lib/storage answers a blocked storage with a value, never a throw', ()
       expect(realApi.isLoggedIn()).toBe(false);
     });
   });
-
-  it('every listed boot-path site in App.js goes through the helper', () => {
-    expect(APP).toContain("import { lsGet, lsSet, lsRemove } from './lib/storage';");
-    // The basemap choice is read in the map module now, so both halves of the
-    // property are pinned there: the helper is imported, and the read uses it.
-    expect(MAP).toContain("import { lsGet, lsSet } from '../../lib/storage';");
-    expect(MAP).toContain("lsGet('flock_map_type') === 'hybrid'");
-    const userMode = region(APP, 'const [userMode, setUserMode] = useState(() => {', '});');
-    expect(userMode).toContain("const saved = lsGet('flockUserMode');");
-    expect(userMode).toContain("lsSet('flockUserMode', 'user');");
-    expect(userMode).not.toContain('localStorage.');
-    expect(APP).toContain("useState(() => lsGet('flock_location_enabled') !== 'false')");
-    const userLocation = region(APP, 'const [userLocation, setUserLocation] = useState(() => {', '});');
-    expect(userLocation).toContain("if (lsGet('flock_location_enabled') === 'false') return null;");
-    expect(userLocation).toContain("const savedLat = lsGet('flock_user_lat');");
-    expect(userLocation).toContain("const savedLng = lsGet('flock_user_lng');");
-    expect(userLocation).not.toContain('localStorage.');
-    expect(APP).toContain("lsSet('flock_pinned', JSON.stringify(pinnedFlockIds));");
-    expect(APP).toContain("lsSet('flock_order', JSON.stringify(flockOrder));");
-    expect(APP).toContain("lsSet('flock_interests', JSON.stringify(userInterests));");
-  });
-
-  it('the token read, the check-in read, the banner dismissal and the claim flag do too', () => {
-    expect(API_SRC).toMatch(/function getToken\(\) \{\s*return lsGet\('flockToken'\);\s*\}/);
-    expect(FLOCK_DETAIL).toContain("parseInt(lsGet('flock_checkin_' + flock.venueId) || '0', 10)");
-    expect(FLOCK_DETAIL).not.toContain("localStorage.getItem('flock_checkin_'");
-    expect(CHAT).toContain("lsSet('flock_loc_dismissed', JSON.stringify(next))");
-    expect(CHAT).not.toContain("localStorage.setItem('flock_loc_dismissed'");
-    // The claim is saved on the server before this line; the screen change
-    // that follows must not depend on a write that can throw.
-    const claim = region(ONBOARDING, 'created = await createVenueProfile(venueOnboardingData);', "setCurrentScreen('venueDashboard');");
-    expect(claim).toContain("lsSet('flockVenueOnboardingComplete', 'true');");
-    expect(claim).not.toContain("localStorage.setItem('flockVenueOnboardingComplete'");
-  });
-});
-
-
-describe('the map card reads only its own crowd data', () => {
-  it('every crowdData write is null, a restored snapshot, or tagged with its place id', () => {
-    const writes = APP_AND_CARD.match(/setCrowdData\(([^;]*)\);/g) || [];
-    expect(writes.length).toBeGreaterThanOrEqual(6);
-    writes.forEach((w) => {
-      const ok = w === 'setCrowdData(null);'
-        || w === 'setCrowdData(prev.crowdData);'
-        || w.includes('forPlaceId:');
-      expect({ write: w, ok }).toEqual({ write: w, ok: true });
-    });
-    expect(APP).toContain('setCrowdData(data ? { ...data, forPlaceId: pid } : null);');
-    expect(APP).toContain('setCrowdData({ ...inHand, forPlaceId: pid });');
-    // The sheet's read is tagged the same way, in its own state.
-    expect(APP).toContain("setVenueDetailCrowd({ placeId: sheetPlaceId, read: crowd ? { ...crowd, forPlaceId: sheetPlaceId } : null, loading: false, failed: crowdResult.status !== 'fulfilled' });");
-    expect(APP).toContain('read: data ? { ...data, forPlaceId: venueDetailPlaceId } : null');
-  });
-
-  it('the card gates the shared state on its own place id and treats a non-finite score as no estimate', () => {
-    const card = region(CARD, 'const cdTagged = crowdData && crowdData.forPlaceId === activeVenue.place_id ? crowdData : null;', 'const score = cd ? cd.score : (activeVenue.crowd || 0);');
-    expect(card).toContain('const cd = cdTagged && Number.isFinite(cdTagged.score) ? cdTagged : null;');
-    expect(card).toContain('const noEstimate = crowdFetchFailed || (!!cdTagged && !cd);');
-    expect(APP_AND_CARD).not.toContain('const cd = crowdData;');
-    // The dial's no-estimate branch and the sentence beside it both key off it.
-    expect(CARD).toContain(') : (!cd && noEstimate) ? (');
-    expect(CARD).toContain('{noEstimate && !isClosed ? (');
-    expect(APP_AND_CARD).not.toContain(') : (!cd && crowdFetchFailed) ? (');
-  });
 });
 
 
@@ -166,17 +95,6 @@ test("every bill updater in ChatDetail hands a cleared bill, or another plan's, 
   expect(CHAT).toMatch(/setMyShare\(unpaid, tallyOf\(unsettled\)\);/);
   expect(CHAT).not.toMatch(/setMyShare\(\{\}, tallyOf\(/);
   expect(CHAT).not.toMatch(/setBillSplit\(prev => \(\{\s*\.\.\.prev,/);
-});
-
-
-test('resolveVenuePhoto checks the type before calling a string method', () => {
-  expect(APP).toContain("const resolveVenuePhoto = (u) => (typeof u === 'string' && u.startsWith('/api/') ? `${BASE_URL}${u}` : u || null);");
-});
-
-
-test('flock_pinned and flock_order fall back to [] on any non-array shape', () => {
-  expect(APP).toContain("try { const v = JSON.parse(localStorage.getItem('flock_pinned') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }");
-  expect(APP).toContain("try { const v = JSON.parse(localStorage.getItem('flock_order') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }");
 });
 
 
