@@ -1,10 +1,10 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'poi-resolver-test-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -176,24 +176,15 @@ global.fetch = (url, opts) => {
   }
   return realFetch(url, opts);
 };
-test.after(() => { global.fetch = realFetch; });
 
 const venueSearchRouter = require('../routes/venueSearch');
 const app = express();
 app.use('/api/venues', venueSearchRouter);
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const site = serve(app);
 
 async function get(qs) {
-  const res = await realFetch(`${base}/api/venues/resolve-poi?${qs}`);
-  return { status: res.status, body: await res.json() };
+  const { status, body } = await site.call('GET', `/api/venues/resolve-poi?${qs}`);
+  return { status, body };
 }
 
 test('the route answers the place id, and a second tap is free', async () => {
