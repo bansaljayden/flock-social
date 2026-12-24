@@ -11,17 +11,14 @@ const { ownAvatar } = require('../utils/ownAvatar');
 const router = express.Router();
 router.use(authenticate);
 
-// Rules 3 and 4 are process-local for the same reason routes/flocks.js's RSVP
-// digest is: a miss costs one extra notification, never a storm, and a Postgres
-// claim row per pulse would be a write to save a notification.
+// In memory: a miss costs one extra notification.
 const SENDER_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 const RECIPIENT_COOLDOWN_MS = 60 * 60 * 1000;
 const PULSE_PUSH_MAX = 20000;
 const lastPulsePushBySender = new Map(); // senderId -> ms
 const lastPulsePushByRecipient = new Map(); // recipientId -> ms
 
-// Swept rather than cleared: a wholesale clear would hand everybody a fresh
-// window at once, which is the exact burst these maps exist to prevent.
+// Never cleared, which would give everybody a fresh window at once.
 function sweepPulsePushes(now) {
   for (const [k, ts] of lastPulsePushBySender) {
     if (now - ts > SENDER_COOLDOWN_MS) lastPulsePushBySender.delete(k);
@@ -29,8 +26,7 @@ function sweepPulsePushes(now) {
   for (const [k, ts] of lastPulsePushByRecipient) {
     if (now - ts > RECIPIENT_COOLDOWN_MS) lastPulsePushByRecipient.delete(k);
   }
-  // Still oversized after the sweep means live windows, so drop the oldest,
-  // which are the ones closest to expiring anyway.
+  // Then the oldest, which are closest to expiring.
   while (lastPulsePushBySender.size > PULSE_PUSH_MAX) {
     lastPulsePushBySender.delete(lastPulsePushBySender.keys().next().value);
   }
@@ -38,9 +34,6 @@ function sweepPulsePushes(now) {
     lastPulsePushByRecipient.delete(lastPulsePushByRecipient.keys().next().value);
   }
 }
-
-// availability_pulses table lives in migrations/003 — route-owned DDL raced
-// the migration runner on fresh deployments.
 
 // Default expiry: end of "tonight" — 4am next-day in user's local TZ.
 function clampExpiry(clientExpiry) {
@@ -54,10 +47,8 @@ function clampExpiry(clientExpiry) {
   return new Date(t);
 }
 
-// POST /api/availability — set my pulse
 router.post('/',
-  // `{"status": ["down"]}` satisfied isIn(): express-validator stringifies a one-element
-  // array before testing it, and the value then stays an array in req.body.
+  // isIn() accepts ["down"], which stays an array.
   scalarOnly(body('status'), 'status').isIn(['down', 'maybe', 'not']).withMessage('status must be down, maybe, or not'),
   freeText(body('note').optional({ nullable: true }), 'note').isLength({ max: 80 }).withMessage('Keep the note under 80 characters'),
   scalarOnly(body('expires_at').optional({ nullable: true }), 'expiry').isISO8601().withMessage('Invalid expiry time'),
@@ -102,10 +93,8 @@ router.post('/',
       let friendIds = [];
       if (io) {
         const avatar = await ownAvatar(req.user.id);
-        // Read last, so a friend removed a moment ago is not sent it.
-        // Blocking deletes the friendship too, in a separate statement, so the two can briefly
-        // coexist. This sends a name and a free-text note in real time, so it filters blocks
-        // itself, like every comparable list.
+        // Read last, so a friend removed a moment ago is not sent it. Blocks are filtered here too:
+        // a block deletes the friendship in a separate statement.
         const friends = await pool.query(
           `SELECT CASE WHEN f.requester_id = $1 THEN f.addressee_id ELSE f.requester_id END AS friend_id
            FROM friendships f
@@ -137,8 +126,7 @@ router.post('/',
 
       res.json({ pulse });
 
-      // Post-response, like every other push in this app: the pulse is saved, the caller
-      // has their answer, and nothing about it depends on Firebase.
+      // After the response.
       if (couldPush && !wasAlreadyDown && friendIds.length > 0) {
         try {
           const now = Date.now();
@@ -147,8 +135,7 @@ router.post('/',
           if (senderLast == null || now - senderLast >= SENDER_COOLDOWN_MS) {
             // Claimed before the sends, so two pulses landing together cannot both pass.
             lastPulsePushBySender.set(req.user.id, now);
-            // The note is the whole message ("anyone want food"), so it is the
-            // body when there is one. Without it the title carries everything.
+            // The note is the whole message.
             const bodyText = pulse.note ? `"${pulse.note}"` : 'Tap to make a plan.';
             await Promise.allSettled(
               friendIds
@@ -164,11 +151,7 @@ router.post('/',
                     bodyText,
                     { type: 'availability_pulse', fromUserId: String(req.user.id) }
                   );
-                  // The recipient's hour was claimed before the send, so a
-                  // recipient who was online (nothing sent) still spent it and
-                  // missed the next hour's real pulse. Same rollback the
-                  // invite push uses (routes/flocks.js): a window that sent
-                  // nothing is handed back.
+                  // Somebody online was sent nothing, so their hour goes back.
                   const nothingSent = !result || result.skipped || result.sent === 0;
                   if (nothingSent && lastPulsePushByRecipient.get(id) === now) lastPulsePushByRecipient.delete(id);
                   return result;
@@ -181,14 +164,12 @@ router.post('/',
       }
     } catch (err) {
       console.error('Set availability error:', err);
-      // headersSent: the push above runs post-response and must not be able to
-      // turn a saved pulse into a 500.
+      // The push runs after the response, so a failure must not answer twice.
       if (!res.headersSent) res.status(500).json({ error: 'Failed to set availability' });
     }
   }
 );
 
-// DELETE /api/availability — clear my pulse
 router.delete('/', async (req, res) => {
   try {
     await pool.query('DELETE FROM availability_pulses WHERE user_id = $1', [req.user.id]);
@@ -222,7 +203,6 @@ router.delete('/', async (req, res) => {
   }
 });
 
-// GET /api/availability/me — my current pulse (or null if none/expired)
 router.get('/me', async (req, res) => {
   try {
     const result = await pool.query(
@@ -238,11 +218,9 @@ router.get('/me', async (req, res) => {
   }
 });
 
-// GET /api/availability/friends — active pulses for my friends
 router.get('/friends', async (req, res) => {
   try {
-    // Same two filters as the fan-out above, and for the same reason: this row carries a
-    // name, a photo and a free-text note written by another person.
+    // As above: a name, a photo and a note somebody typed.
     const result = await pool.query(
       `SELECT u.id, u.name, CASE WHEN LENGTH(u.profile_image_url) > 12000 THEN NULL ELSE u.profile_image_url END AS profile_image_url,
               ap.status, ap.note, ap.set_at, ap.expires_at
@@ -272,10 +250,7 @@ router.get('/friends', async (req, res) => {
 
 module.exports = router;
 
-// Test hook only. The two pulse cooldowns are process-wide in-memory state, so
-// without this one test's suppression window silently decides the next test's
-// expectations — which is the same failure the invite debounce needed a seam
-// for in routes/flocks.js.
+// Tests reset both cooldowns.
 module.exports.__resetPulseWindows = () => {
   lastPulsePushBySender.clear();
   lastPulsePushByRecipient.clear();
