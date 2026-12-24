@@ -10,22 +10,18 @@ import useRestoredPage from '../hooks/useRestoredPage';
 import { SkeletonBar } from './ui/Skeleton';
 import Icons from './ui/Icons';
 
-// Flock Pro paywall sheet. Inside the iOS app Pro is Apple's in-app purchase through RevenueCat,
-// and the button renders only once an offering has loaded (Apple 2.1). On the web the same sheet
-// sells through Stripe, with the plans and prices from GET /api/pro/status.
-// Natively it never names the website: outside the US storefront that is steering (3.1.1). The App
-// Store build compiles the Stripe half out (lib/purchasesBuild.js).
+// Flock Pro. Inside the iOS app it sells through RevenueCat, and the button renders only once an
+// offering has loaded (Apple 2.1); on the web through Stripe. Natively it never names the website
+// (3.1.1). The App Store build compiles the Stripe half out (lib/purchasesBuild.js).
 
-// The limits Pro lifts. The same numbers /pro's table prints (website/ProPage.js)
-// and the server enforces: FREE_DAILY_LIMIT / PREMIUM_DAILY_LIMIT in
-// backend/services/birdieUsage.js, FREE_MONTHLY_FORECASTS in forecastUsage.js.
+// The same numbers /pro prints (website/ProPage.js) and the server enforces
+// (backend/services/birdieUsage.js, forecastUsage.js).
 const BIRDIE_FREE_DAILY = 10;
 const BIRDIE_PRO_DAILY = 150;
 const FORECASTS_FREE_MONTHLY = 30;
 
 const GENERIC_HEADLINE = 'Get more out of every night out';
 
-// The headline and the line under it, for what opened the sheet.
 function headlineFor(trigger, birdieResetsAt, now = new Date()) {
   if (trigger === 'forecast') {
     return {
@@ -42,8 +38,8 @@ function headlineFor(trigger, birdieResetsAt, now = new Date()) {
   return { title: GENERIC_HEADLINE, sub: null };
 }
 
-// services/purchases.js refuses to send a buy or a restore to the App Store until it has
-// confirmed the store has the signed-in account (reason: 'account').
+// services/purchases.js refuses a buy or a restore until the store confirms it has the signed-in
+// account.
 const ACCOUNT_UNCONFIRMED_BUY = 'Nothing was charged. Flock could not confirm your account with the App Store. Check your connection and try again.';
 const ACCOUNT_UNCONFIRMED_RESTORE = 'Flock could not confirm your account with the App Store. Check your connection and try again.';
 
@@ -51,26 +47,23 @@ const TERMS_URL = 'https://www.flockcorp.com/terms';
 const PRIVACY_URL = 'https://www.flockcorp.com/privacy';
 const CONTACT_EMAIL = 'social@flockcorp.com';
 
-// The support address is for help with this purchase and names no other place to buy.
+// For help with this purchase; names no other place to buy.
 const PAID_NOT_ON_YET = `Your payment went through, but Flock Pro isn't on yet. Tap Restore purchases or try again in a minute. If it still isn't on, write to ${CONTACT_EMAIL}.`;
 
 const FONT = "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif";
 
-// Birdie is the one solid glyph, so it draws a size under the outlines (as everywhere it
-// sits beside them).
 const BENEFIT_GLYPH = {
   birdie: [Icons.birdie, 16],
   forecast: [Icons.barChart, 18],
   alerts: [Icons.bell, 18],
 };
-// A benefit with no mark of its own draws a tick rather than throwing during
-// render (the old inline svg drew nothing there).
+// A benefit with no mark of its own draws a tick.
 const BenefitIcon = ({ name, color }) => {
   const [glyph, size] = BENEFIT_GLYPH[name] || [Icons.check, 18];
   return <span data-benefit-icon="" style={{ display: 'inline-flex', flexShrink: 0, width: '18px', justifyContent: 'center' }}>{glyph(color, size)}</span>;
 };
 
-// Alerts: crowdAlerts.js cron sends to Pro users when the flag is on.
+// The crowdAlerts.js cron sends these to Pro users when the flag is on.
 const BENEFIT = {
   forecast: { icon: 'forecast', label: 'Crowd levels and forecasts for every venue' },
   alerts: { icon: 'alerts', label: 'A heads-up push before your spot gets packed' },
@@ -83,7 +76,6 @@ function benefitsFor(trigger) {
   return [BENEFIT.forecast, BENEFIT.alerts, BENEFIT.birdie];
 }
 
-// Match RevenueCat packages to our two plans by packageType / identifier.
 const pickPackage = (packages, kind) => {
   if (!Array.isArray(packages)) return null;
   const wantType = kind === 'yearly' ? 'ANNUAL' : 'MONTHLY';
@@ -110,13 +102,10 @@ function freeTrialLabel(pkg, eligible) {
 const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, accountIsPro, trigger, birdieResetsAt, place }) => {
   const { isDark } = useTheme();
   const accent = isDark ? '#6d9ac3' : '#2d5a87';
-  // lib/nativeShell.js's answer, the one index.js boots on, so a shell booted as the app
-  // can never be shown the Stripe half below.
+  // The answer index.js boots on, so the app can never be shown the Stripe half.
   const native = process.env.REACT_APP_PURCHASES === 'iap' || isNativeShell();
 
-  // Monthly first: it is the smaller commitment, and the web checkout
-  // (website/ProPage.js) opens on it too. Which plan is preselected is the
-  // first A/B test to run once there are real buyers to run it on.
+  // Monthly first, as the web checkout opens.
   const [selected, setSelected] = useState('monthly');
   const [busy, setBusy] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -124,19 +113,17 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
   // Web:    'web-loading' | 'web-ready' | 'web-off' | 'web-pro' | 'web-error'
   const [loadState, setLoadState] = useState('loading');
   const [packages, setPackages] = useState(null);
-  // Product ids whose free trial this Apple ID can still take (freeTrialLabel).
   const [trialEligible, setTrialEligible] = useState(() => new Set());
   const [webStatus, setWebStatus] = useState(null);
   const [actionError, setActionError] = useState('');
   const paidNotOnRef = useRef(false);
 
-  // One paywall_shown per opening, and what opened it (services/api.js).
+  // One paywall_shown per opening, and what opened it.
   useEffect(() => {
     if (open) trackPaywallShown(trigger);
   }, [open, trigger]);
 
-  // The web half: the same answer /pro renders, from the same route. A sheet
-  // that is open with a failed read offers to ask again rather than a price.
+  // A failed read offers to ask again rather than a price.
   const onAlreadyProRef = useRef(onAlreadyPro);
   onAlreadyProRef.current = onAlreadyPro;
   const loadWeb = useCallback(() => {
@@ -176,8 +163,7 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     }
     setLoadState('loading');
     setTrialEligible(new Set());
-    // The server is asked beside the store's plans, and an account it says has Pro is
-    // told so instead of being sold to.
+    // An account the server says has Pro is told so instead of being sold to.
     const alreadyPro = (async () => {
       try {
         return (await getEntitlements())?.isPremium === true;
@@ -190,17 +176,15 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
       if (isPremium) {
         setPackages(null);
         setLoadState('pro');
-        // The rest of the app catches up now rather than on its next read.
         onAlreadyPro?.();
         return;
       }
       if (pkgs && (pickPackage(pkgs, 'yearly') || pickPackage(pkgs, 'monthly'))) {
-        // Asked before the plans show, so a trial cannot appear (or vanish)
-        // under somebody's finger, and only when a product carries one.
+        // Asked before the plans show, so a trial cannot appear or vanish under somebody's finger.
         const offered = pkgs.filter((p) => freeTrialLabel(p)).map((p) => p?.product?.identifier).filter(Boolean);
         const eligible = offered.length ? await introEligibleProducts(offered) : new Set();
         if (cancelled) return;
-        // Only a plan that loaded can be the one selected, as on the web (loadWeb).
+        // Only a plan that loaded can be the one selected.
         if (!pickPackage(pkgs, 'monthly')) setSelected('yearly');
         setTrialEligible(eligible);
         setPackages(pkgs);
@@ -216,10 +200,8 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // busy locks Close, Escape and the backdrop.
   useRestoredPage(() => setBusy(false));
 
-  // Nothing happens on any other change of accountIsPro.
   useEffect(() => {
     if (!open || !accountIsPro || !paidNotOnRef.current) return;
     paidNotOnRef.current = false;
@@ -228,7 +210,6 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     onClose?.();
   }, [open, accountIsPro, showToast, onClose]);
 
-  // Third copy of this block in components/.
   const sheetRef = useRef(null);
   const onCloseRef = useRef(onClose);
   const busyRef = useRef(busy);
@@ -246,8 +227,7 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
       const busy = busyRef.current;
       const restoring = restoringRef.current;
       const onClose = onCloseRef.current;
-      // Never mid-purchase: closing the sheet under a running transaction is
-      // how someone ends up charged with no confirmation on screen.
+      // Never mid-purchase: that is how someone ends up charged with no confirmation on screen.
       if (!busy && !restoring) onClose?.();
     };
     document.addEventListener('keydown', onKeyDown, true);
@@ -260,18 +240,14 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     return () => { document.removeEventListener('keydown', onKeyDown, true); clearTimeout(t); };
   }, [open]);
 
-  // The grabber pulls the sheet down to close it (hooks/useSheetDrag.js), and
-  // like the backdrop and Escape it is inert while a purchase, a restore or
-  // the trip to checkout is under way.
+  // Inert while a purchase, a restore or the trip to checkout is under way.
   const { handleProps: grabProps } = useSheetDrag(onClose, { enabled: !busy && !restoring, sheetRef });
 
   if (!open) return null;
 
-  // ---- native (App Store) ----
   const yearlyPkg = pickPackage(packages, 'yearly');
   const monthlyPkg = pickPackage(packages, 'monthly');
-  // The saving is worked out from the two store prices on screen, never typed
-  // in: a typed-in percentage outlived the price pair it was true for.
+  // Worked out from the two store prices, never typed in.
   const numericPrice = (pkg) => (typeof pkg?.product?.price === 'number' ? pkg.product.price : null);
   const nativeSavePct = yearlySavingsPercent(numericPrice(monthlyPkg), numericPrice(yearlyPkg));
   const yearlyTrial = freeTrialLabel(yearlyPkg, trialEligible);
@@ -279,7 +255,6 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
   const selectedTrial = selected === 'yearly' ? yearlyTrial : monthlyTrial;
   const selectedPkg = selected === 'yearly' ? yearlyPkg : monthlyPkg;
 
-  // ---- web (Stripe) ----
   const webPlans = Array.isArray(webStatus?.plans) ? webStatus.plans : [];
   const webMonthly = webPlans.find((p) => p.id === 'monthly');
   const webYearly = webPlans.find((p) => p.id === 'yearly');
@@ -305,7 +280,6 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
         onUpgraded?.('purchase');
         onClose?.();
       } else if (reason === 'account') {
-        // The tap would otherwise look dead.
         setActionError(ACCOUNT_UNCONFIRMED_BUY);
       } else if (reason === 'not_granted') {
         // The effect above says so if it does.
@@ -313,7 +287,6 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
         setActionError(PAID_NOT_ON_YET);
         onUpgraded?.('purchase');
       }
-      // Cancelled / failed purchases stay quiet: the sheet remains usable.
     } finally {
       setBusy(false);
     }
@@ -322,8 +295,7 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
   const handleRestore = async () => {
     if (busy || restoring) return;
     setRestoring(true);
-    // A payment that has not switched Pro on keeps its sentence through a
-    // restore that does not fix it (paidNotOnRef).
+    // The sentence stays through a restore that does not fix it (paidNotOnRef).
     if (!paidNotOnRef.current) setActionError('');
     try {
       const { success, isPro, reason } = await restore();
@@ -335,9 +307,8 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
         onUpgraded?.(paid ? 'purchase' : 'restore');
         onClose?.();
       } else if (success && paidNotOnRef.current) {
-        // The store answered with nothing for the Apple ID it charged a moment
-        // ago. "No previous purchases found" would contradict that payment, so
-        // the paid-but-not-on sentence, with the address to write to, stays.
+        // The store found nothing for the Apple ID it just charged. "No previous purchases found"
+        // would contradict that payment.
         setActionError(PAID_NOT_ON_YET);
       } else if (success) {
         showToast?.('No previous purchases found', 'error');
@@ -351,9 +322,8 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     }
   };
 
-  // Web: to Stripe's hosted checkout, carrying what opened the sheet so the
-  // trip back lands on it. busy stays on through the redirect, so Escape
-  // cannot close the sheet between the click and the page change.
+  // Carries what opened the sheet, so the trip back lands on it. busy stays on through the
+  // redirect, so Escape cannot close the sheet first.
   const handleWebCheckout = async () => {
     if (busy || !webSelected) return;
     setBusy(true);
@@ -385,8 +355,7 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     </button>
   );
 
-  // The billed price is the biggest thing on it; the yearly plan adds what it comes to a
-  // month and the saving, smaller, underneath.
+  // The billed price is the biggest thing on it.
   const planCard = ({ kind, price, perMonth, trial }) => {
     const active = selected === kind;
     const yearly = kind === 'yearly';
@@ -436,8 +405,7 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
   const quiet = { fontSize: 'var(--t-label)', fontWeight: '500', color: 'var(--text-secondary)', textAlign: 'center', margin: '4px 0', lineHeight: 1.45 };
   const smallPrint = { fontSize: 'var(--t-micro)', fontWeight: '500', color: 'var(--text-tertiary)', textAlign: 'center', lineHeight: 1.5, margin: '10px 0 0' };
   const linkButton = { border: 'none', background: 'none', padding: 0, fontSize: 'var(--t-micro)', fontWeight: '600', color: 'var(--text-secondary)', textDecoration: 'underline', cursor: 'pointer', fontFamily: FONT };
-  // hit44 (index.css) lays a 44 by 44 target over these 11px words without moving a pixel
-  // of the fine print, the same for Restore below.
+  // hit44 lays a 44 by 44 target over these small words.
   const legalLinks = (
     <>
       <button type="button" className="hit44" onClick={() => window.open(TERMS_URL, '_blank', 'noopener,noreferrer')} style={linkButton}>Terms</button>
@@ -447,8 +415,6 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
   );
   const cta = { width: '100%', padding: '15px', borderRadius: 'var(--r-md)', fontSize: 'var(--t-body)', fontWeight: '700', fontFamily: FONT };
 
-  // The two plan cards and the button, in planCard's and cta's own sizes, with no price
-  // in them, because none has been read.
   const plansSkeleton = (
     <>
       <p className="sr-only" role="status">Loading plans</p>
@@ -467,7 +433,6 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     </>
   );
 
-  // The CTA says what it charges, and follows the plan selected.
   const nativePrice = selectedPkg?.product?.priceString || '';
   const nativeCta = busy
     ? (selectedTrial ? 'Starting trial…' : 'Subscribing…')
@@ -476,8 +441,7 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     ? 'Opening checkout…'
     : (webTrialDays > 0 ? `Start ${webTrialDays}-day free trial` : `Get Pro, ${webSelected?.label || ''}/${periodOf(webSelected?.id)}`);
 
-  // The backdrop keeps the rule Escape and the close button keep: it does nothing while a purchase,
-  // a restore or the trip to Stripe's checkout is under way.
+  // The same rule Escape and the close button keep.
   const closeFromBackdrop = () => {
     if (busy || restoring) return;
     onClose?.();
@@ -496,12 +460,9 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
         onClick={(e) => e.stopPropagation()}
         style={{ position: 'relative', width: '100%', maxWidth: '440px', backgroundColor: 'var(--bg-card-solid)', borderTopLeftRadius: '20px', borderTopRightRadius: '20px', overflow: 'hidden', boxShadow: '0 -8px 30px rgba(0,0,0,0.25)', animation: 'sheetRise 280ms cubic-bezier(0.2, 0.8, 0.2, 1)', fontFamily: FONT }}
       >
-        {/* The grabber, in a strip the width of the sheet that a pull down
-            closes it from (useSheetDrag above). */}
         <div aria-hidden="true" className="sheet-grab" {...grabProps} style={{ padding: '10px 0' }}>
           <div style={{ width: '38px', height: '4px', borderRadius: '2px', backgroundColor: 'var(--border-default)', margin: '0 auto' }} />
         </div>
-        {/* A real exit, visible from the first frame. */}
         <button
           type="button"
           className="hit44"
@@ -529,7 +490,6 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
             ))}
           </div>
 
-          {/* ---------------- native: App Store ---------------- */}
           {native && loadState === 'ready' && (
             <>
               <div style={{ display: 'flex', gap: '10px', marginBottom: '14px' }}>
@@ -552,20 +512,16 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
 
           {native && loadState === 'loading' && plansSkeleton}
 
-          {/* The server says this account has Pro, wherever it was bought, so
-              there is nothing here to buy (the effect above says why it asks). */}
           {native && loadState === 'pro' && (
             <p style={quiet}>You already have Flock Pro on this account.</p>
           )}
 
-          {/* Inside the app, with no App Store product to sell. One plain
-              sentence, and no pointer anywhere else (see the header). */}
+          {/* No App Store product to sell: one plain sentence, and no pointer anywhere else. */}
           {native && loadState === 'unavailable' && (
             <p style={quiet}>Flock Pro can't be bought in the app yet.</p>
           )}
           {native && loadState === 'unavailable' && isPurchasesAvailable() && restoreButton}
 
-          {/* ---------------- web: Stripe ---------------- */}
           {!native && loadState === 'web-loading' && plansSkeleton}
 
           {!native && loadState === 'web-ready' && (
@@ -586,8 +542,7 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
                 {webCta}
               </button>
               {actionError && <p role="alert" style={{ ...quiet, color: 'var(--accent-red-text)', marginTop: '8px' }}>{actionError}</p>}
-              {/* The terms a web buyer reads before paying, in the same words
-                  as /pro's "Before you pay" and Terms 10.2. */}
+              {/* In the same words as /pro's "Before you pay" and Terms 10.2. */}
               <p style={smallPrint}>
                 {webTrialDays > 0 ? `Free for ${webTrialDays} days, then it ` : 'It '}
                 renews at {webSelected?.label}{webTax} every {periodOf(webSelected?.id)} until you cancel. Cancel any time in You, Flock Pro. Full refund within 14 days of your first payment: {CONTACT_EMAIL}. Under 18? A parent or guardian needs to buy it.{' '}
