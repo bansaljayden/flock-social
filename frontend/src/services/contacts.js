@@ -1,31 +1,25 @@
-// What leaves the phone. Phone numbers, and nothing else. Not names, not
-// emails, not photos, not anything the address book calls a "note". The server
-// hashes what it receives, answers with the Flock accounts that matched, and
-// keeps nothing. That is why `readContactPhoneNumbers` returns numbers rather
-// than contacts: a shape that cannot carry a name cannot leak one by accident
-// later.
+// Only phone numbers leave the phone, so this returns numbers rather than contacts: a shape that
+// cannot carry a name cannot leak one. The server answers with the matches and keeps nothing.
 import { withinWindow } from '../lib/withinWindow';
 
-/* Resolved WHERE it is used, not at module scope. */
+// Resolved where it is used, not at module scope.
 const loadContactsModule = () => import('@capacitor-community/contacts');
 
-// How long the plugin gets to say what permission it holds before the check is called
-// off.
+// For the plugin to say what permission it holds.
 export const PERMISSION_WINDOW_MS = 5000;
 
-// How long the plugin gets to hand over the book once it may read it.
+// For the plugin to hand over the book.
 export const READ_WINDOW_MS = 30000;
 
-// The server's own ceiling (backend/routes/friends.js MAX_SYNC_PHONES). A
-// larger request is a 400, so the client chunks rather than discovering this.
+// The server's own ceiling (backend/routes/friends.js MAX_SYNC_PHONES).
 export const CONTACT_BATCH_SIZE = 200;
 
 // The server allows three bulk syncs an hour.
 export const MAX_BATCHES = 3;
 
-// Phone labels a person is likely to be reachable on, best first.
+// Best first.
 const PREFERRED_PHONE_TYPES = ['mobile', 'iphone', 'main', 'home', 'other', 'custom', 'work'];
-// Never sent at all: nobody signs up to Flock with a fax or a pager.
+// Never sent.
 const SKIPPED_PHONE_TYPES = /^(fax_|pager$)/;
 const NUMBERS_PER_CONTACT = 2;
 
@@ -33,7 +27,7 @@ function isNative() {
   return Boolean(typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.());
 }
 
-/** 'none' is a real answer and callers must render it as one. */
+// Callers must show 'none' as an answer.
 export function contactsMode() {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return 'none';
   if (isNative()) return 'native';
@@ -44,15 +38,10 @@ export function contactsAvailable() {
   return contactsMode() !== 'none';
 }
 
-/**
- * 'limited' is iOS 18's partial access, where the person chose which contacts the app may
- * see.
- */
+// 'limited' is iOS 18's partial access.
 export async function contactsPermissionState() {
   const mode = contactsMode();
   if (mode === 'none') return 'unavailable';
-  // The web picker is presented by the browser and asks every time it opens, so
-  // there is no stored state to read.
   if (mode === 'web') return 'prompt';
   try {
     const { Contacts } = await loadContactsModule();
@@ -76,7 +65,6 @@ function phonesFromContact(contact) {
   return ranked.slice(0, NUMBERS_PER_CONTACT).map((p) => p.number);
 }
 
-/** Reads phone numbers out of the address book. */
 export async function readContactPhoneNumbers() {
   const mode = contactsMode();
   if (mode === 'none') {
@@ -90,8 +78,7 @@ export async function readContactPhoneNumbers() {
     try {
       picked = await navigator.contacts.select(['tel'], { multiple: true });
     } catch (err) {
-      // The Picker API rejects with a TypeError when the user dismisses it, which is a
-      // cancellation rather than a failure and must not be shown as an error.
+      // The Picker API rejects with a TypeError when it is dismissed: a cancellation, not an error.
       const cancelled = new Error('No contacts chosen');
       cancelled.code = err?.name === 'TypeError' ? 'cancelled' : 'denied';
       throw cancelled;
@@ -107,8 +94,7 @@ export async function readContactPhoneNumbers() {
   }
 
   let state = await contactsPermissionState();
-  // The plugin could not be reached at all. That is not a refusal, and the
-  // screen must not send somebody to a Settings switch that is already on.
+  // Not a refusal: the screen must not send somebody to a Settings switch that is already on.
   if (state === 'unavailable') {
     const err = new Error('Contacts could not be opened');
     err.code = 'unavailable';
@@ -137,7 +123,6 @@ export async function readContactPhoneNumbers() {
   return { numbers: dedupe(numbers), contactCount: list.length, permission: state };
 }
 
-// Same digits, different punctuation, is one number.
 const digitsOf = (raw) => raw.replace(/\D/g, '');
 const dedupeKey = (raw) => {
   const digits = digitsOf(raw);
@@ -163,8 +148,7 @@ const inStableOrder = (numbers) => numbers
   .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
   .map((n) => n.raw);
 
-// A short print of the book in that order, so a run carries on from the last one only
-// over the same book.
+// A print of the book, so a run carries on from the last one only over the same book.
 const bookPrint = (ordered) => {
   let h = 0x811c9dc5;
   for (const raw of ordered) {
@@ -188,10 +172,7 @@ function retryAtFrom(err) {
   return new Date(Date.now() + wait * 1000).toISOString();
 }
 
-/**
- * `lookup` is injected rather than imported so this file has no opinion about the API
- * layer and can be exercised without one.
- */
+// `lookup` is injected, so this file does not depend on the API layer.
 export async function syncContacts(lookup, { cursor } = {}) {
   const read = await readContactPhoneNumbers();
   const numbers = inStableOrder(read.numbers);
@@ -245,8 +226,7 @@ export async function syncContacts(lookup, { cursor } = {}) {
     retryAt,
     failed,
     contactCount: read.contactCount,
-    // The browser's picker asks every time it opens, so there is no lasting
-    // grant to report there.
+    // The browser's picker asks every time, so no lasting grant.
     permission: contactsMode() === 'web' ? 'web' : read.permission,
   };
 }
