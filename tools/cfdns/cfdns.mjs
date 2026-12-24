@@ -3,15 +3,15 @@
  * tools/cfdns/cfdns.mjs: the flockcorp.com DNS records on Cloudflare, from the command
  * line.
  */
-import fs from 'node:fs';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {
+  ApiError, EXIT, RefusedError, UsageError, checkOptions, finishPlan, jsonClient, makeMain, readOptions, readToken,
+  redactor, runIfMain, tokenPath,
+} from '../lib/cli.mjs';
 
 export const API_BASE = 'https://api.cloudflare.com/client/v4';
 export const ZONE = 'flockcorp.com';
-export const EXIT = Object.freeze({ OK: 0, API: 1, USAGE: 2, REFUSED: 3, UNCONFIRMED: 4 });
 export const LIVE_FLAG = 'i-know-this-is-live';
 
 /** The record types add writes; the rest are for the dashboard. */
@@ -22,16 +22,7 @@ export const LIST_TYPES = ['A', 'AAAA', 'CAA', 'CERT', 'CNAME', 'DNSKEY', 'DS', 
 const PROXIABLE = new Set(['A', 'AAAA', 'CNAME']);
 const RECORD_ID_RE = /^[0-9a-f]{32}$/i;
 
-export class UsageError extends Error {}
-/** A check failed before anything was written. */
-export class RefusedError extends Error {}
-export class CfError extends Error {
-  constructor(message, status = null, errors = []) {
-    super(message);
-    this.status = status;
-    this.errors = errors;
-  }
-}
+export { EXIT, UsageError };
 
 export const HELP = `cfdns: the ${ZONE} DNS records on Cloudflare, from the command line.
 
@@ -56,7 +47,6 @@ Token: --token-file, else CF_DNS_TOKEN, else ${path.join('~', '.secrets', 'flock
   (README.md beside this file has the one-time setup).
 Exit codes: 0 done, 1 an API call failed, 2 usage or configuration,
   3 refused before any write, 4 not confirmed (add --yes).`;
-
 
 const LABEL_RE = /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/;
 
@@ -114,7 +104,6 @@ export function protectionFor(name, record = null, zone = ZONE) {
   return null;
 }
 
-
 const VALUE_OPTIONS = new Set(['type', 'name', 'content', 'priority', 'ttl', 'proxied', 'token-file']);
 const FLAG_OPTIONS = new Set(['yes', 'dry-run', 'help', LIVE_FLAG]);
 const SPEC = {
@@ -131,34 +120,7 @@ export function parseTtl(v) {
 }
 
 export function parseArgs(argv) {
-  const words = [];
-  const opts = {};
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (!arg.startsWith('--')) {
-      words.push(arg);
-      continue;
-    }
-    const eq = arg.indexOf('=');
-    const flag = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
-    let value = eq === -1 ? undefined : arg.slice(eq + 1);
-    if (!flag) throw new UsageError(`"${arg}" is not an option`);
-    if (FLAG_OPTIONS.has(flag)) {
-      if (value !== undefined) throw new UsageError(`--${flag} takes no value`);
-      if (opts[flag]) throw new UsageError(`--${flag} is given twice`);
-      opts[flag] = true;
-      continue;
-    }
-    if (!VALUE_OPTIONS.has(flag)) throw new UsageError(`unknown option --${flag}`);
-    if (value === undefined) {
-      value = argv[i + 1];
-      if (value === undefined || value.startsWith('--')) throw new UsageError(`--${flag} needs a value`);
-      i += 1;
-    }
-    if (opts[flag] !== undefined) throw new UsageError(`--${flag} is given twice`);
-    opts[flag] = value;
-  }
-
+  const { words, opts } = readOptions(argv, { flags: FLAG_OPTIONS, values: VALUE_OPTIONS });
   if (opts.help || words.length === 0 || words[0] === 'help') return { command: 'help', id: null, opts, write: false };
   const [command, ...rest] = words;
   const spec = SPEC[command];
@@ -168,13 +130,7 @@ export function parseArgs(argv) {
   if (rest.length) throw new UsageError(`unexpected "${rest[0]}"`);
   if (spec.id && !RECORD_ID_RE.test(id)) throw new UsageError(`"${id}" is not a Cloudflare record id (32 characters, 0-9 and a-f; "list" shows them)`);
 
-  const allowed = new Set(['token-file', 'help', ...spec.opts]);
-  for (const k of Object.keys(opts)) {
-    if (!allowed.has(k)) throw new UsageError(`--${k} does not apply to "${command}"`);
-  }
-  for (const k of spec.required || []) {
-    if (opts[k] === undefined) throw new UsageError(`"${command}" needs --${k}`);
-  }
+  checkOptions(command, opts, { allowed: ['token-file', 'help', ...spec.opts], required: spec.required });
 
   const out = { command, id: id ? id.toLowerCase() : null, opts, write: command === 'add' || command === 'remove' };
   if (command === 'list') {
@@ -202,100 +158,23 @@ export function parseArgs(argv) {
   return out;
 }
 
+export const defaultTokenPath = (home) => tokenPath('cloudflare-dns-token', home);
+export const loadToken = (options) => readToken({ vendor: 'Cloudflare', envName: 'CF_DNS_TOKEN', fileName: 'cloudflare-dns-token' }, options);
 
-export function defaultTokenPath(home = os.homedir()) {
-  return path.join(home, '.secrets', 'flock', 'cloudflare-dns-token');
-}
-
-const stripBom = (s) => String(s).replace(/^\uFEFF/, '');
-
-/**
- * The token, from --token-file, else CF_DNS_TOKEN, else the default file (or the same
- * name with .txt, which is what Notepad saves).
- */
-export function loadToken({ env = process.env, tokenFile, home, readFile = fs.readFileSync, exists = fs.existsSync } = {}) {
-  if (!tokenFile && env.CF_DNS_TOKEN && env.CF_DNS_TOKEN.trim()) {
-    return { token: checkTokenShape(env.CF_DNS_TOKEN, 'CF_DNS_TOKEN'), source: 'CF_DNS_TOKEN' };
-  }
-  const file = tokenFile || defaultTokenPath(home);
-  const found = (tokenFile ? [file] : [file, `${file}.txt`]).find((f) => exists(f));
-  if (!found) {
-    throw new UsageError(tokenFile
-      ? `no token file at ${file}`
-      : `no Cloudflare token. Save it as ${file} (the token alone, on one line) or set CF_DNS_TOKEN. `
-        + 'README.md beside this tool has the steps.');
-  }
-  return { token: checkTokenShape(readFile(found, 'utf8'), found), source: found };
-}
-
-function checkTokenShape(raw, where) {
-  let t = stripBom(raw).trim();
-  const quoted = /^(["'])(.*)\1$/.exec(t);
-  if (quoted) t = quoted[2].trim();
-  if (/^bearer\s+/i.test(t)) t = t.replace(/^bearer\s+/i, '');
-  if (!t) throw new UsageError(`${where} is empty: it should hold the Cloudflare API token`);
-  if (/\s/.test(t)) throw new UsageError(`${where} should hold the token alone, on one line (it holds more than one word or line)`);
-  if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(t)) throw new UsageError(`${where} holds NAME=value; it should hold the token alone`);
-  return t;
-}
-
-/** Masks each secret wherever it would be printed. */
-export function makeRedactor(secrets) {
-  const list = secrets.filter((s) => s && String(s).length >= 8).map(String);
-  return (text) => {
-    let s = String(text);
-    for (const v of list) s = s.split(v).join('{token}');
-    return s;
-  };
-}
-
-
-const timeoutSignal = (ms) => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
 const enc = encodeURIComponent;
 const PERMISSION_HINT = ` (README.md beside this tool has the token setup: Zone DNS Edit and Zone Read, on ${ZONE} only)`;
 
-/** The API client. GETs retry twice on network errors, 429 and 5xx; writes are never retried. */
-export function makeClient({ fetchImpl, token, sleep, base = API_BASE }) {
-  async function request(method, p, body) {
-    const retries = method === 'GET' ? 2 : 0;
-    for (let attempt = 0; ; attempt += 1) {
-      let res;
-      try {
-        res = await fetchImpl(base + p, {
-          method,
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: 'application/json',
-            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-          },
-          body: body === undefined ? undefined : JSON.stringify(body),
-          signal: timeoutSignal(60000),
-        });
-      } catch (e) {
-        if (attempt < retries) {
-          await sleep(2000 * (attempt + 1));
-          continue;
-        }
-        throw new CfError(`${method} ${p}: could not reach api.cloudflare.com (${e.message})`, null);
-      }
-      const text = await res.text();
-      let json = null;
-      if (text) {
-        try { json = JSON.parse(text); } catch { json = null; }
-      }
-      if (res.ok && !(json && json.success === false)) return json || {};
-      if (attempt < retries && (res.status === 429 || res.status >= 500)) {
-        await sleep(2000 * (attempt + 1));
-        continue;
-      }
-      const errors = json && Array.isArray(json.errors) ? json.errors : [];
-      const detail = errors.length
-        ? errors.map((e) => `${e.code ? `${e.code} ` : ''}${e.message || ''}`.trim()).join('; ')
-        : String(text || '').trim().slice(0, 300);
-      const hint = res.status === 401 || res.status === 403 ? PERMISSION_HINT : '';
-      throw new CfError(`${method} ${p} -> HTTP ${res.status}${detail ? `: ${detail}` : ''}${hint}`, res.status, errors);
-    }
-  }
+function describe(json, res) {
+  const errors = json && Array.isArray(json.errors) ? json.errors : [];
+  const hint = res.status === 401 || res.status === 403 ? PERMISSION_HINT : '';
+  return errors.map((e) => `${e.code ? `${e.code} ` : ''}${e.message || ''}`.trim()).join('; ') + hint;
+}
+
+function makeClient({ fetchImpl, token, sleep }) {
+  const request = jsonClient({
+    fetchImpl, base: API_BASE, headers: { Authorization: `Bearer ${token}` }, sleep, describe,
+    ok: (res, json) => res.ok && !(json && json.success === false),
+  });
   return {
     get: (p) => request('GET', p),
     post: (p, b) => request('POST', p, b),
@@ -334,11 +213,10 @@ async function getRecord(api, zone, id) {
   try {
     return (await api.get(`/zones/${enc(zone.id)}/dns_records/${enc(id)}`)).result;
   } catch (e) {
-    if (e instanceof CfError && e.status === 404) return null;
+    if (e instanceof ApiError && e.status === 404) return null;
     throw e;
   }
 }
-
 
 export function recordLine(r) {
   const extra = [
@@ -364,34 +242,13 @@ export function sameRecord(a, b) {
     && (a.type !== 'MX' || Number(a.priority) === Number(b.priority));
 }
 
-
-function finishPlan(ctx, args, problems, what) {
-  if (problems.length) {
-    ctx.say('');
-    ctx.say(`Refused, nothing ${what} (${problems.length} problem${problems.length === 1 ? '' : 's'}):`);
-    for (const p of problems) ctx.say(`  - ${p}`);
-    return EXIT.REFUSED;
-  }
-  if (args.opts['dry-run']) {
-    ctx.say('');
-    ctx.say(`Dry run: nothing ${what}.`);
-    return EXIT.OK;
-  }
-  if (!args.opts.yes) {
-    ctx.say('');
-    ctx.say(`Nothing ${what}: add --yes to make this call (--dry-run only prints it).`);
-    return EXIT.UNCONFIRMED;
-  }
-  return null;
-}
-
 async function runVerify(api, args, ctx) {
   const problems = [];
   let zone = null;
   try {
     zone = await findZone(api);
   } catch (e) {
-    if (!(e instanceof RefusedError) && !(e instanceof CfError && (e.status === 401 || e.status === 403))) throw e;
+    if (!(e instanceof RefusedError) && !(e instanceof ApiError && (e.status === 401 || e.status === 403))) throw e;
     problems.push(`zone: ${e instanceof RefusedError ? e.message : `the token cannot look up ${ZONE} (${e.message})`}`);
   }
 
@@ -403,7 +260,7 @@ async function runVerify(api, args, ctx) {
   try {
     token = (await api.get('/user/tokens/verify')).result || null;
   } catch (e) {
-    if (!(e instanceof CfError) || !e.status || e.status >= 500 || e.status === 429) throw e;
+    if (!(e instanceof ApiError) || !e.status || e.status >= 500 || e.status === 429) throw e;
     verifyError = e;
   }
   if (!token && zone && zone.account && zone.account.id) {
@@ -411,7 +268,7 @@ async function runVerify(api, args, ctx) {
       token = (await api.get(`/accounts/${enc(zone.account.id)}/tokens/verify`)).result || null;
       kind = 'account token';
     } catch (e) {
-      if (!(e instanceof CfError) || !e.status || e.status >= 500 || e.status === 429) throw e;
+      if (!(e instanceof ApiError) || !e.status || e.status >= 500 || e.status === 429) throw e;
     }
   }
   if (!token) {
@@ -439,7 +296,7 @@ async function runVerify(api, args, ctx) {
         ctx.say(`reach      ${ZONE} only`);
       }
     } catch (e) {
-      if (!(e instanceof CfError) || !e.status || e.status >= 500) throw e;
+      if (!(e instanceof ApiError) || !e.status || e.status >= 500) throw e;
       problems.push(`reach: the zone list is not readable (${e.message})`);
     }
     try {
@@ -447,7 +304,7 @@ async function runVerify(api, args, ctx) {
       const count = Number(j.result_info && j.result_info.total_count);
       ctx.say(`DNS read   yes${Number.isFinite(count) ? `, ${count} records` : ''}`);
     } catch (e) {
-      if (!(e instanceof CfError) || !e.status || e.status >= 500) throw e;
+      if (!(e instanceof ApiError) || !e.status || e.status >= 500) throw e;
       problems.push(`DNS read: refused (${e.message})`);
     }
     ctx.say('DNS edit   Cloudflare\'s token check does not list permissions, so the first add or remove shows it '
@@ -502,12 +359,12 @@ async function runAdd(api, args, ctx) {
   ctx.say('');
   ctx.say('Call:');
   ctx.say(`  POST /zones/${zone.id}/dns_records ${JSON.stringify(body)}`);
-  const fin = finishPlan(ctx, args, problems, 'added');
+  const fin = finishPlan(ctx, args, problems, { done: 'added' });
   if (fin !== null) return fin;
 
   const j = await api.post(`/zones/${enc(zone.id)}/dns_records`, body);
   const made = j.result;
-  if (!made || !made.id) throw new CfError(`POST /zones/${zone.id}/dns_records answered without a record`);
+  if (!made || !made.id) throw new ApiError(`POST /zones/${zone.id}/dns_records answered without a record`);
   const back = (await getRecord(api, zone, made.id)) || made;
   ctx.say('');
   ctx.say(`Added ${made.id}:`);
@@ -527,7 +384,7 @@ async function runRemove(api, args, ctx) {
   ctx.say('');
   ctx.say('Call:');
   ctx.say(`  DELETE /zones/${zone.id}/dns_records/${r.id}`);
-  const fin = finishPlan(ctx, args, problems, 'removed');
+  const fin = finishPlan(ctx, args, problems, { done: 'removed' });
   if (fin !== null) return fin;
 
   await api.del(`/zones/${enc(zone.id)}/dns_records/${enc(r.id)}`);
@@ -543,58 +400,15 @@ async function runRemove(api, args, ctx) {
 const RUNNERS = { verify: runVerify, list: runList, add: runAdd, remove: runRemove };
 
 /** deps (tests): { env, home, fetch, stdout, stderr, sleep, now, fs }. */
-export async function main(argv, deps = {}) {
-  const out = deps.stdout || ((s) => process.stdout.write(`${s}\n`));
-  const errOut = deps.stderr || ((s) => process.stderr.write(`${s}\n`));
-  let redact = (s) => String(s);
-  const ctx = {
-    say: (s = '') => out(redact(s)),
-    warn: (s) => errOut(redact(s)),
-    sleep: deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms))),
-    now: deps.now || (() => new Date()),
-    fetchImpl: deps.fetch || globalThis.fetch,
-    fs: deps.fs || fs,
-    env: deps.env || process.env,
-  };
-  let args;
-  try {
-    args = parseArgs(argv);
-  } catch (e) {
-    if (!(e instanceof UsageError)) throw e;
-    ctx.warn(`cfdns: ${e.message}`);
-    ctx.warn('Run with --help for the commands.');
-    return EXIT.USAGE;
-  }
-  if (args.command === 'help') {
-    ctx.say(HELP);
-    return EXIT.OK;
-  }
-  try {
-    if (typeof ctx.fetchImpl !== 'function') throw new UsageError('this needs Node 18 or later (no global fetch here)');
+export const main = makeMain({
+  tool: 'cfdns',
+  help: HELP,
+  parseArgs,
+  run(ctx, args, deps) {
     const { token } = loadToken({ env: ctx.env, tokenFile: args.opts['token-file'], home: deps.home, readFile: ctx.fs.readFileSync, exists: ctx.fs.existsSync });
-    redact = makeRedactor([token]);
-    const api = makeClient({ fetchImpl: ctx.fetchImpl, token, sleep: ctx.sleep });
-    return await RUNNERS[args.command](api, args, ctx);
-  } catch (e) {
-    if (e instanceof UsageError) {
-      ctx.warn(`cfdns: ${e.message}`);
-      return EXIT.USAGE;
-    }
-    if (e instanceof RefusedError) {
-      ctx.warn(`cfdns: ${e.message}`);
-      return EXIT.REFUSED;
-    }
-    ctx.warn(`cfdns: ${e instanceof CfError ? e.message : (e.stack || e.message)}`);
-    return EXIT.API;
-  }
-}
+    ctx.hide(redactor([[token, '{token}']]));
+    return RUNNERS[args.command](makeClient({ fetchImpl: ctx.fetchImpl, token, sleep: ctx.sleep }), args, ctx);
+  },
+});
 
-const isMain = (() => {
-  if (!process.argv[1]) return false;
-  const a = path.resolve(process.argv[1]);
-  const b = fileURLToPath(import.meta.url);
-  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
-})();
-if (isMain) {
-  main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
-}
+runIfMain(import.meta.url, main);
