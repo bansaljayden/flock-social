@@ -571,6 +571,10 @@ export default function GuestInvite() {
     ? data.reconfirm : null;
   const reconfirmDeadline = useMemo(() => parseWhen(reconfirm && reconfirm.deadline), [reconfirm]);
 
+  // The time this guest answered to, kept with the answer, against the plan's time now.
+  const timeMoved = !!guest && !!flock && guest.when !== undefined
+    && (parseWhen(guest.when) || 0).valueOf() !== (eventDate || 0).valueOf();
+
   const topVotes = venues.reduce((m, v) => Math.max(m, v.votes), 0);
   const rsvpStatus = pendingRsvp || (guest && guest.status) || null;
   const myVote = pendingVote || (guest && guest.vote) || null;
@@ -903,6 +907,7 @@ export default function GuestInvite() {
       guestToken: body.guestToken,
       name: typed,
       status,
+      when: (flock && flock.when) || null,
       vote: startNew ? undefined : guest && guest.vote,
       ...(sameRow && guest.host === true ? { host: true } : {}),
       ...(sameRow && guest.budget ? { budget: guest.budget } : {}),
@@ -1204,8 +1209,8 @@ export default function GuestInvite() {
       gone: {
         title: 'This invite has closed',
         // Expiry is a real state and it is the common one.
-        lead: 'Invite links stop working after a couple of weeks. The plan may also be over.',
-        help: 'Ask whoever sent it to share the plan with you again. An old link never starts working again.',
+        lead: 'Invite links stop working after a couple of weeks. The plan may also be over, or part of the link may be missing.',
+        help: 'Ask whoever sent it to share the plan with you again.',
         retry: false,
       },
       badlink: {
@@ -1379,6 +1384,20 @@ export default function GuestInvite() {
       {closed && (
         <div className="gi-notice">
           <p><strong>{calledOff ? 'This plan was called off.' : 'This one already happened.'}</strong></p>
+        </div>
+      )}
+
+      {timeMoved && answered && !closed && !inApp && !hosting && (
+        <div className="gi-notice" role="status">
+          <p><strong>{when ? `The time is now ${when}.` : 'This plan has no set time now.'}</strong></p>
+          <div className="gi-row">
+            <button type="button" className="gi-btn" onClick={() => answer('in')} aria-disabled={busy !== null}>
+              {guest.status === 'in' ? 'That works' : "I'm in"}
+            </button>
+            <button type="button" className="gi-btn" onClick={() => answer('out')} aria-disabled={busy !== null}>
+              Can't make it
+            </button>
+          </div>
         </div>
       )}
 

@@ -4,7 +4,7 @@ import useGoogleAuth, { GOOGLE_BLOCKED_HINT, isGoogleSignInAvailable } from './u
 import { inAppBrowser } from '../../lib/inAppBrowser';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
-import AuthShell, { AUTH, AuthError, AuthRule, GoogleG, PasswordEye, returnGoesOn } from './AuthShell';
+import AuthShell, { AUTH, AuthError, AuthRule, GoogleG, PasswordEye, returnGoesOn, StartWithoutAccount } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
 import useConfirmWait from './useConfirmWait';
 import Icons from '../ui/Icons';
@@ -541,6 +541,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
         Already have an account?
         <button type="button" className="auth-textbtn" onClick={() => onSwitchToLogin(email)}>Sign in</button>
       </p>
+      {!stepOpen && <StartWithoutAccount />}
       <button type="button" className="auth-venue" onClick={onSwitchToVenueSignup}>
         Run a venue? <span>Start here</span>
       </button>

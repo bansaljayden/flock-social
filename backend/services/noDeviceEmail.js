@@ -6,9 +6,11 @@ const emailService = require('./emailService');
 const { createUserBudget } = require('../utils/probeBudget');
 const { inviteBase } = require('../utils/inviteBase');
 const { acceptsInvitesFromSql } = require('../utils/invitesAndSuggestions');
+const { GUEST_ID_PREFIX } = require('../utils/guestRsvp');
 const template = require('../templates/noDeviceEmail');
 
-const KINDS = new Set(['friend_request', 'flock_invite']);
+const ANSWER_KINDS = new Set(['flock_rsvp', 'guest_rsvp']);
+const KINDS = new Set(['friend_request', 'flock_invite', ...ANSWER_KINDS]);
 const RECIPIENT_WINDOW_HOURS = 24;
 const EMAILED = 'emailed';
 const SENDER_HOURLY = 10;
@@ -117,6 +119,30 @@ const FLOCK_INVITE_SQL = `SELECT r.name AS to_name, r.email AS to_email,
      AND ${PAIR_SQL}
    LIMIT 1`;
 
+// Somebody other than the host has said yes to a plan the host still runs. $3 is the account that
+// answered and $4 the guest; the digest of several answers names neither.
+const PLAN_ANSWER_SQL = `SELECT r.name AS to_name, r.email AS to_email, fl.name AS plan_name,
+         ${SUPPRESSED_SQL}
+    FROM flocks fl
+    JOIN users r ON r.id = fl.creator_id
+    JOIN flock_members hm ON hm.flock_id = fl.id AND hm.user_id = r.id AND hm.status = 'accepted'
+   WHERE r.id = $1::int
+     AND fl.id = $2::int
+     AND fl.status IN ('planning', 'confirmed')
+     AND (fl.event_time IS NULL OR fl.event_time > (NOW() AT TIME ZONE 'UTC'))
+     AND (($4::int IS NULL AND EXISTS (
+            SELECT 1 FROM flock_members am JOIN users s ON s.id = am.user_id
+             WHERE am.flock_id = fl.id AND am.status = 'accepted' AND s.id <> r.id
+               AND ($3::int IS NULL OR s.id = $3::int)
+               AND ${PAIR_SQL}))
+       OR ($3::int IS NULL AND EXISTS (
+            SELECT 1 FROM guest_rsvps g
+             WHERE g.flock_id = fl.id AND g.status = 'in' AND g.is_host IS NOT TRUE
+               AND g.is_hidden IS NOT TRUE AND g.retired_at IS NULL
+               AND ($4::int IS NULL OR g.id = $4::int))))
+     AND ${RECIPIENT_SQL}
+   LIMIT 1`;
+
 const LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext('no-device-email:' || $1::text))";
 
 // `kind` and `hours` are the bind markers after the ones the read itself uses.
@@ -136,6 +162,7 @@ function claimSql(waiting, kind, hours) {
 }
 const FRIEND_REQUEST_CLAIM_SQL = claimSql(FRIEND_REQUEST_SQL, '$3', '$4');
 const FLOCK_INVITE_CLAIM_SQL = claimSql(FLOCK_INVITE_SQL, '$4', '$5');
+const PLAN_ANSWER_CLAIM_SQL = claimSql(PLAN_ANSWER_SQL, '$5', '$6');
 
 const RELEASE_SQL = "DELETE FROM push_sends WHERE id = $1::bigint AND outcome = 'emailed'";
 
@@ -147,12 +174,18 @@ function asId(value) {
   return n >= 1 && n <= 2147483647 ? n : null;
 }
 
+// The read a kind is decided on, the same read with the claim in it, and what both bind.
+function statements(want) {
+  if (ANSWER_KINDS.has(want.kind)) return { read: PLAN_ANSWER_SQL, claim: PLAN_ANSWER_CLAIM_SQL, binds: [want.to, want.flockId, want.from, want.guest] };
+  if (want.kind === 'flock_invite') return { read: FLOCK_INVITE_SQL, claim: FLOCK_INVITE_CLAIM_SQL, binds: [want.to, want.from, want.flockId] };
+  return { read: FRIEND_REQUEST_SQL, claim: FRIEND_REQUEST_CLAIM_SQL, binds: [want.to, want.from] };
+}
+
 // The one read every decision is made from. `db` is the pool, or the client
 // that holds the recipient's lock.
 async function readWaiting(db, want) {
-  const found = want.kind === 'flock_invite'
-    ? await db.query(FLOCK_INVITE_SQL, [want.to, want.from, want.flockId])
-    : await db.query(FRIEND_REQUEST_SQL, [want.to, want.from]);
+  const { read, binds } = statements(want);
+  const found = await db.query(read, binds);
   return found && Array.isArray(found.rows) && found.rows[0] ? found.rows[0] : null;
 }
 
@@ -170,9 +203,8 @@ async function claimToday(want) {
   try {
     await client.query('BEGIN');
     await client.query(LOCK_SQL, [String(want.to)]);
-    const res = want.kind === 'flock_invite'
-      ? await client.query(FLOCK_INVITE_CLAIM_SQL, [want.to, want.from, want.flockId, want.kind, RECIPIENT_WINDOW_HOURS])
-      : await client.query(FRIEND_REQUEST_CLAIM_SQL, [want.to, want.from, want.kind, RECIPIENT_WINDOW_HOURS]);
+    const { claim, binds } = statements(want);
+    const res = await client.query(claim, [...binds, want.kind, RECIPIENT_WINDOW_HOURS]);
     await client.query('COMMIT');
     const row = res && Array.isArray(res.rows) && res.rows[0] ? res.rows[0] : null;
     if (!row) return { skipped: 'not_eligible' };
@@ -198,6 +230,7 @@ function release(claimId) {
 function linkFor(kind, row, flockId) {
   const web = inviteBase().replace(/\/+$/, '');
   if (kind === 'flock_invite') return `${web}/app?invite=${flockId}`;
+  if (ANSWER_KINDS.has(kind)) return `${web}/app?flock=${flockId}`;
   const code = typeof row.from_code === 'string' ? row.from_code.trim() : '';
   if (/^FLOCK-[A-Z0-9]{4,32}$/.test(code)) return `${web}/add/${code}`;
   return `${web}/app?tab=requests`;
@@ -208,6 +241,15 @@ function wanted(userId, data) {
   const kind = data && data.type ? String(data.type) : '';
   if (!KINDS.has(kind)) return { skipped: 'kind' };
   const to = asId(userId);
+  if (ANSWER_KINDS.has(kind)) {
+    const flockId = asId(data.flockId);
+    const who = data.fromUserId == null ? '' : String(data.fromUserId);
+    const isGuest = who.startsWith(GUEST_ID_PREFIX);
+    const guest = isGuest ? asId(who.slice(GUEST_ID_PREFIX.length)) : null;
+    const from = who && !isGuest ? asId(who) : null;
+    if (!to || !flockId || to === from || (who && !guest && !from)) return { skipped: 'ids' };
+    return { kind, to, from, guest, flockId };
+  }
   const from = asId(data.fromUserId);
   const flockId = kind === 'flock_invite' ? asId(data.flockId) : null;
   if (!to || !from || to === from || (kind === 'flock_invite' && !flockId)) return { skipped: 'ids' };
@@ -234,7 +276,8 @@ async function emailInsteadOfPush(userId, data = {}) {
     try {
       // Read again on the row the claim was made from.
       if (!emailService.isMailableAddress(row.to_email)) return { skipped: 'unmailable' };
-      if (!senderBudget.allow(from)) return { skipped: 'sender_budget' };
+      // A guest has no account to count against; the host's one a day is the limit there.
+      if (from && !senderBudget.allow(from)) return { skipped: 'sender_budget' };
       const address = row.to_email.trim();
       const stopUrl = emailService.activityStopUrl(address);
       const input = {
@@ -250,7 +293,8 @@ async function emailInsteadOfPush(userId, data = {}) {
         // A literal on purpose: __tests__/emailDeliverability.test.js lets a send site
         // name its category only as a string it can read.
         category: 'activity',
-        purpose: kind === 'flock_invite' ? 'a plan invite that found no phone' : 'a friend request that found no phone',
+        purpose: ANSWER_KINDS.has(kind) ? 'a plan answer that found no phone'
+          : kind === 'flock_invite' ? 'a plan invite that found no phone' : 'a friend request that found no phone',
         subject: template.noDeviceEmailSubject(input),
         html: template.renderNoDeviceEmailHtml(input),
         text: template.renderNoDeviceEmailText(input),
@@ -290,5 +334,5 @@ module.exports = {
   RECIPIENT_WINDOW_HOURS,
   SENDER_HOURLY,
   SENDER_DAILY,
-  __test: { canonicalSql, FRIEND_REQUEST_SQL, FLOCK_INVITE_SQL, FRIEND_REQUEST_CLAIM_SQL, FLOCK_INVITE_CLAIM_SQL, LOCK_SQL, RELEASE_SQL, senderBudget, linkFor, asId, refusal },
+  __test: { canonicalSql, FRIEND_REQUEST_SQL, FLOCK_INVITE_SQL, PLAN_ANSWER_SQL, FRIEND_REQUEST_CLAIM_SQL, FLOCK_INVITE_CLAIM_SQL, LOCK_SQL, RELEASE_SQL, senderBudget, linkFor, asId, refusal },
 };

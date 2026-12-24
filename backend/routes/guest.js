@@ -246,14 +246,16 @@ async function retiredOnJoin(flockId, guestToken) {
 }
 
 // Is this display name already answering on this plan, visibly?
-async function nameInUse(run, flockId, name) {
+// A guest's own row (`exceptId`) does not count, so "Pat" can become "pat".
+async function nameInUse(run, flockId, name, exceptId = null) {
   const r = await run(
     `SELECT 1 FROM guest_rsvps
      WHERE flock_id = $1
        AND COALESCE(is_hidden, false) = false
+       AND ($3::int IS NULL OR id <> $3::int)
        AND lower(regexp_replace(btrim(name), '\\s+', ' ', 'g')) = $2
      LIMIT 1`,
-    [flockId, normalizeGuestName(name)]
+    [flockId, normalizeGuestName(name), exceptId]
   );
   return r.rows.length > 0;
 }
@@ -878,7 +880,7 @@ router.post('/:token/rsvp',
             return res.status(403).json({ error: 'That name cannot be used on this flock. Try a different one.' });
           }
           if (existing.rows[0].name !== name
-              && await nameInUse((q, p) => pool.query(q, p), link.flock_id, name)) {
+              && await nameInUse((q, p) => pool.query(q, p), link.flock_id, name, existing.rows[0].id)) {
             return res.status(409).json({
               error: 'Someone already answered as that name. Open the link on the device you used, or add a last initial.',
               nameTaken: true,

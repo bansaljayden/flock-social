@@ -95,6 +95,40 @@ describe('GuestInvite: somebody coming back to the tab', () => {
     expect(screen.getByRole('heading', { level: 1, name: /friday night out/i })).toBeInTheDocument();
   });
 
+  describe('a plan whose time moved after they answered', () => {
+    const OLD = '2027-02-06T23:00:00.000Z';
+    const NEW = '2027-02-07T23:00:00.000Z';
+    const at = (when) => ({ ...PLAN, flock: { ...PLAN.flock, when } });
+    const stored = () => JSON.parse(window.localStorage.getItem(KEY));
+
+    test('says the new time, and one tap answers to it', async () => {
+      window.localStorage.setItem(KEY, JSON.stringify({ ...ME, when: OLD }));
+      mount(() => reply(200, at(NEW)));
+      await title(/friday night out/i);
+      expect(screen.getByText(/^The time is now /)).toBeInTheDocument();
+      const previews = global.fetch;
+      global.fetch = jest.fn((url, opts) => (/\/rsvp$/.test(url)
+        ? reply(200, { guestToken: ME.guestToken, status: JSON.parse(opts.body).status }) : previews(url, opts)));
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'That works' })); });
+      await waitFor(() => expect(screen.queryByText(/^The time is now /)).toBeNull());
+      const sent = global.fetch.mock.calls.find(([url]) => /\/rsvp$/.test(url));
+      expect(JSON.parse(sent[1].body)).toMatchObject({ name: 'Sam', status: 'in', guestToken: ME.guestToken });
+      expect(stored().when).toBe(NEW);
+    });
+
+    test.each([
+      ['the time they answered to', { ...ME, when: OLD }, OLD],
+      ['the same moment written another way', { ...ME, when: '2027-02-06T18:00:00-05:00' }, OLD],
+      ['an answer from before the time was kept', ME, NEW],
+      ['a plan that never had a time', { ...ME, when: null }, null],
+    ])('says nothing for %s', async (_, held, when) => {
+      window.localStorage.setItem(KEY, JSON.stringify(held));
+      mount(() => reply(200, at(when)));
+      await title(/friday night out/i);
+      expect(screen.queryByText(/^The time is now /)).toBeNull();
+    });
+  });
+
   test('a link closed while they were away says so', async () => {
     const { container } = mount((n) => (n === 1 ? reply(200, PLAN) : reply(404, {})));
     await title(/friday night out/i);

@@ -20,7 +20,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 function rig({ saved = null, enabled = true } = {}) {
   const store = saved ? { flock_user_lat: String(saved.lat), flock_user_lng: String(saved.lng) } : {};
-  const screen = { pins: null, pinsFor: null, loaded: false, here: null, finding: false, notice: '', failed: '', scored: [] };
+  const screen = { pins: null, nearby: null, pinsFor: null, loaded: false, here: null, finding: false, notice: '', failed: '', scored: [] };
   const searches = [];
   const positions = [];
   const scope = {
@@ -38,6 +38,7 @@ function rig({ saved = null, enabled = true } = {}) {
     queueSync: () => {},
     setLocationEnabled: () => {},
     setAllVenues: (v) => { screen.pins = v; },
+    setNearbyPlaces: (v) => { screen.nearby = v; },
     setPinsFor: (v) => { screen.pinsFor = v; },
     setMapVenuesLoaded: (v) => { screen.loaded = v; },
     setVenueLoadError: (v) => { screen.failed = v; },
@@ -71,6 +72,17 @@ function rig({ saved = null, enabled = true } = {}) {
 }
 
 describe('the pins answer the newest place asked about', () => {
+  test('places around the person reach the Nest, and the stand-in city does not', async () => {
+    const { screen, searches, scope } = rig();
+    scope.loadVenuesAtLocation(HOME.lat, HOME.lng);
+    await searches[0].answer(['home']);
+    expect(screen.nearby).toEqual(['home']);
+    scope.loadVenuesAtLocation(CITY.lat, CITY.lng);
+    await searches[1].answer(['city']);
+    expect(screen.pins).toEqual(['city']);
+    expect(screen.nearby).toEqual([]);
+  });
+
   test('an older load that lands last changes nothing, and is kept for next time', async () => {
     const { screen, searches, scope } = rig();
     scope.loadVenuesAtLocation(HOME.lat, HOME.lng);

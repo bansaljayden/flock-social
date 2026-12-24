@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Icons from '../ui/Icons';
+import { isNativeShell } from '../../lib/nativeShell';
+import { pendingInvite } from '../../services/inviteHandoff';
 import { listenForKeyboard } from '../../hooks/useKeyboardInset';
 import { isTextField, keyboardHeightNow, prefersReducedMotion } from '../../hooks/useScrollBoxKeyboard';
 import { KEYBOARD_EASE, KEYBOARD_SHOW_MS } from '../../lib/keyboardMotion';
@@ -49,6 +51,23 @@ export const GoogleG = () => (
 export const AuthRule = ({ label }) => (
   <div className="auth-rule"><span>{label}</span></div>
 );
+
+/* The way in for somebody who has no account and wants none yet. The page is the website's, so the
+   iPhone app opens it in the browser. Somebody on their way into a plan is not sent to start another. */
+export const StartWithoutAccount = () => {
+  const [invited] = useState(() => !!pendingInvite());
+  if (invited) return null;
+  const native = isNativeShell();
+  return (
+    <a
+      className="auth-secondary auth-start"
+      href={native ? 'https://www.flockcorp.com/start' : '/start'}
+      {...(native ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+    >
+      Start a plan without an account
+    </a>
+  );
+};
 
 /* role="alert" announces the message the moment it renders. */
 export const AuthError = ({ children }) => {
@@ -272,6 +291,11 @@ const AUTH_CSS = `
 .auth-secondary:hover:not(:disabled) { background: rgba(244,239,227,0.08); }
 .auth-secondary:active:not(:disabled) { transform: scale(0.985); }
 .auth-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.auth-start {
+  display: flex; align-items: center; justify-content: center;
+  margin-top: 10px; text-decoration: none;
+}
 
 .auth-rule { display: flex; align-items: center; gap: 12px; margin: 24px 0 14px; }
 .auth-rule::before, .auth-rule::after {

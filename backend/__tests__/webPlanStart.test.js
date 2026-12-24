@@ -317,6 +317,10 @@ test('a friend can answer and vote, and cannot take the host\'s name', async () 
   const taken = await call('POST', `/api/guest/${plan.token}/rsvp`, { body: { name: 'maya', status: 'in' } });
   assert.strictEqual(taken.status, 409);
   assert.strictEqual(taken.body.nameTaken, true);
+  // Their own name in another case is still theirs; the host's is not.
+  const rename = (name) => call('POST', `/api/guest/${plan.token}/rsvp`, { body: { name, status: 'in', guestToken: rsvp.body.guestToken } });
+  assert.strictEqual((await rename('riley ')).status, 200);
+  assert.strictEqual((await rename('MAYA')).status, 409);
   const host = await one('SELECT is_hidden, is_host FROM guest_rsvps WHERE guest_token = $1', [plan.guestToken]);
   assert.strictEqual(host.is_hidden, false);
   assert.strictEqual(host.is_host, true);

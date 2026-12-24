@@ -10,7 +10,7 @@ const guest = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 
 const flocks = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'flocks.js'), 'utf8');
 
 test('the rename door has the same duplicate-name lock as the create door', () => {
-  expect(guest).toMatch(/if \(existing\.rows\[0\]\.name !== name\s*&& await nameInUse\(\(q, p\) => pool\.query\(q, p\), link\.flock_id, name\)\) \{/);
+  expect(guest).toMatch(/if \(existing\.rows\[0\]\.name !== name\s*&& await nameInUse\(\(q, p\) => pool\.query\(q, p\), link\.flock_id, name, existing\.rows\[0\]\.id\)\) \{/);
   // Both doors answer with the same sentence.
   expect((guest.match(/Someone already answered as that name\. Open the link on the device you used, or add a last initial\./g) || []).length).toBe(2);
 });

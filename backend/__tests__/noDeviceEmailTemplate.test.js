@@ -11,6 +11,24 @@ const STOP = 'https://api.flockcorp.com/api/unsubscribe/activity?token=abc';
 const request = { kind: 'friend_request', toName: 'Sam Lee', fromName: 'Maya Patel', link: 'https://www.flockcorp.com/app?tab=requests', stopUrl: STOP };
 const invite = { kind: 'flock_invite', toName: 'Sam Lee', fromName: 'Maya Patel', planName: 'Friday tacos', link: 'https://www.flockcorp.com/app?invite=12', stopUrl: STOP };
 
+const answer = { kind: 'guest_rsvp', toName: 'Sam Lee', planName: 'Friday tacos', link: 'https://www.flockcorp.com/app?flock=12', stopUrl: STOP };
+
+test('the plan answer email, whole', () => {
+  assert.strictEqual(t.noDeviceEmailSubject(answer), 'Someone answered your plan');
+  assert.strictEqual(t.renderNoDeviceEmailText(answer), [
+    'Hi Sam,',
+    '',
+    'You have a new answer on Friday tacos.',
+    '',
+    "Open it to see who's in: https://www.flockcorp.com/app?flock=12",
+    '',
+    'Flock emailed you because your account has no phone with notifications on.',
+    `Stop these emails: ${STOP}`,
+    'Flock Social LLC, 2610 Long Ridge Dr, Hellertown, PA 18055',
+  ].join('\n'));
+  assert.ok(t.renderNoDeviceEmailText({ ...answer, kind: 'flock_rsvp', planName: 'bit.ly/x' }).includes('a new answer on your plan.'));
+});
+
 test('the friend request email, whole', () => {
   assert.strictEqual(t.noDeviceEmailSubject(request), 'Maya Patel wants to be friends on Flock');
   assert.strictEqual(t.renderNoDeviceEmailText(request), [
@@ -42,7 +60,7 @@ test('the plan invite email, whole', () => {
 });
 
 test('the HTML says the same thing, with one button and the same last lines', () => {
-  for (const input of [request, invite]) {
+  for (const input of [request, invite, answer]) {
     const html = t.renderNoDeviceEmailHtml(input);
     const text = t.renderNoDeviceEmailText(input);
     assert.strictEqual((html.match(/<a /g) || []).length, 2, 'the button and the stop link, nothing else to click');

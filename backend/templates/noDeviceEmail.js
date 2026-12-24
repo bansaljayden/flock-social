@@ -38,6 +38,14 @@ function parts({ kind, toName, fromName, planName }) {
       button: 'See the plan',
     };
   }
+  if (kind === 'flock_rsvp' || kind === 'guest_rsvp') {
+    return {
+      subject: 'Someone answered your plan',
+      greeting,
+      line: `You have a new answer on ${shown(planName, MAX_PLAN) || 'your plan'}.`,
+      button: "Open it to see who's in",
+    };
+  }
   return {
     subject: `${from} wants to be friends on Flock`,
     greeting,

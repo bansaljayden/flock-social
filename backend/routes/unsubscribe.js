@@ -67,17 +67,17 @@ const LOCATION_SHARE = {
   detail: 'location share stop link',
 };
 
-// The email a friend request or a plan invite sends when the account has no phone to
+// The email a friend request, a plan invite or an answer to a plan sends when the account has no phone to
 // ring.
 const ACTIVITY = {
   ask: [
     'Stop these emails to this address?',
-    'Flock emails this address when a friend request or a plan invite has no phone to reach. This stops those emails and any other optional Flock email to it. Requests and invites still show up in the app. A password reset you ask for still arrives, and so does an SOS alert from someone who named this address as a trusted contact.',
+    'Flock emails this address when a friend request, a plan invite or an answer to a plan has no phone to reach. This stops those emails and any other optional Flock email to it. Requests, invites and answers still show up in the app. A password reset you ask for still arrives, and so does an SOS alert from someone who named this address as a trusted contact.',
   ],
   button: 'Stop these emails',
   done: [
     'These emails are off',
-    'This address will not get friend request or plan invite emails, or other optional Flock email, again. Requests and invites still show up in the app. A password reset you ask for still arrives, and so does an SOS alert from someone who named this address as a trusted contact.',
+    'This address will not get friend request, plan invite or plan answer emails, or other optional Flock email, again. Requests, invites and answers still show up in the app. A password reset you ask for still arrives, and so does an SOS alert from someone who named this address as a trusted contact.',
   ],
   detail: 'activity stop link',
 };
