@@ -23,8 +23,6 @@ const AUDIT_TYPE_LABEL = { venue_profile: 'Venue profile', web_plan: 'Website pl
 // One entry per value migration 020 allows in moderation_actions.action.
 const ACTION_LABEL = {
   content_hidden: 'Content hidden', content_restored: 'Content restored',
-  // 'user_warned' has been legal in the moderation_actions CHECK since
-  // migration 001 and nothing wrote one until the Warn control below existed.
   user_warned: 'User warned', user_banned: 'User banned', user_unbanned: 'User unbanned',
   dismissed: 'Report dismissed', tier_changed: 'Venue tier changed',
   venue_verified: 'Venue verified', venue_unverified: 'Venue verification removed',
@@ -103,7 +101,6 @@ async function adminFetch(path, options = {}) {
     try {
       data = await res.json();
     } catch (err) {
-      // Two different facts, and they must not reach the moderator as one.
       if (err && err.name === 'AbortError') throw new Error(ADMIN_TIMEOUT_COPY);
       data = {};
     }
@@ -123,7 +120,6 @@ const fmt = (t) => {
 };
 
 const LIST_LIMIT = 200;
-// __tests__ pin the two against each other.
 const WINDOW_MAX = 1000;
 
 // Must match the LIMIT on GET /api/admin/venues/unverified in backend/routes/admin.js.
@@ -176,7 +172,6 @@ export default function ModerationDashboard() {
   // Each read keeps its own error, so a failed one never shows as "Queue is clear."
   const [queue, setQueue] = useState({ reports: [], counts: [], hasMore: false, error: '' });
   const [log, setLog] = useState({ actions: [], error: '' });
-  // The window the console is asking the server for.
   const windowRef = useRef(LIST_LIMIT);
   // Loading MORE is neither loading nor refreshing: it must not blank the screen and its
   // failure is about the next page, not about the rows already up.
@@ -190,13 +185,11 @@ export default function ModerationDashboard() {
   // The first load owns the blank screen; every later one keeps the queue up.
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState(null);
-  // The last action's side effect, in one sentence.
   const [note, setNote] = useState('');
   const [images, setImages] = useState({});
   // reportId -> { status: 'loading' | 'ready' | 'error', text, clipped, totalLength,
   // error } Same keying, same reason, same shape as `images` above.
   const [texts, setTexts] = useState({});
-  // The venue claims waiting on a human, which nothing rendered anywhere.
   const [venues, setVenues] = useState({ list: [], error: '' });
   // profileId -> the optional reason typed for that claim, sent with whichever decision
   // is clicked and stored verbatim in moderation_actions.
@@ -336,7 +329,6 @@ export default function ModerationDashboard() {
     await loadLog();
   };
 
-  // The picture, on demand and one report at a time.
   const toggleImage = async (report) => {
     const cur = images[report.id];
     if (cur && cur.status === 'loading') return;
@@ -376,7 +368,6 @@ export default function ModerationDashboard() {
     }
   };
 
-  // The rest of the words, on demand and one report at a time.
   const toggleText = async (report) => {
     const cur = texts[report.id];
     if (cur && cur.status === 'loading') return;
@@ -424,8 +415,6 @@ export default function ModerationDashboard() {
       // Says what actually happens. A warning is an email to the account, not a
       // silent flag, and a moderator should know that before they send one.
       warn: `Email a warning to ${report.reported_user_name || 'this user'}`,
-      // The confirm on the one screen that performs takedowns should not describe a wider
-      // reversal than the one it is about to run.
       unhide: `Put this ${noun} back`,
     };
     if (!window.confirm(`${labels[action]}?`)) return;
@@ -440,7 +429,6 @@ export default function ModerationDashboard() {
       // A takedown closes every other open report about the same content, in the same
       // transaction.
       const swept = Number(result && result.alsoResolved) || 0;
-      // A sentence for EVERY action, not only the sweep.
       const did = {
         hide: 'Content hidden.',
         unhide: 'Content restored.',
@@ -459,12 +447,10 @@ export default function ModerationDashboard() {
     } catch (e) {
       setNote('');
       alert(e.message);
-      // A refusal is news about the world, not just about the click.
       await load({ background: true });
     } finally { setBusyId(null); }
   };
 
-  // Verify a claim, or decline the request for one.
   const decideVenue = async (venue, verified) => {
     const name = venue.business_name || 'this venue';
     const question = verified
@@ -487,7 +473,6 @@ export default function ModerationDashboard() {
         : `The request from ${name} is closed. The claim stays unverified and the owner can ask again.`);
     } catch (e) {
       setVenueNote('');
-      // names both the conflict and the next step, and no shorter sentence does.
       setVenueErrors((p) => ({ ...p, [venue.id]: e.message || 'That decision could not be applied.' }));
     } finally {
       setVenueBusyId(null);
@@ -716,9 +701,6 @@ export default function ModerationDashboard() {
             <h2 style={S.h2}>Venue verification</h2>
             {venueNote ? <div style={S.note} role="status">{venueNote}</div> : null}
             {venues.list.length === 0 ? (
-              // Same rule as "Queue is clear.": an empty list and an unread
-              // list look identical, and only one of them means there is
-              // nothing to do.
               <p style={S.dim}>
                 {venues.error
                   ? 'The venue queue could not be loaded, so this is not a count of anything.'
@@ -823,7 +805,6 @@ export default function ModerationDashboard() {
   );
 }
 
-// How many people are waiting on this?
 function ReportRecord({ report: r, unhandled }) {
   const dup = Number(r.content_open_reports) || 0;
   const prior = Number(r.user_total_reports) || 0;
@@ -850,7 +831,6 @@ function ReportRecord({ report: r, unhandled }) {
   );
 }
 
-// The evidence half of the card.
 function ReportedContent({ report: r, image, onToggleImage, onImageBroken, text, onToggleText }) {
   const label = lowerLabel(r.content_type);
   const gone = !!r.content_missing;
@@ -881,7 +861,6 @@ function ReportedContent({ report: r, image, onToggleImage, onImageBroken, text,
       {gone ? (
         <div style={S.dimSmall}>That content no longer exists. Dismiss the report.</div>
       ) : empty ? (
-        // The queue's LATERAL found no row.
         <div style={S.dimSmall}>
           {r.content_type === 'profile' && r.reported_user_id
             ? 'That account is no longer in the database.'
@@ -942,7 +921,6 @@ function ReportedContent({ report: r, image, onToggleImage, onImageBroken, text,
                       ? 'This image is not in a format the console will render.'
                       : 'The image could not be displayed.'}
                   </span>
-                  {/* Only an http(s) url can be opened in a tab. */}
                   {/^https?:\/\//i.test(image.url || '') ? (
                     <a href={image.url} target="_blank" rel="noopener noreferrer" style={S.link}>Open it in a new tab</a>
                   ) : null}
@@ -955,7 +933,6 @@ function ReportedContent({ report: r, image, onToggleImage, onImageBroken, text,
                   src={image.url}
                   alt={`Reported ${label}`}
                   style={S.img}
-                  // data: URLs are unaffected; this costs nothing and closes that.
                   referrerPolicy="no-referrer"
                   onError={onImageBroken}
                 />
@@ -1107,15 +1084,12 @@ function Badge({ label, value, color }) {
 
 const S = {
   page: { minHeight: '100vh', background: '#0e0e11', color: '#e7e7ea', fontFamily: "'Hanken Grotesk', -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif" },
-  // Between 880 and 920 CSS pixels of viewport that is a horizontally scrolling page on a
-  // console that fits comfortably.
   wrap: { maxWidth: 880, margin: '0 auto', padding: '32px 20px 80px', boxSizing: 'border-box' },
   h1: { fontSize: 28, margin: '0 0 4px' },
   h2: { fontSize: 18, margin: '28px 0 12px', color: '#c7c7cd' },
   toolbar: { margin: '0 0 20px' },
   refresh: { background: 'transparent', color: '#6cb8ff', border: 'none', cursor: 'pointer', fontSize: 14, display: 'inline-flex', alignItems: 'center', gap: 5, padding: 0, fontFamily: 'inherit' },
   err: { background: '#3a1416', border: '1px solid #e5484d', color: '#ffb3b6', padding: '10px 14px', borderRadius: 10, marginBottom: 16, fontSize: 14 },
-  // Wrap plus border-box plus a smaller floor puts it at two rows of two.
   counts: { display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 8 },
   badge: { background: '#17171b', border: '1px solid #25252b', borderRadius: 12, padding: '12px 18px', minWidth: 76, flex: '1 1 auto', boxSizing: 'border-box', textAlign: 'center' },
   badgeVal: { fontSize: 24, fontWeight: 700 },
@@ -1157,7 +1131,6 @@ const S = {
   link: { color: '#6cb8ff' },
   actions: { display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' },
   btn: { background: '#222228', color: '#e7e7ea', border: '1px solid #33333a', borderRadius: 8, padding: '7px 12px', cursor: 'pointer', fontSize: 13 },
-  // Steel, because purple is not in Flock's palette.
   btnHide: { background: '#12283c', color: '#a8cbe8', border: '1px solid #2d5a87', borderRadius: 8, padding: '7px 12px', cursor: 'pointer', fontSize: 13 },
   btnBan: { background: '#3a1416', color: '#ffb3b6', border: '1px solid #e5484d', borderRadius: 8, padding: '7px 12px', cursor: 'pointer', fontSize: 13 },
   log: { display: 'flex', flexDirection: 'column', gap: 6 },
