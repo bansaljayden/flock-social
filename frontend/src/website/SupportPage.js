@@ -83,8 +83,6 @@ export default function SupportPage() {
 
   return (
     <main className="pp">
-      {/* The header carries tabIndex -1 so activating this moves focus with the scroll
-          instead of leaving it behind here. */}
       <a className="pp-skip" href="#pp-content">Skip to the main content</a>
 
       <a href="/" className="pp-back" style={READABLE}>

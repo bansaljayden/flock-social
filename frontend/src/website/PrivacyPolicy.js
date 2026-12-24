@@ -7,7 +7,6 @@ import { isNativeShell } from '../lib/nativeShell';
 const EFFECTIVE_DATE = 'December 23, 2026';
 const CONTACT_EMAIL = 'social@flockcorp.com';
 
-// The operator is a registered company now, and this name is its legal name.
 const OPERATOR = 'Flock Social LLC';
 const OPERATOR_KIND = 'a Pennsylvania limited liability company';
 const OPERATOR_ADDRESS = '2610 Long Ridge Dr, Hellertown, PA 18055';
@@ -17,7 +16,6 @@ const OPERATOR_ADDRESS = '2610 Long Ridge Dr, Hellertown, PA 18055';
 // in backend/services/costModel.js, plus Cloudflare, which costs nothing and so is not in that
 // file.
 
-// Googlebot renders JS and reads the rewritten value.
 const DESCRIPTION = 'What Flock collects, what Birdie and Roost send to Google, how location and photos are handled, what venue sensors do not send, and how to delete it all.';
 
 // venue-sensors is third, and it has to stay third: the prose cross-references
@@ -107,7 +105,6 @@ export default function PrivacyPolicy() {
   }, []);
 
   const mail = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
-  // Numbered from SECTIONS, not by hand.
   const num = (id) => {
     const i = SECTIONS.findIndex((s) => s.id === id);
     return i === -1 ? null : <span className="pp-num">{String(i + 1).padStart(2, '0')}</span>;
@@ -115,21 +112,13 @@ export default function PrivacyPolicy() {
 
   return (
     <main className="pp">
-      {/* Twenty-one contents links stand between the top of the document and the first
-          word of the policy. */}
       <a className="pp-skip" href="#pp-body">Skip to the policy</a>
 
       <a href="/" className="pp-back">
-        {/* The glyph is decoration. Left in the link's text it becomes part of
-            the accessible name, which speech engines render as "left arrow
-            flockcorp.com" or, worse, drop entirely and leave the name looking
-            like a stray character. */}
         <span aria-hidden="true">&larr;</span> flockcorp.com
       </a>
 
       <div className="pp-shell">
-        {/* Named from the heading a sighted reader sees, so the landmark and the label on
-            screen cannot drift apart. */}
         <nav className="pp-toc" aria-labelledby="pp-toc-label">
           <div className="pp-toc-inner">
           <p className="pp-toc-label" id="pp-toc-label">Contents</p>
@@ -150,15 +139,12 @@ export default function PrivacyPolicy() {
           </div>
         </nav>
 
-        {/* tabIndex -1 makes this a real jump destination. */}
         <div id="pp-body" tabIndex={-1}>
           <header className="pp-header">
             <h1>Privacy Policy</h1>
             <p className="pp-meta">Effective {EFFECTIVE_DATE}</p>
           </header>
 
-          {/* <aside> is a complementary landmark. Unnamed, it is announced as
-              "complementary" with nothing to say what it complements. */}
           <aside className="pp-summary" aria-labelledby="pp-summary-title">
             <h2 id="pp-summary-title">The short version</h2>
             <ul>
@@ -412,8 +398,6 @@ export default function PrivacyPolicy() {
               </p>
 
               <h3>Birdie, the assistant in the app</h3>
-              {/* The Now line and the device's hour and day handed to the crowd tool both
-                  go through it. */}
               <p>
                 When you chat with Birdie, what goes to Google to produce the reply is
                 your first name, your age bracket (under 18, under 21, or adult, never
@@ -618,7 +602,6 @@ export default function PrivacyPolicy() {
               <ul>
                 <li><strong>BestTime</strong> is where the crowd model's training corpus comes from. A scheduled job read its public busyness figures for venues from March to May 2026 and again from 1 September to 25 November 2026, when our subscription ended. The job sends BestTime nothing about you, and nothing you do in Flock calls it.</li>
                 <li><strong>SeatGeek</strong> is a second event source used only by offline training scripts. No server code reads it.</li>
-                {/* Check this list against that inventory when a dependency is added. */}
                 <li><strong>TheSportsDB</strong> supplies the game schedules those same offline scripts read. No server code reads it either.</li>
                 <li><strong>Venmo and Cash App</strong> are opened as links from your phone, and <strong>Zelle</strong> is a written instruction you follow in your banking app. There is no integration and no account. For Venmo and Cash App, Flock builds a web address and your phone opens it. No money and no payment detail moves through Flock.</li>
                 <li><strong>Codemagic</strong> builds the iOS app, <strong>GitHub</strong> holds our code, which a gitleaks check scans for leaked secrets on every commit, and the development tools we write Flock with never touch the product. None of them receives user data.</li>
@@ -1094,8 +1077,6 @@ export default function PrivacyPolicy() {
             </section>
           </div>
 
-          {/* The shared SiteFooter: legal links, the one real mailbox, and the
-              copyright. It stays inside main.pp because .pp paints the page. */}
           <SiteFooter className="pp-footer" />
         </div>
       </div>
