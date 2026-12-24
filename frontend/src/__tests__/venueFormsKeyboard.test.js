@@ -85,6 +85,6 @@ describe('the dashboard\'s dialogs', () => {
   });
 
   test('an empty hours row is not saved', () => {
-    expect(src).toContain('await updateVenueProfile({ operatingHours: filled });');
+    expect(src).toContain('await updateVenueProfile({ operatingHours: own ? filled : [] });');
   });
 });
