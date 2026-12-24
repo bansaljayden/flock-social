@@ -5,12 +5,14 @@ const path = require('path');
 const COMPONENTS = new Set(['DialogBehavior', 'ListSkeleton', 'SearchInputLocal', 'Toggle', 'BottomNav', 'SafetyButton']);
 const ARRAYS = new Set(['blockedUsers', 'flocks', 'pendingRequests', 'trustedContacts', 'userInterests', 'suggestedInterests']);
 
-const profileParams = () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'screens', 'ProfileSettings.js'), 'utf8');
-  const start = src.indexOf('export default function ProfileSettings({');
+const paramsOf = (screen) => {
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'screens', `${screen}.js`), 'utf8').replace(/\r\n/g, '\n');
+  const start = src.indexOf(`export default function ${screen}({`);
   const block = src.slice(start, src.indexOf('}) {', start));
   return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
 };
+
+const profileParams = () => paramsOf('ProfileSettings');
 
 function profileProps(over = {}) {
   const p = {};
@@ -37,6 +39,89 @@ function profileProps(over = {}) {
     ...over,
   };
 }
+
+const profileApi = {
+  deleteAccount: () => Promise.resolve(),
+  trackNotificationPermission: () => {},
+  updatePaymentMethods: () => Promise.resolve(),
+  logoutAll: () => Promise.resolve(),
+  getCurrentUser: () => Promise.resolve({}),
+  clearLocalSession: () => {},
+  getProStatus: () => Promise.resolve({}),
+  openProPortal: () => Promise.resolve(),
+  cancelProSubscription: () => Promise.resolve(),
+  resumeProSubscription: () => Promise.resolve(),
+  appleLogin: () => Promise.resolve(),
+  googleLogin: () => Promise.resolve(),
+  googleLoginWithToken: () => Promise.resolve(),
+  getAnalyticsChoice: () => Promise.resolve({ optOut: false }),
+  setAnalyticsChoice: () => Promise.resolve(),
+  knownAnalyticsChoice: () => null,
+  currentAccount: () => null,
+};
+
+const dashboardApi = () => ({
+  getVenueBillingStatus: jest.fn(() => Promise.resolve(null)),
+  startVenueCheckout: jest.fn(),
+  openVenuePortal: jest.fn(),
+  deleteVenuePromotion: jest.fn(),
+  deleteVenueEvent: jest.fn(),
+  replyToReview: jest.fn(),
+  createVenuePromotion: jest.fn(),
+  updateVenuePromotion: jest.fn(),
+  createVenueEvent: jest.fn(),
+  updateVenueProfile: jest.fn(),
+  updateSensorTableSettings: jest.fn(),
+  userMessage: jest.requireActual('../../services/api').userMessage,
+});
+
+const birdStub = () => {
+  const Stub = () => null;
+  const BirdNote = ({ body, action }) => React.createElement('div', null, body, action || null);
+  return { __esModule: true, default: Stub, BirdieStill: Stub, BirdNote, WARM_BIRD: {}, BIRDIE: {} };
+};
+
+const DASHBOARD_STUBS = new Set(['DialogBehavior', 'EventModal', 'MapLibreMapView', 'ModerationHiddenNotice', 'PromoModal', 'SearchInputLocal']);
+const DASHBOARD_FUNCTIONS = /^(set|handle|load|open|render|retry|cancel|switch|calc|get|crowd|is|member)[A-Za-z]/;
+
+const dashboardParams = () => paramsOf('VenueDashboard');
+
+const dashboardStubs = () => ({
+  ...Object.fromEntries(dashboardParams().map((name) => [
+    name, DASHBOARD_STUBS.has(name) ? () => null : DASHBOARD_FUNCTIONS.test(name) ? jest.fn() : undefined,
+  ])),
+  showToast: jest.fn(),
+  onLogout: jest.fn(),
+});
+
+const DASHBOARD = {
+  colors: new Proxy({}, { get: () => '#2d5a87' }),
+  HOUR_BAR_WELL_PX: 50,
+  venueTab: 'promotions',
+  venueTier: 'pro',
+  venueTierKnown: true,
+  venueBillingOn: true,
+  venueProfile: { business_name: 'Hoppers', verification_status: 'verified', google_place_id: 'place_1' },
+  venueInfo: { name: 'Hoppers', address: '', phone: '' },
+  venueOnboardingData: {},
+  venueListErrors: {},
+  venueListLoaded: { promotions: true, events: true, incomingFlocks: true },
+  venueReviewsData: { reviews: [], stats: null, loaded: true },
+  realIncomingFlocks: [],
+  promotions: [],
+  venueEventsList: [],
+  operatingHours: [],
+  dealDescription: '',
+  dealTimeSlot: 'Happy Hour',
+  dealCustomTime: '',
+  ownerSensorHistory: [],
+  showUpgradeModal: false,
+  venuePlanPriceLabel: () => null,
+  venueProfileToIntake: () => {},
+  ownerTablesSeen: false,
+};
+
+const dashboardProps = (over = {}) => ({ ...dashboardStubs(), ...DASHBOARD, ...over });
 
 function skipInert(source, i) {
   const ch = source[i];
@@ -100,4 +185,8 @@ function blockFrom(source, from) {
   throw new Error('blockFrom: unterminated block');
 }
 
-module.exports = { profileParams, profileProps, skipInert, liftFrom, liftConst, blockFrom };
+module.exports = {
+  profileApi, profileParams, profileProps,
+  birdStub, dashboardApi, dashboardParams, dashboardStubs, dashboardProps,
+  skipInert, liftFrom, liftConst, blockFrom,
+};
