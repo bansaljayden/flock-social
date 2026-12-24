@@ -395,6 +395,19 @@ export const googleMarkBottom = (noticeHeight, bottomLeftClear) => Math.max(
   bottomLeftClear ? bottomLeftClear + 8 : 0,
 );
 
+const roundButton = {
+  style: {
+    position: 'absolute', right: '12px',
+    width: '44px', height: '44px', borderRadius: 'var(--r-pill)',
+    border: 'none', background: 'var(--bg-card-solid)', cursor: 'pointer',
+    boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    zIndex: 5, transition: 'transform 0.2s ease',
+  },
+  onMouseEnter: (e) => { e.currentTarget.style.transform = 'scale(1.1)'; },
+  onMouseLeave: (e) => { e.currentTarget.style.transform = 'scale(1)'; },
+};
+
 const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = false, userLocation, activeVenue, setActiveVenue, openVenueDetail, flockMemberLocations, calcDistance, resolveVenuePhoto, NO_LOCATION_VIEW, ownerPlaceId = null, initialCenter = null, followUser = true, locationAllowed = true, mapVisible = true, ipStartView = false, onIpStartView = null, tableSummaries = null, tableParty = TABLE_PARTY_DEFAULT, bottomLeftClear = 0, onRebuild = null, fitRequest = null }) => {
   const mapRef = useRef(null);
   const mapRootRef = useRef(null);   // outermost node — see the attribution note in init
@@ -1755,16 +1768,8 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       {followUser && roomFor(FITS_MY_LOCATION) && (
       <button aria-label="My Location" className="hit44"
         onClick={() => window.__flockGoToMyLocation && window.__flockGoToMyLocation()}
-        style={{
-          position: 'absolute', bottom: '80px', right: '12px',
-          width: '44px', height: '44px', borderRadius: 'var(--r-pill)',
-          border: 'none', background: 'var(--bg-card-solid)', cursor: 'pointer',
-          boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 5, transition: 'transform 0.2s ease',
-        }}
-        onMouseEnter={(e) => { e.currentTarget.style.transform = 'scale(1.1)'; }}
-        onMouseLeave={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
+        {...roundButton}
+        style={{ ...roundButton.style, bottom: '80px' }}
         title="My Location"
       >
         {/* The blue stays on the map itself, on your dot. */}
@@ -1807,16 +1812,8 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       <button className="hit44"
         aria-label={mapType === 'roadmap' ? 'Switch to satellite view' : 'Switch to map view'}
         onClick={toggleMapType}
-        style={{
-          position: 'absolute', bottom: '132px', right: '12px',
-          width: '44px', height: '44px', borderRadius: 'var(--r-pill)',
-          border: 'none', background: 'var(--bg-card-solid)', cursor: 'pointer',
-          boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 5, transition: 'transform 0.2s ease',
-        }}
-        onMouseEnter={(e) => { e.currentTarget.style.transform = 'scale(1.1)'; }}
-        onMouseLeave={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
+        {...roundButton}
+        style={{ ...roundButton.style, bottom: '132px' }}
         title={mapType === 'roadmap' ? 'Switch to Satellite' : 'Switch to Map'}
       >
         {(mapType === 'roadmap' ? Icons.globe : Icons.map)('var(--text-primary)', 22)}
