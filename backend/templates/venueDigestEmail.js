@@ -2,16 +2,14 @@
 const { escapeHtml, baseWebUrl } = require('../services/emailService');
 const { KIND_FORECAST, isKindForecast, saysWhose } = require('../services/kindForecast');
 
-// A card id this file has never met renders in the recap, in the order the fact engine
-// sent it, rather than being dropped on the floor.
+// A card id not listed here still renders, in the recap.
 const HEADS_UP_CARD_IDS = ['around_you', 'week_ahead'];
 const RECAP_CARD_IDS = ['last_night_verdict', 'readings_vs_estimates', 'listing_read_back'];
 
 // The block that opens the email, whatever else is in the stack.
 const LEAD_CARD_ID = 'last_night_verdict';
 
-// The dashboard is where a refusal-with-a-path earns its screen; a weekly email restating
-// what Flock cannot say is nagware.
+// A weekly email that says what Flock cannot tell you is only a nag.
 function cardsForTier(cards, tier) {
   const list = Array.isArray(cards)
     ? cards.filter((c) => c && Array.isArray(c.facts) && c.status !== 'locked' && c.status !== 'refused')
@@ -44,16 +42,14 @@ function sortForAudit(cards) {
     if (c.id === LEAD_CARD_ID) return -1;
     return HEADS_UP_CARD_IDS.includes(c.id) ? 1 : 0;
   };
-  // Stable: the verdict, then the rest of the recap, then heads-up, original
-  // order inside each bucket.
+  // The verdict, the rest of the recap, then heads-up, each in its own order.
   return cards
     .map((c, i) => [bucket(c), i, c])
     .sort((a, b) => a[0] - b[0] || a[1] - b[1])
     .map((x) => x[2]);
 }
 
-// advisorFacts.js's own shortDate, so a line of the email and the fact labels inside it print a
-// date the same way ("Aug 19", not "2026-08-19").
+// So a date reads the same in the email and in the facts.
 let shortDateFn;
 function shortDate(value) {
   if (shortDateFn === undefined) {
@@ -97,8 +93,7 @@ function sourceWord(source) {
   return SOURCE_WORDS[source] || source;
 }
 
-// The forecast's own closing words on a day's label ("..., at 51 on our 0 to 100 index,
-// in Flock's forecast for places like yours.").
+// The closing words on a forecast's label.
 const KIND_FORECAST_CLAUSE = `, in ${KIND_FORECAST}.`;
 
 function factSentence(fact, { underNote = false } = {}) {
