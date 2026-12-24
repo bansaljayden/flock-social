@@ -3,23 +3,20 @@ import ReactDOM from 'react-dom/client';
 import './index.css';
 import reportWebVitals from './reportWebVitals';
 import ErrorBoundary from './components/ErrorBoundary';
-// Already in the entry chunk through ErrorBoundary, so the two page-level
-// fallbacks below get their birds for free.
+// Already in the entry chunk through ErrorBoundary.
 import { BirdieStill, BIRDIE, WARM_BIRD } from './components/ui/BirdieBird';
 import FloppyBird from './components/ui/FloppyBird';
-// The app route's loading screen, which App.js paints again while GET /me
-// answers. Small, and nothing in it reaches for services/api.js.
+// App.js paints this again while GET /me answers. Nothing in it reaches for services/api.js.
 import { SessionBootSkeleton } from './components/ui/Skeleton';
 import AuthOpening, { firstAuthScreen } from './components/auth/AuthOpening';
-// The website's analytics bar. The app routes do not mount it: there, the
-// signed-in account's own setting decides (followAccountForAnalytics below).
+// The website's analytics bar. In the app the account's own setting decides
+// (followAccountForAnalytics below).
 import ConsentBanner from './components/ConsentBanner';
 import HashLanding from './website/hashLanding';
 import WhenLoaded from './lib/whenLoaded';
 import { hasAnalyticsConsent, onConsentChange, followOtherTabs, followAccountForAnalytics } from './services/analyticsConsent';
 import { detectNativeShell } from './lib/nativeShell';
-// Bearer tokens and live coordinates are scrubbed from every analytics and error payload
-// that leaves the device.
+// Scrubs bearer tokens and live coordinates from every analytics and error payload.
 import { scrubUrlTokens } from './lib/scrubUrlTokens';
 import { answeredHere, guestLinkAt, startedPlanHere } from './lib/guestLink';
 import { holdConsentBar } from './lib/consentBarHold';
@@ -28,18 +25,16 @@ import { realAddressFor } from './lib/spareAddress';
 
 export { scrubUrlTokens };
 
-// Read by public/start-again.js, which asks for this file again on a page it never reached.
+// Read by public/start-again.js.
 window.flockStarted = true;
 
 const realAddress = realAddressFor(typeof window !== 'undefined' ? window.location : null);
 if (realAddress) window.location.replace(realAddress);
 
-// Every control's press: :active on iOS at all, and which kind of press a
-// button gets (lib/press.js, index.css PRESS). Before the first render, on the
-// website and in the app alike, so the first tap anywhere already answers.
+// Before the first render, so the first tap anywhere already answers (lib/press.js, index.css
+// PRESS).
 installPress();
 
-// Sentry (B3) — no-op until REACT_APP_SENTRY_DSN is set (Vercel env).
 const scrubSentrySpans = (event) => {
   const bags = [];
   if (Array.isArray(event?.spans)) {
@@ -71,8 +66,7 @@ if (process.env.REACT_APP_SENTRY_DSN) {
           for (const b of event.breadcrumbs) {
             if (b?.data?.url) b.data.url = scrubUrlTokens(b.data.url);
             if (typeof b?.message === 'string') b.message = scrubUrlTokens(b.message);
-            // A console breadcrumb keeps the logged values in data.arguments, so
-            // a URL with a key or token in one rode out unscrubbed.
+            // A console breadcrumb keeps the logged values here.
             if (b?.data) scrubEventStrings(b.data);
           }
         }
@@ -95,8 +89,7 @@ if (process.env.REACT_APP_SENTRY_DSN) {
   }).catch(() => { /* monitoring is never load-bearing */ });
 }
 
-// Depth-capped because the input is attacker-influencable via the URL and this must never
-// be the thing that recurses forever.
+// Depth-capped, because the URL can shape the input.
 const scrubEventStrings = (val, depth = 0) => {
   if (typeof val === 'string') return scrubUrlTokens(val);
   if (depth >= 4 || !val || typeof val !== 'object') return val;
@@ -108,46 +101,36 @@ const scrubEventStrings = (val, depth = 0) => {
   return val;
 };
 
-// Users can be 13, so this collects as little as it can: pageviews and the hand-written events in
-// services/api.js. Every capture PostHog would let its dashboard switch on is pinned off here, so
-// widening it takes a code change.
-// persistence 'localStorage' is what the privacy policy says (website/PrivacyPolicy.js); change
-// both together. This is the config for a yes on the website's bar. The signed-in app's default,
-// directly under it, stores nothing.
+// Users can be 13, so every capture PostHog's dashboard could switch on is pinned off here.
+// persistence is what the privacy policy says (website/PrivacyPolicy.js): change both together.
+// This is the config for a yes on the website's bar; the signed-in app's, below, stores nothing.
 export const POSTHOG_PRIVACY_CONFIG = {
   api_host: process.env.REACT_APP_POSTHOG_HOST || 'https://us.i.posthog.com',
-  // '2025-05-24' = SPA pageviews on history changes. Later dated defaults only
-  // tune replay/rageclick/storage timing, none of which run here.
+  // SPA pageviews on history changes.
   defaults: '2025-05-24',
-  // We track pageviews + the explicit events in api.js — nothing else.
   autocapture: false,
-  // Session replay of a teenager's screen is off in code, not in a dashboard.
+  // Off in code, not in a dashboard: a teenager's screen is never replayed.
   disable_session_recording: true,
   capture_heatmaps: false,
   capture_dead_clicks: false,
-  // Exception autocapture can embed thrown-error text, which can quote user
-  // content. Sentry owns errors, with the same scrub applied above.
+  // Can embed thrown-error text, which can quote user content. Sentry owns errors.
   capture_exceptions: false,
   capture_performance: false,
   disable_surveys: true,
   // Flock has no feature flags, and the request for them carries the page's address past before_send.
   advanced_disable_flags: true,
   person_profiles: 'identified_only',
-  // Device-local storage only: no analytics cookie rides on every request, nothing is
-  // shared across subdomains, and clearing site data removes it.
+  // No analytics cookie, and clearing site data removes it.
   persistence: 'localStorage',
-  // A browser asking not to be tracked is honored, 13+ audience or not.
   respect_dnt: true,
-  // Masks ad-click ids (gclid, fbclid, ...) in captured URLs, plus any
-  // ?token= query value as a second net under scrubUrlTokens.
+  // Masks ad-click ids in captured URLs, and ?token= as a second net under scrubUrlTokens.
   mask_personal_data_properties: true,
   custom_personal_data_properties: ['token'],
   before_send: (event) => {
     if (!event) return event;
     if (event.properties) {
       scrubEventStrings(event.properties);
-      // Ask ingestion to skip GeoIP enrichment: no city/region derived from
-      // a minor's IP. Belt to the dashboard's "Discard client IP" suspenders.
+      // No city or region derived from a minor's IP.
       event.properties.$geoip_disable = true;
     }
     if (event.$set) scrubEventStrings(event.$set);
@@ -156,17 +139,14 @@ export const POSTHOG_PRIVACY_CONFIG = {
   },
 };
 
-// In the app, analytics for a signed-in account runs because the account has not switched
-// it off in Settings, not because this device said yes to anything.
+// In the app, analytics runs because the account has not switched it off in Settings.
 export const POSTHOG_SIGNED_IN_CONFIG = {
   ...POSTHOG_PRIVACY_CONFIG,
   persistence: 'memory',
 };
 
-// Local development never reports: frontend/.env carries the live key, and a dev server's pageviews
-// would drown the real ones. iOS serves the app from capacitor://localhost, which is not an http
-// origin. Android serves it from https://localhost, so only the native bridge (window.Capacitor)
-// tells it from a dev server.
+// A dev server never reports. Android serves the app from https://localhost, so only the native
+// bridge tells it from one.
 export const isLocalAnalyticsOrigin = (loc, hasNativeBridge) => {
   try {
     if (!loc) return false;
@@ -190,19 +170,19 @@ const analyticsEnabled = !!process.env.REACT_APP_POSTHOG_KEY && (
   || !isLocalAnalyticsOrigin(window.location, !!window.Capacitor)
 );
 
-/* PostHog loads only when something below starts it, never on page load: a visitor to the website
-   sends nothing before a yes, and a no that came while it was loading stands. */
+// Loaded only when something below starts it: a visitor sends nothing before a yes, and a no that
+// came while it was loading stands.
 function initPostHog(deviceStorage, stillWanted = () => true) {
   return import('posthog-js').then(({ default: posthog }) => {
     if (!stillWanted()) return null;
-    // Asked again: the yes may have been taken back in another tab while the SDK was loading.
+    // The yes may have been taken back in another tab while the SDK was loading.
     const kept = deviceStorage && hasAnalyticsConsent();
     posthog.init(process.env.REACT_APP_POSTHOG_KEY, kept ? POSTHOG_PRIVACY_CONFIG : POSTHOG_SIGNED_IN_CONFIG);
     return posthog;
   });
 }
 
-// Forget who this was, then turn capture off, in memory.
+// In memory.
 function switchOff(posthog) {
   posthog.reset(true);
   posthog.set_config({
@@ -216,24 +196,22 @@ let switchedOffHere = false;
 
 export function startAnalytics() {
   if (!analyticsEnabled || !hasAnalyticsConsent()) return;
-  // Returned so a caller can wait for init before anything else reaches the
-  // SDK. A call that lands before init is dropped (services/api.js).
+  // Returned so a caller can wait: a call that lands before init is dropped.
   return initPostHog(true, hasAnalyticsConsent).then((posthog) => {
     if (!posthog) return;
     startedHere = true;
-    // init does nothing the second time, so a yes after a no on one page undoes switchOff here.
+    // init does nothing the second time, so a yes after a no undoes switchOff here.
     if (switchedOffHere) {
       switchedOffHere = false;
       posthog.set_config({ persistence: POSTHOG_PRIVACY_CONFIG.persistence, opt_out_capturing_by_default: false });
     }
-    // A sign-out turns the SDK off (clearLocalSession in services/api.js), so that
-    // nothing is recorded for the next person before they answer.
+    // A sign-out turns the SDK off (clearLocalSession in services/api.js).
     if (posthog.has_opted_out_capturing()) posthog.opt_in_capturing({ captureEventName: false });
   }).catch(() => { /* analytics is never load-bearing */ });
 }
 
-/* The answer to the website's bar, and the one before it. A no after a yes stops what the yes
-   started and clears what PostHog kept here. A first no downloads nothing. */
+// A no after a yes stops what the yes started and clears what PostHog kept here. A first no
+// downloads nothing.
 export function onBarAnswer(answer, before) {
   if (answer === 'yes') return startAnalytics();
   if (!analyticsEnabled || before !== 'yes') return undefined;
@@ -245,15 +223,13 @@ export function onBarAnswer(answer, before) {
     .then(() => clearPostHogStorage());
 }
 
-/* The website's answer, given in another tab. */
+// Given in another tab.
 function onAnswerElsewhere(answer) {
   if (answer === 'yes' || startedHere) onBarAnswer(answer, 'yes');
 }
 
-/* A yes that comes back with its own account, on the website's own pages. Ending a session takes
-   the analytics answer and turns the SDK off; when the same account signs in again here,
-   services/analyticsConsent.js gives the answer back without asking, and this starts the SDK, since
-   nobody tapped the bar. Registered below for every route but the app's. */
+// When the account that said yes signs in again on a website page, services/analyticsConsent.js
+// gives its answer back and this starts the SDK.
 function startAnalyticsForReturningYes() {
   if (!hasAnalyticsConsent()) return;
   const started = startAnalytics();
@@ -264,14 +240,12 @@ function startAnalyticsForReturningYes() {
     .catch(() => { /* analytics is never load-bearing */ });
 }
 
-/* Analytics for a signed-in account, web and iOS. The app asks no question on screen. start() runs
-   PostHog with POSTHOG_SIGNED_IN_CONFIG, which writes nothing to the device unless this browser
-   said yes on the website's bar. stop() resets it and clears what it kept.
-   Neither calls opt_in_capturing or opt_out_capturing, because both write the choice to local
-   storage; opt_out_capturing_by_default does the same job in memory. */
+// start() writes nothing to the device unless this browser said yes on the website's bar. Neither
+// start nor stop calls opt_in_capturing or opt_out_capturing, because both write the choice to
+// local storage.
 let accountPostHog = null;
 
-// Removals only: PostHog's keys for this project, in local and session storage.
+// Removals only: PostHog's keys for this project.
 function clearPostHogStorage({ optOutRecordOnly = false } = {}) {
   const key = process.env.REACT_APP_POSTHOG_KEY || '';
   if (!key) return;
@@ -310,19 +284,14 @@ function startAccountAnalytics() {
     });
   }
   const running = accountPostHog.then((posthog) => !!posthog);
-  // How fast the app is on a real device, measured only once analytics is on
-  // for this account, for the same reason the website waits for its yes.
+  // Measured only once analytics is on for this account.
   running.then((on) => { if (on) attachWebVitals(); });
   return running;
 }
 
 function stopAccountAnalytics() {
-  // Not started on this page is not the same as nothing on the device. A page
-  // that ran with an explicit website yes left the account's identity in
-  // PostHog's local-storage record; if a later page never starts PostHog (the
-  // account now reads off, or the read failed) and signs out, that record would
-  // otherwise stay, and the next anonymous yes on the website would load it and
-  // send its page view under that account's number.
+  // An earlier website yes can have left the account's identity in PostHog's storage, and the next
+  // anonymous yes would send its page view under that account.
   if (!accountPostHog) {
     clearPostHogStorage();
     return;
@@ -336,8 +305,8 @@ function stopAccountAnalytics() {
   });
 }
 
-/* The website's yes, taken back in another tab: the account's own setting still decides whether
-   PostHog runs here, and it keeps nothing on the device from now on. */
+// The website's yes, taken back in another tab: PostHog may still run for the account, and keeps
+// nothing on the device.
 function keepNothingHere() {
   if (!accountPostHog) return;
   accountPostHog = accountPostHog.then((posthog) => {
@@ -406,7 +375,6 @@ function applyStoredTheme() {
   const theme = mode === 'auto' ? (isNightTime() ? 'dark' : 'light') : saved;
   document.documentElement.setAttribute('data-theme', theme);
 }
-
 
 // Landing hero is navy from the very top (.lp-hero), so cream would flash.
 function LandingLoading() {
@@ -1091,7 +1059,6 @@ if (page && prerendered) {
     </React.StrictMode>
   );
 }
-
 
 // Three callers now, and one of them is above this line.
 function afterLoad(fn) {
