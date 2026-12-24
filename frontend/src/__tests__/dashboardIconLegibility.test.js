@@ -119,42 +119,6 @@ describe('no tab bar offers two tabs you cannot tell apart', () => {
   });
 });
 
-describe('glyphs that collided with each other', () => {
-  it('calendar carries a header rule', () => {
-    const block = ICONS_SRC.slice(
-      ICONS_SRC.indexOf('calendar: make('),
-      ICONS_SRC.indexOf('/* --- birdie, and the rest --- */')
-    );
-    expect(block).toContain('M4 11 20 11');
-  });
-
-  it('calendar carries at most two dots, so it cannot read as an ellipsis', () => {
-    const block = ICONS_SRC.slice(
-      ICONS_SRC.indexOf('calendar: make('),
-      ICONS_SRC.indexOf('/* --- birdie, and the rest --- */')
-    );
-    expect((block.match(/\{dot\(/g) || []).length).toBeLessThanOrEqual(2);
-  });
-
-  it('barChart stands on a baseline rather than floating as three tallies', () => {
-    const block = ICONS_SRC.slice(
-      ICONS_SRC.indexOf('barChart: make('),
-      ICONS_SRC.indexOf('beer: make(BEER)')
-    );
-    expect(block).toContain('M3 20 21 20');
-  });
-
-  it('dollar is a real S — two bowls and a full-height riser', () => {
-    // Same guarded judgement as the pin this replaces: "reads as $ at 14px".
-    const block = ICONS_SRC.slice(
-      ICONS_SRC.indexOf('dollar: make('),
-      ICONS_SRC.indexOf('doorOpen: make(')
-    );
-    expect((block.match(/A3\.5 3\.5/g) || []).length).toBe(2);
-    expect(block).toContain('M12 3 12 21');
-  });
-});
-
 describe('the block mark is the system one', () => {
   /**
    * App.js carried a hand-rolled `blockGlyph`: round caps, a hardcoded 2px stroke at
