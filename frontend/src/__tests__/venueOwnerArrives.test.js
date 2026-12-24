@@ -64,6 +64,10 @@ describe('where the mark is written, read and removed', () => {
     expect(APP).not.toMatch(/const \[venueLoginFlag, setVenueLoginFlag\] = useState\(false\);/);
   });
 
+  test('choosing the ordinary sign-in from the portal ends it', () => {
+    expect(APP).toMatch(/onSwitchToUserLogin=\{\(\) => \{ setVenueLoginFlag\(false\); setVenueSetupAsked\(false\); setAuthScreen\('login'\); \}\}/);
+  });
+
   test("choosing I'm Going Out ends it, so a reload does not open the dashboard again", () => {
     const pick = APP.slice(APP.indexOf('const selectMode = (mode) => {'), APP.indexOf('const switchMode = () => {'));
     expect(pick).toMatch(/if \(mode === 'venue'\) setCurrentScreen\('venueDashboard'\);\s*else forgetVenueIntent\(\);/);
@@ -72,6 +76,18 @@ describe('where the mark is written, read and removed', () => {
   test('onboarding removes it when it finishes and when the person says they are not a venue', () => {
     expect(ONBOARDING).toMatch(/lsSet\('flockVenueOnboardingComplete', 'true'\);\s*forgetVenueIntent\(\);/);
     expect(ONBOARDING).toMatch(/onClick=\{\(\) => \{ forgetVenueIntent\(\); setShowVenueOnboarding\(false\); setUserMode\('user'\);[^\n]*Not a venue\? Back to Flock/);
+  });
+});
+
+describe('a place another owner holds', () => {
+  const step1 = ONBOARDING.slice(ONBOARDING.indexOf('{venueOnboardingData.googlePlaceId ? ('), ONBOARDING.indexOf("<div style={{ position: 'relative' }}>"));
+
+  test('Continue waits while it stands', () => {
+    expect(ONBOARDING).toMatch(/if \(venueOnboardingStep === 1\) return !!venueOnboardingData\.googlePlaceId && !venueSearchError;/);
+  });
+
+  test('"Not this one" still clears it', () => {
+    expect(step1).toMatch(/googlePlaceId: ''[\s\S]{0,300}?setVenueSearchError\(''\);/);
   });
 });
 
