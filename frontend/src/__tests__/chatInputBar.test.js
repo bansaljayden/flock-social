@@ -81,33 +81,16 @@ const field = () => screen.getByRole('textbox');
 /* ── 1. growth, and the five-line ceiling ───────────────────────────────── */
 
 describe('the field grows with the text and stops at five lines', () => {
-  test('one line of text is one line tall', () => {
-    mount({ value: 'sounds good' });
-    expect(field().style.height).toBe('40px');
-    expect(field().style.overflowY).toBe('hidden');
-  });
-
-  test('an empty field is still one line tall, never zero', () => {
-    mount({ value: '' });
-    expect(field().style.height).toBe('40px');
-  });
-
-  test('three lines grow the pill', () => {
-    mount({ value: 'one\ntwo\nthree' });
-    expect(field().style.height).toBe('80px');
-    expect(field().style.overflowY).toBe('hidden');
-  });
-
-  test('five lines is the ceiling', () => {
-    mount({ value: 'a\nb\nc\nd\ne' });
-    expect(field().style.height).toBe('120px');
-    expect(field().style.overflowY).toBe('hidden');
-  });
-
-  test('past five lines the box stops growing and the text scrolls inside it', () => {
-    mount({ value: 'a\nb\nc\nd\ne\nf\ng\nh' });
-    expect(field().style.height).toBe('120px');
-    expect(field().style.overflowY).toBe('auto');
+  test.each([
+    ['one line of text is one line tall', 'sounds good', '40px', 'hidden'],
+    ['an empty field is still one line tall, never zero', '', '40px', 'hidden'],
+    ['three lines grow the pill', 'one\ntwo\nthree', '80px', 'hidden'],
+    ['five lines is the ceiling', 'a\nb\nc\nd\ne', '120px', 'hidden'],
+    ['past five lines the text scrolls inside the box', 'a\nb\nc\nd\ne\nf\ng\nh', '120px', 'auto'],
+  ])('%s', (_, value, height, overflowY) => {
+    mount({ value });
+    expect(field().style.height).toBe(height);
+    expect(field().style.overflowY).toBe(overflowY);
   });
 
   test('the height follows the text back down again', () => {
@@ -285,14 +268,13 @@ describe('there is no send button until there is something to send', () => {
 /* ── 4. the placeholder ─────────────────────────────────────────────────── */
 
 describe('the placeholder says where you are', () => {
-  test('a DM says "Send a chat"', () => {
-    mount({ variant: 'dm', threadName: 'Maya' });
-    expect(field().getAttribute('placeholder')).toBe('Send a chat');
-  });
-
-  test('a flock names the flock', () => {
-    mount({ variant: 'flock', threadName: 'Friday at Kome' });
-    expect(field().getAttribute('placeholder')).toBe('Message Friday at Kome');
+  test.each([
+    ['a DM says "Send a chat"', 'dm', 'Maya', 'Send a chat'],
+    ['a flock names the flock', 'flock', 'Friday at Kome', 'Message Friday at Kome'],
+    ['a flock with no name yet falls back rather than printing "Message undefined"', 'flock', '', 'Send a chat'],
+  ])('%s', (_, variant, threadName, placeholder) => {
+    mount({ variant, threadName });
+    expect(field().getAttribute('placeholder')).toBe(placeholder);
   });
 
   test('a long name stays on one line, so an empty box is not four lines tall', () => {
@@ -300,11 +282,6 @@ describe('the placeholder says where you are', () => {
     const rule = (selector) => css.slice(css.indexOf(`\n${selector} {`), css.indexOf('\n}', css.indexOf(`\n${selector} {`)));
     expect(rule('.chat-composer-field::placeholder')).toMatch(/white-space: nowrap;\s+overflow: hidden;\s+text-overflow: ellipsis;/);
     expect(rule('.chat-composer-field')).toContain('text-overflow: ellipsis;');
-  });
-
-  test('a flock with no name yet falls back rather than printing "Message undefined"', () => {
-    mount({ variant: 'flock', threadName: '' });
-    expect(field().getAttribute('placeholder')).toBe('Send a chat');
   });
 });
 
