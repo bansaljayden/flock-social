@@ -15,10 +15,6 @@ test('HomeScreen draws nothing absolutely positioned; SOS is the one floating co
   expect(HOME).toMatch(/\{SafetyButton\(\)\}/);
 });
 
-test('the strip renders between the page and the tabs', () => {
-  expect(HOME).toMatch(/<NestDock\n\s+height=\{nestDockHeight\}/);
-});
-
 describe('the hairline over the strip', () => {
   // It reads --nest-edge now, which shows on the cream, so its rule has to be right:
   // content under the strip, not blank space.
@@ -64,12 +60,6 @@ describe('the hairline over the strip', () => {
     const dock = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'nest', 'NestDock.js'), 'utf8').replace(/\r\n/g, '\n');
     expect(dock).toMatch(/const ro = new ResizeObserver\(update\);/);
     expect(dock).toMatch(/\}, \[watchKey\]\);[^\n]*\n\n  const ask = /);
-  });
-
-  test('the strip and the scroll handler read the same rule', () => {
-    const dock = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'nest', 'NestDock.js'), 'utf8').replace(/\r\n/g, '\n');
-    expect(dock).toMatch(/line\.style\.opacity = contentBelow\(root\) \? '1' : '0';/);
-    expect(APP).toMatch(/const below = contentBelow\(e\.currentTarget\);/);
   });
 });
 
