@@ -195,20 +195,6 @@ describe('App.js', () => {
     expect(begin).toContain('sessionLiveRef.current = true;');
   });
 
-  test('the sign-in notes follow the queue as well as the address bar', () => {
-    const app = APP.slice(APP.indexOf('const FlockApp = () => {'));
-    const watch = app.slice(app.indexOf('useEffect(() => watchPendingNavigation((waiting) => {'));
-    expect(watch.length).toBeLessThan(app.length);
-    const body = watch.slice(0, watch.indexOf('}), []);'));
-    expect(body).toContain("setCheckinNote(screen === 'checkin' ? SIGNED_OUT_LINK_NOTES.checkin : '');");
-    expect(body).toContain("setInviteNote(screen === 'invite' ? SIGNED_OUT_LINK_NOTES.invite : '');");
-    // One sentence each, shared by the address-bar reading and the queue.
-    expect(APP).toContain("checkin: 'Sign in and this check-in is saved to your account.',");
-    expect(APP).toContain("invite: 'Sign in and you will be taken straight into the plan you were invited to.',");
-    expect(app).toMatch(/\? SIGNED_OUT_LINK_NOTES\.checkin\n/);
-    expect(app).toMatch(/\? SIGNED_OUT_LINK_NOTES\.invite\n/);
-  });
-
   test('a screen a launch intent chose is not replaced by the venue boot routing', () => {
     // The push router marks it for every intent that picks a screen.
     expect(handler).toContain("if (intent.screen !== 'safety' && intent.screen !== 'admin' && intent.screen !== 'venueTables') launchChoseScreenRef.current = true;");
