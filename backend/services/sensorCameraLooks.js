@@ -185,16 +185,10 @@ async function cameraLooksDay(placeId, day, zone) {
 
 module.exports = {
   MAX_CAMERA_LOOKS,
-  CAMERA_LOOKS_KEEP_DAYS,
-  MAX_LOOKS_LISTED,
-  CAMERA_LOOKS_INSERT_SQL,
-  CAMERA_LOOKS_DAY_SQL,
-  parseLook,
   readCameraLooks,
   noteIgnoredCameraLooks,
   storeCameraLooks,
   cameraLooksDay,
-  // Test seams: the throttle is process-global, and the write is after the answer.
   _resetNotes: () => notedAt.clear(),
   _settled: () => Promise.allSettled([...inFlight]),
 };

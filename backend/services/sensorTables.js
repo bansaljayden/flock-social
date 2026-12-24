@@ -466,12 +466,7 @@ function applyTableReading(device, tables, recordedAt) {
 }
 
 module.exports = {
-  MAX_TABLES,
   MAX_TABLE_NUMBER,
-  MAX_TABLE_PEOPLE,
-  MAX_STATE_SECONDS,
-  MIN_TABLE_SEATS,
-  MAX_TABLE_SEATS,
   MAX_TABLES_LENGTH,
   STATE_WORDS,
   parseTables,
@@ -488,8 +483,6 @@ module.exports = {
   TABLE_ALERT_VENUE_WINDOW_MINUTES,
   TABLE_ALERT_MAX_AGE_MS,
   TABLES_STALE_AFTER_MINUTES,
-  // Test seams: the log throttles are process-global state, and the floor is
-  // written after the answer.
   _resetIgnoredNotes: () => { ignoredNotedAt.clear(); clashNotedAt.clear(); },
   _settled: () => Promise.allSettled([...inFlight]),
 };

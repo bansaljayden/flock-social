@@ -491,15 +491,10 @@ async function buildTableFacts(ctx, { now = new Date() } = {}) {
 }
 
 module.exports = {
-  TURNS_WINDOW_DAYS,
-  FORECAST_WEEKS,
-  FORECAST_MIN_WEEKS,
-  TABLE_MIN_SEATINGS,
   lastNightSummary,
   weekFigures,
   turnsByDay,
   tablesWaitingMost,
-  freeByHour,
   freeForecast,
   buildTableFacts,
   buildDigestTableFacts,
