@@ -80,8 +80,6 @@ describe('the send button', () => {
   });
 
   test('a composer with text fires it exactly once', () => {
-    // The other half, and the one that keeps a permanently disabled button from passing
-    // the test above.
     const p = chatProps({ chatInputHasText: true });
     render(React.createElement(ChatDetail, p));
 
@@ -94,8 +92,6 @@ describe('the send button', () => {
   });
 
   test('a boxful of spaces is not a message, and the button says so', () => {
-    // The defect, proved from the screen by tools/e2e/chat.spec.js ("the Send button is
-    // never offered for a message with nothing in it").
     const p = chatProps({ chatInputHasText: true });
     render(React.createElement(ChatDetail, p));
 
@@ -121,8 +117,6 @@ describe('the send button', () => {
   });
 
   test('a clear from App.js disarms it, whatever this screen last saw typed', () => {
-    // The other half of the AND, and the only test that fails if the screen stops reading
-    // chatInputHasText at all.
     const p = chatProps({ chatInputHasText: true });
     const { rerender } = render(React.createElement(ChatDetail, p));
     fireEvent.change(screen.getByLabelText('Message Friday'), { target: { value: 'sent already' } });
@@ -229,8 +223,6 @@ describe('the Share a venue sheet when nothing loaded', () => {
   });
 
   test('the empty state offers a way out beyond the corner close', () => {
-    // venue.spec.js accepts the sheet only if it offers more than one control OR explains
-    // itself.
     render(React.createElement(ChatDetail, openShare({ budgetFilteredVenues: [] })));
     const sheet = screen.getByText(/share a venue/i).closest('.modal-content');
     const buttons = sheet.querySelectorAll('button');
@@ -239,8 +231,6 @@ describe('the Share a venue sheet when nothing loaded', () => {
   });
 
   test('a non-empty list renders the venues and drops the empty sentence', () => {
-    // The counter-example: a permanently-shown empty state would pass the test
-    // above and hide every real venue. This is what keeps the branch honest.
     render(React.createElement(ChatDetail, openShare({
       budgetFilteredVenues: [{ id: 1, name: 'The Basement', type: 'Bar' }],
     })));
@@ -639,8 +629,6 @@ describe('the header says whether the connection is actually up', () => {
   });
 
   test('it keeps reading, so a drop while the chat is open shows up', () => {
-    // The mutation this kills is the one that leaves the read in place and takes the
-    // sampling out.
     jest.useFakeTimers();
     render(React.createElement(ChatDetail, chatProps()));
     expect(screen.getByText('online')).toBeTruthy();
