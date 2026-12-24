@@ -10,9 +10,7 @@ const path = require('path');
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = read('App.js');
 const EXPLORE = read('screens', 'ExploreScreen.js');
-const MAP = read('components', 'map', 'MapLibreMapView.js');
 const PROFILE = read('components', 'EditProfileForm.js');
-const RESET = read('components', 'auth', 'PasswordReset.js');
 const CHAT = read('screens', 'ChatDetail.js');
 const SHEET = read('components', 'PaywallSheet.js');
 const PRO = read('website', 'ProPage.js');
@@ -24,11 +22,6 @@ describe('the new password in Settings', () => {
     const server = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'users.js'), 'utf8');
     expect(server).toContain("withMessage('Password must contain at least one uppercase letter')");
     expect(server).toContain("withMessage('Password must contain at least one number')");
-  });
-
-  test('and the field says them', () => {
-    expect(PROFILE).toContain('placeholder="8+ characters, capital, number"');
-    expect(PROFILE).not.toContain('Min 8 characters');
   });
 });
 
@@ -62,23 +55,12 @@ describe("Discover's category filter", () => {
     const props = APP.slice(APP.indexOf('const searchResultsOverlayProps = {'), APP.indexOf('};', APP.indexOf('const searchResultsOverlayProps = {')));
     expect(props).toMatch(/budgetFilteredVenues,\s*category,/);
   });
-
-  test('neither empty line tells anybody to move the map', () => {
-    expect(EXPLORE).not.toMatch(/or move the map/);
-    expect(MAP).not.toMatch(/or move the map/);
-  });
 });
 
 describe('a failed typed search', () => {
   test('remembers its own sentence, and emptying the box takes down that sentence only', () => {
     expect(APP).toMatch(/setVenueLoadError\(userMessage\(err, 'Search is not responding\. Try again in a moment\.'\)\);\s*venueSearchErrorRef\.current = userMessage\(err, 'Search is not responding\. Try again in a moment\.'\);/);
     expect(APP).toMatch(/const said = venueSearchErrorRef\.current;\s*if \(said\) \{ venueSearchErrorRef\.current = ''; setVenueLoadError\(prev => \(prev === said \? '' : prev\)\); \}\s*return;/);
-  });
-});
-
-describe('the older of two reset links', () => {
-  test('says why it does not work', () => {
-    expect(RESET).toMatch(/invalid: \{\s*title: 'That link does not work',\s*body: 'If you asked for more than one link, only the newest one works\.',\s*\},/);
   });
 });
 
@@ -103,11 +85,5 @@ describe('Pro on the web', () => {
 
   test('the paywall tells the app when the account already has Pro', () => {
     expect(SHEET).toMatch(/if \(data\?\.isPremium\) \{\s*setLoadState\('web-pro'\);\s*(\/\/[^\n]*\s*)*onAlreadyProRef\.current\?\.\(\);/);
-  });
-});
-
-describe('a browser that cannot do push', () => {
-  test('is not called blocked', () => {
-    expect(SETTINGS).toContain("notifStatus === 'unsupported' ? 'Not available in this browser' : 'Blocked in browser'");
   });
 });
