@@ -1,17 +1,11 @@
-/** How far an event is from the person looking at it, and whose clock its time is on. */
-
 import { formatDistance } from './distance';
 
 const EARTH_RADIUS_KM = 6371;
 
-// A coordinate is a finite number. Number(null) is 0, which is a real place,
-// so nothing is coerced.
+// Number(null) is 0, which is a real place, so nothing is coerced.
 const coord = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-/**
- * Kilometres from the viewer ({ lat, lng }) to the event's venue (event.location {
- * latitude, longitude }), or null when either end is unknown.
- */
+/** Null when either end is unknown. */
 export function eventDistanceKm(event, viewer) {
   const lat1 = coord(viewer?.lat);
   const lng1 = coord(viewer?.lng);
@@ -25,14 +19,12 @@ export function eventDistanceKm(event, viewer) {
   return EARTH_RADIUS_KM * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-/** The distance in the app's one format: miles or kilometres by the
- *  device's region (lib/distance.js), "1.4 mi" or "2.3 km". */
 export function formatEventDistance(km, options) {
   if (typeof km !== 'number' || !Number.isFinite(km) || km < 0) return null;
   return formatDistance(km, options);
 }
 
-// The set is the zones Ticketmaster names, a few dozen at most.
+// A few dozen zones at most.
 const clockFormats = new Map();
 const nameFormats = new Map();
 function formatFor(cache, timeZone, options) {
@@ -46,8 +38,7 @@ function formatFor(cache, timeZone, options) {
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
-// "YYYY-MM-DDTHH:MM" on the wall clock of `timeZone` at `instant`, or null when the zone
-// is not one the device knows.
+// "YYYY-MM-DDTHH:MM", or null when the device does not know the zone.
 function wallClock(instant, timeZone) {
   if (timeZone === undefined) {
     return `${instant.getFullYear()}-${pad2(instant.getMonth() + 1)}-${pad2(instant.getDate())}T${pad2(instant.getHours())}:${pad2(instant.getMinutes())}`;
@@ -66,8 +57,7 @@ function wallClock(instant, timeZone) {
   }
 }
 
-// "GMT-6", "GMT+5:30", "GMT": the form Intl itself uses for a zone with no
-// short name.
+// The form Intl uses for a zone with no short name.
 function gmtLabel(offsetMinutes) {
   if (offsetMinutes === 0) return 'GMT';
   const sign = offsetMinutes < 0 ? '-' : '+';
@@ -76,10 +66,7 @@ function gmtLabel(offsetMinutes) {
   return `GMT${sign}${Math.floor(abs / 60)}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''}`;
 }
 
-/**
- * The venue's zone ("MDT", "GMT+1") when the venue's clock at the start of the event is
- * not the viewer's, else null.
- */
+/** Null when the venue's clock at the start is the viewer's. */
 export function eventTimeZoneLabel(event, viewerTimeZone) {
   if (!event || typeof event.datetime_utc !== 'string'
     || typeof event.date !== 'string' || typeof event.time !== 'string') return null;
@@ -90,8 +77,7 @@ export function eventTimeZoneLabel(event, viewerTimeZone) {
   if (!m) return null;
   const viewerClock = wallClock(at, viewerTimeZone);
   if (!viewerClock || viewerClock === venueClock) return null;
-  // The listing's own name for the zone, but only while that zone's clock is the one the
-  // listing printed.
+  // The listing's own zone, only while its clock is the one the listing printed.
   if (typeof event.timezone === 'string' && event.timezone && wallClock(at, event.timezone) === venueClock) {
     try {
       const name = formatFor(nameFormats, event.timezone, { timeZoneName: 'short' })
