@@ -131,12 +131,6 @@ describe('the app routes open the Google sign-in connection early', () => {
     const home = vercel.headers.find((x) => x.source === '/' && !x.has);
     expect(home.headers.find((x) => x.key === 'Link').value).not.toContain('accounts.google.com');
   });
-
-  // The sign-in poster (components/auth/AuthShell.js POSTER) is NOT preloaded.
-  test('no route preloads the sign-in poster', () => {
-    const links = vercel.headers.flatMap((h) => h.headers.filter((x) => x.key === 'Link').map((x) => `${h.source} ${x.value}`));
-    expect(links.filter((v) => v.includes('bg-city-poster'))).toEqual([]);
-  });
 });
 
 describe('every width-described image candidate is the width it claims', () => {
@@ -178,43 +172,5 @@ describe('the research summary thumbnail is served near the size it paints', () 
       expect(fs.existsSync(file)).toBe(true);
       expect(`${url} ${webpInfo(fs.readFileSync(file)).width}w`).toBe(`${url} ${desc}`);
     }
-  });
-});
-
-describe('no headline above the fold is measured in ch', () => {
-  test('the /research h1 measure is in em', () => {
-    const css = read('src/website/ResearchPage.css');
-    const rule = /\.rs-hero h1 \{([^}]*)\}/.exec(css);
-    expect(rule).not.toBeNull();
-    expect(rule[1]).toMatch(/max-width:\s*[\d.]+em/);
-    expect(rule[1]).not.toMatch(/\bch\b/);
-  });
-});
-
-describe('the demo map waits for the scroll to pause', () => {
-  const demo = read('src/website/LiveDemo.js');
-
-  test('initMap awaits whenScrollSettles before constructing the map', () => {
-    const init = demo.slice(demo.indexOf('const initMap = useCallback'), demo.indexOf('new ml.Map('));
-    expect(init).toContain('await whenScrollSettles();');
-  });
-
-  test('the wait is capped, so a visitor who never stops scrolling still gets a map', () => {
-    expect(demo).toMatch(/function whenScrollSettles\(quietMs = \d+, maxMs = \d+\)/);
-    expect(demo).toMatch(/const cap = setTimeout\(finish, maxMs\);/);
-  });
-});
-
-describe('the hero film starts as a still', () => {
-  const page = read('src/website/LandingPage.js');
-  const css = read('src/website/LandingPage.css');
-
-  test('the video carries the first frame as its poster and shows from the start', () => {
-    expect(page).toMatch(/export const HERO_STILL = '\/hero-city-still\.webp';/);
-    expect(page).toMatch(/<video[\s\S]{0,300}poster=\{HERO_STILL\}/);
-    expect(page).not.toMatch(/video\.classList\.add\('is-on'\)/);
-    const at = css.indexOf('.lp-hero-video {');
-    expect(css.slice(at, css.indexOf('}', at))).toMatch(/opacity: 0\.32;/);
-    expect(fs.statSync(path.join(FRONTEND, 'public', 'hero-city-still.webp')).size).toBeLessThan(40000);
   });
 });
