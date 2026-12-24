@@ -1,10 +1,10 @@
 const router = require('express').Router();
-const { body, validationResult } = require('express-validator');
+const { body } = require('express-validator');
 const pool = require('../config/database');
 // The confirmation mail goes through the shared service, not a route-owned Resend client.
 const { sendWaitlistConfirmation } = require('../services/emailService');
 // Shape before content — see validators/shape.js.
-const { EMAIL_FORM, requireScalarBody } = require('../validators/shape');
+const { EMAIL_FORM, requireScalarBody, rejectInvalid } = require('../validators/shape');
 
 // Budget: 3 signups/hour per IP, 500 confirmation sends/day globally.
 // In-memory is fine on the single-instance deployment.
@@ -61,10 +61,7 @@ router.post('/',
       return res.status(429).json({ error: 'Too many signups from this connection. Try again later.' });
     }
 
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const { email } = req.body;
 
