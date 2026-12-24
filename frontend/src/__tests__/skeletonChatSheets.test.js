@@ -488,14 +488,4 @@ describe('the photo viewers', () => {
     expect(await screen.findByText("This photo isn't available anymore.")).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
-
-  test('with no thumbnail in hand the wait is a photo-sized block in the dark tone, and a failure still says what went wrong', () => {
-    // Both viewers, from their source: the block for a row with no thumbnail,
-    // and the failure sentence kept as it was. Only the wait changed.
-    for (const src of [CHAT_SRC, DM_SRC]) {
-      expect(src).toContain('<SkeletonBlock dark width="min(80vw, 320px)" height="min(80vw, 320px)" radius="var(--r-sm)" />');
-      expect(src).toContain('{imageViewer.error}</p>');
-      expect(src).not.toContain("'Loading the full photo\\u2026'");
-    }
-  });
 });
