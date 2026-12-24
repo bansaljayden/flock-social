@@ -19,6 +19,7 @@ const { weekdayOffset, venueLocalNow, hedgeLabel, NO_CURVE_FALLBACK_METHOD } = r
 const { placeTimeZone } = require('../utils/venueZone');
 // When the hour's live readings are in, for the badge cache below.
 const { readingsExpiry, secondsUntilReadingsExpiry } = require('../utils/liveReadingsClock');
+const { priceLevelToNum } = require('../utils/priceLevel');
 
 const router = express.Router();
 
@@ -136,19 +137,6 @@ const LABEL_COLORS = {
   Packed: ['#ef4444', 'Packed right now'],
   'Very Busy': ['#ef4444', 'Packed right now'],
 };
-
-// Google Places v1 returns price as an enum; the crowd model and the rule
-// engine both want the legacy 0–4 number.
-function priceLevelToNum(priceLevel) {
-  const map = {
-    'PRICE_LEVEL_FREE': 0,
-    'PRICE_LEVEL_INEXPENSIVE': 1,
-    'PRICE_LEVEL_MODERATE': 2,
-    'PRICE_LEVEL_EXPENSIVE': 3,
-    'PRICE_LEVEL_VERY_EXPENSIVE': 4,
-  };
-  return map[priceLevel] ?? null;
-}
 
 // Scored at the venue's own local time, worked out from its coordinates. A badge is an image on
 // someone else's website, so there is no client clock to ask.

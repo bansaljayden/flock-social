@@ -49,6 +49,7 @@ const { listedNightsAt, listedPlace, nightsOfOwners } = require('../services/lis
 const { upcomingVenueEvents } = require('../services/upcomingVenueEvents');
 const { venueEventIsOver21, viewerKnownOver21 } = require('../utils/over21');
 const { activeDealsForVenues, leadDeals } = require('../utils/venueDeals');
+const { priceLevelToNum } = require('../utils/priceLevel');
 // The photo cache and the photo money, both durable, both in Postgres.
 const {
   PHOTO_CACHE_TTL_MS, photoCacheKey, readStoredPhoto, writeStoredPhoto,
@@ -911,18 +912,6 @@ const SEARCH_FIELD_MASK = [
   'places.currentOpeningHours', 'places.location', 'places.utcOffsetMinutes',
   'places.timeZone',
 ].join(',');
-
-// Map price level enum to numeric
-function priceLevelToNum(priceLevel) {
-  const map = {
-    'PRICE_LEVEL_FREE': 0,
-    'PRICE_LEVEL_INEXPENSIVE': 1,
-    'PRICE_LEVEL_MODERATE': 2,
-    'PRICE_LEVEL_EXPENSIVE': 3,
-    'PRICE_LEVEL_VERY_EXPENSIVE': 4,
-  };
-  return map[priceLevel] ?? null;
-}
 
 const MAP_PLACES_OFF = 'Opening places from the map is turned off right now. Search still works.';
 const MAP_PLACE_NOT_FOUND = 'Google has no listing for that spot, so it cannot open here. Try searching for it by name.';

@@ -18,6 +18,7 @@ const { placeTimeZone } = require('../utils/venueZone');
 // Google's credit for the card's photo (utils/placePhotoCredit.js), which the
 // demo draws on it.
 const { photoCredit } = require('../utils/placePhotoCredit');
+const { priceLevelToNum } = require('../utils/priceLevel');
 // The one place that decides whether a confidence integer may be called a
 // measured accuracy, defined in routes/crowd.js and imported rather than
 // re-derived — the same argument the forecast gate above records for
@@ -181,16 +182,6 @@ function setCache(key, data, ttlMs) {
 }
 
 // --- helpers --------------------------------------------------------------
-function priceLevelToNum(priceLevel) {
-  const map = {
-    PRICE_LEVEL_FREE: 0,
-    PRICE_LEVEL_INEXPENSIVE: 1,
-    PRICE_LEVEL_MODERATE: 2,
-    PRICE_LEVEL_EXPENSIVE: 3,
-    PRICE_LEVEL_VERY_EXPENSIVE: 4,
-  };
-  return map[priceLevel] ?? null;
-}
 
 function toVenueShape(p, localDay) {
   let openHour = null, closeHour = null, closeMinute = 0;

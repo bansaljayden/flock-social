@@ -999,6 +999,7 @@ const {
 } = require('../utils/placesBudget');
 const { recordPlacesResult } = require('../utils/placesHealth');
 const { waitPhrase, refusalBody } = require('../utils/retryAfter');
+const { priceLevelToNum } = require('../utils/priceLevel');
 const GOOGLE_KEY = process.env.GOOGLE_PLACES_API_KEY;
 // Says which limit was reached and when it ends.
 function budgetRefusal(res, userId) {
@@ -1088,20 +1089,6 @@ function cachedPosition(placeId) {
 // Returned instead of a venue when the shared Places budget is spent, so the
 // route can answer 429 rather than pretend Google was unreachable.
 const BUDGET_EXCEEDED = Symbol('places_budget_exceeded');
-
-// Google Places v1 returns price as an enum; the crowd model and the rule
-// engine both want the legacy 0-4 number. Same map as routes/crowd.js,
-// routes/publicCrowd.js, routes/badge.js and routes/ai.js.
-function priceLevelToNum(priceLevel) {
-  const map = {
-    'PRICE_LEVEL_FREE': 0,
-    'PRICE_LEVEL_INEXPENSIVE': 1,
-    'PRICE_LEVEL_MODERATE': 2,
-    'PRICE_LEVEL_EXPENSIVE': 3,
-    'PRICE_LEVEL_VERY_EXPENSIVE': 4,
-  };
-  return map[priceLevel] ?? null;
-}
 
 async function fetchVenueBasics(placeId, userId) {
   if (!GOOGLE_KEY) return null;

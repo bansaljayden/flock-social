@@ -91,6 +91,7 @@ const birdieGrounding = require('../utils/birdieGrounding');
 // What an answer about a plan locked in at a bar never says to someone under
 // 21 (locked in at a bar, at the reply).
 const { DOOR_TALK, talksAboutDrinksIdOrDoor, raisesDrinksIdOrDoor } = require('../utils/birdieDoorTalk');
+const { priceLevelToNum } = require('../utils/priceLevel');
 
 const router = express.Router();
 const PLACES_API_KEY = process.env.GOOGLE_PLACES_API_KEY;
@@ -594,17 +595,6 @@ const toolDeclarations = [
     },
   },
 ];
-
-function priceLevelToNum(priceLevel) {
-  const map = {
-    'PRICE_LEVEL_FREE': 0,
-    'PRICE_LEVEL_INEXPENSIVE': 1,
-    'PRICE_LEVEL_MODERATE': 2,
-    'PRICE_LEVEL_EXPENSIVE': 3,
-    'PRICE_LEVEL_VERY_EXPENSIVE': 4,
-  };
-  return map[priceLevel] ?? null;
-}
 
 // This was the one Text Search caller in the repo with no cache in front of
 // it. routes/venueSearch.js caches the same SKU for five minutes and coalesces
