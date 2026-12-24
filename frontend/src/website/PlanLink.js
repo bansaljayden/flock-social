@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
 import { START_DAYS_AHEAD, planFromPath, keepPlanPlace } from '../lib/planLink';
 import { publicVenue } from '../lib/publicVenue';
+import { dealWhen } from '../lib/venueDeal';
 import { eventPlanWhen, eventWhenLine, parseEventDay } from '../lib/venueEvents';
 import { lsGet } from '../lib/storage';
 import './PlanLink.css';
@@ -26,6 +27,19 @@ const startFrom = (e, when) => {
   if (when.time) q.set('at', e.starts_at);
   return `/start?${q}`;
 };
+// Each thing there to start a plan for: its name, when it is, and the start form for it. A deal on
+// one weekday ("Tuesdays") is planned for the next one, and for any other the form asks.
+const ONE_WEEKDAY = /^(?:mon|tues|wednes|thurs|fri|satur|sun)days?$/i;
+const eventRow = ({ e, when }) => ({
+  title: e.title,
+  when: eventWhenLine(e.event_date, e.event_time, undefined, { weekly: e.repeats_weekly === true }),
+  start: startFrom(e, when),
+});
+const dealRow = (deal) => {
+  const q = new URLSearchParams({ plan: deal.title });
+  if (ONE_WEEKDAY.test(deal.days || '')) q.set('on', deal.days.slice(0, 3).toLowerCase());
+  return { title: deal.title, when: dealWhen(deal), start: `/start?${q}` };
+};
 // The events a plan can still be made for.
 const plannable = (events, now = new Date()) => {
   const last = new Date(now.getFullYear(), now.getMonth(), now.getDate() + START_DAYS_AHEAD);
@@ -39,7 +53,7 @@ export default function PlanLink() {
   const signedIn = useMemo(() => Boolean(lsGet(SESSION_KEY)), []);
   const [name, setName] = useState(null);
   const [ready, setReady] = useState(false);
-  const [events, setEvents] = useState([]);
+  const [rows, setRows] = useState([]);
 
   useEffect(() => {
     document.title = placeId ? 'Plan a meetup | Flock' : 'Place not found | Flock';
@@ -74,7 +88,7 @@ export default function PlanLink() {
     publicVenue(placeId, controller.signal).then((venue) => {
       if (controller.signal.aborted) return;
       settle(venue && venue.name);
-      if (venue) setEvents(plannable(venue.events));
+      if (venue) setRows([...plannable(venue.events).map(eventRow), ...(venue.deal ? [dealRow(venue.deal)] : [])]);
     });
     return () => { settled = true; clearTimeout(timer); clearTimeout(giveUp); controller.abort(); };
   }, [placeId, signedIn]);
@@ -107,16 +121,16 @@ export default function PlanLink() {
             <h1 className={ready ? 'pl-title is-ready' : 'pl-title'}>{name ? `Plan a meetup at ${name} with your friends` : 'Plan a meetup here with your friends'}</h1>
             <button type="button" className="pl-btn pl-btn-primary" onClick={() => go('/start')}>Start a plan here</button>
             <button type="button" className="pl-btn pl-btn-quiet" onClick={() => go('/app')}>I already have an account</button>
-            {events.length > 0 && (
+            {rows.length > 0 && (
               <section className="pl-events" aria-labelledby="pl-events-heading">
                 <h2 id="pl-events-heading">Happening here</h2>
                 <ul>
-                  {events.map(({ e, when }, i) => (
+                  {rows.map(({ title, when, start }, i) => (
                     <li key={i}>
-                      <button type="button" className="pl-event" onClick={() => go(startFrom(e, when))}>
+                      <button type="button" className="pl-event" onClick={() => go(start)}>
                         <span className="pl-event-words">
-                          <span className="pl-event-title">{e.title}</span>
-                          <span className="pl-event-when">{eventWhenLine(e.event_date, e.event_time, undefined, { weekly: e.repeats_weekly === true })}</span>
+                          <span className="pl-event-title">{title}</span>
+                          {when && <span className="pl-event-when">{when}</span>}
                         </span>
                         <span className="pl-event-go">Start a plan</span>
                       </button>

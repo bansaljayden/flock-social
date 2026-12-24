@@ -218,6 +218,43 @@ describe("the website's page for a venue's link", () => {
         expect(Object.fromEntries(new URL(assign.mock.calls[1][0], 'https://flockcorp.com').searchParams)).toEqual({ plan: 'Open mic', on: dayFromNow(1) });
       });
 
+      test('its newest deal is under what is on, and starts a plan with its name', async () => {
+        const withDeal = (deal, list) => { global.fetch = answer(200, { name: 'Copper Kettle Tap Room', deal, events: list }); };
+        withDeal({ title: ' Half-price wings ', time_slot: 'All Day', days: 'Tuesdays' }, [{ title: 'Open mic', event_date: dayFromNow(1), event_time: 'doors at 9' }]);
+        const { assign } = at(`/plan/${PLACE}`);
+        const first = render(React.createElement(PlanLink));
+        await screen.findByRole('heading', { level: 2, name: 'Happening here' });
+        expect(events()).toEqual(['Open micTomorrow · doors at 9Start a plan', 'Half-price wingsAll Day · TuesdaysStart a plan']);
+        fireEvent.click(screen.getByRole('button', { name: /Half-price wings/ }));
+        expect(keptPlanPlace()).toBe(PLACE);
+        // The next Tuesday. On any other days the form asks which.
+        const asked = () => Object.fromEntries(new URL(assign.mock.calls.pop()[0], 'https://flockcorp.com').searchParams);
+        expect(asked()).toEqual({ plan: 'Half-price wings', on: 'tue' });
+        first.unmount();
+        for (const [days, on] of [['Sunday', 'sun'], ['Weekdays'], ['Fri-Sun'], ['Daily'], ['Sundays in summer']]) {
+          withDeal({ title: 'Wings', days }, []);
+          const { unmount } = render(React.createElement(PlanLink));
+          fireEvent.click(await screen.findByRole('button', { name: /^Wings/ }));
+          expect([days, asked()]).toEqual([days, on ? { plan: 'Wings', on } : { plan: 'Wings' }]);
+          unmount();
+        }
+
+        // The one thing there, with no words on when.
+        withDeal({ title: 'Free soup', time_slot: null, days: null }, []);
+        const second = render(React.createElement(PlanLink));
+        await screen.findByRole('heading', { level: 2, name: 'Happening here' });
+        expect(events()).toEqual(['Free soupStart a plan']);
+        second.unmount();
+
+        for (const none of ['Half-price wings', { title: '  ' }, { time_slot: 'All Day' }, 7]) {
+          withDeal(none, []);
+          const { unmount } = render(React.createElement(PlanLink));
+          await screen.findByRole('heading', { level: 1, name: /Copper Kettle/ });
+          expect(screen.queryByText('Happening here')).toBeNull();
+          unmount();
+        }
+      });
+
       test('nothing on, or a list that is not one, draws nothing', async () => {
         for (const none of [undefined, [], 'quiz', [null, { title: '  ' }, { title: 'Quiz', event_date: 'Friday' }, { title: 'Quiz', event_date: dayFromNow(-1) }]]) {
           answerWith(none);

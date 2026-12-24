@@ -151,7 +151,9 @@ function dmProps(over = {}) {
 }
 
 const WINGS = { title: 'Half-price wings', time_slot: 'Happy Hour', days: 'Weekdays' };
-const WINGS_LINE = 'Half-price wings · Happy Hour · Weekdays';
+const WINGS_TEXT = 'Half-price wings · Happy Hour · Weekdays';
+// As it is drawn: a dot stays on the line of the words before it.
+const WINGS_LINE = WINGS_TEXT.replace(/ · /g, '\u00a0· ');
 
 const TALLY = () => ([
   { venue_name: 'Kome', venue_id: 'p1', vote_count: 1, voters: ['Sam Diaz'], deal: WINGS },
@@ -200,11 +202,12 @@ describe('the DM vote panel', () => {
     render(React.createElement(DmDetail, dmProps({ dmVenueVotes: TALLY() })));
     // The row's name is read off its content (it carries no aria-label), so
     // the glyph's label and the line's words are in it, after the venue.
-    const komeName = computeAccessibleName(rowFor('Kome'));
+    const said = (row) => computeAccessibleName(row).replace(/\s+/g, ' ');
+    const komeName = said(rowFor('Kome'));
     expect(komeName).toMatch(/^Kome\b/);
-    expect(komeName).toContain(`Deal ${WINGS_LINE}`);
+    expect(komeName).toContain(`Deal ${WINGS_TEXT}`);
     expect(komeName.indexOf('Deal')).toBeLessThan(komeName.indexOf('Sam Diaz'));
-    expect(screen.getByRole('button', { name: new RegExp(`^Kome .*Deal ${WINGS_LINE}`) })).toBe(rowFor('Kome'));
+    expect(screen.getAllByRole('button').filter((b) => new RegExp(`^Kome .*Deal ${WINGS_TEXT}`).test(said(b)))).toEqual([rowFor('Kome')]);
     const corvidName = computeAccessibleName(rowFor('Corvid Coffee'));
     expect(corvidName).toMatch(/^Corvid Coffee\b/);
     expect(corvidName).not.toMatch(/Deal/);

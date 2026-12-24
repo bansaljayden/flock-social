@@ -1021,10 +1021,6 @@ if (page && prerendered) {
     .then((m) => ({ default: m.PasswordResetPage })));
   root.render(
     <React.StrictMode>
-      {/* The website's ask, on every route but the app's. Renders nothing
-          once answered, and declining is remembered. Never in the iPhone app,
-          which opens this page for a link tapped in Mail. */}
-      {!isNativeShell && <ConsentBanner onAnswer={onBarAnswer} />}
       <ErrorBoundary label="reset-password" fallback={pageErrorFallback}>
         <React.Suspense fallback={null}><PasswordResetPage /></React.Suspense>
       </ErrorBoundary>
@@ -1036,10 +1032,6 @@ if (page && prerendered) {
   const VerifyEmailPage = React.lazy(() => import('./components/auth/VerifyEmailPage'));
   root.render(
     <React.StrictMode>
-      {/* The website's ask, on every route but the app's. Renders nothing
-          once answered, and declining is remembered. Never in the iPhone app,
-          which opens this page for a link tapped in Mail. */}
-      {!isNativeShell && <ConsentBanner onAnswer={onBarAnswer} />}
       <ErrorBoundary label="verify-email" fallback={pageErrorFallback}>
         <React.Suspense fallback={null}><VerifyEmailPage /></React.Suspense>
       </ErrorBoundary>

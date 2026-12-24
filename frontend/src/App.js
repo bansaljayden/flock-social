@@ -18494,6 +18494,8 @@ const FlockApp = () => {
           {(VenueLoginScreen) => (
             <VenueLoginScreen
               onLoginSuccess={(user) => {
+                // This door is the dashboard's, not the way back to a place somebody meant to plan at.
+                forgetPlanPlace();
                 beginSession(user);
                 setVenueLoginFlag(true);
               }}

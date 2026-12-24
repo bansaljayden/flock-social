@@ -72,7 +72,6 @@ describe('the website keeps its bar, and its own rule', () => {
     ['the terms', '/terms'],
     ['a guest invite', '/i/abcdefgh123'],
     ['the link of a plan started on the website', `/w/${'k'.repeat(12)}`],
-    ['the standalone password reset page', '/reset-password'],
     ['a wrong URL', '/no-such-page'],
   ])('%s', (_label, path) => {
     const { hasBar, followsAccount } = boot(path);
@@ -80,8 +79,12 @@ describe('the website keeps its bar, and its own rule', () => {
     expect(followsAccount).toBe(false);
   });
 
-  test('/start has no bar, where it would sit over the form, and nothing is answered for the visitor', () => {
-    const { hasBar, followsAccount } = boot('/start');
+  test.each([
+    ['/start'],
+    ['/reset-password'],
+    ['/verify-email'],
+  ])('%s has no bar, where it would sit over the one thing to do there, and nothing is answered for the visitor', (path) => {
+    const { hasBar, followsAccount } = boot(path);
     expect(hasBar).toBe(false);
     expect(followsAccount).toBe(false);
     expect(localStorage.getItem('flock_analytics_consent')).toBeNull();

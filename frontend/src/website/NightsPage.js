@@ -93,10 +93,10 @@ export default function NightsPage({ head: { title, description, heading }, path
         {children}
         <div className="tn-foot">
           <a className="tn-btn" href={`mailto:${EMAIL}?subject=${encodeURIComponent(fix.subject)}`}>{fix.label}</a>
-          <a className="tn-btn" href="/app?venue=true">Own one of these places?</a>
+          <a className="tn-btn" href="/#venues">Own one of these places?</a>
         </div>
         <footer className="tn-footer">
-          Flock {DOT} <a href="/">flockcorp.com</a> {DOT} <a href="/privacy">Privacy</a> {DOT} <a href="/terms">Terms</a>
+          Flock {DOT} <a href="/">flockcorp.com</a> {DOT} <a href={`mailto:${EMAIL}`}>{EMAIL}</a> {DOT} <a href="/privacy">Privacy</a> {DOT} <a href="/terms">Terms</a>
           {credit && <> {DOT} {credit}</>}
         </footer>
       </div>

@@ -50,6 +50,9 @@ test.before(async () => {
   app.set('io', fakeIo);
   app.use('/api/venue-dashboard', require('../routes/venueDashboard'));
   app.use('/api/flocks', require('../routes/venues'));
+  // The page a plan's link opens, and the name behind a venue's QR code.
+  app.use('/api/guest', require('../routes/guest').router);
+  app.use('/api/venues', require('../routes/venueSearch'));
   // The DM routes, mounted where server.js mounts them (/api/dm/...).
   app.use('/api', require('../routes/messages'));
   server = await new Promise((resolve) => {
@@ -302,6 +305,50 @@ test('a vote: the voter\'s answer and every member\'s new_vote carry that member
   assert.deepStrictEqual(brunchFor(viewers.adult).deal, { title: 'Bottomless mimosas', time_slot: 'Weekend Brunch', days: 'Weekends' });
   assert.ok(!('deal' in brunchFor(viewers.minor)), 'the 16-year-old was sent the drink deal');
   assert.ok(!('deal' in brunchFor(viewers.noDob)), 'an account with no date of birth was sent the drink deal');
+});
+
+
+test('a browser with the plan\'s link, and a venue\'s QR code, show the deal somebody of no known age is shown', async () => {
+  const id = await voteFixture();
+  const token = 'dealsOnTheLink'.repeat(2);
+  await pool.query("INSERT INTO flock_invite_links (token, flock_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL '9 days')", [token, id]);
+  // Members' votes on the taqueria and the brunch spot, and these beside them.
+  const up = { Taqueria: PLACE.taqueria, 'Brunch Spot': PLACE.brunch, Handover: PLACE.handover, Banned: PLACE.banned, Elsewhere: PLACE.elsewhere, 'Not a place': 'x' };
+  for (const [name, place] of Object.entries(up)) {
+    await pool.query('INSERT INTO flock_venue_options (flock_id, venue_name, venue_id, added_by) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [id, name, place, viewers.adult.id]);
+  }
+  const asked = async (method, path, body) => {
+    const res = await fetch(`${base}/api/guest/${token}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    return res.json();
+  };
+  const lead = await pageLead(viewers.noDob, PLACE.taqueria);
+  const theirs = { Taqueria: lead, Handover: { title: 'Current owner deal', time_slot: null, days: null } };
+  assert.deepStrictEqual(lead, { title: 'Free churros with any entree', time_slot: '5 to 7pm', days: 'Tuesday to Thursday' });
+  const shown = (venues) => Object.fromEntries(venues.filter((v) => 'deal' in v).map((v) => [v.venue_name, v.deal]));
+
+  const page1 = await asked('GET', '');
+  assert.deepStrictEqual(shown(page1.venues), theirs);
+  assert.ok(!('deal' in page1.flock), 'no place is picked yet');
+  assert.doesNotMatch(JSON.stringify(page1), /ChIJ/, 'a place id went out on the link');
+  const { guestToken } = await asked('POST', '/rsvp', { name: 'Remy', status: 'in' });
+  const voted = await asked('POST', '/vote', { guestToken, venueName: 'Taqueria' });
+  assert.deepStrictEqual(shown(voted.venues), theirs);
+  assert.doesNotMatch(JSON.stringify(voted), /ChIJ/);
+
+  // The plan's own place, up for a vote or not.
+  await pool.query('UPDATE flocks SET venue_name = $2, venue_id = $3 WHERE id = $1', [id, 'Current Owner', PLACE.handover]);
+  await pool.query("DELETE FROM flock_venue_options WHERE flock_id = $1 AND venue_name = 'Handover'", [id]);
+  assert.deepStrictEqual((await asked('GET', '')).flock.deal, theirs.Handover);
+  await pool.query('UPDATE flocks SET venue_name = $2, venue_id = $3 WHERE id = $1', [id, 'Brunch Spot', PLACE.brunch]);
+  assert.ok(!('deal' in (await asked('GET', '')).flock), 'a drink deal on the plan\'s own place');
+
+  const scanned = async (place) => (await fetch(`${base}/api/venues/public-name/${place}`)).json();
+  assert.deepStrictEqual((await scanned(PLACE.taqueria)).deal, lead);
+  assert.ok(!('deal' in await scanned(PLACE.brunch)));
+
+  await pool.query('UPDATE flocks SET venue_name = NULL, venue_id = NULL WHERE id = $1', [id]);
+  await pool.query("DELETE FROM flock_venue_options WHERE flock_id = $1 AND venue_name <> 'Taqueria'", [id]);
+  await pool.query('DELETE FROM guest_rsvps WHERE flock_id = $1', [id]);
 });
 
 

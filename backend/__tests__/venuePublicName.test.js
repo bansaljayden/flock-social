@@ -22,6 +22,7 @@ let world;
 let queries;
 let unknown;
 let eventReads;
+let dealReads;
 let failNext = false;
 
 const NAME_SQL = 'SELECT vp.business_name, vp.category FROM venue_profiles vp JOIN users u ON u.id = vp.user_id AND u.is_banned IS NOT TRUE WHERE vp.google_place_id = $1 AND vp.verified = true ORDER BY vp.id DESC LIMIT 1';
@@ -42,6 +43,12 @@ pool.query = async (sql, params) => {
     if (world.eventsFail) throw new Error('connection terminated: host db.internal');
     eventReads.push(params);
     const rows = params[0].length === 1 && params[0][0] === PLACE ? world.events : [];
+    return { rows, rowCount: rows.length };
+  }
+  if (flat.startsWith('SELECT p.id, p.title, p.description, p.time_slot, p.days FROM venue_promotions p JOIN venue_profiles vp')) {
+    if (world.dealsFail) throw new Error('connection terminated: host db.internal');
+    dealReads.push(params);
+    const rows = params[0] === PLACE ? world.deals : [];
     return { rows, rowCount: rows.length };
   }
   unknown.push(flat);
@@ -66,8 +73,10 @@ test.beforeEach(() => {
     users: [{ id: 7, is_banned: false }, { id: 8, is_banned: true }, { id: 9, is_banned: null }],
     profiles: [{ id: 3, user_id: 7, google_place_id: PLACE, business_name: 'Copper Kettle Tap Room', verified: true }],
     events: [],
+    deals: [],
   };
   eventReads = [];
+  dealReads = [];
   queries = [];
   unknown = [];
   signInAsked = 0;
@@ -142,6 +151,24 @@ test('the name still comes when the events cannot be read, and an unchecked clai
   assert.deepStrictEqual(eventReads, []);
 });
 
+test('its newest deal comes too, and one on drinks is passed over', async () => {
+  world.deals = [
+    { id: 3, title: 'Two for one', description: 'House wine', time_slot: 'Evening', days: 'Daily' },
+    { id: 2, title: ' Half-price wings ', description: 'With any sandwich', time_slot: 'All Day', days: '' },
+    { id: 1, title: 'Free soup', description: null, time_slot: null, days: null },
+  ];
+  const r = await get(`/api/venues/public-name/${PLACE}`);
+  assert.deepStrictEqual(r.body, { name: 'Copper Kettle Tap Room', deal: { title: 'Half-price wings', time_slot: 'All Day', days: null } });
+  assert.deepStrictEqual(unknown, [], 'nobody\'s age is looked up');
+
+  world.deals = [world.deals[0]];
+  assert.deepStrictEqual((await get(`/api/venues/public-name/${PLACE}`)).body, { name: 'Copper Kettle Tap Room' });
+
+  world.dealsFail = true;
+  const failed = await get(`/api/venues/public-name/${PLACE}`);
+  assert.deepStrictEqual([failed.status, failed.body], [200, { name: 'Copper Kettle Tap Room' }]);
+});
+
 test('an unchecked claim gets the same answer as no venue at all', async () => {
   world.profiles[0].verified = false;
   const claimed = await get(`/api/venues/public-name/${PLACE}`);
@@ -166,7 +193,7 @@ test('a place on the public nights pages goes by its name there until its accoun
   assert.deepStrictEqual(before.body, {
     name: listed.name, events: shownAt(listed.id).slice(0, 5).map(({ id, ...shown }) => shown),
   });
-  assert.deepStrictEqual(eventReads, []);
+  assert.deepStrictEqual([eventReads, dealReads], [[], []]);
 
   // Checked, it is the owner's own name and events.
   world.profiles[0].verified = true;

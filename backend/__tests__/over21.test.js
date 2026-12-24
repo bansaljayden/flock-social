@@ -511,3 +511,11 @@ test('venue events reach their owner, admins, moderators, and everyone else thro
   assert.match(names, /return forAnybody\(await upcomingVenueEvents\(placeId\)\);/);
   assert.match(names, /const events = listed \? forAnybody\(listedNightsAt\(placeId\)\) : await publicEvents\(placeId\);/);
 });
+
+test('a deal on a plan\'s link and on a venue\'s /plan/ page is read as somebody of no known age', () => {
+  for (const [file, asked] of [['routes/guest.js', 'ids'], ['routes/venueSearch.js', '[placeId]']]) {
+    const src = read(file);
+    assert.doesNotMatch(src, /venue_promotions|activeDealsForViewers/, file);
+    assert.deepStrictEqual(src.match(/activeDealsForVenues\([^)]*\)/g), [`activeDealsForVenues(${asked}, { userId: null })`], file);
+  }
+});

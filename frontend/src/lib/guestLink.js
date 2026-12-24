@@ -17,6 +17,12 @@ export function guestLinkAt(pathname) {
 // What this browser holds for a link, under one key whichever path the link was opened on.
 export const guestKeyFor = (token) => `flock_guest_${token}`;
 
+// The host's own link: the plan's, with the identity that can change it after the #, which no server
+// is sent. It is for the host's other phone, and for a browser that forgets.
+const HOST_HASH = /^#host=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+export const hostLinkFor = (planLink, guestToken) => `${planLink}#host=${guestToken}`;
+export const hostIdentityIn = (hash) => (HOST_HASH.exec(String(hash || '')) || [])[1] || null;
+
 // Whether this browser already holds an answer's identity for a link.
 export function answeredHere(token) {
   try {

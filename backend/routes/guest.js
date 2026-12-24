@@ -35,6 +35,7 @@ const {
 const { broadcastGuestVote, VOTE_PLAN_LOCK_SQL, VOTE_WRITE_LOCK_SQL, votingClosedFor } = require('./venues');
 const { pushIfOffline } = require('../services/pushHelper');
 const { listedIdFor } = require('../services/listedNights');
+const { activeDealsForVenues, leadDeals } = require('../utils/venueDeals');
 // The budget door for a guest runs the member door's settle and publication
 // (routes/budget.js exports them for exactly this), so there is one of each.
 const {
@@ -286,7 +287,7 @@ async function resolveLink(token) {
   // creator until an account keeps it, and its host is the guest row marked is_host.
   const r = await pool.query(
     `SELECT il.flock_id, f.name, f.event_time, f.venue_name,
-            f.status, f.creator_id,
+            f.venue_id, f.status, f.creator_id,
             COALESCE(u.name, hg.name, '') AS host_name,
             (f.creator_id IS NULL) AS unclaimed, hg.id AS host_guest_id,
             f.budget_enabled, f.budget_context, f.budget_locked,
@@ -342,6 +343,7 @@ async function guestTalliesWeighted(flockId) {
   const cap = Math.max(membersCast.rows[0]?.n || 0, 1);
   const full = guestVotesFull();
   const voted = new Set(rows.rows.map((v) => v.venue_name));
+  const idOf = new Map(options.map((o) => [o.venue_name, o.venue_id]));
   const unvoted = options.filter((o) => !voted.has(o.venue_name))
     .map((o) => ({ venue_name: o.venue_name, member_votes: 0, guest_votes: 0 }));
   return [...rows.rows, ...unvoted]
@@ -350,9 +352,28 @@ async function guestTalliesWeighted(flockId) {
       : { venue_name: v.venue_name, votes: v.member_votes + Math.min(v.guest_votes, cap), members: v.member_votes }))
     .sort((a, b) => (b.votes - a.votes) || (b.members - a.members))
     .slice(0, 12)
-    // The wire shape stays { venue_name, votes }: the member count was only
-    // carried for the tie-break.
-    .map(({ venue_name, votes }) => ({ venue_name, votes }));
+    .map(({ venue_name, votes }) => ({ venue_name, votes, venue_id: idOf.get(venue_name) || null }));
+}
+
+// What the page shows of a tally: each place with its count, and with the newest deal a verified
+// venue is running there, as members see it in their vote. Nobody on a link has said their age, so
+// no deal on drinks. `pickId` is the plan's own place, which need not be up for a vote. The place
+// ids stay here.
+async function withDeals(tallies, pickId = null) {
+  const ids = [pickId, ...tallies.map((v) => v.venue_id)].filter(Boolean);
+  let deals = new Map();
+  if (ids.length > 0) {
+    try {
+      deals = leadDeals(await activeDealsForVenues(ids, { userId: null }));
+    } catch (err) {
+      console.error('Guest page deals read failed, the places go without:', err.message);
+    }
+  }
+  const dealAt = (id) => (deals.has(id) ? { deal: deals.get(id) } : {});
+  return {
+    pick: dealAt(pickId),
+    venues: tallies.map(({ venue_name, votes, venue_id }) => ({ venue_name, votes, ...dealAt(venue_id) })),
+  };
 }
 
 // The roster — who is going, who is not, and who has not answered.
@@ -824,6 +845,7 @@ router.get('/:token',
         // had one costs nothing here.
         link.reconfirm_opened_at ? reconfirmState((q, p) => pool.query(q, p), link.flock_id) : null,
       ]);
+      const { pick, venues } = await withDeals(tallies, link.venue_id);
 
       res.json({
         flock: {
@@ -835,6 +857,7 @@ router.get('/:token',
           status: link.status,
           // On every week: { day, time } on the plan's own clock, or null for once.
           weekly: weeklyClock(link.event_at, link.web_weekly_zone),
+          ...pick,
         },
         // First name only — the host invited these people, but the page is reachable by
         // anyone with the link, so keep it minimal.
@@ -851,7 +874,7 @@ router.get('/:token',
         guestsFull: going.rows[0].guest_rows >= GUEST_ROWS_CAP,
         // Who those people are, and what each of them said.
         people: reconfirm && reconfirm.open ? people : people.map((p) => ({ ...p, reconfirmed: false })),
-        venues: tallies,
+        venues,
         // The budget as a count (see guestBudgetSummary), or null when the
         // plan is not matching budgets.
         budget,
@@ -1288,7 +1311,7 @@ router.post('/:token/vote',
       if (lockedNow) return res.status(409).json({ code: 'LOCKED', error: lockedNow });
       if (noRoom) return res.status(409).json({ error: 'There is no room for another place on this plan. Vote for one that is up.' });
 
-      const venues = await guestTalliesWeighted(link.flock_id);
+      const { venues } = await withDeals(await guestTalliesWeighted(link.flock_id));
 
       // The GUEST gets counts only (guestTalliesWeighted) — no voter identities ever
       // cross onto the public link surface. The MEMBERS get the same `new_vote`

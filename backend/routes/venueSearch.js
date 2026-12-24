@@ -48,6 +48,7 @@ const { nightsNear } = require('../services/nightsNear');
 const { listedNightsAt, listedPlace, nightsOfOwners } = require('../services/listedNights');
 const { upcomingVenueEvents } = require('../services/upcomingVenueEvents');
 const { venueEventIsOver21, viewerKnownOver21 } = require('../utils/over21');
+const { activeDealsForVenues, leadDeals } = require('../utils/venueDeals');
 // The photo cache and the photo money, both durable, both in Postgres.
 const {
   PHOTO_CACHE_TTL_MS, photoCacheKey, readStoredPhoto, writeStoredPhoto,
@@ -766,7 +767,7 @@ async function healDeadPhoto(deadRef, maxWidth, req) {
 // QR code. An unchecked claim's name is the claimant's word, so a place no verified account holds
 // goes by what flockcorp.com/tonight and /new-years-eve say of it, or by nothing. No Places call.
 // daytime and afternoon tell the start form which hours to offer; neither means the evening ones.
-// Nobody here has said their age, so an event about drinks is left out.
+// Nobody here has said their age, so an event or a deal about drinks is left out.
 const PUBLIC_EVENTS_MAX = 5;
 const forAnybody = (events) => events.filter((e) => !venueEventIsOver21(e)).slice(0, PUBLIC_EVENTS_MAX).map(({ id, ...shown }) => shown);
 const publicEvents = async (placeId) => {
@@ -775,6 +776,14 @@ const publicEvents = async (placeId) => {
   } catch (err) {
     console.error('Venue public events error:', err);
     return [];
+  }
+};
+const publicDeal = async (placeId) => {
+  try {
+    return leadDeals(await activeDealsForVenues([placeId], { userId: null })).get(placeId);
+  } catch (err) {
+    console.error('Venue public deal error:', err);
+    return undefined;
   }
 };
 const DAYTIME_KINDS = new Set(['Cafe / Coffee', 'Dessert / Bakery', 'Museum / Gallery', 'Shop / Market']);
@@ -798,11 +807,13 @@ router.get('/public-name/:placeId', async (req, res) => {
     if (!name) return res.status(404).json({ error: 'Not found' });
     const kind = rows[0]?.category;
     const events = listed ? forAnybody(listedNightsAt(placeId)) : await publicEvents(placeId);
+    const deal = listed ? undefined : await publicDeal(placeId);
     return res.json({
       name,
       ...(DAYTIME_KINDS.has(kind) ? { daytime: true } : {}),
       ...(AFTERNOON_KINDS.has(kind) ? { afternoon: true } : {}),
       ...(events.length > 0 ? { events } : {}),
+      ...(deal ? { deal } : {}),
     });
   } catch (err) {
     console.error('Venue public name error:', err);

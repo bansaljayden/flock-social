@@ -3,8 +3,9 @@ import { budgetQuestionFor } from '../lib/nestTime';
 import { samePlace } from '../lib/venuePick';
 import Icons from '../components/ui/Icons';
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
+import VenueDealLine, { dealOf } from '../components/venue/VenueDealLine';
 import { lsGet } from '../lib/storage';
-import { guestKeyFor, guestLinkAt, startedPlanHere } from '../lib/guestLink';
+import { guestKeyFor, guestLinkAt, hostIdentityIn, hostLinkFor, startedPlanHere } from '../lib/guestLink';
 import { inAppBrowser } from '../lib/inAppBrowser';
 import { choiceOfClock, nightOf } from '../lib/planTime';
 import { wasCalledOff } from '../lib/planNight';
@@ -351,6 +352,11 @@ function Fact({ glyph, label, children }) {
   );
 }
 
+// A verified venue's deal: the line the app draws, in this page's size and inks, and in full.
+function Deal({ deal }) {
+  return <VenueDealLine deal={deal} className="gi-deal" style={{ display: 'block', fontSize: 'inherit', lineHeight: 'inherit' }} />;
+}
+
 export default function GuestInvite() {
   const { path: linkPath, token } = guestLinkAt(window.location.pathname);
   const storageKey = guestKeyFor(token);
@@ -408,6 +414,10 @@ export default function GuestInvite() {
   const changeRef = useRef(null);
   const closedRef = useRef(null);
   const cancelling = useRef(false);
+  // The identity a host link brought to this browser, until its person has said whose it is.
+  const [brought, setBrought] = useState(() => hostIdentityIn(window.location.hash));
+  const hostBandRef = useRef(null);
+  const cameAsHost = useRef(false);
   const budgetRef = useRef(null);
   // The identity POST /:token/me was last asked about, and the date the plan was on then, so the
   // question is put once for each and not once per render or once per refresh.
@@ -467,6 +477,19 @@ export default function GuestInvite() {
     setData(r.body);
     setPhase('ready');
   }, [token, claim]);
+
+  // Out of the address bar at once: that is what people copy to send on.
+  useEffect(() => {
+    const take = () => {
+      const identity = hostIdentityIn(window.location.hash);
+      if (!identity) return;
+      setBrought(identity);
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
+    };
+    take();
+    window.addEventListener('hashchange', take);
+    return () => window.removeEventListener('hashchange', take);
+  }, []);
 
   // How many reads of the plan are on their way, so coming back never starts one beside another.
   const reading = useRef(0);
@@ -584,7 +607,7 @@ export default function GuestInvite() {
   const venues = useMemo(() => {
     const rows = (data && Array.isArray(data.venues) ? data.venues : [])
       .filter((v) => v && typeof v.venue_name === 'string' && v.venue_name)
-      .map((v) => ({ venue_name: v.venue_name, votes: Number(v.votes) || 0 }));
+      .map((v) => ({ venue_name: v.venue_name, votes: Number(v.votes) || 0, deal: dealOf(v.deal) }));
     const chosen = flock && flock.chosenVenue;
     if (chosen && !rows.some((v) => samePlace(v.venue_name, chosen))) {
       // A full list is the places with the most votes, so the one it left out may have as many
@@ -870,6 +893,49 @@ export default function GuestInvite() {
       return out;
     });
   };
+
+  // The host, on another phone or in another browser: their identity takes the place of any other here.
+  const comeAsHost = async () => {
+    if (busy) return;
+    setBusy({ kind: 'plan', key: 'host' });
+    hush('brought');
+    const r = await ask(`${API}/api/guest/${encodeURIComponent(token)}/me`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guestToken: brought }),
+    });
+    setBusy(null);
+    if (r.status === 200 && !r.torn && r.body.isHost === true) {
+      const { name: hostName, status } = r.body;
+      const next = {
+        guestToken: brought, name: hostName, host: true, when: (flock && flock.when) || null, place: settledPlace,
+        ...(status === 'in' || status === 'out' ? { status } : {}),
+      };
+      clearStore(pendingKey);
+      writeStore(storageKey, next);
+      setGuest(next);
+      setIsHost(true);
+      setStartedHere(true);
+      setEditingName(false);
+      setBrought(null);
+      hush('rsvp');
+      cameAsHost.current = true;
+      return;
+    }
+    if (r.status === 200 || r.status === 403) {
+      setBrought(null);
+      complain('rsvp', "That host link doesn't work anymore.");
+      return;
+    }
+    complain('brought', failureText(r, 'That did not open. Try again.'));
+  };
+
+  // The question above goes with its buttons, so focus moves to what it opened.
+  useEffect(() => {
+    if (!cameAsHost.current || !hostBandRef.current) return;
+    cameAsHost.current = false;
+    hostBandRef.current.focus();
+  }, [guest, isHost]);
 
   // The public preview carries what anyone with the link may see.
   const planWhen = (flock && flock.when) || null;
@@ -1586,6 +1652,7 @@ export default function GuestInvite() {
   const inTheLead = topVotes > 0 || venues.length === 1 ? venues.filter((v) => v.votes === topVotes) : [];
   const toLock = inTheLead.find((v) => v.venue_name === myVote) || inTheLead.find(isThePick) || inTheLead[0];
   const thePick = flock.chosenVenue ? there[flock.chosenVenue] : null;
+  const pickDeal = flock.chosenVenue && !closed ? dealOf(flock.deal) || (venues.find(isThePick) || {}).deal : null;
   const pickMaps = closed ? [] : mapsOf(flock.chosenVenue);
   // The same plan for its next such day, filled in on /start.
   const again = finished && !calledOff && !inApp && eventDate ? `/start?${new URLSearchParams({
@@ -1610,6 +1677,14 @@ export default function GuestInvite() {
     } catch {
       // An insecure origin or a denied permission. The link is on the page, and a tap selects it.
       complain('host', 'That did not copy. Select the link above and copy it.');
+    }
+  };
+  const copyHostLink = async () => {
+    try {
+      await navigator.clipboard.writeText(hostLinkFor(planLink, guest.guestToken));
+      say('host', 'Host link copied. Keep it for yourself: it changes the plan from any phone.');
+    } catch {
+      complain('host', 'That did not copy. Try it in your own browser.');
     }
   };
   const shareLink = async () => {
@@ -1668,6 +1743,7 @@ export default function GuestInvite() {
                     ? `Up for a vote, ${venues.length} ${venues.length === 1 ? 'place' : 'places'}`
                     : 'Not decided yet'}
             {thePick && <span className="gi-fact-what">{thePick.line}</span>}
+            {pickDeal && <span className="gi-fact-what"><Deal deal={pickDeal} /></span>}
             {pickMaps.length > 0 && (
               <span className="gi-fact-links">
                 {pickMaps.map(({ app, label, url }) => (
@@ -1697,12 +1773,25 @@ export default function GuestInvite() {
         )}
       </header>
 
+      {brought && unclaimed && !closed && brought !== (guest && guest.guestToken) && (
+        <div className="gi-notice" role="group" aria-labelledby="gi-brought">
+          <p id="gi-brought"><strong>{`This is ${host ? `${host}'s` : "the host's"} own link. It changes the plan.`}</strong></p>
+          <div className="gi-row">
+            <button type="button" className="gi-btn gi-btn-strong" onClick={comeAsHost} aria-disabled={busy !== null}>
+              {host ? `I'm ${host}` : "I'm the host"}
+            </button>
+            <button type="button" className="gi-btn" onClick={() => { setBrought(null); hush('brought'); }}>I'm not</button>
+          </div>
+          <Feedback where="brought" feedback={feedback} />
+        </div>
+      )}
+
       {/* ---------------------------------------------------- the host's band */}
       {/* A div, so the roster below stays the page's first section. */}
       {hosting && (
         <div className="gi-join gi-host" role="region" aria-labelledby="gi-host-h">
           <div className="gi-join-body">
-            <h2 id="gi-host-h">Send this link to your group</h2>
+            <h2 id="gi-host-h" ref={hostBandRef} tabIndex={-1}>Send this link to your group</h2>
             <p className="gi-host-link">{planLink.replace(/^https?:\/\//, '')}</p>
             <div className="gi-host-row">
               <button type="button" className="gi-join-btn" onClick={copyLink}>Copy link</button>
@@ -1729,6 +1818,9 @@ export default function GuestInvite() {
               <button type="button" className="gi-host-btn" onClick={() => joinWhenAnswered('/signup')}>
                 Keep this plan with an account
               </button>
+            )}
+            {answered && (
+              <button type="button" className="gi-host-btn" onClick={copyHostLink}>Copy your host link</button>
             )}
           </div>
         </div>
@@ -2199,6 +2291,7 @@ export default function GuestInvite() {
                       </span>
                     )}
                     {what && <span className="gi-venue-what">{what.line}</span>}
+                    {v.deal && !closed && !isThePick(v) && <span className="gi-venue-what"><Deal deal={v.deal} /></span>}
                   </>
                 );
 

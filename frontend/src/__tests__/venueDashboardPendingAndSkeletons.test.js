@@ -150,7 +150,7 @@ describe('a save holds its button from the tap until the server answers', () => 
     await settle();
     const trash = screen.getByRole('button', { name: 'Delete Two-for-one' });
     fireEvent.click(trash);
-    expect(window.confirm).toHaveBeenCalledWith('Delete "Two-for-one"? Groups looking at your venue will stop seeing it.');
+    expect(window.confirm).toHaveBeenCalledWith('Delete "Two-for-one"? This can\'t be undone.');
     expect(api.deleteVenuePromotion).not.toHaveBeenCalled();
     expect(trash.disabled).toBe(false);
   });
@@ -181,7 +181,7 @@ describe('a save holds its button from the tap until the server answers', () => 
     await settle();
     const trash = screen.getByRole('button', { name: 'Delete Quiz night' });
     fireEvent.click(trash);
-    expect(window.confirm).toHaveBeenCalledWith('Delete "Quiz night"? Groups looking at your venue will stop seeing it.');
+    expect(window.confirm).toHaveBeenCalledWith('Delete "Quiz night"? This can\'t be undone.');
     await settle();
     // The server's own sentence, which says what to do next, and the button
     // is free again for that.
