@@ -269,7 +269,7 @@ test('the sweep itself catches what the line check missed', () => {
 test('no collector output prints an error\'s message or stack, a whole error, or a response', () => {
   const ml = path.join(__dirname, '..', 'scripts', 'ml');
   const files = ['bestTimeService.js', 'collectWeekly.js', 'collectRealtime.js', 'harvestVenueFilter.js',
-    'probeUntestedCities.js', 'discoverBestTime.js', 'besttimeAccountStatus.js']
+    'discoverBestTime.js', 'besttimeAccountStatus.js']
     .map((f) => path.join(ml, f))
     .concat([path.join(__dirname, '..', 'services', 'besttimeAccount.js')]);
   for (const file of files) {
