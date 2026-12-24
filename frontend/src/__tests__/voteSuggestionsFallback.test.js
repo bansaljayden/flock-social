@@ -35,6 +35,13 @@ describe('venue suggestions with no location', () => {
     expect(fn).not.toMatch(/setUserLocation/);
     expect(fn).not.toMatch(/localStorage\.setItem/);
   });
+
+  test('the label is null exactly when the location is real', () => {
+    expect(APP).toMatch(
+      /const venuesFromLabel = userLocation \? null : NO_LOCATION_VIEW\.label;/,
+    );
+    expect(APP).toMatch(/label: 'Philadelphia'/);
+  });
 });
 
 describe.each([['ChatDetail', CHAT], ['DmDetail', DM]])(
@@ -53,3 +60,14 @@ describe.each([['ChatDetail', CHAT], ['DmDetail', DM]])(
     });
   },
 );
+
+describe('the flock panel', () => {
+  test('offers the list rather than refusing when there is one', () => {
+    // The old condition was `userLocation ? ... : refuse`, which is what put a
+    // refusal in front of a list the app already had.
+    expect(CHAT).toMatch(
+      /\{suggestedVenues\.length > 0 \|\| \(popularVenues \|\| \[\]\)\.length > 0 \?/,
+    );
+    expect(CHAT).not.toMatch(/To see places to suggest, Flock needs your location/);
+  });
+});

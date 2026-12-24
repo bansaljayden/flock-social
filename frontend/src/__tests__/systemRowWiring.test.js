@@ -8,11 +8,18 @@ const path = require('path');
 const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
 
+const appSrc = read('App.js');
 const chatDetailSrc = read('screens', 'ChatDetail.js');
 
 const SystemRow = require('../components/chat/cards/SystemRow').default;
 
 describe('the row reaches the screen', () => {
+  test('mapFlockRow carries system_kind', () => {
+    // Without it every system row arrives as an unrecognised kind and draws
+    // nothing, which looks exactly like the feature not being wired at all.
+    expect(appSrc).toMatch(/system_kind: m\.system_kind \|\| null,/);
+  });
+
   test('the system branch claims only rows the SERVER authored', () => {
     /* A server row always has a kind; a synthetic one never does. */
     expect(chatDetailSrc).toMatch(/if \(m\.message_type === 'system' && m\.system_kind\) \{/);
