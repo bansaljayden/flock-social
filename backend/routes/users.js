@@ -5,7 +5,7 @@ const { baseApiUrl } = require('../services/emailService');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-const { body, param, query, validationResult } = require('express-validator');
+const { body, param, query } = require('express-validator');
 const multer = require('multer');
 const { stripImageMetadata } = require('../utils/imageMetadata');
 const path = require('path');
@@ -26,7 +26,7 @@ const { sanitizeArray } = require('../utils/sanitize');
 const { rejectIfProfane, moderateImage, imageRejectionMessage } = require('../utils/moderation');
 const { revokeAppleToken, isConfigured: appleAuthConfigured } = require('../services/appleAuth');
 // Shape before content — see validators/shape.js.
-const { scalarOnly, freeText, EMAIL_FORM } = require('../validators/shape');
+const { scalarOnly, freeText, EMAIL_FORM, rejectInvalid } = require('../validators/shape');
 const { isBlockedBetween, getInvisibleUserIds } = require('../utils/blocks');
 // Deleting an account CASCADEs away every flock the account created, which is
 // somebody else's plan for tonight. DELETE /api/flocks/:id has always told the
@@ -201,10 +201,7 @@ router.get('/:id/card',
   param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid user ID'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
       const targetId = parseInt(req.params.id, 10);
 
       // Charged on every probe at somebody else, hit or miss. Charging only on
@@ -675,10 +672,7 @@ router.put('/profile',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const { name, email, phone, interests, bio, current_password, new_password } = req.body;
 
@@ -980,10 +974,7 @@ router.put('/phone-discovery',
   scalarOnly(body('enabled'), 'enabled').isBoolean().withMessage('enabled must be true or false'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
       // isBoolean() accepts the strings 'true'/'false' as well as the literals,
       // so normalise rather than trusting the type that arrived.
       const enabled = req.body.enabled === true || req.body.enabled === 'true';
@@ -1049,10 +1040,7 @@ router.put('/me/analytics',
     .withMessage('optOut must be true or false'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
       const result = await pool.query(
         `UPDATE users
             SET analytics_opt_out = $2::boolean, updated_at = NOW()
@@ -1099,10 +1087,7 @@ router.put('/me/privacy',
     .withMessage('Nothing to change'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
       // NULL keeps the stored value (COALESCE), so a field that was not sent
       // is not written.
       const friendsOnly = req.body.invitesFrom === undefined ? null : req.body.invitesFrom === 'friends';
@@ -1248,10 +1233,7 @@ router.get('/search',
     .isLength({ max: MAX_SEARCH_QUERY }).withMessage('Search query is too long'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       // Normalise before charging, because a term that cannot match is not a probe and
       // should not cost the caller a unit or the database a scan.
@@ -1427,10 +1409,7 @@ router.put('/profile-image',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       // Only a drawn avatar, stored in its one form: our own link.
       const url = canonicalAvatarUrl(req.body.url, baseApiUrl());
@@ -1485,10 +1464,7 @@ router.put('/payment-methods',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const { venmo_username, cashapp_cashtag, zelle_identifier } = req.body;
 
