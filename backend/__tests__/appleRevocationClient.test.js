@@ -5,6 +5,7 @@ delete process.env.APPLE_CLIENT_ID;
 delete process.env.APPLE_WEB_CLIENT_ID;
 
 const crypto = require('node:crypto');
+const { listen } = require('./helpers/testServer');
 const { publicKey: KEY_PUB, privateKey: KEY_PRIV } = crypto.generateKeyPairSync('ec', {
   namedCurve: 'prime256v1',
   publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -151,9 +152,7 @@ app.use(express.json());
 app.use('/api/users', usersRouter);
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
+test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((resolve) => server.close(resolve)));
 test.after(() => {
   pool.query = realQuery;
