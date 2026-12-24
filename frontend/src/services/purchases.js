@@ -1,32 +1,26 @@
-// The @revenuecat/purchases-capacitor plugin only has a native implementation,
-// so every function here is loaded via dynamic import() and guarded — on web
-// (Vercel) the plugin is never touched and every export degrades gracefully
-// (null / false returns, never a throw to the caller).
+// The plugin has only a native implementation, so it is loaded on demand and every export answers
+// null or false on the web, never a throw.
 
 import { isNativeShell } from '../lib/nativeShell';
 import { purchasesInBuild } from '../lib/purchasesBuild';
 
 const API_KEY = process.env.REACT_APP_REVENUECAT_IOS_KEY;
 
-/** lib/nativeShell.js, the same answer the purchase screens act on. */
-// that build sells nothing, so RevenueCat is never configured and StoreKit is
-// never asked, whatever key the build carries. The App Store build
-// (REACT_APP_PURCHASES=iap) sells Flock Pro here, and nowhere else.
+// RevenueCat is never configured in a build that sells nothing, whatever key it carries. The App
+// Store build (REACT_APP_PURCHASES=iap) sells Flock Pro here and nowhere else.
 export const isPurchasesAvailable = () => purchasesInBuild() && isNativeShell() && !!API_KEY;
 
-// The account this session signed in as, as RevenueCat must name it: a string of our
-// numeric user id (the webhook contract above).
+// As RevenueCat must name the account: our numeric user id, as a string.
 let sessionUserId = null;
-// Every sign-out, counted, so a request can tell that the session it was made
-// in has ended even when the same account has since signed back in.
+// Counted, so a request can tell its session has ended even when the same account is back.
 let signOuts = 0;
-// Who is asking, read when they ask: the account and the session it is in.
+// Read before anything waits.
 const askedBy = () => ({ account: sessionUserId, signOuts });
 const stillSignedIn = (asker) =>
   !!asker.account && asker.account === sessionUserId && asker.signOuts === signOuts;
-// One configure per page load, shared by whoever asks first.
+// One per page load, shared by whoever asks first.
 let configuring = null;
-// Identity changes and store calls, one at a time, in the order asked for.
+// Identity changes and store calls, one at a time, in order.
 let chain = Promise.resolve();
 const serially = (task) => {
   const run = chain.then(() => task());
@@ -37,8 +31,7 @@ const serially = (task) => {
 const loadPlugin = async () => {
   if (!isPurchasesAvailable()) return null;
   try {
-    // Spelled out beside the import so webpack leaves the plugin's chunk out
-    // of a REACT_APP_PURCHASES=off build (lib/purchasesBuild.js says why).
+    // Spelled out here so webpack leaves the plugin's chunk out of an "off" build.
     const mod = process.env.REACT_APP_PURCHASES === 'off'
       ? null
       : await import('@revenuecat/purchases-capacitor');
@@ -51,8 +44,7 @@ const loadPlugin = async () => {
 
 const configureOnce = (Purchases) => {
   if (!configuring) {
-    // With the account when one is known, so RevenueCat never starts this page
-    // load as the last account it held or as an anonymous id.
+    // So RevenueCat never starts as the last account it held or as an anonymous id.
     const options = sessionUserId ? { apiKey: API_KEY, appUserID: sessionUserId } : { apiKey: API_KEY };
     configuring = Promise.resolve(Purchases.configure(options)).catch((err) => {
       configuring = null;
@@ -65,7 +57,7 @@ const configureOnce = (Purchases) => {
 const proFromCustomerInfo = (customerInfo) =>
   !!customerInfo?.entitlements?.active?.['pro'];
 
-// Make RevenueCat the account that asked, or say it cannot.
+// Makes RevenueCat the account that asked, or says it cannot.
 const becomeSessionAccount = async (Purchases, asker) => {
   const { account } = asker;
   if (!stillSignedIn(asker)) return null;
@@ -83,18 +75,15 @@ const becomeSessionAccount = async (Purchases, asker) => {
   }
 };
 
-/** Configure RevenueCat and identify the user. */
 export const initPurchases = async (userId) => {
   const account = userId !== undefined && userId !== null ? String(userId) : null;
-  // Named before anything waits, so a sign-out that lands while the plugin is
-  // still loading clears this instead of being overwritten by it.
+  // Before anything waits, so a sign-out that lands meanwhile clears it.
   if (account) sessionUserId = account;
   const { Purchases } = (await loadPlugin()) || {};
   if (!Purchases) return false;
   return serially(async () => {
     try {
       await configureOnce(Purchases);
-      // app_user_id === our numeric user id (backend webhook contract).
       // Skipped when the session ended while this waited its turn.
       if (account && sessionUserId === account) {
         await Purchases.logIn({ appUserID: account });
@@ -107,30 +96,23 @@ export const initPurchases = async (userId) => {
   });
 };
 
-/**
- * The sign-out half: forget the session's account and log RevenueCat out, so the next
- * account on this device cannot buy under this one.
- */
+// The sign-out half, so the next account on this device cannot buy under this one.
 export const endPurchasesSession = async () => {
   sessionUserId = null;
-  // Before anything waits, like the line above: a buy or restore still in the
-  // queue from this session is refused from here on (askedBy).
+  // A buy or restore still queued from this session is refused from here on.
   signOuts += 1;
   const { Purchases } = (await loadPlugin()) || {};
   if (!Purchases) return false;
   return serially(async () => {
-    // Somebody signed in again while this waited: their logIn replaces the
-    // old account anyway, and a logOut now would only undo it.
+    // Somebody signed in while this waited, and a logOut now would undo their logIn.
     if (sessionUserId !== null) return false;
     try {
-      // Configured by this page load, or by an earlier one in the same app
-      // process: a reloaded web view keeps the native SDK and the id it held.
+      // A reloaded web view keeps the native SDK and the id it held.
       const ready = configuring
         ? await configuring.then(() => true, () => false)
         : !!(await Purchases.isConfigured())?.isConfigured;
       if (!ready) return false;
-      // Rejects for a user who is already anonymous, which is the state this
-      // wants anyway.
+      // Rejects for a user who is already anonymous.
       await Purchases.logOut();
       return true;
     } catch (err) {
@@ -139,10 +121,7 @@ export const endPurchasesSession = async () => {
   });
 };
 
-/**
- * Returns the 'default' offering's availablePackages (array), or null when purchases are
- * unavailable / the offering has no packages / anything fails.
- */
+// The 'default' offering's packages, or null.
 export const getProOffering = async () => {
   const { Purchases } = (await loadPlugin()) || {};
   if (!Purchases) return null;
@@ -158,16 +137,11 @@ export const getProOffering = async () => {
   }
 };
 
-// RevenueCat's INTRO_ELIGIBILITY_STATUS_ELIGIBLE. The plugin is loaded lazily
-// (loadPlugin), so its enum is not in scope here.
+// RevenueCat's INTRO_ELIGIBILITY_STATUS_ELIGIBLE; the plugin's enum is not in scope here.
 const INTRO_ELIGIBLE = 2;
 
-/**
- * Which of these App Store products this Apple ID can still start a free trial on: a product
- * carrying an introductory offer says nothing about the customer. Answers a Set of the eligible
- * product ids. Ineligible and unknown are left out, so the sheet shows the plain price, as
- * RevenueCat advises. Never throws.
- */
+// The products this Apple ID can still start a free trial on. Unknown is left out, so the sheet
+// shows the plain price. Never throws.
 export const introEligibleProducts = async (productIds) => {
   const ids = Array.isArray(productIds) ? productIds.filter((id) => typeof id === 'string' && id) : [];
   const { Purchases } = (await loadPlugin()) || {};
@@ -182,9 +156,8 @@ export const introEligibleProducts = async (productIds) => {
   }
 };
 
-/** Purchase a RevenueCat package (as returned by getProOffering()). */
+// A package from getProOffering().
 export const purchase = async (pkg) => {
-  // Who asked, read before anything here waits (askedBy).
   const asker = askedBy();
   const { Purchases } = (await loadPlugin()) || {};
   if (!Purchases || !pkg) return { success: false, isPro: false };
@@ -193,7 +166,7 @@ export const purchase = async (pkg) => {
     try {
       const { customerInfo } = await Purchases.purchasePackage({ aPackage: pkg });
       const isPro = proFromCustomerInfo(customerInfo);
-      // purchasePackage resolving means the App Store finished the purchase.
+      // purchasePackage resolving means only that the App Store finished.
       if (!isPro) return { success: false, isPro: false, reason: 'not_granted' };
       return { success: true, isPro };
     } catch (err) {
@@ -205,9 +178,8 @@ export const purchase = async (pkg) => {
   });
 };
 
-/** Returns { success, isPro } where success means the restore call itself completed. */
+// `success` means the restore call itself completed.
 export const restore = async () => {
-  // Who asked, read before anything here waits (askedBy).
   const asker = askedBy();
   const { Purchases } = (await loadPlugin()) || {};
   if (!Purchases) return { success: false, isPro: false };
