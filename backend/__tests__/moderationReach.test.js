@@ -1,10 +1,11 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'moderation-reach-test-secret';
 
@@ -14,34 +15,7 @@ let handlers = [];
 let log = [];
 let emitted = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(sql)) {
-      const out = fn(params || [], String(sql));
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).replace(/\s+/g, ' ').slice(0, 160)}`));
-}
-
-pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({
-  query: (sql, params) => {
-    if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql) || String(sql).includes('pg_advisory_xact_lock')) {
-      log.push({ sql: String(sql).trim(), params: null });
-      return Promise.resolve({ rows: [] });
-    }
-    // The reports a moderation action locks before anything else
-    // (routes/admin.js, MODERATION_REPORT_LOCKS_SQL). Nothing reads the rows.
-    if (/^\s*SELECT id, reported_user_id FROM content_reports[\s\S]*FOR UPDATE\s*$/i.test(sql)) {
-      log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-      return Promise.resolve({ rows: [] });
-    }
-    return dispatch(sql, params);
-  },
-  release: () => {},
-});
+scriptPool(pool, () => ({ handlers, log }), { locks: /^SELECT id, reported_user_id FROM content_reports.*FOR UPDATE$/ });
 
 const fakeIo = {
   to(room) {
@@ -72,18 +46,7 @@ app.set('io', fakeIo);
 app.use('/api/admin', adminRouter);
 app.use('/api', moderationRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -91,18 +54,6 @@ test.beforeEach(() => {
   emitted = [];
   CURRENT_USER = { id: 99, name: 'Mod', role: 'admin' };
 });
-
-async function call(method, path_, body, headers = {}) {
-  const res = await fetch(base + path_, {
-    method,
-    headers: { 'Content-Type': 'application/json', ...headers },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text, headers: res.headers };
-}
 
 const ran = (re) => log.filter((q) => re.test(q.sql));
 
@@ -158,7 +109,6 @@ function assertMutualBlock(sql, viewer) {
 // Migration files in this repo carry long prose headers that quote the very statements
 // they run.
 const sqlBody = (file) => fs.readFileSync(file, 'utf8').replace(/^\s*--.*$/gm, '');
-
 
 // The takedown map is a route-private constant, read out of the source so this
 // guard cannot drift by someone exporting a second copy.
@@ -221,7 +171,6 @@ test('every table a takedown writes to has an is_hidden column in the migrations
   }
 });
 
-
 const MIGRATION_019 = path.join(MIGRATIONS_DIR, '019_venue_event_moderation.sql');
 
 test('019 gives venue_events the takedown column its siblings have', () => {
@@ -258,7 +207,6 @@ test('019 drops before it adds, and does not swallow its own failure', () => {
   // swallowed ALTER marks the fix done while the old constraint stands.
   assert.ok(!/EXCEPTION\s+WHEN/i.test(body));
 });
-
 
 function reportRow(contentType, over = {}) {
   return { id: 7, content_type: contentType, content_id: 55, reported_user_id: 3, reporter_id: 4, status: 'open', ...over };
@@ -316,7 +264,6 @@ test('a venue event can be hidden and restored, and the owner is told', async ()
     assert.strictEqual(emitted[0].event, action === 'hide' ? 'content_removed' : 'content_restored');
   }
 });
-
 
 const STORY_DATA_URL = `data:image/png;base64,${'A'.repeat(4000)}`;
 
@@ -471,7 +418,6 @@ test('the image endpoint is admin-only, like every other route on this router', 
   assert.strictEqual(log.length, 0);
 });
 
-
 test('the helper reproduces routes/stories.js byte for byte, so adopting it is a no-op', () => {
   // The handoff this pins: stories.js is owned elsewhere and its one-line change is
   // `WHERE ${storyVisibilitySql({ viewer: '$1', authorAlias: 'u' })}`.
@@ -573,7 +519,6 @@ test('the builder refuses anything that is not an identifier or a placeholder', 
     assert.throws(() => storyVisibilitySql({ viewer: evil }), /bind placeholder/, String(evil));
   }
 });
-
 
 test('a report naming neither content nor a user is refused, and files nothing', async () => {
   // Explicit nulls count as absent, exactly as __tests__/arrayShapeSweep.test.js requires
