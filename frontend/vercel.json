@@ -330,6 +330,21 @@
       "source": "/nye",
       "destination": "/start?plan=New%20Year%27s%20Eve&on=2026-12-31",
       "permanent": false
+    },
+    {
+      "source": "/nye/",
+      "destination": "/start?plan=New%20Year%27s%20Eve&on=2026-12-31",
+      "permanent": false
+    },
+    {
+      "source": "/NYE",
+      "destination": "/start?plan=New%20Year%27s%20Eve&on=2026-12-31",
+      "permanent": false
+    },
+    {
+      "source": "/Nye",
+      "destination": "/start?plan=New%20Year%27s%20Eve&on=2026-12-31",
+      "permanent": false
     }
   ],
   "rewrites": [

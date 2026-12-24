@@ -1125,8 +1125,10 @@ describe('a link that fills the form in', () => {
 
   test('flockcorp.com/nye is that link', () => {
     const { pagesAnswer } = require('../../scripts/build-cloudflare.js');
-    const got = pagesAnswer('/nye', { files: new Set(['/index.html', '/start.html']), redirects: read('cloudflare', '_redirects') });
-    expect(got).toEqual({ status: 307, location: `/start${EVE}` });
+    for (const typed of ['/nye', '/nye/', '/NYE', '/Nye']) {
+      const got = pagesAnswer(typed, { files: new Set(['/index.html', '/start.html']), redirects: read('cloudflare', '_redirects') });
+      expect([typed, got]).toEqual([typed, { status: 307, location: `/start${EVE}` }]);
+    }
   });
 });
 

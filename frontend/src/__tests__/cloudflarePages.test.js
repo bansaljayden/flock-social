@@ -120,7 +120,7 @@ describe('cloudflare/ is vercel.json, value for value', () => {
     expect(moves).toEqual([
       '/research/flock-research-paper.pdf /papers/flock-research-paper.pdf 308',
       '/papers/flock-research-paper-full.pdf /papers/flock-research-paper.pdf 308',
-      '/nye /start?plan=New%20Year%27s%20Eve&on=2026-12-31 307',
+      ...['/nye', '/nye/', '/NYE', '/Nye'].map((typed) => `${typed} /start?plan=New%20Year%27s%20Eve&on=2026-12-31 307`),
     ]);
     // The rewrites come last, so the redirects stay exact rules (matched by path
     // before any splat), and each answers the shell: "/" is index.html.
@@ -128,7 +128,7 @@ describe('cloudflare/ is vercel.json, value for value', () => {
       '/app/* / 200', '/checkin/* / 200', '/f/* / 200', '/flock/* / 200', '/dm/* / 200', '/add/* / 200', '/plan/* / 200',
     ]);
     expect([...build.parseRedirects(text).staticRules.keys()]).toEqual([
-      '/research/flock-research-paper.pdf', '/papers/flock-research-paper-full.pdf', '/nye',
+      '/research/flock-research-paper.pdf', '/papers/flock-research-paper-full.pdf', '/nye', '/nye/', '/NYE', '/Nye',
     ]);
     expect(lines.filter((l) => /^\/\*\s/.test(l))).toEqual([]);
   });
