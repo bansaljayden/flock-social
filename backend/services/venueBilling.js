@@ -11,7 +11,6 @@ const { longDate } = require('../templates/roostNoticeEmail');
 const KIND = 'venue';
 // 'pro' is Roost's stored name, and every Roost surface is gated on it.
 const ROOST_TIER = 'pro';
-// The free trial, which asks for a card.
 const TRIAL_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Stripe refuses a Checkout trial_end less than 48 hours out.
@@ -58,7 +57,6 @@ function legacyRoostPrices() {
   return raw ? raw.split(',').map((id) => id.trim()).filter(Boolean) : [];
 }
 
-// Every price a Roost subscription may legitimately be on.
 function recognisedPrices() {
   const set = new Set(Object.values(roostPrices()));
   const founding = plain(process.env.STRIPE_PRICE_ROOST_FOUNDING);
@@ -92,7 +90,6 @@ function venueUserIdFrom(metadata) {
   return n >= 1 && n <= 2147483647 ? n : null;
 }
 
-// The listing a subscription is bought for.
 const MAX_PLACE_ID = 255;
 function venuePlaceIdFrom(metadata) {
   const raw = metadata && typeof metadata.flock_venue_place_id === 'string' ? metadata.flock_venue_place_id.trim() : '';
@@ -216,7 +213,6 @@ const subscriptionsOn = (customerId, requestOptions) =>
 const openSessionsOn = (customerId) =>
   listAll((p, o) => stripe().checkout.sessions.list(p, o), { customer: customerId, status: 'open' });
 
-// Answers how many it expired.
 async function expireOwnSessions(customerId, userId) {
   let open;
   try {
@@ -309,7 +305,6 @@ async function closeVenueCustomer(userId) {
 
 const missingAtStripe = (err) => !!err && (err.code === 'resource_missing' || err.statusCode === 404);
 
-// The venue's Stripe customer, created once.
 async function ensureVenueCustomer(user, profile) {
   if (profile.stripe_customer_id) {
     const onFile = profile.stripe_customer_id;
@@ -573,7 +568,6 @@ function toDate(unixSeconds) {
   return Number.isFinite(unixSeconds) && unixSeconds > 0 ? new Date(unixSeconds * 1000) : null;
 }
 
-// The earliest of the dates given that has already passed, or null.
 function earliestPast(dates, now) {
   let found = null;
   for (const d of dates) {
@@ -583,7 +577,6 @@ function earliestPast(dates, now) {
   return found;
 }
 
-// What one Stripe subscription means for the grant.
 function grantFromSubscription(sub, now = Date.now(), { unknownPriceIsRoost = false, endedBy = null, endedAt = null } = {}) {
   const item = sub && sub.items && Array.isArray(sub.items.data) ? sub.items.data[0] : null;
   const priceId = item && item.price ? item.price.id : null;
@@ -744,7 +737,6 @@ const REFUSALS_FOR_REFUND_SQL = 'SELECT stripe_subscription_id, stripe_checkout_
 // The payment a refusal waits on, recorded before any refund of it is asked
 // for, so an event about any refund of that payment finds the refusal.
 const RECORD_PAYMENT_SQL = 'UPDATE roost_refused_purchases SET stripe_payment_intent_id = $2::text WHERE stripe_subscription_id = $1::text AND stripe_payment_intent_id IS DISTINCT FROM $2::text';
-// Its number, amount and idempotency key, in one committed statement.
 const RESERVE_ATTEMPT_SQL = `UPDATE roost_refused_purchases
      SET refund_attempt = $3::int, refund_attempt_amount = $4::int, refund_attempt_key = $5::text, refund_attempt_outcome = NULL
    WHERE stripe_subscription_id = $1::text
@@ -755,7 +747,6 @@ const RESERVE_ATTEMPT_SQL = `UPDATE roost_refused_purchases
 // What a reserved attempt came to ('refund', with the refund, or 'nothing'),
 // written once.
 const RECORD_OUTCOME_SQL = 'UPDATE roost_refused_purchases SET refund_attempt_outcome = $3::varchar, stripe_refund_id = COALESCE($4::text, stripe_refund_id) WHERE stripe_subscription_id = $1::text AND refund_attempt = $2::int AND refund_attempt_outcome IS NULL';
-// Finished, once: the money is back, or the purchase took none.
 const FINISH_REFUSAL_SQL = 'UPDATE roost_refused_purchases SET finished_at = NOW() WHERE stripe_subscription_id = $1::text AND finished_at IS NULL';
 // Open again: a refund that had succeeded failed, and the money is short.
 const REOPEN_REFUSAL_SQL = 'UPDATE roost_refused_purchases SET finished_at = NULL WHERE stripe_subscription_id = $1::text AND finished_at IS NOT NULL';
@@ -800,7 +791,6 @@ async function syncVenueSubscription(subscriptionId, { refuse = null } = {}) {
     const claimed = await client.query(PROFILE_FOR_UPDATE_SQL, [userId]);
     const profile = claimed && Array.isArray(claimed.rows) ? claimed.rows[0] || null : null;
     const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer && sub.customer.id;
-    // The listing this subscription pays for.
     const metaPlace = venuePlaceIdFrom(sub.metadata);
     const decided = refuse ? await decideRefusal(client, refuse, sub, userId, customerId, metaPlace, profile) : null;
     const ended = await client.query(ENDED_SQL, [sub.id]);
@@ -1015,7 +1005,6 @@ async function stopRoostForRevokedClaim(userId, { customerIds = null } = {}) {
       throw err;
     };
     for (const customerId of customers) {
-      // Only this account's checkouts (expireOwnSessions).
       outcome.checkoutsExpired += await expireOwnSessions(customerId, userId);
       for (const s of await subscriptionsOn(customerId).catch(orNothing)) {
         if (!isVenueObject(s) || venueUserIdFrom(s.metadata) !== userId) continue;
@@ -1081,7 +1070,6 @@ const madeNoRefund = (err) => !!err && (err.code === 'charge_already_refunded'
   || err.code === 'amount_too_large'
   || (err.param === 'amount' && err.statusCode === 400));
 
-// Null while the invoice shows no payment.
 async function paymentFor(invoiceId) {
   const list = await stripe().invoicePayments.list({ invoice: invoiceId, status: 'paid', limit: 10 });
   const paid = (list && Array.isArray(list.data) ? list.data : [])
@@ -1097,7 +1085,6 @@ async function paymentFor(invoiceId) {
   return { paymentIntent: idOf(paid.payment.payment_intent), amount, currency };
 }
 
-// Every refund of a payment, in any status, whoever made it.
 const refundsOf = (paymentIntent, requestOptions) =>
   listAll((p, o) => stripe().refunds.list(p, o), { payment_intent: paymentIntent }, requestOptions);
 
