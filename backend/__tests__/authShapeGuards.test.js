@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const shapeSweep = require('./helpers/shapeSweep');
 
 process.env.JWT_SECRET = 'test-secret-for-auth-shape-guards';
 delete process.env.FIREBASE_SERVICE_ACCOUNT; // keep push a no-op
@@ -76,53 +76,9 @@ app.use('/api/friends', require('../routes/friends'));
 app.use('/api/availability', require('../routes/availability'));
 app.use('/api/calendar', require('../routes/calendar'));
 
-let server, base;
-test.before(async () => {
-  server = http.createServer(app);
-  await new Promise((r) => server.listen(0, r));
-  base = `http://127.0.0.1:${server.address().port}`;
+const { call, refusedBeforeSql, sweep } = shapeSweep(app, {
+  token: signUserToken(USER), reset, statements: () => routeQueries.map((q) => q.sql),
 });
-test.after(() => server && server.close());
-
-const TOKEN = () => signUserToken(USER);
-
-async function call(method, path, body, { auth = true } = {}) {
-  reset();
-  const headers = { 'Content-Type': 'application/json' };
-  if (auth) headers.Authorization = `Bearer ${TOKEN()}`;
-  const res = await fetch(base + path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: res.status, text: await res.text() };
-}
-
-// The shapes. The multi-element array satisfies isLength by joining, and the
-// empty array satisfies every length and range rule by having nothing to check.
-const ARRAYS = [[], ['x'], ['a', 'b'], [1], [['x']]];
-const OBJECTS = [{}, { a: 1 }, { $ne: null }];
-const NON_SCALARS = [...ARRAYS, ...OBJECTS];
-
-async function refusedBeforeSql(method, path, payload, label, opts) {
-  const res = await call(method, path, payload, opts);
-  assert.strictEqual(res.status, 400, `${label} -> ${res.status} ${res.text}`);
-  assert.deepStrictEqual(routeQueries.map((q) => q.sql), [],
-    `${label}: reached the database anyway`);
-}
-
-function sweep(name, { method, path, base: basePayload, fields, auth = true }) {
-  test(`${name}: a non-scalar in any scalar field is a 400 before any query`, async () => {
-    for (const field of fields) {
-      for (const v of NON_SCALARS) {
-        await refusedBeforeSql(
-          method, path, { ...basePayload(), [field]: v },
-          `${name} ${field}=${JSON.stringify(v)}`, { auth }
-        );
-      }
-    }
-  });
-}
 
 // Swept anyway: "already correct" and "correct by accident" look identical until someone
 // edits the chain.
