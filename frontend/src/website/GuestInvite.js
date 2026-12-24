@@ -1057,6 +1057,7 @@ export default function GuestInvite() {
       body: JSON.stringify({
         name: typed,
         status,
+        ...(weekly ? { when: flock.when } : {}),
         // The store is the tabs' common ground.
         ...(startNew ? { guestToken: pending || undefined } : {
           guestToken: carried || (guest && guest.guestToken) || (readStore(storageKey) || {}).guestToken || pending || undefined,
@@ -1505,7 +1506,8 @@ export default function GuestInvite() {
     }
   };
   const skipWeek = async () => {
-    const plan = await changePlan({ change: 'skip' }, 'change');
+    // With the date it is for, so a tap sent twice skips one week.
+    const plan = await changePlan({ change: 'skip', when: flock.when }, 'change');
     if (!plan) return;
     closeChanges();
     say('host', `The next one is ${dayLabel(parseWhen(plan.when))}. Everybody answers again.`);

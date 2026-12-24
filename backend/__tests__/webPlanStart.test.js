@@ -1746,8 +1746,16 @@ test('the host skips a week, and everybody is asked about the next one', async (
   assert.deepStrictEqual(await rosterOf(plan), { Maya: 'in', Riley: 'none' });
   assert.deepStrictEqual((await pageVenues(plan)).map((v) => v.votes), [0, 0]);
 
+  // The same tap again, after an answer that got lost, is for the week already skipped.
+  const twice = await change(plan, { change: 'skip', when: at.toISOString() });
+  assert.deepStrictEqual([twice.status, twice.body.flock.when], [200, skipped.body.flock.when]);
+  assert.strictEqual((await timeOf(plan.flockId)).toISOString(), skipped.body.flock.when);
+  const nextOne = await change(plan, { change: 'skip', when: skipped.body.flock.when });
+  assert.ok(new Date(nextOne.body.flock.when) > new Date(skipped.body.flock.when));
+  assert.strictEqual((await change(plan, { change: 'skip', when: 'last week' })).status, 400);
+
   // Sixty days on is as far as a plan goes, skipped there or not.
-  let last = skipped;
+  let last = nextOne;
   for (let i = 0; i < 9 && last.status === 200; i += 1) last = await change(plan, { change: 'skip' });
   assert.strictEqual(last.status, 400);
   assert.ok(await timeOf(plan.flockId) <= new Date(inDays(60)));
@@ -1776,6 +1784,40 @@ test('a weekly plan moved by a day keeps its answers, and moved to another week 
   const again = (await change(plan, { eventTime: at(18) })).body.flock;
   assert.deepStrictEqual([again.status, again.chosenVenue], ['planning', null]);
   assert.deepStrictEqual(names(await pageVenues(plan)), [BOLETE.name, KOME.name]);
+});
+
+test('an answer sent from a page still on last week is asked for again', async () => {
+  const plan = await weeklyPlanLastNight();
+  const riley = (await answerAs(plan, 'Riley')).body.guestToken;
+  await sweep.runFlockCompletionSweep();
+  const was = new Date(plan.at).toISOString();
+  for (const over of [{ guestToken: riley }, { guestToken: riley, status: 'out' }]) {
+    const late = await answerAs(plan, 'Riley', { ...over, when: was });
+    assert.deepStrictEqual([late.status, late.body.error], [409, 'This plan has moved to another week. Answer for the new date.']);
+  }
+  assert.strictEqual((await answerAs(plan, 'Sam', { when: was })).status, 409);
+  assert.deepStrictEqual(await rosterOf(plan), { Maya: 'in', Riley: 'none' });
+
+  // A day's move is the same week. A page from before it sent the date is taken at its word.
+  const dayOff = new Date(plan.next + 24 * 60 * 60 * 1000).toISOString();
+  assert.strictEqual((await answerAs(plan, 'Riley', { guestToken: riley, when: dayOff })).status, 200);
+  assert.strictEqual((await answerAs(plan, 'Sam')).status, 201);
+  const once = await started();
+  assert.strictEqual((await answerAs(once, 'Sam', { when: was })).status, 201, 'a plan that is on once');
+});
+
+test('a name on an answer carries no link, handle or phone number', async () => {
+  const plan = await started();
+  const says = 'A name cannot have a link, a handle or a phone number in it';
+  for (const name of ['@maya_l', 'maya.club', 'Maya 555-123-4567']) {
+    const res = await answerAs(plan, name);
+    assert.deepStrictEqual([res.status, res.body.error], [400, says], name);
+  }
+  const { guestToken } = (await answerAs(plan, 'J.R. St. James')).body;
+  assert.deepStrictEqual([(await answerAs(plan, 'jr.club', { guestToken })).body.error], [says]);
+  // One stored before that was checked still answers as it is.
+  await pool.query("UPDATE guest_rsvps SET name = 'jr.club' WHERE guest_token = $1", [guestToken]);
+  assert.strictEqual((await answerAs(plan, 'jr.club', { guestToken, status: 'out' })).status, 200);
 });
 
 test('a weekly plan with a place locked in votes again for its next date', async () => {
