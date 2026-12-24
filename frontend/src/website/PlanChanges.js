@@ -57,6 +57,14 @@ export default function PlanChanges({
 }) {
   const [day, setDay] = useState(() => dayOf(nightOf(eventDate)));
   const [clock, setClock] = useState(() => clockOf(eventDate));
+  // Moved elsewhere while this is open: a field nobody has changed follows it, so a save of something
+  // else does not move the plan back.
+  const [filledFrom, setFilledFrom] = useState(eventDate);
+  if (filledFrom.getTime() !== eventDate.getTime()) {
+    setFilledFrom(eventDate);
+    if (day === dayOf(nightOf(filledFrom))) setDay(dayOf(nightOf(eventDate)));
+    if (clock === clockOf(filledFrom)) setClock(clockOf(eventDate));
+  }
   // It stays the kind it opened as, under whoever is typing in it.
   const [typed] = useState(typedNow);
   const is = typed ? at : pick;

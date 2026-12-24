@@ -624,6 +624,23 @@ describe('the change form while the plan changes under it', () => {
   });
   const where = () => screen.getByLabelText('Where');
 
+  test('a day and a time nobody has changed follow it, so saving something else does not move the plan back', () => {
+    const onSave = jest.fn();
+    const to = daysAway(6, 20);
+    const { rerender } = render(drawn({ onSave }));
+    const when = () => [screen.getByLabelText('Day').value, screen.getByLabelText('Time').value];
+    rerender(drawn({ onSave, eventDate: new Date(to) }));
+    expect(when()).toEqual([dayOf(to), '20:00']);
+    fireEvent.change(where(), { target: { value: 'Kome' } });
+    fireEvent.click(button('Save'));
+    expect(onSave).toHaveBeenLastCalledWith({ newPlace: 'Kome' });
+
+    // A time they typed stays, on the day the plan has now.
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '18:30' } });
+    rerender(drawn({ onSave }));
+    expect(when()).toEqual([dayOf(COMING), '18:30']);
+  });
+
   test('a place nobody has typed over follows it, and one being typed stays', () => {
     const { rerender } = render(drawn());
     rerender(drawn({ at: 'Kome' }));
