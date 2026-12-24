@@ -5,6 +5,7 @@ const assert = require('node:assert');
 const express = require('express');
 const http = require('node:http');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen } = require('./helpers/testServer');
 
 process.env.JWT_SECRET = 'advisor-offline-test-secret';
 
@@ -34,12 +35,7 @@ app.use('/api/venue/advisor', advisorRouter);
 
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
+test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((resolve) => server.close(resolve)));
 
 const post = (path, body) => jsonRequest('POST', `${base}/api/venue/advisor/${path}`, body);
