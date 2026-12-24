@@ -40,7 +40,6 @@ const DEFAULT_RESULT_CAP = 500;
 const DEFAULT_PAGE_SIZE = 100;
 const DEFAULT_TILE_KM = 20;
 const DEFAULT_MAX_REQUESTS = 4000;
-// The key that stands in for BESTTIME_API_KEY.
 const OFFLINE_KEY = 'offline-no-key';
 // Coordinates are sent with three decimals, the most the filter accepts, so
 // tiles live on a grid of thousandths of a degree and their edges are exact.
@@ -56,8 +55,7 @@ const KM_PER_DEG_LAT = 111.32;
 // own footprint.
 const DEFAULT_RADIUS_KM = 20;
 
-// The result budget (see the header): the month's allowance, and the share of
-// it one run may spend unless told otherwise.
+// The month's allowance, and the share of it one run may spend unless told otherwise.
 const MONTHLY_RESULT_ALLOWANCE = 100000;
 const DEFAULT_RESULT_BUDGET = 60000;
 
@@ -80,7 +78,6 @@ const ALL_CITIES = Object.freeze(Object.keys(CITIES).filter((c) => !REFUSED_CITI
 // same string.
 const NEAR_DUP_METERS = 40;
 
-// The axis proof (see the header).
 const AXIS_MIN_OVERLAP = 24;
 const AXIS_MIN_VENUES = 20;
 const AXIS_MIN_WITHIN5 = 0.9;
@@ -244,12 +241,11 @@ function parseArgs(argv) {
   }
   const cacheArg = argv.find((a) => a.startsWith('--cache-dir='));
   if (cacheArg !== undefined && !cacheArg.slice('--cache-dir='.length).trim()) {
-    return { error: '--cache-dir takes a directory path (see THE CACHE).' };
+    return { error: '--cache-dir takes a directory path.' };
   }
   if (argv.includes('--day-share-over-voters') && !argv.includes('--new-only')) {
     return { error: '--day-share-over-voters changes the --new-only rule only; pass --new-only with it.' };
   }
-  // OFFLINE (beside THE CACHE).
   const offline = argv.includes('--offline');
   const expectMisses = intArg(argv, 'expect-misses', null, { min: 0 });
   if (expectMisses.error) return { error: expectMisses.error };
@@ -437,8 +433,6 @@ function weekCells(days) {
   return cells;
 }
 
-// The axis proof and the peak-hour histogram (see the header).
-
 // Cells -> a 168-slot week indexed day_of_week * 24 + hour, -1 where absent.
 function weekCurve(cells) {
   const curve = new Int16Array(WEEK_HOURS).fill(-1);
@@ -449,7 +443,6 @@ function weekCurve(cells) {
 // Rotation k (0..167) -> hours, signed, in -83..84.
 const signedShift = (k) => (k > WEEK_HOURS / 2 ? k - WEEK_HOURS : k);
 
-// Every one of the week's 168 cells held.
 const wholeWeek = (week) => week.length === WEEK_HOURS && week.every((v) => v >= 0);
 
 // null when no such rotation shares a cell (a week held on one day only cannot tell days
@@ -686,7 +679,7 @@ function formatPeakHistogram(byCategory) {
   return lines;
 }
 
-// Near-duplicate names (identity rule 4).
+// Near-duplicate names.
 const NAME_STOPWORDS = new Set(['the', 'and', 'of', 'at', 'a', 'an', 'llc', 'inc', 'co', 'philadelphia', 'philly', 'pa']);
 
 // Removed as whole words, a multi-word name only as the whole phrase ("Buenos Aires",
@@ -776,8 +769,7 @@ function namesSimilar(a, b, cityKey = null) {
   return total > 0 && (2 * shared) / total >= 0.75;
 }
 
-// Grid searches (the twin rule and identity rule 4 here, the 2 km rule in
-// train/importFilterCache.js).
+// Grid searches, here and in train/importFilterCache.js.
 const EARTH_KM = 6371;
 function cellsWithin(lat, km, cellDeg) {
   const latDeg = ((km / EARTH_KM) * 180) / Math.PI;
@@ -799,8 +791,7 @@ const NEAR_DUP_CELL_DEG = 0.001;
 const NEAR_DUP_LNG_CELLS = 360000;
 const nearDupLngCell = (lng) => wrapCell(Math.floor(lng * 1000), NEAR_DUP_LNG_CELLS);
 
-// Rows by a ~110 m grid, so a lookup reads nine cells instead of the market
-// (more toward the poles: GRID SEARCHES).
+// Rows by a ~110 m grid, so a lookup reads nine cells (more toward the poles).
 function nearIndex(rows) {
   const grid = new Map();
   for (const r of rows) {
@@ -974,8 +965,7 @@ async function requestPage(ctx, q) {
     }
   }
   if (ctx.opts.offline) {
-    // OFFLINE (beside THE CACHE): an empty box, as a 404 is, counted apart,
-    // and never a request.
+    // An empty box, as a 404 is, counted apart.
     ctx.stats.cacheMisses++;
     if (ctx.city) ctx.city.cacheMisses++;
     return { venues: [], total: 0, credits: null, cached: true, miss: true };
@@ -1081,8 +1071,8 @@ async function fetchTile(ctx, tile, day) {
   const venues = [];
   let saturated = false;
   let pages = 0;
-  // OFFLINE: the largest venues_n any page of this box declared, and whether
-  // the page that ended it was a question with no answer (see below).
+  // Offline: the largest venues_n any page of this box declared, and whether the page
+  // that ended it was a question with no answer.
   let declared = null;
   let endedOnMiss = false;
   let page = 0;
@@ -1118,8 +1108,6 @@ async function fetchTile(ctx, tile, day) {
     if (n < ctx.opts.pageSize) break;
     if (total !== null && venues.length >= total) break;
   }
-  // Paging ended under the cap, on a short page, a question with no answer, or a page
-  // that reached its own total.
   if (ctx.opts.offline && !saturated && declared !== null && declared > venues.length) {
     ctx.stats.shortOfTotal++;
     if (ctx.onShortOfTotal) {
@@ -1129,7 +1117,6 @@ async function fetchTile(ctx, tile, day) {
   return { venues, saturated, pages };
 }
 
-// One weekday across the tiles.
 async function harvestDay(ctx, tiles, day, onLeaf = null) {
   const queue = tiles.slice();
   const leaves = [];
@@ -1152,7 +1139,6 @@ async function harvestDay(ctx, tiles, day, onLeaf = null) {
     if (res.saturated) {
       const kids = splitTile(tile);
       const area = ctx.area || ctx.opts.cities;
-      // ctx.centroids: the per-run override (see Tiles), CENTROIDS when unset.
       const inside = kids ? kids.filter((k) => tileIntersects(k, area, ctx.opts.radiusKm, ctx.centroids || CENTROIDS)) : null;
       if (inside) {
         ctx.stats.splits++;
@@ -1270,7 +1256,7 @@ async function loadIdentities(pool, venueIds, placeIds) {
 }
 
 // Every row inside the box the harvested venues span, padded by more than
-// NEAR_DUP_METERS, for identity rule 4.
+// NEAR_DUP_METERS.
 async function loadNearbyRows(pool, venues) {
   const pts = venues.filter((v) => Number.isFinite(v.lat) && Number.isFinite(v.lng));
   if (pts.length === 0) return [];
@@ -1335,7 +1321,7 @@ function otherMarkets(cities) {
   return Object.fromEntries([...keys].map((k) => [k, CENTROIDS[k]]));
 }
 
-// WHERE A VENUE BELONGS (see the header): { cityKey, km }, cityKey null when
+// Where a venue belongs: { cityKey, km }, cityKey null when
 // no market is within MAX_KM. `markets` is otherMarkets(cities).
 function placeVenue(lat, lng, markets) {
   const pa = nearestPaCity(lat, lng);
@@ -1412,7 +1398,7 @@ function planVenues(venues, identities, cities, {
     // (lower BestTime id) holds it.
     const claimedBy = claimedPlaces.get(v.placeId);
     if (claimedBy && claimedBy !== v.venueId) { skip(v, 'placeClaimedTwice'); continue; }
-    // Rule 4: the nearest row close enough with a similar name.
+    // The nearest row close enough with a similar name.
     const near = nearRows(v.lat, v.lng).find((c) => namesSimilar(v.name, c.row.name, where.cityKey));
     if (near) {
       const row = near.row;
@@ -1430,7 +1416,6 @@ function planVenues(venues, identities, cities, {
     const hasSignal = [...v.days.values()].some((hours) => hours.some((x) => x != null && x > 0));
     if (!hasSignal) { skip(v, 'noSignal'); continue; }
     // Two new listings of one venue: the first (lower BestTime id) is kept.
-    // The cells searched are GRID SEARCHES', wrapped at the antimeridian.
     const gx = Math.floor(v.lat * 1000);
     const gy = nearDupLngCell(v.lng);
     const reach = cellsWithin(v.lat, NEAR_DUP_METERS / 1000, NEAR_DUP_CELL_DEG);
@@ -1597,7 +1582,6 @@ async function writeOne(pool, item, cells) {
   });
 }
 
-// Account status, before and after.
 async function readAccount(key, label) {
   const answer = await besttime.fetchKeyStatus(key, { timeoutMs: 20000 });
   if (!answer.ok) {
@@ -1625,7 +1609,6 @@ function emptyStats() {
     // Records naming a day other than the one asked, counted as each page
     // arrives (checkMarketDays refuses the run on any).
     otherDay: 0,
-    // THE CACHE: pages answered from it and their results, and pages written.
     cachedPages: 0, cachedResults: 0, cacheWrites: 0, cacheWriteFailures: 0,
     cacheMisses: 0, invalidCurveShapes: 0, invalidCurveValues: 0, shortOfTotal: 0,
     // Which field each venue-day's curve came from, and how the other compared.
@@ -1664,7 +1647,6 @@ function formatCityTable(summary, opts) {
   return [line(head), ...rows.map(line)];
 }
 
-// Cached against fetched, for a run with --cache-dir (THE CACHE).
 function logCache(opts, s) {
   if (opts.offline) {
     console.log(`${TAG} CACHE (--offline): answered ${s.cachedPages} filter pages from ${opts.cacheDir} `
@@ -1721,7 +1703,7 @@ async function harvest({ argv = process.argv, pool, sleep = realSleep } = {}) {
     + `${opts.offline ? ', OFFLINE (every answer from --cache-dir; no request to BestTime)' : ''}.`);
   let heldNames = [];
   if (opts.cacheDir) {
-    // Made, and its holdings counted, before any request (THE CACHE). An
+    // Made, and its holdings counted, before any request. An
     // --offline run makes nothing: a directory that is not there is a mistake.
     try {
       if (opts.offline) {
@@ -1731,8 +1713,6 @@ async function harvest({ argv = process.argv, pool, sleep = realSleep } = {}) {
       }
       heldNames = fs.readdirSync(opts.cacheDir).filter((f) => /^[0-9a-f]{64}\.json$/.test(f));
     } catch (err) {
-      // A file system code says which; anything else
-      // as besttime.errorCode reads it.
       const code = err && typeof err.code === 'string' && /^E[A-Z]{2,15}$/.test(err.code) ? err.code : besttime.errorCode(err);
       const reason = `--cache-dir could not be ${opts.offline ? 'read' : 'made or read'} (${code}).`;
       console.error(`${TAG} REFUSED: ${reason}`);
@@ -1788,15 +1768,13 @@ async function harvest({ argv = process.argv, pool, sleep = realSleep } = {}) {
         }
       }
 
-      // OFFLINE: which answer files a question read.
       const readFiles = new Set();
       const ctx = {
         key, opts, stats: summary.stats, sleep, pace: makePacer(sleep, START_INTERVAL_MS), city: null, area: null,
         dayTally: new Map(),
         // Asked day -> records that named another, for the whole run.
         otherDays: new Map(),
-        // Never written into the cache (THE CACHE). OFFLINE writes nothing
-        // there and reads no key variable, so it has none to keep out.
+        // Never written into the cache.
         secrets: opts.offline ? []
           : [key, process.env.BESTTIME_API_KEY_PUBLIC].filter((x) => typeof x === 'string' && x.length > 0),
         onCacheHit: opts.offline ? (keyless) => readFiles.add(cacheFileName(keyless)) : null,
@@ -1844,8 +1822,7 @@ async function harvest({ argv = process.argv, pool, sleep = realSleep } = {}) {
       summary.leaves = opts.cities.reduce((n, city) => n + summary.byCity[city].leaves, 0);
       summary.venuesFound = venues.size;
 
-      // OFFLINE: what the directory answered and what it lacked, judged before
-      // anything is planned (see OFFLINE, beside THE CACHE).
+      // What the directory answered and what it lacked, judged before anything is planned.
       if (opts.offline) {
         const unread = heldNames.filter((f) => !readFiles.has(f)).length;
         summary.offline = {
@@ -1885,7 +1862,7 @@ async function harvest({ argv = process.argv, pool, sleep = realSleep } = {}) {
       summary.skipped = skipped;
       for (const [city, n] of placed) summary.byCity[city].venues = n;
       // Under --new-only a known venue stays in the plan, for the axis proof and
-      // the identity checks, and is never written (see the header).
+      // the identity checks, and is never written.
       const writes = [];
       for (const item of plan) {
         summary.plan[item.kind]++;
@@ -1915,7 +1892,6 @@ async function harvest({ argv = process.argv, pool, sleep = realSleep } = {}) {
           + 'their curves are filed, and no id is stamped (stamping would put them in the hourly live sweep).');
       }
 
-      // IDENTITY CHECKS.
       const agree = placeIdAgreement(plan);
       summary.placeIds = agree;
       console.log(`${TAG} PLACE IDS, venues known by BestTime id: ${agree.same} of ${agree.knownBt} carry the stored `
@@ -2102,7 +2078,7 @@ module.exports = {
   loadIdentities,
   loadNearbyRows,
   // train/importFilterCache.js replays the cache through the harvest's own
-  // question order and merge (OFFLINE, beside THE CACHE), city by city.
+  // question order and merge, city by city.
   fetchTile,
   harvestDay,
   harvestBox,
@@ -2129,7 +2105,6 @@ module.exports = {
   REFUSED_CITIES,
   CENTROIDS,
   NEAR_DUP_METERS,
-  // GRID SEARCHES, which train/importFilterCache.js's 2 km rule shares.
   cellsWithin,
   wrapCell,
   lngCellsAround,
