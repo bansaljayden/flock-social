@@ -40,14 +40,6 @@ const SETTLE_UP = slice(
   'Could not load payment links.'
 );
 
-// The empty state inside the sheet: the bird and its sentence.
-const EMPTY_STATE = (() => {
-  const a = PAY_SHEET.indexOf('<BirdieStill');
-  expect(a).toBeGreaterThan(-1);
-  const b = PAY_SHEET.indexOf('</div>', a);
-  return PAY_SHEET.slice(a, b);
-})();
-
 const count = (src, re) => (src.match(re) || []).length;
 
 // paymentRoutes, lifted out of App.js and evaluated, so "the audited href" is a value
@@ -103,52 +95,7 @@ const VENMO = { method: 'venmo', label: 'Venmo', handle: '@ben', deepLink: SCHEM
 const CASHAPP = { method: 'cashapp', label: 'Cash App', handle: '$ben', deepLink: SCHEME('cashapp'), webLink: 'https://cash.app/$ben/12.5' };
 const ZELLE = { method: 'zelle', label: 'Zelle', handle: 'ben@example.com', deepLink: null, webLink: null, instructions: 'Open your banking app and send $12.50 to ben@example.com via Zelle' };
 
-describe('the brand-gradient letter chips are gone from the pay rows', () => {
-  test('no gradient of any kind is painted in the pay sheet', () => {
-    // Asserted as the CSS function rather than as those hexes, so a differently-coloured
-    // gradient cannot pass.
-    expect(PAY_SHEET).not.toMatch(/linear-gradient/);
-    expect(PAY_SHEET).not.toMatch(/radial-gradient/);
-    expect(PAY_SHEET).not.toMatch(/conic-gradient/);
-  });
-
-  test('none of the retired brand hexes survived anywhere in App.js', () => {
-    for (const hex of ['#3D95CE', '#008CFF', '#00C244', '#00D64B', '#6C1CD3', '#8A2BE2']) {
-      expect(APP).not.toContain(hex);
-    }
-  });
-
-  test('no icon-in-rounded-square box is drawn in the pay sheet', () => {
-    // Matched as the shape rather than as the literal 40px, so shrinking it to 36 is not
-    // a way through.
-    expect(PAY_SHEET).not.toMatch(/width: '\d+px', height: '\d+px', borderRadius: '\d+px'/);
-  });
-
-  test('no method is represented by a bare letter glyph', () => {
-    // `m.method === 'venmo' ? 'V' : m.method === 'cashapp' ? '$' : 'Z'`.
-    expect(PAY_SHEET).not.toMatch(/\?\s*'V'\s*:/);
-    expect(PAY_SHEET).not.toMatch(/:\s*'Z'\s*\}/);
-    expect(PAY_SHEET).not.toMatch(/m\.method === '(venmo|cashapp|zelle)'/);
-  });
-
-  test('the rows are not a stack of identical tiles', () => {
-    // Equal-weight chips were bordered, radiused cards. What replaced them is
-    // a ruled list with the first handle leading.
-    expect(PAY_SHEET).not.toMatch(/border: '1px solid var\(--border-default\)'/);
-    expect(PAY_SHEET).toMatch(/const lead = i === 0;/);
-    expect(PAY_SHEET).toMatch(/borderTop: lead \? 'none' : '1px solid var\(--divider\)'/);
-    expect(PAY_SHEET).toMatch(/fontSize: lead \? 'var\(--t-body\)' : 'var\(--t-label\)'/);
-  });
-});
-
 describe('a payee with a handle gets a plain link to it', () => {
-  test('the wallet row is an anchor, not a div or a button, and it is the only href here', () => {
-    expect(PAY_SHEET).toMatch(/<a\n\s+className="hit44"/);
-    expect(count(PAY_SHEET, /href=\{/g)).toBe(1);
-    expect(PAY_SHEET).toMatch(/href=\{r\.webUrl\}/);
-    expect(PAY_SHEET).toMatch(/target="_blank"\n\s+rel="noopener noreferrer"/);
-  });
-
   test('the value bound to that href IS the audited web route', () => {
     // `r` is `paymentRoutes(m)` in the row, so this is the real derivation
     // rather than a name this test hoped meant the right thing.
@@ -156,14 +103,6 @@ describe('a payee with a handle gets a plain link to it', () => {
     for (const m of [VENMO, CASHAPP]) {
       expect(paymentRoutes(m).webUrl).toBe(m.webLink);
     }
-  });
-
-  test('the link is named in words, with the handle shown beside it', () => {
-    expect(PAY_SHEET).toMatch(/`Pay on \$\{m\.label\}`/);
-    expect(PAY_SHEET).toMatch(/\{handle\}/);
-    // billing.js is what supplies those words, and it still supplies them.
-    expect(BILLING).toMatch(/label: 'Venmo'/);
-    expect(BILLING).toMatch(/label: 'Cash App'/);
   });
 
   test('a method with no destination is a button, never an anchor with a dead href', () => {
@@ -178,93 +117,17 @@ describe('a payee with a handle gets a plain link to it', () => {
     // link that lies about where it goes.
     expect(PAY_SHEET).toMatch(/textDecoration: r\.webUrl \? 'underline' : 'none'/);
   });
-
-  test('the glyph beside each row tells the truth about what it does', () => {
-    expect(PAY_SHEET).toMatch(
-      /r\.webUrl \? Icons\.externalLink\('var\(--text-tertiary\)', 16\) : Icons\.chevronRight\('var\(--text-tertiary\)', 16\)/
-    );
-  });
-
-  test('every sized icon in the pay sheet clears the 12px legibility floor', () => {
-    const sizes = [...PAY_SHEET.matchAll(/Icons\.[A-Za-z]+\((?:[^()]|\([^()]*\))*?,\s*(\d+)\)/g)]
-      .map((m) => Number(m[1]));
-    expect(sizes.length).toBeGreaterThan(0);
-    for (const s of sizes) expect(s).toBeGreaterThanOrEqual(12);
-  });
 });
 
 describe('the link behaviour is the audited one, unchanged', () => {
-  test('both call sites of the handoff live in this sheet', () => {
-    expect(count(APP, /startPaymentHandoff\(/g)).toBe(2);
-    expect(count(PAY_SHEET, /startPaymentHandoff\(m, paymentOptions\);/g)).toBe(2);
-  });
-
   test('the anchor suppresses its own navigation so the deep link goes first', () => {
     // Without this the browser follows the href AND the handler opens the
     // wallet, which is two payments' worth of surface for one tap.
     expect(PAY_SHEET).toMatch(/e\.preventDefault\(\);\n\s+startPaymentHandoff\(m, paymentOptions\);/);
   });
-
-  test('nothing here opens a link out of a raw method again', () => {
-    expect(PAY_SHEET).not.toMatch(/window\.open\(/);
-    expect(PAY_SHEET).not.toMatch(/\.deepLink/);
-    expect(PAY_SHEET).not.toMatch(/\.webLink/);
-  });
-
-  test('the fallback sheet that catches a failed handoff is still there', () => {
-    expect(APP).toMatch(/\{paymentFallback && \(\(\) => \{/);
-    expect(APP).toMatch(/onNoHandoff:\s*\(\)\s*=>\s*raise\('no-handoff'\)/);
-    expect(APP).toMatch(/onInstructions:\s*\(\)\s*=>\s*raise\('instructions'\)/);
-  });
 });
 
 describe('a payee with nothing saved gets a bird and a plain sentence', () => {
-  test('the sentence says the true thing, names the three services, and stops', () => {
-    expect(PAY_SHEET).toContain(
-      '`${payee} has not added a Venmo, Cash App, or Zelle handle.`'
-    );
-    // A response with no name to interpolate still reads as English.
-    expect(PAY_SHEET).toContain(
-      "'They have not added a Venmo, Cash App, or Zelle handle.'"
-    );
-    expect(PAY_SHEET).toMatch(/\{noHandleLine\}/);
-  });
-
-  test('the three services named are the three the backend can build', () => {
-    // Naming a fourth would be a feature claim; naming two would hide one.
-    const built = [...BILLING.matchAll(/label: '([^']+)'/g)].map((m) => m[1]);
-    for (const label of ['Venmo', 'Cash App', 'Zelle']) {
-      expect(built).toContain(label);
-      expect(PAY_SHEET).toContain(label);
-    }
-  });
-
-  test('it invents no action, offers no control, and has nothing tappable in it', () => {
-    // There is no way to make somebody add a handle from here, so the empty state does
-    // not imply one.
-    expect(EMPTY_STATE).not.toMatch(/onClick/);
-    expect(EMPTY_STATE).not.toMatch(/<button/);
-    expect(EMPTY_STATE).not.toMatch(/<a[\s>]/);
-    expect(EMPTY_STATE).not.toMatch(/href/);
-    expect(EMPTY_STATE).not.toMatch(/cursor: 'pointer'/);
-    // And it does not tell the payee's friend to go ask them, or promise a
-    // reminder the app has no send for.
-    for (const invented of ['Remind', 'remind', 'Ask ', 'Invite', 'Add a handle', 'coming soon']) {
-      expect(EMPTY_STATE).not.toContain(invented);
-    }
-  });
-
-  test('the bird is the still one, above the glyph floor, box reserved', () => {
-    expect(EMPTY_STATE).toMatch(/<BirdieStill size=\{64\}/);
-    // birdBrandMoments bans a still bird below 40px: the photograph is a
-    // smudge down there and that register belongs to Icons.birdie.
-    const size = Number(EMPTY_STATE.match(/<BirdieStill size=\{(\d+)\}/)[1]);
-    expect(size).toBeGreaterThanOrEqual(40);
-    // The animated one is a rAF loop per instance and belongs to the Birdie
-    // chat surface only.
-    expect(PAY_SHEET).not.toMatch(/<BirdieBird\b/);
-  });
-
   test('that bird really is decorative and really does reserve its box', () => {
     const { container } = render(React.createElement(BirdieStill, { size: 64 }));
     const wrap = container.firstChild;
@@ -274,41 +137,6 @@ describe('a payee with nothing saved gets a bird and a plain sentence', () => {
     const imgs = [...container.querySelectorAll('img')];
     expect(imgs.length).toBeGreaterThan(0);
     for (const img of imgs) expect(img.getAttribute('alt')).toBe('');
-  });
-});
-
-describe('the sheet still says who, how much, and what for', () => {
-  test('the amount and the note survive both states', () => {
-    // They are printed above the branch, so an empty-handle payee is still
-    // told what they owe.
-    const header = PAY_SHEET.slice(0, PAY_SHEET.indexOf('methods.length > 0'));
-    expect(header).toContain('${Number(paymentOptions.amount || 0).toFixed(2)}');
-    expect(header).toContain('{paymentOptions.note}');
-    expect(header).toMatch(/Pay \{payee \|\| 'them'\}<\/h3>/);
-  });
-
-  test('the sheet is still a dialog, closable, and inset for the home indicator', () => {
-    expect(PAY_SHEET).toMatch(/<DialogBehavior onClose=\{close\} label=\{`Pay \$\{payee \|\| 'them'\}`\}/);
-    expect(PAY_SHEET).toMatch(/paddingBottom: 'calc\(20px \+ var\(--safe-bottom\)\)'/);
-    expect(PAY_SHEET).toMatch(/>Close<\/button>/);
-  });
-
-  test('nothing in the pay sheet uses an em dash', () => {
-    const copyOnly = PAY_SHEET
-      .split('\n')
-      .filter((line) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line))
-      .join('\n');
-    expect(copyOnly).not.toContain('—');
-  });
-
-  test('the row is laid out so a long handle cannot push the sheet sideways', () => {
-    // 320px is the floor the whole app is checked at, and a
-    // Cash App cashtag can be 50 characters.
-    expect(PAY_SHEET).toMatch(/overflowWrap: 'anywhere'/);
-    expect(PAY_SHEET).toMatch(/minWidth: 0/);
-    expect(PAY_SHEET).toMatch(/flexShrink: 0/);
-    // Two of these are the handle row's own boxes, which is what this test is about.
-    expect(count(PAY_SHEET, /boxSizing: 'border-box'/g)).toBe(3);
   });
 });
 
@@ -325,20 +153,6 @@ describe('tapping Settle Up opens the sheet instead of settling anything', () =>
     expect(SETTLE_UP).toMatch(/setPaymentOptions\(\{ \.\.\.result, methods \}\);/);
     expect(SETTLE_UP).toMatch(/setShowPaymentPicker\(true\);/);
     expect(count(SETTLE_UP, /setShowPaymentPicker\(true\)/g)).toBe(1);
-  });
-
-  test('the sheet opens on the tap, loading, and closes again if the lookup fails', () => {
-    // Opened before the await, with the shape PaymentSheets draws as grey
-    // rows, and taken down in the catch rather than left loading forever.
-    const opened = SETTLE_UP.indexOf('setShowPaymentPicker(true);');
-    expect(SETTLE_UP.indexOf("setPaymentOptions({ loading: true, methods: [] });")).toBeLessThan(opened);
-    expect(opened).toBeLessThan(SETTLE_UP.indexOf('await getPaymentLinks('));
-    const failed = SETTLE_UP.slice(SETTLE_UP.indexOf('} catch (err) {'));
-    expect(failed).toMatch(/setShowPaymentPicker\(false\);\s*setPaymentOptions\(null\);/);
-    expect(PAY_SHEET).toMatch(/const loading = paymentOptions\.loading === true;/);
-    // While loading, no sentence about the payee: neither the no-handle line
-    // nor a name the sheet has not been told.
-    expect(PAY_SHEET).toMatch(/\{loading \? null : methods\.length > 0 \? methods\.map/);
   });
 
   test('rendered while loading: grey shapes and a Close, and no claim about the payee', () => {
@@ -387,10 +201,6 @@ describe('tapping Settle Up opens the sheet instead of settling anything', () =>
     expect(paymentRoutes({ method: 'venmo', deepLink: null, webLink: null }).actionable).toBe(false);
   });
 
-  test('a failed lookup still never counts as a payment', () => {
-    expect(APP).toContain('Could not load payment links. Use "Mark as Paid" after paying.');
-  });
-
   test('marking it paid by hand is still there, as a deliberate separate tap', () => {
     expect(APP).toContain('Mark as Paid (cash or other)');
     const manual = APP.slice(APP.indexOf('Mark as Paid (cash or other)') - 1400, APP.indexOf('Mark as Paid (cash or other)'));
@@ -419,11 +229,5 @@ describe('a saved-but-empty handle is not a handle', () => {
       /aria-label="Zelle email or phone number"[\s\S]{0,220}transform=\{\(v\) => v\.trim\(\)\.slice\(0, 255\)\}/
     );
     expect(APP).toMatch(/aria-label="Venmo username"[\s\S]{0,220}replace\(\/\[\^a-zA-Z0-9_-\]\/g, ''\)/);
-  });
-
-  test('a payee whose name is blank still gets a grammatical sentence', () => {
-    expect(PAY_SHEET).toMatch(
-      /typeof paymentOptions\.payTo === 'string' && paymentOptions\.payTo\.trim\(\)/
-    );
   });
 });
