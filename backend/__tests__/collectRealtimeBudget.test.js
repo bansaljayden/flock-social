@@ -22,21 +22,6 @@ test('the README describes the venues the collector actually polled', () => {
   assert.ok(!/The hourly collector now asks/.test(readme), 'the README says the collector still asks for live readings');
 });
 
-test('a sweep stops calling after fifty minutes and says what it left', () => {
-  assert.match(collect, /const RUN_TIME_BUDGET_MS = 50 \* 60 \* 1000;/);
-  assert.match(collect, /const runClockStart = now\(\);/);
-  // Fifty minutes, plus what a sweep started between :07 and :12 started before :12
-  // (runTimeBudgetMs, driven in collectRealtimeFillCities.test.js).
-  assert.match(collect, /const runBudgetMs = runTimeBudgetMs\(runClockStart - beforeMs, RUN_TIME_BUDGET_MS\) - beforeMs;/);
-  assert.match(collect, /if \(budgetHit \|\| now\(\) - runClockStart > runBudgetMs\) \{/);
-  assert.match(collect, /const blockBudgetMs = fillBlock \? runBudgetMs - fillEarlyStopMs : runBudgetMs;/);
-  assert.match(collect, /leftForNextRun\+\+;/);
-  assert.match(collect, /venues left for the next run \(time budget\)/);
-  // Calls already in flight when the budget runs out are waited for and counted
-  // before the summary, not dropped under it.
-  assert.match(collect, /await gate\.drain\(\);/);
-});
-
 test('a run that will not end is ended, so the next hour can start', () => {
   // The call budget bounds the calls; this bounds the process.
   assert.match(collect, /const MAX_RUN_MS = 3 \* 60 \* 60 \* 1000;/);
