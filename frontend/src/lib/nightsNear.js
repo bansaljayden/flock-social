@@ -27,9 +27,9 @@ export const nightsDay = (now = new Date()) => localDayString(now);
 const ICONS = [
   ['mic', /karaoke|open mic|comedy|poetry/i],
   ['music', /music(?! (?:bingo|trivia|quizzo))|\bdj\b|jazz|piano|\bjam\b|vinyl|\bbands?\b|salsa|dancing/i],
-  ['sports', /bowling|skat/i],
+  ['sports', /bowling|skat|climb|\bjump\b|\bski\b/i],
   ['helpCircle', /trivia|quiz/i],
-  ['gamepad', /bingo|game/i],
+  ['gamepad', /bingo|game|pinball|laser|arcade/i],
 ];
 
 /** The icon (components/ui/Icons.js) for what is on, by its name. */

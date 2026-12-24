@@ -1,5 +1,6 @@
 // The words and links of /new-years-eve (NewYearsEve.js), from the places in newYearsEve.json.
 import { NEW_YEARS_EVE } from './tonightNow';
+import { ownerOf } from './ownersNights';
 
 // id, its heading, its word in a title.
 const KINDS = [
@@ -15,6 +16,19 @@ const YEAR = NEW_YEARS_EVE.slice(0, 4);
 
 /** The start form's own limit (StartPlan.js). */
 export const PICKS_MAX = 4;
+
+const samePlace = (a) => (b) => a.n === b.n && a.t === b.t;
+
+/** An area with the parties that owners have changed since the site was built (ownersNights.js). */
+export const asOwnersSay = (area, owners) => {
+  if (owners.size === 0) return area;
+  const stands = (place) => ownerOf(owners, place).same.some(([day, at]) => day === NEW_YEARS_EVE && at === place.at);
+  const owned = area.places.filter((place) => ownerOf(owners, place));
+  const changed = owned.filter((place, i) => owned.findIndex(samePlace(place)) === i).flatMap((place) => ownerOf(owners, place).nights
+    .filter(([, , , , until]) => until === NEW_YEARS_EVE)
+    .map(([, at, w]) => ({ n: place.n, t: place.t, u: place.u, k: place.k, w, at })));
+  return { ...area, places: [...area.places.filter((place) => !ownerOf(owners, place) || stands(place)), ...changed] };
+};
 
 /** An area's places by kind, each kind in clock order. */
 export const groupsOf = (area) => KINDS.map(([id, title]) => ({

@@ -31,6 +31,9 @@ export const eventPickerBounds = (now = new Date()) => ({
 const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const daysBetween = (from, to) => Math.round((midnight(to) - midnight(from)) / DAY_MS);
 const weekdayName = (day) => day.toLocaleDateString('en-US', { weekday: 'long' });
+// "Every Tuesday", and from when while the next one is a week off or more.
+const everyWeek = (day, now) => `Every ${weekdayName(day)}${daysBetween(now, day) >= 7
+  ? ` from ${day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}`;
 
 // "Today", "Tomorrow", a weekday inside the coming week, or "Sat, Nov 1". A weekly event is
 // "Every Tuesday" on any day but its own and the one before.
@@ -39,7 +42,7 @@ export const eventDayLabel = (text, now = new Date(), { nights = true, weekly = 
   if (!day) return null;
   const today = midnight(now);
   const days = daysBetween(now, day);
-  if (weekly && days < 7 && days !== 0 && days !== 1) return `Every ${weekdayName(day)}`;
+  if (weekly && days !== 0 && days !== 1) return everyWeek(day, now);
   if (days === -1) return nights ? 'Last night' : 'Yesterday';
   if (days === 0) return 'Today';
   if (days === 1) return 'Tomorrow';
@@ -67,13 +70,11 @@ export const eventWhenLine = (date, time, now = new Date(), kind) => {
   return [typeof date === 'string' ? date.trim() : '', t].filter(Boolean).join(' · ');
 };
 
-// A weekly event in the owner's list, by its first date: "Every Tuesday · 7 PM", and from when
-// while that date is still over a week off.
+// A weekly event as its owner sees it, by its first date: never "Today".
 export const weeklyWhenLine = (firstDate, time, now = new Date()) => {
   const day = parseEventDay(firstDate);
   if (!day) return eventWhenLine(firstDate, time, now);
-  const from = daysBetween(now, day) >= 7 ? ` from ${day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : '';
-  return [`Every ${weekdayName(day)}${from}`, timeShown(time)].filter(Boolean).join(' · ');
+  return [everyWeek(day, now), timeShown(time)].filter(Boolean).join(' · ');
 };
 
 // The day and hour a plan made from an event on a card starts with: { day: 'YYYY-MM-DD', time: '7 PM'

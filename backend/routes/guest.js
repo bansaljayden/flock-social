@@ -34,6 +34,7 @@ const {
 // vote and a new guest RSVP below take the same one before they write.
 const { broadcastGuestVote, VOTE_PLAN_LOCK_SQL, VOTE_WRITE_LOCK_SQL, votingClosedFor } = require('./venues');
 const { pushIfOffline } = require('../services/pushHelper');
+const { listedIdFor } = require('../services/listedNights');
 // The budget door for a guest runs the member door's settle and publication
 // (routes/budget.js exports them for exactly this), so there is one of each.
 const {
@@ -517,9 +518,10 @@ const WEB_PLAN_MAX_DAYS_AHEAD = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Counted in web_plan_starts (migration 144), a row for each plan made: keeping a plan or taking
 // one down gives nothing back, and a deploy does not hand anybody a fresh allowance.
-const WEB_PLANS_PER_ADDRESS_PER_HOUR = 5;
-const WEB_PLANS_PER_ADDRESS_PER_DAY = 15;
-const WEB_PLANS_PER_DAY = 300;
+// Everybody on one bar's Wi-Fi, or one school's, is the same address.
+const WEB_PLANS_PER_ADDRESS_PER_HOUR = 30;
+const WEB_PLANS_PER_ADDRESS_PER_DAY = 100;
+const WEB_PLANS_PER_DAY = 1500;
 
 // flocks.web_ip_hash marks a plan started on the website and holds one of these two words, never
 // anything made from an address: members read the whole row (routes/flocks.js selects f.*).
@@ -676,7 +678,7 @@ router.post('/',
       const venue = req.body.venue || null;
       const given = [...(venue ? [venue] : []), ...(req.body.otherPlaces || [])];
       if (given.some((p) => !p || !p.name)) return res.status(400).json({ error: 'Invalid place' });
-      const places = distinctPlaces(given.map((p) => ({ name: p.name, placeId: p.placeId || null })));
+      const places = distinctPlaces(given.map((p) => ({ name: p.name, placeId: p.placeId || listedIdFor(p.name) })));
       const pinned = places.length === 1 ? places[0] : null;
       const venueAddress = venue && venue.address ? venue.address : null;
 
@@ -2191,4 +2193,6 @@ module.exports = {
   KEPT_WEB_PLAN,
   WEB_PLAN_PLACE_MAX,
   WEB_PLANS_PER_ADDRESS_PER_HOUR,
+  WEB_PLANS_PER_ADDRESS_PER_DAY,
+  WEB_PLANS_PER_DAY,
 };

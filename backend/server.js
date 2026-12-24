@@ -534,10 +534,11 @@ const authLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
 // it keys on the ACCOUNT and therefore has to reuse that function rather than
 // grow a second copy of it. See the Birdie block below.
 
-// The website's QR page asks for a venue's name signed out. It has its own bucket, so a crowd on
-// one venue's Wi-Fi never spends the signed-in searches' allowance.
+// The website asks for a venue's name (its QR page) and for owners' nights (its lists) signed out.
+// They have their own bucket, so a crowd on one venue's Wi-Fi never spends the signed-in searches'
+// allowance.
 // Express matches paths without regard to case, so this does too.
-const VENUE_NAME_ROUTE = /^\/api\/venues\/public-name\//i;
+const VENUE_NAME_ROUTE = /^\/api\/venues\/public-(?:name\/|nights(?:[/?]|$))/i;
 const venueSearchLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: 60 * 1000,
   max: 120,
@@ -713,6 +714,7 @@ const clientCrashLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
 // all. It is the one shared apiLimiter bucket, charged once per request.
 app.use('/api/auth', authLimiter, apiLimiter, authRoutes);
 app.use('/api/venues/public-name', venueNameLimiter);
+app.use('/api/venues/public-nights', venueNameLimiter);
 app.use('/api/venues', venueSearchLimiter, venueSearchRoutes); // Before /api catch-all — photo proxy needs no auth
 app.use('/api/flocks', apiLimiter, flockRoutes);
 app.use('/api/revenuecat', revenuecatRoutes);                  // RevenueCat webhook (shared-secret, no JWT) — before messages catch-all

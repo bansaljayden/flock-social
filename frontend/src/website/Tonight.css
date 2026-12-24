@@ -155,6 +155,9 @@
 .tn-list[data-show="karaoke"] a.tn-kind[data-kind="karaoke"],
 .tn-list[data-show="open-mic"] a.tn-kind[data-kind="open-mic"],
 .tn-list[data-show="bingo"] a.tn-kind[data-kind="bingo"],
+.tn-list[data-show="bowling"] a.tn-kind[data-kind="bowling"],
+.tn-list[data-show="skating"] a.tn-kind[data-kind="skating"],
+.tn-list[data-show="games"] a.tn-kind[data-kind="games"],
 .tn-list[data-show="other"] a.tn-kind[data-kind="other"] {
   background: var(--tn-fill);
   border-color: var(--tn-fill);
@@ -165,6 +168,9 @@
 .tn-list[data-show="karaoke"] .tn-row:not([data-kind~="karaoke"]),
 .tn-list[data-show="open-mic"] .tn-row:not([data-kind~="open-mic"]),
 .tn-list[data-show="bingo"] .tn-row:not([data-kind~="bingo"]),
+.tn-list[data-show="bowling"] .tn-row:not([data-kind~="bowling"]),
+.tn-list[data-show="skating"] .tn-row:not([data-kind~="skating"]),
+.tn-list[data-show="games"] .tn-row:not([data-kind~="games"]),
 .tn-list[data-show="other"] .tn-row:not([data-kind~="other"]) { display: none; }
 /* A rule of its own: a browser without :has() drops the whole list it is in. */
 .tn-list[data-show="trivia"] .tn-day:not(:has([data-kind~="trivia"])),
@@ -172,6 +178,9 @@
 .tn-list[data-show="karaoke"] .tn-day:not(:has([data-kind~="karaoke"])),
 .tn-list[data-show="open-mic"] .tn-day:not(:has([data-kind~="open-mic"])),
 .tn-list[data-show="bingo"] .tn-day:not(:has([data-kind~="bingo"])),
+.tn-list[data-show="bowling"] .tn-day:not(:has([data-kind~="bowling"])),
+.tn-list[data-show="skating"] .tn-day:not(:has([data-kind~="skating"])),
+.tn-list[data-show="games"] .tn-day:not(:has([data-kind~="games"])),
 .tn-list[data-show="other"] .tn-day:not(:has([data-kind~="other"])) { display: none; }
 
 .tn-more + .tn-more { margin-top: 28px; }

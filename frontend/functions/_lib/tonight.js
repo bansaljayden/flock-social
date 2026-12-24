@@ -1,22 +1,23 @@
 // The weekly nights pages (website/Tonight.js) for the day they are asked for. The file was made on
-// the day of the build, so today, the holidays ahead, the nights that have begun since and the kind
-// of night the link names go in here. New Year's Eve's pages (website/NewYearsEve.js) are served as
+// the day of the build, so today, the holidays ahead, the nights that have begun or ended since and
+// the kind of night the link names go in here. New Year's Eve's pages (website/NewYearsEve.js) are served as
 // they are until the night is over.
 import { eveAhead, nightNow } from '../../src/website/tonightNow.js';
 import EVE_AREAS from '../../src/website/newYearsEveAreas.json';
 
 const LIST = /(<div class="tn-list" data-day=")[a-z]*(" data-show=")[a-z-]*"/;
 const NOTE = /(<p class="tn-note" data-for="([a-z]+)">)[^<]*/g;
-const LATER = / data-from="([\d-]+)" hidden=""/g;
+const DATED = /(<li class="tn-row" data-kind="[a-z -]*")(?: data-from="([\d-]+)")?(?: data-until="([\d-]+)")?(?: hidden="")?>/g;
 const EVE = /<p class="tn-eve">.*?<\/p>/;
 
 export function forTonight(html, show, now = new Date()) {
-  const { day, through, notes } = nightNow(now);
+  const { day, date, through, notes } = nightNow(now);
   const kind = /^[a-z-]+$/.test(show || '') && html.includes('class="tn-kind" data-kind="' + show + '"') ? show : '';
   return html
     .replace(LIST, (all, before, between) => before + day + between + kind + '"')
     .replace(NOTE, (all, open, id) => open + (notes[id] || ''))
-    .replace(LATER, (all, from) => (from > through ? all : ''))
+    .replace(DATED, (all, row, from, until) => row + (from > through ? ' data-from="' + from + '"' : '')
+      + (until ? ' data-until="' + until + '"' : '') + (from > through || until < date ? ' hidden=""' : '') + '>')
     .replace(EVE, (all) => (eveAhead(now) ? all : ''));
 }
 

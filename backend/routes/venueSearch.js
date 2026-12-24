@@ -45,6 +45,7 @@ const {
 const { lookupPoiPlace, normalizePoiName } = require('../services/poiPlaceResolver');
 const { placesOnFlockNear } = require('../services/venuesOnFlock');
 const { nightsNear } = require('../services/nightsNear');
+const { nightsOfOwners } = require('../services/listedNights');
 const { upcomingVenueEvents } = require('../services/upcomingVenueEvents');
 const { venueEventIsOver21, viewerKnownOver21 } = require('../utils/over21');
 // The photo cache and the photo money, both durable, both in Postgres.
@@ -804,6 +805,18 @@ router.get('/public-name/:placeId', async (req, res) => {
   } catch (err) {
     console.error('Venue public name error:', err);
     return res.status(500).json({ error: 'Could not load this venue' });
+  }
+});
+
+// GET /api/venues/public-nights, before the sign-in gate too: what the owners of the places on
+// flockcorp.com/tonight and /new-years-eve have changed since those pages were built.
+router.get('/public-nights', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    return res.json({ places: await nightsOfOwners() });
+  } catch (err) {
+    console.error('Owners nights error:', err);
+    return res.status(500).json({ error: 'Could not load these nights' });
   }
 });
 

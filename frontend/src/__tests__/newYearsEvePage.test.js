@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
-const { render, screen, fireEvent, cleanup, within } = require('@testing-library/react');
+const { act, render, screen, fireEvent, cleanup, within } = require('@testing-library/react');
 const DATA = require('../website/newYearsEve.json');
 const AREA_IDS = require('../website/newYearsEveAreas.json');
 const TONIGHT = require('../website/tonight.json');
@@ -41,6 +41,46 @@ afterEach(() => {
   cleanup();
   jest.useRealTimers();
   window.history.pushState(null, '', '/');
+});
+
+describe('a place somebody runs on Flock', () => {
+  const area = areaOf('lehigh-valley');
+  const once = (p) => area.places.filter((q) => q.n === p.n).length === 1;
+  const [place, other] = area.places.filter((p) => p.p && once(p));
+  const rowOf = (container, name) => [...container.querySelectorAll('.tn-row')].find((row) => row.querySelector('.tn-place').textContent === name);
+  const answer = (...places) => { global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ places }) })); };
+  const says = (p, same, nights = []) => ({ name: p.n, town: p.t, same, nights });
+  afterEach(() => { delete global.fetch; });
+
+  test('has the hour and the name its account gives, and no price that was read before', async () => {
+    answer(
+      says(place, [], [['thu', '22:45', 'Masked ball', NEW_YEARS_EVE, NEW_YEARS_EVE], ['tue', '19:00', 'Trivia', '2027-01-05'], ['wed', '19:00', 'Party eve', '2026-12-30', '2026-12-30']]),
+      says(other, [[NEW_YEARS_EVE, other.at]]),
+    );
+    const { container } = open('/new-years-eve/lehigh-valley');
+    await act(async () => {});
+    const row = rowOf(container, place.n);
+    expect([row.querySelector('.tn-hour').textContent, row.querySelector('.tn-what').textContent]).toEqual(['10:45 PM', expect.stringMatching(/^Masked ball/)]);
+    expect(row.querySelector('.tn-place')).toHaveAttribute('href', place.u);
+    expect(rowOf(container, other.n).textContent).toContain(other.p);
+    expect(container.querySelectorAll('.tn-row')).toHaveLength(area.places.length);
+    expect(asked(within(row).getByRole('button').getAttribute('href')).get('at')).toBe('22:45');
+  });
+
+  test('is gone once its owner takes the party off, and out of a plan it was added to', async () => {
+    let tell;
+    global.fetch = jest.fn(() => new Promise((resolve) => { tell = resolve; }));
+    const { container } = open('/new-years-eve/lehigh-valley');
+    fireEvent.click(within(rowOf(container, place.n)).getByRole('button'));
+    fireEvent.click(within(rowOf(container, other.n)).getByRole('button'));
+    expect(bar().textContent).toContain('2 of 4');
+    await act(async () => { tell({ ok: true, json: async () => ({ places: [says(place, [])] }) }); });
+    expect(rowOf(container, place.n)).toBeUndefined();
+    expect(bar().textContent).toContain('1 of 4');
+    expect(bar().textContent).not.toContain(place.n);
+    fireEvent.click(within(rowOf(container, other.n)).getByRole('button'));
+    expect(bar()).toBeNull();
+  });
 });
 
 describe('the places', () => {

@@ -5,7 +5,8 @@ import DATA from './tonight.json';
 import EVE_AREAS from './newYearsEveAreas.json';
 import NightsPage, { AreaLinks, AreasByState } from './NightsPage';
 import { eveAhead, nightNow } from './tonightNow';
-import { headOf, hourText, inTown, kindsIn, kindsOf, nightsByDay, startHref } from './tonightList';
+import { useOwners } from './ownersNights';
+import { asOwnersSay, headOf, hourText, inTown, kindsIn, kindsOf, nightsByDay, startHref } from './tonightList';
 
 const FIX = { label: 'Add or fix a night', subject: 'A night for flockcorp.com/tonight' };
 
@@ -23,13 +24,13 @@ function useNight() {
   return night;
 }
 
-// A night can have a first date. It is in the file from the start and shows in the week it begins:
-// functions/_lib/tonight.js takes the two marks off when that week comes.
-function Night({ area, place, night, through }) {
-  const [, at, what, from] = night;
+// A night can have a first date and a last one. It is in the file all along and shows from the week
+// it begins in until it is over: functions/_lib/tonight.js keeps these marks to the day.
+function Night({ area, place, night, date, through }) {
+  const [, at, what, from, until] = night;
   const later = from > through;
   return (
-    <li className="tn-row" data-kind={kindsOf(what).join(' ')} data-from={later ? from : undefined} hidden={later}>
+    <li className="tn-row" data-kind={kindsOf(what).join(' ')} data-from={later ? from : undefined} data-until={until} hidden={later || until < date}>
       <span className="tn-hour">{hourText(at)}</span>
       <span className="tn-words">
         <a className="tn-place" href={place.u}>{place.n}</a>
@@ -41,9 +42,11 @@ function Night({ area, place, night, through }) {
 }
 
 function AreaNights({ area }) {
-  const { day, through, notes } = useNight();
-  const days = useMemo(() => nightsByDay(area), [area]);
-  const kinds = useMemo(() => kindsIn(area), [area]);
+  const { day, date, through, notes } = useNight();
+  const owners = useOwners();
+  const now = useMemo(() => asOwnersSay(area, owners), [area, owners]);
+  const days = useMemo(() => nightsByDay(now), [now]);
+  const kinds = useMemo(() => kindsIn(now), [now]);
   const [show, setShow] = useState(() => {
     const asked = new URLSearchParams(window.location.search).get('show');
     return kinds.some(([id]) => id === asked) ? asked : '';
@@ -67,7 +70,7 @@ function AreaNights({ area }) {
           <section key={id} className="tn-day" id={id} data-day={id} aria-labelledby={`tn-${id}`}>
             <h2 id={`tn-${id}`}>{name} <span className="tn-now">Tonight</span></h2>
             <p className="tn-note" data-for={id}>{notes[id] || ''}</p>
-            <ul>{nights.map(({ place, night }) => <Night key={`${place.n} ${place.t} ${night.join(' ')}`} area={area} place={place} night={night} through={through} />)}</ul>
+            <ul>{nights.map(({ place, night }) => <Night key={`${place.n} ${place.t} ${night.join(' ')}`} area={area} place={place} night={night} date={date} through={through} />)}</ul>
           </section>
         ))}
       </div>

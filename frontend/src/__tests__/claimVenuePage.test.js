@@ -78,13 +78,14 @@ test('it shows the nights the account starts with, four at most, and no list wit
   const weekday = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-US', { weekday: 'long' }); };
   const trivia = { title: 'Trivia night', event_date: soon(3), event_time: '7 PM', starts_at: '19:00', repeats_weekly: true };
   const eve = { title: "New Year's Eve party", event_date: soon(4), event_time: '9 PM', starts_at: '21:00' };
-  answers.invite = () => json(200, { ...LANES, nights: [trivia, eve] });
+  const tonight = { ...trivia, title: 'Open mic', event_date: soon(0) };
+  answers.invite = () => json(200, { ...LANES, nights: [tonight, trivia, eve] });
   openAt(`#${TOKEN}`);
   const { unmount } = render(<ClaimVenuePage />);
   const list = await screen.findByRole('region', { name: 'Already on your Flock page' });
   const rows = () => [...document.querySelectorAll('section[aria-labelledby="claim-nights"] li')].map((li) => li.textContent);
   expect(list).toBeInTheDocument();
-  expect(rows()).toEqual([`Trivia nightEvery ${weekday(3)} · 7 PM`, `New Year's Eve party${weekday(4)} · 9 PM`]);
+  expect(rows()).toEqual([`Open micEvery ${weekday(0)} · 7 PM`, `Trivia nightEvery ${weekday(3)} · 7 PM`, `New Year's Eve party${weekday(4)} · 9 PM`]);
   unmount();
 
   answers.invite = () => json(200, { ...LANES, nights: ['18:00', '19:00', '20:00', '21:00', '22:00', '23:00'].map((at) => ({ ...trivia, starts_at: at })) });
