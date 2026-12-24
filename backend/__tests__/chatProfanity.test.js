@@ -42,5 +42,5 @@ test('the four chat doors use the chat list and nothing else does', () => {
   assert.match(messages, /rejectIfProfaneVenue\(res, venue_name, venue_id\)/, 'venue text keeps the venue screen');
   assert.match(handlers, /if \(!moderateChatText\(message_text\)\.allowed\) \{/);
   assert.match(handlers, /if \(!moderateChatText\(text\)\.allowed\) \{/);
-  assert.match(handlers, /moderateText\(venue_name\)\.allowed/, 'venue text keeps the full list on the socket too');
+  assert.match(handlers, /moderateVenueText\(venue_name, venue_id\)\.allowed/, 'venue text keeps the venue screen on the socket too');
 });
