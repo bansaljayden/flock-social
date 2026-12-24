@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const { listen } = require('./helpers/testServer');
 
 process.env.JWT_SECRET = 'test-secret-for-flock-sanitize-tests';
 delete process.env.FIREBASE_SERVICE_ACCOUNT; // keep push a no-op
@@ -230,9 +231,7 @@ app.use('/internal/flocks', flocksRouter);
 
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
+test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((resolve) => server.close(resolve)));
 test.after(() => { pool.query = realQuery; return pool.end().catch(() => {}); });
 test.beforeEach(reset);

@@ -8,6 +8,7 @@ const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen } = require('./helpers/testServer');
 const bcrypt = require('bcrypt');
 
 const EP = require('embedded-postgres');
@@ -59,10 +60,8 @@ test.before(async () => {
   // The moderation console's readers, for section 3: what a moderator is shown
   // once the plan a report was filed in is gone.
   app.use('/api/admin', require('../routes/admin'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  server = http.createServer(app);
+  base = await listen(server);
 });
 
 test.after(async () => {
