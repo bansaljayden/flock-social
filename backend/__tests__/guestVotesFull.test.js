@@ -11,6 +11,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen } = require('./helpers/testServer');
 
 const EP = require('embedded-postgres');
 const EmbeddedPostgres = EP.default || EP;
@@ -80,10 +81,8 @@ test.before(async () => {
   app.use('/api/flocks', require('../routes/flocks'));
   app.use('/api/guest', require('../routes/guest').router);
   app.use('/api/flocks', venues);
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  server = http.createServer(app);
+  base = await listen(server);
 });
 
 test.after(async () => {
