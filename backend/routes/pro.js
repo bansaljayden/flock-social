@@ -5,7 +5,8 @@
 // one record of who is Pro lives in RevenueCat, and routes/revenuecat.js for
 // the one writer.
 const express = require('express');
-const { body, validationResult } = require('express-validator');
+const { body } = require('express-validator');
+const { rejectInvalid } = require('../validators/shape');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 const { getPremiumState } = require('../services/entitlements');
@@ -125,8 +126,7 @@ router.post('/checkout', [
   body('code').optional({ values: 'null' }).isString().matches(/^[A-Za-z0-9]{3,32}$/).withMessage('That code is not valid.'),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    if (rejectInvalid(req, res)) return;
     const checkout = billing.webCheckout(req.user.id);
     if (!checkout.ready) {
       return res.status(503).json({ error: 'Flock Pro is not on sale on the web yet.', code: 'CHECKOUT_OFF' });
@@ -186,8 +186,7 @@ router.post('/confirm', [
     .withMessage('That checkout reference is not valid.'),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    if (rejectInvalid(req, res)) return;
     if (!billing.stripeConfigured()) {
       return res.status(503).json({ error: 'Web billing is not available right now.', code: 'BILLING_OFF' });
     }
