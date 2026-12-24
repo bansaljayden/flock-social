@@ -7,7 +7,7 @@ import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { APPLE_LIMITS, mintAscJwt } from '../asc-upload/lib.mjs';
 import {
-  ApiError, EXIT, RefusedError, UsageError, checkOptions, finishPlan as finish, makeMain, readOptions, redactor,
+  ApiError, EXIT, RefusedError, UsageError, checkOptions, finishPlan as finish, jsonClient, makeMain, readOptions, redactor,
   runIfMain, stripBom,
 } from '../lib/cli.mjs';
 
@@ -235,33 +235,11 @@ function tokenSource(cfg) {
   };
 }
 
-/** The API client. GETs retry twice on 429 and 5xx; writes are never retried. */
+const describe = (json) => (json && Array.isArray(json.errors)
+  ? json.errors.map((e) => [e.code, e.detail || e.title].filter(Boolean).join(': ')).join('; ') : '');
+
 export function makeClient({ fetchImpl, token, sleep, base = API_BASE }) {
-  async function request(method, p, body) {
-    const retries = method === 'GET' ? 2 : 0;
-    for (let attempt = 0; ; attempt += 1) {
-      const res = await fetchImpl(base + p, {
-        method,
-        headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(60000),
-      });
-      const text = await res.text();
-      let json = null;
-      if (text) {
-        try { json = JSON.parse(text); } catch { json = null; }
-      }
-      if (res.ok) return json || {};
-      if (attempt < retries && (res.status === 429 || res.status >= 500)) {
-        await sleep(2000 * (attempt + 1));
-        continue;
-      }
-      const detail = json && Array.isArray(json.errors)
-        ? json.errors.map((e) => [e.code, e.detail || e.title].filter(Boolean).join(': ')).join('; ')
-        : text.slice(0, 300);
-      throw new ApiError(`${method} ${p} -> HTTP ${res.status}${detail ? `: ${detail}` : ''}`, res.status, json && json.errors);
-    }
-  }
+  const request = jsonClient({ fetchImpl, base, headers: () => ({ Authorization: `Bearer ${token()}` }), sleep, describe });
   async function getAll(p) {
     const data = [];
     const included = [];

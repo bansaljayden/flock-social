@@ -172,7 +172,7 @@ function describe(json, res) {
 
 function makeClient({ fetchImpl, token, sleep }) {
   const request = jsonClient({
-    fetchImpl, base: API_BASE, headers: { Authorization: `Bearer ${token}` }, sleep, describe,
+    fetchImpl, base: API_BASE, headers: () => ({ Authorization: `Bearer ${token}` }), sleep, describe,
     ok: (res, json) => res.ok && !(json && json.success === false),
   });
   return {
