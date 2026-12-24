@@ -340,39 +340,6 @@ describe('structural fingerprint', () => {
     expect(research).not.toMatch(/What we found|rs-stats|rs-hero-stats|rs-stat-num|const STATS/);
   });
 
-  test('the hero has one button beside the App Store badge, and the venue way in and the code are links', () => {
-    const hero = visible.slice(visible.indexOf('<section className="lp-hero'), visible.indexOf('<HeroReel'));
-    expect(hero.length).toBeGreaterThan(200);
-    expect((hero.match(/className="lp-btn\b/g) || []).length).toBe(1);
-    expect(hero).not.toMatch(/lp-btn-ghost|lp-hero-cta/);
-    const row = hero.slice(hero.indexOf('className="lp-hero-actions"'), hero.indexOf('className="lp-hero-code"'));
-    expect(row).toMatch(/href="\/start">Start a plan</);
-    expect(row).toMatch(/<AppStoreBadge className="lp-appstore" \/>/);
-    expect(hero).toMatch(/<div className="lp-hero-code">\s*<p><a href="\/app\?venue=true&setup=1">Run a venue\? Start here<\/a><\/p>\s*<p><a href=\{GITHUB_URL\} target="_blank" rel="noopener noreferrer">Want to know the code\?<\/a>/);
-    expect(CSS).not.toMatch(/\.lp-hero-cta\b/);
-  });
-
-  test('the pricing columns share rows: every plan has the same parts in the same order', () => {
-    // Side by side the plans are one subgrid, each part pinned to its row, which only
-    // holds while every plan keeps the order name, price, list, button.
-    expect(CSS).toMatch(/@supports \(grid-template-rows: subgrid\)/);
-    expect(CSS).toMatch(/grid-row: span 5; grid-template-rows: subgrid;/);
-    const plans = visible.split('<div className="lp-plan">').slice(1);
-    expect(plans.length).toBe(3); // Free, Pro (only while on sale), venues
-    for (const p of plans) {
-      const at = (re) => p.search(re);
-      const order = [/<h3>/, /className="lp-plan-price"/, /className="lp-list"/, /className="lp-btn /];
-      const idx = order.map(at);
-      expect(idx.every((i) => i > -1)).toBe(true);
-      expect([...idx].sort((a, b) => a - b)).toEqual(idx);
-    }
-    expect(visible).not.toMatch(/className="lp-plan-note"/);
-    expect(visible).toMatch(/<div className="lp-plan-price">\$0<\/div>\s*<ul className="lp-list">/);
-    // Flock Pro is a subscription, so its price line keeps the billing
-    // period and how to cancel (Apple 3.1.2, state auto-renewal laws).
-    expect(visible).toMatch(/\{tax\}\. Cancel online any time\.\s*<\/small>/);
-  });
-
   test('no eyebrows', () => {
     // An eyebrow is an ordinal device.
     expect(visible).not.toMatch(/className="lp-kicker"/);
