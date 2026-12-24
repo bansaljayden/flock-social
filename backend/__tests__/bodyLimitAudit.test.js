@@ -140,7 +140,6 @@ const ROUTE_BOUNDS = {
     /const MAX_CAPTION_LENGTH = (\d+);/, 'MAX_CAPTION_LENGTH'),
 };
 
-
 test('the AI caps server.js sizes its parser from are routes/ai.js\'s own caps', () => {
   // server.js cannot import routes/ai.js — the parser runs before the router exists — so
   // it restates these two numbers.
@@ -304,7 +303,6 @@ test('the largest honest chat photo still fits the image parser', () => {
     `the image parser (${IMAGE_JSON_BODY_BYTES}) must exceed the largest legal story body (${worstStory})`);
 });
 
-
 const ROUTE_FILES = fs.readdirSync(path.join(BACKEND, 'routes'))
   .filter((f) => f.endsWith('.js'))
   .map((f) => `routes/${f}`);
@@ -388,7 +386,6 @@ test('every route file that takes a body was actually looked at', () => {
       + 'add it to the enumeration in server.js, then add it here.');
   }
 });
-
 
 // No branch of the dispatch is duplicated here, so no branch of it can be wrong here in
 // the same way it is wrong there.
@@ -587,7 +584,6 @@ test('the doubled-slash spellings this depends on really do reach a handler', as
     await new Promise((r) => server.close(r));
   }
 });
-
 
 test('a body at the exact default limit is accepted, and one byte more is a 413', async () => {
   const at = await send('/api/auth/login', bodyOfBytes(S.DEFAULT_JSON_BODY_BYTES));

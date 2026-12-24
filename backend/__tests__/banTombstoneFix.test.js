@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -244,7 +243,6 @@ const call = (method, path, token, body) => jsonRequest(method, base + path, bod
 const ranSql = (fragment) => sql.some((s) => s.includes(fragment));
 const assertModelled = () => assert.deepStrictEqual(unknown, [], 'fixture did not model a query the route ran');
 
-
 test('deleting a VERIFIED banned account tombstones its proven email', async () => {
   const res = await call('DELETE', '/api/users/me', tokenFor(10), { password: PASSWORD });
   assert.strictEqual(res.status, 200, res.text);
@@ -310,7 +308,6 @@ test('a deletion with no ban in sight still records nothing', async () => {
   assertModelled();
 });
 
-
 test('an unverified account cannot claim a phone number', async () => {
   // The number is free (nobody holds it), so the uniqueness check would have waved it
   // through.
@@ -348,7 +345,6 @@ test('a VERIFIED account can still set a fresh phone number', async () => {
   assertModelled();
 });
 
-
 test('a phone number tombstoned by a ban is refused at the profile route', async () => {
   // Deleting the verified banned account (id 10) writes a phone tombstone for
   // 202-555-0170.
@@ -365,7 +361,6 @@ test('a phone number tombstoned by a ban is refused at the profile route', async
   assert.ok(!ranSql('UPDATE users'));
   assertModelled();
 });
-
 
 test('a tombstoned email cannot be re-claimed through the profile route', async () => {
   const del = await call('DELETE', '/api/users/me', tokenFor(10), { password: PASSWORD });
