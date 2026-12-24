@@ -230,8 +230,5 @@ module.exports = {
   exchangeRefreshToken,
   revokeRefreshFamily,
   pruneExpiredRefreshTokens,
-  isRefreshTokenShape,
-  hashRefreshToken,
   REFRESH_TOKEN_TTL_DAYS,
-  REFRESH_REUSE_GRACE_MS,
 };

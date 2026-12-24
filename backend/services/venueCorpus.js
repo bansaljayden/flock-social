@@ -69,6 +69,5 @@ module.exports = {
   hasModelBackedData,
   corpusSummary,
   CORPUS_TTL_MS,
-  FULL_BASELINE_ROWS,
   STATUSES,
 };
