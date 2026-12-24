@@ -1,7 +1,3 @@
-/**
- * A blank box asks a person to invent a question; a suggestion they can tap is recognised
- * instead of recalled.
- */
 import { nightsBetween } from './nestTime';
 
 const CROWD_READ_HOURS = 12;
@@ -37,8 +33,7 @@ export function birdieChips({ liveFlocks = [], now = new Date(), outOfChirps = f
   const out = [];
   const add = (text) => { if (text && !out.includes(text)) out.push(text); };
 
-  // 1. A crowd read Birdie can actually give: a plan at a known place,
-  //    starting within the next 12 hours.
+  // 1. A plan at a known place within the next 12 hours: a crowd read Birdie can give.
   const soon = list
     .filter((f) => f.venueId && hasPlace(f))
     .map((f) => ({ f, at: asTime(f.eventTime) }))
@@ -76,10 +71,7 @@ export function birdieChips({ liveFlocks = [], now = new Date(), outOfChirps = f
   return second ? [first, second] : [first];
 }
 
-/**
- * The full chat's suggestions, one tap from the Nest (its Open the full chat and Earlier
- * in this chat both open it).
- */
+/** Opened from the Nest in one tap. */
 export function fullChatChips(now = new Date()) {
   const n = now instanceof Date ? now : new Date(now);
   if (!Number.isNaN(n.getTime()) && n.getHours() < 4) return [BILL];
