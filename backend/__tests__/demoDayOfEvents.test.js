@@ -5,6 +5,7 @@ const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
 const { NO_MODEL } = require('./helpers/trainedModel');
+const { listen } = require('./helpers/testServer');
 
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
 process.env.TICKETMASTER_API_KEY = 'demo-events-test-key';
@@ -44,9 +45,7 @@ const app = express();
 app.use('/api/public', publicCrowd);
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
+test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((resolve) => server.close(() => resolve())));
 
 test.beforeEach(() => {

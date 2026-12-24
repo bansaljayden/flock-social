@@ -8,6 +8,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen } = require('./helpers/testServer');
 
 process.env.JWT_SECRET = 'entitlement-gates-test-secret';
 delete process.env.PAYWALL_ENABLED;
@@ -97,9 +98,7 @@ let base;
 const server = http.createServer(app);
 // close() still ends the idle ones.
 server.keepAliveTimeout = 0;
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
+test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((resolve) => {
   pool.query = realPoolQuery;
   server.close(() => resolve());

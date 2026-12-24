@@ -9,6 +9,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const jwt = require('jsonwebtoken');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen, close } = require('./helpers/testServer');
 
 process.env.JWT_SECRET = 'gemini-spend-ledger-test-secret';
 process.env.GEMINI_API_KEY = 'test-gemini-key';
@@ -108,13 +109,8 @@ app.use('/api/ai', aiRouter);
 
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+test.before(async () => { base = await listen(server); });
+test.after(() => close(server, pool));
 
 let nextUserId = 1000;
 test.beforeEach(() => {

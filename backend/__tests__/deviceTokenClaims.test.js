@@ -9,6 +9,7 @@ const http = require('node:http');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen } = require('./helpers/testServer');
 
 const EP = require('embedded-postgres');
 const EmbeddedPostgres = EP.default || EP;
@@ -59,10 +60,8 @@ test.before(async () => {
   app.use(express.json());
   app.use('/api/notifications', require('../routes/notifications'));
   app.use('/api/auth', require('../routes/auth'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  server = http.createServer(app);
+  base = await listen(server);
 });
 
 test.after(async () => {
