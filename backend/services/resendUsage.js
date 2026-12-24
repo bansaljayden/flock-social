@@ -141,7 +141,6 @@ async function readUsage({ fetchImpl = null, now = new Date(), force = false } =
 module.exports = {
   readUsage,
   parseUsage,
-  USAGE_URL,
   READ_TTL_MS,
   FAIL_TTL_MS,
   MIN_FORCE_MS,

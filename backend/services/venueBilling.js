@@ -1367,7 +1367,6 @@ module.exports = {
   handleVenueEvent,
   revokeRefundedSubscription,
   stopRoostForRevokedClaim,
-  venueCustomerIdFor,
   venueCustomerIdsFor,
   latestVenueSubscription,
   plansLeftBehind,
