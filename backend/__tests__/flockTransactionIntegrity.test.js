@@ -1,5 +1,4 @@
 'use strict';
-// Run: node --test __tests__/flockTransactionIntegrity.test.js (from backend/)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -117,7 +116,6 @@ async function holdRow(sql, params) {
 }
 
 const flat = (sql) => String(sql).replace(/\s+/g, ' ').trim();
-
 
 // Both doors that delete a plan: DELETE /:id, and the host leaving, which
 // deletes it the same way under the same lock.
@@ -253,7 +251,6 @@ test('every table a plan delete reaches that also names a user is in the deletio
   );
 });
 
-
 async function planState(flockId) {
   const f = (await pool.query(
     'SELECT event_time::text AS event_time, status, reconfirm_opened_at FROM flocks WHERE id = $1', [flockId]
@@ -334,7 +331,6 @@ test('a plan edit whose night-of reset fails changes nothing and says so, and on
   assert.ok(after.members.every((m) => m.reconfirmed_at === null), 'every member answer cleared');
   assert.ok(after.guests.every((g) => g.reconfirmed_at === null), 'every guest answer cleared');
 });
-
 
 async function mkModerator() {
   const mod = await mkUser('Mod');
@@ -638,7 +634,6 @@ test('server.js runs the saved copy purge on a timer and clears it on shutdown',
   assert.match(shutdown, /^\s*if \(evidencePurgeInterval\) clearInterval\(evidencePurgeInterval\);$/m);
   assert.match(shutdown, /^\s*if \(evidencePurgeKickoff\) clearTimeout\(evidencePurgeKickoff\);$/m);
 });
-
 
 const reportNames = async (ids) => (await pool.query(
   'SELECT id, reporter_id, reported_user_id FROM content_reports WHERE id = ANY($1) ORDER BY id', [ids]

@@ -1,5 +1,4 @@
 'use strict';
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
@@ -100,7 +99,6 @@ const BILL = {
   note: null, replacesLine: null, isCredit: false, endsOn: null, updatedAt: '2026-10-16T12:00:00.000Z',
 };
 
-
 test('arguments: positionals, --name value, --name=value, and the flags that take none', () => {
   assert.deepStrictEqual(cli.parseArgs(['expenses', 'stop', '5', '--yes']), { positionals: ['expenses', 'stop', '5'], flags: { yes: true } });
   assert.deepStrictEqual(
@@ -175,7 +173,6 @@ test('help, an unknown command and a missing key are answered without a request'
   assert.match(nokey.err, /No admin key at/);
   assert.deepStrictEqual(requests, []);
 });
-
 
 test('status says who the key acts as and when it expires', async () => {
   routes['GET /api/admin/whoami'] = { json: WHOAMI };
@@ -255,7 +252,6 @@ test('a redirect is never followed with the key', async () => {
   assert.strictEqual(r.code, cli.EXIT.api);
   assert.deepStrictEqual(sent(), ['GET /api/admin/whoami']);
 });
-
 
 test('expenses stop reads the bill, says what it would do, and changes nothing without --yes', async () => {
   routes['GET /api/admin/expenses'] = { json: { expenses: [BILL] } };
@@ -434,7 +430,6 @@ test('--all sends batch after batch until nobody is left, and stops when the ser
   assert.match(stopped.out, /3 with no word from the mail service \(waitlist ids 7, 8, 9/);
   assert.match(stopped.out, /The server stopped the batch/);
 });
-
 
 test('mint sends the piped session token, saves the key it gets back, and prints neither', async () => {
   routes['POST /api/admin/keys'] = (req) => ({

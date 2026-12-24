@@ -1,5 +1,4 @@
 'use strict';
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -94,7 +93,6 @@ test.before(async () => {
 
 test.after(() => db.stop(server));
 
-
 test('a flock with a venue is still only "planning", and history is empty', async () => {
   const row = await flockRow();
   assert.equal(row.status, 'planning');
@@ -105,7 +103,6 @@ test('a flock with a venue is still only "planning", and history is empty', asyn
   assert.equal(history.status, 200);
   assert.deepEqual(history.body.flocks ?? history.body, []);
 });
-
 
 test('the host confirming the plan writes status confirmed', async () => {
   // setFlockStatus(flockId, 'confirmed') in frontend/src/services/api.js is
@@ -200,7 +197,6 @@ test('picking the venue over the socket confirms the plan and stamps it once', a
   }
 });
 
-
 test('the sweep completes a confirmed flock whose night is over', async () => {
   const moved = await runFlockCompletionSweep();
   assert.ok(moved >= 1);
@@ -229,7 +225,6 @@ test('a confirmed flock with no time on it is left alone', async () => {
   for (const r of after.rows) assert.equal(r.status, 'confirmed');
   await pool.query('DELETE FROM flocks WHERE id = ANY($1)', [[rows[0].id, soon[0].id]]);
 });
-
 
 test('the host marks who showed up, and reliability scores are written', async () => {
   const res = await call('POST', `/api/flocks/${flockId}/attendance`, {
@@ -265,7 +260,6 @@ test('attendance is refused on a flock that is not completed', async () => {
   await pool.query('DELETE FROM flocks WHERE id = $1', [rows[0].id]);
 });
 
-
 test('the finished night is in history for both people who were there', async () => {
   for (const u of [alice, bob]) {
     const res = await call('GET', '/api/flocks/history', { token: u.token });
@@ -277,7 +271,6 @@ test('the finished night is in history for both people who were there', async ()
     assert.equal(list[0].venue_name, 'Kome');
   }
 });
-
 
 test('the Research tab reads a median time to confirm, withheld under ten plans, and counts people accounts only', async () => {
   const get = () => call('GET', '/api/admin/analytics', { token: admin.token });

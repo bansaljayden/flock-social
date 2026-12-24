@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -252,7 +251,6 @@ const assertQueriesUnderstood = () =>
 
 const lastWrite = (frag) => [...writes].reverse().find((w) => w.sql.includes(frag));
 
-
 const MARKUP = '<img src=x onerror=alert(1)>Rooftop';
 
 test('renaming a flock stores stripped text, not the markup that was sent', async () => {
@@ -429,7 +427,6 @@ test('the update fan-out carries the sanitized name, so no client re-renders the
   assert.strictEqual(evt.payload.name, 'Rooftop');
 });
 
-
 const refusesUnverified = async (res) => {
   assert.strictEqual(res.status, 403);
   const body = await res.json();
@@ -569,7 +566,6 @@ test('a verified account is untouched by any of this', async () => {
   assert.strictEqual(create.status, 201);
   assertQueriesUnderstood();
 });
-
 
 test('a plan name over the limit is told it is long, not that it is missing', async () => {
   reset();
