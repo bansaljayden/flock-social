@@ -110,7 +110,7 @@ test('the uncaught monitor logs a tagged line with the stack, and never prevents
 function loadHealthBlock(queryImpl) {
   const start = serverSrc.indexOf('const HEALTH_DB_TIMEOUT_MS');
   assert.ok(start > 0, 'server.js must declare HEALTH_DB_TIMEOUT_MS');
-  const end = serverSrc.indexOf('// Rate limiting (disabled in development)');
+  const end = serverSrc.indexOf('function countOncePerRequest(');
   assert.ok(end > start, 'the health block must sit before the rate limiters');
   const body = serverSrc.slice(start, end);
 

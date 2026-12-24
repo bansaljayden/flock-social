@@ -1,6 +1,6 @@
 require('./instrument'); // Sentry — must load before everything else (B3)
-// Postgres sessions are UTC and node-pg reads a naive TIMESTAMP in the process's own zone, so the
-// process has to be UTC too. After Sentry, before anything that reads a Date.
+// node-pg reads a naive TIMESTAMP in the process's own zone, so the process is UTC before anything
+// reads a Date.
 process.env.TZ = 'UTC';
 require('dotenv').config();
 console.log('DATABASE_URL:', process.env.DATABASE_URL ? '[configured]' : process.env.PGHOST ? '[not set, using PGHOST]' : '[missing]');
@@ -18,8 +18,7 @@ function railwayDatabaseHost() {
     const host = new URL(url).hostname;
     return host && RAILWAY_DB_HOST_RE.test(host) ? host : null;
   } catch (_) {
-    // Unparseable URL (a password with reserved characters, say): fall back to matching
-    // the raw string.
+    // An unparseable URL is matched as the raw string.
     return /\.(rlwy\.net|railway\.app|railway\.internal)/i.test(url) ? '(unparseable URL with a Railway host)' : null;
   }
 }
@@ -39,8 +38,7 @@ if (process.env.NODE_ENV !== 'production'
   }
 }
 
-// Fail fast if JWT_SECRET is missing — without it every jwt.sign/verify throws at request
-// time (opaque 500s).
+// Without it every jwt.sign and jwt.verify throws at request time.
 if (!process.env.JWT_SECRET) {
   if (process.env.NODE_ENV === 'production') {
     console.error('FATAL: JWT_SECRET is not set. Refusing to start.');
@@ -66,21 +64,15 @@ const { Server } = require('socket.io');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-// Used by the billed-image limiter below to name the ACCOUNT behind a request
-// before any router's authenticate middleware has run. TOKEN_ALGORITHMS comes
-// from middleware/auth.js rather than being written out again, for the same
-// reason the socket's session revalidator imports it: two places that verify
-// the same token must not be able to accept different algorithms.
+// Names the account behind a request before any router has authenticated it. The algorithms are
+// middleware/auth.js's own.
 const jwt = require('jsonwebtoken');
 
 const { authenticateSocket, TOKEN_ALGORITHMS } = require('./middleware/auth');
-// Production crash-looped on a ReferenceError the moment boot() ran.
 const pool = require('./config/database');
-// CHAT_IMAGE_MAX_BYTES is the ceiling the socket handler enforces on a chat photo's data:
-// URL.
+// CHAT_IMAGE_MAX_BYTES is the socket's limit on a chat photo.
 const { registerHandlers, CHAT_IMAGE_MAX_BYTES, checkInboundImage } = require('./sockets/handlers');
 
-// Route imports
 const authRoutes = require('./routes/auth');
 const flockRoutes = require('./routes/flocks');
 const messageRoutes = require('./routes/messages');
@@ -112,11 +104,9 @@ const moderationRoutes = require('./routes/moderation');
 const revenuecatRoutes = require('./routes/revenuecat');
 const entitlementsRoutes = require('./routes/entitlements');
 
-// The policy, in two lines (pinned by __tests__/observability.test.js): *
-// unhandledRejection -> log a loud structured line and KEEP SERVING.
+// An unhandled rejection is logged and the server keeps serving.
 process.on('unhandledRejection', (reason) => {
-  // A non-Error reason (a thrown string, a bare object) has no stack, so it is inspected
-  // in full rather than String()-flattened into '[object Object]'.
+  // A thrown string or object has no stack, so it is inspected in full.
   const detail = reason instanceof Error
     ? (reason.stack || `${reason.name}: ${reason.message}`)
     : `non-Error rejection: ${util.inspect(reason, { depth: 4, breakLength: 120 })}`;
@@ -124,8 +114,7 @@ process.on('unhandledRejection', (reason) => {
   Sentry.captureException(reason instanceof Error ? reason : new Error(String(reason)));
 });
 
-// A monitor NEVER prevents the exit — it runs just before Node's default (or
-// Sentry's) fatal handling, whatever that turns out to be.
+// A monitor never prevents the exit.
 process.on('uncaughtExceptionMonitor', (err, origin) => {
   console.error(
     `[uncaughtException] ${origin} — process will exit; Railway restarts it on a clean state\n` +
@@ -137,14 +126,13 @@ const app = express();
 app.set('trust proxy', 1);
 const server = http.createServer(app);
 
-// The money watch reads the window and alerts on a burst (utils/serverFault.js,
-// services/serverFaultAlert.js).
+// Alerts on a burst of faults (services/serverFaultAlert.js).
 const { faultMiddleware, installConsoleHook, recordJobRun } = require('./utils/serverFault');
 installConsoleHook();
 app.use(faultMiddleware);
 
-// One ceiling over everything, because the per-route limiters miss the webhooks, the 404s and
-// refused origins, and each is its own bucket. Set above the busiest honest mix of them.
+// Over everything: the per-route limiters miss webhooks, 404s and refused origins, and each is its
+// own bucket.
 const GLOBAL_BACKSTOP_WINDOW_MS = 15 * 60 * 1000;
 const GLOBAL_BACKSTOP_MAX = 11600;
 
@@ -161,8 +149,7 @@ const globalBackstopLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many requests, please try again later' },
-  // This runs before cors, so it sets the CORS headers itself. Without them the browser hides the
-  // 429 and the page reports a network error.
+  // Before cors, so it sets the CORS headers itself, or the browser hides the 429.
   handler: (req, res, _next, options) => {
     const origin = req.headers.origin;
     if (typeof origin === 'string' && isAllowedOrigin(origin)) {
@@ -179,8 +166,7 @@ app.use(globalBackstopLimiter);
 // JSON shrinks six to ten times. Nothing here streams, so buffering cannot stall a response.
 const compression = require('compression');
 app.use(compression({
-  // Below this, the gzip header and trailer cost more than the saving and the CPU is
-  // spent for nothing.
+  // Below this gzip costs more than it saves.
   threshold: 1024,
   filter: (req, res) => {
     if (req.headers['x-no-compression']) return false;
@@ -191,21 +177,16 @@ app.use(compression({
 const allowedOrigins = [
   process.env.FRONTEND_URL || 'http://localhost:3000',
   'http://localhost:5173', // Vite dev server
-  // The real domain. Added ahead of the DNS cutover so the app at
-  // flockcorp.com/app works the moment the domain resolves — without this the
-  // new origin is blocked and every API call fails.
   'https://flockcorp.com',
   'https://www.flockcorp.com',
-  // Capacitor native app shell origins (iOS uses capacitor://localhost, Android uses
-  // http(s)://localhost).
+  // The app shells (iOS, then Android).
   'capacitor://localhost',
   'ionic://localhost',
   'http://localhost',
   'https://localhost',
 ];
 
-// Exact hosts only, never a pattern. A preview deploy adds its own origin through
-// EXTRA_CORS_ORIGIN, which production leaves unset.
+// Exact hosts only. A preview deploy sets this; production leaves it unset.
 const EXTRA_CORS_ORIGINS = String(process.env.EXTRA_CORS_ORIGIN || '')
   .split(',')
   .map((s) => s.trim())
@@ -219,8 +200,7 @@ for (const extra of EXTRA_CORS_ORIGINS) allowedOrigins.push(extra);
 
 const isAllowedOrigin = (origin) => allowedOrigins.includes(origin);
 
-// Marks a refused origin, so the error handler at the bottom of this file answers it as a refusal
-// and not as a server fault.
+// So the error handler answers a refused origin as a refusal, not a fault.
 const CORS_REFUSED = 'cors.origin.refused';
 
 const corsOptions = {
@@ -241,9 +221,8 @@ const corsOptions = {
   maxAge: 7200,
 };
 
-// Pages we serve whose button posts back to us. The browser sends Origin: null (our
-// Referrer-Policy) or this API's own origin, and neither is on the allowlist. The token in the
-// query string is the authorisation.
+// Pages we serve whose button posts back. The browser sends Origin: null or this API's own, and the
+// token in the link is the authorisation.
 const SELF_POSTING_PAGES = ['/api/unsubscribe', '/api/venue-digest', '/api/key-approval'];
 
 function isOwnPageFormPost(req) {
@@ -275,8 +254,6 @@ app.use(helmet({
       fontSrc: ["'self'", "https://fonts.gstatic.com", "https://cdn.fontshare.com"],
       frameSrc: ["'none'"],
       objectSrc: ["'none'"],
-      // Where the two disagree, the CSP wins: every current browser ignores
-      // X-Frame-Options entirely when frame-ancestors is present.
       frameAncestors: ["'none'"],
     },
   },
@@ -286,7 +263,6 @@ app.use(helmet({
   hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
 }));
 
-// Force HTTPS
 const HTTPS_EXEMPT_PATHS = new Set(['/api/health']);
 
 function forwardedProtocol(req) {
@@ -307,10 +283,7 @@ app.use((req, res, next) => {
   if (proto === null || proto !== 'http') return next();
 
   if (req.method === 'GET' || req.method === 'HEAD') {
-    // req.headers.host is client-controlled, so it is not interpolated into the
-    // Location blindly: only a host that is already on the CORS allowlist is
-    // echoed back. Anything else is refused rather than turned into an
-    // open redirect that this server signs its name to.
+    // The client controls this header, so only a host already allowed is echoed into the redirect.
     const host = String(req.headers.host || '');
     if (allowedOrigins.includes(`https://${host}`)) {
       return res.redirect(308, `https://${host}${req.originalUrl}`);
@@ -322,8 +295,8 @@ app.use((req, res, next) => {
   });
 });
 
-// Response trimming. Never sent in any JSON response, whatever a query selected: the password hash and a live Apple
-// credential. Socket payloads do not pass through here, so socket handlers name their columns.
+// Never sent in a JSON response, whatever a query selected. Socket payloads do not pass here, so
+// socket handlers name their columns.
 const SECRET_RESPONSE_FIELDS = new Set([
   'password',            // users.password — bcrypt hash
   'password_hash',
@@ -336,8 +309,7 @@ const SECRET_RESPONSE_FIELDS = new Set([
 const RESPONSE_SCAN_MAX_DEPTH = 6;
 const RESPONSE_SCAN_MAX_NODES = 20000;
 
-// Strings and numbers are never walked, only containers, so a 700KB base64
-// data: URL costs one property read. Returns true if the budget held.
+// Only containers are walked, so a 700KB photo costs one read. True if the budget held.
 function stripSecretFields(node, depth, budget) {
   if (depth > RESPONSE_SCAN_MAX_DEPTH) return false;
   if (node === null || typeof node !== 'object') return true;
@@ -353,8 +325,7 @@ function stripSecretFields(node, depth, budget) {
   for (const key of Object.keys(node)) {
     if (SECRET_RESPONSE_FIELDS.has(key)) {
       delete node[key];
-      // budget.route names the request (set by the middleware below) so the
-      // handler that over-selected can be found without reproducing the call.
+      // Names the request, so the handler that selected too much can be found.
       console.warn(`[security] stripped '${key}' from the response body of ${budget.route || 'a response'} — the handler should not have selected it`);
       continue;
     }
@@ -366,8 +337,7 @@ function stripSecretFields(node, depth, budget) {
 app.use((req, res, next) => {
   const json = res.json.bind(res);
   res.json = (body) => {
-    // A pg row is a plain object, so mutating in place is safe here — it has already
-    // served its purpose by the time it reaches res.json.
+    // Safe in place: the row has served its purpose.
     try {
       stripSecretFields(body, 0, { n: 0, route: `${req.method} ${req.originalUrl}` });
     } catch (err) {
@@ -378,17 +348,15 @@ app.use((req, res, next) => {
   next();
 });
 
-// JSON body limits. Chat photos travel inside the JSON body, so the image routes get the socket's photo limit plus
-// room for the text. Every other route keeps a small limit, because the parser runs before the
-// per-route limiters and would otherwise buffer for anyone.
+// Chat photos travel in the JSON body, so photo routes get more room. The parser runs before the
+// per-route limiters, so everything else stays small.
 const JSON_BODY_ENVELOPE_BYTES = 64 * 1024;
 const imageJsonParser = express.json({ limit: CHAT_IMAGE_MAX_BYTES + JSON_BODY_ENVELOPE_BYTES });
 
 // UTF-8 worst case.
 const JSON_STRING_BYTES_PER_CHAR = 4;
 
-// The largest honest body on an ordinary route is a venue profile, about 35 KB. Routes that need
-// more are listed below. If you raise a field's limit, check it against this one.
+// The largest ordinary body is a venue profile, about 35 KB.
 const DEFAULT_JSON_BODY_BYTES = 64 * 1024;
 const defaultJsonParser = express.json({ limit: DEFAULT_JSON_BODY_BYTES });
 
@@ -399,8 +367,7 @@ const AI_CHAT_JSON_BODY_BYTES =
   AI_CHAT_MAX_MESSAGES * AI_CHAT_MAX_MESSAGE_CHARS * JSON_STRING_BYTES_PER_CHAR + JSON_BODY_ENVELOPE_BYTES;
 const aiChatJsonParser = express.json({ limit: AI_CHAT_JSON_BODY_BYTES });
 
-// RevenueCat sends this one, and a refused event is a subscriber who does not get Pro, so the
-// limit is far above any event they document.
+// Far above any event they document: a refused one is a subscriber without Pro.
 const WEBHOOK_JSON_BODY_BYTES = 256 * 1024;
 const webhookJsonParser = express.json({ limit: WEBHOOK_JSON_BODY_BYTES });
 
@@ -410,9 +377,8 @@ const emailWebhookParser = express.json({
   verify: (req, _res, buf) => { req.rawBody = buf; },
 });
 
-// POSTs that may carry a photo. This list picks the body limit and decides who is charged for
-// image screening, so it has to match whatever Express routes: any case, any id segment. Too wide
-// is safe; too narrow is a free paid call.
+// Picks the body limit and who is charged for screening, so it has to match whatever Express
+// routes. Too wide is safe; too narrow is a free paid call.
 const IMAGE_BODY_ROUTES = [
   /^\/api\/flocks\/[^/]+\/messages\/?$/i,  // flock chat photo — REST twin of send_message
   /^\/api\/dm\/[^/]+\/?$/i,                // DM photo — REST twin of send_dm
@@ -426,12 +392,10 @@ const imageRoutePath = (req) => req.path.replace(/\/{2,}/g, '/');
 const AI_CHAT_BODY_ROUTE = /^\/api\/ai\/chat\/?$/i;
 const WEBHOOK_BODY_ROUTE = /^\/api\/revenuecat\/webhook\/?$/i;
 const EMAIL_EVENTS_BODY_ROUTE = /^\/api\/email-events\/?$/i;
-// Stripe's webhook, and it needs the raw bytes for the same reason Resend's
-// does: the signature covers the payload exactly as sent. Same parser.
+// The signature covers the raw bytes, as with Resend's.
 const STRIPE_WEBHOOK_BODY_ROUTE = /^\/api\/stripe-webhook\/?$/i;
 
-// First match wins; the patterns are disjoint by construction (a test pins that they
-// are).
+// First match wins; the patterns are disjoint.
 const SCOPED_JSON_PARSERS = [
   ...IMAGE_BODY_ROUTES.map((re) => [re, imageJsonParser]),
   [AI_CHAT_BODY_ROUTE, aiChatJsonParser],
@@ -440,9 +404,7 @@ const SCOPED_JSON_PARSERS = [
   [STRIPE_WEBHOOK_BODY_ROUTE, emailWebhookParser],
 ];
 
-// GET/PUT/PATCH/DELETE take the default unconditionally: every route with a
-// scoped ceiling is a POST, and the largest body on any non-POST verb in the
-// app is PUT /api/venue-profile at ~35KB (see the audit above).
+// Every route with a larger limit is a POST.
 app.use((req, res, next) => {
   if (req.method !== 'POST') return defaultJsonParser(req, res, next);
   const routePath = imageRoutePath(req);
@@ -453,8 +415,7 @@ app.use((req, res, next) => {
 app.use(express.urlencoded({ extended: true, limit: DEFAULT_JSON_BODY_BYTES }));
 
 
-// Health check — defined BEFORE the authenticated /api/* routers so their auth middleware
-// doesn't shadow it with a 401 (caught by the local E2E harness).
+// Before the authenticated /api routers, which would answer it 401.
 const HEALTH_DB_TIMEOUT_MS = 1500;
 const HEALTH_CACHE_MS = 5000;
 let healthCache = { at: 0, ok: false };
@@ -464,8 +425,7 @@ let healthWasDown = false;
 function probeDbHealth() {
   if (healthProbe) return healthProbe;
   healthProbe = Promise.race([
-    // Both contenders RESOLVE (the query maps its rejection to false), so this
-    // race can never itself become an unhandled rejection.
+    // Both sides resolve, so the race cannot reject.
     pool.query('SELECT 1').then(() => true, () => false),
     new Promise((resolve) => setTimeout(() => resolve(false), HEALTH_DB_TIMEOUT_MS).unref()),
   ]).then((ok) => {
@@ -494,14 +454,8 @@ app.get('/api/health', async (req, res) => {
   });
 });
 
-// Rate limiting (disabled in development)
-// ---------------------------------------------------------------------------
-// isDev is declared further up, beside globalBackstopLimiter, which needs it
-// before the body parsers. There is exactly one definition of it in this file.
-
-// Charges a shared limiter once per request. Several routers are mounted on overlapping paths, so
-// a plain mount charges some requests two to four times and the real ceiling is lower than the
-// number says.
+// Several routers are mounted on overlapping paths, so a plain mount would charge some requests
+// several times.
 function countOncePerRequest(limiter, label) {
   const charged = Symbol(`rateLimitCharged:${label}`);
   return function countedLimiter(req, res, next) {
@@ -519,8 +473,7 @@ const apiLimiter = countOncePerRequest(isDev ? (_req, _res, next) => next() : ra
   message: { error: 'Too many requests, please try again later' },
 }), 'apiLimiter');
 
-// The credential routes only, per address. Routes for somebody already signed in skip it, since
-// a whole school can share one address; routes/auth.js owns that list.
+// Credential routes only, by address. The list is in routes/auth.js.
 const authLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: 60 * 1000,
   max: 10,
@@ -530,14 +483,10 @@ const authLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   message: { error: 'Too many login attempts, please try again later' },
 });
 
-// aiLimiter is declared further down, immediately after billedImageKey, because
-// it keys on the ACCOUNT and therefore has to reuse that function rather than
-// grow a second copy of it. See the Birdie block below.
+// aiLimiter is below, because it keys on the account through billedImageKey.
 
-// The website asks for a venue's name (its QR page) and for owners' nights (its lists) signed out.
-// They have their own bucket, so a crowd on one venue's Wi-Fi never spends the signed-in searches'
-// allowance.
-// Express matches paths without regard to case, so this does too.
+// Asked signed out, so they have their own bucket: a crowd on one venue's Wi-Fi must not spend the
+// signed-in allowance. Any case, as Express matches.
 const VENUE_NAME_ROUTE = /^\/api\/venues\/public-(?:name\/|nights(?:[/?]|$))/i;
 const venueSearchLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: 60 * 1000,
@@ -555,16 +504,14 @@ const venueNameLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   message: { error: 'Too many requests, please try again later' },
 });
 
-// Every photo is screened by a paid Vision call. The socket meters them per account, and this is
-// the same meter for REST. It runs after the body is parsed, so it saves the paid call and the
-// row, not the memory.
+// Every photo is screened by a paid Vision call. After the body is parsed, so this saves the call
+// and not the memory.
 const AVATAR_UPLOAD_ROUTE = /^\/api\/users\/upload-image\/?$/i;
 
 // The same numbers as the socket's send_image bucket; imageSpendLimits.test.js holds them together.
 const IMAGE_SCREENS_PER_WINDOW = 10;
 const IMAGE_SCREEN_WINDOW_MS = 60 * 1000;
-// Verbatim the sentence the socket sends for the same refusal. The client
-// toasts both, and one condition described two ways reads as two products.
+// The socket's own sentence for the same refusal.
 const IMAGE_RATE_LIMIT_MESSAGE = 'Slow down a moment.';
 
 // Identity is the ACCOUNT, not the address, and that is the whole point.
@@ -582,9 +529,7 @@ function billedImageKey(req) {
 // Charge a token only for a request that is actually going to reach moderateImage.
 function carriesBilledImage(req) {
   if (req.method !== 'POST') return false;
-  // imageRoutePath, not req.path — see its definition. `/api//dm/7` and
-  // `/api/users//upload-image` reach the same handlers as their single-slash
-  // spellings and must reach the same meter.
+  // imageRoutePath, so `/api//dm/7` reaches the same meter as `/api/dm/7`.
   const routePath = imageRoutePath(req);
   if (AVATAR_UPLOAD_ROUTE.test(routePath)) return true;
   if (!IMAGE_BODY_ROUTES.some((re) => re.test(routePath))) return false;
@@ -602,12 +547,10 @@ const imageSpendLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   message: { error: IMAGE_RATE_LIMIT_MESSAGE },
 });
 
-// Mounted here, ahead of every router, so it covers all four billed paths at once — flock
-// photo, DM photo, story, avatar.
+// Ahead of every router, so it covers all four photo paths.
 app.use((req, res, next) => (carriesBilledImage(req) ? imageSpendLimiter(req, res, next) : next()));
 
-// Gemini is a PAID upstream (billed per token, utils/upstream.js), so the same reasoning
-// applies with the same force.
+// Gemini is billed per token.
 const billedAccountKey = billedImageKey;
 
 // Stops a flood early. The ceiling on money is the token ledger in services/birdieUsage.js.
@@ -639,11 +582,8 @@ const advisorLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   message: { error: 'Too many advisor requests, please slow down' },
 });
 
-// Typed questions (POST /api/venue/advisor/question), which are the one advisor
-// path the CALLER shapes. The limiter above is a burst brake sized for a
-// dashboard open plus a run of chips, and a minute window is the wrong shape
-// for this: twenty a minute is twelve hundred an hour, and every one of them is
-// at least two model calls over a prompt carrying the owner's own words.
+// Typed questions, each at least two model calls, so they have an hourly limit as well as the burst
+// one.
 const advisorQuestionLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 10,
@@ -653,8 +593,7 @@ const advisorQuestionLimiter = isDev ? (_req, _res, next) => next() : rateLimit(
   message: { error: 'That is a lot of questions in one hour. Give it a little while and ask again.' },
 });
 
-// Also covers /api/venue-profile, where every save re-checks corpus membership (an EXISTS plus a
-// COUNT(*) over ml_venue_baselines).
+// Also /api/venue-profile, where a save counts rows in ml_venue_baselines.
 const venueDashboardLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: 60 * 1000,
   max: 120,
@@ -673,8 +612,7 @@ const venueProfileLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   message: { error: 'Too many profile requests, please slow down' },
 });
 
-// The public table summaries scan recent readings, so they have their own ceiling, per account.
-// Mounted ahead of the sensors router.
+// These scan recent readings. Ahead of the sensors router.
 const tablesPublicLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: 60 * 1000,
   max: 120,
@@ -684,10 +622,8 @@ const tablesPublicLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   message: { error: 'Too many table lookups, please slow down' },
 });
 
-// The digest unsubscribe link is the one venue surface with NO login, so it is
-// the one that cannot key on an account: the address is all there is. The token
-// is an HMAC and is not guessable, so this is not a brute-force gate; it is
-// there so an open unauthenticated endpoint cannot be used as free load.
+// No login, so the address is the only key. The token cannot be guessed; this only bounds an open
+// endpoint.
 const digestOptOutLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: 60 * 1000,
   max: 20,
@@ -696,11 +632,7 @@ const digestOptOutLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   message: { error: 'Too many requests, please try again later' },
 });
 
-// The crash screen's "Send this to Flock" button (routes/clientCrash.js). No
-// login, on purpose: a report carries no account, and a crash can happen
-// before sign-in. So the address is the only key there is. A person sends one
-// report per crash; ten an hour is room for a bad afternoon and nothing like
-// room for a script. The route caps the table and the email on its own.
+// No login, because a crash can come before sign-in. One report a crash, so ten an hour is plenty.
 const clientCrashLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 10,
@@ -709,9 +641,7 @@ const clientCrashLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   message: { error: 'That is a lot of crash reports from here in one hour. Try again later.' },
 });
 
-// apiLimiter as well as authLimiter: the signed-in routes on this router skip
-// authLimiter (see its declaration) and must not come out with no ceiling at
-// all. It is the one shared apiLimiter bucket, charged once per request.
+// Both: signed-in routes here skip authLimiter and still need a ceiling.
 app.use('/api/auth', authLimiter, apiLimiter, authRoutes);
 app.use('/api/venues/public-name', venueNameLimiter);
 app.use('/api/venues/public-nights', venueNameLimiter);
@@ -730,28 +660,18 @@ app.use('/api/checkin', apiLimiter, checkinRoutes);             // NFC tap + man
 app.use('/api/waitlist', apiLimiter, waitlistRoutes);           // PUBLIC, no auth — MUST stay before the /api catch-alls
 app.use('/api/pro-offer', apiLimiter, require('./routes/proOffer')); // PUBLIC: homepage Flock Pro card, on sale or not, and the prices
 app.use('/api/public', apiLimiter, publicCrowdRoutes);          // PUBLIC, no auth — website live crowd demo (own per-IP + daily caps inside)
-// No sign-in: the signed token in the link is the authorisation. It has to stay above the /api
-// routers that require a session, which would answer 401.
+// The signed token is the authorisation. Above the /api routers that need a session.
 app.use('/api/venue-digest', digestOptOutLimiter, require('./routes/venueDigest')); // Monday digest unsubscribe link (signed token, no JWT)
-// Also without a session, so also above those routers. /api/email-events is checked against
-// Resend's signature, over the raw bytes.
+// Also without a session. /api/email-events is checked against Resend's signature, over the raw
+// bytes.
 app.use('/api/unsubscribe', digestOptOutLimiter, require('./routes/unsubscribe'));
-// The Approve and "This wasn't me" links in the admin key approval email
-// (routes/keyApproval.js). No JWT, like the unsubscribe link above: the owner
-// taps it in a phone's mail app, and the one-use token in the query string is
-// the whole authorisation. Same limiter, for the same reason: a ceiling on an
-// open endpoint, not a gate on a token nobody can guess.
+// The links in the key approval email. The one-use token is the authorisation.
 app.use('/api/key-approval', digestOptOutLimiter, require('./routes/keyApproval'));
 app.use('/api/email-events', require('./routes/emailWebhook'));
-// The crash screen's report button. No JWT for the same reason as the two
-// above it: a crash can come before sign-in, and a report carries no account,
-// so below the catch-alls it would be answered 401 (routes/clientCrash.js).
+// No login, so above the routers that need one.
 app.use('/api/client-crash', clientCrashLimiter, require('./routes/clientCrash'));
-// /api/users must also precede the two /api catch-alls. Those routers call
-// `router.use(authenticate)`, which runs for EVERY request under /api — so a
-// banned user's DELETE /api/users/me was rejected 403 there before it could
-// ever reach the ban-tolerant `authenticateAllowBanned` this router mounts on
-// that one route, breaking the right to erasure (Apple 5.1.1(v) / GDPR).
+// Before the two /api catch-alls, whose authenticate would refuse a banned user's DELETE
+// /api/users/me: they keep the right to delete their account.
 app.use('/api/users', apiLimiter, userRoutes);
 // Above them too: an SOS has to work for a banned account. safetyFlow.test.js holds this position.
 app.use('/api/safety', apiLimiter, safetyRoutes);     // Handles /api/safety/contacts, /api/safety/alert, etc.
@@ -782,7 +702,6 @@ app.use('/api/venue/tables', apiLimiter, require('./routes/tableInsights')); // 
 app.use('/api/availability', apiLimiter, availabilityRoutes); // 3-tap status pulse: down / maybe / not
 app.use('/api/calendar', apiLimiter, calendarRoutes);          // personal calendar events (CRUD, per-user)
 
-// 404 handler
 app.use((req, res) => {
   res.status(404).json({ error: 'Route not found' });
 });
@@ -790,8 +709,7 @@ app.use((req, res) => {
 // Sentry error capture — must precede the custom error handler (B3; no-op without DSN)
 Sentry.setupExpressErrorHandler(app);
 
-// A body that is too big or malformed is the sender's problem, and the app shows these sentences,
-// so they say what to do about it.
+// The app shows these sentences, so they say what to do.
 const BODY_PARSER_CLIENT_ERRORS = new Set([
   'entity.parse.failed',
   'entity.verify.failed',
@@ -805,8 +723,7 @@ const BODY_PARSER_CLIENT_ERRORS = new Set([
 ]);
 
 app.use((err, req, res, next) => {
-  // Something already started writing this response — a second write is an
-  // ERR_HTTP_HEADERS_SENT crash on a request that may well have succeeded.
+  // Something already started this response.
   if (res.headersSent) return next(err);
 
   if (err && err.type === 'entity.too.large') {
@@ -837,9 +754,7 @@ app.use((err, req, res, next) => {
     return res.status(declaredStatus).json({ error: 'That request could not be read.' });
   }
 
-  // req.originalUrl rather than req.path because by the time an error reaches
-  // this handler the request may have been routed through a mounted router,
-  // and the original spelling is the one to paste into a reproduction.
+  // originalUrl: req.path may have been cut by a mounted router.
   console.error(
     `[unhandled-error] ${req.method} ${req.originalUrl} user=${req.user?.id ?? 'anon'}:`,
     err
@@ -848,16 +763,11 @@ app.use((err, req, res, next) => {
 });
 
 const io = new Server(server, {
-  // This is a FRAME ceiling, not the photo ceiling. The photo ceiling is
-  // CHAT_IMAGE_MAX_BYTES in sockets/handlers.js, which is the same number the
-  // REST body limit above is derived from; this stays comfortably above it so
-  // an oversized send is refused by the handler, with a sentence explaining
-  // why, rather than being dropped by the transport with no error at all.
+  // Not the photo limit: above CHAT_IMAGE_MAX_BYTES, so an oversized photo is refused with a
+  // sentence rather than dropped by the transport.
   maxHttpBufferSize: 8 * 1024 * 1024,
   cors: {
     origin: (origin, callback) => {
-      // Same predicate as the REST callback above, on purpose — see
-      // isAllowedOrigin and the comment block above it.
       if (!origin || isAllowedOrigin(origin)) {
         callback(null, true);
       } else {
@@ -878,8 +788,8 @@ app.set('io', io);
 const SOCKET_HANDSHAKES_PER_MINUTE = 200;
 const socketConnections = new Map();
 
-// The last entry in X-Forwarded-For is the one our own proxy adds, and the only one a client
-// cannot fake. The handshake address is the proxy's, the same for everybody.
+// Our proxy adds the last entry, the only one a client cannot fake. The handshake address is the
+// proxy's.
 function socketClientIp(socket) {
   const xff = socket.handshake.headers?.['x-forwarded-for'];
   if (xff) {
@@ -889,10 +799,8 @@ function socketClientIp(socket) {
   return socket.handshake.address;
 }
 
-// Identical rule to the REST gate, deliberately reusing forwardedProtocol
-// rather than re-deriving it: production only, the LAST forwarded hop decides,
-// and a handshake with no forwarding header at all is allowed through because
-// that is what an internal or local connection looks like.
+// The REST gate's rule: production only, the last hop decides, and no header at all means an
+// internal or local connection.
 io.use((socket, next) => {
   if (!isProduction) return next();
   const proto = forwardedProtocol({ headers: socket.handshake.headers || {} });
@@ -930,23 +838,16 @@ io.use((socket, next) => {
   next();
 });
 
-// Authenticate every socket connection
 io.use(authenticateSocket);
 
 io.on('connection', (socket) => {
-  // The id is what a connection log is for: it joins to every other line here and to the
-  // database.
   console.log(`Socket connected: user ${socket.user.id}`);
   registerHandlers(io, socket);
 });
 
-// Lightweight migrations (idempotent — safe to run every startup) (The pool itself is
-// required up by the health check, which probes it.)
-
 // Schema: versioned migrations in backend/migrations/*.sql (db/migrate.js).
 const { migrate } = require('./db/migrate');
-// The free-tier meters' memory across restarts (migration 075): boot loads it, shutdown
-// writes what is still waiting.
+// Boot loads the meters (migration 075); shutdown writes what is waiting.
 const usageStore = require('./services/usageStore');
 
 // Post-boot data tasks — not schema, so not migrations.
@@ -960,14 +861,12 @@ async function postBootTasks() {
           `UPDATE users SET role = 'admin' WHERE id = ANY($1) AND role != 'admin' RETURNING id`,
           [ids]
         );
-        // Both facts are worth a line.
         console.log(`[admin-provisioning] configured admin ids: ${ids.join(', ')}`);
         if (granted.rows.length > 0) {
           console.warn(`[admin-provisioning] GRANTED admin to user ids: ${granted.rows.map(r => r.id).join(', ')}`);
         }
       } catch (err) {
-        // Not fatal — the app serves fine without a moderation console — but it must
-        // never again be silent.
+        // The app serves without a console, but this must be loud.
         console.error('[admin-provisioning] FAILED to apply ADMIN_USER_IDS:', err.message);
       }
     }
@@ -984,13 +883,11 @@ async function postBootTasks() {
 const PORT = process.env.PORT || 5000;
 
 
-// Pages somebody when a spending ceiling is close. The admin panel only shows it to a person who
-// looks.
+// The admin panel shows this only to somebody who looks.
 const MONEY_WATCH_INTERVAL_MS = 15 * 60 * 1000;
 const MONEY_WARN_FRACTION = 0.8;
 
-// leg name -> the UTC day it last spoke about, so each leg speaks at most once
-// per day per level.
+// leg name -> the UTC day it last spoke about.
 const moneyWatchSaid = new Map();
 
 function sayOnceToday(leg, level, day, message, extra) {
@@ -998,8 +895,7 @@ function sayOnceToday(leg, level, day, message, extra) {
   // No day means the reader is broken, and that is a reason to speak, not to stay quiet.
   if (typeof day === 'string' && day && moneyWatchSaid.get(key) === day) return;
   moneyWatchSaid.set(key, day);
-  // The 'MONEY' token is what utils/visionBudget.js already uses, so one grep
-  // over the Railway log finds every spend event whatever raised it.
+  // 'MONEY' is what utils/visionBudget.js logs too, so one search finds every spend event.
   console.error(`🛡️ MONEY: ${message}`);
   // Sentry is the half that reaches a person who is not reading the log.
   Sentry.captureMessage(`MONEY: ${message}`, {
@@ -1009,18 +905,13 @@ function sayOnceToday(leg, level, day, message, extra) {
   });
 }
 
-// leg name -> { day, nextTryAt }, the page's own record, kept apart from
-// moneyWatchSaid. `day` is the day a page about that leg reached somebody,
-// and it is written only when opsAlert answers sent or already-sent-today.
+// leg name -> { day, nextTryAt }. `day` is written only when a page reached somebody.
 const moneyWatchPaged = new Map();
 const MONEY_PAGE_RETRY_MS = 10 * 60 * 1000;
 
-// The log line and Sentry are dead ends on this deployment: the Railway log nobody reads,
-// and a Sentry that is a no-op while SENTRY_DSN is unset.
 function pageMoneyLeg(leg, day, title, message) {
   const now = Date.now();
   const state = moneyWatchPaged.get(leg) || { day: null, nextTryAt: 0 };
-  // Same rule as sayOnceToday: a missing day cannot mark a page as done.
   if (typeof day === 'string' && day && state.day === day) return;
   if (now < state.nextTryAt) return;
   state.nextTryAt = now + MONEY_PAGE_RETRY_MS;
@@ -1046,7 +937,6 @@ function pageMoneyLeg(leg, day, title, message) {
   }).catch(() => {});
 }
 
-// One leg: used against its ceiling, plus the sentence to say.
 function checkMoneyLeg({ leg, day, used, ceiling, noun, atCeiling, atWarn, title }) {
   if (!Number.isFinite(used) || !Number.isFinite(ceiling) || ceiling <= 0) return;
   const pct = Math.round((used / ceiling) * 100);
@@ -1054,8 +944,7 @@ function checkMoneyLeg({ leg, day, used, ceiling, noun, atCeiling, atWarn, title
   if (used >= ceiling) {
     const said = `${atCeiling} ${numbers}`;
     sayOnceToday(leg, 'exhausted', day, said, { used, ceiling, pct });
-    // On every exhausted reading, not only the one the log speaks on: the
-    // page keeps its own day, so one that reached nobody is tried again.
+    // Every time, so a page that reached nobody is tried again.
     if (title) pageMoneyLeg(leg, day, title, said);
     return;
   }
@@ -1075,7 +964,6 @@ async function runMoneyWatch() {
       atWarn: 'Google Places daily budget is nearly spent.',
       title: 'Venue search is off until 00:00 UTC',
     });
-    // Worth its own line, because the two have completely different answers.
     checkMoneyLeg({
       leg: 'places-unauth', day: s.day, used: s.unauthUsed, ceiling: s.limits.unauthDaily,
       noun: 'paid Places calls from doors with no account',
@@ -1117,8 +1005,7 @@ async function runMoneyWatch() {
     }
   } catch (e) { console.error('[moneyWatch] places health read failed:', e && e.message); }
 
-  // Vision. It already logs at its own thresholds; this adds the Sentry half
-  // its inventory row asks for, and says out loud what exhaustion costs.
+  // Vision logs at its own thresholds; this adds Sentry.
   try {
     const s = require('./utils/visionBudget').visionBudgetStatus(null);
     checkMoneyLeg({
@@ -1130,8 +1017,7 @@ async function runMoneyWatch() {
     });
   } catch (e) { console.error('[moneyWatch] vision read failed:', e && e.message); }
 
-  // Gemini, denominated in tokens rather than requests, which is the whole
-  // reason aiLimiter is not this number.
+  // In tokens, which aiLimiter does not count.
   try {
     const s = require('./services/birdieUsage').geminiSpendStatus(null);
     checkMoneyLeg({
@@ -1143,7 +1029,6 @@ async function runMoneyWatch() {
     });
   } catch (e) { console.error('[moneyWatch] gemini read failed:', e && e.message); }
 
-  // Silent until now, exactly like the Places one.
   try {
     const s = require('./services/mlPredictor').eventBudgetStatus();
     checkMoneyLeg({
@@ -1188,8 +1073,7 @@ async function runMoneyWatch() {
   // Read on this timer because the window is the same fifteen minutes.
   await require('./services/serverFaultAlert').runServerFaultAlert();
 
-  // Push that is off before any send could fail: FIREBASE_SERVICE_ACCOUNT unset in
-  // production, or the SDK that never started.
+  // Off before any send could fail.
   try {
     require('./services/firebaseService').checkPushHealth();
   } catch (e) { console.error('[moneyWatch] push health read failed:', e && e.message); }
@@ -1237,14 +1121,12 @@ async function boot() {
   try {
     await migrate(pool);
   } catch (e) {
-    // The cause now prints with it, always.
     console.error('FATAL: migration failed — refusing to serve on a half-applied schema.');
     console.error('CAUSE:', e && e.message ? e.message : e);
     if (e && e.stack) console.error(String(e.stack).split('\n').slice(0, 3).join('\n'));
     process.exit(1);
   }
-  // After migrate() because the table is migration 075, before listen() so no request is
-  // metered against an empty count.
+  // After the table exists, before any request is metered.
   await usageStore.hydrate();
   await postBootTasks();
 
@@ -1259,8 +1141,7 @@ async function boot() {
     } catch { /* the predictor falls back to the rule engine on its own */ }
   }, 5 * 1000);
 
-  // The database, asked once a minute by the server itself, because nothing else asks:
-  // Railway calls /api/health only at deploy time.
+  // Railway asks /api/health only at deploy time.
   const { createDbWatch, DB_WATCH_INTERVAL_MS } = require('./services/dbOutageAlert');
   const dbWatch = createDbWatch({ probe: probeDbHealth });
   dbWatchInterval = setInterval(() => {
@@ -1275,23 +1156,19 @@ async function boot() {
   // Proactive crowd alerts — check every 15 minutes
   const { checkCrowdAlerts } = require('./services/crowdAlerts');
   crowdAlertsInterval = setInterval(checkCrowdAlerts, 15 * 60 * 1000);
-  // Run once after a short delay on startup
   crowdAlertsKickoff = setTimeout(checkCrowdAlerts, 30 * 1000);
 
   // Env-gated, default ON: the sweep is cheap, pure-write, and never throws.
   const { runNightContextSweep, nightContextEnabled, NIGHT_CONTEXT_INTERVAL_MS } = require('./services/nightContext');
   if (nightContextEnabled()) {
     nightContextInterval = setInterval(runNightContextSweep, NIGHT_CONTEXT_INTERVAL_MS);
-    // First run shortly after boot, staggered behind the crowd-alerts kickoff
-    // so the two sweeps do not contend for the pool on the same tick.
+    // The kickoffs are staggered, so two sweeps never open on one tick.
     nightContextKickoff = setTimeout(runNightContextSweep, 45 * 1000);
   }
 
-  // Monday venue digest — hourly sweep, and every send is gated inside the
-  // service: DIGEST_ENABLED (default OFF, so this is a no-op that reads
-  // nothing until it is flipped), Monday morning on the venue's own clock,
-  // notification_prefs.weekly, tier, and a durable venue_digest_sends claim
-  // (migration 033) so overlapping deploy containers cannot double-mail.
+  // Hourly. Every send is gated in the service: DIGEST_ENABLED, Monday morning at the venue, its
+  // settings, its tier, and a claim row (migration 033) so overlapping containers cannot mail
+  // twice.
   const { runVenueDigestSweep } = require('./services/venueDigest');
   const digestSweep = () => runVenueDigestSweep().catch((e) => console.error('[venueDigest] sweep failed:', e.message));
   venueDigestInterval = setInterval(digestSweep, 60 * 60 * 1000);
@@ -1304,14 +1181,9 @@ async function boot() {
   photoPruneInterval = setInterval(photoPrune, 60 * 60 * 1000);
   photoPruneKickoff = setTimeout(photoPrune, 75 * 1000);
 
-  // Delete expired stories. The route deletes them opportunistically off a
-  // feed read, a successful post and a delete, and that is a floor rather than
-  // a scheduler: the only trigger that ran on its own was the tail of
-  // GET /api/stories, and the shipping client never calls that route, so a
-  // table of expired rows in a process nobody posts to stayed full forever.
+  // The route also deletes them, but only when somebody uses it.
   const { purgeExpiredStories } = require('./routes/stories');
-  // The purge throws on failure rather than catching, so this wrapper is where
-  // it reports each run to the stalled-job check (utils/serverFault.js).
+  // Reports each run to the stalled-job check (utils/serverFault.js).
   const storyPurge = () => purgeExpiredStories()
     .then(() => recordJobRun('storyPurge', true, null, 60 * 60 * 1000))
     .catch((e) => {
@@ -1319,33 +1191,20 @@ async function boot() {
       console.error('[stories] purge failed:', e.message);
     });
   storyPurgeInterval = setInterval(storyPurge, 60 * 60 * 1000);
-  // Staggered off the photo prune so two DELETE sweeps do not open on the same
-  // tick of a cold boot.
   storyPurgeKickoff = setTimeout(storyPurge, 105 * 1000);
 
-  // The privacy policy states the period after the close; hourly, like the story purge,
-  // because that period is a week and being an hour late costs an hour.
   const { purgeClosedReportEvidence, EVIDENCE_PURGE_INTERVAL_MS } = require('./utils/reportEvidence');
   const evidencePurge = () => purgeClosedReportEvidence()
     .catch((e) => console.error('[moderation] saved report copy purge failed:', e && e.message));
   evidencePurgeInterval = setInterval(evidencePurge, EVIDENCE_PURGE_INTERVAL_MS);
-  // 95s: between the completion sweep's 90s and the reconfirm sweep's 100s,
-  // same stagger reason as its neighbours.
   evidencePurgeKickoff = setTimeout(evidencePurge, 95 * 1000);
 
-  // Delete refresh credentials that can never renew anything again
-  // (services/refreshTokens.js).
   const { pruneExpiredRefreshTokens } = require('./services/refreshTokens');
   const refreshPrune = () => pruneExpiredRefreshTokens()
     .catch((e) => console.error('[auth] refresh credential prune failed:', e && e.message));
   refreshPruneInterval = setInterval(refreshPrune, 60 * 60 * 1000);
-  // 115s: between the roost notice kickoff's 110s and the money watch's 120s,
-  // same stagger reason.
   refreshPruneKickoff = setTimeout(refreshPrune, 115 * 1000);
-  // Crash reports sent from the crash screen are kept 90 days, which the
-  // privacy policy says in so many words, so the delete runs on a timer of
-  // its own rather than waiting for the next report to arrive
-  // (routes/clientCrash.js). Hourly for the same reason as the two above.
+  // The privacy policy says 90 days, so this runs on its own timer.
   const { pruneCrashReports } = require('./routes/clientCrash');
   const crashPrune = () => pruneCrashReports().catch((e) => console.error('[client-crash] prune failed:', e.message));
   crashReportPruneInterval = setInterval(crashPrune, 60 * 60 * 1000);
@@ -1355,11 +1214,8 @@ async function boot() {
   // Finish plans whose night is over.
   const { runFlockCompletionSweep, flockSweepEnabled, FLOCK_SWEEP_INTERVAL_MS } = require('./services/flockSweep');
   if (flockSweepEnabled()) {
-    // `io` rides along so a swept flock's members hear about it live; the sweep treats it
-    // as optional and never lets a fan-out failure reach the timer.
+    // `io` is optional; it tells a swept flock's members live.
     flockSweepInterval = setInterval(() => runFlockCompletionSweep(io), FLOCK_SWEEP_INTERVAL_MS);
-    // Last in the kickoff stagger (30s, 45s, 60s, 75s), same pool-contention
-    // reason as its neighbours.
     flockSweepKickoff = setTimeout(() => runFlockCompletionSweep(io), 90 * 1000);
   }
 
@@ -1377,16 +1233,14 @@ async function boot() {
   // 110s: after the reconfirm kickoff's 100s, same stagger reason.
   roostNoticeKickoff = setTimeout(roostNoticeSweep, 110 * 1000);
 
-  // The neighbour box probe (services/neighborBoxProbe.js): production's plan for the
-  // read that holds the homepage demo's slow cold builds, one line every six hours.
+  // One line every six hours: the plan for the read behind the homepage demo's slow cold builds.
   const { runNeighborBoxProbe, probeEnabled: neighborProbeEnabled, PROBE_INTERVAL_MS: NEIGHBOR_PROBE_MS, PROBE_KICKOFF_MS: NEIGHBOR_PROBE_KICKOFF_MS } = require('./services/neighborBoxProbe');
   if (neighborProbeEnabled()) {
     neighborProbeInterval = setInterval(runNeighborBoxProbe, NEIGHBOR_PROBE_MS);
     neighborProbeKickoff = setTimeout(runNeighborBoxProbe, NEIGHBOR_PROBE_KICKOFF_MS);
   }
 
-  // Venue claims still waiting are checked again (services/venueClaimDecision.js). The switch
-  // is read inside the sweep, and it never rejects.
+  // The switch is read inside the sweep, which never rejects.
   const { sweepPendingClaims, CLAIM_SWEEP_INTERVAL_MS, CLAIM_SWEEP_KICKOFF_MS } = require('./services/venueClaimDecision');
   venueClaimSweepInterval = setInterval(sweepPendingClaims, CLAIM_SWEEP_INTERVAL_MS);
   venueClaimSweepKickoff = setTimeout(sweepPendingClaims, CLAIM_SWEEP_KICKOFF_MS);
@@ -1404,15 +1258,12 @@ async function boot() {
   venueLocateInterval = setInterval(locateVerifiedVenues, LOCATE_INTERVAL_MS);
   venueLocateKickoff = setTimeout(locateVerifiedVenues, CLAIM_SWEEP_KICKOFF_MS + 30 * 1000);
 
-  // The money watch. Registered LAST because it reads what the others spend,
-  // and every read is non-consuming. See its block above for why it exists.
+  // Last, because it reads what the others spend.
   const moneyWatch = () => runMoneyWatch().catch((e) => console.error('[moneyWatch] sweep failed:', e && e.message));
   moneyWatchInterval = setInterval(moneyWatch, MONEY_WATCH_INTERVAL_MS);
   moneyWatchKickoff = setTimeout(moneyWatch, 120 * 1000);
 }
 
-// Deploys happen many times a day, so "what SIGTERM does" is this app's single most
-// common failure mode.
 const SHUTDOWN_DEADLINE_MS = 8000; // under Railway's kill window, far above any legit request
 
 let shuttingDown = false;
@@ -1426,16 +1277,14 @@ function shutdown(signal) {
   shuttingDown = true;
   console.log(`[shutdown] ${signal} received — draining (deadline ${SHUTDOWN_DEADLINE_MS}ms)`);
 
-  // unref()'d so the timer never holds an otherwise-finished process open; if
-  // the drain completes first, the exit(0) below wins and this never fires.
+  // unref, so it never holds a finished process open.
   setTimeout(() => {
     console.error('[shutdown] deadline hit with work still open — exiting anyway');
     process.exit(0);
   }, SHUTDOWN_DEADLINE_MS).unref();
 
   if (modelWarmKickoff) clearTimeout(modelWarmKickoff);
-  // First to go after the timers above: a probe into a pool that is being
-  // closed would read as the database going down on every deploy.
+  // Or a probe into the closing pool would read as an outage on every deploy.
   if (dbWatchInterval) clearInterval(dbWatchInterval);
   if (costHeartbeatInterval) clearInterval(costHeartbeatInterval);
   if (costHeartbeatKickoff) clearTimeout(costHeartbeatKickoff);
@@ -1473,8 +1322,7 @@ function shutdown(signal) {
   if (moneyWatchInterval) clearInterval(moneyWatchInterval);
   if (moneyWatchKickoff) clearTimeout(moneyWatchKickoff);
 
-  // Close socket clients FIRST: a live WebSocket is an open connection and server.close()
-  // waits on open connections indefinitely.
+  // First: server.close() waits for open sockets forever.
   try { io.engine.close(); } catch (err) {
     console.error('[shutdown] socket close failed:', err?.message || err);
   }
@@ -1490,8 +1338,7 @@ function shutdown(signal) {
         process.exit(0);
       });
   });
-  // Idle keep-alive connections hold no request but count as open — without this, close()
-  // waits out their keep-alive timers for nothing.
+  // Idle keep-alive connections count as open too.
   if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
 }
 

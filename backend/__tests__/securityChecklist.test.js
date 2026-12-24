@@ -32,16 +32,16 @@ function liftRegion(startAnchor, endAnchor) {
 
 const LIFT_ANCHORS = [
   'const allowedOrigins = [', 'app.use(cors(',
-  'const HTTPS_EXEMPT_PATHS', '// Response trimming',
-  'const SECRET_RESPONSE_FIELDS', '// JSON body limits',
-  'app.use(helmet({', '// Force HTTPS',
+  'const HTTPS_EXEMPT_PATHS', 'const SECRET_RESPONSE_FIELDS',
+  'const SECRET_RESPONSE_FIELDS', 'const JSON_BODY_ENVELOPE_BYTES',
+  'app.use(helmet({', 'const HTTPS_EXEMPT_PATHS',
 ];
 
 const ORIGINS_SRC = liftRegion('const allowedOrigins = [', 'app.use(cors(');
-const HTTPS_SRC = liftRegion('const HTTPS_EXEMPT_PATHS', '// Response trimming');
+const HTTPS_SRC = liftRegion('const HTTPS_EXEMPT_PATHS', 'const SECRET_RESPONSE_FIELDS');
 // The region this file cares about is the response trimmer; the anchor only has to name
 // the first line that is not part of it.
-const TRIM_SRC = liftRegion('const SECRET_RESPONSE_FIELDS', '// JSON body limits');
+const TRIM_SRC = liftRegion('const SECRET_RESPONSE_FIELDS', 'const JSON_BODY_ENVELOPE_BYTES');
 
 // Build an express app whose middleware IS server.js's own code.
 function appFromServerSource(regions, { nodeEnv = 'production' } = {}) {
@@ -74,7 +74,7 @@ function request(app, { method = 'GET', pathname = '/probe', headers = {} } = {}
 }
 
 
-const HELMET_SRC = liftRegion('app.use(helmet({', '// Force HTTPS');
+const HELMET_SRC = liftRegion('app.use(helmet({', 'const HTTPS_EXEMPT_PATHS');
 
 test('every anchor this file lifts on is still unique in server.js', () => {
   // The lifting above is only sound while each anchor names one place.
