@@ -4,7 +4,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const vm = require('node:vm');
@@ -12,22 +11,10 @@ const { createRequire } = require('node:module');
 const express = require('express');
 const { listen } = require('./helpers/testServer');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const realDb = require('./helpers/realDb');
 
-// Synchronous and before config/database is required anywhere: that module builds its
-// Pool from DATABASE_URL at require time.
-const PG_PORT = pickEmbeddedPgPort('invitesAndSuggestions');
-const DB_NAME = 'flock_invites_and_suggestions';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-process.env.PGSSLMODE = 'disable';
+const db = realDb('invitesAndSuggestions');
 process.env.JWT_SECRET = 'test-secret-for-invites-and-suggestions';
-process.env.NODE_ENV = 'test';
-delete process.env.FIREBASE_SERVICE_ACCOUNT;
 
 const ROOT = path.join(__dirname, '..');
 const reach = require('../utils/invitesAndSuggestions');
@@ -53,9 +40,7 @@ const OPEN = { invitesFrom: 'everyone', showInSuggestions: true };
 // what anyone reads as after choosing both.
 const CLOSED = { invitesFrom: 'friends', showInSuggestions: false };
 
-let pg;
 let pool;
-let dataDir;
 let server;
 let base;
 let signUserToken;
@@ -145,16 +130,7 @@ const ids = (...users) => users.map((u) => u.id).sort(byId);
 const invitedIds = (res) => (res.body.invited || []).map((i) => i.user_id).sort(byId);
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), 'flock-invites-suggestions-pg-' + Date.now());
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'invitesAndSuggestions', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 
   ({ signUserToken } = require('../middleware/auth'));
   handlers = require('../sockets/handlers');
@@ -169,12 +145,7 @@ test.before(async () => {
   base = await listen(server);
 });
 
-test.after(async () => {
-  await new Promise((r) => (server ? server.close(r) : r()));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'invitesAndSuggestions');
-});
+test.after(() => db.stop(server));
 
 test.beforeEach(() => {
   flocksRouter.__resetBudgets();
