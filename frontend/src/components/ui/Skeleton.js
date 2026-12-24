@@ -35,11 +35,9 @@ export function SkeletonBlock({ width = '100%', height = 64, radius = 'var(--r-m
   return <SkeletonBar width={width} height={height} radius={radius} dark={dark} style={style} />;
 }
 
-/** A list row: an optional thumbnail, its lines of text, optional pills at the end. */
+/** A list row: a face, its lines of text, optional pills at the end. */
 export function SkeletonRow({
   thumb = 44,
-  round = false,
-  thumbRadius = 'var(--r-sm)',
   lines = ['60%', '40%'],
   trailing = [],
   bare = false,
@@ -48,7 +46,6 @@ export function SkeletonRow({
   gap = 12,
   radius = 'var(--r-md)',
   marginBottom = bare ? 4 : 10,
-  dark = false,
   style,
 }) {
   return (
@@ -67,14 +64,14 @@ export function SkeletonRow({
         ...style,
       }}
     >
-      {thumb ? <SkeletonBar width={thumb} height={thumb} radius={round ? '50%' : thumbRadius} dark={dark} /> : null}
+      <SkeletonCircle size={thumb} />
       <div style={{ flex: 1, minWidth: 0 }}>
         {lines.map((width, i) => (
-          <SkeletonBar key={i} width={width} height={i === 0 ? 14 : 11} dark={dark} style={i === 0 ? null : { marginTop: '7px' }} />
+          <SkeletonBar key={i} width={width} height={i === 0 ? 14 : 11} style={i === 0 ? null : { marginTop: '7px' }} />
         ))}
       </div>
       {trailing.map((t, i) => (
-        <SkeletonBar key={i} width={t.width} height={t.height ?? 28} radius={t.radius ?? 'var(--r-pill)'} dark={dark} />
+        <SkeletonBar key={i} width={t.width} height={t.height ?? 28} radius={t.radius ?? 'var(--r-pill)'} />
       ))}
     </div>
   );
@@ -90,32 +87,31 @@ export function SkeletonStatus({ label = 'Loading', children, style }) {
   );
 }
 
-/**
- * One plan card on the Nest's Coming up list (components/nest/NestComingUp.js), or with
- * `past` one row of Past flocks (screens/PastFlocksScreen.js).
- */
-export function FlockCardSkeleton({ past = false }) {
-  if (!past) {
-    return (
-      <div aria-hidden="true" style={{ padding: '14px 16px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-card-solid)', overflow: 'hidden', boxSizing: 'border-box' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
-          {/* The name, a --t-title line in the display face. */}
-          <SkeletonBar width="55%" height={19} radius="var(--r-xs)" style={{ margin: '2px 0' }} />
-          <SkeletonBar width={72} height={24} radius="var(--r-pill)" />
-        </div>
-        {/* When and where, a --t-label line. */}
-        <SkeletonBar width="50%" height={13} style={{ margin: '6px 0 0' }} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '14px' }}>
-          <div style={{ display: 'flex', flexShrink: 0 }}>
-            {[0, 1, 2].map((j) => (
-              <SkeletonCircle key={j} size={28} style={{ boxShadow: '0 0 0 2px var(--bg-card-solid)', marginLeft: j > 0 ? '-8px' : 0 }} />
-            ))}
-          </div>
-          <SkeletonBar width={52} height={13} />
-        </div>
+/** One plan card on the Nest's Coming up list (components/nest/NestComingUp.js). */
+export function FlockCardSkeleton() {
+  return (
+    <div aria-hidden="true" style={{ padding: '14px 16px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-card-solid)', overflow: 'hidden', boxSizing: 'border-box' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
+        {/* The name, a --t-title line in the display face. */}
+        <SkeletonBar width="55%" height={19} radius="var(--r-xs)" style={{ margin: '2px 0' }} />
+        <SkeletonBar width={72} height={24} radius="var(--r-pill)" />
       </div>
-    );
-  }
+      {/* When and where, a --t-label line. */}
+      <SkeletonBar width="50%" height={13} style={{ margin: '6px 0 0' }} />
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '14px' }}>
+        <div style={{ display: 'flex', flexShrink: 0 }}>
+          {[0, 1, 2].map((j) => (
+            <SkeletonCircle key={j} size={28} style={{ boxShadow: '0 0 0 2px var(--bg-card-solid)', marginLeft: j > 0 ? '-8px' : 0 }} />
+          ))}
+        </div>
+        <SkeletonBar width={52} height={13} />
+      </div>
+    </div>
+  );
+}
+
+/** One row of Past flocks (screens/PastFlocksScreen.js). */
+export function PastFlockSkeleton() {
   return (
     <div aria-hidden="true" style={{ padding: '14px 16px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', boxShadow: 'var(--card-shadow-sm)', overflow: 'hidden', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '8px' }}>
@@ -169,11 +165,10 @@ export function NestHeroSkeleton({ label = 'Loading your flocks' }) {
   );
 }
 
-/** Flock cards in their list's own column, 10px apart, under one status. */
-export function FlockListSkeleton({ count = 3, past = false, label }) {
+export function PastFlocksSkeleton() {
   return (
-    <SkeletonStatus label={label} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-      {Array.from({ length: count }, (_, i) => <FlockCardSkeleton key={i} past={past} />)}
+    <SkeletonStatus label="Loading past flocks" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      {[0, 1, 2].map((i) => <PastFlockSkeleton key={i} />)}
     </SkeletonStatus>
   );
 }
@@ -182,10 +177,10 @@ export function FlockListSkeleton({ count = 3, past = false, label }) {
  * The plan screen's Going row (screens/FlockDetail.js, the roster map): a 44px face over
  * a first name, 54px wide and 12px apart.
  */
-export function RosterSkeleton({ count = 4, label = 'Loading who is going' }) {
+export function RosterSkeleton({ label = 'Loading who is going' }) {
   return (
     <SkeletonStatus label={label} style={{ display: 'flex', gap: '12px', paddingBottom: '4px', overflow: 'hidden' }}>
-      {Array.from({ length: count }, (_, i) => (
+      {[0, 1, 2, 3].map((i) => (
         <div key={i} aria-hidden="true" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '5px', minWidth: '54px', flexShrink: 0 }}>
           <SkeletonCircle size={44} />
           <SkeletonBar width={36} height={10} radius={3} style={{ margin: '3px 0' }} />
@@ -280,9 +275,9 @@ function BootFrame({ mark, label, top, children }) {
   );
 }
 
-export function NestSkeleton({ label = 'Loading Flock.' }) {
+export function NestSkeleton() {
   return (
-    <BootFrame mark="nest" label={label} top="var(--bg-primary)">
+    <BootFrame mark="nest" label="Loading Flock." top="var(--bg-primary)">
       <div aria-hidden="true" style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-primary)', padding: '0 16px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '14px 0 18px', flexShrink: 0 }}>
           <div>
@@ -354,10 +349,10 @@ function VenueDashboardShapes({ navyBg }) {
 }
 
 /** `colors` is the app's live palette, so the header follows the theme. */
-export function VenueDashboardSkeleton({ colors, label = 'Loading your dashboard.' }) {
+export function VenueDashboardSkeleton({ colors }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-primary)' }}>
-      <p className="sr-only" role="status">{label}</p>
+      <p className="sr-only" role="status">Loading your dashboard.</p>
       <div aria-busy="true" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <VenueDashboardShapes navyBg={(colors && colors.navyBg) || headerNavy()} />
       </div>
@@ -369,10 +364,10 @@ export function VenueDashboardSkeleton({ colors, label = 'Loading your dashboard
  * In BootFrame like NestSkeleton, with the safe-top strip in the header's navy, as the
  * app paints it over the dashboard.
  */
-export function VenueBootSkeleton({ label = 'Loading your dashboard.' }) {
+export function VenueBootSkeleton() {
   const navyBg = headerNavy();
   return (
-    <BootFrame mark="venue" label={label} top={navyBg}>
+    <BootFrame mark="venue" label="Loading your dashboard." top={navyBg}>
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-primary)' }}>
         <VenueDashboardShapes navyBg={navyBg} />
       </div>
@@ -381,11 +376,11 @@ export function VenueBootSkeleton({ label = 'Loading your dashboard.' }) {
 }
 
 /** No shapes, because none would be honest. */
-export function BootGround({ label = 'Loading Flock.' }) {
+export function BootGround() {
   const fullBleed = phoneSized();
   return (
     <div data-boot-ground={fullBleed ? 'phone' : 'frame'} style={{ position: 'fixed', inset: 0, backgroundColor: fullBleed ? 'var(--bg-primary)' : '#1a1a2e' }}>
-      <p className="sr-only" role="status">{label}</p>
+      <p className="sr-only" role="status">Loading Flock.</p>
     </div>
   );
 }
@@ -401,7 +396,7 @@ export function SessionBootSkeleton({ pathname = '', search = '', savedMode = nu
   }
   let adminLink = false;
   try { adminLink = new URLSearchParams(search).get('admin') === 'true'; } catch { adminLink = false; }
-  if (adminLink) return <BootGround label="Loading Flock." />;
+  if (adminLink) return <BootGround />;
   if (savedMode === 'venue') return <VenueBootSkeleton />;
-  return <NestSkeleton label="Loading Flock." />;
+  return <NestSkeleton />;
 }

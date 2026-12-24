@@ -7,7 +7,8 @@ import {
   SkeletonRow,
   SkeletonStatus,
   FlockCardSkeleton,
-  FlockListSkeleton,
+  PastFlockSkeleton,
+  PastFlocksSkeleton,
   NestHeroSkeleton,
   RosterSkeleton,
   EventCardSkeleton,
@@ -75,13 +76,13 @@ describe('the parts', () => {
   });
 
   test('a card row is ListSkeleton\'s bordered card; a bare row drops the border and the fill', () => {
-    const { container: card } = render(<SkeletonRow thumb={44} round />);
+    const { container: card } = render(<SkeletonRow thumb={44} />);
     expect(card.firstChild.style.padding).toBe('12px');
     expect(card.firstChild.style.borderRadius).toBe('var(--r-md)');
     const thumb = card.querySelector('.skeleton');
     expect(thumb.style.width).toBe('44px');
     expect(thumb.style.borderRadius).toBe('50%');
-    const { container: bare } = render(<SkeletonRow bare thumb={40} round lines={['50%']} />);
+    const { container: bare } = render(<SkeletonRow bare thumb={40} lines={['50%']} />);
     expect(bare.firstChild.style.padding).toBe('10px 8px');
     expect(bare.querySelectorAll('.skeleton')).toHaveLength(2);
     expect(sourceOf('SkeletonRow')).toContain("...(bare ? null : { border: '1px solid var(--border-subtle)', backgroundColor: 'var(--bg-card-solid)' })");
@@ -143,7 +144,7 @@ describe('the flock card, on the Nest and on Past flocks', () => {
   });
 
   test('the Past flocks row swaps the time pill for the date pill and the Do it again button', () => {
-    const { container } = render(<FlockCardSkeleton past />);
+    const { container } = render(<PastFlockSkeleton />);
     const sizes = Array.from(container.querySelectorAll('.skeleton')).map((b) => `${b.style.width}x${b.style.height}`);
     expect(sizes).toContain('52pxx20px');
     expect(sizes).toContain('92pxx32px');
@@ -151,9 +152,9 @@ describe('the flock card, on the Nest and on Past flocks', () => {
   });
 
   test('a list of them sits in the list\'s own 10px column under one status', () => {
-    const { container } = render(<FlockListSkeleton label="Loading your flocks" />);
+    const { container } = render(<PastFlocksSkeleton />);
     expect(screen.getAllByRole('status')).toHaveLength(1);
-    expect(screen.getByRole('status').textContent).toBe('Loading your flocks');
+    expect(screen.getByRole('status').textContent).toBe('Loading past flocks');
     // The status line beside the column, and the column holding the cards.
     const column = container.querySelector('[aria-busy="true"]');
     expect(column.style.gap).toBe('10px');
@@ -215,7 +216,7 @@ describe('the Nest, before anything is known', () => {
     expect(container.innerHTML).not.toMatch(/#1a3a5c|#2d5a87|linear-gradient/);
     const src = sourceOf('NestSkeleton');
     expect(src).toContain("backgroundColor: 'var(--bg-primary)'");
-    expect(src).toContain('<BootFrame mark="nest" label={label} top="var(--bg-primary)">');
+    expect(src).toContain('<BootFrame mark="nest" label="Loading Flock." top="var(--bg-primary)">');
     expect(src).toContain("padding: '10px 8px calc(12px + var(--safe-bottom))'");
     expect(src).toContain("backgroundColor: 'var(--bg-nav)'");
     const frameSrc = SKELETON_SRC.slice(SKELETON_SRC.indexOf('function BootFrame('), SKELETON_SRC.indexOf('export function NestSkeleton('));

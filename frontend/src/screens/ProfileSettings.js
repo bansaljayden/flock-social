@@ -497,7 +497,7 @@ export default function ProfileSettings({
                   {safetyLoading && trustedContacts.length === 0 && (
                     <SkeletonStatus label="Loading your trusted contacts">
                       {['42%', '34%'].map((w) => (
-                        <SkeletonRow key={w} bare divider thumb={40} round lines={[w, '30%']} trailing={[{ width: 24, height: 12, radius: 4 }, { width: 44, height: 12, radius: 4 }]} padding="10px 0" gap={10} radius={0} marginBottom={0} />
+                        <SkeletonRow key={w} bare divider thumb={40} lines={[w, '30%']} trailing={[{ width: 24, height: 12, radius: 4 }, { width: 44, height: 12, radius: 4 }]} padding="10px 0" gap={10} radius={0} marginBottom={0} />
                       ))}
                     </SkeletonStatus>
                   )}

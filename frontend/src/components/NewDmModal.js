@@ -53,7 +53,7 @@ const NewDmModal = ({
             {dmModalSearching && (
               <SkeletonStatus label="Searching people">
                 {['48%', '40%', '56%'].map((w) => (
-                  <SkeletonRow key={w} bare thumb={44} round lines={[w, '32%']} />
+                  <SkeletonRow key={w} bare thumb={44} lines={[w, '32%']} />
                 ))}
               </SkeletonStatus>
             )}
