@@ -15,12 +15,9 @@ const whenField = { flex: 1, minWidth: 0, padding: '9px 12px', borderRadius: 'va
 const roundBtn = { width: '28px', height: '28px', borderRadius: 'var(--r-pill)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' };
 
 export default function CalendarScreen({
-  // Declared at App.js module scope and shared with screens other than this
-  // one, so they stay declared there and arrive here.
   EmptyMark,
   ListSkeleton,
   SearchInputLocal,
-  // Everything else is declared in FlockAppInner and stays declared there.
   BottomNav,
   SafetyButton,
   addEventToCalendar,
@@ -78,16 +75,14 @@ export default function CalendarScreen({
     const todayStr = formatDateStr(today);
     const isToday = (dateStr) => dateStr === todayStr;
 
-    // The scroll box under the month: its place is remembered by App.js
-    // (feedScroll), and the add form's fields are kept above the keyboard.
+    // App.js remembers its place, and the add form's fields are kept above the keyboard.
     const boxRef = React.useRef(null);
     const kbSpacerRef = React.useRef(null);
     const dayHeadRef = React.useRef(null);
     const rememberPlace = feedScroll.calendar.ref;
     const setBox = React.useCallback((el) => { boxRef.current = el; if (rememberPlace) rememberPlace(el); }, [rememberPlace]);
     useScrollBoxKeyboard(boxRef, kbSpacerRef);
-    // A short screen scrolls as one page. Under a month of six weeks, the box was no taller than
-    // the SOS button, which covered Add.
+    // A short screen scrolls as one page.
     const short = useShortScreen();
     const { onScroll } = feedScroll.calendar;
 
@@ -98,8 +93,7 @@ export default function CalendarScreen({
       box.scrollTop += head.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
     }, [showAddEvent]);
 
-    // With the form open the month folds to the week of the day being added to, which is
-    // the room the form needs.
+    // With the form open the month folds to the week of the day being added to.
     const selectedWeek = showAddEvent
       && selectedDate.getFullYear() === calendarMonth.getFullYear()
       && selectedDate.getMonth() === calendarMonth.getMonth()
@@ -107,7 +101,6 @@ export default function CalendarScreen({
       : null;
     const isFolded = (cell) => selectedWeek !== null && Math.floor(cell / 7) !== selectedWeek;
 
-    // Event categories
     const eventCategories = [
       { id: 'social', label: 'Social', color: colors.navy, icon: Icons.users },
       { id: 'dining', label: 'Dining', color: colors.foodText, icon: Icons.pizza },
@@ -116,7 +109,7 @@ export default function CalendarScreen({
     ];
 
     const saving = !!calendarEdit && calendarEdit.id === calendarSavingId;
-    // The form is for the day picked, so the grid and an edit's Day field move together.
+    // The grid and an edit's Day field move together.
     const pickDay = (day) => {
       setSelectedDate(day);
       if (calendarEdit && !saving) setNewEventDate(formatDateStr(day));
@@ -160,7 +153,6 @@ export default function CalendarScreen({
       saveCalendarEvent(calendarEdit, { title: newEventTitle, venue, date: newEventDate, time, color });
     };
 
-    // Upcoming events (next 7 days)
     const getUpcomingEvents = () => {
       const upcoming = [];
       for (let i = 0; i < 7; i++) {
@@ -172,7 +164,7 @@ export default function CalendarScreen({
       return upcoming.slice(0, 4);
     };
 
-    // Weather data — live for today, forecast for future dates
+    // Live for today, forecast for future dates.
     const isSelectedToday = selectedDateStr === todayStr;
     const forecastForDate = weatherForecast.find(f => f && f.date === selectedDateStr);
     const weatherData = weatherForCard(isSelectedToday ? liveWeather : forecastForDate);
@@ -181,7 +173,6 @@ export default function CalendarScreen({
     return (
       <div key="calendar-screen-container" style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-primary)' }}>
         <div ref={short ? setBox : null} data-kb-scroll={short ? '' : undefined} onScroll={short ? onScroll : undefined} style={short ? { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' } : { display: 'contents' }}>
-        {/* Header */}
         <div style={{ padding: '12px', background: colors.navyBg, flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
             <button aria-label="Previous month" className="hit44" onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.2)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.arrowLeft('white', 16)}</button>
@@ -191,7 +182,7 @@ export default function CalendarScreen({
             </div>
             <button aria-label="Next month" className="hit44" onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.2)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.arrowRight('white', 16)}</button>
           </div>
-          {/* Today quick jump, drawn only when it has somewhere to jump to. */}
+          {/* Only when it has somewhere to jump to. */}
           <div style={{ display: 'flex', gap: '8px' }}>
             {(calendarMonth.getMonth() !== today.getMonth()
               || calendarMonth.getFullYear() !== today.getFullYear()
@@ -204,7 +195,6 @@ export default function CalendarScreen({
           </div>
         </div>
 
-        {/* Day names header */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '2px', padding: '8px', backgroundColor: 'var(--bg-card-solid)', flexShrink: 0 }}>
           {dayNames.map((d, i) => <div key={i} style={{ textAlign: 'center', fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-tertiary)' }}>{d}</div>)}
         </div>
@@ -237,9 +227,7 @@ export default function CalendarScreen({
           })}
         </div>
 
-        {/* Events section */}
         <div ref={short ? null : setBox} data-kb-scroll={short ? undefined : ''} onScroll={short ? undefined : onScroll} style={{ flex: short ? '1 0 auto' : 1, padding: `12px 12px ${12 + dockedRowHeight}px`, overflowY: short ? 'visible' : 'auto' }}>
-          {/* Weather module */}
           {weatherReady ? (() => {
             const w = weatherData;
             const cond = w.conditions.toLowerCase();
@@ -264,12 +252,9 @@ export default function CalendarScreen({
                   <div style={{ textAlign: 'right' }}>
                     <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>{localeDate(selectedDate, 'en-US', { weekday: 'long' })}</p>
                     <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{localeDate(selectedDate, 'en-US', { month: 'long', day: 'numeric' })}</p>
-                    {/* The day and date above say which day this is: today's conditions,
-                        or the forecast for a day ahead. */}
                   </div>
                 </div>
-                {/* One cell per number the reading carries, so the row is as
-                    wide as what there is to say and is not drawn for none. */}
+                {/* One cell per number the reading carries. */}
                 {w.details.length > 0 && (
                 <div style={{ display: 'grid', gridTemplateColumns: `repeat(${w.details.length}, 1fr)`, gap: '1px', borderTop: '1px solid var(--nest-edge)', backgroundColor: 'var(--nest-edge)' }}>
                   {w.details.map(d => (
@@ -291,10 +276,7 @@ export default function CalendarScreen({
               </div>
             );
           })() : null}
-          {/* With no weather there is no band: it was a light-blue slab
-              holding only the date, and the heading below names the day. */}
 
-          {/* Selected date events header */}
           <div ref={dayHeadRef} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
             <h2 style={{ ...BAND_HEAD, margin: 0 }}>
               {isToday(selectedDateStr) ? `Today · ${localeDate(selectedDate, 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}` : localeDate(selectedDate, 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
@@ -304,7 +286,6 @@ export default function CalendarScreen({
             </button>
           </div>
 
-          {/* Add event form */}
           {showAddEvent && (
             <div style={{ ...styles.card, border: `2px solid ${colors.navy}` }}>
               <h4 ref={formHeadRef} tabIndex={-1} style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px', outline: 'none' }}>{calendarEdit ? Icons.edit(colors.navy, 14) : Icons.plus(colors.navy, 14)} {calendarEdit ? 'Edit event' : 'New event'}</h4>
@@ -320,7 +301,6 @@ export default function CalendarScreen({
                 <span style={whenName}>Time</span>
                 <input aria-label="Time" type="time" readOnly={saving} value={newEventTime} onChange={(e) => setNewEventTime(e.target.value)} style={whenField} />
               </div>
-              {/* Event categories */}
               <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', marginBottom: '6px' }}>Category</p>
               <div style={{ display: 'flex', gap: '6px', marginBottom: '10px', flexWrap: 'wrap' }}>
                 {eventCategories.map(cat => (
@@ -336,7 +316,6 @@ export default function CalendarScreen({
             </div>
           )}
 
-          {/* Events list */}
           {eventsOnSelected.length > 0 ? eventsOnSelected.map(event => (
             <div key={event.id} style={{ ...styles.card, display: 'flex', alignItems: 'center', gap: '10px' }}>
               <div style={{ width: '44px', height: '44px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -354,15 +333,15 @@ export default function CalendarScreen({
                 <button aria-label={`Open ${event.title}`} className="hit44 glass-btn glass-secondary" onClick={() => { setSelectedFlockId(event.flockId); setCurrentScreen('detail'); }} style={{ padding: '6px 12px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, backgroundColor: 'var(--icon-bg)', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', flexShrink: 0 }}>Open</button>
               ) : (
                 <div style={{ display: 'flex', gap: '16px', flexShrink: 0 }}>
-                  {/* An event still being added has no id to change yet. Its room is kept either way. */}
+                  {/* An event still being added has no id to change yet. Its room is kept
+                      either way. */}
                   <button aria-label={`Edit ${event.title}`} className="hit44" onClick={() => startEdit(event)} style={{ ...roundBtn, backgroundColor: 'var(--icon-bg)', visibility: showAddEvent || typeof event.id !== 'number' ? 'hidden' : 'visible' }}>{Icons.edit(colors.navy, 14)}</button>
                   <button aria-label={`Remove ${event.title}`} className="hit44" onClick={() => removeCalendarEvent(event)} style={{ ...roundBtn, backgroundColor: 'var(--accent-red-bg)' }}>{Icons.x(colors.red, 14)}</button>
                 </div>
               )}
             </div>
           )) : (flocksLoading || calendarLoading) ? (
-            /* Plans is built from flocks + saved calendar events, both fetched.
-               "No events scheduled" waits for them. */
+            /* "No events scheduled" waits for the flocks and saved events. */
             <ListSkeleton label="Loading your plans" thumb={44} thumbRadius="var(--r-sm)" />
           ) : (calendarError || flocksError) ? (
             <div style={{ ...styles.card, margin: '8px 0' }}>
@@ -377,14 +356,12 @@ export default function CalendarScreen({
             </div>
           ) : showAddEvent ? null : (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '16px 20px 24px' }}>
-              {/* The birds are the same size either way. */}
               <EmptyMark name="steps" height={120} />
               <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--t-title)', fontWeight: '600', color: 'var(--text-primary)', margin: '12px 0 0', letterSpacing: '-0.005em' }}>Nothing on this day</h3>
               <button className="hit44" onClick={() => { setCurrentTab('home'); setCurrentScreen('create'); }} style={{ marginTop: '10px', minHeight: '44px', padding: '10px 14px', background: 'none', border: 'none', color: 'var(--accent-purple-text)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer' }}>Start a flock</button>
             </div>
           )}
 
-          {/* Upcoming events preview */}
           {!showAddEvent && getUpcomingEvents().length > 0 && (
             <div style={{ marginTop: '16px' }}>
               <h4 style={BAND_HEAD}>Coming up</h4>
@@ -399,8 +376,7 @@ export default function CalendarScreen({
               ))}
             </div>
           )}
-          {/* Room for the keyboard, sized by useScrollBoxKeyboard. Last, and
-              never given a style here. */}
+          {/* Sized by useScrollBoxKeyboard. Last, and never given a style here. */}
           <div ref={kbSpacerRef} aria-hidden="true" />
         </div>
         </div>
