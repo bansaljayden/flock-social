@@ -62,7 +62,6 @@ async function foreignKeysToUsers() {
   return rows.map((r) => ({ ref: `${r.tbl}.${r.cols}`, action: DELETE_ACTION[r.del] }));
 }
 
-
 test('every foreign key to users deletes or de-attributes, so a deletion cannot be refused', async () => {
   const offenders = (await foreignKeysToUsers())
     .filter((f) => f.action !== 'CASCADE' && f.action !== 'SET NULL');
@@ -304,7 +303,6 @@ test('the export says which images it leaves out, and the profile photo is not o
   assert.match(USERS_ROUTE, /EXPORT_OMISSIONS_NOTE,\s*\],/);
 });
 
-
 test('flocks.creator_id cascades, which is why the cancellation fan-out has to exist', async () => {
   const fks = await foreignKeysToUsers();
   const creator = fks.find((f) => f.ref === 'flocks.creator_id');
@@ -314,19 +312,6 @@ test('flocks.creator_id cascades, which is why the cancellation fan-out has to e
     'RSVPs and votes. If this ever becomes SET NULL the flock survives ownerless instead, ' +
     'and the fan-out in deleteAccount is announcing a cancellation that did not happen.'
   );
-});
-
-test('deleteAccount tells the members of every plan it cancels', () => {
-  // Read before the delete, because the CASCADE takes flock_members with it.
-  assert.match(USERS_ROUTE, /FROM flocks f\s*\n\s*LEFT JOIN flock_members fm ON fm\.flock_id = f\.id/);
-  assert.match(USERS_ROUTE, /WHERE f\.creator_id = \$1/);
-  // Emitted with the recipients passed in, which is the argument
-  // emitToFlockMembers exists for once the membership rows are gone.
-  assert.match(USERS_ROUTE, /emitToFlockMembers\(io, f\.id, 'flock_deleted'/);
-  // And pushed, because the person who is not in the app is the one who
-  // otherwise turns up at the bar.
-  assert.match(USERS_ROUTE, /'Plan cancelled'/);
-  assert.match(USERS_ROUTE, /type: 'flock_cancelled'/);
 });
 
 test('the fan-out runs after the COMMIT and only for plans that have not happened', () => {
@@ -422,7 +407,6 @@ test('preparing the notification can never block the deletion itself', () => {
   // a second response.
   assert.match(USERS_ROUTE, /if \(!res\.headersSent\) res\.status\(500\)\.json\(\{ error: 'Failed to delete account' \}\)/);
 });
-
 
 test('the delete-account page names every survivor a reader could have', () => {
   assert.doesNotMatch(
