@@ -1721,94 +1721,6 @@ function registerHandlers(io, socket) {
     }
   });
 
-  // The same is_hidden rule as POST /api/dm/messages/:id/react: nobody can react to a message a
-  // moderator took down, over either transport.
-  socket.on('dm_react', async (data) => {
-    try {
-      if (!allowEvent(socket, 'dm_react', 30, 10_000)) return;
-      const dmId = asId(data?.dmId);
-      const emoji = normalizeEmoji(data?.emoji);
-      if (dmId === null || !emoji) return;
-
-      const dm = await pool.query(
-        `SELECT sender_id, receiver_id FROM direct_messages
-         WHERE id = $1 AND COALESCE(is_hidden, false) = false
-           AND sender_deleted_at IS NULL`,
-        [dmId]
-      );
-      if (dm.rows.length === 0) return;
-      if (dm.rows[0].sender_id !== user.id && dm.rows[0].receiver_id !== user.id) return;
-      const counterpart = dm.rows[0].sender_id === user.id ? dm.rows[0].receiver_id : dm.rows[0].sender_id;
-      if (await isBlockedBetween(user.id, counterpart)) return;
-      // A banned counterpart ends the thread here too, as on POST /api/dm/messages/:id/react:
-      // hasDmRelationship answers no for one (utils/relationships.js), and for nothing else here,
-      // since the message itself makes the pair related. Uncached, because this writes a row.
-      if (!(await hasDmRelationship(user.id, counterpart))) return;
-
-      await pool.query(
-        `INSERT INTO dm_emoji_reactions (dm_id, user_id, emoji) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
-        [dmId, user.id, emoji]
-      );
-
-      // POST /api/dm/messages/:id/react — the same action, the fallback the
-      // client uses when its socket is DOWN — has always echoed with
-      // `io.to(user:${req.user.id})` and reached every device, so the tap
-      // worked properly only on the worse connection. `user:{id}` contains
-      // this socket too, so the device that acted still gets its own copy.
-      const payload = { dmId, emoji, userId: user.id, userName: user.name };
-      socket.to(`user:${counterpart}`).emit('dm_reaction_added', payload);
-      io.to(`user:${user.id}`).emit('dm_reaction_added', payload);
-    } catch (err) {
-      console.error('dm_react error:', err);
-    }
-  });
-
-  // Deliberately NOT filtered on is_hidden, and the DELETE twin in
-  // routes/messages.js is not either — cleaning up after a takedown is not
-  // interaction with the content. Someone who reacted before a message was
-  // hidden must still be able to take that reaction back; refusing here would
-  // freeze their name onto content a moderator has removed. The row this
-  // touches is the caller's OWN reaction (dm_id + user_id + emoji), it reads no
-  // message text, and the event it emits carries no content.
-  socket.on('dm_remove_react', async (data) => {
-    try {
-      if (!allowEvent(socket, 'dm_react', 30, 10_000)) return;
-      const dmId = asId(data?.dmId);
-      const emoji = normalizeEmoji(data?.emoji);
-      if (dmId === null || !emoji) return;
-
-      const dm = await pool.query('SELECT sender_id, receiver_id FROM direct_messages WHERE id = $1', [dmId]);
-      if (dm.rows.length === 0) return;
-      if (dm.rows[0].sender_id !== user.id && dm.rows[0].receiver_id !== user.id) return;
-      const counterpart = dm.rows[0].sender_id === user.id ? dm.rows[0].receiver_id : dm.rows[0].sender_id;
-      // Blocks end all interaction, removals included (same as dm_react).
-      if (await isBlockedBetween(user.id, counterpart)) return;
-
-      const removed = await pool.query(
-        'DELETE FROM dm_emoji_reactions WHERE dm_id = $1 AND user_id = $2 AND emoji = $3 RETURNING dm_id',
-        [dmId, user.id, emoji]
-      );
-      if (removed.rows.length === 0) return;
-
-      const payload = { dmId, emoji, userId: user.id };
-      // The removal is cleanup and stays allowed; the event is contact, and a banned
-      // counterpart gets none (the REST twin's rule).
-      let counterpartHears = false;
-      try {
-        counterpartHears = await hasDmRelationship(user.id, counterpart);
-      } catch (audienceErr) {
-        console.error('dm_remove_react audience check failed:', audienceErr.message);
-      }
-      if (counterpartHears) socket.to(`user:${counterpart}`).emit('dm_reaction_removed', payload);
-      // The account room rather than this socket, for the reason written out
-      // over dm_react above. DELETE /api/dm/messages/:id/react/:emoji is the
-      // twin, and it already echoes to `user:${req.user.id}`.
-      io.to(`user:${user.id}`).emit('dm_reaction_removed', payload);
-    } catch (err) {
-      console.error('dm_remove_react error:', err);
-    }
-  });
-
   // DM venue voting (real-time)
   socket.on('dm_vote_venue', async (data) => {
     try {
@@ -1867,7 +1779,7 @@ function registerHandlers(io, socket) {
       const votesOf = await dmVotesFor(votes.rows, [receiverId, user.id]);
       const tally = { voter: { userId: user.id, name: user.name }, venue_name };
       socket.to(`user:${receiverId}`).emit('dm_new_vote', { ...tally, votes: votesOf(receiverId), withUserId: user.id });
-      // The account's room and not this socket, as over dm_react above: the voter's other devices
+      // The account's room and not this socket: the voter's other devices
       // hear it no other way. The two payloads differ, because each side is told who the other side
       // is.
       io.to(`user:${user.id}`).emit('dm_new_vote', { ...tally, votes: votesOf(user.id), withUserId: receiverId });
@@ -1913,11 +1825,7 @@ function registerHandlers(io, socket) {
 
       const pin = { venue_name: safeName, venue_address: safeAddress, venue_id: safeVenueId, venue_rating: safeRating, venue_photo_url: safePhoto, pinned_by: user.id, pinned_by_name: user.name };
       socket.to(`user:${receiverId}`).emit('dm_venue_pinned', { ...pin, withUserId: user.id });
-      // The account room rather than this socket, for the reason written out
-      // over dm_react above, and the two payloads stay different for the reason
-      // written out just here. PUT /api/dm/:userId/pinned-venue already echoes
-      // to `user:${req.user.id}`, so a pin set from a phone redrew the card on
-      // a laptop only when the phone had fallen back to HTTP.
+      // The account room rather than this socket, so the pinner's other devices redraw too.
       io.to(`user:${user.id}`).emit('dm_venue_pinned', { ...pin, withUserId: receiverId });
     } catch (err) {
       console.error('dm_pin_venue error:', err);
@@ -2150,8 +2058,7 @@ module.exports = {
   earlierCopy,
   // A saved name or photo, handed to the account's open connections.
   refreshLiveIdentity,
-  // What a reaction may be, read the same way by dm_react and by the two REST
-  // add routes in routes/messages.js.
+  // What a reaction may be, for the two add routes in routes/messages.js.
   normalizeEmoji,
   // The thumbnail-not-photo rule for a freshly stored row, so the REST send
   // twins fan out the same shape as the socket paths and the history reads.

@@ -175,7 +175,7 @@ test('the tombstone filter rides beyond routes/messages.js', () => {
   const SOCK = fs.readFileSync(path.join(__dirname, '..', 'sockets', 'handlers.js'), 'utf8');
   const sockPairs = (SOCK.match(/sender_deleted_at IS NULL/g) || []).length;
   assert.ok(sockPairs >= 2,
-    `the socket transport must carry the tombstone twin on the reply lookup and dm_react (found ${sockPairs})`);
+    `the socket transport must carry the tombstone twin on its reply lookups (found ${sockPairs})`);
 });
 
 test('the migration carries both columns', () => {
