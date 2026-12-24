@@ -3,24 +3,13 @@
 // with BestTime stubbed.
 const test = require('node:test');
 const assert = require('node:assert');
-const os = require('node:os');
-const path = require('node:path');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { stubModule } = require('./helpers/toStubModule');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('mlOpenHoursSkip');
-const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_openhours_test`;
+const testDb = realDb('mlOpenHoursSkip');
 
-// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE Railway
-// database, and dotenv never overwrites an already-set variable.
-process.env.DATABASE_URL = CONN;
-process.env.PGSSLMODE = 'disable';
 delete process.env.BESTTIME_API_KEY;
 
 // Every besttime id this run asked about, in order. The whole suite is an
@@ -30,17 +19,13 @@ let LIVE_DELAY_MS = 0;
 let OPEN_CALLS = 0;
 let PEAK_OPEN_CALLS = 0;
 
-function stubModule(request, exports) {
-  const filename = require.resolve(request);
-  require.cache[filename] = { id: filename, filename, loaded: true, exports, children: [], paths: [] };
-}
-stubModule('../services/weatherService', {
+stubModule(require.resolve('../services/weatherService'), {
   getWeather: async () => ({
     temp: 68, humidity: 50, windSpeed: 4, conditions: 'clear sky', conditionId: 800, isRaining: false,
   }),
   getForecast: async () => [],
 });
-stubModule('../scripts/ml/bestTimeService', {
+stubModule(require.resolve('../scripts/ml/bestTimeService'), {
   fetchWeeklyForecast: async () => { throw new Error('the realtime collector must never fetch a weekly forecast'); },
   fetchLiveBusyness: async (venueId) => {
     CALLED.push(venueId);
@@ -54,14 +39,14 @@ stubModule('../scripts/ml/bestTimeService', {
     }
   },
 });
-stubModule('../scripts/ml/eventService', {
+stubModule(require.resolve('../scripts/ml/eventService'), {
   getNearestEvent: async () => ({
     event_nearby: false, event_distance_km: null, event_size: null, event_type: null, event_hours_until: null,
   }),
 });
 // The one-second pacing is load-bearing in production and pure latency here.
 const realConfig = require('../scripts/ml/config');
-stubModule('../scripts/ml/config', { ...realConfig, sleep: async () => {} });
+stubModule(require.resolve('../scripts/ml/config'), { ...realConfig, sleep: async () => {} });
 
 const { migrate } = require('../db/migrate');
 const { getLocalTime } = realConfig;
@@ -82,9 +67,7 @@ const CLOSED_PLACE = 'ChIJopenHoursShutVen';
 const BLIND_PLACE = 'ChIJopenHoursBlindVn';
 const PARTIAL_PLACE = 'ChIJopenHoursPartial';
 
-let pg;
 let pool;
-let dataDir;
 const venueIds = {};
 let nowHour;
 
@@ -113,13 +96,8 @@ async function seedWeeklyCurve(venueId, busyHours, hoursCovered = 24) {
 }
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), 'flock-openhours-pg-' + Date.now());
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'mlOpenHoursSkip', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_openhours_test');
-  pool = new Pool({ connectionString: CONN });
+  await testDb.open();
+  pool = new Pool({ connectionString: testDb.url });
   await migrate(pool);
 
   nowHour = getLocalTime(TZ).hour;
@@ -138,15 +116,12 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await pool?.end().catch(() => {});
   // The shared pool buildRecentDeviation queries through, closed before the
   // server stops so its idle connections are not cut from under it.
   const shared = require.cache[require.resolve('../config/database')];
   if (shared) await shared.exports.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'mlOpenHoursSkip');
+  await testDb.stop(pool);
 });
-
 
 test('a venue shut in its local small hours is not callable; the same venue in the evening is', () => {
   const { buildOpenHourMask, isOpenAtHour } = collectRealtime;
@@ -187,7 +162,6 @@ test('no evidence means call: an unknown never costs a reading', () => {
   assert.strictEqual(buildOpenHourMask([]), 0);
   assert.strictEqual(isOpenAtHour(0, 20), false);
 });
-
 
 test('the sweep calls the open venue and the unknown one, and never calls the shut one', async () => {
   CALLED = [];
@@ -280,7 +254,6 @@ test('--no-open-hours calls everything, so the filter can always be stood down',
   }
 });
 
-
 test('a sweep where every venue is shut writes nothing and does NOT refuse', async () => {
   // A 4 AM sweep under this filter calls nobody, so that guard would have exited non-zero
   // every night.
@@ -293,7 +266,6 @@ test('a sweep where every venue is shut writes nothing and does NOT refuse', asy
     await pool.query('UPDATE ml_venues SET is_active = true');
   }
 });
-
 
 test('overlapping calls write exactly one row per venue, and the summary agrees with the table', async () => {
   // Twelve more venues with no weekly curve, so the filter calls every one of them at any
@@ -720,7 +692,6 @@ test('a CTE\'s plan is neither the statement\'s row count nor counted twice in i
     + 'CTE Scan on win 0.1s (10%, 30 rows); ModifyTable on ml_venue_recent_deviation 0.1s (5%, 0 rows)');
 });
 
-
 test('loadBusyNow returns each fill city\'s venues busy at its own local day and hour, and nothing else', async () => {
   const at = new Date('2026-10-30T12:30:00Z');
   const venue = async (place, city, { active = true, besttime = true } = {}) => {
@@ -1111,7 +1082,6 @@ test('the targeted rebuild averages only the places whose stamp is newer than th
   const cleared = await refreshCollectedBaselines(pool, { targeted: true });
   assert.strictEqual(cleared.ok, true);
   assert.strictEqual(await slotCount('ChIJtargetBlocked'), 168);
-
 });
 
 test('with includeHarvested false neither rebuild writes or deletes a harvested venue\'s slots', async () => {
