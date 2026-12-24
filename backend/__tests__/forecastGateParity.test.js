@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -367,7 +365,6 @@ test('the venue card does not publish an attendance figure nobody counted', asyn
   assert.ok(!('estimatedAttendance' in res.body.eventAlert));
 });
 
-
 // Every request in this file arrives from one address, and with the paywall on the demo
 // remembers three venues a day per address.
 const { resetDemoRevealsForTest, resetDemoLimitsForTest, demoReveals, mayShowCrowd, REVEAL_MAX_ENTRIES } = publicCrowdRouter.__testables;
@@ -579,8 +576,6 @@ test('the per-visitor memory is bounded, and a spent visitor is the last to be f
   assert.strictEqual(mayShowCrowd(spender, 'S4'), false, 'eviction handed the spent visitor three new venues');
   resetDemoRevealsForTest();
 });
-
-
 
 const crowdToolTurn = (calls) => (_p, n) => (n === 1
   ? {
@@ -952,7 +947,6 @@ test('the badge scores the venue on THIS week, not next', () => {
     `the badge scored a venue ${daysApart.toFixed(1)} days away from now; a weekday DIFFERENCE is not a number of days`);
 });
 
-
 const VERIFIED_CTX = { id: 9, google_place_id: 'STRIP_ME', verified: true };
 
 test('the strip hands the model every feature it paid Google for', async () => {
@@ -994,7 +988,6 @@ test('the strip hands the model every feature it paid Google for', async () => {
   assert.strictEqual(me.price_level, 2,
     "the owner's own venue is still scored at the corpus median price level");
 });
-
 
 const AI_SRC = fs.readFileSync(path.join(BACKEND, 'routes', 'ai.js'), 'utf8');
 
