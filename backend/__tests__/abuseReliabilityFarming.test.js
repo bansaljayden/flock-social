@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -272,7 +271,6 @@ function seedPairFlock(id, a, b, {
   );
 }
 
-
 test('the plan two friends made an hour ago and went to still counts', async () => {
   const A = 41;
   const B = 42;
@@ -436,7 +434,6 @@ test('FIXED A4: two real plans in different slots on the same day both count', a
   assertQueriesUnderstood();
 });
 
-
 test('FIXED B: a flock whose event is a WEEK AWAY earns nothing, however early it is closed', async () => {
   const A = 71;
   const B = 72;
@@ -509,7 +506,6 @@ test('FIXED B3: the time of a finished plan is not an editable field', async () 
   assert.match(res.body.error, /finished/);
   assertQueriesUnderstood();
 });
-
 
 test('FIXED C: a user marked no_show cannot leave the completed flock, so the flake survives the recompute', async () => {
   const M = 81;   // the flake
@@ -661,7 +657,6 @@ test('an honest attendance sheet carries no `unrecorded` key at all', async () =
     'a key that is always present and almost always empty is noise on every honest call');
   assertQueriesUnderstood();
 });
-
 
 test('a non-creator member cannot mark attendance, so a stranger cannot be scored by force', async () => {
   const A = 101;

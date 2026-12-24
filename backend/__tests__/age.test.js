@@ -1,4 +1,3 @@
-// Run: node --test (from backend/).
 const test = require('node:test');
 const assert = require('node:assert');
 const { ageFromDob, yearEndDob, MIN_AGE } = require('../utils/age');
@@ -32,7 +31,6 @@ test('missing / invalid DOB returns null', () => {
   assert.strictEqual(ageFromDob('not-a-date', NOW), null);
   assert.strictEqual(ageFromDob(undefined, NOW), null);
 });
-
 
 test('yearEndDob keeps the year and moves the day to 31 December', () => {
   assert.strictEqual(yearEndDob('2013-01-01'), '2013-12-31');
