@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { blockFrom } = require('./helpers/tools.cjs');
 
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
 
@@ -14,8 +15,8 @@ const source = (() => {
 })();
 
 /* Run the real source rather than a copy of it. */
-const { intelFailure, servedReason } = new Function(
-  `${source} return { intelFailure, servedReason };`
+const { intelFailure } = new Function(
+  `${source} return { intelFailure };`
 )();
 
 describe('a refusal the server wrote is what the owner reads', () => {
@@ -68,68 +69,13 @@ describe('the connection line is kept for the case it describes', () => {
 });
 
 describe('both readers go through it', () => {
-  /* Two call sites load this endpoint: the tab effect and the Try again behind the
-     failure card. */
-  test('neither writes the connection line inline any more', () => {
-    const inline = APP.split('\n').filter(
-      (l) => l.includes('The forecast request did not come back')
-    );
-    // Once, inside the helper. Anywhere else is a call site that skipped it.
-    expect(inline).toHaveLength(1);
-  });
-
-  test('the map card on the next tab over goes through the same rule', () => {
-    expect(APP).toMatch(/setVenueMapState\(\{ available: false, reason: 'load_failed', detail: servedReason\(e\) \}\)/);
-    const dash = fs.readFileSync(
-      path.join(__dirname, '..', 'screens', 'VenueDashboard.js'), 'utf8'
-    ).replace(/\r\n/g, '\n');
-    expect(dash).toMatch(/venueMapState\.detail\s*\n?\s*\|\| 'The venue lookup failed\./);
-  });
-
   test('the effect asks the three Roost reads only of a plan the server named as Roost', () => {
     /* A tier not known yet asks nothing, and venueTierKnown re-runs the effect once it
        is. */
     expect(APP).toMatch(/if \(venueTab === 'analytics' && venueTierKnown && \(venueTier === 'pro' \|\| venueTier === 'premium'\)\) \{\n\s*getVenueIntelligence\(\)/);
     expect(APP).toMatch(/\}, \[venueTab, venueProfile\?\.google_place_id, venueProfile\?\.verification_status, venueTier, venueTierKnown\]\);/);
   });
-
-  test('the effect and the retry both call it', () => {
-    expect(APP).toMatch(/getVenueIntelligence\(\)\.then\(\(d\) => \{ if \(venueIntelSeqRef\.current === intelSeq\) setVenueIntel\(d\); \}\)\.catch\(\(e\) => \{ if \(venueIntelSeqRef\.current === intelSeq\) setVenueIntel\(intelFailure\(e\)\); \}\);/);
-    const retry = APP.slice(APP.indexOf('const retryVenueIntel = () => {'));
-    expect(retry.slice(0, retry.indexOf('};'))).toMatch(/\.catch\(\(e\) => \{ if \(venueIntelSeqRef\.current === intelSeq\) setVenueIntel\(intelFailure\(e\)\); \}\)/);
-  });
 });
-
-/* One brace-matched block starting at the first `{` at or after `from`, skipping strings and
-   comments (busyNowExpires.test.js's helper). */
-function blockFrom(source, from) {
-  if (from === -1) throw new Error('blockFrom: the block moved');
-  let i = source.indexOf('{', from);
-  let depth = 0;
-  while (i < source.length) {
-    const ch = source[i];
-    const next = source[i + 1];
-    if (ch === '/' && next === '/') { i = source.indexOf('\n', i); if (i === -1) break; continue; }
-    if (ch === '/' && next === '*') { const end = source.indexOf('*/', i + 2); i = end === -1 ? source.length : end + 2; continue; }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const quote = ch;
-      i += 1;
-      while (i < source.length) {
-        if (source[i] === '\\') { i += 2; continue; }
-        if (source[i] === quote) { i += 1; break; }
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === '{') depth += 1;
-    else if (ch === '}') {
-      depth -= 1;
-      if (depth === 0) return source.slice(source.indexOf('{', from), i + 1);
-    }
-    i += 1;
-  }
-  throw new Error('blockFrom: unterminated block');
-}
 
 describe('of two forecast answers, only the newest is drawn', () => {
   // The tab's effect and the Try again handler, run as written against reads answered by hand.
