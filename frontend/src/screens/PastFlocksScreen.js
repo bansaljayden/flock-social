@@ -1,4 +1,3 @@
-// Completed and cancelled plans, each one tap from happening again.
 import React from 'react';
 import { BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
@@ -8,10 +7,7 @@ import { initialOf } from '../lib/initialOf';
 import { wasCalledOff } from '../lib/planNight';
 
 export default function PastFlocksScreen({
-  // Declared at App.js module scope and shared with screens other than this one, so it
-  // stays declared there and arrives here.
   DialogBehavior,
-  // Everything else is declared in FlockAppInner and stays declared there.
   colors,
   handleRerunFlock,
   loadPastFlocks,
@@ -22,8 +18,7 @@ export default function PastFlocksScreen({
   setCurrentScreen,
   styles,
 }) {
-    // Back, from the arrow, Escape or a swipe from the left edge
-    // (hooks/useEdgeSwipeBack.js). One function so the three cannot differ.
+    // From the arrow, Escape or an edge swipe.
     const leave = () => setCurrentScreen('main');
     const edgeBack = useEdgeSwipeBack(leave);
     const currentYear = new Date().getFullYear();
@@ -48,7 +43,6 @@ export default function PastFlocksScreen({
 
           {!pastFlocksLoading && pastFlocksError && (
             <div style={{ ...styles.card, marginBottom: '10px' }}>
-              {/* A bird beside a failure, not instead of one. */}
               <BirdNote
                 layout="row"
                 size={48}
@@ -60,8 +54,7 @@ export default function PastFlocksScreen({
             </div>
           )}
 
-          {/* A claim about the user's history, so it waits for a fetch that
-              actually landed (pastFlocks stays null until one does). */}
+          {/* Waits for a fetch that landed (pastFlocks stays null until one does). */}
           {!pastFlocksLoading && !pastFlocksError && pastFlocks && pastFlocks.length === 0 && (
             <BirdNote
               size={96}
@@ -71,8 +64,7 @@ export default function PastFlocksScreen({
             />
           )}
 
-          {/* Not gated on the error flag: a failed refresh must not delete the
-              list on screen. The error card above says the refresh missed. */}
+          {/* A failed refresh must not delete the list on screen. */}
           {pastFlocks && pastFlocks.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {pastFlocks.map(pf => {
@@ -94,9 +86,7 @@ export default function PastFlocksScreen({
                         {Icons[mark]('var(--text-secondary)', 12)} {word}
                       </span>
                     </div>
-                    {/* flexWrap: at 320px a full avatar stack + date + button cannot
-                        share one line; the button wraps under instead of pushing the card
-                        into horizontal overflow. */}
+                    {/* At 320px a full avatar stack, date and button cannot share one line. */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
                         <div style={{ display: 'flex', flexShrink: 0 }}>
