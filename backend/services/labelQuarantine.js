@@ -118,6 +118,6 @@ function requireReplayStamp(replayFile, env = process.env) {
 }
 
 module.exports = {
-  WINDOWS, dayNumber, validate, windowForDay, isQuarantinedDate, withoutQuarantinedSlots, overlapsQuarantine,
-  REPLAY_STAMP_SUFFIX, quarantineSha256, writeReplayStamp, requireReplayStamp,
+  WINDOWS, dayNumber, validate, isQuarantinedDate, withoutQuarantinedSlots, overlapsQuarantine,
+  REPLAY_STAMP_SUFFIX, writeReplayStamp, requireReplayStamp,
 };
