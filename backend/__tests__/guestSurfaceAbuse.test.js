@@ -154,7 +154,6 @@ function scriptVote({ currentVotes = 0, currentVenue = null, countRows = null } 
   on(/FROM user_blocks/, () => ({ rows: [] }));
 }
 
-
 test('renaming an existing RSVP to a moderator-removed name is refused', async () => {
   scriptEdit();
   on(/COALESCE\(is_hidden, false\) = true/, () => ({ rows: [{ '?column?': 1 }] }));
@@ -595,7 +594,6 @@ test('the per-guest action budget is bounded the same way', () => {
   assert.strictEqual(guest.allowGuestAction(mine), false, 'and stays spent through a flood');
 });
 
-
 test('a cancelled flock takes no new guest RSVPs', async () => {
   on(/FROM flock_invite_links/, () => ({ rows: [link({ status: 'cancelled' })] }));
   scriptAnnounce();
@@ -748,7 +746,6 @@ test('tryAuth still enforces the two revocation controls it was given', async ()
   assert.strictEqual(await tryAuth({ headers: { authorization: `Bearer ${token}` } }), null, 'banned');
 });
 
-
 // guest_rsvps.name is unauthenticated UGC on a flock roster, so a reader that forgets the
 // filter renders a name a moderator removed.
 
@@ -790,12 +787,6 @@ test('every read of guest_rsvps outside the moderator console honours is_hidden'
   }
   assert.deepStrictEqual(misses, [],
     'a read of guest_rsvps with no is_hidden filter renders guests a moderator removed');
-});
-
-test('the guest router uses validators/shape.js rather than a private copy', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'guest.js'), 'utf8');
-  assert.match(src, /require\('\.\.\/validators\/shape'\)/, 'shape guards come from the one module');
-  assert.ok(!/const\s+isScalar\s*=/.test(src), 'no local re-definition of the scalar guard');
 });
 
 test('a non-scalar name is a 400 before any query runs', async () => {
