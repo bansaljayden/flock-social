@@ -1,8 +1,7 @@
-/** Which night it is, and how the home tab says a time. */
 import { useEffect, useState } from 'react';
 import { localeDate, localeTime } from './localeFormat';
 
-/** The hour the Nest's day begins. The Tonight answer clears at the same hour. */
+/** The Tonight answer clears at the same hour. */
 export const NIGHT_ROLL_HOUR = 4;
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -14,10 +13,7 @@ const asDate = (value) => {
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
-/**
- * The night a moment belongs to, as local [year, month, day], or null for a value that is
- * not a date.
- */
+/** Local [year, month, day], or null for a value that is not a date. */
 function nightParts(value) {
   const d = asDate(value);
   if (!d || Number.isNaN(d.getTime())) return null;
@@ -26,7 +22,6 @@ function nightParts(value) {
   return [day.getFullYear(), day.getMonth(), day.getDate()];
 }
 
-/** The night key, 'YYYY-MM-DD', or null. Sorts as a string. */
 export function nightKey(value) {
   const p = nightParts(value);
   if (!p) return null;
@@ -34,10 +29,7 @@ export function nightKey(value) {
   return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
-/**
- * Whole nights from the night of `from` to the night of `to`: 0 for the same night, 1 for
- * the next, -1 for the one before.
- */
+/** 0 for the same night, 1 for the next, -1 for the one before. */
 export function nightsBetween(from, to) {
   const a = nightParts(from);
   const b = nightParts(to);
@@ -45,14 +37,13 @@ export function nightsBetween(from, to) {
   return Math.round((Date.UTC(b[0], b[1], b[2]) - Date.UTC(a[0], a[1], a[2])) / 86400000);
 }
 
-/** The weekday of a moment's night, in the app's own words. */
 export function nightWeekday(value) {
   const p = nightParts(value);
   if (!p) return '';
   return WEEKDAYS[new Date(p[0], p[1], p[2]).getDay()];
 }
 
-/** The budget question for a plan on a later night; null for tonight's, which keeps the usual line. */
+/** Null for tonight's plan, which keeps the usual line. */
 export function budgetQuestionFor(eventTime, now = new Date()) {
   const nights = eventTime ? nightsBetween(now, eventTime) : null;
   if (nights == null || nights <= 0) return null;
@@ -61,10 +52,7 @@ export function budgetQuestionFor(eventTime, now = new Date()) {
   return "What's your budget for this plan?";
 }
 
-/**
- * The one line over "Hey, {name}": the day and the part of it, which never changes while
- * it is true.
- */
+/** The one line over "Hey, {name}". */
 export function dayLine(now = new Date()) {
   const d = asDate(now);
   if (!d) return '';
@@ -76,9 +64,7 @@ export function dayLine(now = new Date()) {
   return `${nightWeekday(d)} ${part}`;
 }
 
-/* A time never breaks from its AM or PM: every time the Nest writes joins them with U+202F, the
-   narrow no-break space iOS's clock uses, and a month keeps its day with U+00A0. Chromium's Intl
-   writes an ordinary space there. */
+/* A time never breaks from its AM or PM (U+202F), nor a month from its day (U+00A0). */
 const NARROW_NBSP = '\u202f';
 const NBSP = '\u00a0';
 const timeOf = (d) => localeTime(d, 'en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s+/g, NARROW_NBSP);
@@ -86,7 +72,6 @@ const monthDay = (d) => localeDate(d, 'en-US', { month: 'short', day: 'numeric' 
 const shortWeekday = (d) => WEEKDAYS[d.getDay()].slice(0, 3);
 const isEveningHour = (h) => h >= 17 || h < NIGHT_ROLL_HOUR;
 
-/** When a plan is, in the words a person uses for it, from the night it falls on. */
 export function whenLine(eventTime, now = new Date()) {
   const t = asDate(eventTime);
   const n = asDate(now);
@@ -127,7 +112,6 @@ export function alsoLine(eventTime, now = new Date()) {
   return `Also ${w}`;
 }
 
-/** Which plan leads the Nest. */
 export const HERO_NEAR_NIGHTS = 1;
 
 export function pickHero(liveFlocks, now = new Date(), { hasAsk } = {}) {
@@ -153,7 +137,6 @@ export function pickHero(liveFlocks, now = new Date(), { hasAsk } = {}) {
   return { hero, sameNight: onNight.filter((f) => f !== hero) };
 }
 
-/** The plans after the hero's night, in bands of when. */
 export const COMING_GROUPS = ['Tonight', 'Tomorrow', 'This week', 'Later', 'No date yet'];
 
 export function comingGroupOf(f, now = new Date()) {
@@ -176,20 +159,19 @@ export function comingGroups(rest, now = new Date()) {
     .filter((g) => g.flocks.length > 0);
 }
 
-/** STILL OPEN: the plans whose night has gone by and that are not finished, in the list's order. */
+/** The plans whose night has gone by and that are not finished. */
 export function stillOpen(rest, now = new Date()) {
   const list = Array.isArray(rest) ? rest : [];
   return list.filter((f) => comingGroupOf(f, now) === 'Earlier');
 }
 
-/** Whether Coming up names its bands. */
 export function showComingLabels(groups) {
   const list = Array.isArray(groups) ? groups : [];
   const count = (g) => (g.flocks || g.cards || []).length;
   return list.some((g) => count(g) >= 2) || list.reduce((n, g) => n + count(g), 0) >= 4;
 }
 
-/** `labelled` is false when Coming up shows no band labels (showComingLabels). */
+/** `labelled` is false when Coming up shows no band labels. */
 export function cardTime(eventTime, group, now = new Date(), { labelled = true } = {}) {
   const t = asDate(eventTime);
   if (!t) return '';
@@ -197,10 +179,7 @@ export function cardTime(eventTime, group, now = new Date(), { labelled = true }
   return shortWhen(t, now);
 }
 
-/**
- * A line of text that follows the clock: `read(new Date())`, read again every `everyMs`,
- * with state set only when the words change.
- */
+/** State is set only when the words change. */
 export function useNow(everyMs = 60000, read = dayLine) {
   const [text, setText] = useState(() => read(new Date()));
   useEffect(() => {
