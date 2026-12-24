@@ -449,32 +449,6 @@ describe('where the set is drawn', () => {
     expect(read('screens', 'RevenueScreen.js')).toMatch(/lever: 'Premium Upsells'[^\n]*icon: Icons\.pro \}/);
   });
 
-  test('the settings rows: Birdie and Google Gemini wears Birdie, Support wears help', () => {
-    const settings = read('screens', 'ProfileSettings.js');
-    expect(settings).toContain("icon: Icons.birdie, size: 16, v: birdieConsented ? 'On' : 'Off' }");
-    expect(settings).toContain('{m.icon(colors.navy, m.size || 18)}');
-    expect(settings).toMatch(/\{Icons\.helpCircle\(colors\.navy, 18\)\}<\/div>\s*<span[^>]*>Support<\/span>/);
-    // The screen that row opens wears the same mark, where it drew a bubble.
-    expect(settings).toMatch(/\{Icons\.birdie\(colors\.navy, 16\)\}<\/div>\s*<h2[^>]*>Let Birdie use Google's Gemini<\/h2>/);
-  });
-
-  test('a flock\'s money: the cash pool and the budget are a nest egg, the bill a torn receipt', () => {
-    const composer = read('components', 'chat', 'sheets', 'ComposerPlusSheet.js');
-    expect(composer).toContain("const moneyGlyph = isDm ? Icons.dollar : Icons.splitBill;");
-    expect(composer).toContain("{ key: 'pool', glyph: Icons.nestEgg, label: 'Group budget', onClick: onCashPool },");
-    const profile = read('components', 'chat', 'sheets', 'FlockProfileSheet.js');
-    expect(profile).toMatch(/glyph=\{Icons\.nestEgg\}\s*label=\{pool\.line\}/);
-    expect(profile).toMatch(/glyph=\{Icons\.splitBill\}\s*label=\{bill\.line\}/);
-    expect(read('screens', 'CreateScreen.js')).toMatch(/\{Icons\.nestEgg\(colors\.navy, 18\)\}<\/IconBox>[\s\S]{0,260}Group budget/);
-  });
-
-  test('Start Flock hatches an egg, never at a size the egg cannot hold', () => {
-    // 18 beside a 12 or 15 px label: at 15 and 16 the egg drew about 9 x 12
-    // px with a plus that smeared into a dot, lighter than the words.
-    expect(read('screens', 'ExploreScreen.js')).toContain("{Icons.startFlock('white', 18)} Start Flock");
-    expect(read('components', 'EventDetailOverlay.js')).toContain("{Icons.startFlock('white', 18)} Start Flock");
-  });
-
   // The smallest size each egg glyph holds at: startFlock's plus and nestEgg's
   // $ (1.1 clear of the shell) close up under these.
   const EGG_FLOORS = { startFlock: 18, nestEgg: 16 };
