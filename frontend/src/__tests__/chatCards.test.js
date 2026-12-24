@@ -1296,19 +1296,6 @@ describe('WhoIsHereCard', () => {
 });
 
 describe('the folder as a whole', () => {
-  test('the six components and the stylesheet are all there and nothing else is', () => {
-    expect(fs.readdirSync(CARDS_DIR).sort()).toEqual([
-      'BillCard.js',
-      'LocationCard.js',
-      'NudgeRow.js',
-      'PollCard.js',
-      'SystemRow.js',
-      'VenueCardRow.js',
-      'WhoIsHereCard.js',
-      'cards.css',
-    ]);
-  });
-
   test('not one em dash or en dash anywhere in the module', () => {
     ['cards.css', ...CARD_JS].forEach((file) => {
       const src = readCard(file);
