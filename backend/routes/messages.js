@@ -212,6 +212,21 @@ async function pinLimitMessage(flockId, userId) {
   }
 }
 
+// Both are true when they have answered.
+async function refuseClosedPair(req, res, otherUserId) {
+  if (!(await isBlockedBetween(req.user.id, otherUserId))
+    && !(await counterpartyIsBanned(req.user.id, otherUserId))) return false;
+  res.status(403).json({ error: 'You can no longer interact with this user.' });
+  return true;
+}
+
+async function refuseUnconnected(req, res, otherUserId) {
+  const blocked = await isBlockedBetween(req.user.id, otherUserId);
+  if (!blocked && await hasDmRelationship(req.user.id, otherUserId)) return false;
+  res.status(403).json({ error: blocked ? 'You can no longer interact with this user.' : NOT_CONNECTED_MESSAGE });
+  return true;
+}
+
 router.post('/flocks/:id/pins',
   authenticate,
   [
@@ -929,12 +944,7 @@ router.put('/dm/:userId/opened',
       if (otherUserId === req.user.id) {
         return res.status(400).json({ error: 'Cannot receipt your own messages' });
       }
-      if (await isBlockedBetween(req.user.id, otherUserId)) {
-        return res.status(403).json({ error: 'You can no longer interact with this user.' });
-      }
-      if (await counterpartyIsBanned(req.user.id, otherUserId)) {
-        return res.status(403).json({ error: 'You can no longer interact with this user.' });
-      }
+      if (await refuseClosedPair(req, res, otherUserId)) return;
       const upTo = req.body.lastMessageId == null ? null : parseInt(req.body.lastMessageId);
       const opened = await markDmOpened(
         req.app.get('io'), req.user.id, otherUserId, upTo, { blockChecked: true }
@@ -1498,12 +1508,7 @@ router.post('/dm/messages/:id/react',
         return res.status(404).json({ error: 'Message not found' });
       }
       const counterpart = dm.rows[0].sender_id === req.user.id ? dm.rows[0].receiver_id : dm.rows[0].sender_id;
-      if (await isBlockedBetween(req.user.id, counterpart)) {
-        return res.status(403).json({ error: 'You can no longer interact with this user.' });
-      }
-      if (await counterpartyIsBanned(req.user.id, counterpart)) {
-        return res.status(403).json({ error: 'You can no longer interact with this user.' });
-      }
+      if (await refuseClosedPair(req, res, counterpart)) return;
 
       const result = await pool.query(
         `INSERT INTO dm_emoji_reactions (dm_id, user_id, emoji) VALUES ($1, $2, $3) ON CONFLICT (dm_id, user_id, emoji) DO NOTHING RETURNING *`,
@@ -1568,12 +1573,7 @@ router.get('/dm/:userId/venue-votes', [param('userId').isInt({ min: 1, max: INT4
     if (rejectInvalid(req, res)) return;
     const otherUserId = parseInt(req.params.userId);
     // Mutual invisibility covers shared DM metadata reads, not just messages.
-    if (await isBlockedBetween(req.user.id, otherUserId)) {
-      return res.status(403).json({ error: 'You can no longer interact with this user.' });
-    }
-    if (await counterpartyIsBanned(req.user.id, otherUserId)) {
-      return res.status(403).json({ error: 'You can no longer interact with this user.' });
-    }
+    if (await refuseClosedPair(req, res, otherUserId)) return;
     const { user1, user2 } = dmPairKey(req.user.id, otherUserId);
     const result = await pool.query(DM_VOTE_TALLY_SQL, [user1, user2]);
     // Drinks deals only when we know the reader is 21. A failed deals read answers the tally
@@ -1598,12 +1598,7 @@ router.post('/dm/:userId/venue-votes',
 
       const otherUserId = parseInt(req.params.userId);
       const { user1, user2 } = dmPairKey(req.user.id, otherUserId);
-      if (await isBlockedBetween(req.user.id, otherUserId)) {
-        return res.status(403).json({ error: 'You can no longer interact with this user.' });
-      }
-      if (!(await hasDmRelationship(req.user.id, otherUserId))) {
-        return res.status(403).json({ error: NOT_CONNECTED_MESSAGE });
-      }
+      if (await refuseUnconnected(req, res, otherUserId)) return;
       const venue_name = stripHtml(req.body.venue_name);
       // Clamped, exactly as the socket twin does.
       const venue_id = typeof req.body.venue_id === 'string' ? req.body.venue_id.slice(0, 255) : null;
@@ -1690,13 +1685,7 @@ router.get('/dm/:userId/pinned-venue', [param('userId').isInt({ min: 1, max: INT
     if (rejectInvalid(req, res)) return;
     const otherUserId = parseInt(req.params.userId);
     // Mutual invisibility covers shared DM metadata reads, not just messages.
-    if (await isBlockedBetween(req.user.id, otherUserId)) {
-      return res.status(403).json({ error: 'You can no longer interact with this user.' });
-    }
-    // A banned account's pin is not served under its name.
-    if (await counterpartyIsBanned(req.user.id, otherUserId)) {
-      return res.status(403).json({ error: 'You can no longer interact with this user.' });
-    }
+    if (await refuseClosedPair(req, res, otherUserId)) return;
     const { user1, user2 } = dmPairKey(req.user.id, otherUserId);
     const result = await pool.query(
       `SELECT venue_name, venue_address, venue_id, venue_rating, venue_photo_url, pinned_by, u.name AS pinned_by_name
@@ -1721,13 +1710,7 @@ router.put('/dm/:userId/pinned-venue',
     try {
       if (rejectInvalid(req, res)) return;
       const otherUserId = parseInt(req.params.userId);
-      if (await isBlockedBetween(req.user.id, otherUserId)) {
-        return res.status(403).json({ error: 'You can no longer interact with this user.' });
-      }
-      // This is an upsert on the pair, so an outsider would overwrite what two people pinned.
-      if (!(await hasDmRelationship(req.user.id, otherUserId))) {
-        return res.status(403).json({ error: NOT_CONNECTED_MESSAGE });
-      }
+      if (await refuseUnconnected(req, res, otherUserId)) return;
       const { user1, user2 } = dmPairKey(req.user.id, otherUserId);
       const venue_name = stripHtml(req.body.venue_name).slice(0, 255);
       const venue_address = req.body.venue_address ? stripHtml(String(req.body.venue_address)).slice(0, 512) : null;
@@ -1772,12 +1755,7 @@ router.delete('/dm/:userId/pinned-venue',
     try {
       if (rejectInvalid(req, res)) return;
       const otherUserId = parseInt(req.params.userId);
-      if (await isBlockedBetween(req.user.id, otherUserId)) {
-        return res.status(403).json({ error: 'You can no longer interact with this user.' });
-      }
-      if (!(await hasDmRelationship(req.user.id, otherUserId))) {
-        return res.status(403).json({ error: NOT_CONNECTED_MESSAGE });
-      }
+      if (await refuseUnconnected(req, res, otherUserId)) return;
       const { user1, user2 } = dmPairKey(req.user.id, otherUserId);
 
       await pool.query(
