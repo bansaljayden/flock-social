@@ -2,10 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import Icons from '../ui/Icons';
 import './EmergencySheet.css';
 
-/* Presentation and structure only: every action calls the same App.js handler the inline
-   modal called, through props. */
+/* Every action calls App.js's handler, through props. */
 
-/* Focusable-descendant selector, mirroring App.js's DialogBehavior. */
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), ' +
   'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), ' +
@@ -30,31 +28,26 @@ const EmergencySheet = ({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  // Which request 'Sending...' belongs to — presentation only. Cleared when
-  // the send settles (the `sending` prop is owned by App.js).
+  // Which request 'Sending...' belongs to.
   const [pendingAction, setPendingAction] = useState(null);
-  // Same arm-then-confirm the alert uses, and it disarms itself so a sheet
-  // left open does not stay one tap from sending.
+  // Disarms itself, so a sheet left open is not one tap from sending.
   const [shareArmed, setShareArmed] = useState(false);
   useEffect(() => {
     if (!sending) setPendingAction(null);
   }, [sending]);
 
-  // Two-step confirm window: an armed alert disarms itself after 4 seconds,
-  // exactly as the inline modal's setTimeout did, but cleaned up on unmount.
+  // An armed alert disarms itself after 4 seconds.
   useEffect(() => {
     if (!armed) return undefined;
     const t = setTimeout(() => onArmedChange(false), 4000);
     return () => clearTimeout(t);
   }, [armed, onArmedChange]);
-  // The share's arm, on the same window.
   useEffect(() => {
     if (!shareArmed) return undefined;
     const t = setTimeout(() => setShareArmed(false), 4000);
     return () => clearTimeout(t);
   }, [shareArmed]);
 
-  // Dialog behavior: focus in on open, trap Tab, close on Escape, restore focus on close.
   useEffect(() => {
     const node = sheetRef.current;
     if (!node) return undefined;
@@ -66,17 +59,16 @@ const EmergencySheet = ({
       return visible.length > 0 ? visible : all;
     };
 
-    // One tick late, matching DialogBehavior: the sheet animates in.
+    // One tick late: the sheet animates in.
     const t = setTimeout(() => {
       if (node.contains(document.activeElement) && document.activeElement !== document.body) return;
-      // The sheet itself, never the first control: the first control dials 911.
+      // The sheet itself, never the first control: that one dials 911.
       try { node.focus({ preventScroll: true }); } catch { /* detached */ }
     }, 0);
 
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        // stopImmediate- Propagation guards against any future same-target listener.
         e.stopPropagation();
         e.stopImmediatePropagation();
         if (onCloseRef.current) onCloseRef.current();
@@ -92,8 +84,8 @@ const EmergencySheet = ({
       }
       const i = list.indexOf(document.activeElement);
       if (i === -1) {
-        // Focus is on the sheet container (or escaped): enter the ring at
-        // whichever end matches the direction of travel.
+        // Focus is on the container or escaped: enter the ring at the end that matches the
+        // direction.
         e.preventDefault();
         (e.shiftKey ? list[list.length - 1] : list[0]).focus();
       } else if (e.shiftKey && i === 0) {
@@ -121,8 +113,7 @@ const EmergencySheet = ({
     : noContacts
       ? 'No trusted contacts set up'
       : `${contactCount} trusted contact${contactCount === 1 ? '' : 's'} will be emailed.`;
-  // Absent with no contacts, because the server refuses an alert with nobody to email
-  // before either leg runs.
+  // The server refuses an alert with nobody to email.
   const flockLine = noContacts
     ? null
     : 'People on a confirmed plan with you around now also get an alert in the app, with your location if your phone has a fix.';
@@ -139,15 +130,12 @@ const EmergencySheet = ({
         tabIndex={-1}
       >
         <div className="es-head">
-          {/* Decorative siren beside the title. Promoted into the icon system
-              (Icons.siren) 2026-08-14; .es-siren keeps its color and layout. */}
           <span className="es-siren" aria-hidden="true">
             {Icons.siren('currentColor', 26)}
           </span>
           <div>
             <h2 id="es-title" className="es-title">Emergency</h2>
-            {/* The described-by text: the accurate contact count, live, and
-                who else an alert reaches. */}
+            {/* The live contact count, and who else an alert reaches. */}
             <p id="es-desc" className="es-desc">
               {contactLine}
               {flockLine && ` ${flockLine}`}
@@ -155,8 +143,7 @@ const EmergencySheet = ({
           </div>
         </div>
 
-        {/* Placed above the action list and styled as a status band rather than a fourth
-            red button, on purpose. */}
+        {/* A status band, not a fourth red button. */}
         {alertLive && (
           <div className="es-standdown">
             <p className="es-standdown-line">
@@ -185,7 +172,7 @@ const EmergencySheet = ({
             {Icons.phone('currentColor', 20)}
             <span>Call 911</span>
           </a>
-          {/* The Terms say the same (Flock is not an emergency service). */}
+          {/* The Terms say the same. */}
           <p className="es-911-note">Flock does not contact emergency services for you.</p>
 
           {noContacts && (
@@ -219,7 +206,6 @@ const EmergencySheet = ({
             </span>
           </button>
 
-          {/* Armed, like Alert Contacts above it. */}
           <button
             type="button"
             className={`es-btn es-share${noContacts ? ' es-dead' : ''}`}
@@ -241,8 +227,7 @@ const EmergencySheet = ({
           </button>
         </div>
 
-        {/* The armed state must reach screen readers: the label swap on a
-            pressed button is not reliably announced on its own. */}
+        {/* A label swap on a pressed button is not reliably announced. */}
         <span className="sr-only" role="status">
           {armed ? 'Tap Alert Contacts again within 4 seconds to send the alert.' : ''}
         </span>
