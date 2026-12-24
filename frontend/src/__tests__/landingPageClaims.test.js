@@ -12,7 +12,6 @@ const visible = JS
   .replace(/\/\*[\s\S]*?\*\//g, '')
   .replace(/^\s*\/\/.*$/gm, '');
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('the page only sells things that exist', () => {
   const REPO = path.join(__dirname, '..', '..', '..');
   const readme = fs.readFileSync(path.join(REPO, 'README.md'), 'utf8');
@@ -301,7 +300,6 @@ describe('the page only sells things that exist', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('structural fingerprint', () => {
   test('no hairline dividers: lists, beats, sections and the hero carry no rules', () => {
     // Space does that work now, and the Friday beats that replaced the steps are held to
@@ -346,7 +344,6 @@ describe('structural fingerprint', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('the layout floors that only fail on a phone', () => {
   test('the root clips horizontally, on html AND body, with clip not hidden', () => {
     // `hidden` is not an acceptable substitute for `clip` here: hidden makes the element
@@ -383,7 +380,6 @@ describe('the layout floors that only fail on a phone', () => {
     expect(block[1]).toMatch(/min-width: 0/);
   });
 
-
   test('no form control is under the 16px iOS zoom floor', () => {
     // Anything under 16px on a focused input makes iOS Safari zoom the whole
     // viewport, and in the Capacitor shell it does not zoom back out.
@@ -396,7 +392,6 @@ describe('the layout floors that only fail on a phone', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('token and motion discipline', () => {
   const noComments = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
   const tokenBlockEnd = (() => {
@@ -411,9 +406,6 @@ describe('token and motion discipline', () => {
   const rules = noComments.slice(0, noComments.indexOf('.lp {')) + noComments.slice(tokenBlockEnd);
 
   test('no opaque colour is declared outside the token block', () => {
-    // A locked palette that then freestyles a tenth colour in a hover rule is how
-    // cohesion erodes — by the third edit pass the page has eight colours instead of
-    // three.
     const hexes = rules.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
     expect(hexes).toEqual([]);
   });

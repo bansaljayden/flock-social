@@ -73,7 +73,6 @@ const rendered = {
   terms: extractBlocks(renderToStaticMarkup(React.createElement(TermsOfService)), EXCLUDE.pp),
 };
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('the bot document is the rendered page, block for block', () => {
   for (const key of ['home', 'about', 'support', 'privacy', 'terms']) {
     test(`${key}: served blocks deep-equal the extracted React render`, () => {
@@ -112,7 +111,6 @@ describe('the bot document is the rendered page, block for block', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('structured data', () => {
   test('the function serves the same @graph as public/index.html', () => {
     const html = read(path.join(FRONTEND, 'public', 'index.html'));
@@ -180,7 +178,6 @@ describe('structured data', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('vercel.json wiring', () => {
   const config = JSON.parse(read(path.join(FRONTEND, 'vercel.json')));
   const rewrites = config.rewrites || [];
@@ -274,7 +271,6 @@ describe('vercel.json wiring', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('the handler', () => {
   function fakeRes() {
     const headers = {};
@@ -325,7 +321,6 @@ describe('the handler', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('llms.txt stays true to the shipped model', () => {
   const llms = read(path.join(FRONTEND, 'public', 'llms.txt'));
   // The trained model is not in every checkout.
