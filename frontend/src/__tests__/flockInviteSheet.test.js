@@ -43,7 +43,7 @@ describe('the friends list the sheet never had', () => {
     const emptyBox = region(
       SHEET,
       "flockInviteSearch.trim().length === 0 && (",
-      '{/* Send button */}'
+      'onClick={handleSendFlockInvites}'
     );
     expect(emptyBox).toContain('[...flockInviteRest, ...(flockInviteOnPlan || [])].map(renderFlockInviteRow)');
   });

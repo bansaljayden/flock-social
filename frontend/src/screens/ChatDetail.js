@@ -1,4 +1,3 @@
-// A plan's group chat.
 import React from 'react';
 import { budgetQuestionFor } from '../lib/nestTime';
 import { useStableFn } from '../components/chat/useStableFn';
@@ -10,7 +9,6 @@ import { billTally, coveredByCredit } from '../components/chat/cards/BillCard';
 import NotifyAsk, { turnOnNotifications } from '../components/ui/NotifyAsk';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
-// The vote sheet's loading rows and the photo viewer's wait.
 import { SkeletonBar, SkeletonStatus } from '../components/ui/Skeleton';
 
 
@@ -32,8 +30,6 @@ import {
   VenueCardRow,
 } from '../components/chat';
 import { VENUE_PHOTO_PLACEHOLDER } from '../lib/venuePhoto';
-// Google's attribution for the venue lists and the plan's venue, and the
-// button that takes a list row's photo to the venue sheet that credits it.
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { isEstimateBill, isQuarantinedBill, owedOn, shellEstimate } from '../lib/billShares';
 import { mergeBudgetUpdate, budgetCrowdSize } from '../lib/budgetStatus';
@@ -41,21 +37,13 @@ import { askedCount } from '../lib/planAsked';
 import { lsSet } from '../lib/storage';
 import { createDraftStore } from '../lib/draftStore';
 import { MESSAGE_MAX_CHARS } from '../lib/messageLimits';
-/* Tables at the places this flock is weighing: one ask for the vote rows and the venue
-   cards together (lib/tableSummaries.js), the line itself TableAvailability's. */
 import { flockTablePlaceIds, tablePartyFor, useTableSummaries } from '../lib/tableSummaries';
 import TableAvailability, { tableCompactText } from '../components/venue/TableAvailability';
-/* A venue's deal on its vote option, as this member's venue page leads with it; the
-   server sends it per member on each vote row (normalizeVotes keeps it as `deal`). */
 import VenueDealLine, { dealSpokenText } from '../components/venue/VenueDealLine';
 import { isNightOver, wasCalledOff } from '../lib/planNight';
 import { planDayOf } from '../lib/usualNight';
-/* "On my way" arithmetic and bounds. The ETA is a labelled estimate by
-   design; that file's header says why there is no routing call behind it. */
 import { MAX_SEATS, etaMinutes, formatEta } from '../lib/travel';
-// In the reader's unit, as Discover prints it.
 import { formatDistanceAway } from '../lib/distance';
-/* See the block at its call below. */
 import useKeyboardComposer from '../hooks/useKeyboardComposer';
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 import useSheetDrag from '../hooks/useSheetDrag';
@@ -63,14 +51,12 @@ import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
 import useMenuKeys from '../hooks/useMenuKeys';
 import { hapticSuccess, hapticSelection } from '../services/haptics';
 
-/* A half-written message, per flock, for the length of the session. */
 import { readFlockDraft, keepFlockDraft, flockDraftGeneration } from '../lib/flockDrafts';
 import { localeTime } from '../lib/localeFormat';
 import { samePlace, withMyVoteOn, withoutMyVote, withPlansPlace } from '../lib/venuePick';
 import { initialOf } from '../lib/initialOf';
 
 
-/** A person's first name, by the one rule the whole feature uses. */
 const firstNameOf = (name) => {
   if (typeof name !== 'string') return null;
   const trimmed = name.trim();
@@ -78,7 +64,6 @@ const firstNameOf = (name) => {
   return trimmed.split(/\s+/)[0];
 };
 
-/** One own message plus the flock's roster, in, one receipt out. */
 export const flockReceipt = (message, readers) => {
   const fallback = { status: message?.status || null, openedBy: message?.openedBy || null };
   const id = Number(message?.id);
@@ -87,8 +72,6 @@ export const flockReceipt = (message, readers) => {
 
   const openers = list.filter((r) => (Number(r?.lastOpenedMessageId) || 0) >= id);
   if (openers.length > 0) {
-    /* The count and the names are the SAME array by the time StatusLine sees them, so
-       they cannot disagree. */
     return { status: 'opened', openedBy: openers.map((r) => firstNameOf(r.name)).filter(Boolean) };
   }
   if (list.some((r) => (Number(r?.lastDeliveredMessageId) || 0) >= id)) {
@@ -97,28 +80,19 @@ export const flockReceipt = (message, readers) => {
   return fallback;
 };
 
-/* The id of the one synthetic row this screen puts into the stream. */
 const BILL_ROW_ID = 'bill-card';
 const POLL_ROW_ID = 'poll-card';
-/* The nudge's synthetic row. Same shape as the other two: no system_kind, so
-   renderCard's server-authored gate lets it through. */
 const NUDGE_ROW_ID = 'nudge-row';
 
 const OWN_RUN_COLOUR = 'var(--chat-accent)';
 const WHO_ROW_ID = 'who-is-here';
-/* The four of them as one list, because MessageList has to be able to tell
-   them apart from messages.
-*/
 const SYNTHETIC_ROW_IDS = [POLL_ROW_ID, BILL_ROW_ID, WHO_ROW_ID, NUDGE_ROW_ID];
 
-/* The second line of the sharing bar, and why it is three words and a stepper. */
 const TRAVEL_MODE_CHIPS = Object.freeze([
   { mode: 'walk', label: 'Walk' },
   { mode: 'drive', label: 'Drive' },
   { mode: 'transit', label: 'Transit' },
 ]);
-/* The bar's own palette (white on its green), sized like its Stop button,
-   with the chosen chip inverted so the mode reads at a glance. */
 const travelChipStyle = (pressed) => ({
   padding: '4px 8px',
   borderRadius: 'var(--r-sm)',
@@ -135,8 +109,7 @@ const travelChipStyle = (pressed) => ({
 // A phone's position drifts indoors, so 200 m counts as at the venue.
 const AT_VENUE_KM = 0.2;
 const POSITION_FRESH_MS = 10 * 60 * 1000;
-/* How finely that window is allowed to move, and it exists because of the row cache
-   below. */
+/* Coarse on purpose: a move re-keys the row cache below. */
 const POSITION_CLOCK_MS = 30 * 1000;
 
 /* How long "Start the budget over" stays armed after the first tap. */
@@ -146,23 +119,17 @@ const BUDGET_RESET_ARM_MS = 6000;
    opened, which a browser reports the way it reports a person backing out. */
 const SHARE_SHEET_SEEN_MS = 300;
 
-/* The reconfirm deadline as a clock time in the reader's zone ("9:00 PM"). */
 function reconfirmDeadlineLabel(iso) {
   const at = iso ? new Date(iso) : null;
   if (!at || !Number.isFinite(at.getTime())) return null;
   return localeTime(at, 'en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
-// The three tallies off a settle or unsettle response, when it carried them.
 const tallyOf = (r) => (r && Number.isFinite(Number(r.shareCount))
   ? { shareCount: Number(r.shareCount), settledCount: Number(r.settledCount) || 0, fullySettled: !!r.fullySettled }
   : {});
 
-/**
- * The money words on one share row, and the figure Settle Up asks for. A figure the server
- * withholds arrives as null and is not printed; the row says what the budget pill says for the same
- * state.
- */
+/** A figure the server withholds arrives as null and is not printed. */
 const HIDDEN_FIGURE = 'no group number to show';
 const HIDDEN_TOTAL = 'not shown';
 const shareFigure = (s, withheldWords = HIDDEN_FIGURE) => {
@@ -186,13 +153,11 @@ const settleUpFigure = (bill, userId) => {
   const figure = mine?.outstanding ?? mine?.amount;
   return typeof figure === 'number' ? ` · $${figure.toFixed(2)}` : '';
 };
-// The first name of the one person who still owes the payer, or '' when it is not one.
 const owingFirstName = (bill) => {
   const payer = String(bill?.paidBy?.id ?? '');
   const owing = (bill?.shares || []).filter((s) => !s.settled && String(s.userId) !== payer);
   return owing.length === 1 ? String(owing[0].name || '').trim().split(/\s+/)[0] : '';
 };
-// The first name on the share the reminder went to, when the server says whose it was.
 const remindedFirstName = (bill, userId) => {
   if (userId === null || userId === undefined) return '';
   const share = (bill?.shares || []).find((s) => String(s.userId) === String(userId));
@@ -214,8 +179,6 @@ function refreshHeldInviteLink(heldRef, flockId, { quiet = true } = {}) {
 }
 
 export default function ChatDetail({
-  // Module-level helpers, constants and components that live in App.js and are shared
-  // with screens other than this one, so they stay declared there and arrive here.
   ChatSkeleton,
   DM_PAGE_SIZE,
   DialogBehavior,
@@ -227,7 +190,6 @@ export default function ChatDetail({
   paymentRoutes,
   resolveVenuePhoto,
   voteTotal,
-  // Everything else is declared in FlockAppInner and stays declared there.
   MissingFlockPanel,
   addReactionToMessage,
   allVenues,
@@ -246,7 +208,6 @@ export default function ChatDetail({
   chatSearch,
   chatSearchRef,
   colors,
-  // The message this composer is answering, and its setter.
   flockReplyingTo,
   setFlockReplyingTo,
   pinMessage,
@@ -374,20 +335,12 @@ export default function ChatDetail({
   updateFlockVotes,
   userLocation,
 }) {
-    // This screen arrived from App.js as a pure function of its props and the header of
-    // this file says so.
 
-    // None of it is carried over in any form.
-
-    /* The field rides on top of the keyboard and nothing jumps. */
     const keyboard = useKeyboardComposer();
 
     const leaveToList = () => { leaveChatScreen(); setCurrentScreen('main'); };
-    // From anywhere on the screen, not only the edge.
     const edgeBack = useEdgeSwipeBack(leaveToList, { anywhere: true });
 
-    // A pull down on the grabber or header of a sheet closes it with the same close its X
-    // and Escape use (hooks/useSheetDrag.js).
     const poolSheetDrag = useSheetDrag(() => { setShowChatPool(false); setShowCreateBill(false); });
     // The Amount and Bill total fields have Submit under them, so the sheet keeps them above the keys.
     const poolRoomRef = React.useRef(null);
@@ -398,13 +351,10 @@ export default function ChatDetail({
     const flockMenuButtonRef = React.useRef(null);
     useMenuKeys(showFlockMenu, () => setShowFlockMenu(false), flockMenuRef, flockMenuButtonRef);
 
-    // The composer's text, mirrored, and App.js is still the authority.
-    /* Module scope, not localStorage: a draft is worth a trip back to the same flock in
-       the same session, not worth persisting a half-written sentence to disk. */
+    /* Module scope, not localStorage: a half-written sentence is not worth keeping on disk. */
     const draftAccountId = authUser?.id;
     const draftStoreRef = React.useRef(null);
     if (!draftStoreRef.current) draftStoreRef.current = createDraftStore(readFlockDraft(draftAccountId, selectedFlockId));
-    /* The mirror, readable from the effect below without widening its deps. */
     const draftRef = React.useRef('');
     const writeDraft = React.useCallback((next) => {
       draftRef.current = next;
@@ -426,7 +376,6 @@ export default function ChatDetail({
       setComposerHasRealText(stashed.trim().length > 0);
     }, [selectedFlockId, draftAccountId, writeDraft, setChatInput]);
 
-    /* Taken away without its own exit, and the draft is still filed. */
     React.useEffect(() => {
       const openedUnder = flockDraftGeneration();
       return () => {
@@ -440,12 +389,9 @@ export default function ChatDetail({
       const mirrorHasRealText = draftRef.current.trim().length > 0;
       if (hadTextRef.current && !chatInputHasText && mirrorHasRealText) writeDraft('');
       hadTextRef.current = chatInputHasText;
-      // writeDraft is a useCallback with no deps, so it is stable and this
-      // list still changes only when App.js's flag does.
     }, [chatInputHasText, writeDraft]);
 
     const [actionsRect, setActionsRect] = React.useState(null);
-    // The "+" at the right of the input bar.
     const [plusOpen, setPlusOpen] = React.useState(false);
 
     const photo = usePhotoViewer('image', (id) => getFlockMessageImage(flock.id, id));
@@ -453,8 +399,6 @@ export default function ChatDetail({
     const [composerHasRealText, setComposerHasRealText] = React.useState(false);
     const connectionState = useConnectionState();
 
-    /* Declared up here with the other hooks because the row that uses it is built below a
-       conditional return and hooks cannot go there. */
     const [pinIndex, setPinIndex] = React.useState(0);
 
     const [nudgeDismissed, setNudgeDismissed] = React.useState({});
@@ -463,10 +407,8 @@ export default function ChatDetail({
       try {
         localStorage.setItem(`flock_nudge_${key}`, '1');
       } catch (err) {
-        /* The dismissal still holds for this session through the state above. */
       }
     }, []);
-    /* The storage answer is remembered, because this is called from the render body. */
     const nudgeStorageRef = React.useRef({});
     const nudgeIsDismissed = React.useCallback((key) => {
       if (nudgeDismissed[key]) return true;
@@ -481,16 +423,12 @@ export default function ChatDetail({
       cache[key] = stored;
       return stored;
     }, [nudgeDismissed]);
-    // The composer is uncontrolled and its text lives in a ref in App.js that the
-    // one-to-one DM composer reads too, and only the back arrow ever cleared it.
     const leaveChatScreen = () => {
       setChatInput('');
       setComposerHasRealText(false);
-      /* The field is controlled now, so the box on screen is `draft`. */
       if (selectedFlockId) keepFlockDraft(draftAccountId, selectedFlockId, draftRef.current);
       restoredForRef.current = null;
       writeDraft('');
-      /* The same hole, and here it predates the rebuild. */
       setPendingImage(null);
       setShowImagePreview(false);
       setPlusOpen(false);
@@ -501,11 +439,9 @@ export default function ChatDetail({
       setShowVotePanel(false);
     };
 
-    /* Hooks must run in the same order on every render, and there is an early return a
-       few lines down, so these cannot be declared next to the JSX that uses them. */
+    /* These hooks sit above the early return below. */
     const stableColourFor = useStableFn((run) => (run.isMine ? OWN_RUN_COLOUR : runColourFor(run.senderId)));
-    /* The two renderers MessageRow calls while it renders, and why they are the one pair
-       here that does not go through useStableFn. */
+    /* MessageRow calls these while it renders, so they do not go through useStableFn. */
     const renderCardRef = React.useRef(null);
     const renderStatusRef = React.useRef(null);
     const stableRenderCard = React.useCallback((m) => (renderCardRef.current ? renderCardRef.current(m) : null), []);
@@ -518,15 +454,11 @@ export default function ChatDetail({
     const stableOpenImage = useStableFn((m) => photo.open(originalRow(m)));
     const stableReactionTap = useStableFn((emoji, m) => addReactionToMessage(flock.id, m.id, emoji));
 
-    /* The block at its one caller, a few hundred lines down, has the reasoning. */
     const rowsCacheRef = React.useRef({ inputs: null, rows: null });
 
-    /* The same trick for the id -> ROW INDEX, and for the same reason it has to be a ref:
-       a hook cannot go below the `!flock` return, and that is where the index is used. */
     const rowIndexCacheRef = React.useRef({ source: null, byId: null });
 
-    /* The clock that cache is remembered against, and it is state because state is the
-       only thing here that can cause a render. */
+    /* State, not a ref: moving it is what redraws the rows. */
     const [positionClock, setPositionClock] = React.useState(0);
     const hasPositions = Object.keys(flockMemberLocations || {}).length > 0;
     React.useEffect(() => {
@@ -535,16 +467,12 @@ export default function ChatDetail({
       return () => clearInterval(id);
     }, [hasPositions]);
 
-    /* State rather than a ref because the disabled attribute has to repaint, and above
-       the guard for the reason every hook here is. */
     const [reconfirmPending, setReconfirmPending] = React.useState(false);
 
-    /* "Create split" While it is on the wire. */
     const [billCreatingFor, setBillCreatingFor] = React.useState(null);
     const billCreatingRef = React.useRef(null);
     const billCreating = billCreatingFor != null && billCreatingFor === selectedFlockId;
 
-    /* Arming for "Start the budget over". */
     const [budgetResetArmed, setBudgetResetArmed] = React.useState(false);
     React.useEffect(() => {
       if (!budgetResetArmed) return undefined;
@@ -609,20 +537,12 @@ export default function ChatDetail({
     const budgetPendingRef = React.useRef(null);
 
     const flock = getSelectedFlock();
-    // The table summaries for the vote rows and the venue cards, one ask for all of them,
-    // written for everyone going.
     const tableParty = tablePartyFor(flock);
-    // A live table line under last Friday's venue is true of the room and false of the
-    // plan, and the asking stops with it.
+    // Live table lines and deals stop with the plan.
     const tablesOver = !!flock && (flock.status === 'completed' || flock.status === 'cancelled' || isNightOver(flock));
     const tableSummaries = useTableSummaries(tablesOver ? [] : flockTablePlaceIds(flock), tableParty);
-    // A vote option's deal line ends with the plan by the same rule: a deal
-    // under last Friday's venue is the venue's, not the plan's.
     const dealsShown = !tablesOver;
-    // Every line below reads off `flock` unguarded, starting with flock.name in the
-    // header.
     if (!flock) return <MissingFlockPanel />;
-    // The share-location banner belongs to the night itself.
     const locBannerAsk = (() => {
       if (flock.status !== 'confirmed' || sharingLocationForFlock) return false;
       if (flock.eventTime) {
@@ -641,19 +561,14 @@ export default function ChatDetail({
           return (m.text || '').toLowerCase().includes(q) || (m.sender || '').toLowerCase().includes(q);
         })
       : flock.messages;
-    // The four quick emoji the long-press menu offers.
     const reactions = ['❤️', '👍', '😂', '🔥'];
-    // PUT /api/flocks/:id is creator-only. The venue controls below are the
-    // same route the vote panel's Confirm button already gates on this.
+    // PUT /api/flocks/:id is creator-only.
     const isCreator = String(flock.creatorId) === String(authUser?.id);
-    // A plan that has ended, either way: the host called it off, the host marked it done,
-    // or the sweep closed it after the night.
     const planClosed = flock.status === 'completed' || flock.status === 'cancelled';
     // A member cannot leave a finished plan (the route answers 409), so their menu would be empty.
     const menuHasSomething = isCreator || flock.status !== 'completed';
     // A place locked in closes the venue vote too; the server refuses one after it.
     const voteClosed = planClosed || flock.status === 'confirmed' || flock.status === 'locked';
-    // Read once here so the header bar and the sheet below cannot disagree.
     const billBar = billTally(billSplit);
     // A ghost commit creates a REAL bill_splits row with paid_by NULL, so it is
     // not "no bill yet": it is a shell holding estimates from the group budget,
@@ -661,14 +576,12 @@ export default function ChatDetail({
     const billSplitQuarantined = isQuarantinedBill(billSplit);
     const billSplitIsShell = !!billSplit && billSplit.hasPayer === false && !billSplitQuarantined;
     const billSplitIsEstimate = billSplitIsShell && isEstimateBill(billSplit);
-    /* Whether the composer's "Split the bill" tile opens the bill form. The form is inside the cash
-       pool sheet, so the tile opens that sheet too. */
+    /* The bill form is inside the cash pool sheet, so the tile opens that sheet too. */
     const billFormOffered = !moneyError && !billSplitQuarantined && (!billSplit || billSplitIsShell)
       && (!flock.budgetEnabled
         || flock.status === 'completed'
         || (flock.status === 'confirmed'
           && !!(budgetStatus?.userSubmitted || budgetStatus?.budgetLocked)));
-    /* The viewer's own figure before a bill exists, for the card's shell state. */
     const estimatedShare = budgetStatus?.ceiling != null && Number.isFinite(Number(budgetStatus.ceiling))
       ? Number(budgetStatus.ceiling)
       : null;
@@ -691,8 +604,6 @@ export default function ChatDetail({
       && estimatedShare != null && estimatedShare > 0;
     const billForCard = billSplit || (ghostAsk ? { hasPayer: false, shares: [] } : null);
 
-    /* The bodies are the sheet's own, moved rather than rewritten. */
-
     // A hold on the bill's actions or the budget's buttons for the plan on screen, or
     // null when one of its own is already on the wire, which the caller reads as
     // "ignore this tap".
@@ -708,7 +619,6 @@ export default function ChatDetail({
       ref.current = null;
       setHold(null);
     };
-    // What is on the wire for this plan, for the labels and the held buttons.
     const billBusy = billPending && billPending.id === selectedFlockId ? billPending.action : null;
     const budgetBusy = budgetPending && budgetPending.id === selectedFlockId ? budgetPending.action : null;
 
@@ -723,7 +633,6 @@ export default function ChatDetail({
         shares: prev.shares.map(s => String(s.userId) === String(authUser?.id) ? { ...s, ...(typeof patch === 'function' ? patch(s) : patch) } : s),
       };
     });
-    // The caller's row as it stands, to put back if a flip is refused.
     const myShareNow = () => {
       const s = (billSplit?.shares || []).find(x => String(x.userId) === String(authUser?.id));
       return s ? { settled: s.settled, settledAt: s.settledAt, outstanding: s.outstanding } : {};
@@ -750,7 +659,6 @@ export default function ChatDetail({
       }
     };
 
-    // The way back out of "I paid".
     const undoMySettle = async () => {
       const hold = takeHold(billPendingRef, setBillPending, 'undo');
       if (!hold) return;
@@ -772,7 +680,6 @@ export default function ChatDetail({
       }
     };
 
-    // The payer asks everyone who has not paid them back.
     const remindUnpaid = async () => {
       const id = selectedFlockId;
       if (billRemindingRef.current === id || billRemind[id] === 'sent') return;
@@ -797,7 +704,6 @@ export default function ChatDetail({
       }
     };
 
-    // Pre-committing to the group's number.
     const commitEstimatedShare = async () => {
       const hold = takeHold(billPendingRef, setBillPending, 'commit');
       if (!hold) return;
@@ -811,11 +717,8 @@ export default function ChatDetail({
         dropHold(billPendingRef, setBillPending, hold);
       }
     };
-    // The composer's arming condition, read by the Send button and by the Enter key so
-    // the two cannot disagree about what is sendable.
     const canSendComposerText = chatInputHasText && composerHasRealText;
 
-    // An open plan with no place on it has nothing to vote on yet.
     const noPlaceYet = votesLoaded && (flock.votes || []).length === 0 && !(flock.venue && flock.venue !== 'TBD');
 
     const pinModel = (() => {
@@ -834,12 +737,9 @@ export default function ChatDetail({
       const votedCount = new Set(openVotes.flatMap(v => v.voters || [])).size
         + openVotes.reduce((sum, v) => sum + (v.guestCount || 0), 0);
       const roster = Number(flock.memberCount) || (flock.members || []).length;
-      // PinStrip prints the figure only when both numbers really arrived, and
-      // a flock whose roster has not loaded has no denominator to print.
       return { kind: 'vote', votedCount, memberCount: roster > 0 ? roster : undefined };
     })();
 
-    /* A tap on the strip goes to whatever the strip is about. */
     const openPinStrip = (model) => {
       if (model && model.kind === 'vote') {
         setShowVotePanel(true);
@@ -851,7 +751,6 @@ export default function ChatDetail({
         openVenueDetail(flock.venueId, { name: flock.venue, formatted_address: flock.venueAddress, place_id: flock.venueId, rating: flock.venueRating, lat: flock.venueLat, lng: flock.venueLng, ...planDayOf(flock.eventTime) });
         return;
       }
-      // A place with no page of its own is shown on the map, or stays a name.
       if (!flock.venueLat) return;
       leaveChatScreen();
       setVenueDetailReturnTo({ tab: 'chat', screen: 'chatDetail', flockId: selectedFlockId });
@@ -864,17 +763,12 @@ export default function ChatDetail({
       }, 300);
     };
 
-    /* A photo in the vote panel or the share list. Those rows vote or share
-       when tapped, so the photo is a button of its own (ThumbToSheet in
-       components/ui/GoogleCredit.js) and lands here: the venue's sheet, which
-       credits the photo in full, over the list, so closing it is back at the
-       rows. The seed hands the sheet the row's photo with its own credit. */
+    /* Rows vote or share on a tap, so the photo is its own button and opens the venue's sheet,
+       which credits it. */
     const openListVenue = (venue) => {
       openVenueDetail(venue.place_id, { name: venue.name, formatted_address: venue.addr || venue.formatted_address, place_id: venue.place_id, rating: venue.stars ?? venue.rating ?? null, photo_url: resolveVenuePhoto(venue.photo_url), photo_attribution: venue.photo_attribution || null, lat: venue.location?.latitude, lng: venue.location?.longitude, ...planDayOf(flock.eventTime) });
     };
 
-    /* The banner's "Change" button, which is PUT /api/flocks/:id and therefore
-       creator-only. */
     const changePinnedPlace = () => {
       leaveChatScreen();
       setPickingVenueForCreate(true);
@@ -883,12 +777,11 @@ export default function ChatDetail({
       setCurrentScreen('main');
     };
 
-    // Plain functions, not useCallback, and that is a decision rather than an oversight.
+    // Plain functions, not useCallback, on purpose.
 
     const searchActive = showChatSearch && !!chatSearch.trim();
 
-    // `listRows` is the same list dressed for the stream, and a dressed row's `text` can
-    // be an array of highlight nodes, which is not a thing to send to a server.
+    // A dressed row's `text` can be an array of highlight nodes, which must not reach the server.
     /* The sheet stays for browsing and suggesting. The place the plan was made with is one of the
        options before anyone votes for it, as it is in the vote panel. */
     const pollVoteRows = withPlansPlace(flock.votes, flock.venue, flock.venueId);
@@ -902,8 +795,6 @@ export default function ChatDetail({
       return firstCard?.sentAt ? new Date(firstCard.sentAt).getTime() : NaN;
     })();
 
-    /* The nudge, and every rule that governs it lives here. */
-    /* This is the one line the group actually wants at nine o'clock. */
     const whoIsHere = (() => {
       const positions = flockMemberLocations || {};
       const nowMs = Date.now();
@@ -930,8 +821,8 @@ export default function ChatDetail({
           nearPeople.push({ id: uid, name: loc.name || member?.name || 'Member', avatarUrl: member?.image || undefined });
         } else {
           onTheWay += 1;
-          /* A position carrying an intent is a person telling the group what they are
-             doing, and the card names them with how far off they are. */
+          /* A position with an intent is somebody saying what they are doing, so the card names
+             them. */
           if (loc.intent === 'omw' || loc.intent === 'need_ride') {
             const member = (flock.members || []).find((mm) => String(mm.id) === String(uid)) || null;
             const km = hasVenue
@@ -943,7 +834,6 @@ export default function ChatDetail({
               avatarUrl: member?.image || undefined,
               intent: loc.intent,
               mode: loc.mode,
-              // Seats ride only with a car, the same rule the wire applies.
               seats: loc.mode === 'drive' ? loc.seats : undefined,
               distanceKm: km,
               etaLabel: formatEta(etaMinutes(km, loc.mode)),
@@ -954,8 +844,7 @@ export default function ChatDetail({
       }
       return (near === 0 && onTheWay === 0) ? null : { near, onTheWay, people: nearPeople, hasVenue, travellers };
     })();
-    // The "N sharing" figure on the sharing bar, scoped the same way: the
-    // reader's own position is not one of the N, and another flock's are not.
+    // The reader's own position is not one of the N, and another flock's are not.
     const sharingHere = Object.entries(flockMemberLocations || {}).filter(([uid, loc]) => (
       String(uid) !== String(authUser?.id)
       && loc && (loc.flockId == null || String(loc.flockId) === String(flock.id))
@@ -991,8 +880,6 @@ export default function ChatDetail({
       preview: messagePreview({ text: p.text, message_type: p.messageType, hadContent: true }),
     }));
 
-    /* MessageRow carries data-message-id, so a row is addressable without the module
-       exposing anything new. */
     const jumpToMessage = (messageId) => {
       const id = Number(messageId);
       if (!Number.isFinite(id)) return;
@@ -1001,8 +888,6 @@ export default function ChatDetail({
         showToast('That message is further back in the chat.');
         return;
       }
-      // Nothing in this rebuild slides, and a jump that animates past everything between
-      // here and there is slower to read than one that arrives.
       el.scrollIntoView({ block: 'center' });
     };
 
@@ -1022,8 +907,6 @@ export default function ChatDetail({
       ? { key: nudgeKey, text: 'Nobody has picked a place yet.', actionLabel: 'Open the vote' }
       : null;
 
-    // Keyed on the array's identity: App.js replaces flock.messages when it changes and
-    // leaves it alone when it does not, which is exactly the signal wanted here.
     const sourceRows = flock.messages || [];
     const sourceRowById = (() => {
       const cache = rowIndexCacheRef.current;
@@ -1034,13 +917,11 @@ export default function ChatDetail({
       return byId;
     })();
     const originalRow = (m) => (m && sourceRowById.get(m.id)) || m;
-    /* A venue card is drawn by renderCard, which MessageRow calls while it renders, and
-       MessageRow is React.memo over the row it is handed. */
+    /* MessageRow is memoised on its row, so the vote a card draws has to ride on the row. */
     const voteOnCard = (vc) => {
       const existingVote = (flock.votes || []).find(v => v.venue === vc.name);
       const voted = !!existingVote && (existingVote.voters || []).includes('You');
-      // The count is the real tally or nothing at all: VenueCardRow draws a figure only
-      // when it is given one, and a guess would be a vote count nobody cast.
+      // The real tally or nothing: a guess would be a vote nobody cast.
       return { active: voted, count: existingVote ? voteTotal(existingVote) : null, closed: voteClosed };
     };
     const needsDressing = searchActive
@@ -1051,27 +932,21 @@ export default function ChatDetail({
     const listRows = needsDressing ? visibleMessages.map((m) => {
       const isCard = m.message_type === 'venue_card' && m.venue_data;
       const carded0 = isCard ? { ...m, text: '' } : m;
-      /* hadContent tells messagePreview the quoted row DID carry something, so an image
-         quote reads "Photo" rather than falling through to the empty-message wording. */
+      /* hadContent makes an image quote read "Photo" instead of the empty-message words. */
       const carded1 = m.reply_to
         ? { ...carded0, reply_to: { ...m.reply_to, text: messagePreview({ ...m.reply_to, hadContent: true }) } }
         : carded0;
-      /* See voteOnCard above for why this rides on the row. */
       const carded = isCard
         ? { ...carded1, vote: voteOnCard(m.venue_data), tables: tableSummaries[m.venue_data.place_id] || null }
         : carded1;
-      /* A card is a card whether or not a search is running. */
       if (isCard || !searchActive || typeof m.text !== 'string' || !m.text.toLowerCase().includes(chatSearch.toLowerCase())) return carded;
       return { ...carded, text: highlightMatches(m.text, chatSearch) };
     }) : visibleMessages;
 
-    /* The bill card rides in here, and the two bands it replaces are gone. */
-    /* A row with no parseable anchor goes on the end, which is also the common case for a
-       bill, since a bill is usually the newest thing in the room. */
+    /* A row with no parseable time goes on the end. */
     const spliceByTime = (rows, row, whenMs) => {
       let at = rows.length;
       if (Number.isFinite(whenMs)) {
-        // The first row that is NEWER than the anchor.
         const after = rows.findIndex((m) => {
           const t = m.sentAt ? new Date(m.sentAt).getTime() : NaN;
           return Number.isFinite(t) && t > whenMs;
@@ -1083,22 +958,20 @@ export default function ChatDetail({
       return next;
     };
 
-    /* The row array is remembered between renders, and what it is remembered against is
-       the whole of the correctness. */
-    /* This compares its inputs at the END. */
+    /* The rows are kept between renders; every input they are built from must be in the list
+       below. */
+    /* Compared at the END, once the rows exist. */
     const rememberRows = (built, inputs) => {
       const last = rowsCacheRef.current;
       const same = last.rows !== null
         && last.inputs.length === inputs.length
         && inputs.every((v, i) => Object.is(v, last.inputs[i]));
       if (same) return last.rows;
-      /* A miss has to produce a new array identity, and that is not free here. */
       const rows = built === last.rows ? built.slice() : built;
       rowsCacheRef.current = { inputs, rows };
       return rows;
     };
 
-    /* This rule stands anyway, and it is not ceremony. */
     let streamRows = listRows;
     if (!searchActive) {
       if (pollForCard) {
@@ -1110,8 +983,7 @@ export default function ChatDetail({
         // bill action on the wire, which the card draws too.
         streamRows = spliceByTime(streamRows, { id: BILL_ROW_ID, message_type: 'system', bill: billForCard, closed: planClosed, remind: billRemind[selectedFlockId] || null, pending: billBusy }, created);
       }
-      // Also on the end, and for the same reason as the nudge: this is the
-      // state of the room right now, not a moment in the scrollback.
+      // On the end: this is the room right now, not a moment in the scrollback.
       if (whoIsHere) {
         streamRows = spliceByTime(streamRows, { id: WHO_ROW_ID, message_type: 'system', who: whoIsHere }, NaN);
       }
@@ -1122,49 +994,33 @@ export default function ChatDetail({
     }
 
     streamRows = rememberRows(streamRows, [
-      /* The plan, and it covers most of this list on its own. */
       flock,
-      /* Whether a search is open and what it is for. A search drops all four
-         cards and rewrites the rows it keeps with highlight nodes. */
+      /* A search drops the cards and rewrites the rows it keeps. */
       showChatSearch,
       chatSearch,
-      /* The bill card's whole payload, and half of the ghost-commit gate. */
       billSplit,
-      /* The payer's reminder state, which the bill card's Remind draws. */
       billRemind,
       /* The settle, commit or undo on the wire, which holds the card's
          controls and labels the one that was pressed. */
       billPending,
-      /* The other half. estimatedShare is read off budgetStatus.ceiling, and
-         it is both the shell card's figure and the gate on drawing one. */
+      /* The shell card's figure, and whether one is drawn. */
       budgetStatus,
-      /* Every count and every face on the who-is-here row. */
       flockMemberLocations,
       /* The viewer: kept out of those counts, and the bill card's viewerId,
          own share and Undo test, and the poll card's host test. */
       authUser,
-      /* The nudge row, by its key or its absence. */
       nudgeForCard ? nudgeForCard.key : null,
-      /* The only other thing that takes the nudge away. */
       nudgeDismissed,
-      /* See the note above it. */
       positionClock,
-      /* Named here, the first render of the new day regroups and the labels move with the
-         date. */
+      /* So the day labels regroup after midnight. */
       new Date().toDateString(),
-      /* Every write a card carries goes against this id: the vote, the ghost commit, the
-         settle, the undo, and the way back from the venue page. */
+      /* Every write a card carries goes against this id. */
       selectedFlockId,
-      /* handleConfirmVenue's place_id fallback, reached from the poll card's
-         Lock. A stale pin list is how a confirmed venue loses its place id,
-         and with it Details, Directions, Check In, the map and feedback. */
+      /* The poll card's Lock falls back to this for the place id. */
       allVenues,
     ]);
 
-    // A venue card is the one message shape the module does not own, so the
-    // screen draws it and the module calls back for it. Same vote arithmetic
-    // as the card this replaces, same exit through leaveChatScreen, and the
-    // count is the real tally or nothing at all.
+    // A venue card is the one message shape the screen draws itself.
     const flockVotesAll = flock.votes || [];
 
     const handleQuickVote = (venueName, venueType, venuePlaceId) => {
@@ -1206,20 +1062,9 @@ export default function ChatDetail({
     };
 
     const renderCard = (m) => {
-      /* The plan's own events (migration 067). groupRows already collapses
-         consecutive system rows into one ownerless run and MessageGroup
-         already routes them through this same door, so this branch is the
-         last piece: the module has been ready for these rows since it was
-         built and the database could not store one until 067 widened the
-         CHECK on message_type.
-      */
-      /* GATED ON system_kind, NOT ON message_type ALONE, and that distinction
-         is load-bearing rather than tidy. The bill row is a SYNTHETIC local
-         row spliced into the stream as `{ id: BILL_ROW_ID, message_type:
-         'system' }`, so that groupRows treats it as ownerless the way it
-         treats a real system row. It carries no system_kind because no server
-         ever wrote it.
-      */
+      /* The plan's own events. */
+      /* Gated on system_kind, not message_type alone: the bill row is a local `system` row with
+         no system_kind. */
       if (m.message_type === 'system' && m.system_kind) {
         if (m.system_kind === 'venue_set') {
           return (
@@ -1235,8 +1080,6 @@ export default function ChatDetail({
         return null;
       }
 
-      /* The one row this screen builds itself. */
-      /* The row, not the screen, for every synthetic card below. */
       if (m.id === WHO_ROW_ID) {
         const who = m.who;
         if (!who) return null;
@@ -1247,8 +1090,6 @@ export default function ChatDetail({
             nearCount={who.near}
             onTheWayCount={who.onTheWay}
             members={who.people}
-            /* The named subset of "on the way": everyone who said an intent, each with an
-               ETA or a distance. */
             travellers={who.travellers}
             onOpenMap={() => {
               leaveChatScreen();
@@ -1267,8 +1108,7 @@ export default function ChatDetail({
           <NudgeRow
             text={nudge.text}
             actionLabel={nudge.actionLabel}
-            /* The nudge's condition is that nobody has picked a place, so voting clears
-               it on its own and opening the sheet without voting leaves it true. */
+            /* No dismissal: picking a place is what clears the nudge. */
             onAction={() => setShowVotePanel(true)}
             onDismiss={() => dismissNudge(nudge.key)}
           />
@@ -1279,7 +1119,6 @@ export default function ChatDetail({
         const poll = m.poll;
         if (!poll) return null;
         const pollRows = poll.rows || [];
-        /* The footer's two figures are read separately on purpose. */
         const voterNames = new Set(pollRows.flatMap((v) => v.voters || []));
         const guestVotes = pollRows.reduce((sum, v) => sum + (v.guestCount || 0), 0);
         const options = [...pollRows]
@@ -1294,8 +1133,6 @@ export default function ChatDetail({
             voted: (v.voters || []).includes('You'),
             // Only when the row really carries one.
             ...(typeof v.rating === 'number' ? { rating: v.rating } : {}),
-            // The same rule for the deal: only the one the server sent this
-            // member, and none once the plan is over (dealsShown).
             ...(dealsShown && v.deal ? { deal: v.deal } : {}),
           }));
         return (
@@ -1303,7 +1140,6 @@ export default function ChatDetail({
             options={options}
             votedCount={voterNames.size + guestVotes}
             memberCount={flock.memberCount ?? (flock.members || []).length}
-            /* The plan screen's vote rows follow the same rule. */
             isHost={!poll.closed && !!flock.creatorId && String(flock.creatorId) === String(authUser?.id)}
             lockedName={poll.lockedName}
             /* Toggle, matching the venue card row on this same screen: a tap on the
@@ -1348,15 +1184,12 @@ export default function ChatDetail({
             /* The card draws Remind for the payer alone and only while somebody owes;
                once one has gone out it is not offered again (remindUnpaid has why). */
             onRemind={!settlesNothing && m.remind !== 'sent' ? remindUnpaid : undefined}
-            /* Whatever is on the wire for this plan: a settle, a commit or an undo from
-               this card, Mark as Paid from the sheet, or the payer's reminder. */
             pendingAction={m.pending || (m.remind === 'working' ? 'remind' : null)}
           />
         );
       }
       if (m.message_type === 'venue_card' && m.venue_data) {
         const vc = m.venue_data;
-        /* voteOnCard, where the rows are dressed, has the whole account. */
         const voted = !!(m.vote && m.vote.active);
         return (
           <VenueCardRow
@@ -1365,9 +1198,7 @@ export default function ChatDetail({
             count={m.vote ? m.vote.count : null}
             tables={m.tables || null}
             tableParty={tableParty}
-            /* The card is presentational and has no BASE_URL, so the path resolver is
-               handed in, and so is the placeholder the rest of the app swaps to on an
-               error. */
+            /* The card has no BASE_URL, so it is handed the path resolver and the placeholder. */
             resolvePhoto={resolveVenuePhoto}
             placeholder={VENUE_PHOTO_PLACEHOLDER}
             onOpen={vc.place_id
@@ -1393,7 +1224,6 @@ export default function ChatDetail({
     };
 
     const lastThreadRow = (flock.messages || [])[(flock.messages || []).length - 1];
-    /* Read off `flock.messages` and NOT off the rows being drawn. */
     const receiptRowId = lastThreadRow && lastThreadRow.sender === 'You'
       && !lastThreadRow.pending && !lastThreadRow.failed
       ? lastThreadRow.id
@@ -1402,7 +1232,6 @@ export default function ChatDetail({
     const renderStatus = (m) => {
       if (!m || m.sender !== 'You') return null;
       if (m.failed) {
-        /* originalRow, not the row the stream is holding. */
         return (
           <StatusLine
             status="failed"
@@ -1411,7 +1240,7 @@ export default function ChatDetail({
           />
         );
       }
-      /* EVERY row still on the wire says so, not just the last one. */
+      /* Every row still on the wire says so, not just the last one. */
       /* An unsend this reader tapped, still on the wire: the row is faded (MessageRow)
          and says so until the server answers (App.js handleUnsendFlockMessage). */
       if (m.unsending) return <StatusLine status="unsending" />;
@@ -1422,8 +1251,7 @@ export default function ChatDetail({
       return <StatusLine status={status} openedBy={openedBy} />;
     };
 
-    /* Every child of this component renders after this line, so a row drawn in this
-       render is drawn by this render. */
+    /* Children render after this line, so they call this render's copy. */
     renderCardRef.current = renderCard;
     renderStatusRef.current = renderStatus;
 
@@ -1434,7 +1262,6 @@ export default function ChatDetail({
     // takes a loading node and an empty node, and the loading one wins.
     const emptyState = searchActive ? (
       <div style={{ textAlign: 'center', padding: '40px 20px' }}>
-        {/* The scrollback control, ABOVE the sentence that points at it. */}
         {!flockAtTop[flock.id] && flock.messages.length >= DM_PAGE_SIZE && (
           <div style={{ marginBottom: '14px' }}>
             <button
@@ -1468,10 +1295,7 @@ export default function ChatDetail({
         <button className="hit44 glass-btn glass-navy" onClick={reloadFlockMessages} style={{ padding: '10px 16px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyMidBg, color: 'white', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
       </div>
     ) : (!messagesLoading && flock.messages.length === 0 ? (
-      /* A brand-new flock lands you here with nothing on screen at all, which is the
-         first thing anyone sees after creating one. */
       <div style={{ textAlign: 'center', padding: '40px 24px 48px' }}>
-        {/* The cream bird is the brand without that promise. */}
         <BirdieStill bird={WARM_BIRD} size={96} style={{ margin: '0 auto 10px' }} />
         <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>Nothing here yet</p>
         <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: planClosed ? 0 : '0 0 16px', lineHeight: '1.5' }}>
@@ -1484,8 +1308,6 @@ export default function ChatDetail({
           <button className="hit44 glass-btn glass-navy" onClick={() => { setShowFlockInviteModal(true); setCopiedInviteUrl(''); setFlockInviteSelected([]); setFlockInviteSearch(''); }} style={{ padding: '10px 16px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyMidBg, color: 'white', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
             {Icons.userPlus('white', 14)} Invite friends
           </button>
-          {/* See the long note in the vote panel below: an option nobody has voted for
-              has nowhere to live. */}
           <button className="hit44 glass-btn glass-secondary" onClick={() => { setShowVotePanel(true); loadPopularVenues(); }} style={{ padding: '10px 16px', borderRadius: 'var(--r-md)', border: `1.5px solid ${colors.creamDark}`, backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
             {Icons.mapPin(colors.navy, 14)} Suggest a place
           </button>
@@ -1494,8 +1316,6 @@ export default function ChatDetail({
       </div>
     ) : null));
 
-    // The message actions are a long press now, and the trigger is the only thing about
-    // them that changed.
     const openMessageActions = (m, detail) => {
       setActionsRect(detail && detail.rect ? detail.rect : null);
       setShowReactionPicker(showReactionPicker === m.id ? null : m.id);
@@ -1519,10 +1339,7 @@ export default function ChatDetail({
       // Closed only once the server has agreed.
       setCancelPlanStep(done ? null : 'confirm');
     };
-    /* regenerate: true revokes every live guest link on this flock and mints
-       one. The route allows that to the creator alone (403 for any other
-       member) and only while the plan is open (409 after), which is exactly
-       where the control is offered. */
+    /* The route lets only the creator replace the link, and only on an open plan. */
     const makeNewInviteLink = async () => {
       if (newLinkStep === 'working') return;
       setNewLinkStep('working');
@@ -1549,13 +1366,11 @@ export default function ChatDetail({
     };
 
     return (
-      /* The keyboard's committed height, spent once, here. */
+      /* The keyboard's height is spent once, here. */
       <div key="chat-detail-screen-container" ref={edgeBack} className="screen-enter" style={{ display: 'flex', flexDirection: 'column', height: '100%', boxSizing: 'border-box', paddingBottom: keyboard.bottomInset, backgroundColor: 'var(--bg-card-solid)' }}>
         <div style={{ padding: '6px 10px 5px 4px', background: colors.navyBg, flexShrink: 0, boxShadow: '0 2px 10px rgba(0,0,0,0.1)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <button aria-label="Back" className="hit44" onClick={leaveToList} style={{ width: '34px', height: '34px', borderRadius: 'var(--r-pill)', background: 'none', border: 'none', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{Icons.arrowLeft('white', 20)}</button>
-            {/* The time and the status are the two that move under you while you are
-                reading. */}
             <button
               type="button"
               className="hit44"
@@ -1573,16 +1388,13 @@ export default function ChatDetail({
                 </span>
             </button>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-              {/* billing.js sends null for every money field it withholds, and `null?.toFixed(2)`
-                  would print "$undefined", so the figure is dropped instead. */}
+              {/* billing.js sends null for a money figure it withholds. */}
               {billSplit && (
                 <button
                   type="button"
                   className="hit44"
                   aria-label="Open bill split details"
-                  /* The label names the action, so the figure inside would be announced
-                     by nothing: ARIA gives a button presentational children and
-                     aria-label wins over them. */
+                  /* aria-label hides the figure inside, so it is described separately. */
                   aria-describedby="chat-bill-pill"
                   onClick={() => setShowChatPool(true)}
                   style={{ height: '24px', padding: '0 10px', borderRadius: 'var(--r-pill)', border: '1px solid rgba(255,255,255,0.18)', backgroundColor: billBar.all ? 'rgba(34,197,94,0.22)' : 'rgba(255,255,255,0.12)', color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', flexShrink: 0 }}
@@ -1591,14 +1403,11 @@ export default function ChatDetail({
                 </button>
               )}
 
-              {/* Ask Birdie, Vote on a venue, Invite friends, Search messages and the
-                  cash pool are all tiles in ComposerPlusSheet now. */}
             </div>
             {menuHasSomething && <div style={{ position: 'relative', flexShrink: 0 }}>
               <button aria-label="More options" className="hit44" onClick={() => setShowFlockMenu(!showFlockMenu)} ref={flockMenuButtonRef} aria-expanded={showFlockMenu} style={{ width: '34px', height: '34px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.15)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.moreVertical('white', 16)}</button>
               {showFlockMenu && (
                 <div ref={flockMenuRef} style={{ position: 'absolute', top: '38px', right: 0, backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', minWidth: '180px', zIndex: 60, overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
-                  {/* Cancel plan, the host's way out that is not Leave. */}
                   {isCreator && !planClosed && (
                     <button type="button" className="hit44 glass-btn" onClick={() => { setShowFlockMenu(false); setCancelPlanStep('confirm'); }} style={{ width: '100%', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '10px', border: 'none', boxShadow: 'inset 0 -1px 0 var(--border-subtle)', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer', fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--accent-red-text)', textAlign: 'left' }}>
                       {Icons.ban('var(--accent-red-text)', 16)} Cancel plan
@@ -1613,7 +1422,6 @@ export default function ChatDetail({
           </div>
         </div>
 
-        {/* The night-of question, under the header, while the server has it open. */}
         {flock.reconfirm?.open && (
           <div style={{ padding: '8px 14px', background: colors.navyBg, borderTop: '1px solid rgba(255,255,255,0.12)', flexShrink: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px 10px' }}>
             <p style={{ flex: '1 1 auto', minWidth: 0, margin: 0, fontSize: 'var(--t-meta)', fontWeight: '500', color: 'white', lineHeight: '1.3' }}>
@@ -1641,12 +1449,10 @@ export default function ChatDetail({
           </div>
         )}
 
-        {/* Dismiss menu on outside tap */}
         {menuHasSomething && showFlockMenu && (
           <div onClick={() => setShowFlockMenu(false)} style={{ position: 'absolute', inset: 0, zIndex: 55 }} />
         )}
 
-        {/* Chat message search bar */}
         {showChatSearch && (
           <div style={{ padding: '8px 14px', backgroundColor: 'var(--bg-card-solid)', borderBottom: '1px solid var(--border-default)', flexShrink: 0, animation: 'fadeIn 0.2s ease-out' }}>
             <div style={{ position: 'relative' }}>
@@ -1670,19 +1476,14 @@ export default function ChatDetail({
           </div>
         )}
 
-        {/* The strip draws nothing without a venue or a vote. Once there is a vote it reads "Vote
-            open, 3 of 8" and opens the panel.
-            Change place is gone once the plan has ended: a new venue on a called-off night would
-            tell everybody about a plan that is off. */}
+        {/* The strip draws nothing without a venue or a vote. */}
         <PinStrip
           model={pinModel}
           onOpen={openPinStrip}
           onChangePlace={pinModel && pinModel.kind === 'venue' && isCreator && !planClosed ? changePinnedPlace : undefined}
         />
 
-        {/* The notification ask, and the only one in the app besides the Set up button in
-            Settings. */}
-        {/* It waits while the keys are up, which leaves a short phone room for the messages. */}
+        {/* Waits while the keys are up, which leave a short phone room for the messages. */}
         {((flock.memberCount || 1) > 1 || (isCreator && !planClosed)) && notifStatus !== 'granted' && notifStatus !== 'denied'
           && notifStatus !== 'unsupported' && !notifAskDismissed && keyboard.bottomInset === 0 && (
           <NotifyAsk
@@ -1701,8 +1502,7 @@ export default function ChatDetail({
         <PhotoViewer photo={photo} DialogBehavior={DialogBehavior} />
 
         {locBannerAsk && (
-          /* The band style the venue and budget bands use: the card fill, a hairline
-             under it and a steel mark. */
+          /* Same band style as the venue and budget bands. */
           <div style={{ padding: '10px 14px', backgroundColor: 'var(--bg-card-solid)', borderBottom: '1px solid var(--border-subtle)', flexShrink: 0, display: 'flex', alignItems: 'center', gap: '10px', animation: 'fadeIn 0.3s ease-out' }}>
             <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               {Icons.mapPin(colors.steel, 18)}
@@ -1716,7 +1516,6 @@ export default function ChatDetail({
           </div>
         )}
 
-        {/* Active location sharing indicator, and under it the "on my way" line. */}
         {sharingLocationForFlock === flock.id && (
           <div style={{ padding: '8px 14px', backgroundColor: 'var(--nest-hero-bg)', flexShrink: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1726,7 +1525,6 @@ export default function ChatDetail({
               )}
               <button className="hit44" onClick={stopLocationSharing} style={{ padding: '4px 10px', borderRadius: 'var(--r-sm)', border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.15)', color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Stop</button>
             </div>
-            {/* A plain share offers one upgrade, "On my way". */}
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px', marginTop: '6px', minWidth: 0 }}>
               {!myTravel?.intent && (
                 <button className="hit44" onClick={() => updateTravel({ intent: 'omw' })} style={travelChipStyle(false)}>On my way</button>
@@ -1769,8 +1567,7 @@ export default function ChatDetail({
                   <span style={{ color: 'var(--text-secondary)', fontWeight: '500' }}> per person</span>
                 </p>
               ) : (
-                /* Three amounts is the floor, and a flock that cannot reach it is not
-                   waiting. */
+                /* Three amounts is the floor. */
                 <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', margin: 0 }}>
                   {budgetStatus.budgetLocked || planClosed
                     /* A plan that has ended is closed to answers too (/submit refuses
@@ -1782,20 +1579,11 @@ export default function ChatDetail({
                 </p>
               )}
             </div>
-            {/* Was arrowLeft at 10px: a LEFT-pointing arrow as the "opens a sheet"
-                affordance on a forward-navigating row. */}
             <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>{Icons.chevronRight(colors.textTertiary, 12)}</span>
           </div>
         )}
 
-        {/* The ghost commit card (the "Ghost Mode Card") And the bill bar both
-            stood here, and they are one card in the stream now.
-        */}
-
-        {/* The rows, the venue card, the receipt, the scrollback, the two empty states,
-            the skeleton, the photo viewer and the reaction tap are all props computed
-            above. */}
-        {/* The pinned messages, one line under the strip. */}
+        {/* The rows and their states are built above and passed in. */}
         {pinnedForBar.length > 0 && (
           <PinnedMessageBar
             pins={pinnedForBar}
@@ -1807,13 +1595,11 @@ export default function ChatDetail({
         )}
 
         <MessageList
-          /* `registerList` is a stable callback, which is what keeps React from detaching
-             this ref on every keystroke. */
+          /* Stable, so the ref is not detached on every keystroke. */
           registerScroller={keyboard.registerList}
           /* A downward drag at the end of the thread puts the keyboard away. */
           onTouch={keyboard.dismissOnDrag}
           rows={streamRows}
-          /* Which of those rows are not messages. */
           syntheticIds={SYNTHETIC_ROW_IDS}
           threadKey={`${flock.id}:${tapSeq || 0}`}
           myId={authUser?.id}
@@ -1824,7 +1610,6 @@ export default function ChatDetail({
           atTop={scrollbackExhausted}
           olderLoading={olderLoading}
           onLongPress={stableLongPress}
-          /* originalRow, not the dressed row. */
           onSwipeReply={stableSwipeReply}
           onOpenImage={stableOpenImage}
           onReactionTap={stableReactionTap}
@@ -1834,10 +1619,8 @@ export default function ChatDetail({
           emptyState={emptyState}
         />
 
-        {/* The actions a long press raises. */}
         {actionsMessage && (
           <>
-            {/* Tap anywhere else to put it away. */}
             <div aria-hidden="true" onClick={closeMessageActions} style={{ position: 'fixed', inset: 0, zIndex: 70 }} />
             <div
               role="group"
@@ -1865,10 +1648,7 @@ export default function ChatDetail({
               {canQuote(actionsMessage) && (
                 <button aria-label="Reply" className="hit44" onClick={() => { closeMessageActions(); setFlockReplyingTo(originalRow(actionsMessage)); }} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '6px', display: 'flex', alignItems: 'center', borderRadius: 'var(--r-sm)' }} title="Reply">{Icons.reply(colors.navy, 15)}</button>
               )}
-              {/* PIN, and only on a row the server has actually stored: a
-                  message it has never seen has no id to pin. One control, and
-                  its label says which way the tap goes, so it is never
-                  ambiguous about what it is about to do. */}
+              {/* PIN, and only on a row the server has stored, which is the one with an id. */}
               {typeof actionsMessage.id === 'number' && actionsMessage.id <= 2147483647 && (() => {
                 const alreadyPinned = (flock.pins || []).some((p) => String(p.id) === String(actionsMessage.id));
                 return (
@@ -1888,7 +1668,6 @@ export default function ChatDetail({
               {(actionsMessage.image || actionsMessage.thumb) && (
                 <button aria-label="View photo full size" className="hit44" onClick={() => { closeMessageActions(); photo.open(actionsMessage); }} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '6px', display: 'flex', alignItems: 'center', borderRadius: 'var(--r-sm)' }} title="View photo">{Icons.eye(colors.textSecondary, 15)}</button>
               )}
-              {/* Not on a row already being unsent: one request per message. */}
               {actionsMessage.sender === 'You' && typeof actionsMessage.id === 'number' && actionsMessage.id <= 2147483647 && !actionsMessage.unsending && (
                 <button aria-label="Unsend message" className="hit44" onClick={() => { closeMessageActions(); handleUnsendFlockMessage(flock.id, actionsMessage.id); }} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '6px', display: 'flex', alignItems: 'center', borderRadius: 'var(--r-sm)', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '600' }} title="Unsend">Unsend</button>
               )}
@@ -1901,14 +1680,10 @@ export default function ChatDetail({
 
 
 
-        {/* Reply bar */}
-        {/* There is no separate bar here, and that is the point rather than an omission. */}
-
         {/* Image preview bar */}
 
         <TypingRow name={isTyping && typingUser} />
 
-        {/* Input area */}
         <ChatInputBar
           variant="flock"
           /* The server's own limit; see the DM composer. */
@@ -1916,9 +1691,6 @@ export default function ChatDetail({
           /* Without a name the flock branch of the placeholder can never fire,
              and the field announces itself as the bare word "Message". */
           threadName={flock.name}
-          /* The thread opens on its messages now and the keyboard comes up on a tap in
-             the box, by which time the dock is listening for it. */
-          /* The two nodes the dock moves. */
           registerBar={keyboard.registerBar}
           registerInput={keyboard.registerInput}
           replyTo={flockReplyingTo && { ...flockReplyingTo, preview: messagePreview({ ...flockReplyingTo, hadContent: true }) }}
@@ -1927,8 +1699,7 @@ export default function ChatDetail({
           onChange={(next) => {
             writeDraft(next);
             setComposerHasRealText(next.trim().length > 0);
-            /* App.js's handler is written against a change event and owns the draft ref,
-               the typing emit and chatInputHasText. */
+            /* App.js's handler is written against a change event. */
             handleChatInputChange({ target: { value: next } });
           }}
           onSend={() => {
@@ -1945,8 +1716,7 @@ export default function ChatDetail({
         />
         <input ref={chatGalleryInputRef} type="file" accept="image/*" onChange={handleChatImageSelect} style={{ display: 'none' }} />
 
-        {/* Check in is the seventh and is absent, because this screen has no handler for
-            it. */}
+        {/* Check in has no handler on this screen, so its tile is absent. */}
         <ComposerPlusSheet
           open={plusOpen}
           onClose={() => setPlusOpen(false)}
@@ -1966,12 +1736,10 @@ export default function ChatDetail({
             if (!readyToShare()) return;
             startSharingLocation(flock.id, { intent: 'need_ride' });
           }}
-          /* The other three this screen can honour. */
           onOpenVote={voteClosed ? undefined : () => { setPlusOpen(false); setShowVotePanel(true); loadPopularVenues(); }}
           onSplitBill={() => { setPlusOpen(false); setShowChatPool(true); setShowCreateBill(billFormOffered); }}
           onAskBirdie={() => { setPlusOpen(false); openBirdie(); }}
-          /* The budget opens on the budget, never on a bill form some earlier path left up. A plan
-             without one has only Split the bill. */
+          /* The budget opens on the budget, never on a bill form left up. */
           onCashPool={flock.budgetEnabled ? () => { setPlusOpen(false); setShowCreateBill(false); setShowChatPool(true); } : undefined}
           onInviteFriends={planClosed ? undefined : () => {
             setPlusOpen(false);
@@ -1985,7 +1753,6 @@ export default function ChatDetail({
 
 
 
-        {/* Money Layer Modal — Budget Submit / Bill Split */}
         {showChatPool && (() => {
           const isCreator = flock.creatorId && String(flock.creatorId) === String(authUser?.id);
           const hasBudget = flock.budgetEnabled;
@@ -1997,26 +1764,20 @@ export default function ChatDetail({
             : [20, 40, 60, 80];
           const userSubmitted = budgetStatus?.userSubmitted;
 
-          /* `kb-lift` because the Amount and Bill total fields are in this sheet with
-             Submit under them. */
+          /* `kb-lift` because the money fields have Submit under them. */
           return (
             <div className="modal-backdrop kb-lift" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'flex-end', zIndex: 50 }}>
             <DialogBehavior onClose={() => { setShowChatPool(false); setShowCreateBill(false); }} label={showCreateBill || !hasBudget ? 'Split the bill' : 'Group budget'} />
               <div ref={poolSheetDrag.sheetRef} className="modal-content sheet-rise" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl) var(--r-xl) 0 0', padding: '20px 20px calc(20px + var(--safe-bottom))', width: '100%', maxHeight: '85%', overflowY: 'auto' }}>
-                {/* The handle: the grabber and the header row under it, run out to the
-                    edges of the sheet so the whole top of it can be pulled down. */}
                 <div className="sheet-grab" {...poolSheetDrag.handleProps} style={{ margin: '-20px -20px 0', padding: '12px 20px 0' }}>
                 <div aria-hidden="true" style={{ width: '40px', height: '4px', backgroundColor: 'var(--pill-bg)', borderRadius: '2px', margin: '0 auto 12px' }} />
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                  {/* Whatever the sheet is showing is what it should be called, so an
-                      open form wins the title and the budget only takes it when no form
-                      is over it. */}
+                  {/* An open form wins the title. */}
                   <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: 0 }}>{showCreateBill || !hasBudget ? 'Split the bill' : 'Group budget'}</h2>
                   <button aria-label="Close" className="hit44" onClick={() => { setShowChatPool(false); setShowCreateBill(false); }} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--bg-hover)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.x(colors.textSecondary, 18)}</button>
                 </div>
                 </div>
 
-                {/* The status section below takes its place there. */}
                 {hasBudget && !budgetStatus?.budgetLocked && !userSubmitted && !showCreateBill && !planClosed && (
                   <div>
                     <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>{budgetQuestionFor(flock.eventTime) || "What's your budget tonight?"}</p>
@@ -2097,7 +1858,7 @@ export default function ChatDetail({
                   </div>
                 )}
 
-                {/* Budget Status (already submitted or locked, or closed with the plan). */}
+                {/* Budget Status */}
                 {hasBudget && (userSubmitted || budgetStatus?.budgetLocked || planClosed) && !showCreateBill && (
                   <div>
                     {budgetStatus?.ceiling ? (
@@ -2114,13 +1875,10 @@ export default function ChatDetail({
                         <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>The group number is not being shown</p>
                       </div>
                     ) : planClosed ? (
-                      /* The plan ended with the budget still open. */
                       <div style={{ padding: '14px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-primary)', marginBottom: '14px' }}>
                         <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>Budget answers are closed</p>
                       </div>
                     ) : (
-                      /* In a flock too small to ever reach three, say that outright
-                         rather than leave two people waiting on each other. */
                       <div style={{ padding: '14px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-primary)', marginBottom: '14px' }}>
                         {budgetCrowdSize(budgetStatus) > 0 && budgetCrowdSize(budgetStatus) < 3 ? (
                           <>
@@ -2145,7 +1903,6 @@ export default function ChatDetail({
                     {!planClosed && !budgetStatus?.budgetLocked && budgetStatus?.userAmount == null && budgetStatus?.userSubmitted && (
                       <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', marginBottom: '12px' }}>You skipped, so any budget works for you. · <button className="hit44" onClick={() => { setBudgetAmount(null); setBudgetCustom(''); setBudgetStatus(prev => ({ ...prev, userSubmitted: false })); }} style={{ background: 'none', border: 'none', color: colors.steel, fontWeight: '600', cursor: 'pointer', padding: 0, fontSize: 'var(--t-meta)' }}>Set an amount</button></p>
                     )}
-                    {/* No reminder once the plan has ended. */}
                     {isCreator && !budgetStatus?.budgetLocked && (budgetStatus?.isReady || !planClosed) && (
                       <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
                         {budgetStatus?.isReady && (
@@ -2187,7 +1944,6 @@ export default function ChatDetail({
                         <button
                           className="hit44"
                           onClick={async () => {
-                            // First tap arms, second tap clears.
                             if (!budgetResetArmed) { setBudgetResetArmed(true); return; }
                             setBudgetResetArmed(false);
                             try {
@@ -2219,27 +1975,23 @@ export default function ChatDetail({
                   </div>
                 )}
 
-                {/* The money did not load, which is not the same as there being no money. */}
                 {moneyError && !showCreateBill && (
                   <div role="alert" style={{ padding: '16px', textAlign: 'center', backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--r-md)' }}>
                     <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 12px', fontWeight: '500' }}>{moneyError}</p>
                     <button className="hit44 glass-btn glass-navy" onClick={reloadMoneyState} style={{ padding: '10px 16px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
                   </div>
                 )}
-                {/* Budget disabled — direct to bill split */}
                 {!moneyError && !hasBudget && !showCreateBill && (!billSplit || billSplitIsShell) && (
                   <div>
                     <button className="hit44 glass-btn glass-primary" onClick={() => setShowCreateBill(true)} style={{ ...styles.gradientButton, padding: '14px' }}>Split the bill</button>
                   </div>
                 )}
 
-                {/* Ghost mode defaults ON for any budget flock. */}
                 {showCreateBill && (!billSplit || billSplitIsShell) && (
                   <div>
                     <div style={{ marginBottom: '14px' }}>
                       <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px' }}>Who paid?</label>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                        {/* Accepted members only: the server refuses anyone else as the payer. */}
                         {[{ id: authUser?.id, name: 'Me' }, ...(/* A first bill can name somebody else as the payer only when the plan's creator posts it; for anybody else the server refuses, so they are offered themselves. */ (billSplit || (flock.creatorId && String(flock.creatorId) === String(authUser?.id))) ? (flock.members || []) : []).filter(m => typeof m === 'object' && m.id && String(m.id) !== String(authUser?.id) && (!m.status || m.status === 'accepted')).map(m => ({ id: m.id, name: m.name || m }))].map(m => (
                           <button key={m.id || m.name} className="hit44 glass-btn glass-secondary" aria-pressed={(billPaidBy || authUser?.id) === m.id} onClick={() => setBillPaidBy(m.id || authUser?.id)}
                             style={{ padding: '8px 14px', borderRadius: 'var(--r-pill)', border: (billPaidBy || authUser?.id) === m.id ? `2px solid ${colors.steel}` : '1.5px solid var(--border-color)', backgroundColor: (billPaidBy || authUser?.id) === m.id ? `${colors.steel}12` : 'var(--bg-card-solid)', fontSize: 'var(--t-meta)', fontWeight: '600', color: (billPaidBy || authUser?.id) === m.id ? colors.steel : colors.navy, cursor: 'pointer' }}>
@@ -2324,7 +2076,6 @@ export default function ChatDetail({
                   </div>
                 )}
 
-                {/* Bill Summary */}
                 {/* Not while the form above is open over the same shell, or
                     the sheet shows an estimate and the real total at once. */}
                 {billSplit && !(showCreateBill && billSplitIsShell) && (
@@ -2338,9 +2089,8 @@ export default function ChatDetail({
                           : (typeof billSplit.totalWithTip === 'number' ? `Total: $${billSplit.totalWithTip.toFixed(2)}` : `Total · ${HIDDEN_TOTAL}`)}</span>
                         {billSplit.tipPercent > 0 && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>{typeof billSplit.totalAmount === 'number' ? `$${billSplit.totalAmount.toFixed(2)} + ${billSplit.tipPercent}% tip` : `includes ${billSplit.tipPercent}% tip`}</span>}
                       </div>
-                      {/* A posted bill whose payer has left is not an estimate: somebody paid, and
-                          rows under it can be marked paid. A quarantined bill gets no line, since
-                          its total and rows already read "not shown". */}
+                      {/* A posted bill whose payer has left is not an estimate, and a
+                          quarantined one already reads "not shown". */}
                       {!billSplitQuarantined && (
                         <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 10px' }}>
                           {billSplitIsEstimate
@@ -2378,7 +2128,6 @@ export default function ChatDetail({
                         ))}
                       </div>
                     </div>
-                    {/* Remind whoever has not paid them back. */}
                     {!billSplitQuarantined && billSplit.hasPayer !== false
                       && String(billSplit.paidBy?.id ?? '') === String(authUser?.id ?? '')
                       && billBar.total - billBar.settled > 0 && (() => {
@@ -2400,11 +2149,8 @@ export default function ChatDetail({
                         </button>
                       );
                     })()}
-                    {/* Settle Up button for current user if they owe */}
                     {!billSplitQuarantined && billSplit.hasPayer !== false && billSplit.shares?.find(s => String(s.userId) === String(authUser?.id) && !s.settled) && (
-                      /* startSettleUp, declared once above and called by the bill card in
-                         the stream as well, so the two copies of this bill cannot behave
-                         differently. */
+                      /* The same call the bill card in the stream makes. */
                       <button className="hit44 glass-btn glass-primary" disabled={!!billBusy} onClick={startSettleUp} style={{ ...styles.gradientButton, padding: '14px', marginBottom: '8px', opacity: billBusy ? 0.6 : 1 }}>
                         Settle Up{settleUpFigure(billSplit, authUser?.id)}
                       </button>
@@ -2432,7 +2178,6 @@ export default function ChatDetail({
                         Mark as Paid (cash or other)
                       </button>
                     )}
-                    {/* The way back out of "I paid". */}
                     {billSplit.shares?.find(s => String(s.userId) === String(authUser?.id) && s.settled && !coveredByCredit(s))
                       && String(billSplit.paidBy?.id ?? '') !== String(authUser?.id ?? '') && billSplit.hasPayer !== false && (
                       <button className="hit44 glass-btn glass-secondary" disabled={!!billBusy} onClick={undoMySettle} style={{ width: '100%', padding: '10px', border: 'none', backgroundColor: 'transparent', color: 'var(--text-tertiary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', opacity: billBusy ? 0.6 : 1 }}>
@@ -2446,7 +2191,6 @@ export default function ChatDetail({
                     )}
                   </div>
                 )}
-                {/* Room for the keyboard, sized by useScrollBoxKeyboard. Last in the sheet. */}
                 <div ref={poolRoomRef} aria-hidden="true" />
               </div>
             </div>
@@ -2455,8 +2199,6 @@ export default function ChatDetail({
 
         {/* Vote Panel */}
         {showVotePanel && (() => {
-          // The hoisted list, so the sheet and the poll card count the same
-          // rows. It was declared here when this sheet was the only surface.
           const flockVotes = flockVotesAll;
           const myVote = flockVotes.find(v => v.voters.includes('You'))?.venue || null;
           // Guests vote from the invite link and stay anonymous, so they add to
@@ -2471,17 +2213,13 @@ export default function ChatDetail({
           const votesWithAssigned = withPlansPlace(flockVotes, flock.venue, flock.venueId, { alone: true });
           const isPlansPlace = (v) => samePlace(v.venue, assignedVenue, v.place_id, flock.venueId);
 
-          // Sort: assigned venue always first, then by vote count
           const sortedVotes = [...votesWithAssigned].sort((a, b) => {
             if (isPlansPlace(a) && !isPlansPlace(b)) return -1;
             if (isPlansPlace(b) && !isPlansPlace(a)) return 1;
             return voteTotal(b) - voteTotal(a);
           });
 
-          // Popular chains nearby that aren't already vote options
-          // Filter by budget ceiling when available
           const budgetMaxPrice = budgetStatus?.isReady && budgetStatus?.ceiling ? getMaxPriceLevel(budgetStatus.ceiling) : 4;
-          // A locked plan's place is chosen, so the sheet offers no new ones.
           const suggestedVenues = planLocked ? [] : popularVenues.filter(v => !votesWithAssigned.some(fv => samePlace(fv.venue, v.name, fv.place_id, v.place_id))).filter(v => !v.price_level || v.price_level <= budgetMaxPrice).slice(0, 8);
 
           return (
@@ -2490,16 +2228,12 @@ export default function ChatDetail({
               {/* SAFE-AREA rule 1: the last venue row sat in the home
                   indicator strip under a flat 20px. */}
               <div ref={voteSheetDrag.sheetRef} className="modal-content sheet-rise" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl) var(--r-xl) 0 0', padding: '20px 20px calc(20px + var(--safe-bottom))', width: '100%', maxHeight: '80%', overflowY: 'auto' }}>
-                {/* Header, and the handle: grabber plus header row, as on
-                    the cash pool sheet above. */}
                 <div className="sheet-grab" {...voteSheetDrag.handleProps} style={{ margin: '-20px -20px 0', padding: '12px 20px 0' }}>
                 <div aria-hidden="true" style={{ width: '40px', height: '4px', backgroundColor: 'var(--pill-bg)', borderRadius: '2px', margin: '0 auto 12px' }} />
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                   <div>
                     <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>{Icons.vote(colors.navy, 20)} {planLocked ? 'The vote' : 'Vote for a venue'}</h2>
-                    {/* The tally is empty until it is read, and an empty tally
-                        counted "0 votes cast" over votes that existed. The
-                        count's line is drawn instead until the read lands. */}
+                    {/* An unread tally would count "0 votes cast" over votes that exist. */}
                     {votesLoading && flockVotes.length === 0 ? (
                       <SkeletonBar width={120} height={11} style={{ margin: '5px 0 2px' }} />
                     ) : (
@@ -2510,7 +2244,6 @@ export default function ChatDetail({
                 </div>
                 </div>
 
-                {/* Current votes */}
                 {sortedVotes.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
                     {sortedVotes.map((v, idx) => {
@@ -2518,9 +2251,7 @@ export default function ChatDetail({
                       const isMyVote = v.voters.includes('You');
                       const count = voteTotal(v);
                       const tableLine = v.place_id && tableSummaries[v.place_id] ? tableCompactText(tableSummaries[v.place_id], tableParty) : null;
-                      // The deal line's words, for the same reason: the deal the server
-                      // sent this member for this venue, said in the row's name as well
-                      // as drawn inside it.
+                      // The deal, said in the row's name as well as drawn inside it.
                       const deal = dealsShown && v.deal ? v.deal : null;
                       const dealSaid = deal ? dealSpokenText(deal) : '';
                       const votePercent = totalVoters > 0 ? Math.round((count / totalVoters) * 100) : 0;
@@ -2536,12 +2267,8 @@ export default function ChatDetail({
                          cannot land on a control nested inside another one. */
                       return (
                         <div key={v.venue} className="glass-btn glass-secondary" style={{ width: '100%', textAlign: 'left', padding: '12px 14px', borderRadius: 'var(--r-md)', border: isAssigned ? `2px solid ${colors.navy}` : isMyVote ? `2px solid ${colors.navy}` : `1.5px solid var(--border-default)`, backgroundColor: isAssigned ? `${colors.navy}05` : isMyVote ? `${colors.navy}06` : 'var(--bg-card-solid)', position: 'relative', overflow: 'hidden', transition: 'opacity 0.2s' }}>
-                          {/* Progress bar background */}
                           <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${votePercent}%`, backgroundColor: isMyVote ? `${colors.navy}10` : 'var(--bg-tertiary)', transition: 'width 0.4s ease', borderRadius: 'var(--r-md)' }} />
-                          {/* Wraps under 360px: the count and Lock it in drop
-                              under the name rather than squeezing it, which
-                              at 320 left "The Copper Finch" a column of
-                              single letters. */}
+                          {/* Wraps under 360px so the count does not squeeze the name. */}
                           <div style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 10px' }}>
                             <button type="button" aria-pressed={isMyVote} aria-label={`${v.venue}, ${count} vote${count === 1 ? '' : 's'}${tableLine ? `, ${tableLine}` : ''}${dealSaid ? `, ${dealSaid}` : ''}`} className="hit44" disabled={voteClosed} onClick={(e) => { confirmClick(e); isMyVote ? handleUnvote() : handleQuickVote(v.venue, v.type, v.place_id); }} style={{ flex: '1 1 180px', minWidth: 0, display: 'flex', alignItems: 'center', gap: '10px', padding: 0, border: 'none', background: 'none', textAlign: 'left', cursor: 'pointer', color: 'inherit', font: 'inherit' }}>
                             <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', background: iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -2553,14 +2280,9 @@ export default function ChatDetail({
                                 {isAssigned && <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'white', backgroundColor: colors.navyBg, padding: '1px 6px', borderRadius: 'var(--r-xs)', flexShrink: 0 }}>Pinned</span>}
                                 {(isLeading || isTiedTop) && <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.steel, backgroundColor: `${colors.steel}15`, padding: '1px 6px', borderRadius: 'var(--r-xs)', flexShrink: 0 }}>{isLeading ? 'Leading' : 'Tied'}</span>}
                               </div>
-                              {/* The table line, under the name, for a venue whose Flux
-                                  sensor answered; a legacy vote with no place id has
-                                  nothing to ask about. */}
                               {v.place_id && tableSummaries[v.place_id] && (
                                 <TableAvailability summary={tableSummaries[v.place_id]} party={tableParty} compact style={{ marginTop: '1px' }} />
                               )}
-                              {/* The venue's deal, in the venue page's deal
-                                  style, two lines at most. */}
                               {deal && <VenueDealLine deal={deal} iconColor={colors.steel} style={{ marginTop: '2px' }} />}
                               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '1px 0 0' }}>{(() => {
                                 const guests = v.guestCount || 0;
@@ -2636,12 +2358,10 @@ export default function ChatDetail({
                   onVenuePhotoError={onVenuePhotoError}
                 />
 
-                {/* A pick from here goes on the vote for the host too, beside the plan's own place. */}
                 {!voteClosed && (
                   <button className="hit44 glass-btn glass-secondary" onClick={() => { leaveChatScreen(); setShowVotePanel(false); setPickingVenueForCreate(true); setPickingVenueForFlockId(flock.id, { suggests: true }); setCurrentTab('explore'); setCurrentScreen('main'); }} style={{ width: '100%', padding: '10px 18px', borderRadius: 'var(--r-md)', border: `1.5px solid ${colors.creamDark}`, backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', marginTop: suggestedVenues.length > 0 ? '12px' : 0 }}>Search for a place</button>
                 )}
 
-                {/* Browse more button */}
                 <button className="hit44 glass-btn glass-secondary" onClick={() => { setShowVotePanel(false); setShowVenueShareModal(true); }} style={{ width: '100%', padding: '12px', borderRadius: 'var(--r-md)', border: `2px dashed ${colors.creamDark}`, backgroundColor: 'transparent', color: 'var(--text-tertiary)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', marginTop: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
                   {Icons.plus(colors.textTertiary, 14)} Share a venue to chat
                 </button>
@@ -2650,18 +2370,15 @@ export default function ChatDetail({
           );
         })()}
 
-        {/* Venue Share Modal */}
         {showVenueShareModal && (
           <div className="modal-backdrop" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'flex-end', zIndex: 50 }}>
             <DialogBehavior onClose={() => setShowVenueShareModal(false)} label="Share a venue" />
-            {/* SAFE-AREA rule 1, as on the vote sheet above. */}
             <div className="modal-content sheet-rise" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl) var(--r-xl) 0 0', padding: '20px 20px calc(20px + var(--safe-bottom))', width: '100%', maxHeight: '70%', overflowY: 'auto' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                 <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>{Icons.mapPin(colors.navy, 20)} Share a venue</h2>
                 <button aria-label="Close" className="hit44" onClick={() => setShowVenueShareModal(false)} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--bg-hover)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.x(colors.textSecondary, 18)}</button>
               </div>
 
-              {/* Current venue display */}
               {flock.venue && flock.venue !== 'TBD' ? (
                 <div style={{ padding: '12px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--accent-purple-bg)', border: `2px solid ${colors.steel}40`, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <div style={{ width: '40px', height: '40px', borderRadius: 'var(--r-sm)', background: colors.steel, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -2671,9 +2388,7 @@ export default function ChatDetail({
                     <p style={{ fontSize: 'var(--t-micro)', fontWeight: '700', color: colors.steel, margin: '0 0 2px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Current venue</p>
                     <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flock.venue}</p>
                     {flock.venueAddress && <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flock.venueAddress}</p>}
-                    {/* A Google place's name and address are Google Maps data,
-                        so the block carries Google's attribution
-                        (components/ui/GoogleCredit.js). */}
+                    {/* Name and address are Google Maps data, so the block credits Google. */}
                     {flock.venueId && <GoogleMapsMark style={{ display: 'block', marginTop: '2px' }} />}
                   </div>
                   <button className="hit44 glass-btn glass-primary" onClick={(e) => { confirmClick(e); shareVenueToChat(selectedFlockId, { name: flock.venue, addr: flock.venueAddress, place_id: flock.venueId, stars: flock.venueRating, photo_url: flock.venuePhoto, price_level: flock.venuePriceLevel || null, price: flock.venuePriceLevel ? '$'.repeat(flock.venuePriceLevel) : null, crowd: (typeof crowdPredictions[flock.venueId]?.score === 'number' ? crowdPredictions[flock.venueId].score : null) }); }} style={{ padding: '8px 12px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.steel, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', whiteSpace: 'nowrap', position: 'relative', overflow: 'hidden' }}>Share this</button>
@@ -2722,8 +2437,7 @@ export default function ChatDetail({
 
         {/* Invite Friends Modal */}
         {showFlockInviteModal && (
-          /* `kb-lift` for the Search friends field: the list it filters, and
-             the Invite button under the list, were under the keys. */
+          /* `kb-lift` for the Search friends field. */
           <div className="modal-backdrop kb-lift" onClick={(e) => { if (e.target === e.currentTarget) setShowFlockInviteModal(false); }} style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'flex-end', zIndex: 50 }}>
             <DialogBehavior onClose={() => setShowFlockInviteModal(false)} label="Invite friends" />
             <div ref={inviteSheetDrag.sheetRef} className="modal-content sheet-rise" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl) var(--r-xl) 0 0', padding: '20px 20px calc(20px + var(--safe-bottom))', width: '100%', maxHeight: '70%', overflowY: 'auto' }}>
@@ -2735,8 +2449,7 @@ export default function ChatDetail({
               </div>
               </div>
 
-              {/* Guest link — anyone with it can RSVP and vote, no account.
-                  This is the growth surface: every plan reaches non-users. */}
+              {/* Anyone with the link can answer and vote, no account. */}
               <button className="hit44"
                 onClick={async () => {
                   const held = inviteLinkRef.current;
@@ -2773,7 +2486,6 @@ export default function ChatDetail({
                         return;
                       } catch (e) {
                         if (e?.name === 'AbortError' && Date.now() - asked >= SHARE_SHEET_SEEN_MS) return; // user backed out of the share sheet
-                        // fall through to the clipboard
                       }
                     }
                     // Copying can fail on an insecure origin or a denied permission.
@@ -2787,8 +2499,7 @@ export default function ChatDetail({
                     setCopiedInviteUrl(url);
                   };
                   const delivered = deliver();
-                  // Then the route is asked again, behind the share and never in front of
-                  // it.
+                  // Asked again behind the share, never in front of it.
                   const recheck = refreshHeldInviteLink(inviteLinkRef, selectedFlockId, { quiet: false });
                   await delivered;
                   const swap = await recheck;
@@ -2807,8 +2518,7 @@ export default function ChatDetail({
               </button>
               {copiedInviteUrl && (
                 <div role="status" style={{ marginBottom: '14px', padding: '10px 12px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--accent-green-bg)', border: '1px solid var(--border-subtle)' }}>
-                  {/* Whole sentences rather than a swapped first word, so the grant and
-                      the expiry read the same every way. */}
+                  {/* Whole sentences, so the grant and the expiry read the same every way. */}
                   <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--accent-green-text)', margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     {Icons.check('var(--accent-green-text)', 13)} {copiedInviteUrl === replacedLinkUrl
                       ? 'New link made. The old one no longer works. Anyone with this link can see the plan, answer, vote, and join this flock. It stops working two weeks from now or a week after the plan, whichever is later.'
@@ -2827,7 +2537,6 @@ export default function ChatDetail({
                 </button>
               )}
 
-              {/* Selected friends chips */}
               {flockInviteSelected.length > 0 && (
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
                   {flockInviteSelected.map(f => (
@@ -2842,7 +2551,6 @@ export default function ChatDetail({
                 </div>
               )}
 
-              {/* Search input */}
               <div style={{ position: 'relative', marginBottom: '12px' }}>
                 <input aria-label="Search friends"
                   type="text"
@@ -2858,7 +2566,6 @@ export default function ChatDetail({
                 )}
               </div>
 
-              {/* A failed load says so and offers a retry. */}
               {flockInviteFriendsLoading && !flockInviteAllFriends && (
                 <ListSkeleton count={3} thumb={36} thumbRadius="var(--r-pill)" label="Loading your friends" />
               )}
@@ -2876,7 +2583,7 @@ export default function ChatDetail({
                 />
               )}
 
-              {/* Typing: matches out of the list already in hand. */}
+              {/* Typing */}
               {!flockInviteFriendsError && flockInviteAllFriends && flockInviteSearch.trim().length > 0 && (
                 flockInviteResults.length > 0 ? (
                   <div style={{ maxHeight: '240px', overflowY: 'auto', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, backgroundColor: 'var(--bg-card-solid)' }}>
@@ -2893,7 +2600,6 @@ export default function ChatDetail({
                 )
               )}
 
-              {/* Empty box: the list, which is the whole point. */}
               {!flockInviteFriendsError && flockInviteAllFriends && flockInviteSearch.trim().length === 0 && (
                 <>
                   {flockInvitePulses.length > 0 && (
@@ -2939,7 +2645,6 @@ export default function ChatDetail({
                 </>
               )}
 
-              {/* Send button */}
               {flockInviteSelected.length > 0 && (
                 <button
                   onClick={handleSendFlockInvites}
@@ -2982,7 +2687,6 @@ export default function ChatDetail({
                       setCurrentScreen('main');
                       setCurrentTab('home');
                     }
-                    // Notify other members via socket.
                     leaveFlock(flockId);
                   } catch (err) {
                     showToast(userMessage(err, "Couldn't leave this flock. Try again."), 'error');
@@ -3000,7 +2704,6 @@ export default function ChatDetail({
           </div>
         )}
 
-        {/* Every clause is what the route does and nothing more. */}
         {cancelPlanStep && (
           <div className="modal-backdrop" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
             <DialogBehavior onClose={() => { if (cancelPlanStep !== 'working') setCancelPlanStep(null); }} label="Cancel this plan" />
@@ -3022,7 +2725,6 @@ export default function ChatDetail({
           </div>
         )}
 
-        {/* New Invite Link Confirmation Modal. */}
         {newLinkStep && (
           <div className="modal-backdrop" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: '16px' }}>
             <DialogBehavior onClose={() => { if (newLinkStep !== 'working') setNewLinkStep(null); }} label="Make a new invite link" />
