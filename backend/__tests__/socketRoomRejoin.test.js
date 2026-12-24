@@ -434,22 +434,6 @@ test('sendMessage carries text and image together, and reports whether it sent',
   }], 'a captioned photo must go out as ONE message carrying both');
 });
 
-test('sendImageMessage is the same code path and keeps a caption', () => {
-  const { api, built } = loadSocketModule();
-  api.connectSocket();
-  goOnline(built[0]);
-  api.sendImageMessage(2, 'data:y', { message_text: 'sunset' });
-  assert.deepStrictEqual(built[0].sent('send_message'), [{
-    flockId: 2,
-    message_text: 'sunset',
-    message_type: 'image',
-    venue_data: null,
-    image_url: 'data:y',
-    thumb_url: null,
-    reply_to_id: null,
-  }]);
-});
-
 // Comment lines are dropped before anything below counts a call site or scans for a field
 // that should be gone.
 function codeOnly(src) {
@@ -515,9 +499,6 @@ function attachmentFields(fnSrc) {
 }
 
 test('App.js sends a flock message with one send per transport, whatever it carries', () => {
-  assert.ok(!/sendImageMessage as socketSendImage/.test(APP_SRC),
-    'the second emitter is gone; a caption must not depend on which helper the caller picks');
-
   const fn = appFn('transmitFlockMessage', 'retryFailedMessage');
   const socketSends = callArgs(fn, 'socketSendMessage');
   const restSends = callArgs(fn, 'apiSendMessage');

@@ -467,15 +467,6 @@ export function sendMessage(flockId, messageText, opts = {}) {
   return true;
 }
 
-// A caption passed here is carried instead of discarded.
-export function sendImageMessage(flockId, imageUrl, opts = {}) {
-  return sendMessage(flockId, opts.message_text || '', {
-    ...opts,
-    message_type: 'image',
-    image_url: imageUrl,
-  });
-}
-
 export function startTyping(flockId) {
   if (socket?.connected) {
     socket.emit('typing', flockId);

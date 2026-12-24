@@ -484,7 +484,7 @@ function loadClientSocketModule() {
   const imports = clientSocketImports({ io: () => instance, getToken: () => 'token', BASE_URL: 'http://localhost' });
   const factory = new Function(
     ...imports.names, 'exports', 'window', 'document',
-    `${src}\nObject.assign(exports, { connectSocket, sendMessage, sendImageMessage, socketSendDm, onSocketError });`
+    `${src}\nObject.assign(exports, { connectSocket, sendMessage, socketSendDm, onSocketError });`
   );
   factory(...imports.values, exportsObj, undefined, undefined);
   exportsObj.connectSocket();
@@ -509,33 +509,10 @@ test('client sendMessage carries image_url — a captioned photo survives the so
   }
 });
 
-test('client sendImageMessage is now a spelling of sendMessage, and keeps a caption', () => {
-  const { api, emitted } = loadClientSocketModule();
-
-  api.sendImageMessage(4, SMALL_IMAGE, { message_text: 'look' });
-
-  assert.strictEqual(emitted.length, 1);
-  assert.deepStrictEqual(
-    { ...emitted[0].payload, flockId: undefined },
-    {
-      flockId: undefined,
-      message_text: 'look',
-      message_type: 'image',
-      venue_data: null,
-      image_url: SMALL_IMAGE,
-      // The chat-photo thumbnail rides both transports; null
-      // here because this caller derived none.
-      thumb_url: null,
-      // Migration 066 added the flock reply, so the emit carries a reply target too.
-      reply_to_id: null,
-    }
-  );
-});
-
 test('client sendMessage normalises a missing caption to an empty string, never null', () => {
   const { api, emitted } = loadClientSocketModule();
   // message_text is NOT NULL on both tables; api.js already sends `text || ''`.
-  api.sendImageMessage(4, SMALL_IMAGE);
+  api.sendMessage(4, undefined, { message_type: 'image', image_url: SMALL_IMAGE });
   assert.strictEqual(emitted[0].payload.message_text, '');
 });
 
@@ -557,7 +534,6 @@ test('a send made while the socket is down reports that it did not happen', () =
   instance.connected = false;
 
   assert.strictEqual(api.sendMessage(4, 'hi'), false);
-  assert.strictEqual(api.sendImageMessage(4, SMALL_IMAGE), false);
   assert.strictEqual(api.socketSendDm(7, 'hi'), false);
   assert.strictEqual(emitted.length, 0, 'nothing may be emitted on a dead socket');
 });
