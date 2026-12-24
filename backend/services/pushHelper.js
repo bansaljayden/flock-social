@@ -12,11 +12,9 @@ const { alarmPush, allClearPush } = require('./sosPushes');
 // (see checkVisibility).
 const { BILL_PUSH_TYPES } = require('../db/billQuarantine');
 
-// Debounce map: key -> timestamp of last push sent
 const lastPushSent = new Map();
 const DEBOUNCE_MS = 30 * 1000;
 
-// The delivery ledger (migration 050, table push_sends)
 const OUTCOME = {
   DELIVERED: 'delivered',
   NO_DEVICE: 'no-device',
@@ -45,7 +43,6 @@ const RINGS_THROUGH_THE_NIGHT = new Set([
   'sos',
   'emergency_alert',
   'safety_alert',
-  // The withdrawal of the above.
   'safety_alert_cancelled',
   'moderation_report',
 ]);
@@ -137,7 +134,6 @@ const SOS_TRUTH_SQL = `SELECT id, withdrawn_at IS NULL AS standing,
 // Rule 5: how long after its created_at an alert's pushes are looked after.
 const SOS_ALERT_WINDOW_MS = 6 * 60 * 60 * 1000;
 
-// An alarm names its alert.
 const SOS_ALARM_RAISED_SQL = `SELECT FLOOR(EXTRACT(EPOCH FROM (created_at AT TIME ZONE 'UTC')) * 1000)::bigint AS created_ms
      FROM emergency_alerts
     WHERE user_id = $1
@@ -465,7 +461,6 @@ async function checkSosSlot(key, slot, round, recipient, sender) {
   // Rule 5: once the alert's window has closed no correction is started, whatever
   // sosCorrections still remembers.
   if (!(Date.now() < truth.deadlineMs)) return dropSosSlot(key, slot);
-  // The correction, named by its alert both ways.
   const target = `${truth.standing ? 'alarm' : 'clear'}|${truth.alertId}`;
   const agrees = (last) => !last.uncertain && (truth.standing
     ? last.kind === 'alarm' && last.alertId === truth.alertId
@@ -546,13 +541,11 @@ const RETRY_TTL_MS = 30 * 60 * 1000;
 const QUIET_TTL_MS = 12 * 60 * 60 * 1000;
 const OUTBOX_BATCH = 50;
 const OUTBOX_SWEEP_MS = 60 * 1000;
-// Five consecutive empty sweeps and the timer stands down.
 const OUTBOX_IDLE_SWEEPS = 5;
 
 // FCM expires a registration token after roughly 270 days of app inactivity.
 const TOKEN_MAX_IDLE_DAYS = 270;
 
-// Clean up old entries every 5 minutes
 const debounceSweep = setInterval(() => {
   const now = Date.now();
   for (const [key, ts] of lastPushSent) {
@@ -562,14 +555,12 @@ const debounceSweep = setInterval(() => {
 // A cleanup timer must never be the reason the process stays up.
 if (typeof debounceSweep.unref === 'function') debounceSweep.unref();
 
-// Check if a user is currently connected via Socket.io.
 function isUserOnline(io, userId) {
   if (!io) return false;
   const room = io.sockets.adapter.rooms.get(`user:${userId}`);
   return room && room.size > 0;
 }
 
-// A socket means a CONNECTION exists.
 function attentiveTokens(io, userId) {
   const claimed = new Set();
   if (!io) return claimed;
@@ -726,7 +717,6 @@ function flockFrom(data = {}) {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-// The three answers a visibility check can give.
 const CAN_SEE = Object.freeze({ allowed: true, uncheckable: false });
 const CANNOT_SEE = Object.freeze({ allowed: false, uncheckable: false });
 const CANNOT_TELL = Object.freeze({ allowed: false, uncheckable: true });
@@ -812,12 +802,10 @@ async function checkVisibility(userId, data = {}) {
     // deliver() queues those for retry instead of dropping them (see UNCHECKABLE_RETRIED
     // there).
     console.error('[Push] visibility check failed, suppressing push:', err.message);
-    // Still not allowed - the paragraph above is the reason and it stands.
     return CANNOT_TELL;
   }
 }
 
-// The boolean the rest of the codebase and the tests know.
 async function canNotify(userId, data = {}) {
   return (await checkVisibility(userId, data)).allowed;
 }
@@ -877,7 +865,6 @@ function typeOf(data) {
 
 function record(userId, data, outcome, { sent = 0, failed = 0, quiet = false } = {}) {
   const type = typeOf(data);
-  // The zero-dependency half of the answer.
   console.log(
     `[Push] type=${type} user=${userId} outcome=${outcome} sent=${sent} failed=${failed} quiet=${quiet}`
   );
@@ -891,15 +878,11 @@ function record(userId, data, outcome, { sent = 0, failed = 0, quiet = false } =
   );
 }
 
-// The shape callers already expect, with the ledger row written on the way out
-// so no return path can forget one.
 function skip(userId, data, reason, extra) {
   record(userId, data, reason, extra);
   return { skipped: true, reason };
 }
 
-// See the block at the top of the file for what "night" means for a nightlife app and
-// which types break through.
 function localClock(timeZone, at = new Date()) {
   if (!timeZone || typeof timeZone !== 'string') return null;
   try {
@@ -982,7 +965,6 @@ async function reportedZone(userId) {
   }
 }
 
-// The outbox: enqueue, and the sweep that releases it.
 let outboxTimer = null;
 let idleSweeps = 0;
 
@@ -1092,7 +1074,6 @@ function touchDeviceTokens(userId) {
   );
 }
 
-// The unread count behind the app icon badge.
 async function unreadBadge(userId) {
   try {
     const r = await pool.query(
@@ -1143,7 +1124,6 @@ async function unreadBadge(userId) {
   }
 }
 
-// Every push in the app comes through here.
 async function deliver(userId, title, body, data, opts = {}) {
   const type = data && data.type ? String(data.type) : '';
   if (type === 'safety_alert') return deliverSos('alarm', userId, title, body, data, opts);
@@ -1151,8 +1131,6 @@ async function deliver(userId, title, body, data, opts = {}) {
   return deliverOnce(userId, title, body, data, opts);
 }
 
-// The send itself is deliverOnce's, unchanged; the caller is released on the same
-// deadline as every other push.
 async function deliverSos(kind, userId, title, body, data, opts = {}) {
   const slot = holdSosSlot(kind, userId, title, body, data, opts.correctionFor || null);
   let result;
@@ -1221,7 +1199,6 @@ async function deliverOnce(userId, title, body, data, opts = {}) {
           userId, title, body, data, 'quiet',
           releaseAt, new Date(Date.now() + QUIET_TTL_MS)
         );
-        // Could not persist the hold.
         if (held) return skip(userId, data, OUTCOME.QUIET_HELD, { quiet: true });
       } else {
         // Released early, the window moved under it (a DST shift), or a RETRY row crossed
@@ -1279,7 +1256,6 @@ async function afterSend(userId, title, body, data, type, opts, tally) {
   if (sent > 0 && failed === 0) touchDeviceTokens(userId);
 
   if (failed > 0 && !opts.fromOutbox && !OWN_RETRY.has(type) && !NEVER_RETRIED.has(type)) {
-    // Something answered with an error.
     const targets = retryTargets(tally, sent);
     const withdrawnAlarm = targets !== undefined && type === 'safety_alert' && (await alarmStoodDown(data));
     if (targets !== undefined && !withdrawnAlarm) {
@@ -1325,7 +1301,6 @@ function forgetOutboxRow(id) {
   fireAndForget('DELETE FROM push_outbox WHERE id = $1', [id], 'outbox cleanup');
 }
 
-// Narrow a row to the devices still owed it.
 async function narrowOwed(id, deviceIds) {
   try {
     await pool.query('UPDATE push_outbox SET token_ids = $2::int[] WHERE id = $1', [id, deviceIds]);
@@ -1411,7 +1386,6 @@ async function sweepPushOutbox() {
 
     let result = null;
     try {
-      // A merged quiet row names only its newest message.
       const repaired = row.reason === 'quiet' && data.merged === true
         ? await repairMergedHold(row.user_id, data)
         : null;
@@ -1551,7 +1525,6 @@ function disabled() {
   return !firebaseService.isEnabled();
 }
 
-// The cross-instance half of the chat debounce.
 async function claimDebounce(key) {
   try {
     const r = await pool.query(
@@ -1581,7 +1554,6 @@ async function alreadyInFrontOfThem(io, userId) {
   return everyDeviceAttended(io, userId);
 }
 
-// Send push only if the notification is not already in front of the user
 async function pushIfOffline(io, userId, title, body, data = {}) {
   if (await alreadyInFrontOfThem(io, userId)) {
     if (disabled()) return { skipped: true, reason: 'online' };
@@ -1591,7 +1563,6 @@ async function pushIfOffline(io, userId, title, body, data = {}) {
   return deliver(userId, title, body, data, { io });
 }
 
-// Send push only if user is offline AND not debounced
 async function pushIfOfflineDebounced(io, userId, title, body, data = {}) {
   if (await alreadyInFrontOfThem(io, userId)) {
     if (disabled()) return { skipped: true, reason: 'online' };
@@ -1608,7 +1579,6 @@ async function pushIfOfflineDebounced(io, userId, title, body, data = {}) {
 
   lastPushSent.set(key, now);
 
-  // The second layer, and the reason this one is durable.
   const claimed = await claimDebounce(key);
   if (!claimed) {
     lastPushSent.delete(key);
