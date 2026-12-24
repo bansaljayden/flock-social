@@ -5,34 +5,16 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-label-quarantine
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const os = require('node:os');
-const path = require('node:path');
-const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const realDb = require('./helpers/realDb');
 
-const PG_PORT = pickEmbeddedPgPort('labelQuarantineSql');
-let pg;
+const db = realDb('labelQuarantineSql');
 let pool;
-let dataDir;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-quarantine-sql-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'labelQuarantineSql', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_quarantine_sql_test');
-  pool = new Pool({ connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_quarantine_sql_test` });
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 });
 
-test.after(async () => {
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'labelQuarantineSql');
-});
+test.after(() => db.stop());
 
 // One venue, and one realtime row per case (distinct hours, so the realtime
 // unique key on venue, weekday, hour and date never collides).
