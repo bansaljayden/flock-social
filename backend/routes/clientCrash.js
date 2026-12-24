@@ -1,7 +1,8 @@
 // Records the crashes the app's error screen sends in.
 const express = require('express');
 const crypto = require('crypto');
-const { body, validationResult } = require('express-validator');
+const { body } = require('express-validator');
+const { rejectInvalid } = require('../validators/shape');
 const pool = require('../config/database');
 // Held as a module object so a test can replace opsAlert after this loads.
 const opsAlertModule = require('../services/opsAlert');
@@ -124,10 +125,7 @@ router.post(
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
       const report = {
         boundary: req.body.boundary,
         name: req.body.name,
