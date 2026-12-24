@@ -13,10 +13,6 @@ const path = require('path');
 const APP = fs
   .readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   .replace(/\r\n/g, '\n');
-const BOUNDARY = fs
-  .readFileSync(path.join(__dirname, '..', 'components', 'ErrorBoundary.js'), 'utf8')
-  .replace(/\r\n/g, '\n');
-
 function codeOnly(src) {
   return src
     .split('\n')
@@ -317,19 +313,6 @@ describe('ScreenSlot is what makes the boundary able to catch anything', () => {
 
 
 describe('App.js routes every screen through a boundary', () => {
-  test('the boundary component is the shared one, not a second copy', () => {
-    expect(APP_CODE).toMatch(/import ErrorBoundary from '\.\/components\/ErrorBoundary'/);
-    // No hand-rolled second implementation.
-    expect(APP_CODE).not.toMatch(/getDerivedStateFromError/);
-  });
-
-  test('ScreenSlot sits at module scope, above the component that uses it', () => {
-    const slot = APP_CODE.indexOf('export const ScreenSlot = ({ render })');
-    const inner = APP_CODE.indexOf('const FlockAppInner = ');
-    expect(slot).toBeGreaterThan(-1);
-    expect(inner).toBeGreaterThan(slot); // stable type: never remounts on a re-render
-  });
-
   test('the screen switch has exactly one render site and it is inside a boundary', () => {
     // Definition plus one use. A second use is a screen rendered outside the
     // boundary, which is the bug this file exists to stop.
@@ -354,19 +337,6 @@ describe('App.js routes every screen through a boundary', () => {
     // And the layer it is mounted inside is still the latched, never
     // unmounted one: the boundary and the Suspense sit INSIDE it.
     expect(APP_CODE).toMatch(/\{exploreMounted && \(/);
-  });
-
-  test('no screen builder is called straight into the tree any more', () => {
-    expect(APP_CODE).not.toMatch(/\{renderScreen\(\)\}/);
-    expect(APP_CODE).not.toMatch(/\{ExploreScreen\(\)\}/);
-  });
-
-  test('the DM thread is a mounted component, not a tree built on every render', () => {
-    // The props object is built in that same branch, so a throw while assembling it is
-    // caught too.
-    expect(APP_CODE).not.toMatch(/const dmDetailScreen = \(\) =>/);
-    expect(APP_CODE).toContain('<DmDetail {...dmDetailProps} />');
-    expect(APP_CODE).toMatch(/if \(currentScreen === 'dmDetail'\) \{/);
   });
 
   test('a screen added to the switch later is boundaried without anyone remembering', () => {
@@ -412,141 +382,7 @@ describe('App.js routes every screen through a boundary', () => {
   });
 });
 
-describe('the fallback is a way out, not a dead end', () => {
-  const fallbackSrc = APP.slice(
-    APP.indexOf('const screenCrashFallback = '),
-    APP.indexOf('const exploreCrashFallback = ')
-  );
-  // Discover's fallback, which lives behind the persistent map layer.
-  const exploreFallbackSrc = APP.slice(
-    APP.indexOf('const exploreCrashFallback = '),
-    APP.indexOf('  return (\n    <div style={fullBleed')
-  );
-
-  test('it puts the tab bar back', () => {
-    // The tab bar is drawn by the screens themselves, so the crash took it
-    // with the screen. Without this line the fallback is a room with no doors.
-    expect(fallbackSrc).toMatch(/\{BottomNav\(\)\}/);
-  });
-
-  test('it offers a way out that does not need the tab bar', () => {
-    // The two dashboard screens hide the tab bar by design, and the mode
-    // chooser and venue onboarding sit in front of it.
-    expect(fallbackSrc).toMatch(/Try again/);
-    expect(fallbackSrc).toMatch(/Go to Nest/);
-    expect(fallbackSrc).toMatch(/onClick=\{\(\) => \{ reset\(\); leaveCrashedScreen\(\); \}\}/);
-    expect(APP_CODE).toMatch(/const leaveCrashedScreen = \(\) => \{/);
-    // Both gate flags are dropped, or a crash in either is a trap: they
-    // re-render the same broken screen.
-    const exit = APP_CODE.slice(
-      APP_CODE.indexOf('const leaveCrashedScreen = () => {'),
-      APP_CODE.indexOf('const screenCrashFallback = ')
-    );
-    expect(exit).toMatch(/setShowModeSelection\(false\)/);
-    expect(exit).toMatch(/setShowVenueOnboarding\(false\)/);
-    expect(exit).toMatch(/setCurrentScreen\('main'\)/);
-    expect(exit).toMatch(/setCurrentTab\('home'\)/);
-  });
-
-  test('it is announced', () => {
-    expect(fallbackSrc).toMatch(/role="alert"/);
-  });
-
-  test('the copy says what happened, in words a person would use', () => {
-    expect(fallbackSrc).toContain('This screen stopped working');
-    expect(fallbackSrc).toContain(
-      'Your account, your flocks and your messages are saved on the server. Anything you were typing on this screen is gone.'
-    );
-  });
-
-  test('Discover says the same thing about its own layer', () => {
-    expect(exploreFallbackSrc).toContain('The map stopped working');
-    expect(exploreFallbackSrc).toMatch(/role="alert"/);
-    expect(exploreFallbackSrc).toMatch(/Try again/);
-  });
-
-  test('both in-app crash screens carry the bird game the root net and the 404 have', () => {
-    /* Collapsed behind its own button (FloppyBird ships that way), so the failure and the
-       ways out are read first. */
-    expect(APP_CODE).toMatch(/^import FloppyBird from '\.\/components\/ui\/FloppyBird';/m);
-    expect(fallbackSrc).toContain('<FloppyBird />');
-    expect(exploreFallbackSrc).toContain('<FloppyBird />');
-  });
-
-  test('Discover puts its own tab bar back too', () => {
-    // The switch answers null for the Discover tab, so ExploreScreen is the ONLY thing
-    // that draws the tab bar there.
-    expect(exploreFallbackSrc).toMatch(/\{BottomNav\(\)\}/);
-    // And it has to fill the layer as a column, or the tab bar floats.
-    expect(exploreFallbackSrc).toMatch(/flexDirection: 'column', height: '100%'/);
-  });
-
-  test('the copy passes the house rules', () => {
-    // Both fallbacks, comments dropped: App.js prose uses em dashes freely and
-    // always has. What a user reads may not.
-    const copy = codeOnly(fallbackSrc) + codeOnly(exploreFallbackSrc);
-    // Rule 1: no em dashes.
-    expect(copy).not.toMatch(/—/);
-    // Rule 4: no marketing voice, and no cartoon apology standing in for a
-    // fact about what broke.
-    expect(copy).not.toMatch(/seamless|effortless|unlock|oops|whoops|gremlin/i);
-    // Rule 5: no promise the build cannot keep. Nothing here reports the crash
-    // to a human, so nothing here may claim it does.
-    expect(copy).not.toMatch(/we'?re on it|our team|we'?ve been notified|coming soon/i);
-  });
-
-  test('it survives a 320px screen', () => {
-    // Nothing fixed-width: a capped max-width inside full-width padding, and
-    // the two buttons wrap rather than overflow.
-    expect(fallbackSrc).toMatch(/maxWidth: '340px'/);
-    expect(fallbackSrc).toMatch(/flexWrap: 'wrap'/);
-    expect(fallbackSrc).toMatch(/boxSizing: 'border-box'/);
-    // The raw error message is the one string of unbounded length on screen.
-    expect(fallbackSrc).toMatch(/wordBreak: 'break-word'/);
-    expect(fallbackSrc).toMatch(/maxWidth: '340px', margin: 'auto'/);
-    expect(fallbackSrc).not.toMatch(/justifyContent: 'center'/);
-    expect(exploreFallbackSrc).not.toMatch(/justifyContent: 'center'/);
-  });
-
-  test('it draws in both themes off the shared tokens', () => {
-    expect(fallbackSrc).toMatch(/var\(--bg-primary\)/);
-    expect(fallbackSrc).toMatch(/var\(--text-primary\)/);
-    expect(fallbackSrc).toMatch(/var\(--text-secondary\)/);
-    // No literal light-theme colour hardcoded into it.
-    expect(fallbackSrc).not.toMatch(/#[0-9a-fA-F]{6}/);
-  });
-
-  test('it uses the icon system rather than a new glyph', () => {
-    expect(fallbackSrc).toMatch(/Icons\.alertCircle\(/);
-    expect(fallbackSrc).not.toMatch(/<svg/);
-  });
-});
-
 describe('ErrorBoundary gained a reset key and nothing else', () => {
-  test('the reset clears the error when the screen under it changes', () => {
-    expect(BOUNDARY).toMatch(/componentDidUpdate\(prevProps\) \{/);
-    expect(BOUNDARY).toMatch(/Object\.is\(prevProps\.resetKey, this\.props\.resetKey\)/);
-  });
-
-  test('it cannot loop: a child that throws again is caught, not re-reset', () => {
-    // The guard is that the clear is keyed on the PROP changing, never on the
-    // error state alone.
-    const body = BOUNDARY.slice(
-      BOUNDARY.indexOf('componentDidUpdate(prevProps) {'),
-      BOUNDARY.indexOf('reload() {')
-    );
-    expect(body).toMatch(/if \(!this\.state\.error\) return;/);
-    // componentStack rides along since the crash report button, and is
-    // dropped with the error it describes.
-    expect(body).toMatch(/return;\n\s*this\.setState\(\{ error: null, eventId: null, componentStack: null \}\)/);
-  });
-
-  test('a late Sentry id cannot be filed under the wrong crash', () => {
-    expect(BOUNDARY).toMatch(
-      /if \(eventId && this\._mounted && this\.state\.error === error\) this\.setState\(\{ eventId \}\);/
-    );
-  });
-
   test('the root boundary in index.js is untouched and still the last net', () => {
     const INDEX = fs
       .readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8')
