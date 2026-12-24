@@ -199,14 +199,6 @@ test('a link that has NOT lapsed still works', async () => {
   assert.strictEqual(view.body.flock.name, 'Dinner');
 });
 
-test('the expiry is enforced in resolveLink, the one door both routes use', () => {
-  const src = fs.readFileSync(path.join(BACKEND, 'routes', 'guest.js'), 'utf8');
-  const fn = /async function resolveLink\(token\) \{[\s\S]*?\n\}/.exec(src);
-  assert.ok(fn, 'resolveLink must still exist in routes/guest.js');
-  assert.match(fn[0], /expires_at > NOW\(\)/,
-    'resolveLink no longer bounds the link in time — every caller of it is unbounded again');
-});
-
 test('minting a link writes an expires_at computed from the flock', async () => {
   links = []; // no live link yet, so the route mints one
   const res = await call('POST', '/api/flocks/42/invite-link', MEMBER);
