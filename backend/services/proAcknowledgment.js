@@ -138,7 +138,6 @@ async function sendAcknowledgment(userId, session) {
 }
 
 module.exports = { acknowledgePurchase };
-// Tests replace the timer so a recheck can be run on demand.
 module.exports.__test = {
   setScheduler(fn) { scheduleRecheck = fn; },
   RECHECK_DELAYS_MS,

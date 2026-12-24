@@ -14,7 +14,6 @@ const { spokenClock } = require('./clockWords');
 const { recordJobRun } = require('../utils/serverFault');
 
 const RECONFIRM_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
-// See "NOT touched in the last fifteen minutes" above.
 const SETTLE_MINUTES = 15;
 // Bounded like flockSweep.js: a single pass never touches more than this many
 // plans, and the next pass is five minutes away.

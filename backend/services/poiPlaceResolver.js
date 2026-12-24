@@ -116,7 +116,6 @@ async function askGoogle({ name, lat, lng, apiKey, fetchImpl }) {
   }
 }
 
-/** The place id for a glyph tapped on the map. */
 async function lookupPoiPlace({ name, lat, lng, apiKey, charge, fetchImpl = fetch }) {
   const key = poiKey(name, lat, lng);
   const hit = readCache(key);

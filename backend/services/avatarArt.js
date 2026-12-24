@@ -1,5 +1,4 @@
 'use strict';
-// The About page credits them.
 
 const STYLE_PACKAGES = {
   adventurer: '@dicebear/adventurer',

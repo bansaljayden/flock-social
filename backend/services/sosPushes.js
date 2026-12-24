@@ -23,7 +23,6 @@ function shownName(name) {
   return String(name || 'Someone you are out with').slice(0, 80);
 }
 
-// The alarm, as { title, body, data }.
 function alarmPush({ senderId, name, coords = null, fixMetres = null, radiusLost = false, contactsAlerted, at }) {
   const shown = shownName(name);
   const radius = coords && Number.isFinite(fixMetres) ? fixMetres : null;
