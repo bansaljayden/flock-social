@@ -83,6 +83,12 @@ describe('both readers go through it', () => {
     expect(APP).toMatch(/if \(venueTab === 'analytics' && venueTierKnown && \(venueTier === 'pro' \|\| venueTier === 'premium'\)\) \{\n\s*getVenueIntelligence\(\)/);
     expect(APP).toMatch(/\}, \[venueTab, venueProfile\?\.google_place_id, venueProfile\?\.verification_status, venueTier, venueTierKnown\]\);/);
   });
+
+  test('the effect and the retry both call it', () => {
+    expect(APP).toMatch(/getVenueIntelligence\(\)\.then\(\(d\) => \{ if \(venueIntelSeqRef\.current === intelSeq\) setVenueIntel\(d\); \}\)\.catch\(\(e\) => \{ if \(venueIntelSeqRef\.current === intelSeq\) setVenueIntel\(intelFailure\(e\)\); \}\);/);
+    const retry = APP.slice(APP.indexOf('const retryVenueIntel = () => {'));
+    expect(retry.slice(0, retry.indexOf('};'))).toMatch(/\.catch\(\(e\) => \{ if \(venueIntelSeqRef\.current === intelSeq\) setVenueIntel\(intelFailure\(e\)\); \}\)/);
+  });
 });
 
 describe('of two forecast answers, only the newest is drawn', () => {

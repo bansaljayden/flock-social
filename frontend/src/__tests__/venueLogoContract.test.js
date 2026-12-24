@@ -106,4 +106,10 @@ describe('the docs state the prices sold today', () => {
     }
     expect(money).not.toMatch(/\$35\b|\$24\.99|\$25\/year/);
   });
+
+  test('the revenue simulator seed says what it is', () => {
+    // Roost's $99 is the only venue price.
+    expect(app).toContain("useState(99); // Roost's list price, the one venue plan");
+    expect(app).not.toMatch(/useState\((55|67)\); \/\/ midpoint/);
+  });
 });
