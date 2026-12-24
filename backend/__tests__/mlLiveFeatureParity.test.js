@@ -6,34 +6,11 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-live-parity'
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
 const { spawnSync } = require('child_process');
+const { TRAIN_DIR, PANDAS, pythonWith, skipWithout, runDriver, rng } = require('./helpers/toPython');
 const { NO_MODEL } = require('./helpers/trainedModel');
 
 const { _internals: I } = require('../services/mlPredictor');
-
-const TRAIN_DIR = path.join(__dirname, '..', 'scripts', 'ml', 'train');
-
-const PY_PANDAS = (() => {
-  for (const bin of ['python', 'python3']) {
-    const probe = spawnSync(bin, ['-c', 'import pandas, numpy'], { encoding: 'utf8' });
-    if (probe.status === 0) return bin;
-  }
-  return null;
-})();
-
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6D2B79F5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const DAY_MS = 86400000;
 const dateOf = (dayNum) => new Date(dayNum * DAY_MS).toISOString().slice(0, 10);
@@ -166,30 +143,12 @@ out['consts'] = [pf.LIVE_MISSING_AGE_H, pf.NOWCAST_MAX_LAG_HOURS, pf.OFFSET_WIND
 print('RESULT ' + json.dumps(out))
 `;
 
-function runPython(rows) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-live-'));
-  const driver = path.join(dir, 'drive.py');
-  const data = path.join(dir, 'rows.json');
-  fs.writeFileSync(driver, DRIVER);
-  fs.writeFileSync(data, JSON.stringify(rows));
-  let r;
-  try {
-    r = spawnSync(PY_PANDAS, [driver, TRAIN_DIR, data], { encoding: 'utf8', maxBuffer: 1 << 27 });
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-  assert.equal(r.status, 0, r.stderr);
-  const line = r.stdout.split('\n').find((l) => l.startsWith('RESULT '));
-  assert.ok(line, `no RESULT line in:\n${r.stdout}\n${r.stderr}`);
-  return JSON.parse(line.slice(7));
-}
-
-const skip = PY_PANDAS ? false : 'python with pandas not available';
+const skip = skipWithout(PANDAS);
 
 test('add_live_features gives every row the five values liveFeatureValues serves', { skip }, (t) => {
   const grid = buildGrid();
   const js = served(grid);
-  const py = runPython(grid.rows);
+  const py = runDriver(DRIVER, grid.rows);
   assert.deepEqual(py.names, [...I.LIVE_FEATURE_NAMES]);
   assert.deepEqual(py.consts, [I.LIVE_MISSING_AGE_H, I.NOWCAST_MAX_LAG_HOURS, I.OFFSET_WINDOW_HOURS,
     I.OFFSET_MAX_READINGS, I.DEVIATION_MIN_READINGS, I.DEVIATION_CLAMP]);
@@ -218,7 +177,7 @@ test('add_live_features gives every row the five values liveFeatureValues serves
 });
 
 test('test_live_features.py passes: nothing at or after a row\'s slot reaches its features', { skip }, () => {
-  const r = spawnSync(PY_PANDAS, ['test_live_features.py'], { cwd: TRAIN_DIR, encoding: 'utf8' });
+  const r = spawnSync(pythonWith(PANDAS), ['test_live_features.py'], { cwd: TRAIN_DIR, encoding: 'utf8' });
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
   assert.match(r.stdout, /ok {3}test_nothing_at_or_after_the_slot_moves_a_feature/);
   assert.match(r.stdout, /\b0 failure\(s\)/);
