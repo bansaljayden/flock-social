@@ -478,7 +478,7 @@ export default function ExploreScreen({
               {connectSearching && (
                 <SkeletonStatus label="Searching people">
                   {['44%', '36%', '50%'].map((w) => (
-                    <SkeletonRow key={w} thumb={42} round lines={[w, '58%']} trailing={[{ width: 72, height: 28, radius: 'var(--r-pill)' }, { width: 76, height: 28, radius: 'var(--r-pill)' }]} padding="10px" gap={10} radius="var(--r-md)" marginBottom={8} style={{ border: 'none' }} />
+                    <SkeletonRow key={w} thumb={42} lines={[w, '58%']} trailing={[{ width: 72, height: 28, radius: 'var(--r-pill)' }, { width: 76, height: 28, radius: 'var(--r-pill)' }]} padding="10px" gap={10} radius="var(--r-md)" marginBottom={8} style={{ border: 'none' }} />
                   ))}
                 </SkeletonStatus>
               )}

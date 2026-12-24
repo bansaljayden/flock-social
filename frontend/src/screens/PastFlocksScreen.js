@@ -2,7 +2,7 @@
 import React from 'react';
 import { BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
-import { FlockListSkeleton } from '../components/ui/Skeleton';
+import { PastFlocksSkeleton } from '../components/ui/Skeleton';
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 import { initialOf } from '../lib/initialOf';
 import { wasCalledOff } from '../lib/planNight';
@@ -44,7 +44,7 @@ export default function PastFlocksScreen({
         </div>
 
         <div style={{ flex: 1, padding: '16px', overflowY: 'auto' }}>
-          {pastFlocksLoading && !pastFlocks && <FlockListSkeleton past label="Loading past flocks" />}
+          {pastFlocksLoading && !pastFlocks && <PastFlocksSkeleton />}
 
           {!pastFlocksLoading && pastFlocksError && (
             <div style={{ ...styles.card, marginBottom: '10px' }}>

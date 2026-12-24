@@ -521,7 +521,7 @@ export default function AddFriends({
                     <SkeletonStatus label="Searching people">
                       <div style={GROUP}>
                         {['46%', '38%', '52%'].map((w) => (
-                          <SkeletonRow key={w} bare thumb={40} round lines={[w]} trailing={[{ width: 56, height: 32, radius: 'var(--r-pill)' }, { width: 32, height: 32, radius: 'var(--r-pill)' }]} padding="10px 12px" gap={12} marginBottom={0} style={{ minHeight: '60px' }} />
+                          <SkeletonRow key={w} bare thumb={40} lines={[w]} trailing={[{ width: 56, height: 32, radius: 'var(--r-pill)' }, { width: 32, height: 32, radius: 'var(--r-pill)' }]} padding="10px 12px" gap={12} marginBottom={0} style={{ minHeight: '60px' }} />
                         ))}
                       </div>
                     </SkeletonStatus>
@@ -648,7 +648,7 @@ export default function AddFriends({
                     <SkeletonStatus label="Loading the requests you sent">
                       <div style={GROUP}>
                         {['44%', '36%'].map((w) => (
-                          <SkeletonRow key={w} bare thumb={40} round lines={[w, '22%']} trailing={[{ width: 52, height: 20, radius: 4 }]} padding="10px 12px" gap={12} marginBottom={0} style={{ minHeight: '60px' }} />
+                          <SkeletonRow key={w} bare thumb={40} lines={[w, '22%']} trailing={[{ width: 52, height: 20, radius: 4 }]} padding="10px 12px" gap={12} marginBottom={0} style={{ minHeight: '60px' }} />
                         ))}
                       </div>
                     </SkeletonStatus>
@@ -738,7 +738,7 @@ export default function AddFriends({
                   <SkeletonStatus label="Checking your contacts" style={{ marginTop: '16px' }}>
                     <div style={GROUP}>
                       {['48%', '40%', '56%'].map((w) => (
-                        <SkeletonRow key={w} bare thumb={40} round lines={[w]} trailing={[{ width: 56, height: 32, radius: 'var(--r-pill)' }]} padding="10px 12px" gap={12} marginBottom={0} style={{ minHeight: '60px' }} />
+                        <SkeletonRow key={w} bare thumb={40} lines={[w]} trailing={[{ width: 56, height: 32, radius: 'var(--r-pill)' }]} padding="10px 12px" gap={12} marginBottom={0} style={{ minHeight: '60px' }} />
                       ))}
                     </div>
                   </SkeletonStatus>
