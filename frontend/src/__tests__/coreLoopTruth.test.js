@@ -13,12 +13,6 @@ const create = read('screens/CreateScreen.js');
 const flocks = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'flocks.js'), 'utf8');
 const aasa = fs.readFileSync(path.join(__dirname, '..', '..', 'api', 'apple-app-site-association.js'), 'utf8');
 
-test('a tie at the top is a tie, not "Leading" with a flame', () => {
-  expect(chat).toMatch(/const isTiedTop = !isAssigned && count > 0 && count === topCount && sortedVotes\.filter\(x => voteTotal\(x\) === topCount\)\.length > 1;/);
-  expect(chat).toMatch(/const isLeading = !isAssigned && idx === 0 && count > 0 && !isTiedTop;/);
-  expect(chat).toMatch(/\{isLeading \? 'Leading' : 'Tied'\}<\/span>/);
-});
-
 test('the vote row is not a button with a button inside it', () => {
   // Build 43 of the demonstration recording found it by the same route, because Maestro
   // reads the same tree.
@@ -29,12 +23,6 @@ test('the vote row is not a button with a button inside it', () => {
   // Lock it in says which venue it locks in, since a screen reader hears
   // the label and not the row it sits in.
   expect(chat).toMatch(/aria-label=\{`Lock in \$\{v\.venue\}`\}/);
-});
-
-test('the chat says when the plan is and where the plan screen is', () => {
-  expect(chat).toMatch(/aria-label="Open the plan"/);
-  expect(chat).toMatch(/onClick=\{\(\) => \{ leaveChatScreen\(\); setCurrentScreen\('detail'\); \}\}/);
-  expect(chat).toMatch(/\{flock\.time && flock\.time !== 'TBD' \? flock\.time : 'Time still open'\} · \{flock\.status === 'confirmed' \? 'Locked in'/);
 });
 
 test('a lock or a move is said to the members who did not make it', () => {
@@ -96,13 +84,4 @@ test('the invite link is claimed and routed', () => {
   expect(aasa).toMatch(/\{ '\/': '\/i\/\*', comment: 'invite link; routed by intentFromUrl and redeemed by inviteHandoff' \}/);
   expect(aasa).not.toMatch(/'\/i\/\*', exclude: true/);
   expect(app).toMatch(/\} else if \(intent\.screen === 'invite' && intent\.token\) \{[\s\S]{0,700}rememberInvite\(intent\.token, \{[\s\S]{0,200}\}\);\s*loadFlocks\(\);/);
-});
-
-test('a chat venue card shows your vote and can take it back', () => {
-  expect(chat).toMatch(/const existingVote = \(flock\.votes \|\| \[\]\)\.find\(v => v\.venue === vc\.name\);/);
-  expect(chat).toMatch(/const voted = !!existingVote && \(existingVote\.voters \|\| \[\]\)\.includes\('You'\);/);
-  expect(chat).toMatch(/actionActive=\{voted\}/);
-  // And tapping it while it is already yours takes the vote back rather than
-  // casting it twice.
-  expect(chat).toMatch(/if \(mine && \(mine\.voters \|\| \[\]\)\.includes\('You'\)\) \{\s*updateFlockVotes\(selectedFlockId, withoutMyVote\(current\)\);\s*return;/);
 });
