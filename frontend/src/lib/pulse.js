@@ -1,31 +1,23 @@
-/** The Tonight pulse: whether the status this device holds is still on. */
-
 export function pulseEndsAt(pulse) {
   if (!pulse || pulse.expires_at == null) return null;
   const ms = new Date(pulse.expires_at).getTime();
   return Number.isFinite(ms) ? ms : null;
 }
 
-/** The pulse if it is still on at `nowMs`, otherwise null. */
+/** Null when it is over at `nowMs`. */
 export function livePulse(pulse, nowMs = Date.now()) {
   if (!pulse || !pulse.status) return null;
   const end = pulseEndsAt(pulse);
   return end == null || end > nowMs ? pulse : null;
 }
 
-/**
- * What a tap on `status` should do given the pulse held now: 'clear' only when that same
- * status is still on, otherwise 'set'.
- */
+/** 'clear' only when that same status is still on, otherwise 'set'. */
 export function pulseTapAction(pulse, status, nowMs = Date.now()) {
   const live = livePulse(pulse, nowMs);
   return live && live.status === status ? 'clear' : 'set';
 }
 
-/**
- * Reads friendsPulses as App.js already holds it (loaded at mount, on return to the app
- * and by socket), so it costs no request.
- */
+/** Reads friendsPulses as App.js already holds it, so it costs no request. */
 const firstNameOf = (name) => String(name || '').trim().split(/\s+/)[0] || 'A friend';
 
 const listNames = (names, verbOne, verbMany) => {
@@ -55,10 +47,7 @@ export function friendsDownLine(friendsPulses, now = new Date()) {
   };
 }
 
-/**
- * The people a "Plan with them" tap adds to the plan being made: the ones already picked
- * first, never replaced, then these friends by id, up to the create screen's 25.
- */
+/** The ones already picked first, then these friends, up to the create screen's 25. */
 export function mergePlanFriends(prev, people, cap = 25) {
   const out = Array.isArray(prev) ? prev.slice() : [];
   const have = new Set(out.map((f) => String(f.id)));
@@ -72,7 +61,6 @@ export function mergePlanFriends(prev, people, cap = 25) {
   return out;
 }
 
-/** The heading over the Tonight control. */
 export const PULSE_HEADING = 'Out tonight?';
 export const PULSE_HEADING_LATE = 'Your answer for tonight';
 
