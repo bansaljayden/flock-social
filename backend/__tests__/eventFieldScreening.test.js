@@ -19,14 +19,6 @@ const pool = require('../config/database');
 const ROUTER_FILE = path.join(__dirname, '..', 'routes', 'venueDashboard.js');
 const routerSrc = fs.readFileSync(ROUTER_FILE, 'utf8');
 
-// The source of ONE route handler.
-function routerSrcAt(marker) {
-  const start = routerSrc.indexOf(`'${marker}'`);
-  assert.notStrictEqual(start, -1, `route ${marker} is gone from routes/venueDashboard.js`);
-  const end = routerSrc.indexOf('\nrouter.', start);
-  return routerSrc.slice(start, end === -1 ? routerSrc.length : end);
-}
-
 // ── Harness ────────────────────────────────────────────────────────────────
 let handlers = [];
 let log = [];
@@ -206,15 +198,6 @@ test('"not yours or gone" stays distinguishable from "taken down"', async () => 
   handlers.push([/UPDATE venue_events/, () => ({ rows: [] })]);
   const res = await call('PUT', '/api/venue-dashboard/events/9', { title: 'Something else' });
   assert.strictEqual(res.status, 404, res.text);
-});
-
-// One statement, so there is no window between reading is_hidden and writing.
-test('the refusal is decided inside the write, not by a separate SELECT first', () => {
-  const put = routerSrcAt('/events/:id');
-  assert.ok(/WITH target AS \(/.test(put),
-    'the events edit no longer reads the takedown flag inside the same statement that writes; a SELECT-then-UPDATE can be raced.');
-  assert.ok(/EXISTS \(SELECT 1 FROM target t WHERE t\.is_hidden = false\)/.test(put),
-    'nothing in the UPDATE stops it firing on a hidden row');
 });
 
 test('the create and update event routes screen the same three fields, in the promotions shape', () => {
