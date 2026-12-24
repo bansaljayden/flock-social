@@ -1,7 +1,7 @@
 // A direct message thread.
 import React from 'react';
-import { sendFriendRequest, FRIEND_REQUEST_REFUSED, trackDmVenueVote, trackNotificationPermission, getDmMessageImage, isOffline as isDeviceOffline, addDmReaction, removeDmReaction, userMessage } from '../services/api';
-import { getNotificationStatus, pushSetupStatus, requestNotificationPermission } from '../services/firebase';
+import { sendFriendRequest, FRIEND_REQUEST_REFUSED, trackDmVenueVote, getDmMessageImage, isOffline as isDeviceOffline, addDmReaction, removeDmReaction, userMessage } from '../services/api';
+import NotifyAsk, { turnOnNotifications } from '../components/ui/NotifyAsk';
 import { dmStopSharingLocation, dmVoteVenue, getSocket } from '../services/socket';
 import { groupReactions } from '../components/chat/MessageRow';
 import { useStableFn } from '../components/chat/useStableFn';
@@ -568,36 +568,15 @@ export default function DmDetail({
       {dmSentOne && !dmBlocked[String(selectedDmId)] && !dmNotConnected[selectedDmId]
         && notifStatus !== 'granted' && notifStatus !== 'denied'
         && notifStatus !== 'unsupported' && !notifAskDismissed && keyboard.bottomInset === 0 && (
-        <div style={{ padding: '10px 14px', background: 'var(--bg-primary)', borderBottom: `1px solid ${colors.creamDark}`, flexShrink: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-            {Icons.bell(colors.navy, 18)}
-          </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>Know when they answer</p>
-            <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '1px 0 0' }}>Flock can tell you when they reply here.</p>
-          </div>
-          <button
-            type="button"
-            className="hit44 glass-btn glass-navy"
-            onClick={(e) => {
-              confirmClick(e);
-              dismissNotifAsk();
-              requestNotificationPermission().then((token) => {
-                trackNotificationPermission(token ? 'granted' : getNotificationStatus(), 'dm');
-                if (token) { setNotifStatus('granted'); showToast('Notifications are on.'); }
-                else {
-                  // The status Settings draws too. A grant with no token
-                  // (Brave fails every registration) is not on.
-                  setNotifStatus(pushSetupStatus(getNotificationStatus()));
-                  showToast("Notifications aren't on. Check your device settings.", 'error');
-                }
-              }).catch(() => showToast("Notifications aren't on. Check your device settings.", 'error'));
-            }}
-            style={{ padding: '8px 14px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', flexShrink: 0 }}
-          >
-            Continue
-          </button>
-        </div>
+        <NotifyAsk
+          line="Flock can tell you when they reply here."
+          colors={colors}
+          onContinue={(e) => {
+            confirmClick(e);
+            dismissNotifAsk();
+            turnOnNotifications('dm', { setNotifStatus, showToast });
+          }}
+        />
       )}
 
       {/* Location sharing indicator */}

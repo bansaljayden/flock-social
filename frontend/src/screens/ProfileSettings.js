@@ -1,7 +1,7 @@
 import React from 'react';
 import { flushSync } from 'react-dom';
-import { deleteAccount, trackNotificationPermission, updatePaymentMethods, logoutAll, currentAccount, getCurrentUser, clearLocalSession, getProStatus, openProPortal, cancelProSubscription, resumeProSubscription, getAnalyticsChoice, setAnalyticsChoice, knownAnalyticsChoice, getPrivacySettings, setPrivacySettings, userMessage } from '../services/api';
-import { getNotificationStatus, pushSetupStatus, requestNotificationPermission } from '../services/firebase';
+import { deleteAccount, updatePaymentMethods, logoutAll, currentAccount, getCurrentUser, clearLocalSession, getProStatus, openProPortal, cancelProSubscription, resumeProSubscription, getAnalyticsChoice, setAnalyticsChoice, knownAnalyticsChoice, getPrivacySettings, setPrivacySettings, userMessage } from '../services/api';
+import { turnOnNotifications } from '../components/ui/NotifyAsk';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 import { canRecrop } from '../lib/avatarImage';
@@ -962,11 +962,7 @@ export default function ProfileSettings({
                       if (pushSetUpRef.current) return;
                       pushSetUpRef.current = true;
                       setPushSettingUp(true);
-                      requestNotificationPermission().then((token) => {
-                        trackNotificationPermission(token ? 'granted' : getNotificationStatus(), 'settings');
-                        if (token) { setNotifStatus('granted'); showToast('Notifications are on.'); }
-                        else { setNotifStatus(pushSetupStatus(getNotificationStatus())); showToast("Notifications aren't on. Check your device settings.", 'error'); }
-                      }).catch(() => showToast("Notifications aren't on. Check your device settings.", 'error')).finally(() => {
+                      turnOnNotifications('settings', { setNotifStatus, showToast }).finally(() => {
                         pushSetUpRef.current = false;
                         setPushSettingUp(false);
                       });
