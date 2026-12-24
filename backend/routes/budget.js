@@ -1,12 +1,12 @@
 const express = require('express');
-const { body, param, validationResult } = require('express-validator');
+const { body, param } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 
 const { pushIfOffline, pushAlways } = require('../services/pushHelper');
 const { emitToFlockMembers } = require('../sockets/handlers');
 // Shape before content — see validators/shape.js.
-const { scalarOnly } = require('../validators/shape');
+const { scalarOnly, rejectInvalid } = require('../validators/shape');
 
 const router = express.Router();
 router.use(authenticate);
@@ -289,10 +289,7 @@ router.post('/:flockId/submit',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
@@ -391,10 +388,7 @@ router.get('/:flockId',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
@@ -486,10 +480,7 @@ router.post('/:flockId/lock',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
@@ -649,10 +640,7 @@ router.post('/:flockId/reset',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
@@ -739,10 +727,7 @@ router.post('/:flockId/remind',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
