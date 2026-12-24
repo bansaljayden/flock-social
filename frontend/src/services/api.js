@@ -2307,12 +2307,12 @@ export async function deleteTrustedContact(id) {
   return request(`/api/safety/contacts/${id}`, { method: 'DELETE', changes: ['contacts'] });
 }
 
-// Safety endpoints get double the default leash.
+// Double the default timeout.
 export async function sendEmergencyAlert({ latitude, longitude, accuracy, includeLocation, followUpTo, fresh, account }) {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  // fresh marks a deliberate press, never the chase. After "I'm OK" the server holds off an
-  // unmarked request with a fix for two minutes, because an older build's chase looks the same; a
-  // marked press waits only the one minute floor (routes/safety.js, STOOD_DOWN_CHASE_HOLD_MS).
+  // fresh marks a deliberate press, never the chase. After "I'm OK" the server holds an unmarked
+  // request with a fix for two minutes, a marked press only for the one minute floor
+  // (routes/safety.js).
   return request('/api/safety/alert', {
     method: 'POST',
     timeout: 30000,
@@ -2344,7 +2344,6 @@ export async function shareLocationWithContacts({ latitude, longitude, account }
   });
 }
 
-// Crowd Intelligence
 export async function getCrowdPrediction(placeId) {
   const now = new Date();
   const localHour = now.getHours();
@@ -2354,8 +2353,7 @@ export async function getCrowdPrediction(placeId) {
   return data;
 }
 
-// `clock` is optional { localHour, localDay } for scoring a moment that is not now, which
-// is what a vote for Saturday 9 PM needs.
+// `clock` is optional { localHour, localDay }, for a moment that is not now.
 export async function getCrowdBatch(venues, clock) {
   const now = new Date();
   const localHour = Number.isInteger(clock?.localHour) ? clock.localHour : now.getHours();
@@ -2371,8 +2369,7 @@ export async function getCrowdAlternatives(placeId) {
   return request(`/api/crowd/${encodeURIComponent(placeId)}/alternatives?localHour=${now.getHours()}&localDay=${now.getDay()}`);
 }
 
-// The device's day, hour and zone go along, because most venues have no zone on the server and
-// its own clock is UTC. The server uses the zone only for the plan window and does not store it.
+// Most venues have no zone on the server, and its own clock is UTC. The zone is not stored.
 export async function submitVenueFeedback(data) {
   const now = new Date();
   const body = { ...data };
@@ -2392,16 +2389,11 @@ export async function submitVenueFeedback(data) {
   return res;
 }
 
-// Weather
 export async function getWeather(lat, lon) {
   return request(`/api/weather?lat=${lat}&lon=${lon}`);
 }
 
-// Budget Matching
-// Is anonymous budget matching used, or skipped past? The amount never leaves
-// the device for analytics. What a 16-year-old can afford on a Friday is
-// exactly the figure backend/routes/budget.js refuses to hand back to their
-// own friends, and it is not going to a vendor either.
+// The amount never goes to analytics.
 export async function submitBudget(flockId, { amount, skipped }) {
   const data = await request(`/api/budget/${flockId}/submit`, {
     method: 'POST',
@@ -2416,14 +2408,13 @@ export async function getBudgetStatus(flockId) {
   return readList(`money:${flockId}`, `/api/budget/${flockId}`);
 }
 
-// Answers { reconfirmed, count, total, deadline }.
+// -> { reconfirmed, count, total, deadline }
 export async function reconfirmFlock(flockId) {
   return request(`/api/flocks/${flockId}/reconfirm`, { method: 'POST' });
 }
 
-// The creator starts the budget over (POST /api/budget/:id/reset): every
-// answer is deleted and the lock comes off, so the next number the group sees
-// is a first publication. The only privacy-safe way off a settled number.
+// Every answer is deleted and the lock comes off, so the next number is a first publication. The
+// only privacy-safe way off a settled number.
 export async function resetBudget(flockId) {
   return request(`/api/budget/${flockId}/reset`, { method: 'POST', changes: ['plans', `money:${flockId}`] });
 }
@@ -2436,7 +2427,6 @@ export async function sendBudgetReminder(flockId) {
   return request(`/api/budget/${flockId}/remind`, { method: 'POST' });
 }
 
-// Bill Splitting
 export async function createBillSplit(flockId, { totalAmount, tipPercent, splitType, paidBy, customShares }) {
   return request(`/api/billing/${flockId}/create`, {
     method: 'POST',
@@ -2457,9 +2447,7 @@ export async function unsettleShare(flockId) {
   return request(`/api/billing/${flockId}/unsettle`, { method: 'POST', changes: ['plans', `money:${flockId}`] });
 }
 
-// The payer's one-tap nudge to everyone whose share is still unsettled. The
-// route is payer-only, refuses a payerless, quarantined or settled bill, and
-// allows one per plan an hour (429 inside that). Answers { reminded: n }.
+// Payer-only, one per plan an hour. -> { reminded: n }
 export async function sendBillReminder(flockId) {
   return request(`/api/billing/${flockId}/remind`, { method: 'POST' });
 }
@@ -2468,7 +2456,6 @@ export async function ghostCommit(flockId) {
   return request(`/api/billing/${flockId}/ghost-commit`, { method: 'POST', changes: [`money:${flockId}`] });
 }
 
-// Payment Methods (multi-provider)
 export async function updatePaymentMethods({ venmo_username, cashapp_cashtag, zelle_identifier }) {
   return request('/api/users/payment-methods', {
     method: 'PUT',
@@ -2480,8 +2467,6 @@ export async function getPaymentLinks(flockId) {
   return request(`/api/billing/${flockId}/payment-links`);
 }
 
-// Express decodes the query before any route reads it, so the wire format is the only
-// thing that changes here.
 export async function searchEvents(location, query, options = {}) {
   let endpoint = `/api/events/search?location=${encodeURIComponent(location)}`;
   if (query) endpoint += `&query=${encodeURIComponent(query)}`;
@@ -2500,43 +2485,24 @@ export async function getFeaturedEvents(location, interests = []) {
   return request(endpoint);
 }
 
-// Weather forecast (5-day)
 export async function getWeatherForecast(lat, lon) {
   return request(`/api/weather/forecast?lat=${lat}&lon=${lon}`);
 }
 
-// Is Birdie used at all, and how deep does a conversation go before it stops
-// being useful? Depth is the turn count and nothing else. Not the prompt, not
-// the reply, not the location the request carries: backend/routes/ai.js
-// already refuses to send conversation content to PostHog and says why at
-// length, and this is the same boundary from the other side.
+// Depth is the turn count and nothing else: never the prompt, the reply or the location.
 export async function sendAiChat(messages, location, currentContext, locationAgeSec = null) {
   let data;
   const body = { messages, location, currentContext, localHour: new Date().getHours(), localDay: new Date().getDay() };
-  // How old `location` is, when the app knows (lib/birdieLocation.js). The
-  // server says how far a venue is only from a fix this tells it is fresh
-  // (backend routes/ai.js); without it, no distance.
+  // The server says how far a venue is only from a fix this tells it is fresh.
   if (location && Number.isInteger(locationAgeSec) && locationAgeSec >= 0) body.locationAgeSec = locationAgeSec;
-  // A REACT_APP_PURCHASES=off build sells nothing, so it tells Birdie to leave
-  // every plan, upgrade and price out of what it says. The server only ever
-  // removes wording on this; it grants nothing (lib/purchasesBuild.js has why
-  // the test is written out). The App Store build (iap) sells Pro in the app,
-  // so it sends nothing here and Birdie may say Pro exists, as on the web;
-  // Birdie's prompt names no price and no place to buy it.
+  // An off build sells nothing, so Birdie leaves every plan, upgrade and price out. The iap build
+  // sells Pro in the app and sends nothing here.
   if (process.env.REACT_APP_PURCHASES === 'off') body.purchases = 'off';
-  // This client asks before Birdie's first message (components/birdie/
-  // BirdiePanel.js) and says so on every turn, which is what makes the server
-  // hold the turn to the recorded answer. A build installed before the
-  // question existed sends no flag and is served as it always was (backend
-  // routes/ai.js). Never behind a condition: a turn
+  // Makes the server hold the turn to the recorded consent. Never behind a condition: a turn
   // without it skips the server's check.
   body.consentFlow = 'ask';
-  // The device's own zone, so Birdie knows the date and reads "Friday at 8"
-  // as 8 PM here rather than on the server's clock (backend routes/ai.js). Left off when the
-  // runtime cannot answer, or answers with something no zone name is; the server then tells Birdie the
-  // zone is unknown. It never reads another zone in its place, so the zone
-  // goes only from a client whose consent copy names it, and the server
-  // reads it only on a yes given to that copy (BIRDIE_CONSENT_COPY below).
+  // So "Friday at 8" is 8 PM here. Left off when the runtime cannot answer; the server reads it
+  // only on a yes given to consent copy that names it.
   try {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (typeof zone === 'string' && zone.length > 0 && zone.length <= 64) body.timeZone = zone;
