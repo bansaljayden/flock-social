@@ -479,7 +479,7 @@ describe('a week that is off, and a plan that is', () => {
     fireEvent.click(button('Skip this week'));
     fireEvent.click(button('Skip it'));
     await screen.findByText(`The next one is ${label(next)}. Everybody answers again.`);
-    expect(sent()).toEqual([{ guestToken: HOST, change: 'skip' }]);
+    expect(sent()).toEqual([{ guestToken: HOST, change: 'skip', when: COMING.toISOString() }]);
     expect(form()).toBeNull();
     expect(stored()).toMatchObject({ status: 'in', when: next.toISOString() });
     expect(stored()).not.toHaveProperty('vote');
@@ -548,6 +548,8 @@ describe('a guest on a weekly plan the host moved', () => {
     await loaded();
     fireEvent.click(within((await screen.findByText(asks)).closest('.gi-notice')).getByRole('button', { name: "I'm in" }));
     await waitFor(() => expect(screen.queryByText(asks)).toBeNull());
+    // Sent with its date, which the server holds against the one the plan has by then.
+    expect(calls.find((c) => c.route === '/rsvp').body.when).toBe(to.toISOString());
     expect(stored()).toMatchObject({ status: 'in', when: to.toISOString() });
     expect(stored()).not.toHaveProperty('off');
   });

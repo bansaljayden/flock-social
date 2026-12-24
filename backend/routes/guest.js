@@ -905,7 +905,7 @@ router.get('/:token',
   }
 );
 
-// POST /api/guest/:token/rsvp — { name, status, guestToken?
+// POST /api/guest/:token/rsvp — { name, status, guestToken?, when? }, `when` the date on the page
 router.post('/:token/rsvp',
   [
     param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
@@ -917,6 +917,7 @@ router.post('/:token/rsvp',
     // isUUID() accepts a one-element array too, and guest_rsvps.guest_token is
     // a UUID column: '{9d3f...}' is 22P02, i.e. another unauthenticated 500.
     scalarOnly(body('guestToken').optional({ values: 'null' }), 'guest token').isUUID(),
+    eventTimeField(body('when').optional({ values: 'null' })),
   ],
   async (req, res) => {
     try {
@@ -929,7 +930,11 @@ router.post('/:token/rsvp',
         return res.status(409).json({ error: 'This plan is no longer taking RSVPs' });
       }
 
-      const { name, status, guestToken } = req.body;
+      const { name, status, guestToken, when } = req.body;
+      // The page may have been open since the week before.
+      if (when && link.web_weekly_zone && Math.abs(new Date(when) - link.event_at) >= OTHER_WEEK_MS) {
+        return res.status(409).json({ error: 'This plan has moved to another week. Answer for the new date.' });
+      }
 
       if (rejectIfProfane(res, name)) return;
 
@@ -1626,8 +1631,8 @@ async function changeWebPlan(run, flockId, hostId, held, { eventTime, place, new
 
 // The host of a plan started on the website changes it from its link: { eventTime }, { place } to
 // lock one of its places in or { place: null } to open the vote again, { newPlace } for one in the
-// host's own words, { remove } to take one off, { change: 'skip' } for a weekly plan that is not on
-// this week, or { change: 'off' }.
+// host's own words, { remove } to take one off, { change: 'skip', when } for a weekly plan that is
+// not on that date, or { change: 'off' }.
 router.post('/:token/plan',
   [
     param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
@@ -1639,12 +1644,13 @@ router.post('/:token/plan',
       .isLength({ max: WEB_PLAN_PLACE_MAX }).withMessage(`Place name is too long (${WEB_PLAN_PLACE_MAX} characters max)`),
     scalarOnly(body('remove').optional(), 'place').trim().isLength({ min: 1, max: 255 }).withMessage('Pick a place'),
     scalarOnly(body('change').optional(), 'change').isIn(['skip', 'off']),
+    eventTimeField(body('when').optional()),
   ],
   async (req, res) => {
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
-      const { guestToken, eventTime, place, newPlace, remove, change } = req.body;
+      const { guestToken, eventTime, place, newPlace, remove, change, when } = req.body;
       const places = [place, newPlace, remove].filter((p) => p !== undefined).length;
       if (eventTime === undefined && places === 0 && !change) {
         return res.status(400).json({ error: 'Pick what to change first' });
@@ -1674,9 +1680,13 @@ router.post('/:token/plan',
             FOR UPDATE`,
           [link.flock_id]
         )).rows[0];
-        refused = held
-          ? await changeWebPlan(run, link.flock_id, hostId, held, { eventTime, place, newPlace, remove, change })
-          : [409, PLAN_OVER];
+        // Skipped already, by a tap whose answer never came back: the plan is answered as it stands.
+        const skipped = change === 'skip' && when !== undefined && held && held.web_weekly_zone
+          && new Date(when).getTime() !== held.event_at.getTime();
+        if (!held) refused = [409, PLAN_OVER];
+        else if (!skipped) {
+          refused = await changeWebPlan(run, link.flock_id, hostId, held, { eventTime, place, newPlace, remove, change });
+        }
         if (refused) {
           await run('ROLLBACK');
         } else {
