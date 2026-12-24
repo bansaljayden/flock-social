@@ -7,6 +7,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen } = require('./helpers/testServer');
 
 const EP = require('embedded-postgres');
 const EmbeddedPostgres = EP.default || EP;
@@ -45,10 +46,8 @@ test.before(async () => {
   app.use(express.json());
   app.set('io', null);
   app.use('/api/friends', require('../routes/friends'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  server = http.createServer(app);
+  base = await listen(server);
 });
 
 test.after(async () => {
