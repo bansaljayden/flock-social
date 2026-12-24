@@ -1,20 +1,16 @@
-// Must be required BEFORE any other module in server.js so the SDK can auto-instrument
-// HTTP/Express.
+// Before any other module in server.js, so the SDK can instrument HTTP and Express.
 require('dotenv').config();
 const Sentry = require('@sentry/node');
 
 const SENTRY_ENVIRONMENT =
   process.env.RAILWAY_ENVIRONMENT || process.env.NODE_ENV || 'development';
-// Railway injects the deploy's commit SHA. Locally it is undefined, which
-// Sentry treats as "no release" — fine for development.
+// Undefined locally, which Sentry reads as no release.
 const SENTRY_RELEASE = process.env.RAILWAY_GIT_COMMIT_SHA || undefined;
 
-// @sentry/node filters `query_string` against its credential deny-list but NOT
-// `request.url`, which the SDK includes unconditionally.
+// The SDK filters `query_string` for credentials but not `request.url`.
 const CRED_QUERY_KEYS = /^(token|code|key|secret|password|pass|auth|jwt|session|sig|signature|access_token|refresh_token|id_token)$/i;
 
-// Strip the query string from a URL, keeping every credential-free parameter so the event
-// still says which variant of a route failed.
+// Keeps the parameters that carry no credential, so the event says which variant failed.
 function scrubUrl(raw) {
   if (typeof raw !== 'string' || raw === '') return raw;
   const cut = raw.indexOf('?');
@@ -45,19 +41,15 @@ function scrubText(s) {
   return s.replace(ADMIN_KEY_SHAPE, '[admin key]').replace(JWT_SHAPE, '[jwt]').replace(EMAIL_SHAPE, '[email]');
 }
 
-// One pass over an event: the request URL, every breadcrumb message, the exception
-// messages, and the top-level message.
+// The URL, the breadcrumbs, the exceptions and the message.
 function scrubEvent(event) {
   try {
     if (event.request) {
       if (event.request.url) event.request.url = scrubUrl(event.request.url);
-      // Belt and braces: the SDK filters this already, and it costs one line
-      // to not depend on that continuing to be true.
       delete event.request.query_string;
       delete event.request.cookies;
       delete event.request.data;
-      // The bearer every signed-in request carries, a session token or an admin access
-      // key.
+      // A session token or an admin key.
       if (event.request.headers && typeof event.request.headers === 'object') {
         for (const name of Object.keys(event.request.headers)) {
           if (/^(authorization|proxy-authorization|cookie|x-api-key)$/i.test(name)) delete event.request.headers[name];
@@ -77,8 +69,7 @@ function scrubEvent(event) {
       }
     }
   } catch (e) {
-    // A scrubber that throws must not become a reason the event is dropped
-    // silently OR sent unscrubbed. Dropping is the safe half of that choice.
+    // Dropping an event is safer than sending it unscrubbed.
     return null;
   }
   return event;
@@ -90,8 +81,7 @@ if (process.env.SENTRY_DSN) {
     environment: SENTRY_ENVIRONMENT,
     release: SENTRY_RELEASE,
     tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE || 0.1),
-    // Stated rather than left to the default, because the default is the thing
-    // being relied on and a default can change under a minor version bump.
+    // Stated, because a default can change under us.
     sendDefaultPii: false,
     // Frame locals off. See note 2 above.
     includeLocalVariables: false,
@@ -112,8 +102,7 @@ if (process.env.SENTRY_DSN) {
     (SENTRY_RELEASE ? `, release=${SENTRY_RELEASE.slice(0, 12)}` : '') + ']'
   );
 } else {
-  // One line, once per boot, so the absence is a fact in the Railway log rather than a
-  // surprise during the first incident.
+  // So the log says when it is off.
   console.log(
     'Sentry DISABLED: SENTRY_DSN is unset. One step turns it on — add SENTRY_DSN ' +
     'to the Railway service variables. No code change needed.'
