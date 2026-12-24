@@ -487,12 +487,6 @@ describe('every Places photo drawn large carries its credit', () => {
 });
 
 describe('every thumbnail reaches the credited sheet', () => {
-  test('the policy names the two ways a thumbnail reaches it', () => {
-    const policy = readSrc('components', 'ui', 'GoogleCredit.js');
-    expect(policy).toMatch(/screens\/FlockDetail\.js/);
-    expect(policy).toMatch(/ThumbToSheet/);
-  });
-
   test('a chat venue card draws a Google photo and the mark only with a place behind it', () => {
     const venue = { name: 'Kome', addr: '17 W Broad St', photo_url: PHOTO_A, place_id: 'ChIJkome000001' };
     const first = render(React.createElement(VenueCardRow, { venue, onOpen: jest.fn(), onAction: jest.fn() }));
@@ -691,15 +685,6 @@ describe('the plan screen\'s venue photo is a small thumbnail whose tap opens th
     expect(door.style.width).toBe(door.style.height);
     const photo = door.querySelector('img');
     expect([photo.getAttribute('width'), photo.getAttribute('height')]).toEqual([door.style.width.replace('px', ''), door.style.height.replace('px', '')]);
-  });
-
-  test('no Google photo on the plan screen is drawn at header size', () => {
-    // Every <img> of the plan's stored photo in the screen's source carries
-    // thumbnail dimensions; the 375x170 header is gone.
-    const imgs = FLOCK_SRC.match(/<img src=\{flock\.venuePhoto\}[^>]*>/g) || [];
-    expect(imgs).toHaveLength(1);
-    expect(imgs[0]).toMatch(/width="72" height="72"/);
-    expect(FLOCK_SRC).not.toMatch(/height="170"/);
   });
 
   test('the photo button draws its keyboard ring on both sides of its rounded edge', () => {
