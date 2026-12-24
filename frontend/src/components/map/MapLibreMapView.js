@@ -1,8 +1,6 @@
 import React, { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-// A pin with no photo draws its kind of place (lib/categoryGlyph.js).
 import { glyphSvgGroup, glyphCategoryFor } from '../../lib/categoryGlyph';
 import { filterWord, venueMatchesCategory } from '../../lib/venueCategory';
-// Which results a new result set and a committed search frame.
 import { clusterPoints, framePoints, COMMITTED_FIT_RADIUS_KM } from '../../lib/fitResults';
 import { useTheme } from '../../context/ThemeContext';
 import Icons, { starSvgString } from '../ui/Icons';
@@ -10,7 +8,6 @@ import { lsGet, lsSet } from '../../lib/storage';
 import { queueSync } from '../../services/userSettings';
 import { geolocationAvailable, getCurrentPosition, watchPosition, clearWatch } from '../../services/geolocation';
 import { crowdLabelFor } from '../../lib/crowd';
-// The table line under a pin's name, for a venue whose Flux sensor watches its tables.
 import { TABLE_PARTY_DEFAULT } from '../../lib/tableSummaries';
 import { tableCompactText } from '../venue/TableAvailability';
 import { loadMapEngine } from './mapEngine';
@@ -23,8 +20,7 @@ import { resolveMapPlace, userMessage } from '../../services/api';
 import { GoogleMapsMark } from '../ui/GoogleCredit';
 import { initialOf } from '../../lib/initialOf';
 
-// HTML-escape a user-derived string before it is interpolated into any raw HTML sink
-// (e.g. MapLibre Popup.setHTML, which assigns innerHTML).
+// Escapes user-derived text before it reaches a raw HTML sink such as innerHTML.
 const escapeHtml = (s) =>
   String(s == null ? '' : s)
     .replace(/&/g, '&amp;')
@@ -33,7 +29,7 @@ const escapeHtml = (s) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-// Reduced motion, honored on the one animation CSS cannot reach: MapLibre's camera.
+// Reduced motion, on the one animation CSS cannot reach.
 const mapEase = (map, opts) => {
   const still = typeof window !== 'undefined' && window.matchMedia
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -41,13 +37,9 @@ const mapEase = (map, opts) => {
   else map.flyTo(opts);
 };
 
-// Shops, bars, cafes and other places fade in as the map zooms to street level, and
-// Flock's own venue pins sit above all of them.
 const MAPTILER_KEY = process.env.REACT_APP_MAPTILER_KEY;
-// A basemap this build may draw: Flock's own on the MapTiler key, or CARTO's keyless one
-// where that is allowed.
+// Flock's own basemap on the MapTiler key, or CARTO's keyless one where that is allowed.
 const BASEMAP_AVAILABLE = !!MAPTILER_KEY || KEYLESS_BASEMAP_ALLOWED;
-// buildFlockStyle is pure, so each theme is built once.
 const flockStyleCache = {};
 const flockStyleFor = (dark) => {
   if (!MAPTILER_KEY) return null;
@@ -56,16 +48,14 @@ const flockStyleFor = (dark) => {
   return flockStyleCache[k];
 };
 const isAppDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
-// Pass `dark` explicitly when you have it from React state; omit it to read the
-// live <html data-theme> (used at map construction, before any effect runs).
+// Omit `dark` to read the live <html data-theme>, as the map's construction does.
 const ROADMAP_STYLE = (dark) => {
   const isDark = dark === undefined ? isAppDark() : dark;
   const style = flockStyleFor(isDark);
   if (style) return JSON.parse(JSON.stringify(style));
   return keylessBasemapStyle(isDark);
 };
-// Satellite: MapTiler hybrid-v4 (imagery with roads and place labels), with a dark twin,
-// and ONLY that.
+// MapTiler hybrid-v4 and only that: the one satellite imagery Flock is licensed to draw.
 const SATELLITE_STYLE = (dark) => satelliteStyleUrl({ dark: dark === undefined ? isAppDark() : dark, key: MAPTILER_KEY });
 const SATELLITE_AVAILABLE = !!MAPTILER_KEY;
 
@@ -85,23 +75,18 @@ const hideBasemapTwins = (map, venueList, dark) => {
   }
 };
 
-// AI crowd heatmap paint. It began as a copy of the old Google HeatmapLayer's
-// gradient, radius and opacity, and was redrawn on 2026-10-21 (see below).
+// The crowd heat.
 const VENUE_HEAT_PAINT = {
   'heatmap-weight': ['coalesce', ['get', 'weight'], 0.5],
-  /* Radius and intensity follow zoom so the heat reads as one continuous field over the
-     area instead of isolated blobs. */
-  /* Slightly more at city zoom, where neighbours a few pixels apart should add up. */
+  /* Radius and intensity follow zoom so the heat reads as one field, not isolated blobs. */
   'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 8, 3.2, 12, 2.9, 14, 2.8, 18, 2.8],
-  /* The radius is in SCREEN pixels, and a pixel covers half as much ground with every
-     zoom level. */
+  /* The radius is in SCREEN pixels, and a pixel covers half as much ground per zoom level. */
   'heatmap-radius': ['interpolate', ['exponential', 1.75], ['zoom'], 10, 34, 13, 76, 16, 215],
   'heatmap-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0.95, 15.5, 0.6, 17, 0],
   'heatmap-color': [
     'interpolate', ['linear'], ['heatmap-density'],
     0,    'rgba(0, 0, 0, 0)',
-    /* One warm family, each step more opaque than the one before: amber, orange, then red
-       for packed. */
+    /* One warm family, amber to red for packed. */
     0.015, 'rgba(251, 191, 36, 0.1)',
     0.06,  'rgba(251, 191, 36, 0.24)',
     0.2,   'rgba(251, 180, 36, 0.4)',
@@ -113,17 +98,14 @@ const VENUE_HEAT_PAINT = {
   ],
 };
 
-/* The fallback extrusion's colour per theme. */
 const EXTRUSION_PAINT = {
   light: { color: '#d9cfb8', opacity: 0.85 },
   dark: { color: '#1b2942', opacity: 0.9 },
 };
 
-// The ground the map stands on before (or instead of) its first frame: the
-// land colour of the light and dark basemaps. Light land is the app's paper.
+// The land colour of each basemap, shown before its first frame.
 const MAP_GROUND = { light: 'var(--bg-primary)', dark: '#0b1220' };
 
-// Add accuracy ring + venue heatmap + 3D buildings.
 function addOverlayLayers(map, dark = false) {
   const layers = map.getStyle().layers || [];
   const firstSymbolId = layers.find(l => l.type === 'symbol')?.id;
@@ -138,8 +120,7 @@ function addOverlayLayers(map, dark = false) {
     map.addLayer({ id: 'venue-heat', type: 'heatmap', source: 'venue-heat', paint: VENUE_HEAT_PAINT }, firstSymbolId);
   }
 
-  // Reuses whichever building source-layer the basemap exposes (CARTO/OMT call it
-  // 'building').
+  // CARTO and OMT call the layer 'building'.
   if (!map.getLayer('flock-3d-buildings')) {
     const buildingLayer = layers.find(l => l['source-layer'] === 'building' && (l.type === 'fill' || l.type === 'fill-extrusion'));
     if (buildingLayer) {
@@ -159,7 +140,6 @@ function addOverlayLayers(map, dark = false) {
               16, ['coalesce', ['get', 'render_height'], ['get', 'height'], 8],
             ],
             // Planet v4 names the base height_min (v3: render_min_height).
-            // Without it a v4 building part would extrude from the ground.
             'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], ['get', 'min_height'], ['get', 'height_min'], 0],
             'fill-extrusion-opacity': tone.opacity,
           },
@@ -169,7 +149,6 @@ function addOverlayLayers(map, dark = false) {
   }
 }
 
-// True-meters circle as a GeoJSON polygon for the user's accuracy ring
 function metersCirclePolygon(lat, lng, radiusMeters, points = 64) {
   const coords = [];
   const earthR = 6378137;
@@ -183,14 +162,11 @@ function metersCirclePolygon(lat, lng, radiusMeters, points = 64) {
   return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [coords] }, properties: {} };
 }
 
-/* Zooming in separates the true positions and the hidden ones fade back. */
-/* PIN SIZE at full scale; PIN_SCALE_MIN below shrinks it at city zoom. */
 const PIN_PX = 48;
 const PIN_ACTIVE_PX = 58;
 const PIN_OVERLAP_PX = PIN_PX + 2; // closer than this and they stack
 const PIN_OVERLAP_MIN_INTERVAL_MS = 90;
 
-/* A transform is composited, so this costs one style write per frame. */
 const PIN_SCALE_MIN = 0.74;
 const PIN_SCALE_FROM = 12;
 const PIN_SCALE_TO = 14.5;
@@ -293,23 +269,19 @@ function setPinHidden(entry, hidden, behind = 0) {
   }
 }
 
-/* From street zoom, the building a scored venue stands in takes the colour of its crowd
-   band, so "where are people right now" reads off the city itself. */
+/* From street zoom, the building a scored venue stands in takes the colour of its crowd band. */
 const CROWD_BUILDINGS = Object.freeze({
   layer: 'flock-3d-buildings',
   source: 'maptiler_buildings',
   sourceLayer: 'building',
   stateKey: 'crowdBand',
-  // The tileset's ids start at 14; the pins carry labels from 15, which is
-  // also where a single building is big enough on screen to read as one.
+  // Pins carry labels from 15 too.
   minZoom: 15,
 });
 // One pass after the map settles, not one per frame of a gesture.
 const CROWD_BUILDINGS_DEBOUNCE_MS = 120;
 
-/*
-   Quiet and Not Busy green, Steady and Busy amber, Packed red. No number, or a
-   number the viewer cannot see (crowdLocked), is no band. */
+/* No number, or one the viewer cannot see (crowdLocked), is no band. */
 export const crowdBuildingBand = (venue) => {
   if (!venue || venue.crowdLocked || !Number.isFinite(venue.crowd)) return null;
   const word = crowdLabelFor(venue.crowd);
@@ -319,7 +291,6 @@ export const crowdBuildingBand = (venue) => {
   return 'green';
 };
 
-// Even-odd ray cast over one ring of [lng, lat] pairs.
 function ringContains(ring, x, y) {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -343,8 +314,8 @@ function footprintContains(geometry, [x, y]) {
   return false;
 }
 
-/* Writing only what differs matters beyond tidiness, because every write repaints, a
-   repaint ends in 'idle', and 'idle' schedules this pass. */
+/* Writes only what differs: every write repaints, a repaint ends in 'idle', and 'idle'
+   schedules this pass. */
 function paintCrowdBuildings(map, venues, filterCategory, tinted) {
   const { layer, source, sourceLayer, stateKey, minZoom } = CROWD_BUILDINGS;
   if (!map.getLayer(layer) || !map.getSource(source)) {
@@ -385,8 +356,7 @@ function paintCrowdBuildings(map, venues, filterCategory, tinted) {
   }
 }
 
-// How long a map with no location waits for the connection's city before it
-// opens at the default view instead.
+// How long a map with no location waits for the connection's city.
 const IP_VIEW_WAIT_MS = 1500;
 
 export const googleMarkBottom = (noticeHeight, bottomLeftClear) => Math.max(
@@ -413,8 +383,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
   const mapRootRef = useRef(null);   // outermost node — see the attribution note in init
   const mapInstanceRef = useRef(null);
   const markersRef = useRef([]);
-  // Read by the overlap pass and the zoom handler, which live outside React's
-  // render and must not go stale between renders.
+  // Read by handlers that live outside React's render.
   const overlapPassRef = useRef(null);
   const pinScaleRef = useRef(1);
   const activeVenueIdRef = useRef(null);
@@ -433,28 +402,23 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
   const venuesRef = useRef([]);     // latest venues for non-React consumers (toggleMapType, etc.)
   const fittedKeyRef = useRef(null); // result set the viewport was last framed to
   const [mapReady, setMapReady] = useState(false);
-  // A rejected tile key or a style that never loads says so, not an endless spinner.
   const [mapFailed, setMapFailed] = useState(false);
   const [keyRefused, setKeyRefused] = useState(false);
   const keyRefusedRef = useRef(false);
   const keyProbeAtRef = useRef(0);
-  // What a dropped connection left out of the map, and the asking again for it.
   const recoveryRef = useRef(null);
-  // Counts style swaps. A recovery reload stands down when a newer swap has
-  // started, so it never cancels a style still on its way in.
+  // A recovery reload stands down when a newer swap has started.
   const styleSwapRef = useRef(0);
-  /* See the guards at each control. */
   const [surfaceHeight, setSurfaceHeight] = useState(null);
-  /* Drawing one only when its own height fits is the honest answer, and it leaves the
-     ordinary case alone, where there is room for all of them. */
+  /* A control is drawn only when its own height fits. */
   const roomFor = (px) => surfaceHeight === null || surfaceHeight >= px;
   // bottom offset + the control's own height + a margin off the top edge.
   const FITS_MY_LOCATION = 80 + 44 + 8;
   const FITS_SATELLITE = 132 + 44 + 8;
   const FITS_ZOOM = 184 + 81 + 8;
   const mapLoadedRef = useRef(false);
-  /* The click handler is registered once, inside init, so it reaches the current opener
-     through this ref. */
+  /* The click handler is registered once, inside init, so it reads the current opener through a
+     ref. */
   const [poiNotice, setPoiNotice] = useState(null);
   const poiNoticeRef = useRef(null);
   const [poiNoticeHeight, setPoiNoticeHeight] = useState(0);
@@ -474,26 +438,21 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
   const poiBusyRef = useRef(false);
   const poiNoticeTimerRef = useRef(0);
   const openPoiRef = useRef(null);
-  // The category filter hid every pin on the map. Rendered as a sentence,
-  // because an empty map reads as broken.
+  // The category filter hid every pin: said, because an empty map reads as broken.
   const [filterHidesAll, setFilterHidesAll] = useState(false);
   const filterCategoryRef = useRef(filterCategory);
-  // Same guard as the map constructor below: a stored 'hybrid' is only honoured
-  // while there is a satellite style to honour it with.
+  // A stored 'hybrid' counts only while there is a satellite style.
   const [mapType, setMapType] = useState(() => (
     SATELLITE_AVAILABLE && lsGet('flock_map_type') === 'hybrid' ? 'hybrid' : 'roadmap'
   ));
-  /* The basemap follows the app theme. */
   const { isDark: mapIsDark } = useTheme();
   const appliedDarkRef = useRef(null);
-  // For the map's own event handlers, which outlive the render they were
-  // registered in. Read only from those handlers, never during render.
+  // For the map's own event handlers. Never read during render.
   const mapIsDarkRef = useRef(mapIsDark);
   mapIsDarkRef.current = mapIsDark;
 
   const DEFAULT_ZOOM = 12;
 
-  // helpers Resolves null when we do not know where the user is, and null means null.
   const getUserLocation = () => new Promise((resolve) => {
     if (geolocationAvailable()) {
       getCurrentPosition(
@@ -506,9 +465,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     }
   });
 
-  // Where the map opens when nothing knows where the user is.
-
-  // SVG fallback pin (no photo).
   const buildPinSvg = useCallback((isActive, category) => {
     const body = mapIsDark
       ? (isActive ? '#6d9ac3' : '#f1ede0')
@@ -523,7 +479,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       `</svg>`;
   }, [mapIsDark]);
 
-  // The same glyph on a disc, for a venue whose photo is on its way.
   const buildDiscSvg = useCallback((isActive, category) => {
     const body = mapIsDark
       ? (isActive ? '#6d9ac3' : '#f1ede0')
@@ -536,15 +491,13 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       `</svg>`;
   }, [mapIsDark]);
 
-  // Circular photo pin via canvas (same trick as the old impl, returns dataURL)
   const buildPhotoPin = useCallback((photoUrl, isActive) => {
     const size = isActive ? PIN_ACTIVE_PX : PIN_PX;
     const border = isActive ? 3.5 : 2.5;
     const borderColor = isActive ? (mapIsDark ? '#6d9ac3' : '#2d5a87') : '#f1ede0';
     return new Promise((resolve) => {
       const canvas = document.createElement('canvas');
-      // The device's own density, up to 3, so a 3x phone does not draw the
-      // photo from two thirds of the pixels it shows.
+      // The device's own density, up to 3.
       const dpr = Math.min(3, Math.max(2, Math.ceil(window.devicePixelRatio || 2)));
       canvas.width = size * dpr;
       canvas.height = size * dpr;
@@ -573,7 +526,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     });
   }, [mapIsDark]);
 
-  // A place's photo pin, and the ringed one it wears while its card is open.
   const photoKey = useCallback((venue, isActive) => (
     `${venue.place_id || venue.id}${isActive ? `|${mapIsDark ? 'dark' : 'light'}` : ''}`
   ), [mapIsDark]);
@@ -590,20 +542,16 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       || (!venue.photo_url && photoCacheRef.current[photoKey(venue, false)]);
     if (held) { put(held); return; }
     if (!venue.photo_url) return;
-    /* resolveVenuePhoto and not the raw field: `photo_url` is the relative path
-       "/api/venues/photo?ref=..." and the API is on another origin, so the raw value would 404
-       against the website and the pin would keep its lettered fallback. */
+    /* resolveVenuePhoto: `photo_url` is a relative path and the API is on another origin. */
     buildPhotoPin(resolveVenuePhoto(venue.photo_url), isActive).then((dataUrl) => {
       if (!dataUrl) return;
       photoCacheRef.current[photoKey(venue, isActive)] = dataUrl;
-      // Opened or closed while the photo was on its way.
       const open = activeVenueIdRef.current === venue.id;
       if (open === isActive) put(dataUrl);
       else paintPhoto(inner, venue, open);
     });
   }, [buildPhotoPin, mapIsDark, photoKey, resolveVenuePhoto]);
 
-  // Build a marker DOM element (pin or photo).
   const buildMarkerEl = useCallback((venue, isActive) => {
     const el = document.createElement('div');
     el.className = 'mlb-venue-marker';
@@ -632,8 +580,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     inner.dataset.round = roundPin ? '1' : '';
 
     if (roundPin) {
-      // The glyph's own kind of place, not the filter's category, whose
-      // fallback is Food (lib/categoryGlyph.js glyphCategoryFor).
+      // The glyph's own kind of place, not the filter's category, whose fallback is Food.
       const svg = buildDiscSvg(isActive, glyphCategoryFor(venue.types));
       inner.innerHTML = svg;
       const svgEl = inner.querySelector('svg');
@@ -647,23 +594,18 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     }
     el.appendChild(inner);
 
-    // Name + rating label (Apple-Maps-style).
     const label = document.createElement('div');
     label.className = 'mlb-marker-label';
-    // The outer element already says the name; the label under the pin would
-    // say it a second time.
+    // The outer element already says the name.
     label.setAttribute('aria-hidden', 'true');
-    // System star via starSvgString, not a raw glyph: the label is innerHTML
-    // so JSX cannot reach it, but the geometry must still be the icon set's.
+    // The label is innerHTML, so the icon set's star arrives as a string.
     const ratingValue = Number(venue.rating || venue.stars);
     const ratingHtml = Number.isFinite(ratingValue) && ratingValue > 0
       ? `<span class="mlb-label-rating">${starSvgString(12)} ${escapeHtml(ratingValue.toFixed(1))}</span>`
       : '';
-    // One row for the name and the rating; paintTableLine adds the table line
-    // as a second row under it when the venue's sensor answered.
+    // One row for name and rating; paintTableLine adds the table line under it.
     label.innerHTML = `<span class="mlb-label-main"><span class="mlb-label-name">${escapeHtml(venue.name || '')}</span>${ratingHtml}</span>`;
-    // Absolutely positioned below the pin, the box is the pin alone and the anchor (the
-    // teardrop's tip, the disc's centre) is on the coordinate at every zoom.
+    // Absolutely positioned, so the box is the pin alone and its anchor stays on the coordinate.
     const under = document.createElement('div');
     under.className = 'mlb-marker-under';
     under.appendChild(label);
@@ -689,43 +631,34 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       }
       line.textContent = text;
     }
-    // The pin's accessible name carries the line too, after the name and the crowd figure
-    // buildMarkerEl gives it, because the line is now part of what the pin is showing.
+    // The table line joins the pin's accessible name.
     const base = Number.isFinite(venue.crowd) ? `${venue.name}, crowd ${Math.round(venue.crowd)}` : `${venue.name}`;
     el.setAttribute('aria-label', text ? `${base}, ${text}` : base);
   }, []);
 
-  // ---------- init map (once) ----------
   useEffect(() => {
     if (!mapRef.current || mapInstanceRef.current) return;
     let cancelled = false;
     let resizeObs = null;
-    // Timers and the permission listener are held here, outside init, so the
-    // cleanup below can stop them: none of them may touch a removed map.
+    // Held outside init so the cleanup can stop them: none may touch a removed map.
     let failTimer = 0;
     let overlapTimer = 0;
     let crowdTimer = 0;
     let permStatus = null;
     let onPermChange = null;
     const init = async () => {
-      // No basemap this build may draw (a release without its MapTiler key): the
-      // could-not-load panel at once, before the engine chunk or a single tile is
-      // fetched.
+      // No basemap this build may draw: the could-not-load panel at once, before a tile is fetched.
       if (!BASEMAP_AVAILABLE) {
         console.warn('[Map] No MapTiler key in this build, and CARTO\'s keyless basemaps are for development builds only.');
         if (!cancelled) setMapFailed(true);
         return;
       }
-      // The engine is @maptiler/sdk when there is a MapTiler key and plain
-      // maplibre-gl when there is not; mapEngine.js says why. Its stylesheet
-      // is maplibre-gl's either way: the SDK's own adds rules for controls
-      // this map never shows, on top of the same sheet.
+      // mapEngine.js says which engine and why. The stylesheet is maplibre-gl's either way.
       const styleSheetReady = import('maplibre-gl/dist/maplibre-gl.css').catch(() => {});
       let engine;
       try {
         engine = await loadMapEngine({ key: MAPTILER_KEY });
       } catch (err) {
-        // The engine chunk did not arrive. Say so instead of loading for ever.
         console.warn('[Map] Map engine failed to load:', err?.message || err);
         if (!cancelled) setMapFailed(true);
         return;
@@ -734,8 +667,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       const maplibregl = engine.lib;
       mapLibreRef.current = maplibregl;
       if (cancelled) return;
-      // A caller that already knows where the map should open (the venue dashboard passes
-      // the venue itself) skips the geolocation prompt.
+      // A caller that passes a centre skips the geolocation prompt.
       const known = (!initialCenter && locationAllowed && userLocation
         && Number.isFinite(userLocation.lat) && Number.isFinite(userLocation.lng))
         ? { lat: userLocation.lat, lng: userLocation.lng }
@@ -744,8 +676,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
         ? (initialCenter ? { lat: initialCenter.lat, lng: initialCenter.lng } : null)
         : (known || await getUserLocation());
       if (cancelled) return;
-      // With no location, the city the connection is in, when the caller asks for it
-      // (ipStartView).
+      // With no location, the connection's city, when the caller asks for it (ipStartView).
       let ipView = null;
       if (!located && ipStartView && engine.locateByIp) {
         ipView = await Promise.race([
@@ -762,8 +693,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       const savedMapType = SATELLITE_AVAILABLE && localStorage.getItem('flock_map_type') === 'hybrid'
         ? 'hybrid' : 'roadmap';
 
-      // A remote basemap style (bad/missing MapTiler key, network, 403) must NOT take the
-      // whole app down.
+      // A remote basemap style that fails must NOT take the whole app down.
       let map;
       try {
         map = new engine.Map({
@@ -774,10 +704,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
           zoom: located ? DEFAULT_ZOOM : UNKNOWN_LOCATION_VIEW.zoom,
           minZoom: 3,
           maxZoom: 18,
-          // Attribution added manually below at bottom-left (compact) so it
-          // never collides with the View-All pill anchored bottom-right.
           attributionControl: false,
-          // Snap-style smoothness
           fadeDuration: 200,
           antialias: true,
           // Discover stays mounted for hours.
@@ -785,19 +712,17 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
         });
       } catch (err) {
         console.warn('[Map] Failed to initialize basemap:', err?.message || err);
-        // No WebGL, or a style the engine refused outright. The failure panel
-        // says so; the loading ground would otherwise stay up for ever.
+        // No WebGL, or a style the engine refused outright.
         if (!cancelled) setMapFailed(true);
         return;
       }
       if (ipView && typeof onIpStartView === 'function') onIpStartView(ipView);
       const recovery = createMapRecovery(map);
       recoveryRef.current = recovery;
-      // Without a listener, MapLibre surfaces style/tile load errors (bad key, network)
-      // rather than failing quietly.
+      // Without a listener, MapLibre throws style and tile load errors to the console.
       map.on('error', (e) => {
-        // The message carries the failed request's URL, key included, and the
-        // console is what error reporting records, so it is scrubbed first.
+        // The message carries the request's URL, key included, and the console is recorded, so it
+        // is scrubbed first.
         const raw = e?.error?.message || e?.error || e;
         console.warn('[Map]', typeof raw === 'string' ? scrubUrlTokens(raw) : scrubUrlTokens(String(raw && raw.message ? raw.message : raw)));
         const status = Number(e?.error?.status);
@@ -810,8 +735,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
         };
         if (status === 401 || status === 403) refuse();
         else if (!status && MAPTILER_KEY && !keyRefusedRef.current && Date.now() - keyProbeAtRef.current > 60000) {
-          // With the SDK's device cache on, a refused tile arrives as bytes and fails to
-          // parse with no status.
+          // With the SDK's device cache on, a refused tile arrives with no status.
           keyProbeAtRef.current = Date.now();
           fetch(`https://api.maptiler.com/tiles/v4/tiles.json?key=${encodeURIComponent(MAPTILER_KEY)}`, { cache: 'no-store' })
             .then((r) => { if (r.status === 401 || r.status === 403) refuse(); })
@@ -823,8 +747,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       failTimer = setTimeout(() => { if (!mapLoadedRef.current) setMapFailed(true); }, 12000);
       map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
 
-      // The compact disclosure toggle itself is purely visual, so it drops out of the tab
-      // sequence (still clickable).
+      // The compact credit toggle drops out of the tab sequence but stays clickable.
       try {
         const attrib = mapRef.current && mapRef.current.querySelector('.maplibregl-ctrl-bottom-left');
         if (attrib && mapRootRef.current) {
@@ -834,14 +757,12 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
         }
       } catch { /* attribution stays where MapLibre put it */ }
       mapInstanceRef.current = map;
-      // Nothing in production sets the flag, so nothing in production reaches this.
       if (typeof window !== 'undefined' && window.__FLOCK_MAP_DEBUG__) {
         window.__flockMapDebug = {
           getZoom: () => map.getZoom(),
           zoomTo: (z, duration) => map.zoomTo(z, { duration, essential: true }),
           project: (lng, lat) => { const p = map.project([lng, lat]); return { x: p.x, y: p.y }; },
-          // For the place-tap check (poiTap.js): put the camera on a street in
-          // a city with no Flock venues, and list the tappable glyphs drawn there.
+          // For the place-tap check (poiTap.js).
           jumpTo: (lng, lat, zoom) => map.jumpTo({ center: [lng, lat], zoom }),
           renderedPois: (layers) => map.queryRenderedFeatures({ layers: layers.filter((id) => map.getLayer(id)) })
             .map((f) => ({ layer: f.layer.id, name: f.properties.name, cls: f.properties.class, sub: f.properties.subclass, coords: f.geometry.coordinates })),
@@ -855,14 +776,11 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
         };
       }
 
-      // Snappier scroll-wheel zoom — default 1/300 feels sluggish vs Snap Map.
       if (map.scrollZoom) {
         map.scrollZoom.setZoomRate(1 / 100);   // 3× faster per pixel
         map.scrollZoom.setWheelZoomRate(1 / 80); // 5× faster per wheel notch
       }
 
-      // ResizeObserver fixes that for good and also handles orientation changes / window
-      // resize.
       if (typeof ResizeObserver !== 'undefined') {
         resizeObs = new ResizeObserver((entries) => {
           try { map.resize(); } catch {}
@@ -871,12 +789,10 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
         });
         resizeObs.observe(mapRef.current);
       } else {
-        // Fallback: nudge once after layout settles
         setTimeout(() => { try { map.resize(); } catch {} }, 0);
       }
 
-      // Tier the map's container by zoom so CSS can scale + label markers
-      // without re-rendering the React tree on every wheel notch.
+      // Tiers the container by zoom so CSS can label markers without re-rendering React.
       const applyZoomTier = () => {
         const z = map.getZoom();
         const container = mapRef.current;
@@ -896,10 +812,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
         hideBasemapTwins(map, venuesRef.current, mapIsDarkRef.current);
         mapLoadedRef.current = true;
         setMapReady(true);
-        // It may have arrived after the 12 seconds that called it failed.
         setMapFailed(false);
-        // A refused key leaves the basemap empty even though 'load' fired; the
-        // failure panel stays up (keyRefused) rather than pins over nothing.
       });
 
       // The fresh fix behind a map that opened at a known place (see `known`).
@@ -920,10 +833,8 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
 
       map.on('zoom', applyZoomTier);
 
-      // Which pins are visible where two share a spot, re-decided as the view
-      // moves: at most one pass per animation frame and per
-      // PIN_OVERLAP_MIN_INTERVAL_MS while the map is in motion, and one more
-      // when it settles. Pins are never moved by this (see resolvePinOverlaps).
+      // Which pins are visible where two share a spot, once per frame and per
+      // PIN_OVERLAP_MIN_INTERVAL_MS. Pins are never moved by this.
       let lastOverlapAt = 0;
       const overlapPass = () => {
         overlapTimer = 0;
@@ -943,8 +854,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       map.on('move', scheduleOverlapPass);
       map.on('moveend', overlapPass);
 
-      // 'moveend' is too early for a zoom into street level, where the building tiles
-      // arrive after the camera stops.
       const crowdPass = () => {
         crowdTimer = 0;
         paintCrowdBuildings(map, venuesRef.current, filterCategoryRef.current, crowdTintRef.current);
@@ -956,8 +865,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       crowdPassRef.current = scheduleCrowdPass;
       map.on('idle', scheduleCrowdPass);
 
-      // A tap on a place the basemap draws (street zoom and closer) opens it; a tap on
-      // empty map clears the active venue.
+      // A tap on a basemap place opens it; a tap on empty map clears the active venue.
       map.on('click', (e) => {
         if (e.originalEvent?.target?.closest?.('.mlb-venue-marker')) return;
         let poi = null;
@@ -968,8 +876,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
         }
         setActiveVenue(null);
       });
-      // A pointer over one of those places says it can be tapped (mouse only;
-      // a touch screen has no hover). Same zoom rule as the tap.
+      // Mouse only. Same zoom rule as the tap.
       const poiCursorOn = () => { if (map.getZoom() >= POI_TAP_MIN_ZOOM) map.getCanvas().style.cursor = 'pointer'; };
       const poiCursorOff = () => { map.getCanvas().style.cursor = ''; };
       TAPPABLE_POI_LAYER_IDS.forEach((id) => {
@@ -979,7 +886,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
         } catch { /* a style without the layer: nothing to point at */ }
       });
 
-      // Re-pan when geolocation permission flips to granted
       if (followUser && navigator.permissions) {
         navigator.permissions.query({ name: 'geolocation' }).then((perm) => {
           if (cancelled) return;
@@ -997,8 +903,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       }
     };
     init();
-    /* Discover never unmounts (it is parked, not removed), but the venue dashboard mounts
-       this view each time its Map tab opens. */
+    /* The venue dashboard mounts this view each time its Map tab opens. */
     return () => {
       cancelled = true;
       if (resizeObs) resizeObs.disconnect();
@@ -1028,7 +933,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---------- the connection or the screen comes back ----------
   const neverOpened = BASEMAP_AVAILABLE && mapFailed && !mapReady && !keyRefused;
   const wasVisibleRef = useRef(mapVisible);
   useEffect(() => {
@@ -1048,14 +952,11 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     };
   }, [mapVisible, neverOpened, onRebuild]);
 
-  /* setStyle throws away every source and layer the app added, so anything Flock owns has
-     to go back on afterwards. */
+  /* setStyle throws away every source and layer the app added, so they go back on afterwards. */
   const rehydrateAfterStyleSwap = useCallback((map) => {
-    // The TileJSON request is free (not billed).
     if (keyRefusedRef.current && MAPTILER_KEY) {
       const swap = styleSwapRef.current;
-      // A newer swap is loading its own style and will run its own check; reloading now
-      // would cancel it.
+      // A newer swap will run its own check; reloading now would cancel it.
       const recover = () => {
         if (mapInstanceRef.current !== map || swap !== styleSwapRef.current || !keyRefusedRef.current) return;
         const current = map.getStyle && map.getStyle();
@@ -1063,8 +964,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
           map.once('idle', recover);
           return;
         }
-        // The key works again, but the failed sources stay failed through a diff, so the
-        // style is reloaded whole.
+        // Failed sources stay failed through a diff, so the style is reloaded whole.
         keyRefusedRef.current = false;
         if (typeof map.reloadStyle !== 'function') { setKeyRefused(false); setMapFailed(false); return; }
         map.once('styledata', () => rehydrateAfterStyleSwap(map));
@@ -1081,13 +981,11 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     }
     addOverlayLayers(map, mapIsDarkRef.current);
     hideBasemapTwins(map, venuesRef.current, mapIsDarkRef.current);
-    // Re-feed accuracy data
     if (userLocation) {
       const src = map.getSource('user-accuracy');
       if (src) src.setData({ type: 'FeatureCollection', features: [metersCirclePolygon(userLocation.lat, userLocation.lng, userLocation.accuracy || 50)] });
     }
-    /* Re-feed heatmap data from current venues, through the category filter like the
-       other two places that feed the heat (the markers effect and applyCategoryFilter). */
+    /* Through the category filter, like the other two places that feed the heat. */
     const heatSrc = map.getSource('venue-heat');
     if (heatSrc) {
       const features = (venuesRef.current || [])
@@ -1096,21 +994,16 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
         .map(v => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [v.location.longitude, v.location.latitude] }, properties: { weight: v.crowd / 100 } }));
       heatSrc.setData({ type: 'FeatureCollection', features });
     }
-    /* Paint again; the pass after the new tiles land ('idle') finds the buildings. */
     if (crowdPassRef.current) crowdPassRef.current();
   }, [userLocation]);
 
-  // ---------- map type toggle (vector dark <-> satellite) ----------
   const toggleMapType = useCallback(async () => {
     const map = mapInstanceRef.current;
     if (!map) return;
-    // No satellite style, no swap. The button is hidden in this case, so this is
-    // the belt to that braces.
     if (!SATELLITE_AVAILABLE) return;
     const newType = mapType === 'roadmap' ? 'hybrid' : 'roadmap';
     setMapType(newType);
-    // lsSet: at quota a bare write threw before queueSync and the style swap,
-    // so the choice never reached the account and the map kept its old style.
+    // lsSet: at quota a bare write throws before queueSync and the style swap.
     lsSet('flock_map_type', newType);
     queueSync({ mapType: newType });
     styleSwapRef.current += 1;
@@ -1118,35 +1011,30 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     map.once('styledata', () => rehydrateAfterStyleSwap(map));
   }, [mapType, mapIsDark, rehydrateAfterStyleSwap]);
 
-  // ---------- basemap follows the app theme ----------
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!mapReady || !map) return;
-    // First pass records the theme the map was constructed with; only a real
-    // change after that costs a style fetch.
+    // The first pass records the constructed theme; only a real change after it costs a style
+    // fetch.
     if (appliedDarkRef.current === null) { appliedDarkRef.current = mapIsDark; return; }
     if (appliedDarkRef.current === mapIsDark) return;
     appliedDarkRef.current = mapIsDark;
-    // Satellite has a dark twin on hybrid-v4, so both basemaps follow the theme.
     styleSwapRef.current += 1;
     map.setStyle(mapType === 'roadmap' ? ROADMAP_STYLE(mapIsDark) : SATELLITE_STYLE(mapIsDark));
     map.once('styledata', () => rehydrateAfterStyleSwap(map));
   }, [mapIsDark, mapReady, mapType, rehydrateAfterStyleSwap]);
 
-  // ---------- the basemap leaves out its own copy of a pinned place ----------
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!mapReady || !map) return;
     hideBasemapTwins(map, venues, mapIsDark);
   }, [venues, mapReady, mapIsDark]);
 
-  // ---------- user blue dot + accuracy ring ----------
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!mapReady || !map) return;
     if (!userLocation) {
-      // Location switched off: the dot and its ring go too, or the banner
-      // says the map does not show where you are while it plainly does.
+      // Location switched off: the dot and its ring go too.
       if (userMarkerRef.current) {
         userMarkerRef.current.remove();
         userMarkerRef.current = null;
@@ -1159,10 +1047,8 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     const lng = userLocation.lng, lat = userLocation.lat;
     const acc = userLocation.accuracy || 50;
 
-    // Blue dot — outer el is owned by MapLibre; pulse animations target the inner div.
     if (!userMarkerRef.current) {
       const el = document.createElement('div');
-      // Named before MapLibre sees it.
       el.setAttribute('role', 'img');
       el.setAttribute('aria-label', 'Your location');
       el.style.width = '20px';
@@ -1185,14 +1071,12 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       userMarkerRef.current.setLngLat([lng, lat]);
     }
 
-    // Accuracy circle data
     const src = map.getSource('user-accuracy');
     if (src) {
       src.setData({ type: 'FeatureCollection', features: [metersCirclePolygon(lat, lng, acc)] });
     }
   }, [userLocation, mapReady]);
 
-  // Same gate, same name, so the three doors are one rule rather than three similar ones.
   useEffect(() => {
     if (!mapVisible || !mapReady || !followUser || !locationAllowed || !geolocationAvailable()) return;
     if (watchIdRef.current !== null) clearWatch(watchIdRef.current);
@@ -1211,7 +1095,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     return () => { if (watchIdRef.current !== null) clearWatch(watchIdRef.current); };
   }, [mapVisible, mapReady, followUser, locationAllowed]);
 
-  // ---------- venue markers ----------
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!mapReady || !map) return;
@@ -1220,7 +1103,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     if (!ml) return;
     venuesRef.current = venues;
 
-    // Clear previous markers
     markersRef.current.forEach(({ marker }) => marker.remove());
     markersRef.current = [];
 
@@ -1230,7 +1112,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       if (!loc?.latitude || !loc?.longitude) return;
       const shown = venueMatchesCategory(v, filterCategoryRef.current);
 
-      // Heatmap point — weighted by crowd score (0-100 → 0-1)
       if (shown && typeof v.crowd === 'number') {
         heatFeatures.push({
           type: 'Feature',
@@ -1243,8 +1124,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       const el = buildMarkerEl(v, isActive);
       paintTableLine(el, v);
       if (ownerPlaceId && v.place_id === ownerPlaceId) {
-        // The dashboard map marks the owner's own pin with a permanent chip
-        // so they can spot themselves without zooming to the label tier.
+        // The owner's own pin wears a permanent chip.
         el.style.zIndex = '2';
         const chip = document.createElement('div');
         chip.className = 'mlb-owner-chip';
@@ -1265,18 +1145,13 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     });
     setFilterHidesAll(venues.length > 0 && markersRef.current.every(({ el }) => el.style.display === 'none'));
 
-    // Push heat data to the source
     const heatSrc = map.getSource('venue-heat');
     if (heatSrc) heatSrc.setData({ type: 'FeatureCollection', features: heatFeatures });
 
-    // Settle which pins are visible where two share a spot. The map's own
-    // move handler re-runs this as the view changes.
     if (overlapPassRef.current) overlapPassRef.current();
-    // And which buildings wear a crowd band, for the new list.
     if (crowdPassRef.current) crowdPassRef.current();
 
-    /* Fit the viewport to the pins whenever the RESULT SET changes (not on every render, nor for
-       the same places in another order, or a pan would snap back under the user's finger). */
+    /* Only when the RESULT SET changes, or a pan would snap back under the user's finger. */
     const key = venues.map(v => v.place_id || v.id).sort().join(',');
     if (key === fittedKeyRef.current) return;
     fittedKeyRef.current = key;
@@ -1286,8 +1161,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       .map(v => [v.location.longitude, v.location.latitude]);
     if (points.length === 0) return;
 
-    /* Fitting to the raw extent then zooms out to the whole continent, which is a worse
-       empty map than the one this is fixing. */
+    /* Not the raw extent: one far result would zoom out to the whole continent. */
     const core = clusterPoints(points);
 
     const bounds = core.reduce(
@@ -1303,15 +1177,13 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     } catch { /* container not measured yet — the next result set re-fits */ }
   }, [venues, mapReady, buildMarkerEl, ownerPlaceId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Return in the search box, See all, or the count chip asks for it (App.js
-     mapFitRequest), once the pins for that search are on the map. */
+  /* Return in the search box, See all, or the count chip (App.js mapFitRequest). */
   const lastFitSeqRef = useRef(null);
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!fitRequest || !map || !mapReady || fitRequest.seq === lastFitSeqRef.current) return;
     lastFitSeqRef.current = fitRequest.seq;
-    // A row tapped in the search list: the map goes to that place instead of
-    // framing the set (the focus effect below, after the imperative API).
+    // A row tapped in the list goes to that place instead (the focus effect below).
     if (fitRequest.focus) return;
     const points = (venues || [])
       .filter(v => v.location?.latitude && v.location?.longitude)
@@ -1330,7 +1202,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     } catch { /* container not measured yet */ }
   }, [fitRequest, venues, mapReady]);
 
-  // No marker is rebuilt for it.
   useEffect(() => {
     const lines = new Map();
     if (tableSummaries && typeof tableSummaries === 'object') {
@@ -1343,7 +1214,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     markersRef.current.forEach(({ el, venue }) => paintTableLine(el, venue));
   }, [tableSummaries, tableParty, paintTableLine]);
 
-  // ---------- active venue highlight (only resize the 2 changed markers) ----------
   useEffect(() => {
     const prevId = prevActiveRef.current;
     const newId = activeVenue?.id;
@@ -1356,8 +1226,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       const inner = el.querySelector('.mlb-marker-inner') || el;
       inner.style.width = size + 'px';
       inner.style.height = size + 'px';
-      // Tiny z-index range — the venue card overlay must always sit above markers.
-      // (Active = 3, top rated = 2, normal = 1.)
+      // A tiny z-index range: the venue card must always sit above markers.
       el.style.zIndex = isActive ? '3' : (venue.topRated ? '2' : '1');
       const svgEl = inner.querySelector('svg');
       if (svgEl) {
@@ -1369,7 +1238,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     });
   }, [activeVenue, paintPhoto]);
 
-  // ---------- category filter (toggle visibility) ----------
   useEffect(() => {
     filterCategoryRef.current = filterCategory;
     applyCategoryFilter(mapInstanceRef.current, markersRef.current, filterCategory, setFilterHidesAll);
@@ -1377,11 +1245,8 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     if (crowdPassRef.current) crowdPassRef.current();
   }, [filterCategory]);
 
-  // ---------- external imperative API ----------
   useEffect(() => {
-    // The pin's coordinates go into the venue card's seed (here and for the
-    // temp pin below), so its Get Directions can pin the place in Apple Maps
-    // before Place Details answers, or after it fails, instead of searching.
+    // The coordinates let the card's Get Directions pin the place before Place Details answers.
     window.__flockOpenVenue = (placeId) => {
       const v = venues.find(venue => venue.place_id === placeId);
       if (v) openVenueDetail(placeId, { name: v.name, formatted_address: v.addr, place_id: placeId, rating: v.stars, photo_attribution: v.photo_attribution || null, photo_url: v.photo_url, lat: v.location?.latitude, lng: v.location?.longitude });
@@ -1399,7 +1264,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
         const loc = entry.venue.location;
         mapEase(map, { center: [loc.longitude, loc.latitude], zoom: 17, duration: 700 });
         setActiveVenue(entry.venue);
-        // Bounce — animate the INNER div's top offset (outer transform is MapLibre's)
         const inner = entry.el.querySelector('.mlb-marker-inner');
         if (inner) {
           inner.style.transition = 'top 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)';
@@ -1419,14 +1283,11 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
         if (nearby) {
           setActiveVenue(nearby.venue);
         } else {
-          // Drop a temp pin
           const venueName = target?.name || 'Venue';
           const venueAddr = target?.address || '';
-          // A rating only exists if Google gave us one. A default next to a star would read as
-          // measured.
+          // No default rating: beside a star it would read as measured.
           const venueRating = target?.rating ? parseFloat(target.rating) : null;
           const venuePhoto = target?.photo_url || null;
-          // Nothing here is measured, so nothing here gets a number.
           const tempVenue = {
             id: 'temp_nav_' + Date.now(),
             place_id: placeId || null,
@@ -1464,7 +1325,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       if (userMarkerRef.current) {
         const ll = userMarkerRef.current.getLngLat();
         mapEase(liveMap, { center: [ll.lng, ll.lat], zoom: 15, duration: 600 });
-        // Pulse the dot — box-shadow on the inner div only (transform is owned by MapLibre on the outer)
         if (userElRef.current) {
           userElRef.current.style.boxShadow = '0 0 0 12px rgba(59,130,246,0.35)';
           setTimeout(() => {
@@ -1480,8 +1340,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     return () => { delete window.__flockOpenVenue; delete window.__flockPanToVenue; delete window.__flockGoToMyLocation; };
   }, [venues, openVenueDetail, setActiveVenue, buildMarkerEl]);
 
-  /* Runs after the marker effect, so the new pins exist. __flockPanToVenue finds the pin, eases to
-     it and opens its card; a place with no pin gets a temporary one. */
+  /* Runs after the marker effect, so the new pins exist. */
   const lastFocusSeqRef = useRef(null);
   useEffect(() => {
     if (!fitRequest || !fitRequest.focus || !mapReady || fitRequest.seq === lastFocusSeqRef.current) return;
@@ -1496,7 +1355,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     if (!ml) return;
     const run = (mlMod) => {
       const currentIds = new Set(Object.keys(flockMemberLocations));
-      // Remove gone
       Object.keys(memberMarkersRef.current).forEach(uid => {
         if (!currentIds.has(uid)) {
           memberMarkersRef.current[uid].marker.remove();
@@ -1541,7 +1399,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
     run(ml);
   }, [mapVisible, mapReady, flockMemberLocations, userLocation, calcDistance]);
 
-  // The opener the map's click handler calls through openPoiRef.
   openPoiRef.current = (poi) => {
     if (poiBusyRef.current) return;
     poiBusyRef.current = true;
@@ -1567,16 +1424,13 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
   return (
     <div ref={mapRootRef} style={{ position: 'absolute', inset: 0 }}>
       {poiNotice && (
-        // Centred low on the map and kept 64px clear of each side, so it never
-        // sits over the my-location button or the map credit at the right edge.
+        // Kept 64px clear of each side, off the my-location button and the map credit.
         <p role="status" aria-live="polite" ref={poiNoticeRef} style={{ position: 'absolute', bottom: '24px', left: '50%', transform: 'translateX(-50%)', zIndex: 20, margin: 0, padding: '8px 12px', borderRadius: 'var(--r-sm)', width: 'max-content', maxWidth: 'calc(100% - 128px)', boxSizing: 'border-box', backgroundColor: 'var(--bg-card-solid)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', textAlign: 'center' }}>{poiNotice}</p>
       )}
       {mapReady && filterHidesAll && !filterLoading && filterCategory && filterCategory !== 'All' && (
         <p role="status" style={{ position: 'absolute', top: '10px', left: '50%', transform: 'translateX(-50%)', zIndex: 20, margin: 0, padding: '8px 12px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--bg-card-solid)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', whiteSpace: 'nowrap' }}>No {filterWord(filterCategory)} spots on this map. Pick another filter.</p>
       )}
-      {/* Both panels stand on the map's own ground, the land colour of the theme's
-          basemap, instead of a fixed navy that flashed a dark box in light mode before
-          every map. */}
+      {/* On the land colour of the theme's basemap, so no dark box flashes in light mode. */}
       {((!mapReady && mapFailed) || keyRefused) && (
         <div style={{ position: 'absolute', inset: 0, zIndex: 10, backgroundColor: mapIsDark ? MAP_GROUND.dark : MAP_GROUND.light, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px', textAlign: 'center' }}>
           <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--t-label)', fontWeight: '500', margin: 0 }}>The map could not load. Search still works.</p>
@@ -1606,28 +1460,22 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
         .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--bg-card-solid); }
         .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--bg-card-solid); }
         .mlb-venue-marker { user-select: none; -webkit-user-select: none; transition: opacity 0.16s ease; }
-        /* The zoom scale, about the point pinned to the coordinate (set per
-           pin: the teardrop's tip, the disc's centre). No transition: the map
-           moves under the finger and the pin has to move with it, not 180ms
-           behind it. */
+        /* No transition: the pin has to move with the map under the finger. */
         .mlb-marker-inner { transform: scale(var(--pin-scale, 1)); }
-        /* Everything drawn under a pin lives outside the box MapLibre
-           measures, so the anchor is the pin and nothing else. */
+        /* Outside the box MapLibre measures, so the anchor is the pin and nothing else. */
         .mlb-marker-under {
           position: absolute;
           top: 100%;
           left: 50%;
           transform: translateX(-50%);
-          /* Sized to its content, not to the pin it hangs from: an
-             absolute box shrinks to fit its containing block, and with the
-             pin as that block every name wrapped to two letters. */
+          /* Sized to its content: with the pin as containing block every name wrapped to two
+             letters. */
           width: max-content;
           display: flex;
           flex-direction: column;
           align-items: center;
           pointer-events: none;
         }
-        /* The pins a survivor stands for, when two shared one spot. */
         .mlb-cluster-badge {
           position: absolute;
           top: -4px;
@@ -1646,13 +1494,10 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
           box-shadow: 0 1px 4px rgba(0,0,0,0.35);
           pointer-events: none;
         }
-        /* Markers must never bleed above overlay UI (venue cards, sheets, etc.) */
         .maplibregl-marker { z-index: 1; }
         .maplibregl-canvas-container { z-index: 0; }
 
-        /* The name label under each pin. Flat, with no backdrop-filter: there is one per pin over a
-           basemap that redraws on every frame of a pan, so a blur would be worked out again the
-           whole way through. */
+        /* No backdrop-filter: one per pin would be recomputed on every frame of a pan. */
         .mlb-marker-label {
           margin-top: 4px;
           padding: 3px 7px;
@@ -1670,17 +1515,13 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
           transition: opacity 0.18s ease, transform 0.18s ease;
           pointer-events: none;
           max-width: 180px;
-          /* A column of rows: the name and rating row, then the table line
-             when there is one. Rows start at the left and the plate is as
-             wide as its widest row, 180px at most. */
+          /* Name and rating, then the table line. 180px at most. */
           display: flex;
           flex-direction: column;
           align-items: flex-start;
           row-gap: 2px;
         }
-        /* The name beside the rating in one row that never wraps: a long
-           name shrinks and clamps to two lines, the rating stays beside it.
-           100% of the plate's inner width, so the clamp still happens. */
+        /* Never wraps: a long name clamps to two lines and the rating stays beside it. */
         .mlb-label-main {
           display: flex;
           align-items: center;
@@ -1688,7 +1529,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
           max-width: 100%;
         }
         .mlb-label-name {
-          /* Allow up to 2 lines on long names; ellipsize if it still overflows. */
           display: -webkit-box;
           -webkit-line-clamp: 2;
           -webkit-box-orient: vertical;
@@ -1705,11 +1545,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
           align-items: center;
           gap: 3px;
         }
-        /* The table line, for a pin whose venue's Flux sensor answered: its
-           own row inside the same plate, under the name and the rating, so
-           it appears and disappears with them at the label tier. One
-           truncating row, no wider than the plate's inner width. A pin with
-           no line has one row and the plate it had before the line existed. */
+        /* One truncating row, no wider than the plate. */
         .mlb-label-tables {
           min-width: 0;
           max-width: 100%;
@@ -1721,9 +1557,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
           text-overflow: ellipsis;
         }
 
-        /* The owner's own pin on the dashboard map: a chip that is never
-           zoom-gated, because spotting yourself should not require zooming.
-           Colours are set inline (theme-inverted, same rule as the pins). */
+        /* Never zoom-gated. Colours are set inline. */
         .mlb-owner-chip {
           margin-top: 3px;
           padding: 2px 8px;
@@ -1743,28 +1577,19 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
           transform: translateY(0) scale(1);
         }
 
-        /* Pin size follows --pin-scale continuously (see PIN_SCALE_MIN); the
-           tiers only decide whether labels show. */
+        /* Pin size follows --pin-scale; the tiers only decide whether labels show. */
       `}</style>
       <div ref={mapRef} style={{ width: '100%', height: '100%' }} />
 
-      {/* Google's attribution for the pins. This map is MapLibre over
-          MapTiler, not a Google map, and its pins draw Places data: names,
-          ratings and photos. So while they show, one "Google Maps" mark sits
-          in the bottom left corner (components/ui/GoogleCredit.js), stacked
-          just above the basemap's own credit, which is MapLibre's control
-          (attributionControl is off in the constructor and added compact).
-      */}
+      {/* The pins draw Places data on a map that is not Google's, so while they show, Google's
+          mark sits just above the basemap's own credit. */}
       {mapReady && !mapFailed && !keyRefused && Array.isArray(venues) && venues.some((v) => v && v.place_id) && (
         <div style={{ position: 'absolute', left: '10px', bottom: `${googleMarkBottom(poiNoticeHeight, bottomLeftClear)}px`, zIndex: 2, pointerEvents: 'none', padding: '1px 6px', borderRadius: '4px', backgroundColor: 'rgba(255,255,255,0.88)', lineHeight: 0 }}>
           <GoogleMapsMark dark={false} />
         </div>
       )}
 
-      {/* My Location button. Hidden when the map is not following the
-          viewer (venue dashboard): with no tracked position it could only
-          ever re-center on nothing, and a button that cannot succeed does
-          not render. */}
+      {/* My Location button. Hidden when the map is not following the viewer. */}
       {followUser && roomFor(FITS_MY_LOCATION) && (
       <button aria-label="My Location" className="hit44"
         onClick={() => window.__flockGoToMyLocation && window.__flockGoToMyLocation()}
@@ -1772,7 +1597,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
         style={{ ...roundButton.style, bottom: '80px' }}
         title="My Location"
       >
-        {/* The blue stays on the map itself, on your dot. */}
         {Icons.locate('var(--text-primary)', 22)}
       </button>
       )}
@@ -1823,7 +1647,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
   );
 });
 
-// "Reload the map" builds a new map in a new box, so nothing of the one that failed is left behind.
+// A new map in a new box, so nothing of the one that failed is left behind.
 const MapLibreMapViewWithRetry = (props) => {
   const [attempt, setAttempt] = useState(0);
   const rebuild = useCallback(() => setAttempt((n) => n + 1), []);
