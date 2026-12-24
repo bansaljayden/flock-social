@@ -5,41 +5,29 @@ import { turnOnNotifications } from '../components/ui/NotifyAsk';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 import { canRecrop } from '../lib/avatarImage';
-// The You tab's stat tiles and the trusted contacts list, while they load.
 import { SkeletonBar, SkeletonRow, SkeletonStatus } from '../components/ui/Skeleton';
 import EditProfileForm from '../components/EditProfileForm';
 import OAuthReconfirm, { canReconfirmHere, PROVIDER_NAMES } from '../components/auth/OAuthReconfirm';
 import { isNativeShell } from '../lib/nativeShell';
-// The real version and build at the foot of the screen (lib/appVersion.js).
 import { initialVersionLine, readVersionLine } from '../lib/appVersion';
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
 import useRestoredPage from '../hooks/useRestoredPage';
 import { initialOf } from '../lib/initialOf';
-// REACT_APP_PURCHASES=off (sells nothing): no Pro row, no Pro badge, and the
-// subscription note on deletion is a plain App Store warning for an account
-// that has Pro. lib/purchasesBuild.js has the rules. With purchases on, the
-// note inside the app is the App Store half alone, never the website's, and
-// the App Store build (iap) carries only that half: its Pro row is the App
-// Store one, with no link to /pro and no Stripe billing buttons.
+// lib/purchasesBuild.js has the rules for what each build may sell. Inside the app the subscription
+// note is the App Store half alone.
 
-// A deletion refused over billing, said without naming a plan. The sentence
-// from the server names a Flock Pro web subscription or Roost
-// (backend/routes/users.js, DELETE /me), which the web shows as it is; a build
-// that does not sell on the web (off, and iap, the App Store one) shows these
-// instead, keyed by the code the server sends with it. Each keeps what the person needs
-// to know: whether the account is gone, and whether a subscription is still
-// running.
+// The server's sentence names a web subscription, so a build that does not sell on the web shows
+// these instead, keyed by the server's code. Each says whether the account is gone and whether a
+// subscription still runs.
 export const DELETE_BILLING_NEUTRAL = {
   SUBSCRIPTION_NOT_CANCELLED: 'Your account was not deleted. A subscription on it could not be cancelled just now and is still active. Try again in a minute.',
   SUBSCRIPTION_CANCELLED_ACCOUNT_KEPT: 'Your subscription was cancelled, but your account could not be deleted just now. Try again in a minute.',
   SUBSCRIPTION_PARTLY_CANCELLED: 'Your account was not deleted. Some of its billing was cancelled, and a subscription that could not be cancelled just now is still active. Try again in a minute.',
 };
 
-/** "share usage analytics", the account's own switch for product analytics. */
 function UsageAnalyticsRow({ Toggle, colors }) {
-  // The answer this page already read at sign-in, so the switch is drawn in the right
-  // place the first time.
+  // The answer this page read at sign-in, so the switch starts in the right place.
   const [optOut, setOptOut] = React.useState(() => {
     const known = knownAnalyticsChoice();
     return known ? known.optOut : null;
@@ -47,8 +35,7 @@ function UsageAnalyticsRow({ Toggle, colors }) {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState('');
   const live = React.useRef(true);
-  // Taps since this row mounted. A read that began before a tap answers for a
-  // moment that has passed, so its value is not drawn over the tap's.
+  // Taps since this row mounted: a read that began before one is not drawn over it.
   const taps = React.useRef(0);
   React.useEffect(() => {
     live.current = true;
@@ -60,7 +47,6 @@ function UsageAnalyticsRow({ Toggle, colors }) {
     return () => { live.current = false; };
   }, []);
 
-  // The switch moves on the tap and the server's answer settles it.
   const flip = async () => {
     if (busy || optOut === null) return;
     taps.current += 1;
@@ -76,8 +62,7 @@ function UsageAnalyticsRow({ Toggle, colors }) {
       if (!live.current) return;
       setOptOut(before);
       if (err?.sessionExpired) return;
-      // Off already took effect on this page before the request went out, so
-      // the sentence says so; the switch goes back to where the account is.
+      // Off already took effect on this page before the request went out, so the sentence says so.
       setError(turningOff
         ? 'That did not save to your account. Nothing more is sent until you next open Flock, so try again to keep it off.'
         : userMessage(err, 'That did not save. Try again.'));
@@ -102,8 +87,7 @@ function UsageAnalyticsRow({ Toggle, colors }) {
   );
 }
 
-/** "how friends pay you back". Each box starts from the account, whichever way the page was
- *  opened, and Save sends only the ones typed in, so it cannot empty the others. */
+/** Save sends only the boxes typed in, so it cannot empty the others. */
 function PayBackHandles({ SearchInputLocal, authUser, colors, confirmClick, needsEmailVerification, onUserUpdated, showToast, styles }) {
   const [typed, setTyped] = React.useState({});
   const [saving, setSaving] = React.useState(false);
@@ -143,8 +127,7 @@ function PayBackHandles({ SearchInputLocal, authUser, colors, confirmClick, need
 
       <div style={{ marginBottom: '16px' }}>
         <label style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px', display: 'block' }}>Zelle</label>
-        {/* Trimmed, unlike the other two, which strip whitespace already
-            through their character filter. */}
+        {/* The other two strip whitespace already through their character filter. */}
         <SearchInputLocal aria-label="Zelle email or phone number" type="text" initialValue={held('zelle_identifier')} onCommit={type('zelle_identifier')} transform={(v) => v.trim().slice(0, 255)} placeholder="email or phone number" style={{ ...styles.input, width: '100%', boxSizing: 'border-box' }} autoComplete="off" />
       </div>
 
@@ -155,22 +138,17 @@ function PayBackHandles({ SearchInputLocal, authUser, colors, confirmClick, need
   );
 }
 
-// The two switches on Invites and Quick Add.
 export const INVITES_SWITCH = 'Only friends can invite me to flocks';
 export const SUGGESTIONS_SWITCH = 'Show me in Quick Add';
 
-// The server's answer in the one shape the switches draw, or null for an
-// answer that is not that shape: a switch is never drawn from a guess.
+// Null for an answer in any other shape: a switch is never drawn from a guess.
 function readPrivacy(data) {
   if (!data || (data.invitesFrom !== 'friends' && data.invitesFrom !== 'everyone')) return null;
   if (typeof data.showInSuggestions !== 'boolean') return null;
   return { invitesFrom: data.invitesFrom, showInSuggestions: data.showInSuggestions };
 }
 
-/**
- * "invites and quick add", who can put this account on a plan and whether Flock suggests
- * it to people who are not its friends.
- */
+/** Who can put this account on a plan, and whether Flock suggests it to strangers. */
 function InvitesAndSuggestions({ Toggle, colors, styles }) {
   const [settings, setSettings] = React.useState(null);
   const [loadError, setLoadError] = React.useState('');
@@ -197,8 +175,7 @@ function InvitesAndSuggestions({ Toggle, colors, styles }) {
     return () => { live.current = false; };
   }, [load]);
 
-  // `patch` is both the request body and where the switch heads while it is
-  // out: the server's field names are the ones the switches are drawn from.
+  // `patch` is both the request body and where the switch heads while it is out.
   const change = async (patch) => {
     if (busyRef.current || !settings) return;
     busyRef.current = true;
@@ -224,7 +201,6 @@ function InvitesAndSuggestions({ Toggle, colors, styles }) {
   const flipInvites = () => change({ invitesFrom: friendsOnly ? 'everyone' : 'friends' });
   const flipSuggestions = () => change({ showInSuggestions: !suggested });
 
-  // Until the answer is in, the switch's own shape stands where it will be.
   const control = (label, on, onChange) => (settings
     ? <Toggle label={label} on={on} onChange={() => { if (!busy) onChange(); }} />
     : <SkeletonBar width={44} height={24} radius="var(--r-pill)" />);
@@ -266,15 +242,12 @@ function InvitesAndSuggestions({ Toggle, colors, styles }) {
 }
 
 export default function ProfileSettings({
-  // Module-level helpers, constants and components that live in App.js and are shared
-  // with screens other than this one, so they stay declared there and arrive here.
   DialogBehavior,
   ListSkeleton,
   PROFILE_SUBSCREEN_TITLES,
   SearchInputLocal,
   openExternal,
   sessionEndCopy,
-  // Everything else is declared in FlockAppInner and stays declared there.
   BottomNav,
   SafetyButton,
   Toggle,
@@ -395,11 +368,9 @@ export default function ProfileSettings({
   userMode,
   userStatsLoaded,
 }) {
-    // Above the branch, because a hook has to run on every render; the ref is only
-    // attached to the root of a page, so on the You tab itself there is nothing to swipe.
+    // Above the branch, because a hook has to run on every render.
     const backToYou = () => setProfileScreen('main');
     const edgeBack = useEdgeSwipeBack(backToYou);
-    // The Interests field, so Add with nothing typed can send the tap there.
     const interestInputRef = React.useRef(null);
     const addInterest = (typed) => {
       const draft = typed.trim();
@@ -409,25 +380,19 @@ export default function ProfileSettings({
       setNewInterest('');
       return true;
     };
-    // A settings page's fields stay above the keyboard (Interests, the
-    // pay-back handles, Edit profile).
+    // A settings page's fields stay above the keyboard.
     const pageRef = React.useRef(null);
     const kbSpacerRef = React.useRef(null);
     useScrollBoxKeyboard(pageRef, kbSpacerRef);
-    // The same for the two boxes that ask for a password.
     const exportBoxRef = React.useRef(null);
     const exportRoomRef = React.useRef(null);
     useScrollBoxKeyboard(exportBoxRef, exportRoomRef);
     const deleteBoxRef = React.useRef(null);
     const deleteRoomRef = React.useRef(null);
     useScrollBoxKeyboard(deleteBoxRef, deleteRoomRef);
-    // "Sign out everywhere" while the server is asked, so the row says so from
-    // the tap instead of sitting still. The ref is the double-tap guard, read
-    // first because two taps can land before a repaint. Above the branch with
-    // the other hooks.
+    // The ref is the double-tap guard, read first because two taps can land before a repaint.
     const [signingOutEverywhere, setSigningOutEverywhere] = React.useState(false);
     const signOutAllRef = React.useRef(false);
-    // The same for push Set up while the phone is asked.
     const [pushSettingUp, setPushSettingUp] = React.useState(false);
     const pushSetUpRef = React.useRef(false);
     if (profileScreen !== 'main') {
@@ -442,8 +407,8 @@ export default function ProfileSettings({
               const editProfileFormProps = {
                 authUser,
                 colors,
-                // The shell's copy of the account is a prop that never refreshes, and
-                // this form is the one screen that can move the ADDRESS on it.
+                // The shell's copy of the account never refreshes, and this form can move its
+                // address.
                 onUserUpdated,
                 profileBio,
                 profileName,
@@ -463,37 +428,30 @@ export default function ProfileSettings({
             })()}
             {profileScreen === 'safety' && (
               <div>
-                {/* Safety toggle */}
                 <div style={styles.card}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
                     <div>
                       <p style={{ fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy, margin: 0 }}>SOS button</p>
-                      {/* Say the true thing, on the one screen where a wrong sentence
-                          costs the most. */}
+                      {/* The true thing, on the one screen where a wrong sentence costs the
+                          most. */}
                       <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0 }}>Turning this off hides the emergency SOS button everywhere in the app.</p>
                     </div>
                     <Toggle label="SOS button" on={safetyOn} onChange={() => setSafetyEnabled(!safetyOn)} />
                   </div>
                 </div>
 
-                {/* Info card */}
                 <div style={{ ...styles.card, display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
                   <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', background: 'var(--accent-red-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{Icons.shield(colors.red, 18)}</div>
                   <div>
-                    {/* Titled for what it explains. */}
                     <p style={{ fontWeight: '600', fontSize: 'var(--t-label)', color: colors.navy, margin: '0 0 4px' }}>How SOS works</p>
                     <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.4' }}>Trusted contacts get an email when you press SOS. It includes your location if your phone has a fix at the time, and Flock keeps trying for one just after. People on a confirmed plan with you around now also get an alert in the app, with the same location.</p>
                   </div>
                 </div>
 
-                {/* Trusted contacts list */}
                 <div style={styles.card}>
-                  {/* A "(0)" over a list nobody could fetch is the same false claim as
-                      the empty state underneath it. */}
+                  {/* A "(0)" over a list nobody could fetch is a false claim. */}
                   <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontWeight: '600', fontSize: 'var(--t-title)', color: colors.navy, margin: '0 0 12px' }}>Trusted contacts{trustedContactsLoaded ? ` (${trustedContacts.length})` : ''}</h2>
 
-                  {/* The rows that are coming, in the row's shape: the 40px initial, the
-                      name and number lines, Edit and Remove, ruled like the list. */}
                   {safetyLoading && trustedContacts.length === 0 && (
                     <SkeletonStatus label="Loading your trusted contacts">
                       {['42%', '34%'].map((w) => (
@@ -502,7 +460,6 @@ export default function ProfileSettings({
                     </SkeletonStatus>
                   )}
 
-                  {/* A failed read, said out loud, with the retry beside it. */}
                   {!safetyLoading && trustedContactsError && (
                     <BirdNote
                       layout="row"
@@ -530,7 +487,6 @@ export default function ProfileSettings({
                         <p style={{ fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy, margin: 0 }}>{c.contact_name}</p>
                         <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{c.contact_phone}</p>
                         {c.contact_email && <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '1px 0 0' }}>{c.contact_email}</p>}
-                        {/* Email is the only channel an SOS has. */}
                         {c.contact_email && c.email_deliverable === false && (
                           <p style={{ fontSize: 'var(--t-meta)', color: colors.redText, fontWeight: '600', margin: '3px 0 0' }}>
                             Mail to this address has been failing. Check it with them and update it, or alerts may not arrive.
@@ -543,20 +499,14 @@ export default function ProfileSettings({
                     </div>
                   ))}
 
-                  {/* Add contact button */}
                   <button className="hit44 glass-btn glass-secondary" onClick={() => setShowAddContact(true)} style={{ width: '100%', padding: '12px', borderRadius: 'var(--r-sm)', border: `2px dashed ${colors.creamDark}`, backgroundColor: 'transparent', color: colors.navy, fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', marginTop: '12px' }}>
                     {Icons.plus(colors.navy, 14)} Add trusted contact
                   </button>
                 </div>
 
-                {/* Add Contact Modal */}
                 {showAddContact && (
-                  /* Four fields and Save at the bottom, and with the WebView's resize off
-                     the keyboard covered the lower two and the button. */
+                  /* Without this the keyboard covers the lower two fields and Save. */
                   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'flex-end', zIndex: 1000, paddingBottom: 'max(var(--cb-height, 0px), var(--kb-inset, 0px))', transition: 'padding-bottom 250ms cubic-bezier(0.38, 0.7, 0.125, 1)', boxSizing: 'border-box' }}>
-                    {/* A four-field form sheet over the safety settings, and until now it
-                        moved no focus, answered no Escape and let Tab walk out into the
-                        settings list behind it. */}
                     <DialogBehavior
                       onClose={() => { setShowAddContact(false); setEditingContact(null); setNewContact({ name: '', phone: '', email: '', relationship: '' }); }}
                       label={editingContact ? 'Edit contact' : 'Add trusted contact'}
@@ -628,8 +578,8 @@ export default function ProfileSettings({
                   </div>
                 )}
 
-                {/* Deliberately not gated on blockedError: a failed refresh should not
-                    delete the list the user is looking at. */}
+                {/* Not gated on blockedError: a failed refresh should not delete the list on
+                    screen. */}
                 {blockedUsers.length > 0 && (
                   <div style={styles.card}>
                     <h2 style={{ fontWeight: '700', fontSize: 'var(--t-title)', color: colors.navy, margin: '0 0 4px' }}>Blocked ({blockedUsers.length})</h2>
@@ -647,11 +597,9 @@ export default function ProfileSettings({
                             <p style={{ fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.name || 'Deleted account'}</p>
                             {b.created_at && <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '2px 0 0' }}>Blocked {new Date(b.created_at).toLocaleDateString('en-US')}</p>}
                           </div>
-                          {/* The row is only ever removed by a confirmed unblock. */}
                           <button
                             className="hit44"
-                            // Every row's button reads "Unblock", so on its own
-                            // it tells a screen reader nothing about which one.
+                            // "Unblock" alone tells a screen reader nothing about which row.
                             aria-label={`Unblock ${b.name || 'this account'}`}
                             disabled={busy}
                             onClick={() => setUnblockTarget(b)}
@@ -694,13 +642,11 @@ export default function ProfileSettings({
                     </div>
                   )}
 
-                  {/* The number is added in Edit Profile and nowhere else, so this is a
-                      real destination rather than a sentence with no door behind it. */}
+                  {/* The number is added in Edit Profile and nowhere else. */}
                   {(phoneDiscoveryNeedsNumber || (!profilePhone && phoneDiscoverable === false)) && (
                     <div style={{ marginTop: '12px' }}>
-                      {/* A refusal with a number on file is the number's shape (no area
-                          code, or another country's national form), and "there is no
-                          number" would be untrue there. */}
+                      {/* A refusal with a number on file is about the number's shape, not a
+                          missing one. */}
                       <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 8px', lineHeight: '1.4' }}>{profilePhone
                         ? 'The number on your account needs its area code, or a + and country code, before it can be matched.'
                         : 'There is no phone number on your account yet. Add one in Edit Profile and this switch will have something to match against.'}</p>
@@ -719,11 +665,9 @@ export default function ProfileSettings({
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
                     <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{Icons.birdie(colors.navy, 16)}</div>
                     <h2 style={{ flex: 1, minWidth: 0, fontWeight: '700', fontSize: 'var(--t-label)', color: colors.navy, margin: 0, lineHeight: 1.3 }}>Let Birdie use Google's Gemini</h2>
-                    {/* The same answer Birdie's own question records, and the way to take
-                        it back (DELETE /api/ai/consent). */}
+                    {/* The way to take Birdie's yes back (DELETE /api/ai/consent). */}
                     <Toggle label="Let Birdie use Google's Gemini" on={birdieConsented} onChange={() => { if (!birdieConsentBusy) answerBirdieConsent(!birdieConsented); }} />
                   </div>
-                  {/* The privacy policy states both conditions in the same words. */}
                   <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.5' }}>Birdie runs on Google's Gemini. To answer you, it sends Google your messages to Birdie, your first name, your age range if your account has one, and what you have open in Flock. It also sends your time zone with the date and time it is there, but only when your device reports its time zone. A yes to an earlier version of Birdie's question, which did not name them, keeps them out until you turn this off and on again. If location is on, your area goes too, rounded to about a kilometer. If you ask about your plans or friends, your plans and your friends' names go as well.</p>
                   {birdieConsentError && (
                     <div role="alert" style={{ marginTop: '12px', padding: '10px 12px', borderRadius: 'var(--r-sm)', backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)' }}>
@@ -785,17 +729,14 @@ export default function ProfileSettings({
                 styles={styles}
               />
             )}
-            {/* Room for the keyboard, sized by useScrollBoxKeyboard. Last, and
-                never given a style here. */}
+            {/* Sized by useScrollBoxKeyboard. Last, and never given a style here. */}
             <div ref={kbSpacerRef} aria-hidden="true" />
           </div>
-          {/* Removed; the header arrow goes back. */}
         </div>
       );
     }
 
-    // A read still out keeps its tile and its bar, a read that failed keeps its tile and
-    // its dash, and the flame is lit only for a streak above zero.
+    // A read still out keeps a bar, one that failed a dash; the flame is lit only above zero.
     const statsPending = (flocksLoading && flocks.length === 0 && !flocksError) || !userStatsLoaded;
     const statsNothingYet = !statsPending && !flocksError && flocks.length === 0 && friendCount === 0 && !(streak > 0) && reliabilityScore == null;
     return (
@@ -814,8 +755,6 @@ export default function ProfileSettings({
           ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', marginBottom: '12px' }}>
             {[{ l: 'Flocks', v: flocksError ? '\u2013' : flocks.length }, { l: 'Friends', v: friendCount ?? '\u2013' }, { l: 'Streak', v: streak ?? '\u2013', hasIcon: streak > 0 }, { l: 'Reliable', v: reliabilityScore != null ? `${Math.round(reliabilityScore)}%` : '–' }].map(s => {
-              // Until each read lands its number's place is a bar; a read that failed
-              // still shows the dash.
               const pending = s.l === 'Flocks' ? (flocksLoading && flocks.length === 0 && !flocksError) : !userStatsLoaded;
               return (
                 <div key={s.l} style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '8px', textAlign: 'center', boxShadow: 'var(--card-shadow-sm)' }}>
@@ -834,16 +773,12 @@ export default function ProfileSettings({
           </div>
           )}
 
-          {/* Add Friends Button */}
           <button className="hit44 glass-btn glass-secondary" onClick={() => setCurrentScreen('addFriends')} style={{ width: '100%', padding: '14px', borderRadius: 'var(--r-md)', border: 'none', background: 'var(--bg-card-solid)', color: colors.navy, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)', position: 'relative', overflow: 'hidden' }}>
-            {/* Repainted in the same language as the grouped rows below it, which is the
-                one visual system this screen has. */}
             <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.userPlus(colors.navy, 18)}</div>
             <div style={{ flex: 1, textAlign: 'left' }}>
               <span className="shimmer-text" style={{ fontWeight: '600', fontSize: 'var(--t-body)', display: 'block' }}>Add friends</span>
             </div>
-            {/* The requests waiting, in the badge the tab bar and Add Friends' Requests
-                tab use: white figures on #B91C1C, 6.47:1 in both themes. */}
+            {/* White figures on #B91C1C, 6.47:1 in both themes. */}
             {pendingRequests.length > 0 && (
               <>
                 <span aria-hidden="true" style={{ minWidth: '18px', height: '18px', padding: '0 5px', boxSizing: 'border-box', flexShrink: 0, borderRadius: 'var(--r-pill)', backgroundColor: '#B91C1C', color: '#ffffff', fontSize: 'var(--t-micro)', fontWeight: '700', lineHeight: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{pendingRequests.length > 99 ? '99+' : pendingRequests.length}</span>
@@ -853,16 +788,12 @@ export default function ProfileSettings({
             <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>{Icons.chevronRight('var(--text-tertiary)', 14)}</span>
           </button>
 
-          {/* Grouped by what the rows are about, labels OUTSIDE the containers (rule 4),
-              groups separated by page background (rule 3). */}
           {[
             {
               g: 'Account',
               rows: [
                 { l: 'Edit profile', s: 'edit', icon: Icons.edit },
-                // The door the welcome screen promised. Owners and admins only.
                 ...((authUser?.role === 'venue_owner' || authUser?.role === 'admin') ? [{ l: 'Venue dashboard', s: 'venue', icon: Icons.mapPin }] : []),
-                // And the admin console, for the one account that has it.
                 ...(authUser?.role === 'admin' ? [{ l: 'Admin dashboard', s: 'admin', icon: Icons.barChart }] : []),
                 { l: 'Interests', s: 'interests', icon: Icons.target, v: userInterests.length > 0 ? `${userInterests.length} interest${userInterests.length === 1 ? '' : 's'}` : 'None yet' },
                 { l: 'Pay-back handles', s: 'payment', icon: Icons.dollar, v: [authUser?.venmo_username && 'Venmo', authUser?.cashapp_cashtag && 'Cash App', authUser?.zelle_identifier && 'Zelle'].filter(Boolean).join(', ') || 'Not set' },
@@ -872,23 +803,14 @@ export default function ProfileSettings({
             {
               g: 'Safety and privacy',
               rows: [
-                // "SOS and safety": a row called "Safety" sat inside the group
-                // called "Safety and privacy", and what it opens is the SOS
-                // button's trusted contacts and settings.
                 { l: 'SOS and safety', s: 'safety', icon: Icons.shield },
                 { l: 'Blocked accounts', s: 'blocked', icon: Icons.ban, v: blockedError ? null : (blockedUsers.length > 0 ? `${blockedUsers.length} ${blockedUsers.length === 1 ? 'person' : 'people'}` : 'None') },
-                // Who can add you to a flock, and whether Quick Add suggests
-                // you. The page reads the account's answer itself.
                 { l: 'Invites and Quick Add', s: 'invites', icon: Icons.userPlus },
-                // Nothing in contact discovery can find anybody until this is on, so it
-                // is the switch the feature runs on rather than polish.
+                // Contact discovery finds nobody until this is on.
                 { l: 'Find me by phone', s: 'phonediscovery', icon: Icons.phone, v: phoneDiscoverable === null ? null : (phoneDiscoverable ? 'On' : 'Off') },
-                // Where Birdie's yes to Gemini can be taken back. The panel
-                // asks once; this is the switch that answer lives behind.
+                // Where Birdie's yes to Gemini can be taken back.
                 { l: 'Birdie and Google Gemini', s: 'birdieai', icon: Icons.birdie, size: 16, v: birdieConsented ? 'On' : 'Off' },
               ],
-              // A switch rather than a row that opens a page, so it sits under the rows
-              // in the same card, drawn like the Device switches.
               tail: <UsageAnalyticsRow Toggle={Toggle} colors={colors} />,
             },
           ].map(group => (
@@ -910,7 +832,6 @@ export default function ProfileSettings({
 
           <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-tertiary)', margin: '0 0 6px' }}>Device</h4>
           <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', boxShadow: 'var(--card-shadow-sm)', overflow: 'hidden' }}>
-            {/* Location Toggle */}
             <div style={{ width: '100%', padding: '12px', backgroundColor: 'var(--bg-card-solid)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.mapPin(colors.navy, 18)}</div>
@@ -921,21 +842,17 @@ export default function ProfileSettings({
                 <Toggle label="Location services" on={locationEnabled} onChange={() => toggleLocation(!locationEnabled)} />
               </div>
             </div>
-            {/* Smart night mode */}
             <div style={{ width: '100%', padding: '12px', backgroundColor: 'var(--bg-card-solid)', borderTop: '1px solid var(--border-light)' }}>
-              {/* Auto Night Mode toggle */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.moon(colors.navy, 18)}</div>
                 <span style={{ flex: 1, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Smart night mode</span>
                 <Toggle label="Smart night mode" on={themeMode === 'auto'} onChange={() => setAutoMode(themeMode !== 'auto')} />
               </div>
-              {/* Night mode active badge */}
               {themeMode === 'auto' && isNightModeActive && (
                 <div style={{ marginTop: '8px', marginLeft: '44px', display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--accent-purple-bg)', fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--accent-purple-text)' }}>
                   {Icons.moon('var(--accent-purple-text)', 12)} Night mode active
                 </div>
               )}
-              {/* Manual dark mode toggle — only when auto is off */}
               {themeMode !== 'auto' && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--border-light)' }}>
                   <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{isDark ? Icons.moon(colors.navy, 18) : Icons.sun(colors.navy, 18)}</div>
@@ -944,7 +861,6 @@ export default function ProfileSettings({
                 </div>
               )}
             </div>
-            {/* Notifications */}
             <div style={{ width: '100%', padding: '12px', backgroundColor: 'var(--bg-card-solid)', borderTop: '1px solid var(--border-light)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.bell(colors.navy, 18)}</div>
@@ -952,8 +868,7 @@ export default function ProfileSettings({
                 {notifStatus === 'granted' ? (
                   <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--accent-green-text)' }}>On</span>
                 ) : notifStatus === 'denied' || notifStatus === 'unsupported' ? (
-                  // The note under it says where to go, because "Blocked" on its own is a
-                  // dead end wearing a status label.
+                  // The note under it says where to go: "Blocked" alone is a dead end.
                   <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>
                     {window.Capacitor?.isNativePlatform?.() === true ? 'Blocked in Settings' : notifStatus === 'unsupported' ? 'Not available in this browser' : 'Blocked in browser'}
                   </span>
@@ -979,8 +894,8 @@ export default function ProfileSettings({
                     : 'Turn them back on in your browser, under site settings for this page.'}
                 </p>
               )}
-              {/* This switch controls ONLY the pre-peak crowd push
-                  (backend/services/crowdAlerts.js), so the label stays that narrow. */}
+              {/* Controls ONLY the pre-peak crowd push (backend/services/crowdAlerts.js), so
+                  the label stays that narrow. */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--border-light)' }}>
                 <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.users(colors.navy, 18)}</div>
                 <div style={{ flex: 1 }}>
@@ -1002,7 +917,6 @@ export default function ProfileSettings({
 
             {(process.env.REACT_APP_PURCHASES !== 'off') && <ProRow isPro={isPro} entitlements={entitlements} colors={colors} setPaywallTrigger={setPaywallTrigger} showToast={showToast} />}
             <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-tertiary)', margin: '20px 0 6px' }}>Sign out and your data</h4>
-            {/* Every device at once. */}
             <button className="hit44 glass-btn glass-secondary" disabled={signingOutEverywhere} aria-busy={signingOutEverywhere || undefined} onClick={async () => {
               // The server call is the only thing that signs the other devices out.
               if (signOutAllRef.current) return;
@@ -1027,43 +941,35 @@ export default function ProfileSettings({
             </button>
             <button className="hit44 glass-btn glass-danger" onClick={() => { if (onLogout) onLogout(); }} style={{ width: '100%', minHeight: '44px', marginTop: '16px', padding: '12px', textAlign: 'left', borderRadius: 'var(--r-md)', display: 'flex', alignItems: 'center', gap: '12px', border: 'none', cursor: 'pointer' }}>
               {Icons.logout('#ffffff', 18)}
-              {/* "Sign out", the verb the button above it and every session message in
-                  App.js already use. */}
               <span style={{ fontWeight: '600', fontSize: 'var(--t-body)' }}>Sign out</span>
             </button>
-            {/* Your data, before you decide anything else about the account. */}
             <button className="hit44 press-row" onClick={() => { setExportPassword(''); setExportError(''); setExportNeedsReauth(false); setShowExportData(true); }} style={{ width: '100%', marginTop: '10px', padding: '12px', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text-tertiary)' }}>
               {Icons.download('var(--text-tertiary)', 18)}
               <span style={{ fontWeight: '600', fontSize: 'var(--t-body)' }}>Get a copy of my data</span>
             </button>
 
-            {/* Delete account (Apple Guideline 5.1.1(v)) — permanent, in-app */}
+            {/* Delete account (Apple Guideline 5.1.1(v)): permanent, in-app. */}
             <button className="hit44 press-row" onClick={() => { setDeleteConfirmText(''); setDeletePassword(''); setDeleteError(''); setDeleteNeedsReauth(false); setShowDeleteAccount(true); }} style={{ width: '100%', marginTop: '10px', padding: '12px', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text-tertiary)' }}>
               {Icons.trash('var(--text-tertiary)', 18)}
               <span style={{ fontWeight: '600', fontSize: 'var(--t-body)' }}>Delete account</span>
             </button>
 
-          {/* Get a copy of my data. Same proof of identity deletion asks for,
-              and for a comparable reason: this file is every message, every
-              flock and every trusted contact in one place, so a stolen 24h
-              token must not be enough to lift it. */}
+          {/* Same proof of identity as deletion: this file is every message, flock and trusted
+              contact, so a stolen token must not lift it. */}
           {showExportData && (
             <div ref={exportBoxRef} data-kb-scroll="" onClick={() => !exportingData && setShowExportData(false)} style={{ position: 'absolute', inset: 0, zIndex: 210, backgroundColor: 'rgba(0,0,0,0.5)', overflowY: 'auto', padding: '24px' }}>
             <DialogBehavior onClose={() => setShowExportData(false)} label="Get a copy of my data" />
-              {/* Centred by a wrapper, not by the box: in a flex box the room
-                  for the keyboard would be squeezed back to nothing. */}
+              {/* Centred by a wrapper: in a flex box the room for the keyboard would be
+                  squeezed to nothing. */}
               <div style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <div data-kb-keep="" onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: '360px', boxSizing: 'border-box', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', padding: '22px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', fontFamily: "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif" }}>
                 <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: 'var(--text-primary)', margin: '0 0 8px' }}>Get a copy of my data</h3>
                 <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.5 }}>A JSON file with your profile, flocks, messages, votes, budgets, reviews, check-ins, friends and trusted contacts. Photos in messages and your profile photo are not included; they stay visible in the app. Our Privacy Policy lists the few things left out and why.</p>
-                {/* Identity is already proven and the data is in hand, so the box goes
-                    and one more tap hands it over. */}
+                {/* Identity is proven and the data is in hand, so one more tap hands it over. */}
                 {exportReady && (
                   <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 12px', lineHeight: 1.5 }}>Your data is ready. Tap Save my data to choose where it goes.</p>
                 )}
-                {/* An Apple or Google account has no password here, and the box invited
-                    them to type the one they use with Apple or Google into Flock, which
-                    the server then ignored. */}
+                {/* An Apple or Google account has no password here. */}
                 {!exportReady && !exportNeedsReauth && !(authUser?.sign_in_method && authUser.sign_in_method !== 'password') && (
                   <SearchInputLocal
                     type="password"
@@ -1077,7 +983,7 @@ export default function ProfileSettings({
                   />
                 )}
                 {/* An Apple or Google session older than five minutes is not proof enough
-                    for this file (routes/users.js hasFreshSession). */}
+                    (routes/users.js hasFreshSession). */}
                 {exportNeedsReauth && (
                   <div role="alert" style={{ padding: '12px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--accent-amber-bg)', marginBottom: '12px' }}>
                     <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--accent-amber-text)', margin: '0 0 4px' }}>{canReconfirmHere(authUser?.sign_in_method) ? "Confirm it's you first" : 'Sign in again first'}</p>
@@ -1108,7 +1014,7 @@ export default function ProfileSettings({
               <div ref={exportRoomRef} aria-hidden="true" />
             </div>
           )}
-          {/* Delete-account confirmation — requires typing DELETE; hard-delete is irreversible */}
+          {/* Requires typing DELETE; a hard delete is irreversible. */}
           {showDeleteAccount && (
             <div ref={deleteBoxRef} data-kb-scroll="" onClick={() => !deletingAccount && setShowDeleteAccount(false)} style={{ position: 'absolute', inset: 0, zIndex: 210, backgroundColor: 'rgba(0,0,0,0.5)', overflowY: 'auto', padding: '24px' }}>
             <DialogBehavior onClose={() => setShowDeleteAccount(false)} label="Delete account" />
@@ -1116,13 +1022,9 @@ export default function ProfileSettings({
               <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: '360px', boxSizing: 'border-box', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', padding: '22px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', fontFamily: "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif" }}>
                 <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: 'var(--text-primary)', margin: '0 0 8px' }}>Delete your account?</h3>
                 <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.5 }}>This permanently deletes your account, messages, friends and payment settings. <strong>Any flock you created is deleted for everyone in it</strong>, along with its chat and votes, and they are told it was cancelled. The exception is a plan whose bill somebody else paid and somebody besides you still owes on, which passes to the person who paid, or to another member if they have left the plan or been banned. Your direct messages disappear from the other person's app too. A few things are kept, and our Privacy Policy lists them. <strong>This cannot be undone.</strong></p>
-                {/* Shown to an account that is Pro or whose Pro could not be read
-                    (entitlementsUnknown), so a paying account never loses it to a failed request.
-                    Apple expects it said that deleting the account does not cancel an App Store
-                    subscription.
-                    Inside the app it names no website (3.1.1) and says both halves: Pro from the
-                    App Store renews until it is cancelled in Apple ID settings, and one Flock bills
-                    directly ends with the account (backend/routes/users.js). */}
+                {/* Shown to an account that is Pro or whose Pro could not be read. Apple
+                    expects it said that deleting the account does not cancel an App Store
+                    subscription; inside the app it names no website (3.1.1). */}
                 {(process.env.REACT_APP_PURCHASES !== 'off') ? ((process.env.REACT_APP_PURCHASES === 'iap' || isNativeShell()) ? ((isPro || entitlementsUnknown) && (
                   <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.5 }}>Deleting your account does not cancel Flock Pro bought in the App Store. It keeps renewing until you cancel it in your Apple ID settings, under Subscriptions. If Flock bills you directly, your subscription is cancelled with the account.</p>
                 )) : ((entitlements?.paywallEnabled || isPro) && (
@@ -1130,14 +1032,11 @@ export default function ProfileSettings({
                 ))) : ((isPro || entitlementsUnknown) && (
                   <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.5 }}>Deleting your account does not cancel a subscription paid through the App Store. Cancel it first in the Settings app: tap your name, then Subscriptions.</p>
                 ))}
-                {/* Both inputs below close the keyboard on Return (enterKeyHint done + blur). In
-                    WKWebView a tap on a button does not blur a focused field, so the keyboard would
-                    cover Cancel and the confirm button.
-                    Deletion always stays possible; it just needs proof it is really you. */}
+                {/* Both inputs close the keyboard on Return: in WKWebView a tap on a button
+                    does not blur a field, so the keys would cover the confirm button. */}
                 {!deleteNeedsReauth && !(authUser?.sign_in_method && authUser.sign_in_method !== 'password') && (
                   <>
                     <label htmlFor="delete-password" style={{ display: 'block', fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', margin: '0 0 6px' }}>Your password</label>
-                    {/* Typed in the box and published to App.js on a pause. */}
                     <SearchInputLocal
                       id="delete-password"
                       type="password"
@@ -1155,9 +1054,8 @@ export default function ProfileSettings({
                 {/* This panel answers a server 403 in a destructive flow. */}
                 {deleteNeedsReauth && (
                   <div role="alert" tabIndex={-1} ref={deleteAlertRef} style={{ padding: '12px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--accent-amber-bg)', marginBottom: '14px' }}>
-                    {/* Guideline 5.1.1(v) wants deletion easy to finish, and "sign out,
-                        sign back in, then come straight here" sent the person out of the
-                        app to do it. */}
+                    {/* Guideline 5.1.1(v): deletion must be easy to finish, so the person signs
+                        in again here. */}
                     <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--accent-amber-text)', margin: '0 0 4px' }}>{canReconfirmHere(authUser?.sign_in_method) ? "Confirm it's you first" : 'Sign in again first'}</p>
                     {canReconfirmHere(authUser?.sign_in_method) ? (
                       <>
@@ -1180,10 +1078,8 @@ export default function ProfileSettings({
                 )}
 
                 <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', margin: '0 0 6px' }}>Type <strong>DELETE</strong> to confirm</p>
-                {/* This one stays controlled by App.js, unlike the password above it and
-                    every other field on this screen. */}
-                {/* Kept above the keys together: the field, and the button the
-                    word is typed for. */}
+                {/* Controlled by App.js, unlike every other field on this screen. */}
+                {/* The field and the button it is typed for stay above the keys together. */}
                 <div data-kb-keep="">
                 <input aria-label="Type DELETE to confirm" value={deleteConfirmText} onChange={(e) => setDeleteConfirmText(e.target.value)} placeholder="DELETE" autoCapitalize="characters" enterKeyHint="done" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} style={{ width: '100%', boxSizing: 'border-box', padding: '12px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-hover)', color: 'var(--text-primary)', fontSize: 'var(--t-body)', outline: 'none', marginBottom: '16px', fontFamily: 'inherit' }} />
                 <div style={{ display: 'flex', gap: '10px' }}>
@@ -1197,8 +1093,8 @@ export default function ProfileSettings({
                       try {
                         await deleteAccount(deletePassword || undefined);
                         setShowDeleteAccount(false);
-                        // setAuthUser(null) unmounts this tree in the same commit, so a
-                        // toast raised on it is never painted.
+                        // setAuthUser(null) unmounts this tree in the same commit, so a toast here
+                        // is never painted.
                         if (onLogout) onLogout(sessionEndCopy('account_deleted'));
                       } catch (err) {
                         const reauth = err?.data?.reauthRequired;
@@ -1212,8 +1108,7 @@ export default function ProfileSettings({
                           }
                         }
                         if (err?.status === 429) {
-                          // The server names the real window (utils/retryAfter.js in the
-                          // backend) and api.js carries that sentence.
+                          // The server's sentence names the real window.
                           setDeleteError(userMessage(err, 'Too many tries. Wait a few minutes and try again.'));
                         } else if (reauth === 'reauth') {
                           setDeleteNeedsReauth(true);
@@ -1238,10 +1133,6 @@ export default function ProfileSettings({
             </div>
           )}
 
-          {/* The Admin and Venue Dashboard doors are rows under Account above
-              (openAdminDashboard, openVenueDashboard). */}
-
-          {/* Switch Mode Button — only show if user has multiple modes */}
           {userMode && (authUser?.role === 'venue_owner' || authUser?.role === 'admin') && (
             <button className="hit44"
               onClick={switchMode}
@@ -1298,8 +1189,7 @@ export default function ProfileSettings({
     );
 }
 
-// Which build this is, said at the foot of the screen: "Flock 1.0.1 (50)" on the iPhone,
-// read from iOS, and the web build's commit on the web.
+// "Flock 1.0.1 (50)" on the iPhone, the web build's commit on the web.
 function VersionLine() {
   const [line, setLine] = React.useState(() => initialVersionLine());
   React.useEffect(() => {
@@ -1310,35 +1200,26 @@ function VersionLine() {
   return <p data-version-line="true" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', marginTop: '16px', textAlign: 'center' }}>{line}</p>;
 }
 
-// Apple's own page for a person's subscriptions. Capacitor hands a window.open
-// to UIApplication.open, so on the phone this opens the App Store screen rather
-// than loading inside the app.
+// Capacitor hands a window.open to UIApplication.open, so on the phone this opens the App Store
+// screen.
 const APPLE_SUBSCRIPTIONS_URL = 'https://apps.apple.com/account/subscriptions';
 
-/* The Flock Pro row. Its own component, because it needs GET /api/pro/status and ProfileSettings
-   returns early for its subscreens; at module level, for the remount rule remountedSurfaces.test.js
-   pins.
-   On the web a subscriber gets Cancel subscription (or Keep Pro once it is set to end) and Payment
-   method and invoices. Anyone not Pro gets a link to /pro, only while checkout is on. */
+/* Its own component at module level: remountedSurfaces.test.js pins the remount rule. Only
+   somebody not Pro gets the link to /pro, and only while checkout is on. */
 export function ProRow(props) {
-  // Nothing at all, and no /status read, in a REACT_APP_PURCHASES=off build.
   if (!(process.env.REACT_APP_PURCHASES !== 'off')) return null;
   return <ProRowInner {...props} />;
 }
 
 function ProRowInner({ isPro, entitlements, colors, setPaywallTrigger, showToast }) {
-  // Spelled out so the App Store build drops the web half below: the link to
-  // /pro and Stripe's cancel, resume and billing buttons (lib/purchasesBuild.js).
+  // Spelled out so the App Store build drops the web half below (lib/purchasesBuild.js).
   const native = process.env.REACT_APP_PURCHASES === 'iap' || isNativeShell();
   const [status, setStatus] = React.useState(null);
   const [statusFailed, setStatusFailed] = React.useState(false);
-  // 'portal', 'cancel' or 'resume' while one is in flight; every button waits
-  // and only the one pressed says what it is doing.
+  // 'portal', 'cancel' or 'resume' while one is in flight; every button waits.
   const [pending, setPending] = React.useState(null);
-  // The cancel step asks once before it acts.
   const [confirming, setConfirming] = React.useState(false);
-  // Only the newest read may write, so neither a retry nor a re-read after Pro
-  // changes can be overwritten by the late answer to an older one.
+  // Only the newest read may write.
   const statusRead = React.useRef(0);
   const loadStatus = React.useCallback(() => {
     const read = ++statusRead.current;
@@ -1348,8 +1229,8 @@ function ProRowInner({ isPro, entitlements, colors, setPaywallTrigger, showToast
       .catch(() => { if (read === statusRead.current) setStatusFailed(true); });
   }, []);
   React.useEffect(() => {
-    // Natively, /status only matters once somebody is Pro: it says whether
-    // the purchase was a web one. Nothing on the native row sells anything.
+    // Natively, /status only says whether the purchase was a web one. Nothing on the native row
+    // sells anything.
     if (native && !isPro) return;
     loadStatus();
   }, [native, isPro, loadStatus]);
@@ -1365,8 +1246,7 @@ function ProRowInner({ isPro, entitlements, colors, setPaywallTrigger, showToast
   const title = (text) => <span style={{ flex: 1, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>{text}</span>;
   const on = <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--accent-green-text)' }}>Active</span>;
   const chevron = <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>{Icons.chevronRight('var(--text-tertiary)', 14)}</span>;
-  // Also when the read answered but could not say whether there is a web
-  // subscription (hasWebSubscription null): Cancel is behind that answer.
+  // Also when the answer could not say whether there is a web subscription: Cancel is behind it.
   const statusError = (statusFailed || (premium && !!status && status.hasWebSubscription === null)) ? (
     <span role="alert" style={{ flexBasis: '100%', paddingLeft: '44px', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>
       Could not load your subscription just now.{' '}
@@ -1376,21 +1256,15 @@ function ProRowInner({ isPro, entitlements, colors, setPaywallTrigger, showToast
 
   if (native) {
     if (premium) {
-      // An App Store subscriber manages it in Apple's own subscriptions screen;
-      // Apple expects an app that sells a subscription to lead there. The
-      // button waits for /status so a web subscriber, whose subscription Apple
-      // does not know about, is never sent to a screen that cannot show it.
-      // It goes by where the LIVE subscription is: canManageWeb is true for
-      // anybody who ever had a Stripe customer, so an App Store subscriber
-      // who once paid on the web, and cancelled, never saw Manage at all.
+      // Apple expects a way to its own subscriptions screen. By where the LIVE subscription is:
+      // canManageWeb is true for anybody who ever had a Stripe customer.
       const fromApple = !!status && status.hasWebSubscription === false;
       return (
         <div style={{ ...rowStyle, flexWrap: 'wrap' }}>
           {icon}
           {title('Flock Pro is on')}
-          {/* Nothing here points at the website. Outside the US storefront
-              that is steering under App Store guideline 3.1.1, and the web
-              subscriber already has the manage link in every Stripe email. */}
+          {/* Nothing here points at the website, which App Store guideline 3.1.1 calls
+              steering. */}
           {fromApple && (
             <button
               type="button"
@@ -1415,9 +1289,8 @@ function ProRowInner({ isPro, entitlements, colors, setPaywallTrigger, showToast
     );
   }
 
-  // Manage shows whenever the account has a web subscription, Pro or not: a
-  // failed renewal or a subscription RevenueCat has not reported yet is still
-  // billing, and the Terms tell that person to cancel from here.
+  // Manage shows whenever the account has a web subscription, Pro or not: a failed renewal is still
+  // billing, and the Terms say to cancel here.
   if (status?.canManageWeb) {
     const busy = pending !== null;
     const manage = async () => {
@@ -1483,9 +1356,8 @@ function ProRowInner({ isPro, entitlements, colors, setPaywallTrigger, showToast
       </div>
     );
   }
-  // Pro with no web subscription on record: bought through Apple, or a status
-  // read that failed before any answer arrived. The second is said, with a
-  // retry, because a web subscriber's Cancel is behind that read.
+  // Bought through Apple, or a status read that failed. The second is said, with a retry, because a
+  // web subscriber's Cancel is behind it.
   if (premium) {
     return (
       <div style={{ ...rowStyle, flexWrap: 'wrap' }}>
