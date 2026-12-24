@@ -1,6 +1,7 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'push-delivery-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -10,18 +11,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(sql)) {
-      const out = fn(params || [], String(sql));
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).replace(/\s+/g, ' ').slice(0, 120)}`));
-}
-
-pool.query = (sql, params) => dispatch(sql, params);
+scriptPool(pool, () => ({ handlers, log }));
 
 const firebaseService = require('../services/firebaseService');
 const pushHelper = require('../services/pushHelper');
