@@ -514,10 +514,9 @@ export function markReachable() {
   window.addEventListener('offline', forget);
 }
 
-// The one answer to "does this device know it has no network", exported so the gate
-// starts from the same answer request() acts on and the two cannot disagree about it.
+// Exported so the gate and request() cannot disagree.
 export function isOffline() {
-  // Per spec, false means definitely offline; true just means "maybe".
+  // false means definitely offline; true just means "maybe".
   if (typeof navigator === 'undefined' || navigator.onLine !== false) return false;
   return !reachableDespiteOnLine;
 }
@@ -549,12 +548,8 @@ function captivePortalError() {
   return err;
 }
 
-// A 2xx whose JSON body could not be read: the connection died mid-download,
-// after the status line arrived. For a GET this is just a network blip and is
-// retried like one. For a write it is genuinely ambiguous — the server most
-// likely committed before the reply was lost — so the copy tells the user to
-// check before firing the same write again, instead of inviting a double-post
-// with a plain "try again".
+// A 2xx whose body could not be read. A GET is retried; a write has most likely been committed, so
+// the words say to check before sending it again.
 function badReplyError(method) {
   const err = new Error(method === 'GET'
     ? "Couldn't reach Flock. Give it a second and try again."
@@ -568,13 +563,10 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// Distinguishes "the body said null" from "the body could not be read at
-// all". On an error status the difference is cosmetic (the status code is the
-// signal); on a 2xx it is the difference between returning data and returning
-// a lie, so request() checks for this sentinel before handing data back.
+// "The body could not be read" is not "the body said null".
 const PARSE_FAILED = Symbol('flock-parse-failed');
 
-/** fetch() settles the moment the status line and headers arrive. */
+// fetch() settles when the headers arrive, before the body.
 async function readBodyText(res, onProgress) {
   const stream = res.body;
   if (!stream || typeof stream.getReader !== 'function' || typeof TextDecoder === 'undefined') {
@@ -588,8 +580,7 @@ async function readBodyText(res, onProgress) {
     if (done) break;
     if (!value || !value.length) continue;
     onProgress();
-    // stream: true so a multi-byte character split across two chunks is not
-    // decoded into a replacement character.
+    // stream: true, so a multi-byte character split across chunks survives.
     text += decoder.decode(value, { stream: true });
   }
   return text + decoder.decode();
@@ -602,13 +593,12 @@ async function parseBody(res, onProgress) {
   try {
     text = await readBodyText(res, onProgress);
   } catch (e) {
-    // An abort is the deadline firing and has to reach the caller as a timeout.
+    // An abort is the deadline firing, and reaches the caller as a timeout.
     if (e && e.name === 'AbortError') throw e;
     return PARSE_FAILED;
   }
   if (!contentType.includes('application/json')) return text;
-  // A body that dies mid-download, or a proxy error page mislabeled as JSON, must not
-  // surface as a SyntaxError.
+  // A body that dies mid-download, or a proxy page mislabeled as JSON.
   try {
     return /googleusercontent\.com/i.test(text)
       ? JSON.parse(text, withoutGooglePhotoLinks)
@@ -621,7 +611,6 @@ async function parseBody(res, onProgress) {
 async function fetchWithTimeout(url, options, timeoutMs) {
   const controller = new AbortController();
   let timer = null;
-  // The absolute deadline is fixed when the request starts and is never rearmed.
   const hardDeadline = Date.now() + Math.max(timeoutMs, MAX_REQUEST_MS);
   const arm = () => {
     if (timer) clearTimeout(timer);
@@ -633,7 +622,6 @@ async function fetchWithTimeout(url, options, timeoutMs) {
     timer = setTimeout(() => controller.abort(), remaining);
   };
   arm();
-  /* Linking the two controllers is what LiveDemo's fetchOnce already does. */
   let unlinkCaller = null;
   const callerSignal = options && options.signal;
   if (callerSignal) {
@@ -650,7 +638,6 @@ async function fetchWithTimeout(url, options, timeoutMs) {
     const data = await parseBody(res, arm);
     return { res, data };
   } catch (e) {
-    // Both failure modes become errors with copy a person can act on.
     if (e && e.name === 'AbortError' && callerSignal && callerSignal.aborted) throw e;
     if (e && e.name === 'AbortError') throw timeoutError();
     throw connectionError();
@@ -660,7 +647,6 @@ async function fetchWithTimeout(url, options, timeoutMs) {
   }
 }
 
-// Guard a 2xx before it is returned as data.
 function badResponseGuard(res, data, method) {
   if (res.status === 204) return null;
   const contentType = res.headers.get('content-type') || '';
@@ -669,19 +655,11 @@ function badResponseGuard(res, data, method) {
   return null;
 }
 
-// '/api/auth/logout' covers '/api/auth/logout-all' too: a 401 while telling
-// the server we are leaving is not an expired session needing a notice — we
-// are signing out on this device either way, and announcing "your session
-// expired" over a sign-out the user asked for is a lie with a toast on it.
+// Covers '/api/auth/logout-all' too: a 401 while leaving is not an expired session.
 const AUTH_FLOW_PREFIXES = ['/api/auth/login', '/api/auth/signup', '/api/auth/google', '/api/auth/apple', '/api/auth/logout'];
 let sessionExpiryAnnounced = false;
-// The wipe below runs first, so App.js's teardown (endSession, on
-// 'flock-session-expired') reached logout() with no token and never told the
-// server anything, and this device's push row stayed registered to the
-// account. POST /api/auth/logout accepts a token that has only run out
-// (backend/middleware/auth.js authenticateAllowExpired), so this is enough for
-// it to delete the row. Taken and cleared by that logout(), and cleared by the
-// next sign-in, so it can never ride along with a later session's sign-out.
+// The token a session died holding, so logout() can still have the server drop this device's push
+// row. Cleared by that logout() and by the next sign-in.
 let endedSessionToken = null;
 const SESSION_EXPIRED_COPY = 'Your session expired. Sign in again to pick up where you left off.';
 
@@ -689,16 +667,12 @@ function handleSessionExpiry(endpoint, hadToken, data) {
   if (!hadToken) return false;
   if (AUTH_FLOW_PREFIXES.some((p) => endpoint.startsWith(p))) return false;
   if (data && typeof data === 'object' && data.reauthRequired) return false;
-  // The session that died is this tab's; the one in storage now is not, and the wipe
-  // below would sign that tab out.
+  // The stored session is another tab's, and the wipe below would sign that tab out.
   if (!storedSessionIsThisTabs()) {
     announceAccountSwitch();
     return true;
   }
-  // Kept for the sign-out App.js runs on the event below (see
-  // endedSessionToken), which the wipe would otherwise leave with no token.
   endedSessionToken = getToken();
-  // A dead token is a sign-out, so it clears what a sign-out clears.
   clearLocalSession({ keepInviteHandoff: !sessionSeenLive });
   if (typeof window !== 'undefined' && !sessionExpiryAnnounced) {
     sessionExpiryAnnounced = true;
