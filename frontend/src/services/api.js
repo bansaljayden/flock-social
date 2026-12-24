@@ -684,13 +684,9 @@ function handleSessionExpiry(endpoint, hadToken, data) {
   return true;
 }
 
-/**
- * Renewing the session. The access token lives 24 hours. A sign-in also returns a refresh
- * credential, which POST /api/auth/refresh trades for a new token and a new credential
- * (backend/services/refreshTokens.js).
- * The renewed token is the same sign-in (lib/sessionIdentity.js). 'flock-token-refreshed' tells
- * services/socket.js to re-dial with it before the server finds the old one expired.
- */
+// POST /api/auth/refresh trades the refresh credential for a new token and a new credential
+// (backend/services/refreshTokens.js). 'flock-token-refreshed' tells services/socket.js to re-dial
+// before the server finds the old one expired.
 const RENEW_AHEAD_S = 6 * 60 * 60;
 // A floor under how often a renewal is attempted ahead of time.
 const RENEW_MIN_GAP_MS = 60 * 1000;
@@ -709,20 +705,15 @@ function tokenLifeLeft(token) {
   return claims.exp - Date.now() / 1000;
 }
 
-// Calls that must never renew first. The sign-in doors mint their own
-// session. Sign-out runs beside the local wipe (logout() below), and a renewal
-// landing after the wipe would write a session back onto a device that was
-// just signed out. Sign out everywhere is deliberately NOT here: it needs a
-// live token to reach the server at all, and it wipes nothing until it has
-// its answer.
+// Never renewed first. The sign-in doors mint their own session, and a renewal landing after
+// sign-out's wipe would write one back. logout-all is not here: it needs a live token.
 const NO_RENEW_PREFIXES = ['/api/auth/login', '/api/auth/signup', '/api/auth/google', '/api/auth/apple', RENEW_PATH];
 function mayRenewBefore(endpoint) {
   if (endpoint === '/api/auth/logout') return false;
   return !NO_RENEW_PREFIXES.some((p) => endpoint.startsWith(p));
 }
 
-// For App.js: whether this device can renew a session at all. A session
-// signed in before refresh credentials existed cannot, and ends as it did.
+// A session from before refresh credentials existed cannot be renewed.
 export function hasRenewableSession() {
   return !!getToken() && !!getRefreshToken();
 }
@@ -730,7 +721,6 @@ export function hasRenewableSession() {
 let renewing = null;
 let lastRenewAttempt = 0;
 
-// Renew now, sharing the one renewal already in flight if there is one.
 export function renewSession() {
   if (!renewing) {
     renewing = performRenewal().finally(() => { renewing = null; });
@@ -766,16 +756,14 @@ async function performRenewal() {
   }
   const unreadable = res.status === 400 && data && data !== PARSE_FAILED && typeof data === 'object';
   if (res.status === 401 || res.status === 403 || unreadable) {
-    // Refused for good: revoked, replayed, expired, from before a password
-    // change, or a ban. Keeping it would only mean asking again.
+    // Refused for good: revoked, replayed, expired, or a ban.
     setRefreshToken(null);
     return 'dead';
   }
-  // A 5xx, a 429 or a gateway page. The credential may be perfectly good.
+  // A 5xx, a 429 or a gateway page: the credential may be perfectly good.
   throw buildHttpError(res, data === PARSE_FAILED ? null : data, RENEW_PATH, false);
 }
 
-// Whether a renewal ahead of time is due right now.
 function renewalIsDue() {
   const token = getToken();
   if (!token || !getRefreshToken()) return false;
@@ -784,8 +772,7 @@ function renewalIsDue() {
   return left <= 0 || Date.now() - lastRenewAttempt >= RENEW_MIN_GAP_MS;
 }
 
-// Renew ahead of time if the token is due. Never ends a session itself; see
-// rule 4 above for the one case it throws.
+// Never ends a session itself.
 async function renewIfDue() {
   if (!renewalIsDue()) return;
   const left = tokenLifeLeft(getToken());
@@ -796,16 +783,14 @@ async function renewIfDue() {
   }
 }
 
-// The promise rejects only where renewIfDue does, for a token that has already run out.
+// Rejects only where renewIfDue does, for a token that has already run out.
 export function ensureFreshSession() {
   return renewalIsDue() ? renewIfDue() : null;
 }
 
-// After a 401 "Token expired": the token to send the request again with, or null when
-// there is none and the 401 stands.
+// The token to send the request again with, or null when the 401 stands.
 async function renewAfterExpiry(sentToken) {
-  // Another tab, or a renewal this tab ran meanwhile, may already hold a
-  // newer token for this same sign-in.
+  // A newer token for this same sign-in may already be here.
   const current = getToken();
   if (current && current !== sentToken) return sameSignIn(current, sentToken) ? current : null;
   if (!getRefreshToken()) return null;
@@ -816,8 +801,7 @@ async function renewAfterExpiry(sentToken) {
   return next && sameSignIn(next, sentToken) ? next : null;
 }
 
-// A 401, because it is one, but not sessionExpired: the sign-out already happened on
-// purpose and must not be announced as an expiry.
+// Not sessionExpired: they signed out on purpose.
 function signedOutError() {
   const err = new Error('You signed out.');
   err.status = 401;
@@ -827,8 +811,7 @@ function signedOutError() {
 
 let renewTimer = null;
 
-// Keep a timer set for the moment the token becomes due. `delayMs` overrides
-// the wait, for a retry after a failed attempt.
+// `delayMs` is for a retry after a failed attempt.
 function scheduleRenewal(delayMs) {
   if (typeof window === 'undefined') return;
   if (renewTimer) {
@@ -855,11 +838,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     if (document.visibilityState === 'visible') nudgeRenewal();
   });
   window.addEventListener('online', nudgeRenewal);
-  // Another tab renewed, or signed in or out.
   window.addEventListener('storage', (e) => {
     if (e.key !== null && e.key !== 'flockToken') return;
-    // Another account signed in there, or the session was signed out there:
-    // this tab is showing an account that is no longer the stored one.
+    // Another account signed in there, or this one was signed out there.
     if (!storedSessionIsThisTabs()) {
       announceAccountSwitch();
       return;
@@ -870,7 +851,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       window.dispatchEvent(new CustomEvent('flock-token-refreshed'));
     }
   });
-  // A session already on this device when the app loads.
   scheduleRenewal();
 }
 
