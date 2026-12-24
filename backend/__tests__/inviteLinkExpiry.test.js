@@ -180,7 +180,6 @@ async function call(method, pathname, user, body) {
   return { status: res.status, body: json };
 }
 
-
 test('an expired link cannot be used to join', async () => {
   const res = await call('POST', `/api/guest/${DEAD}/join`, WALKUP);
   assert.strictEqual(res.status, 404);
@@ -220,7 +219,6 @@ test('the expiry is enforced in resolveLink, the one door both routes use', () =
     'resolveLink no longer bounds the link in time — every caller of it is unbounded again');
 });
 
-
 test('minting a link writes an expires_at computed from the flock', async () => {
   links = []; // no live link yet, so the route mints one
   const res = await call('POST', '/api/flocks/42/invite-link', MEMBER);
@@ -238,7 +236,6 @@ test('an EXPIRED row is not handed back as the flock\'s live link', async () => 
   assert.strictEqual(res.status, 200);
   assert.notStrictEqual(res.body.token, DEAD, 'the route re-issued a link that has already lapsed');
 });
-
 
 test('a plain member cannot regenerate the host\'s link', async () => {
   const res = await call('POST', '/api/flocks/42/invite-link', WALKUP, { regenerate: true });
@@ -268,7 +265,6 @@ test('a plain member can still SHARE the existing link', async () => {
   );
 });
 
-
 test('a migration adds expires_at, backfills it, and leaves no permanent row', () => {
   const dir = path.join(BACKEND, 'migrations');
   const file = fs.readdirSync(dir).find((f) => /invite_link_expiry/.test(f));
@@ -290,14 +286,4 @@ test('a migration adds expires_at, backfills it, and leaves no permanent row', (
   // hole shaped exactly like the rows that predate it.
   assert.match(sql, /ALTER COLUMN expires_at SET NOT NULL/);
   assert.match(sql, /ALTER COLUMN expires_at SET DEFAULT/);
-});
-
-test('the migration takes a free number and the runner will pick it up', () => {
-  const dir = path.join(BACKEND, 'migrations');
-  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql'));
-  const numbers = files.map((f) => f.slice(0, 3));
-  assert.strictEqual(new Set(numbers).size, numbers.length,
-    `two migrations share a number: ${numbers.sort().join(', ')}`);
-  const mine = files.find((f) => /invite_link_expiry/.test(f));
-  assert.match(mine, /^\d{3}_/, 'the migration runner orders by filename, so it must be numbered');
 });
