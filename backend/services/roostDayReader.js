@@ -54,7 +54,6 @@ const ARTICLE_BEFORE = /\b(?:the|a|an)\s+$/i;
 const SENTENCE_START = /(?:^|[.!?]\s+|\n\s*)$/;
 const SENTENCE_END = /^\s*(?:[.!?]+\s*)?$|^\s*[.!?]+\s/;
 
-/** True when the short form `short`, between `before` and `after`, is written as a day. */
 function shortIsDay(short, before, after, shouting) {
   if (RANGE_NEXT.test(after) || RANGE_BEFORE.test(before)) return false;
   if (/^-[a-z]/i.test(after)) return false;
@@ -84,7 +83,6 @@ const holidayBefore = (before, day) => HOLIDAY_BEFORE.test(before) || (/^[A-Z]/.
 const DAY_AFTER_OF = /^\s+(?:the|a|an|that|this|these|those|our|my|your|his|her|their|its|we|we're|i|i'm|you|they|he|she|it|next|last|each|every|thanksgiving|christmas|xmas|easter|halloween|new|memorial|labor|labour|independence|valentine'?s|mother'?s|father'?s|payday|game|show|event|concert|match|parade|holiday|holidays|festival|opening|launch|reopening|closing)\b/i;
 const DAY_AFTER_NAME = /^\s+[A-Z]|^\s*\d/;
 
-// The reason a question gives, after since or because in its own sentence.
 const GIVEN_BEFORE = /\b(?:since|because|cause|cuz|coz)\b/i;
 // A day said as the past ("Tonight was dead", "Saturday was packed") is no
 // forecast's day, so it too counts only when no other day is said.
@@ -96,10 +94,6 @@ function normalize(question) {
     .replace(/[A-Za-z]+/g, (w) => (Object.hasOwn(SPELLING, w.toLowerCase()) ? SPELLING[w.toLowerCase()] : w));
 }
 
-/**
- * Every part of `text`, each with where it starts in `text` ({ p, at }), and the indices
- * of the parts a question asks in.
- */
 function partsAt(text) {
   const all = [];
   const asking = [];
@@ -133,8 +127,6 @@ const SHUT_SAID = /\b(?:closed|shut|close|off)\b/i;
 const HABIT_BEFORE = /\b(?:on|every|most|some)\s+$/i;
 const CROWD_SAID = /\b(?:busy|busier|busiest|slow|slower|slowest|quiet|quieter|quietest|dead|deadest|packed|slammed|empty|full|crowded|crowds?|rush)\b/i;
 
-// The day words of one part, each with where it is said in the question
-// (`at` to `end`, from `offset`, where the part starts).
 function tokensIn(piece, shouting = false, offset = 0) {
   const out = [];
   // The weekdays this part says the venue is shut on (shutDaysIn below).
@@ -179,7 +171,6 @@ function tokensIn(piece, shouting = false, offset = 0) {
     }
     const shutSaid = Boolean(g.day) && out.length > at && shutHere.includes(out[at].weekday);
     if ((given || shutSaid) && out.length > at) Object.assign(out[at], { weak: true, possessive: false });
-    // Where the word is said, for the words the reading uses (analyze below).
     if (out.length > at) Object.assign(out[at], { at: offset + m.index, end: offset + m.index + m[0].length });
   }
   return out;
@@ -196,12 +187,9 @@ const NO_HOURS = '(?!\\s+(?:at|by|around|before|after|early|earlier|late|later)\
 const SHUT_ON = new RegExp([
   // "we're closed Sundays", "we close on Sundays", "I'm shut on Mondays".
   `\\b${OWN_SUBJECT}\\s+${STILL}(?:closed|shut|close)\\s+${ON_DAYS}\\b${NO_TIME}`,
-  // "Closed on Sundays, how does this weekend look?": no subject at all.
   `(?:^|[.!?;:,]\\s*|\\n\\s*)(?:(?:but|and|so|also)\\s+)?(?:closed|shut)\\s+${ON_DAYS}\\b${NO_TIME}`,
-  // "Sundays we're closed", "saturday we are closed", "on Sundays we close".
   `\\b(${DAY_LIST})\\s*,?\\s+${OWN_SUBJECT}\\s+${STILL}(?:closed|shut|close)\\b${NO_HOURS}`,
 ].join('|'), 'gi');
-// The weekdays `text` (already normalised) says the venue is shut on.
 function shutDaysIn(text) {
   const out = [];
   for (const m of text.matchAll(SHUT_ON)) {
@@ -219,15 +207,10 @@ function saidShut(question) {
 const same = (a, b) => a.kind === b.kind && a.weekday === b.weekday && a.scope === b.scope
   && Boolean(a.next) === Boolean(b.next) && Boolean(a.nextWeek) === Boolean(b.nextWeek) && Boolean(a.afterNext) === Boolean(b.afterNext);
 
-/**
- * The day words a question says where it asks (above), in the order said, each once: {
- * kind: 'weekday', weekday, next, nextWeek?, afterNext?
- */
 function dayWords(question) {
   return analysisOf(question).words.map((t) => ({ ...t }));
 }
 
-// asks in its first sentence and names Saturday in its second.
 const CLOSING_SAID = /\b(?:clos(?:e|ed|es|ing)|shut(?:s|ting)?)\b/i;
 function weekdaysNamed(question) {
   const a = analysisOf(question);
@@ -365,12 +348,10 @@ function maybeWordsIn(text, lower) {
   return out;
 }
 const SHORT_WORD = /\b(mon|tues?|weds?|thu(?:rs?)?|fri|sat|sun)\b\.?/gi;
-// "We sat dinner at 6", "the sun rush", "with this sun", "C'mon": the word.
 const WORD_BEFORE = /(?:\b(?:we|i|they|you|he|she|it|who|people|guests|everyone|everybody|the|a|an|this|that|in|with|of|under|our|their)\s+|c')$/i;
 const MAYBE_BEFORE = /(?:\b(?:about|abt|for|by|till|til|until|and|or|n|vs|versus|esp|especially|mostly|mainly|particularly)\.?\s+|[&+/]\s*)$/i;
 // Nothing but marks to the end, an emoji included ("fri 🍻 sat 🍻?").
 const MAYBE_AFTER = /^[^A-Za-z0-9]*$|^\s*(?:[&+/]|and\b|or\b|n\b|vs\b)|^\s+(?:in\s+particular|esp(?:ecially)?\b|mostly|mainly|only|too|also)\b/i;
-// "sat 1st turn by 6:30": a count, not a date.
 const COUNT_NEXT = /^\s*\d{1,2}(?:st|nd|rd|th)?\s+(?:seating|sitting|turn|time|round|shift|table|tables|covers?|people|guests?|wave)\b/i;
 function maybeShortForms(piece, shouting) {
   const out = [];
@@ -492,7 +473,6 @@ const FORM_REF = new RegExp([
   `(?<tomorrow>tomorrow)(?: ${FORM_PART})?`,
   '(?<today>today|tonight|this morning|this afternoon|this evening)',
 ].map((s) => `\\b${s}\\b`).join('|'), 'g');
-// The day word a reference is, as dayWords writes it.
 function formWord(g) {
   const weekday = (w) => SHORT_DAYS[w] || WEEKDAY(w);
   if (g.dat) return { kind: 'dayAfterTomorrow' };
@@ -515,7 +495,6 @@ const FORM_TAIL = /(?:\s+(?:please|pls|plz|thanks|thank you|thx|ty|roost))+$/;
 // A mark that says no: "❌ Saturday", "🚫", "👎", "Friday ≠ Saturday", "!Saturday".
 const FORM_NO = /[\u274C\u274E\u2716\u26D4\u2260\u{1F6AB}\u{1F645}\u{1F44E}]|![\p{L}]/u;
 const FORM_MOST_CHARS = 120;
-// The question as the forms read it, or '' when it can be no plain form.
 function formText(question) {
   let t = String(question || '').normalize('NFKC');
   if (FORM_NO.test(t)) return '';
@@ -655,10 +634,6 @@ function plainFormOf(question) {
   } : null;
 }
 
-/**
- * How sure the reading of `question` is: { sure: true } for a plain form whose reading
- * holds its days and passes every check above, else { sure: false, why }.
- */
 function dayConfidence(question) {
   const form = formOf(question);
   if (!form) return { sure: false, why: 'not one of the plain forms' };
