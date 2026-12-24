@@ -247,6 +247,25 @@ const VenueDetailSheet = ({
         const photoCredit = (venueDetailModal.photos && venueDetailModal.photos[0]) ? creditAt(venueDetailModal.photo_attributions, 0) : seedCredit;
         // This place as the create form holds one.
         const venueForPlan = () => ({ name: venueDetailModal.name, addr: venueDetailModal.formatted_address, place_id: venueDetailModal.place_id, rating: venueDetailModal.rating, stars: venueDetailModal.rating, price_level: venueDetailModal.price_level, price: venueDetailModal.price_level ? '$'.repeat(venueDetailModal.price_level) : null, photo_url: photoUrl, photo_attribution: photoCredit, type: venueDetailModal.types?.[0]?.replace(/_/g, ' ')?.replace(/\b\w/g, c => c.toUpperCase()) || 'Venue', crowd: (typeof sheetCrowdData?.score === 'number' ? sheetCrowdData.score : null), crowdLabel: sheetCrowdData?.label || null, lat: venueDetailModal.location?.latitude, lng: venueDetailModal.location?.longitude });
+        const addToPlan = (flockId) => {
+          pickVenueForFlock(flockId, {
+            name: venueDetailModal.name,
+            addr: venueDetailModal.formatted_address,
+            place_id: venueDetailModal.place_id,
+            type: venueDetailModal.category || null,
+            rating: venueDetailModal.rating,
+            stars: venueDetailModal.rating,
+            price_level: venueDetailModal.price_level,
+            photo_url: photoUrl,
+            photo_attribution: photoCredit,
+            location: { latitude: venueMapAt.lat, longitude: venueMapAt.lng },
+          });
+          setVenueDetailModal(null);
+          setPickingVenueForCreate(false);
+          setSelectedFlockId(flockId);
+          setCurrentTab('chat');
+          setCurrentScreen('chatDetail');
+        };
         const openCreateForm = () => {
           setVenueDetailModal(null);
           // A pick the plan form sent for goes back to the form over the Nest.
@@ -660,24 +679,8 @@ const VenueDetailSheet = ({
                   setCurrentTab('chat');
                   setCurrentScreen('dmDetail');
                 } else if (pickingVenueForFlockId) {
-                  pickVenueForFlock(pickingVenueForFlockId, {
-                    name: venueDetailModal.name,
-                    addr: venueDetailModal.formatted_address,
-                    place_id: venueDetailModal.place_id,
-                    type: venueDetailModal.category || null,
-                    rating: venueDetailModal.rating,
-                    stars: venueDetailModal.rating,
-                    price_level: venueDetailModal.price_level,
-                    photo_url: photoUrl,
-                    photo_attribution: photoCredit,
-                    location: { latitude: venueMapAt.lat, longitude: venueMapAt.lng },
-                  });
-                  setVenueDetailModal(null);
-                  setPickingVenueForCreate(false);
-                  setSelectedFlockId(pickingVenueForFlockId);
+                  addToPlan(pickingVenueForFlockId);
                   setPickingVenueForFlockId(null);
-                  setCurrentTab('chat');
-                  setCurrentScreen('chatDetail');
                 } else if (venueDetailReturnTo) {
                   returnToChat();
                 } else {
@@ -689,25 +692,7 @@ const VenueDetailSheet = ({
                   openPlanChooser({
                     venueName: venueDetailModal.name,
                     plans: deciding.slice(0, 6).map((f) => ({ id: f.id, name: f.name, when: f.time && f.time !== 'TBD' ? f.time : 'Time still open' })),
-                    onPick: (flockId) => {
-                      pickVenueForFlock(flockId, {
-                        name: venueDetailModal.name,
-                        addr: venueDetailModal.formatted_address,
-                        place_id: venueDetailModal.place_id,
-                        type: venueDetailModal.category || null,
-                        rating: venueDetailModal.rating,
-                        stars: venueDetailModal.rating,
-                        price_level: venueDetailModal.price_level,
-                        photo_url: photoUrl,
-                        photo_attribution: photoCredit,
-                        location: { latitude: venueMapAt.lat, longitude: venueMapAt.lng },
-                      });
-                      setVenueDetailModal(null);
-                      setPickingVenueForCreate(false);
-                      setSelectedFlockId(flockId);
-                      setCurrentTab('chat');
-                      setCurrentScreen('chatDetail');
-                    },
+                    onPick: addToPlan,
                     onNew: startPlanHere,
                   });
                 }
