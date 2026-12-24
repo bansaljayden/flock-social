@@ -50,6 +50,7 @@ jest.mock('../components/ui/BirdieBird', () => {
 
 const api = require('../services/api');
 const settingsModule = require('../screens/ProfileSettings');
+const { profileProps } = require('./helpers/screenProps.cjs');
 
 const ProfileSettings = settingsModule.default;
 const {
@@ -58,7 +59,6 @@ const {
 
 const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
-const PROFILE_SRC = read('screens', 'ProfileSettings.js');
 const APP_SRC = read('App.js');
 
 // App.js's Toggle, the one every switch on this screen is drawn with, as
@@ -67,39 +67,13 @@ const Toggle = ({ on, onChange, label }) => (
   React.createElement('button', { className: 'hit44', role: 'switch', 'aria-checked': !!on, 'aria-label': label, onClick: onChange })
 );
 
-// Every parameter ProfileSettings takes, read off its own signature, each with
-// a neutral value, as usageAnalyticsSwitch.test.js does.
-const PARAMS = (() => {
-  const start = PROFILE_SRC.indexOf('export default function ProfileSettings({');
-  const block = PROFILE_SRC.slice(start, PROFILE_SRC.indexOf('}) {', start));
-  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
-})();
-const COMPONENTS = new Set(['DialogBehavior', 'ListSkeleton', 'SearchInputLocal', 'BottomNav', 'SafetyButton']);
-const ARRAYS = new Set(['blockedUsers', 'flocks', 'pendingRequests', 'trustedContacts', 'userInterests', 'suggestedInterests']);
-function props(overrides = {}) {
-  const out = {};
-  for (const name of PARAMS) {
-    if (COMPONENTS.has(name)) out[name] = () => null;
-    else if (ARRAYS.has(name)) out[name] = [];
-    else if (name === 'showToast' || /^(set|handle|load|on[A-Z]|toggle|switch|confirm|open|needs|session|answer)/.test(name)) out[name] = jest.fn();
-    else out[name] = undefined;
-  }
-  return {
-    ...out,
-    Toggle,
-    colors: { navy: '#16283d', redText: '#b91c1c', creamDark: '#e8dcc4' },
-    styles: { card: {}, input: {}, gradientButton: {} },
-    entitlements: {},
-    PROFILE_SUBSCREEN_TITLES: { invites: 'Invites and Quick Add' },
-    deleteAlertRef: React.createRef(),
-    newContact: {},
-    profileScreen: 'invites',
-    authUser: { id: 42, name: 'Ren' },
-    sessionEndCopy: (reason) => `ended: ${reason}`,
-    needsEmailVerification: () => false,
-    ...overrides,
-  };
-}
+const props = (overrides) => profileProps({
+  Toggle,
+  colors: { navy: '#16283d', redText: '#b91c1c', creamDark: '#e8dcc4' },
+  PROFILE_SUBSCREEN_TITLES: { invites: 'Invites and Quick Add' },
+  profileScreen: 'invites',
+  ...overrides,
+});
 
 const invitesSwitch = () => screen.getByRole('switch', { name: INVITES_SWITCH });
 const suggestionsSwitch = () => screen.getByRole('switch', { name: SUGGESTIONS_SWITCH });
