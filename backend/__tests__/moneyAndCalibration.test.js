@@ -2,8 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'money-calibration-test-secret';
 // Captured at module load by routes/crowd.js.
@@ -17,28 +18,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(sql)) {
-      const out = fn(params || [], String(sql));
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).slice(0, 120)}`));
-}
-
-pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({
-  query: (sql, params) => {
-    if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql)) {
-      log.push({ sql: sql.trim(), params: null });
-      return Promise.resolve({ rows: [] });
-    }
-    return dispatch(sql, params);
-  },
-  release: () => {},
-});
+scriptPool(pool, () => ({ handlers, log }));
 
 // Collaborators are destructured at module load by the routers below, so every
 // stub has to be installed before the require() calls.
@@ -79,7 +59,6 @@ global.fetch = (url, opts) => {
   }
   return realFetch(url, opts);
 };
-test.after(() => { global.fetch = realFetch; });
 
 const crowdEngine = require('../services/crowdEngine');
 const mlPredictor = require('../services/mlPredictor');
@@ -118,18 +97,7 @@ app.use(express.json());
 app.use('/api/billing', billingRouter);
 app.use('/api/crowd', crowdRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -138,20 +106,7 @@ test.beforeEach(() => {
   ENGINE_SCORE = 20;
 });
 
-async function call(method, path, body) {
-  const res = await fetch(base + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
-  return { status: res.status, body: json, text };
-}
-
 const inserts = (table) => log.filter((q) => q.sql.startsWith(`INSERT INTO ${table}`));
-
 
 function membersOf(n) {
   return Array.from({ length: n }, (_, i) => ({ id: i + 1, name: `M${i + 1}` }));
