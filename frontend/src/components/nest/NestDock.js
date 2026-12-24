@@ -3,10 +3,7 @@ import React, { useEffect, useState } from 'react';
 export const NEST_DOCK_EXTRA = 8;
 export const NEST_DOCK_FADE_MS = 160;
 
-/**
- * Whether anything drawn runs under the strip: the bottom of the last thing in the scroll
- * box with a height, against the box's own bottom.
- */
+/** The bottom of the last thing in the scroll box with a height, against the box's own bottom. */
 export function contentBelow(box) {
   if (!box || typeof box.getBoundingClientRect !== 'function') return false;
   let el = box.lastElementChild;
@@ -18,12 +15,10 @@ export function contentBelow(box) {
 export default function NestDock({ height, sosSide, getScroller, inputRef, isDark, band, watchKey, lineRef, consented = true, onAskConsent }) {
   const [askShown, setAskShown] = useState(false);
 
-  // Shown while no part of the Birdie section is on screen.
   useEffect(() => {
     const root = getScroller ? getScroller() : null;
     if (!root || !band || typeof IntersectionObserver === 'undefined') { setAskShown(false); return undefined; }
-    // The LAST record decides: one callback can carry several records for the section
-    // (its first look, then a move as the list lands), oldest first.
+    // One callback can carry several records, oldest first.
     const io = new IntersectionObserver((entries) => {
       const entry = entries[entries.length - 1];
       if (entry) setAskShown(!entry.isIntersecting);
@@ -32,7 +27,6 @@ export default function NestDock({ height, sosSide, getScroller, inputRef, isDar
     return () => io.disconnect();
   }, [band]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The hairline: drawn while there is content under the strip.
   useEffect(() => {
     const root = getScroller ? getScroller() : null;
     const line = lineRef && lineRef.current;
@@ -60,8 +54,7 @@ export default function NestDock({ height, sosSide, getScroller, inputRef, isDar
       const box = inputRef && inputRef.current;
       if (box && typeof box.focus === 'function') box.focus({ preventScroll: true });
     } else if (onAskConsent) {
-      // The consent question takes the field's place; nothing is focused, so
-      // no keyboard starts to rise over a field that is about to go.
+      // The consent question takes the field's place, so no keyboard starts to rise.
       onAskConsent();
     }
     if (section && typeof section.scrollIntoView === 'function') {
