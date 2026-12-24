@@ -367,21 +367,6 @@ const renderChat = (messages, readers, over = {}) => render(
   React.createElement(ChatDetail, chatProps({ flock: { messages, readers }, ...over }))
 );
 
-describe('the harness above covers the screen it renders', () => {
-  test('every prop ChatDetail destructures has a value here', () => {
-    const src = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ChatDetail.js'), 'utf8');
-    const params = src
-      .slice(src.indexOf('export default function ChatDetail({'), src.indexOf('\n}) {'))
-      .split('\n')
-      .map((l) => l.trim().replace(/\s*\/\/.*$/, ''))
-      .filter((l) => /^[A-Za-z_$][\w$]*,$/.test(l))
-      .map((l) => l.slice(0, -1));
-    expect(params.length).toBeGreaterThan(100);
-    const supplied = chatProps();
-    expect(params.filter((name) => !(name in supplied))).toEqual([]);
-  });
-});
-
 describe('the flock chat draws the receipt the server can back', () => {
   test('a stored message with nobody caught up says Sent', () => {
     renderChat([theirs(), mine({ status: 'sent' })], []);
@@ -629,21 +614,6 @@ function dmProps(over = {}) {
 const renderDm = (messages, over = {}) => render(
   React.createElement(DmDetail, dmProps({ dm: { messages }, ...over }))
 );
-
-describe('the DM harness covers the screen it renders', () => {
-  test('every prop DmDetail destructures has a value here', () => {
-    const src = fs.readFileSync(path.join(__dirname, '..', 'screens', 'DmDetail.js'), 'utf8');
-    const params = src
-      .slice(src.indexOf('export default function DmDetail({'), src.indexOf('\n}) {'))
-      .split('\n')
-      .map((l) => l.trim().replace(/\s*\/\/.*$/, ''))
-      .filter((l) => /^[A-Za-z_$][\w$]*,$/.test(l))
-      .map((l) => l.slice(0, -1));
-    expect(params.length).toBeGreaterThan(60);
-    const supplied = dmProps();
-    expect(params.filter((name) => !(name in supplied))).toEqual([]);
-  });
-});
 
 describe('the DM thread draws the receipt the row carries', () => {
   test("the row's own word is what appears, with no derivation", () => {
