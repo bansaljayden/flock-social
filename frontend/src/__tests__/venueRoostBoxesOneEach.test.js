@@ -1,27 +1,10 @@
 /** Roost's two boxes on the dashboard: one of each on screen, through redraws and through the
  *  venue becoming verified. */
-import fs from 'fs';
-import path from 'path';
 import React from 'react';
 import { render, act } from '@testing-library/react';
 
-jest.mock('../services/api', () => ({
-  getVenueBillingStatus: jest.fn(() => Promise.resolve(null)),
-  startVenueCheckout: jest.fn(),
-  openVenuePortal: jest.fn(),
-  deleteVenuePromotion: jest.fn(),
-  deleteVenueEvent: jest.fn(),
-  replyToReview: jest.fn(),
-  updateVenueProfile: jest.fn(),
-  updateSensorTableSettings: jest.fn(),
-  userMessage: jest.requireActual('../services/api').userMessage,
-}));
-jest.mock('../components/ui/BirdieBird', () => {
-  const R = require('react');
-  const Stub = () => null;
-  const BirdNote = ({ body, action }) => R.createElement('div', null, body, action || null);
-  return { __esModule: true, default: Stub, BirdieStill: Stub, BirdNote, WARM_BIRD: {}, BIRDIE: {} };
-});
+jest.mock('../services/api', () => require('./helpers/tools.cjs').dashboardApi());
+jest.mock('../components/ui/BirdieBird', () => require('./helpers/tools.cjs').birdStub());
 const mockMounts = { cards: 0, questions: 0 };
 jest.mock('../components/VenueInsightCards', () => {
   const R = require('react');
@@ -41,28 +24,12 @@ jest.mock('../components/VenueAdvisorChat', () => {
 });
 
 import VenueDashboard from '../screens/VenueDashboard';
-
-const DASH = fs.readFileSync(path.join(__dirname, '..', 'screens', 'VenueDashboard.js'), 'utf8').replace(/\r\n/g, '\n');
-const PARAMS = (() => {
-  const s = DASH.indexOf('export default function VenueDashboard({');
-  const block = DASH.slice(s, DASH.indexOf('}) {', s));
-  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
-})();
-const STUB_COMPONENTS = new Set(['DialogBehavior', 'EventModal', 'MapLibreMapView', 'ModerationHiddenNotice', 'PromoModal', 'SearchInputLocal']);
-const FUNCTIONS = /^(set|handle|load|open|render|retry|cancel|switch|calc|get|crowd|is|member)[A-Za-z]/;
+import { dashboardStubs } from './helpers/tools.cjs';
 
 const dashboard = (verificationStatus) => {
-  const props = {};
-  for (const name of PARAMS) {
-    if (STUB_COMPONENTS.has(name)) props[name] = () => null;
-    else if (FUNCTIONS.test(name)) props[name] = jest.fn();
-    else props[name] = undefined;
-  }
   return (
     <VenueDashboard
-      {...props}
-      showToast={jest.fn()}
-      onLogout={jest.fn()}
+      {...dashboardStubs()}
       colors={new Proxy({}, { get: () => '#2d5a87' })}
       HOUR_BAR_WELL_PX={50}
       WEEK_BAR_WELL_PX={55}

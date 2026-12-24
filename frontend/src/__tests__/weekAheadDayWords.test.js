@@ -1,39 +1,14 @@
 /** A cafe open 7 to 3 read a 6 PM peak on each. */
-import fs from 'fs';
-import path from 'path';
 import React from 'react';
 import { render, screen, act } from '@testing-library/react';
 
-jest.mock('../services/api', () => ({
-  getVenueBillingStatus: jest.fn(() => Promise.resolve(null)),
-  startVenueCheckout: jest.fn(),
-  openVenuePortal: jest.fn(),
-  deleteVenuePromotion: jest.fn(),
-  deleteVenueEvent: jest.fn(),
-  replyToReview: jest.fn(),
-  updateVenueProfile: jest.fn(),
-  updateSensorTableSettings: jest.fn(),
-  userMessage: jest.requireActual('../services/api').userMessage,
-}));
-jest.mock('../components/ui/BirdieBird', () => {
-  const R = require('react');
-  const Stub = () => null;
-  const BirdNote = ({ body, action }) => R.createElement('div', null, body, action || null);
-  return { __esModule: true, default: Stub, BirdieStill: Stub, BirdNote, WARM_BIRD: {}, BIRDIE: {} };
-});
+jest.mock('../services/api', () => require('./helpers/tools.cjs').dashboardApi());
+jest.mock('../components/ui/BirdieBird', () => require('./helpers/tools.cjs').birdStub());
 jest.mock('../components/VenueInsightCards', () => ({ __esModule: true, default: () => null, clearAdvisorCards: () => {} }));
 jest.mock('../components/VenueAdvisorChat', () => ({ __esModule: true, default: () => null }));
 
 import VenueDashboard from '../screens/VenueDashboard';
-
-const DASH = fs.readFileSync(path.join(__dirname, '..', 'screens', 'VenueDashboard.js'), 'utf8').replace(/\r\n/g, '\n');
-const PARAMS = (() => {
-  const s = DASH.indexOf('export default function VenueDashboard({');
-  const block = DASH.slice(s, DASH.indexOf('}) {', s));
-  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
-})();
-const STUB_COMPONENTS = new Set(['DialogBehavior', 'EventModal', 'MapLibreMapView', 'ModerationHiddenNotice', 'PromoModal', 'SearchInputLocal']);
-const FUNCTIONS = /^(set|handle|load|open|render|retry|cancel|switch|calc|get|crowd|is|member)[A-Za-z]/;
+import { dashboardStubs } from './helpers/tools.cjs';
 
 const BASE = {
   colors: new Proxy({}, { get: () => '#2d5a87' }),
@@ -65,13 +40,7 @@ const BASE = {
 };
 
 function dashboard(venueIntel) {
-  const props = {};
-  for (const name of PARAMS) {
-    if (STUB_COMPONENTS.has(name)) props[name] = () => null;
-    else if (FUNCTIONS.test(name)) props[name] = jest.fn();
-    else props[name] = undefined;
-  }
-  return render(<VenueDashboard {...props} showToast={jest.fn()} onLogout={jest.fn()} {...BASE} venueIntel={venueIntel} />);
+  return render(<VenueDashboard {...dashboardStubs()} {...BASE} venueIntel={venueIntel} />);
 }
 const settle = () => act(async () => {});
 // A tile is its label, its number and the line under it.
