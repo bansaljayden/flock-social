@@ -6,6 +6,7 @@ const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen, close } = require('./helpers/testServer');
 const answerSql = require('./helpers/answerSql');
+const { fakeSocket, fakeIo } = require('./helpers/fakeChatSocket');
 
 process.env.JWT_SECRET = 'image-trust-test-secret';
 process.env.VISION_API_KEY = '';
@@ -223,26 +224,6 @@ test('chat routes: unsniffable payloads are stored exactly as sent (parity contr
 });
 
 // --- the two socket paths ---------------------------------------------------
-
-function fakeSocket(id, user) {
-  const socketHandlersMap = new Map();
-  const emitted = [];
-  const rooms = new Set();
-  const socket = {
-    id, user, rooms,
-    handshake: null,
-    on(event, handler) { socketHandlersMap.set(event, handler); },
-    join(room) { rooms.add(room); },
-    leave(room) { rooms.delete(room); },
-    emit(event, payload) { emitted.push({ event, payload }); },
-    to() { return { except() { return this; }, emit() {} }; },
-    disconnect() {},
-    handlers: socketHandlersMap,
-    emitted,
-  };
-  return socket;
-}
-const fakeIo = () => ({ sockets: { sockets: new Map() }, to: () => ({ except() { return this; }, emit() {} }) });
 
 function connectSocket() {
   const io = fakeIo();
