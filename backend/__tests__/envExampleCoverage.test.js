@@ -72,11 +72,11 @@ test('.env.example does not document variables nothing reads', () => {
   const INDIRECT = new Set([
     'PGHOST', 'PGPORT', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'DATABASE_URL',
     'PORT', 'NODE_ENV', 'RAILWAY_ENVIRONMENT', 'RAILWAY_PUBLIC_DOMAIN',
-    'SEED_REVIEW_CONFIRM', 'SEED_REAL_USER_PASSWORD',
+    'SEED_REVIEW_CONFIRM',
   ]);
   // Scripts are swept here and only here: a variable a script reads is a
   // legitimate entry, but a script's knob is not an application variable.
-  const read = readVars(['scripts', 'seeds']);
+  const read = readVars(['scripts']);
   for (const f of fs.readdirSync(BACKEND)) {
     if (f.endsWith('.js') && !SWEPT_FILES.includes(f)) {
       const src = fs.readFileSync(path.join(BACKEND, f), 'utf8');
@@ -85,7 +85,7 @@ test('.env.example does not document variables nothing reads', () => {
   }
   const documented = documentedVars();
   const stale = [...documented].filter((n) => !read.has(n) && !INDIRECT.has(n)).sort();
-  const staleMsg = ['these .env.example entries are read by nothing in server.js, routes, services, utils, config, middleware, sockets, db, scripts or seeds:']
+  const staleMsg = ['these .env.example entries are read by nothing in server.js, routes, services, utils, config, middleware, sockets, db or scripts:']
     .concat(stale.map((n) => '  ' + n))
     .concat(['Either the code stopped reading them, so remove the entry, or add the reading site to the sweep.'])
     .join(String.fromCharCode(10));

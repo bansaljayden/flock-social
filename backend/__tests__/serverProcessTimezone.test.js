@@ -63,33 +63,11 @@ test('with server.js\'s line first, the same process reads them as stored, in UT
   assert.strictEqual(r.zone, 'UTC');
 });
 
-test('the seeders outside the backend\'s pool write UTC wall-clock, the way production does', () => {
+test('the seeder outside the backend\'s pool writes UTC wall-clock, the way production does', () => {
   const rig = fs.readFileSync(path.join(BACKEND, '..', 'frontend', 'scripts', 'capture-screenshots.mjs'), 'utf8').replace(/\r\n/g, '\n');
   const seedFn = rig.slice(rig.indexOf('async function seed(dbUrl) {'));
   assert.match(seedFn, /^async function seed\(dbUrl\) \{[\s\S]*?new Client\(\{ connectionString: dbUrl, options: '-c TimeZone=UTC' \}\)/,
     'the rig\'s seed client runs in the embedded server\'s default zone again');
   const next = seedFn.slice(seedFn.indexOf('const nextOccurrence'), seedFn.indexOf('};', seedFn.indexOf('const nextOccurrence')));
   assert.match(next, /return d\.toISOString\(\);/, 'the rig sends plan times as local-zone Dates again');
-
-  const demo = fs.readFileSync(path.join(BACKEND, 'seeds', 'demo-data.js'), 'utf8').replace(/\r\n/g, '\n');
-  const poolAt = demo.indexOf('const pool = new Pool({');
-  assert.ok(demo.indexOf("require('pg').defaults.parseInputDatesAsUTC = true;") > -1
-    && demo.indexOf("require('pg').defaults.parseInputDatesAsUTC = true;") < poolAt,
-  'demo-data.js sends its Dates in the local zone again');
-  assert.match(demo.slice(poolAt, demo.indexOf('});', poolAt)), /options: '-c TimeZone=UTC'/,
-    'demo-data.js runs its session in the server\'s default zone again');
-});
-
-test('a Date sent as UTC lands in a naive column as the UTC wall-clock a UTC server reads back', () => {
-  const script = `const { prepareValue } = require('pg/lib/utils');
-const at = new Date(Date.UTC(2026, 10, 7, 1, 0));
-const local = prepareValue(at);
-require('pg').defaults.parseInputDatesAsUTC = true;
-process.stdout.write(JSON.stringify({ local, utc: prepareValue(at) }));`;
-  const run = spawnSync(process.execPath, ['-e', script], { cwd: BACKEND, env: { ...process.env, TZ: 'America/New_York' }, encoding: 'utf8' });
-  assert.strictEqual(run.status, 0, run.stderr);
-  const r = JSON.parse(run.stdout);
-  // Friday 8 PM EST. A naive column keeps the wall-clock and drops the offset.
-  assert.match(r.local, /^2026-11-06T20:00:00\.000-05:00$/);
-  assert.match(r.utc, /^2026-11-07T01:00:00\.000\+00:00$/);
 });
