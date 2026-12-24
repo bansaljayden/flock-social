@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 // Env must be set before ANY require.
 process.env.JWT_SECRET = 'login-thread-parity-secret';
 process.env.PUBLIC_WEB_URL = 'http://localhost:3000';
