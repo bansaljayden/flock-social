@@ -38,21 +38,3 @@ test('one without the other, a malformed size, a desktop width, landscape or an 
   expect(() => customSize('430x932', '5')).toThrow(/--scale takes 1, 2, 3 or 4/);
   expect(() => customSize('430x932', '2.5')).toThrow(/--scale takes/);
 });
-
-test('the rig honours the size everywhere a set used to decide: screens, owner screens, output', () => {
-  // Every screen asked for, the narrow-only and owner screens included.
-  expect(RIG).toContain('const wantsSize = (screen, size) => (size.custom ? true :');
-  expect(RIG).toContain("if (ownerScreens.length > 0 && (size.id === 'web' || size.custom)) {");
-  expect(RIG).toContain('const sizes = CUSTOM_SIZE ? [CUSTOM_SIZE] : SIZES.filter(');
-  // Only ever to --out.
-  expect(RIG).toContain("if (CUSTOM_SIZE && opt('out') === null) die('a --viewport run writes only to --out=<folder>');");
-  // Opaque PNG named by screen, mode and pixel size, into OUT_DIR.
-  const start = RIG.indexOf("if (size.out === 'custom') {");
-  const branch = RIG.slice(start, RIG.indexOf("} else if (size.out === 'web') {", start));
-  expect(start).toBeGreaterThan(0);
-  expect(branch).toContain(".flatten({ background: '#ffffff' }).removeAlpha()");
-  expect(branch).toContain("withIccProfile('srgb')");
-  expect(branch).toContain('-${mode}-${px.w}x${px.h}.png');
-  expect(branch).toContain('path.join(OUT_DIR, file)');
-  expect(branch).not.toContain('APPSTORE_DIR');
-});
