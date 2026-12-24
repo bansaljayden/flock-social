@@ -9,7 +9,6 @@ import BillCard, { billTally } from '../components/chat/cards/BillCard';
 import { isEstimateBill, isQuarantinedBill, shellEstimate } from '../lib/billShares';
 import PollCard from '../components/chat/cards/PollCard';
 import VenueCardRow from '../components/chat/cards/VenueCardRow';
-import LocationCard, { remainingLabel, distanceLabel } from '../components/chat/cards/LocationCard';
 import WhoIsHereCard from '../components/chat/cards/WhoIsHereCard';
 
 const CARDS_DIR = path.join(__dirname, '..', 'components', 'chat', 'cards');
@@ -1149,104 +1148,6 @@ describe('VenueCardRow', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
     fireEvent.click(shell);
     expect(onOpen).not.toHaveBeenCalled();
-  });
-});
-
-describe('LocationCard', () => {
-  test('the countdown helper says minutes then hours', () => {
-    const now = 1700000000000;
-    expect(remainingLabel(new Date(now + 47 * 60000).toISOString(), now)).toBe('47 min left');
-    expect(remainingLabel(new Date(now + 60 * 60000).toISOString(), now)).toBe('1 hr left');
-    expect(remainingLabel(new Date(now + 72 * 60000).toISOString(), now)).toBe('1 hr 12 min left');
-    expect(remainingLabel(new Date(now - 1000).toISOString(), now)).toBeNull();
-    expect(remainingLabel(null, now)).toBeNull();
-    expect(remainingLabel('not a date', now)).toBeNull();
-  });
-
-  test('the distance helper never rounds a real position away to zero', () => {
-    expect(distanceLabel(0.4)).toBe('0.4 mi away');
-    expect(distanceLabel(0.04)).toBe('less than 0.1 mi away');
-    expect(distanceLabel(12.3)).toBe('12 mi away');
-    expect(distanceLabel(null)).toBeNull();
-    expect(distanceLabel(undefined)).toBeNull();
-    // A numeric string is not a number either, for the same reason formatMoney refuses
-    // one.
-    expect(distanceLabel('')).toBeNull();
-    expect(distanceLabel('0.4')).toBeNull();
-    expect(distanceLabel(Number.NaN)).toBeNull();
-  });
-
-  // Miles on every phone, where every other distance follows the region.
-  test("the distance is in the reader's unit, with the same floor for someone a few steps off", () => {
-    expect(distanceLabel(0.4, { locale: 'en-US' })).toBe('0.4 mi away');
-    expect(distanceLabel(9.97, { locale: 'en-US' })).toBe('10 mi away');
-    expect(distanceLabel(0.4, { locale: 'fr-FR' })).toBe('640 m away');
-    expect(distanceLabel(3, { locale: 'fr-FR' })).toBe('4.8 km away');
-    expect(distanceLabel(0.04, { locale: 'fr-FR' })).toBe('less than 100 m away');
-  });
-
-  test('own: the sentence, the countdown and one Stop', () => {
-    const onStop = jest.fn();
-    const endsAt = new Date(Date.now() + 47 * 60000 - 1000).toISOString();
-    render(<LocationCard mode="own" endsAt={endsAt} onStop={onStop} />);
-
-    expect(screen.getByText('Sharing live location')).toBeTruthy();
-    expect(screen.getByText('47 min left')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
-    expect(onStop).toHaveBeenCalledTimes(1);
-  });
-
-  test('own with no end time carries no countdown at all', () => {
-    const { container } = render(<LocationCard mode="own" onStop={() => {}} />);
-    expect(screen.getByText('Sharing live location')).toBeTruthy();
-    expect(textOf(container)).not.toMatch(/\d/);
-  });
-
-  test('peer: who is sharing, how far, and a tap into the map', () => {
-    const onOpenMap = jest.fn();
-    render(<LocationCard mode="peer" peerName="Ava" distanceMiles={0.4} onOpenMap={onOpenMap} />);
-    expect(screen.getByText('Ava is sharing')).toBeTruthy();
-    expect(screen.getByText('0.4 mi away')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Ava is sharing. Open the map.' }));
-    expect(onOpenMap).toHaveBeenCalledTimes(1);
-  });
-
-  test('peer with no position carries no distance', () => {
-    const { container } = render(<LocationCard mode="peer" peerName="Ava" />);
-    expect(screen.getByText('Ava is sharing')).toBeTruthy();
-    expect(textOf(container)).not.toMatch(/mi away/);
-    expect(textOf(container)).not.toMatch(/\d/);
-  });
-
-  test('an expired countdown tells the parent instead of drawing an ended card', () => {
-    const onExpire = jest.fn();
-    const { container } = render(
-      <LocationCard mode="own" endsAt={new Date(Date.now() - 60000).toISOString()} onStop={() => {}} onExpire={onExpire} />
-    );
-    expect(onExpire).toHaveBeenCalledTimes(1);
-    expect(textOf(container)).not.toMatch(/left/);
-    // It is still the live card until the parent swaps it for a system row.
-    expect(screen.getByText('Sharing live location')).toBeTruthy();
-  });
-
-  test('a share that is extended gets its own expiry, not the first one', () => {
-    const onExpire = jest.fn();
-    const { rerender } = render(
-      <LocationCard mode="own" endsAt={new Date(Date.now() - 60000).toISOString()} onExpire={onExpire} />
-    );
-    expect(onExpire).toHaveBeenCalledTimes(1);
-
-    rerender(
-      <LocationCard mode="own" endsAt={new Date(Date.now() - 30000).toISOString()} onExpire={onExpire} />
-    );
-    expect(onExpire).toHaveBeenCalledTimes(2);
-  });
-
-  test('a peer card with nobody on it does not render', () => {
-    const { container } = render(<LocationCard mode="peer" distanceMiles={0.4} />);
-    expect(container.firstChild).toBeNull();
   });
 });
 

@@ -139,10 +139,10 @@ describe('static map previews are for venues only', () => {
       .toEqual(['components/overlays/VenueDetailSheet.js', 'screens/FlockDetail.js']);
   });
 
-  test('no location card, SOS surface or member file mentions it at all', () => {
+  test('no SOS surface or member file mentions it at all', () => {
     const people = walk(SRC)
       .map((file) => path.relative(SRC, file).split(path.sep).join('/'))
-      .filter((rel) => rel === 'App.js' || /LocationCard|SOS|Safety|Member|Roster|Trusted/i.test(rel));
+      .filter((rel) => rel === 'App.js' || /SOS|Safety|Member|Roster|Trusted/i.test(rel));
     expect(people).toContain('App.js');
     for (const rel of people) {
       const text = readSrc(...rel.split('/'));

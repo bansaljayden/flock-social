@@ -38,7 +38,6 @@ export { default as ChatInputBar } from './ChatInputBar';
 export { default as BillCard, billTally } from './cards/BillCard';
 export { default as PollCard } from './cards/PollCard';
 export { default as VenueCardRow } from './cards/VenueCardRow';
-export { default as LocationCard, remainingLabel, distanceLabel } from './cards/LocationCard';
 export { default as WhoIsHereCard } from './cards/WhoIsHereCard';
 export { default as SystemRow, formatMoney, CardShell, MemberAvatar } from './cards/SystemRow';
 export { default as NudgeRow } from './cards/NudgeRow';

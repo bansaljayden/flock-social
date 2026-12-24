@@ -25,7 +25,7 @@ test('the module imports as one thing, and the pieces the screens need are real'
   const mod = require('../components/chat');
   const needed = [
     'MessageList', 'MessageGroup', 'MessageRow', 'StatusLine', 'TypingRow', 'DayDivider',
-    'ChatInputBar', 'BillCard', 'PollCard', 'VenueCardRow', 'LocationCard', 'WhoIsHereCard',
+    'ChatInputBar', 'BillCard', 'PollCard', 'VenueCardRow', 'WhoIsHereCard',
     'SystemRow', 'NudgeRow', 'FlockProfileSheet', 'ComposerPlusSheet', 'PinStrip', 'PinnedMessageBar',
   ];
   const absent = needed.filter((n) => typeof mod[n] !== 'function' && typeof mod[n] !== 'object');
