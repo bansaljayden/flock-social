@@ -325,6 +325,11 @@
       "source": "/papers/flock-research-paper-full.pdf",
       "destination": "/papers/flock-research-paper.pdf",
       "permanent": true
+    },
+    {
+      "source": "/nye",
+      "destination": "/start?plan=New%20Year%27s%20Eve&on=2026-12-31",
+      "permanent": false
     }
   ],
   "rewrites": [

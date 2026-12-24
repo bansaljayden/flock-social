@@ -75,6 +75,25 @@ const settleWhen = (picked, hour, hours, now = new Date()) => {
   return hours.includes(hour) && left.length > 0 ? { day, hour: left[0] } : { day: 'Tomorrow', hour };
 };
 
+// What the link here filled in: /start?plan=New Year's Eve&on=2026-12-31. A day a plan cannot be on
+// any more fills in nothing, so an old link opens the empty form.
+const filledIn = (now = new Date()) => {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const title = (q.get('plan') || '').trim().slice(0, TITLE_MAX);
+    const day = q.get('on');
+    if (!day) return { title, day: '' };
+    const m = DATE_KEY_RE.exec(day);
+    const real = m && dateKeyOf(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) === day;
+    return real && day >= dateKeyOf(now) && day <= dateKeyOf(daysOn(now, LAST_DAY_AHEAD)) ? { title, day } : { title: '', day: '' };
+  } catch {
+    return { title: '', day: '' };
+  }
+};
+
+// December 31 as a day of its own while it is close. On the day itself it is tonight.
+const newYearsEve = (now) => (now.getMonth() === 11 && now.getDate() >= 20 && now.getDate() < 31 ? `${now.getFullYear()}-12-31` : '');
+
 // A place this tab kept on a venue's /plan/ page. One an account already took is the app's.
 const keptPlace = () => {
   try {
@@ -113,13 +132,14 @@ function AnotherDay({ value, min, max, onPick, onOutside }) {
 }
 
 export default function StartPlan() {
-  const [title, setTitle] = useState('');
-  const [{ day, hour }, setWhen] = useState(() => settleWhen('Tonight', EVENING_HOURS.first, EVENING_HOURS.choices));
+  const [filled] = useState(filledIn);
+  const [title, setTitle] = useState(filled.title);
+  const [{ day, hour }, setWhen] = useState(() => settleWhen(filled.day || 'Tonight', EVENING_HOURS.first, EVENING_HOURS.choices));
   const [hours, setHours] = useState(EVENING_HOURS.choices);
   const daytime = hours === DAYTIME_HOURS.choices;
   const afternoon = hours === AFTERNOON_HOURS.choices;
   // A day or an hour the person picked is never moved by the venue's answer.
-  const pickedWhen = useRef(false);
+  const pickedWhen = useRef(filled.day !== '');
   const [dayProblem, setDayProblem] = useState('');
   const [where, setWhere] = useState('');
   // The boxes added under Where, for a plan whose place goes to a vote: { id, value }.
@@ -196,6 +216,7 @@ export default function StartPlan() {
   const tonightLeft = hours.filter((t) => !hourGone(t));
   const todayKey = dateKeyOf(now);
   const lastKey = dateKeyOf(daysOn(now, LAST_DAY_AHEAD));
+  const eveKey = newYearsEve(now);
 
   // Tonight is the person's word, so a time that has gone gives way to the next hour still ahead.
   const pickDay = (d) => {
@@ -440,8 +461,9 @@ export default function StartPlan() {
                 {FLOCK_DAY_CHOICES.map((d) => (
                   <ChoiceChip key={d} selected={day === d} disabled={d === 'Tonight' && tonightLeft.length === 0 && hourGone(hour)} onClick={() => pickDay(d)}>{(daytime || afternoon) && d === 'Tonight' ? 'Today' : d}</ChoiceChip>
                 ))}
+                {eveKey ? <ChoiceChip selected={day === eveKey} onClick={() => pickDay(eveKey)}>New Year&apos;s Eve</ChoiceChip> : null}
                 <AnotherDay
-                  value={day}
+                  value={day === eveKey ? '' : day}
                   min={todayKey}
                   max={lastKey}
                   onPick={(v) => pickDay(v === todayKey ? 'Tonight' : v)}

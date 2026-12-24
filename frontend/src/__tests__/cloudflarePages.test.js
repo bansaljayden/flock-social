@@ -111,7 +111,7 @@ describe('cloudflare/ is vercel.json, value for value', () => {
     expect(byPath.has('/.well-known/apple-app-site-association')).toBe(true);
   });
 
-  test('_redirects holds the unconditional vercel.json redirects as 308s, then the app\'s id routes as rewrites, and no catch-all', () => {
+  test('_redirects holds the unconditional vercel.json redirects, then the app\'s id routes as rewrites, and no catch-all', () => {
     const text = read('cloudflare/_redirects');
     const lines = text.split(/\r?\n/).filter((l) => l.trim() && !l.trim().startsWith('#'));
     const unconditional = vercel.redirects.filter((r) => !r.has && !r.missing);
@@ -120,14 +120,15 @@ describe('cloudflare/ is vercel.json, value for value', () => {
     expect(moves).toEqual([
       '/research/flock-research-paper.pdf /papers/flock-research-paper.pdf 308',
       '/papers/flock-research-paper-full.pdf /papers/flock-research-paper.pdf 308',
+      '/nye /start?plan=New%20Year%27s%20Eve&on=2026-12-31 307',
     ]);
-    // The rewrites come last, so the two redirects stay exact rules (matched by path
+    // The rewrites come last, so the redirects stay exact rules (matched by path
     // before any splat), and each answers the shell: "/" is index.html.
     expect(lines.slice(moves.length)).toEqual([
       '/app/* / 200', '/checkin/* / 200', '/f/* / 200', '/flock/* / 200', '/dm/* / 200', '/add/* / 200', '/plan/* / 200',
     ]);
     expect([...build.parseRedirects(text).staticRules.keys()]).toEqual([
-      '/research/flock-research-paper.pdf', '/papers/flock-research-paper-full.pdf',
+      '/research/flock-research-paper.pdf', '/papers/flock-research-paper-full.pdf', '/nye',
     ]);
     expect(lines.filter((l) => /^\/\*\s/.test(l))).toEqual([]);
   });

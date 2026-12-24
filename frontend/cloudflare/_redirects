@@ -9,6 +9,7 @@
 # vercel.json "permanent": true is a 308, so this is a 308, not a 301.
 /research/flock-research-paper.pdf /papers/flock-research-paper.pdf 308
 /papers/flock-research-paper-full.pdf /papers/flock-research-paper.pdf 308
+/nye /start?plan=New%20Year%27s%20Eve&on=2026-12-31 307
 
 # THE APP'S ROUTES THAT CARRY AN ID (APP_PATHS in src/index.js): every screen
 # under /app, the NFC check-in tag /checkin/<place>, and the push deep links

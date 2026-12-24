@@ -850,6 +850,84 @@ describe('a browser that will not keep the host\'s mark', () => {
   });
 });
 
+describe('a link that fills the form in', () => {
+  afterEach(() => jest.useRealTimers());
+  const at = (y, m, d, h = 12) => { jest.useFakeTimers('modern'); jest.setSystemTime(new Date(y, m, d, h, 0)); };
+  const open = (search) => {
+    serve([() => reply(201, made())]);
+    window.location.search = search;
+    render(React.createElement(StartPlan));
+  };
+  const EVE = "?plan=New%20Year%27s%20Eve&on=2026-12-31";
+  const title = () => screen.getByLabelText('What is the plan?').value;
+  const pressed = (name) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+
+  test('the plan and its day are there, and go as they stand', async () => {
+    at(2026, 11, 26);
+    open(EVE);
+    expect(title()).toBe("New Year's Eve");
+    expect(pressed("New Year's Eve")).toBe('true');
+    expect(pressed('Tonight')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: '10 PM' }));
+    fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Sam' } });
+    send();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ title: "New Year's Eve", eventTime: new Date(2026, 11, 31, 22, 0).toISOString() });
+  });
+
+  test('on the day itself it is tonight', () => {
+    at(2026, 11, 31);
+    open(EVE);
+    expect(title()).toBe("New Year's Eve");
+    expect(pressed('Tonight')).toBe('true');
+    expect(screen.queryByRole('button', { name: "New Year's Eve" })).toBeNull();
+  });
+
+  test.each([
+    ['a day gone by', '?plan=Old&on=2026-12-25'],
+    ['a day past the last one a plan can be on', '?plan=Far&on=2027-06-01'],
+    ['no such day', '?plan=Odd&on=2027-02-30'],
+    ['not a day', '?plan=Odd&on=friday'],
+    ['a broken address', '?plan=%E0%A4%A&on=2026-12-25'],
+  ])('%s fills in nothing', (_, search) => {
+    at(2026, 11, 26);
+    open(search);
+    expect(title()).toBe('');
+    expect(pressed('Tonight')).toBe('true');
+  });
+
+  test('a plan alone fills its box, cut to what a plan\'s name holds', () => {
+    at(2026, 11, 26);
+    open(`?plan=${'x'.repeat(90)}`);
+    expect(title()).toBe('x'.repeat(60));
+    expect(pressed('Tonight')).toBe('true');
+  });
+
+  test("New Year's Eve is a day to tap from the 20th to the 30th, beside another day that stays unpicked", () => {
+    for (const [d, there] of [[19, false], [20, true], [30, true], [31, false]]) {
+      at(2026, 11, d);
+      open('');
+      expect([d, Boolean(screen.queryByRole('button', { name: "New Year's Eve" }))]).toEqual([d, there]);
+      cleanup();
+      jest.useRealTimers();
+    }
+    at(2026, 11, 24);
+    open('');
+    fireEvent.click(screen.getByRole('button', { name: "New Year's Eve" }));
+    expect(pressed("New Year's Eve")).toBe('true');
+    expect(title()).toBe('');
+    expect(screen.getByLabelText('Pick another day').value).toBe('');
+    expect(screen.getByText('Another day')).toBeTruthy();
+    expect(screen.getByRole('group', { name: /^When/ }).querySelector('.gi-when-at').textContent).toMatch(/Dec 31/);
+  });
+
+  test('flockcorp.com/nye is that link', () => {
+    const { pagesAnswer } = require('../../scripts/build-cloudflare.js');
+    const got = pagesAnswer('/nye', { files: new Set(['/index.html', '/start.html']), redirects: read('cloudflare', '_redirects') });
+    expect(got).toEqual({ status: 307, location: `/start${EVE}` });
+  });
+});
+
 describe('where the page lives', () => {
   test('/start is a page of the website, never of the iPhone app', () => {
     expect(read('src', 'index.js')).toMatch(/id: 'start-plan',\n\s*test: \(p\) => p === '\/start' && !isNativeShell,\n\s*load: \(\) => import\(\/\* webpackChunkName: "startplan" \*\/ '\.\/website\/StartPlan'\),/);
