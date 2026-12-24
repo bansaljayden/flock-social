@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const { clientSocketImports } = require('./helpers/clientSocketImports');
+const { fakeSocket, fakeIo } = require('./helpers/fakeChatSocket');
 
 process.env.JWT_SECRET = 'chat-transport-parity-secret';
 
@@ -62,50 +63,6 @@ pool.connect = async () => ({
 
 test.after(() => { pool.end?.().catch(() => {}); });
 
-function fakeSocket(id, user) {
-  const handlers = new Map();
-  const emitted = [];
-  const rooms = new Set();
-  const socket = {
-    id,
-    user,
-    rooms,
-    handshake: null, // no handshake => the session watchdog timer stays off
-    on(event, handler) { handlers.set(event, handler); },
-    join(room) { rooms.add(room); },
-    leave(room) { rooms.delete(room); },
-    emit(event, payload) { emitted.push({ target: 'self', event, payload }); },
-    to(room) {
-      const op = {
-        excepted: null,
-        except(r) { op.excepted = [].concat(r); return op; },
-        emit(event, payload) { emitted.push({ target: room, event, payload, excepted: op.excepted }); },
-      };
-      return op;
-    },
-    disconnect() { socket.disconnected = true; },
-    handlers,
-    emitted,
-  };
-  return socket;
-}
-
-function fakeIo() {
-  const emitted = [];
-  return {
-    emitted,
-    sockets: { sockets: new Map(), adapter: { rooms: new Map() } },
-    to(room) {
-      const op = {
-        excepted: null,
-        except(r) { op.excepted = [].concat(r); return op; },
-        emit(event, payload) { emitted.push({ room, event, payload, excepted: op.excepted }); },
-      };
-      return op;
-    },
-  };
-}
-
 function connect(user = { id: 1, name: 'Ava' }) {
   __resetRateLimiters();
   calls = [];
@@ -159,7 +116,6 @@ function scriptDmSend() {
   ];
 }
 
-
 test('the chat image ceiling is a real number, above what the client can produce', () => {
   // App.js resizes every chat photo down to CHAT_IMAGE_MAX_CHARS = 700 * 1024 characters
   // of data: URL before it sends, on BOTH transports.
@@ -203,7 +159,6 @@ test('checkInboundImage: a value that only STRINGIFIES to a data URL is refused'
   assert.deepStrictEqual(checkInboundImage(12345), { ok: false, message: IMAGE_FORMAT_MESSAGE });
 });
 
-
 test('send_message stores a CAPTIONED photo: text and image together, not one or the other', async () => {
   const { socket } = connect();
   scriptFlockSend();
@@ -243,7 +198,6 @@ test('send_message refuses a message_type of image that carries NOTHING', async 
   assert.strictEqual(calls.length, 0, 'it must bail before touching the database');
 });
 
-
 test('an ANIMATED image is refused as animated, not as unsafe', async () => {
   const { socket } = connect();
   scriptFlockSend();
@@ -278,7 +232,6 @@ test('send_dm reports an animated image the same way send_message does', async (
   assert.deepStrictEqual(errors(socket), [realImageRejectionMessage({ reason: 'animated_image' })]);
   assert.strictEqual(wrote('direct_messages').length, 0);
 });
-
 
 test('an oversized photo is refused without spending a Cloud Vision call', async () => {
   const { socket } = connect();
@@ -324,7 +277,6 @@ test('a photo at exactly the ceiling still sends', async () => {
   assert.deepStrictEqual(errors(socket), []);
   assert.strictEqual(wrote('messages').length, 1);
 });
-
 
 test('send_dm says why it refused an empty message instead of vanishing', async () => {
   const { socket } = connect();
