@@ -6,6 +6,7 @@ const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen, close } = require('./helpers/testServer');
 const answerSql = require('./helpers/answerSql');
+const txClient = require('./helpers/txClient');
 
 process.env.JWT_SECRET = 'dm-venue-rest-provider-names-secret';
 
@@ -17,13 +18,7 @@ let log = [];
 const dispatch = (sql, params) => answerSql(handlers, log, sql, params);
 
 pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({
-  query: (sql, params) => {
-    if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(String(sql))) return Promise.resolve({ rows: [], rowCount: 0 });
-    return dispatch(sql, params);
-  },
-  release: () => {},
-});
+pool.connect = async () => txClient(dispatch);
 
 const on = (re, fn) => handlers.push([re, fn]);
 
