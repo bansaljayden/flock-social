@@ -454,8 +454,6 @@ textarea.chat-composer-field:focus {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .scroll-fade { opacity: 1 !important; transform: none !important; }
-  .birdie-orb, .birdie-bg::before { animation: none !important; }
 }
 
 /* 16px floor on text controls. iOS zooms the page when a focused field's computed font size is
@@ -611,11 +609,6 @@ code {
 .birdie-bg {
   position: relative;
   overflow: hidden;
-}
-
-.birdie-orb,
-.birdie-grid {
-  display: none;
 }
 
 @keyframes nestLockFade {
