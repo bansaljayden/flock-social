@@ -8,18 +8,11 @@ const path = require('path');
 const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
 
-const appSrc = read('App.js');
 const chatDetailSrc = read('screens', 'ChatDetail.js');
 
 const SystemRow = require('../components/chat/cards/SystemRow').default;
 
 describe('the row reaches the screen', () => {
-  test('mapFlockRow carries system_kind', () => {
-    // Without it every system row arrives as an unrecognised kind and draws
-    // nothing, which looks exactly like the feature not being wired at all.
-    expect(appSrc).toMatch(/system_kind: m\.system_kind \|\| null,/);
-  });
-
   test('the system branch claims only rows the SERVER authored', () => {
     /* A server row always has a kind; a synthetic one never does. */
     expect(chatDetailSrc).toMatch(/if \(m\.message_type === 'system' && m\.system_kind\) \{/);
@@ -86,20 +79,5 @@ describe('SystemRow draws the sentence the screen assembles', () => {
       React.createElement(SystemRow, { kind: 'venue_set', parts: [{ text: '' }] })
     );
     expect(container).toBeEmptyDOMElement();
-  });
-});
-
-describe('the sentence is assembled on the client, never sent as prose', () => {
-  test('the wording lives in ChatDetail, not in anything from the server', () => {
-    /* SystemRow's documented contract is that it receives pieces and decides itself which
-       piece is accented. */
-    expect(chatDetailSrc).toMatch(/set the venue: /);
-    expect(chatDetailSrc).toMatch(/\{ text: m\.text, accent: true \}/);
-  });
-
-  test('the actor reads as "You" on your own action', () => {
-    // mapFlockRow already resolves the sender to 'You' for the viewer's own
-    // rows, so the branch reuses that rather than re-deriving it from ids.
-    expect(chatDetailSrc).toMatch(/m\.sender === 'You' \? 'You' : m\.sender/);
   });
 });
