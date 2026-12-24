@@ -4,29 +4,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const os = require('node:os');
-const path = require('node:path');
-const http = require('node:http');
 const express = require('express');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('sensorTableHistoryStatement');
-const DB_NAME = 'flock_sensor_table_history_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
+const db = realDb('sensorTableHistoryStatement');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret-for-sensor-table-history';
 delete process.env.VENUE_BILLING_ENABLED;
 
-let pg;
 let pool;
-let dataDir;
-let server;
 let base;
 
 const KEY = 'k'.repeat(64);
@@ -41,13 +28,7 @@ let ownerId;
 let userId;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-sensor-table-history-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'sensorTableHistoryStatement', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 
   const { rows: [o] } = await pool.query(
     "INSERT INTO users (name, email, password) VALUES ('History Owner', 'history.owner@example.com', 'x') RETURNING id"
@@ -78,18 +59,10 @@ test.before(async () => {
     return next();
   };
   app.use('/api/sensors', require('../routes/sensors'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = await db.serve(app);
 });
 
-test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'sensorTableHistoryStatement');
-});
+test.after(() => db.stop(pool));
 
 const settle = () => require('../services/sensorTables')._settled();
 
@@ -106,12 +79,7 @@ test.beforeEach(async () => {
 });
 
 async function push(body, key = KEY) {
-  const res = await fetch(`${base}/api/sensors/data`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': key },
-    body: JSON.stringify(body),
-  });
-  return { status: res.status, body: await res.json() };
+  return db.call('POST', '/api/sensors/data', body, { 'x-api-key': key });
 }
 const reading = (extra = {}) => ({ ir_beam_count: 6, thermal_headcount: 11, noise_db: 70.5, ...extra });
 const ageUnit = () => pool.query("UPDATE sensor_devices SET last_seen_at = NOW() - INTERVAL '1 hour' WHERE device_id = 'history_unit'");
