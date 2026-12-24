@@ -3,21 +3,12 @@ process.env.JWT_SECRET = 'user-search-ranking-test-secret';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const http = require('node:http');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 const express = require('express');
 
 const { Client } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('userSearchRanking');
+const db = realDb('userSearchRanking');
 
 // Deliberately far above every seeded row.
 const CALLER_ID = 9999;
@@ -32,10 +23,7 @@ authMod.authenticate = (req, _res, next) => {
 };
 
 let client;
-let pg;
-let dataDir;
 let base;
-let server;
 
 // The route's own pool, redirected. Anything the route asks for is asked of the
 // embedded server verbatim; nothing is interpreted on the way past.
@@ -45,14 +33,8 @@ const usersRouter = require('../routes/users');
 const { resetSearchProbeBudget } = usersRouter.__testing;
 
 test.before(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-usersearch-pg-'));
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'userSearchRanking', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  client = new Client({
-    host: '127.0.0.1', port: PG_PORT, user: 'postgres', password: 'postgres', database: 'postgres',
-  });
+  await db.open();
+  client = new Client({ connectionString: db.url });
   await client.connect();
 
   // Only the columns this route reads. A wider table would not make the test
@@ -73,20 +55,13 @@ test.before(async () => {
   const app = express();
   app.use(express.json());
   app.use('/api/users', usersRouter);
-  server = http.createServer(app);
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  }));
+  base = await db.serve(app);
 });
 
 test.after(async () => {
   pool.query = realQuery;
-  if (server) await new Promise((resolve) => server.close(resolve));
   if (client) await client.end().catch(() => {});
-  if (pg) await pg.stop().catch(() => {});
-  removeTempDir(dataDir, 'userSearchRanking');
-  await pool.end().catch(() => {});
+  await db.stop(pool);
 });
 
 test.beforeEach(async () => {
@@ -106,7 +81,6 @@ async function search(q) {
   const body = await res.json();
   return { status: res.status, names: (body.users || []).map((u) => u.name), body };
 }
-
 
 test('the exact name is first, even when twenty other rows matched before it', async () => {
   // Ann is inserted LAST on purpose.
@@ -150,53 +124,21 @@ test('the same search twice gives the same twenty rows, in the same order', asyn
   assert.deepEqual(a.names, b.names);
 });
 
-
-test('a doubled space still finds them, because it is the same name on screen', async () => {
-  await seed(['John Smith']);
-  const { names } = await search('John  Smith');
-  assert.deepEqual(names, ['John Smith']);
-});
-
-test('a non-breaking space still finds them, because a phone keyboard inserts one', async () => {
-  await seed(['John Smith']);
-  // Written as an escape on purpose: a literal U+00A0 is invisible in every
-  // editor, and __tests__/sourceHealth.test.js refuses one in backend source.
-  const { names } = await search('John\u00A0Smith');
-  assert.deepEqual(names, ['John Smith']);
-});
-
-test('a full-width name still finds them, because a keyboard layout can type one', async () => {
-  await seed(['Daniel']);
-  const { names } = await search('Ｄａｎｉｅｌ');
-  assert.deepEqual(names, ['Daniel'], 'NFKC folding is not being applied to the term');
-});
-
-test('leading and trailing space is not part of the name', async () => {
-  await seed(['Maya Okafor']);
-  const { names } = await search('   Maya   ');
-  assert.deepEqual(names, ['Maya Okafor']);
-});
-
-
-test('a percent sign is a character somebody typed, not a wildcard', async () => {
-  // The regression this guards: `q=%` built '%%%' and returned twenty arbitrary accounts.
-  await seed(['Alice', 'Bob', 'Carol']);
-  const { names } = await search('%');
-  assert.deepEqual(names, [], 'a percent sign is still being read as a wildcard');
-});
-
-test('an underscore is a character somebody typed, not a single-character wildcard', async () => {
-  await seed(['Alice', 'Bob', 'A_lice']);
-  const { names } = await search('A_l');
-  assert.deepEqual(names, ['A_lice']);
-});
-
-test('a backslash does not break the pattern or the ranking', async () => {
-  await seed(['Back\\slash']);
-  const { names } = await search('Back\\slash');
-  assert.deepEqual(names, ['Back\\slash']);
-});
-
+// The non-breaking space is an escape because sourceHealth refuses a literal one.
+for (const [what, accounts, term, found] of [
+  ['a doubled space still finds them', ['John Smith'], 'John  Smith', ['John Smith']],
+  ['a non-breaking space still finds them', ['John Smith'], 'John\u00A0Smith', ['John Smith']],
+  ['a full-width name still finds them', ['Daniel'], 'Ｄａｎｉｅｌ', ['Daniel']],
+  ['leading and trailing space is not part of the name', ['Maya Okafor'], '   Maya   ', ['Maya Okafor']],
+  ['a percent sign is not a wildcard', ['Alice', 'Bob', 'Carol'], '%', []],
+  ['an underscore is not a wildcard', ['Alice', 'Bob', 'A_lice'], 'A_l', ['A_lice']],
+  ['a backslash does not break the pattern', ['Back\\slash'], 'Back\\slash', ['Back\\slash']],
+]) {
+  test(what, async () => {
+    await seed(accounts);
+    assert.deepEqual((await search(term)).names, found);
+  });
+}
 
 test('the caller, banned accounts and blocked pairs are still absent, and still are not ranked in', async () => {
   await client.query(`INSERT INTO users (id, name) VALUES (${CALLER_ID}, 'Ann Caller')`);
@@ -218,7 +160,6 @@ test('an exact-name match that is banned does not get promoted to the top of the
   const { names } = await search('Ann');
   assert.deepEqual(names, ['Annabel']);
 });
-
 
 test('a term nobody matches is an empty list and not an error', async () => {
   await seed(['Alice', 'Bob']);

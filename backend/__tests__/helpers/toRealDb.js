@@ -5,6 +5,7 @@ const path = require('node:path');
 const EP = require('embedded-postgres');
 const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./embeddedPgPort');
 const { removeTempDir } = require('./removeTempDir');
+const { requests } = require('./toServe');
 
 const DB_NAME = 'flock_test';
 
@@ -36,7 +37,8 @@ function realDb(suite) {
   async function serve(app) {
     server = http.createServer(app);
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-    return `http://127.0.0.1:${server.address().port}`;
+    db.base = `http://127.0.0.1:${server.address().port}`;
+    return db.base;
   }
 
   async function stop(pool) {
@@ -46,7 +48,8 @@ function realDb(suite) {
     removeTempDir(dataDir, suite);
   }
 
-  return { port, url, open, start, serve, stop };
+  const db = requests({ port, url, base: null, open, start, serve, stop });
+  return db;
 }
 
 module.exports = { realDb };
