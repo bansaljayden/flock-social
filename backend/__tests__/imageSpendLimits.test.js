@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -26,7 +25,6 @@ const BACKEND = path.join(__dirname, '..');
 const serverSrc = fs.readFileSync(path.join(BACKEND, 'server.js'), 'utf8');
 const handlersSrc = fs.readFileSync(path.join(BACKEND, 'sockets', 'handlers.js'), 'utf8');
 
-
 const fakeSocket = (id, userId) => ({ id, user: { id: userId } });
 
 test('the socket charges an image send its own bucket: 10 per connection per minute', () => {
@@ -52,7 +50,6 @@ test('and the ACCOUNT ceiling holds across every connection it opens', () => {
   assert.strictEqual(allowed, 10 * USER_LIMIT_MULTIPLIER,
     'one account can buy exactly USER_LIMIT_MULTIPLIER x 10 billed screens a minute over the socket');
 });
-
 
 // Same technique as __tests__/chatTransportParity.test.js: the regex literals
 // are our own source, evaluated rather than retyped.
@@ -167,7 +164,6 @@ test('a URL spelt differently is the same URL as far as the meter is concerned',
   }
 });
 
-
 test('an ordinary text message over REST is not charged a photo token', () => {
   // These three URLs carry text and photos alike. Charging the text would meter
   // normal chat to protect an invoice text cannot run up.
@@ -203,7 +199,6 @@ test('a real photo is charged, on every route that would screen it', () => {
   assert.strictEqual(
     S.carriesBilledImage({ method: 'GET', path: '/api/stories', headers: {} }), false);
 });
-
 
 test('a signed-in caller is metered by account, so rotating addresses buys nothing', () => {
   const token = signUserToken({ id: 4242, token_version: 0 });
@@ -331,7 +326,6 @@ test('one account running out does not refuse anybody else', async () => {
     'a per-account meter must not become a global outage');
 });
 
-
 test('the limiter is mounted, once, ahead of every router', () => {
   const mount = serverSrc.indexOf('app.use((req, res, next) => (carriesBilledImage(req)');
   assert.ok(mount > 0, 'the billed-image limiter must actually be mounted');
@@ -357,7 +351,6 @@ test('the key generator verifies the token rather than trusting it', () => {
   assert.match(fn[0], /TOKEN_ALGORITHMS/,
     'the accepted algorithms must come from middleware/auth.js, never a second list here');
 });
-
 
 const storyLimits = require('../routes/stories').__test;
 const avatarLimits = require('../routes/users').__testing;

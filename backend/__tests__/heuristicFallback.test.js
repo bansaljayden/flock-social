@@ -169,7 +169,6 @@ test('bounds hold across review tiers, price levels and every weather shape', ()
   }
 });
 
-
 test('no garbage in any optional field yields NaN, a throw, or an out-of-bounds score', () => {
   const garbage = [undefined, null, NaN, 'abc', '', 0, -5, {}, [], true, Infinity];
   const clock = new FakeClock(5, 20);
@@ -243,7 +242,6 @@ test('the documented rating anchors hold, and the factor is monotone in rating',
     prev = f;
   }
 });
-
 
 test('the engine scores on getDay()/getHours() — the venue wall clock convention', () => {
   // Find a real Friday near the anchor so the test does not hardcode a weekday that
@@ -482,7 +480,6 @@ test('popularity really amplifies the context bonus, in both directions', () => 
     'a landmark steakhouse\'s dead-afternoon penalty must be amplified below the raw penalty');
 });
 
-
 test('the weather factor never leaves its own ±15 clamp, whatever the reading', () => {
   const extremes = [
     { temp: 120, isRaining: true, windSpeed: 80 },
@@ -517,7 +514,6 @@ test('rain helps indoor venues and hurts parks; heat helps dessert; wind hurts o
           < wf(['park'], { temp: 70, isRaining: false, windSpeed: 5 }),
     'high wind must penalize an outdoor venue');
 });
-
 
 test('a live weather reading is worth exactly 15 confidence points', () => {
   // Load-bearing across files: predictBusyness subtracts this same 15 when the model runs
@@ -559,7 +555,6 @@ test('the fallback never claims model provenance', () => {
   assert.deepEqual(withoutWx.dataSourcesUsed, ['google_places', 'time_patterns']);
   assert.deepEqual(withWx.dataSourcesUsed, ['google_places', 'time_patterns', 'weather']);
 });
-
 
 test('the hourly forecast is 1-hour steps of the same scoring function, labels included', () => {
   const venue = { types: ['bar'], user_ratings_total: 800, rating: 4.4, price_level: 2 };
@@ -626,7 +621,6 @@ test('fine dining at peak says reservations, not a generic table wait', () => {
   // Steakhouses keep their own reservation culture (dispatched before fine dining).
   assert.match(estimateWait(95, ['steak_house'], 4), /reserve/i);
 });
-
 
 test('with no model on disk, predictBusyness IS the rule engine plus an honest method tag', async () => {
   const fs = require('fs');

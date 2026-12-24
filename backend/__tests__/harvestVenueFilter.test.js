@@ -1305,7 +1305,6 @@ test('across every run, only the venue filter and the key endpoint were called, 
   assert.ok(filters.every((r) => /^\d+\.\d{3}$/.test(r.params.lat_min.replace('-', ''))), 'more than three decimals sent');
 });
 
-
 test('an exact place id claims its row before a similar name nearby can', () => {
   const lat = tileCenter.lat;
   const lng = tileCenter.lng;
@@ -1399,7 +1398,6 @@ test('the demand list inserts under the same corpus lock the harvest writes unde
   assert.match(src, /withCorpusWriteLock\(pool, \(client\) => client\.query\(\s*`INSERT INTO ml_venues/);
   assert.doesNotMatch(src, /await pool\.query\(\s*`INSERT INTO ml_venues/);
 });
-
 
 test('names in any script are compared, and the city a listing appends is not part of its name', () => {
   const same = [
@@ -1620,7 +1618,6 @@ test('--cache-dir keeps what an aborted run fetched, and a rerun answers from it
     fs.rmSync(cacheDir, { recursive: true, force: true });
   }
 });
-
 
 function failFirstFilter(fake, fail) {
   const inner = fake.fetchImpl;

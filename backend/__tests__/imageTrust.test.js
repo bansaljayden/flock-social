@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -87,7 +86,6 @@ const JUNK_PAYLOAD = 'A'.repeat(64);
 const asDataUrl = (mime, buf) => `data:${mime};base64,${buf.toString('base64')}`;
 const payloadOf = (dataUrl) => dataUrl.slice(dataUrl.indexOf(',') + 1);
 
-
 const RETYPE_CASES = [
   ['PNG bytes declared as jpeg', asDataUrl('image/jpeg', PNG_BYTES), 'image/png'],
   ['JPEG bytes declared as png', asDataUrl('image/png', JPEG_BYTES), 'image/jpeg'],
@@ -161,7 +159,6 @@ test('the three byte-typers in this repo agree about what a file is', () => {
     assert.strictEqual(sniffed, expected === null ? 'x-probe' : expected);
   }
 });
-
 
 function scriptFlockSend() {
   on(/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2 AND status = 'accepted'/, () => ({ rows: [{ id: 1 }] }));
@@ -260,7 +257,6 @@ test('socket paths leave an unsniffable payload exactly as sent', async () => {
   await fire(socket, 'send_message', { flockId: 3, message_type: 'image', image_url: junk });
   assert.strictEqual(wrote('messages')[0].params[5], junk);
 });
-
 
 const scriptVenueUpdate = () => on(/UPDATE venue_profiles SET/i, (p) => ({ rows: [{ user_id: p[p.length - 1] }] }));
 const venueUpdates = () => log.filter((q) => /UPDATE venue_profiles SET/i.test(q.sql));
