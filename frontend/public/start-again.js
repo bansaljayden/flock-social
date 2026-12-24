@@ -9,7 +9,8 @@
 
   function giveUp() {
     var root = document.getElementById('root');
-    if (!root || root.firstChild) return;
+    // Nothing has started under an opening that came with the file either (OPENINGS in the build).
+    if (!root || (root.firstChild && !root.hasAttribute('data-prerendered'))) return;
     var box = document.createElement('div');
     box.setAttribute('role', 'alert');
     box.style.cssText = 'box-sizing:border-box;max-width:30rem;margin:0 auto;padding:48px 20px;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
@@ -23,6 +24,7 @@
     again.onclick = function () { window.location.reload(); };
     box.appendChild(title);
     box.appendChild(again);
+    root.textContent = '';
     root.appendChild(box);
   }
 

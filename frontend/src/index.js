@@ -931,8 +931,8 @@ followOtherTabs();
 const rootEl = document.getElementById('root');
 const root = ReactDOM.createRoot(rootEl);
 
-// The Pages build writes the marketing routes as real HTML (scripts/build-cloudflare.js
-// prerender) and marks #root data-prerendered.
+// The Pages build writes the marketing routes as real HTML, and what the link pages draw first
+// (scripts/build-cloudflare.js prerender, OPENINGS), and marks #root data-prerendered.
 const prerendered = !!page && !!rootEl && rootEl.hasAttribute('data-prerendered');
 
 // The hash scroll comes after the page, so its effect finds the page's sections.
