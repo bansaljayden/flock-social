@@ -4234,8 +4234,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       });
       setOutgoingRequestsLoaded(true);
       setOutgoingRequestsError('');
-      // Seed the search rows too: a request you have already sent must read "Pending",
-      // not a fresh Add button that would send a second one.
+      // Seeds the search rows too: a second Add would send a second request.
       const before = friendStatusesRef.current;
       setFriendStatuses(prev => {
         const next = { ...prev };
@@ -4254,9 +4253,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [settleFromServer]);
 
-  // Somebody who asked you reads Accept wherever they appear, so friendStatuses follows the
-  // Requests list however it changes. A request that has left the list leaves 'none' behind.
-  // One whose Accept is still out keeps its word until the answer arrives.
+  // friendStatuses follows the Requests list however it changes; an Accept still out keeps its
+  // word.
   useEffect(() => {
     const answering = (id) => friendRequestBusyRef.current.has(id) || friendRequestBusyRef.current.has(Number(id));
     setFriendStatuses(prev => {
@@ -4276,13 +4274,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const loadAddFriendsData = useCallback(async () => {
     setContactsSupported(contactsAvailable());
     if (!authUser?.id) return;
-    // Load each independently so one failure doesn't block the rest
     loadMyFriendCode();
     refreshFriendRequests();
     getFriendSuggestions()
       .then(d => { setFriendSuggestions(d.suggestions || []); setFriendSuggestionsError(''); })
       .catch(e => { console.error('[AddFriends] Suggestions:', e.message); setFriendSuggestionsError(userMessage(e, 'Quick Add is not loading right now.')); });
-    // The friends list is the ground truth for 'accepted', so seed from it.
+    // The friends list is the ground truth for 'accepted'.
     getFriends().then(d => {
       const friends = Array.isArray(d.friends) ? d.friends : [];
       if (friends.length) {
@@ -4309,8 +4306,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       applyRelationship(request || { id: userId }, 'accepted');
       showToast('Friend request accepted.');
     } catch (err) {
-      // The requester withdrew it (Cancel on Sent Requests tells nobody), so the server
-      // answers 404.
+      // The requester withdrew it.
       if (err?.status === 404) {
         setPendingRequests(prev => prev.filter(r => r.id !== userId));
         if (!movedSince()) applyRelationship(request || { id: userId }, 'none');
@@ -4319,7 +4315,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       }
       if (movedSince()) { settleFromServer(request || { id: userId }); return; }
       setPendingRequests(prev => withRowAt(prev, at, request));
-      // The server's "confirm your email" refusal gets the sheet that can resend it, not a toast.
+      // This refusal gets the sheet that can resend the email, not a toast.
       if (needsEmailVerification(err, 'add friends')) return;
       if (!err?.sessionExpired) showToast(userMessage(err, "Couldn't accept that request. Try again."), 'error');
     } finally {
@@ -4327,18 +4323,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [pendingRequests, showToast, needsEmailVerification, applyRelationship, settleFromServer]);
 
-  /* The X sits beside Accept, and a mis-tap on it lost the request for good: the person
-     who asked could not ask again for a day, and nothing on the screen said so. */
+  // The X sits beside Accept, and a mis-tap could not be asked again for a day.
   const [decliningRequests, setDecliningRequests] = useState([]);
   const handleDeclineFriendRequest = useCallback((userId) => {
     if (friendRequestBusyRef.current.has(userId) || decliningRef.current.has(userId)) return;
     const at = pendingRequests.findIndex(r => r.id === userId);
     const request = at === -1 ? null : pendingRequests[at];
-    // As for Accept: news since the tap outranks this Decline's answer.
     const tappedAt = relationshipWrittenRef.current.now;
     const movedSince = () => (relationshipWrittenRef.current.at.get(String(userId)) || 0) > tappedAt;
     setPendingRequests(prev => prev.filter(r => r.id !== userId));
-    // `at` goes with the row so the tab can draw it where it was.
+    // `at` goes with the row, so the tab can draw it where it was.
     setDecliningRequests(prev => [...prev.filter(r => r.id !== userId), { ...(request || { id: userId, name: '', profile_image_url: null }), at }]);
     const send = async () => {
       decliningRef.current.delete(userId);
@@ -4347,12 +4341,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       try {
         await declineFriendRequest(userId);
         if (movedSince()) { settleFromServer(request || { id: userId }); return; }
-        // Nothing between you now, through the one writer: off again (for the
-        // same reload as Accept), and no Accept left on their other rows.
         applyRelationship(request || { id: userId }, 'none');
       } catch (err) {
-        // Nothing pending from them any more (withdrawn, or answered on another
-        // device): the row stays gone, which is what the tap asked for.
         if (err?.status === 404) return;
         if (movedSince()) { settleFromServer(request || { id: userId }); return; }
         setPendingRequests(prev => withRowAt(prev, at, request));
@@ -4384,8 +4374,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     friendRequestBusyRef.current.add(key);
     const at = outgoingRequests.findIndex(r => r.id === userId);
     const request = at === -1 ? null : outgoingRequests[at];
-    // Read through the ref: friendStatuses is declared further down this
-    // component, so it cannot be one of this callback's dependencies.
+    // Through the ref: friendStatuses is declared further down.
     const statusBefore = friendStatusesRef.current[userId];
     const tappedAt = relationshipWrittenRef.current.now;
     const movedSince = () => (relationshipWrittenRef.current.at.get(String(userId)) || 0) > tappedAt;
@@ -4393,34 +4382,27 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setFriendStatuses(prev => ({ ...prev, [userId]: 'none' }));
     try {
       await cancelFriendRequest(userId);
-      // Nothing between you now, through the one writer: off again on success, for the
-      // same reload as Accept, and its Pending mark with it.
       if (movedSince()) settleFromServer(request || { id: userId });
       else applyRelationship(request || { id: userId }, 'none');
-      // The message the request was carrying went with it.
       firstMessageCancelledRef.current.set(String(userId), Date.now());
       setDirectMessages(prev => dropWaiting(prev, userId, selectedDmIdRef.current));
     } catch (err) {
-      // They accepted it while this list was stale. The friendship stays, and
-      // the row goes where a friend's row goes.
+      // They accepted it while this list was stale.
       if (err?.status === 409 && err?.data?.status === 'accepted') {
         applyRelationship(request || { id: userId }, 'accepted');
         showToast(`${request?.name || 'They'} already accepted. You're friends now.`);
         return;
       }
-      // Nothing left to cancel: the row stays gone, and so does the message it
-      // was carrying (cancelled on another device, or they were blocked).
+      // Nothing left to cancel, and nothing left of the message it carried.
       if (err?.status === 404) {
         firstMessageCancelledRef.current.set(String(userId), Date.now());
         setDirectMessages(prev => dropWaiting(prev, userId, selectedDmIdRef.current));
         return;
       }
-      // Their side moved meanwhile: nothing is put back over it, and the
-      // server says where you stand.
+      // Their side moved meanwhile: the server says where you stand.
       if (movedSince()) { settleFromServer(request || { id: userId }); return; }
       setOutgoingRequests(prev => withRowAt(prev, at, request));
-      // Back to what it said, unless something newer has been written since
-      // the tap's 'none'.
+      // Unless something newer has been written since the tap's 'none'.
       setFriendStatuses(prev => {
         if (prev[userId] !== 'none') return prev;
         const next = { ...prev };
@@ -4434,7 +4416,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [outgoingRequests, showToast, applyRelationship, settleFromServer]);
 
-  /* One add by code, for the box, the scanner and a link's sheet. */
   const sendFriendCode = useCallback(async (code) => {
     const askedAt = relationshipWrittenRef.current.now;
     const data = await addFriendByCode(code);
@@ -4454,8 +4435,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     };
   }, [applyRelationship, settleFromServer]);
 
-  // Any shape friendCodeFrom reads works here (a pasted invite, a link, no prefix, a
-  // space, a full stop).
+  // Any shape friendCodeFrom reads: a pasted invite, a link, no prefix.
   const friendCodeBusyRef = useRef(false);
   const handleAddByCode = useCallback(async (typed) => {
     const raw = typeof typed === 'string' ? typed : friendCodeInput;
@@ -4465,15 +4445,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       showToast("That isn't a Flock code. A code looks like FLOCK-XXXXXXXX.", 'error');
       return;
     }
-    // Said here rather than spent on a request the server would refuse.
     if (myFriendCode && code === myFriendCode) {
       showToast("That's your own code.");
       return;
     }
     friendCodeBusyRef.current = true;
     setFriendCodeLoading(true);
-    // The code waiting from a link when this went, so a refusal below does not
-    // write over a link opened while it was out.
+    // So a refusal below does not write over a link opened while this was out.
     const keptBefore = pendingFriendCode();
     try {
       const result = await sendFriendCode(code);
@@ -4483,8 +4461,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       }
       showToast(result.message, 'error');
     } catch (err) {
-      // Kept for after the confirmation: the sheet that follows it offers the
-      // same person again, so the code is not typed twice.
+      // Kept for after the confirmation, so the code is not typed twice.
       if (needsEmailVerification(err, 'add friends')) {
         if (pendingFriendCode() === keptBefore) rememberFriendCode(code);
         return;
@@ -4496,7 +4473,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [friendCodeInput, myFriendCode, showToast, needsEmailVerification, sendFriendCode]);
 
-  // Reading the address book, on whichever platform this is.
   const contactsRunRef = useRef(false);
   const contactsUsersRef = useRef(contactsUsers);
   contactsUsersRef.current = contactsUsers;
@@ -4504,8 +4480,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   contactsResultRef.current = contactsResult;
   // Unblocking somebody takes them out of it.
   const contactsBlockedRef = useRef(new Set());
-  // Emptied when this screen's tree goes, so a late answer after it finds nobody signed
-  // in.
+  // Emptied with this screen's tree, so a late answer finds nobody signed in.
   const contactsAccountRef = useRef(authUser?.id);
   contactsAccountRef.current = authUser?.id;
   useEffect(() => () => { contactsAccountRef.current = null; }, []);
@@ -4519,15 +4494,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const userId = authUser?.id;
     const signedIn = () => contactsAccountRef.current === userId;
     const cursor = readContactsCursor(userId);
-    // The server's whole list, as loadBlockedUsers reads it; a failed read leaves it be.
     const blocksRead = getBlockedUsers()
       .then((d) => { if (signedIn() && Array.isArray(d?.blocked)) blockedIdsRef.current = new Set(d.blocked.map(b => String(b.user_id))); })
       .catch(() => { /* the list stays as it was */ });
     try {
       const [data] = await Promise.all([syncContacts(findFriendsByPhone, { cursor }), blocksRead]);
       if (data.permission === 'granted' || data.permission === 'limited') setContactsPermissionRead(data.permission);
-      // The runs this one carried on from, when it did: their counts, and the
-      // people they found.
+      // What the runs this one carried on from counted and found.
       const carried = data.startBatch > 0 && cursor ? cursor : null;
       const sent = data.sent + (carried ? Number(carried.sent) || 0 : 0);
       const checked = data.checked + (carried ? Number(carried.checked) || 0 : 0);
@@ -4541,21 +4514,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         retryAt: data.retryAt,
         contactCount: data.contactCount,
         permission: data.permission,
-        // Which book this is about, so a refused run can tell it from a book
-        // that has changed since.
         book: data.book,
         matched,
       });
-      // A run that carries a pass on is over the same book by definition: syncContacts
-      // carries on only then.
+      // syncContacts carries a pass on only over the same book.
       const sameBook = Boolean(carried) || Boolean(cursor && cursor.book && cursor.book === data.book);
-      // What is not caught, on purpose. Somebody who blocked you while this app
-      // was closed, or asleep in the background, heard by no event, stays on a
-      // big book's list until the pass has been through every number, and a tap
-      // on them answers "User not found". The server answers a block, a ban, a
-      // deleted account and a spent probe budget with one and the same 404, on
-      // purpose (routes/users.js /card), so nothing a client can ask tells a
-      // block from the rest without telling a blocked person they are blocked.
+      // A block is not caught here: the server answers it with the same 404 as a deleted account on
+      // purpose, so nobody can learn they are blocked.
       const passSoFar = carried ? (carried.users || []) : [];
       const lastPass = !sameBook ? [] : (carried ? (carried.previous || []) : (cursor.users || []));
       const clean = (list) => list.filter(u => !blockedIdsRef.current.has(String(u.id)) && !contactsBlockedRef.current.has(String(u.id)));
@@ -4573,15 +4538,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           if (kept.length !== onList.length) setContactsUsers(kept);
           setContactsResult(prev => (prev ? { ...prev, throttled: true, retryAt: data.retryAt, matched: kept.length } : prev));
         } else if (carried) {
-          // Nothing on screen yet (the app was closed part way through a
-          // pass): what the pass's earlier runs checked and found.
+          // The app was closed part way through a pass: show what its earlier runs found.
           const { shown } = lists([], false);
           setContactsUsers(shown);
           setContactsResult(summary(shown.length));
           setContactsRetryAt(null);
         } else {
-          // Nothing checked, so nothing to say about anybody; and what was on
-          // screen was about a book that has changed since.
+          // Nothing checked, and what was on screen was about a book that has changed since.
           if (onScreen) {
             setContactsUsers([]);
             setContactsResult(null);
@@ -4601,15 +4564,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setContactsRetryAt(null);
       if (data.failed) showToast("Some of your contacts couldn't be checked. Try again in a moment.", 'error');
     } catch (err) {
-      // Dismissing a picker is not an error and gets no toast at all. The
-      // screen is exactly as it was before the tap, which is the truth.
+      // Dismissing a picker is not an error.
       if (err?.code === 'cancelled') return;
-      // Both of these are states the tab renders, not things to announce over the top of
-      // it.
       if (err?.code === 'denied') { setContactsDenied(true); return; }
       if (err?.code === 'unavailable') { setContactsUnavailable(true); return; }
-      // 429 never lands here: syncContacts treats a spent allowance as a
-      // partial result and reports it through `throttled`.
+      // 429 never lands here: syncContacts reports it through `throttled`.
       if (!needsEmailVerification(err, 'add friends')) showToast(userMessage(err, 'Could not check your contacts. Try again.'), 'error');
     } finally {
       contactsRunRef.current = false;
@@ -4617,16 +4576,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [authUser?.id, emailUnconfirmed, showToast, needsEmailVerification]);
 
-  // No permission, no plugin, no address book, and metered on the server as the friend
-  // probe rather than as a contact sync.
+  // Metered on the server as the friend probe, not as a contact sync.
   const phoneLookupSeqRef = useRef(0);
   const phoneLookupInputRef = useRef(phoneLookupInput);
   phoneLookupInputRef.current = phoneLookupInput;
   const handleLookupByNumber = useCallback(async (typed) => {
     const value = (typeof typed === 'string' ? typed : phoneLookupInput).trim();
     if (!value) return;
-    // Refused by the server until the email is confirmed, so it is said
-    // before the request rather than after it.
+    // The server would refuse it.
     if (emailUnconfirmed) { setVerifyNote(''); setVerifyPrompt('add friends'); return; }
     const mine = ++phoneLookupSeqRef.current;
     const stillAsked = () => mine === phoneLookupSeqRef.current && phoneLookupInputRef.current.trim() === value;
@@ -4635,8 +4592,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     try {
       const data = await findFriendsByPhone([value]);
       if (!stillAsked()) return;
-      // checked === 0 means the server could not read that as a phone number, so it never
-      // looked.
+      // checked === 0: the server could not read that as a phone number.
       if (data && data.checked === 0) {
         setPhoneLookupUsers(null);
         setPhoneLookupError('We could not read that as a phone number. Try it with the area code.');
@@ -4646,25 +4602,17 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     } catch (err) {
       const current = stillAsked();
       if (current) setPhoneLookupUsers(null);
-      // The confirm sheet is about the account, whichever number asked.
       if (needsEmailVerification(err, 'add friends') || !current) return;
-      // The server writes the refusal for a spent allowance, and it says how
-      // long to wait. Show it as it came.
       setPhoneLookupError(userMessage(err, 'That lookup did not go through. Try again.'));
     } finally {
       if (mine === phoneLookupSeqRef.current) setPhoneLookupLoading(false);
     }
   }, [phoneLookupInput, emailUnconfirmed, needsEmailVerification]);
 
-  // It carries the link now, not an App Store link and a code to retype. The
-  // link (myFriendCodeUrl, /add/<code>) opens the website's page for somebody
-  // without Flock, with the App Store and the web app on it, and it keeps the
-  // code through their sign-up, so the account they make is shown who sent it.
   const handleInviteFriend = useCallback(async () => {
     await shareFriendCode({ code: myFriendCode, url: myFriendCodeUrl, showToast, copiedNote: 'Invite copied. Paste it into a text.' });
   }, [myFriendCode, myFriendCodeUrl, showToast]);
 
-  // New Message and Discover's people search.
   const inviteWaiting = !myFriendCode && !myFriendCodeFailed;
   const inviteFromSearch = useCallback(() => {
     if (myFriendCode) { handleInviteFriend(); return; }
@@ -4672,14 +4620,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     loadMyFriendCode();
   }, [myFriendCode, handleInviteFriend, showToast, loadMyFriendCode]);
 
-  // The Share button on the QR card: the same link, for a friend who is not
-  // standing next to you.
   const handleShareMyCode = useCallback(async () => {
     await shareFriendCode({ code: myFriendCode, url: myFriendCodeUrl, showToast });
   }, [myFriendCode, myFriendCodeUrl, showToast]);
 
-  // components/QrScanner.js owns the camera, the decoding and every state in between;
-  // this decides only whether it is on screen, and what a read code does.
   const openQrScanner = useCallback(() => { setQrScannerOpen(true); }, []);
   const closeQrScanner = useCallback(() => { setQrScannerOpen(false); }, []);
   const typeCodeInstead = useCallback((reason) => {
@@ -4689,13 +4633,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (reason === 'unsupported') showToast("This browser can't open the camera. Type your friend's code instead.", 'warning');
   }, [showToast]);
   const addFromScanner = useCallback(async (code) => {
-    // As for the code box: a link opened while this was out keeps its code.
+    // A link opened while this was out keeps its code.
     const keptBefore = pendingFriendCode();
     try {
       const result = await sendFriendCode(code);
       if (!result.ok) return { ok: false, message: result.message };
       hapticSuccess();
-      // Said again here, so it is still on screen after the scanner closes.
       showToast(result.message);
       return { ok: true, message: result.message };
     } catch (err) {
@@ -4710,17 +4653,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (currentScreen !== 'addFriends') setQrScannerOpen(false);
   }, [currentScreen]);
 
-  /*
-     The code arrives from a universal link (the push router's 'addFriend'
-     intent), from the website's page through a sign-in (the code it kept), or
-     from a scan or a typed code the server refused for an unconfirmed email.
-  */
+  // The code comes from a universal link, from the website's page through a sign-in, or from an add
+  // refused for an unconfirmed email.
   const friendLinkSeqRef = useRef(0);
-  // The code the sheet is up for, set the moment it opens. The same link can
-  // arrive twice a moment apart (the code kept through a sign-in, read on the
-  // way in, and the link's own intent from the queue), and each read is
-  // charged to the probe budget, so the second is the same sheet, not a
-  // second read. Try again asks again on purpose (`again`).
+  // Set the moment the sheet opens: the same link can arrive twice, and each read is charged to the
+  // probe budget. `again` asks again on purpose.
   const friendLinkCodeRef = useRef(null);
   const friendLinkSheetRef = useRef(friendLinkSheet);
   friendLinkSheetRef.current = friendLinkSheet;
@@ -4728,7 +4665,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const code = friendCodeFrom(String(raw || ''));
     if (!code) return;
     rememberFriendCode(code);
-    // The sheet would be under the scanner.
     setQrScannerOpen(false);
     if (!again && friendLinkCodeRef.current === code) return;
     friendLinkCodeRef.current = code;
@@ -4746,14 +4682,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       })
       .catch((err) => {
         if (err?.status === 404 || err?.status === 400) {
-          // This read only: a link opened since, this same one opened again
-          // included, keeps the code it brought, and its own read decides.
+          // This read only: a link opened since keeps the code it brought.
           if (mine === friendLinkSeqRef.current && pendingFriendCode() === code) forgetFriendCode();
           settle({ phase: 'missing' });
           return;
         }
-        // An unconfirmed address can be refused the read too. The sheet goes,
-        // the confirm sheet comes, and the code waits for it.
+        // The confirm sheet replaces this one, and the code waits for it.
         if (needsEmailVerification(err, 'add friends')) {
           if (mine === friendLinkSeqRef.current) {
             friendLinkCodeRef.current = null;
@@ -4781,11 +4715,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const sheet = friendLinkSheetRef.current;
     if (!sheet || sheet.busy || sheet.phase !== 'ready') return;
     const { code } = sheet;
-    // Everything the answer changes is this code's.
     const ours = (prev) => Boolean(prev) && prev.code === code;
     setFriendLinkSheet(prev => (ours(prev) ? { ...prev, busy: true } : prev));
     try {
-      // An answer forgets the kept code when it is this one (sendFriendCode).
       const result = await sendFriendCode(code);
       if (friendLinkCodeRef.current === code) friendLinkCodeRef.current = null;
       setFriendLinkSheet(prev => (ours(prev) ? null : prev));
@@ -4797,8 +4729,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       }
     } catch (err) {
       setFriendLinkSheet(prev => (ours(prev) ? { ...prev, busy: false } : prev));
-      // Kept, sheet and code both: the confirm sheet opens over this one, and
-      // once the address is confirmed the same button works.
+      // The confirm sheet opens over this one, and afterwards the same button works.
       if (needsEmailVerification(err, 'add friends')) return;
       if (err?.status === 404 || err?.status === 400) {
         if (pendingFriendCode() === code) forgetFriendCode();
@@ -4818,7 +4749,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const planLinkSeqRef = useRef(0);
   const planLinkSheetRef = useRef(planLinkSheet);
   planLinkSheetRef.current = planLinkSheet;
-  // keptId: the place a website /plan/ page kept, forgotten once used (lib/planLink.js).
   const openPlanLink = useCallback((placeId, keptId) => {
     const mine = ++planLinkSeqRef.current;
     const used = () => { if (keptId) forgetPlanPlace(keptId); };
@@ -4851,7 +4781,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         else setPlanLinkSheet({ placeId, keptId: keptId || null, phase: 'error' });
       });
   }, []);
-  // For the push router, whose subscription is keyed on the account alone.
   const openPlanLinkRef = useRef(openPlanLink);
   openPlanLinkRef.current = openPlanLink;
   const closePlanLink = useCallback(() => {
@@ -4864,8 +4793,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const sheet = planLinkSheetRef.current;
     if (sheet && sheet.placeId) openPlanLink(sheet.placeId, sheet.keptId);
   }, [openPlanLink]);
-  // And again the moment an unconfirmed address is confirmed, for a code
-  // whose add was refused for it.
+  // For a code whose add was refused until the address was confirmed.
   const wasUnconfirmedRef = useRef(emailUnconfirmed);
   useEffect(() => {
     const was = wasUnconfirmedRef.current;
@@ -4875,24 +4803,18 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (code) openFriendLink(code);
   }, [emailUnconfirmed, openFriendLink]);
 
-  // Flock invites
   const [pendingFlockInvites, setPendingFlockInvites] = useState([]);
-  // Invites this person has declined.
   const [declinedFlockInvites, setDeclinedFlockInvites] = useState([]);
   const [showFlockInviteModal, setShowFlockInviteModal] = useState(false);
   const [flockInviteSearch, setFlockInviteSearch] = useState('');
   const [flockInviteSelected, setFlockInviteSelected] = useState([]);
-  // It stays null until a fetch actually lands, so a failed load can never be drawn as
-  // "you have no friends".
+  // Null until a fetch lands, so a failed load is never drawn as "you have no friends".
   const [flockInviteAllFriends, setFlockInviteAllFriends] = useState(null);
   const [flockInviteFriendsLoading, setFlockInviteFriendsLoading] = useState(false);
   const [flockInviteFriendsError, setFlockInviteFriendsError] = useState('');
-  // Everyone already on this flock's roster, at ANY status.
   const [flockInviteMemberIds, setFlockInviteMemberIds] = useState([]);
-  // Their answers too, by id, so a friend already on the plan is listed with it instead of Add.
   const [flockInviteMemberStatus, setFlockInviteMemberStatus] = useState({});
-  // The guest link the user just copied. Kept so the sheet can confirm it in
-  // place and show the URL, instead of copying in total silence.
+  // Kept so the sheet can show the link it copied.
   const [copiedInviteUrl, setCopiedInviteUrl] = useState('');
   const [flockInviteSending, setFlockInviteSending] = useState(false);
 
@@ -4905,12 +4827,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       .finally(() => setFlockInviteFriendsLoading(false));
   }, []);
 
-  // Opening the sheet is what loads it, once per open.
   useEffect(() => {
     if (!showFlockInviteModal) return undefined;
     loadFlockInviteFriends();
     refreshFriendsPulses();
-    // Dropped rather than carried over.
     setFlockInviteMemberIds([]);
     setFlockInviteMemberStatus({});
     if (!selectedFlockId) return undefined;
@@ -4921,18 +4841,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setFlockInviteMemberIds((data.members || []).map(m => String(m.id)));
         setFlockInviteMemberStatus(Object.fromEntries((data.members || []).map(m => [String(m.id), m.status || 'invited'])));
       })
-      // A roster we could not read shows one extra name, which the server
-      // dedupes. Worth nothing on screen.
+      // An unread roster shows one extra name, which the server dedupes.
       .catch(() => {});
     return () => { cancelled = true; };
   }, [showFlockInviteModal, selectedFlockId, loadFlockInviteFriends]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Typing filters the array already in hand.
   const handleFlockInviteSearch = useCallback((val) => {
     setFlockInviteSearch(val);
   }, []);
 
-  // Send flock invites
   const handleSendFlockInvites = useCallback(async () => {
     if (flockInviteSelected.length === 0 || !selectedFlockId) return;
     setFlockInviteSending(true);
@@ -4941,11 +4858,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       const res = await inviteToFlock(selectedFlockId, userIds);
       const asked = userIds.length;
       const sent = Array.isArray(res?.invited) ? res.invited.length : asked;
-      // The Nest stops asking this plan for people.
       if (sent > 0) setFlocks((prev) => prev.map((f) => (f.id === selectedFlockId ? { ...f, invitesOut: true } : f)));
       let note;
       if (res?.closed) {
-        // nor "already in this flock" would be the truth.
+        // Neither "invited" nor "already in this flock" would be the truth.
         note = sent >= asked
           ? `Invited ${sent} friend${sent === 1 ? '' : 's'}. The plan has since closed.`
           : `Invited ${sent} of ${asked}. The plan closed before the rest could be added.`;
@@ -4972,11 +4888,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [flockInviteSelected, selectedFlockId, showToast, needsEmailVerification]);
 
-  // Accepting a flock invite is declared further down this component, beside
-  // loadFlocks, because it has to call it. See the note there.
-
-  // loadFlocks would land the same declined row anyway; doing it here means the "way
-  // back" is on screen the instant the decline lands.
+  // Moved here rather than by loadFlocks, so the way back is on screen the instant the decline
+  // lands.
   const decliningInvitesRef = useRef(new Map());
   const handleDeclineFlockInvite = useCallback(async (flockId) => {
     if (decliningInvitesRef.current.has(flockId)) return;
@@ -4996,8 +4909,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     decliningInvitesRef.current.set(flockId, request);
     try {
       await request;
-      // Again, for a list read that was out during the wait and put the
-      // invite back where it was.
+      // Again, for a list read that put the invite back during the wait.
       moveToDeclined();
       showToast('Invite declined');
     } catch (err) {
@@ -5021,18 +4933,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [pendingFlockInvites, declinedFlockInvites, showToast]);
 
-  // Loading
   const [isLoading, setIsLoading] = useState(false);
-  // null until the stats read lands, so a dropped read shows a dash and not a confident 0.
+  // null until the stats read lands: a dash, not a confident 0.
   const [streak, setStreak] = useState(null);
   const [friendCount, setFriendCount] = useState(null);
-  // Whether that first stats read has answered, either way.
   const [userStatsLoaded, setUserStatsLoaded] = useState(false);
 
-  // Add friends opens on Search, and a new account's name search finds almost nobody. So the first
-  // time the Nest opens it this session for an account with no friends, it opens on Contacts, where
-  // the invite card is too. Opening the tab asks for nothing. A refusal already given this session
-  // keeps Search, and a friend count not read yet is not zero.
+  // A new account's name search finds almost nobody, so the Nest's first open this session goes to
+  // Contacts. A count not read yet is not zero.
   const addFriendsOpenedFromNest = useRef(false);
   const openAddFriendsFromNest = () => {
     if (!addFriendsOpenedFromNest.current && friendCount === 0 && contactsSupported && !contactsDenied) {
@@ -5042,8 +4950,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setCurrentScreen('addFriends');
   };
 
-  // Somebody waiting on an answer comes first: with a request in, it opens on Requests,
-  // ahead of the Nest's one-time Contacts and of the tab used last.
+  // With a request waiting it opens on Requests.
   const addFriendsOnScreenRef = useRef(false);
   React.useLayoutEffect(() => {
     const onScreen = currentScreen === 'addFriends';
@@ -5054,9 +4961,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     else if (addFriendsTab === 'suggestions' || (addFriendsTab === 'contacts' && !contactsSupported)) setAddFriendsTab('username');
   }, [currentScreen, requestsTabBadge, addFriendsTab, contactsSupported]);
 
-  // The contacts permission, read and never asked (services/contacts.js): when Add Friends opens,
-  // when its Contacts tab does, and on each return to the app while it is open, so turning Contacts
-  // on in Settings shows up.
+  // Read and never asked, on each return too, so turning Contacts on in Settings shows up.
   useEffect(() => {
     if (currentScreen !== 'addFriends' || !contactsSupported) return undefined;
     let live = true;
@@ -5081,12 +4986,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     import('./components/QrScanner').then((m) => m.warmQrDecoder && m.warmQrDecoder()).catch(() => {});
   }, [currentScreen, addFriendsTab]);
 
-  // Availability Pulse — 3-tap status: down / maybe / not (or null = unset)
   const [myPulse, setMyPulse] = useState(null);
   const [friendsPulses, setFriendsPulses] = useState([]); // [{id, name, profile_image_url, status, note, set_at, expires_at}]
   const [pulseSaving, setPulseSaving] = useState(false);
 
-  // Candidates are every friend who is not already on the roster.
   const flockInviteCandidates = useMemo(() => {
     const onRoster = new Set(flockInviteMemberIds);
     return (flockInviteAllFriends || []).filter(f => !onRoster.has(String(f.id)));
@@ -5095,9 +4998,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const flockInvitePulses = useMemo(() => {
     const onRoster = new Set(flockInviteMemberIds);
     const picked = new Set(flockInviteSelected.map(f => String(f.id)));
-    // expires_at is stored on every pulse and was read nowhere, so at 4:05 AM
-    // the sheet still said a friend was down to hang tonight. A pulse past
-    // its end is not shown; one with no end date (older rows) still is.
+    // A pulse past its end is not shown; one with no end date (older rows) still is.
     const nowMs = Date.now();
     return friendsPulses.filter(p => p.status !== 'not'
       && !onRoster.has(String(p.id))
@@ -5105,14 +5006,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       && (!p.expires_at || new Date(p.expires_at).getTime() > nowMs));
   }, [friendsPulses, flockInviteMemberIds, flockInviteSelected]);
 
-  // Everyone else, so nobody is listed twice under two headings.
+  // So nobody is listed under two headings.
   const flockInviteRest = useMemo(() => {
     const picked = new Set(flockInviteSelected.map(f => String(f.id)));
     const shownAbove = new Set(flockInvitePulses.map(p => String(p.id)));
     return flockInviteCandidates.filter(f => !picked.has(String(f.id)) && !shownAbove.has(String(f.id)));
   }, [flockInviteCandidates, flockInvitePulses, flockInviteSelected]);
 
-  // Friends already on the plan, with their answer in place of Add.
   const flockInviteOnPlan = useMemo(() => (flockInviteAllFriends || [])
     .filter(f => flockInviteMemberStatus[String(f.id)])
     .map(f => ({ ...f, onPlan: flockInviteMemberStatus[String(f.id)] })), [flockInviteAllFriends, flockInviteMemberStatus]);
@@ -5126,12 +5026,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       .concat(flockInviteOnPlan.filter(f => (f.name || '').toLowerCase().includes(q)));
   }, [flockInviteCandidates, flockInviteOnPlan, flockInviteSearch, flockInviteSelected]);
 
-  // One row, used by all three lists.
   const renderFlockInviteRow = useCallback((friend, i, arr) => {
     const pulse = friendsPulses.find(p => String(p.id) === String(friend.id));
     const live = pulse && pulse.status !== 'not' ? pulse.status : null;
     const dot = live === 'down' ? '#10b981' : live === 'maybe' ? '#f59e0b' : null;
-    // A friend already on the plan says where they stand, and is not offered again.
     const onPlan = friend.onPlan ? (friend.onPlan === 'accepted' ? 'Going' : friend.onPlan === 'declined' ? "Can't go" : 'Invited') : null;
     const rowStyle = { width: '100%', padding: '10px 12px', display: 'flex', alignItems: 'center', gap: '10px', border: 'none', borderBottom: i < arr.length - 1 ? `1px solid ${colors.creamDark}` : 'none', backgroundColor: 'var(--bg-card-solid)', cursor: onPlan ? 'default' : 'pointer', textAlign: 'left' };
     const inner = (
@@ -5160,17 +5058,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       : <button className="hit44" key={friend.id} onClick={() => setFlockInviteSelected(prev => prev.some(s => String(s.id) === String(friend.id)) ? prev : [...prev, friend])} style={rowStyle}>{inner}</button>;
   }, [friendsPulses, colors]);
 
-  // Hardware sensor: live occupancy + checkin state for the active venue
+  // Live occupancy and check-ins for the active venue.
   const [sensorData, setSensorData] = useState(null);     // { sensor_data: {...}, recent_checkins: N }
   const [sensorHistory, setSensorHistory] = useState([]); // [{recorded_at, thermal_headcount, ...}]
   const [checkinSaving, setCheckinSaving] = useState(false);
-  /* It is keyed by place now, and `lastCheckinAt` reads the stored value so the gate is
-     real. */
   const [checkinDoneAt, setCheckinDoneAt] = useState({});
   const lastCheckinAt = useCallback((placeId) => {
     if (!placeId) return 0;
-    // Guarded against a non-object as well: a stale writer that hands this
-    // state anything but a map must not take the whole map screen down.
+    // A stale writer's non-object must not take the map screen down.
     if (checkinDoneAt && typeof checkinDoneAt === 'object' && checkinDoneAt[placeId]) return checkinDoneAt[placeId];
     try {
       const raw = localStorage.getItem('flock_checkin_' + placeId);
@@ -5181,8 +5076,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [checkinDoneAt]);
 
-  // The newest read is the one shown, and one under way when a pulse changed is read again: either
-  // could still hold a friend just removed.
+  // A read under way when a pulse changed could still hold a friend just removed, so it is read
+  // again.
   const friendsPulseSeqRef = useRef(0);
   const friendsPulseNewsRef = useRef(0);
   const refreshFriendsPulses = useCallback(async () => {
@@ -5196,7 +5091,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     } catch { /* ignore */ }
   }, []);
 
-  // The viewer's own pulse, as the server has it now.
   const myPulseSeqRef = useRef(0);
   const refreshMyPulse = useCallback(async () => {
     const seq = ++myPulseSeqRef.current;
@@ -5216,13 +5110,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       try {
         localStorage.setItem('flock_checkin_' + placeId, String(ts));
       } catch (err) {
-        /* Full, private, or site data blocked. */
       }
       setCheckinDoneAt((prev) => ({ ...prev, [placeId]: ts }));
-      /* Say so out loud: the haptic is silent on the web and on a phone with system haptics off. */
+      // The haptic is silent on the web and with system haptics off.
       showToast('Checked in', 'success');
-      // Bump local recent_checkins so the card updates immediately even if
-      // our own socket emit comes back slow.
       setSensorData(prev => (prev && prev.forPlaceId === placeId ? { ...prev, recent_checkins: (prev.recent_checkins || 0) + 1 } : prev));
       return res;
     } catch (err) {
