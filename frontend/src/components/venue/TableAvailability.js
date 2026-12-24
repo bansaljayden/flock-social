@@ -1,4 +1,3 @@
-// Whether a table is open, in words, for venues with a Flux sensor.
 import React from 'react';
 import { TABLE_PARTY_DEFAULT, clampParty, usableSummary } from '../../lib/tableSummaries';
 
@@ -7,21 +6,19 @@ export const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const isHour = (h) => Number.isInteger(h) && h >= 0 && h <= 23;
 const isDow = (d) => Number.isInteger(d) && d >= 0 && d <= 6;
 
-// The party a line is written for: the one the server judged the fit for,
-// which is the one that was asked, else the caller's.
+// The one the server judged the fit for, else the caller's.
 export function partyOf(summary, party) {
   if (summary && Number.isInteger(summary.party) && summary.party >= 1) return clampParty(summary.party);
   return clampParty(party);
 }
 
-// "8 PM", "12 AM". 24 is midnight at the end of a day.
+// 24 is midnight at the end of a day.
 export function hourLabel(h) {
   const hour = ((h % 24) + 24) % 24;
   const twelve = hour % 12 === 0 ? 12 : hour % 12;
   return `${twelve} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
-// "8 to 10 PM" when both ends share a half of the day, "11 AM to 1 PM" when they do not.
 export function hourRangeLabel(start, end) {
   const a = hourLabel(start);
   const b = hourLabel(end);
@@ -31,8 +28,7 @@ export function hourRangeLabel(start, end) {
   return `${a} to ${b}`;
 }
 
-// The clock only decides which range is said first, and the venue is near the phone in
-// every case this line is drawn for, so the phone's clock is a fair stand-in.
+// Only decides which range is said first, so the phone's clock is a fair stand-in.
 export function clockIn(now, timeZone) {
   if (typeof timeZone === 'string' && timeZone) {
     try {
@@ -75,9 +71,7 @@ export function busyRanges(busyHours, now = new Date(), timeZone = null) {
   const minutesUntil = (r) => {
     const startAt = ((r.dow - nowDow + 7) % 7) * 24 * 60 + r.start * 60 - nowMinutes;
     const endAt = ((r.dow - nowDow + 7) % 7) * 24 * 60 + r.end * 60 - nowMinutes;
-    // On right now.
     if (startAt <= 0 && endAt > 0) return 0;
-    // Already over today: next week's.
     if (endAt <= 0) return startAt + week;
     return startAt;
   };
@@ -87,14 +81,12 @@ export function busyRanges(busyHours, now = new Date(), timeZone = null) {
     .map(({ soon, ...r }) => r);
 }
 
-// The venue's zone when the summary names one; null means the server does
-// not know it and the hours are UTC, which this file does not label.
+// Null: the server does not know the zone and the hours are UTC, which this file does not label.
 export function summaryZone(summary) {
   return summary && typeof summary.timeZone === 'string' && summary.timeZone ? summary.timeZone : null;
 }
 
-// "Usually full Fri 8 to 10 PM", "Usually full Fri 8 to 10 PM and Sat 9 to 11 PM", the
-// day said once when both ranges share it.
+// The day is said once when both ranges share it.
 export function busyHoursText(summary, max = 2, now = new Date()) {
   const zone = summaryZone(summary);
   if (!zone) return null;
@@ -107,8 +99,7 @@ export function busyHoursText(summary, max = 2, now = new Date()) {
   return `Usually full ${parts.join(' and ')}`;
 }
 
-// The live sentence, or null when there is nothing live to say (a stale
-// sensor, a summary with no figures).
+// Null when there is nothing live to say.
 export function tableLineText(summary, party = TABLE_PARTY_DEFAULT, compact = false) {
   if (!usableSummary(summary) || summary.stale) return null;
   const n = partyOf(summary, party);
@@ -124,8 +115,7 @@ export function tableLineText(summary, party = TABLE_PARTY_DEFAULT, compact = fa
   const count = Number.isFinite(open) ? Math.round(open) : NaN;
   if (count > 0) {
     const tables = `${count} ${count === 1 ? 'table' : 'tables'} open`;
-    // false is the server's verdict that no open table seats the party; null
-    // is the server not knowing, and nothing is said about what it does not.
+    // false: no open table seats the party. null: the server does not know, so nothing is said.
     if (summary.fits_now === false) return compact ? `None seats ${n}, ${count} open` : `${tables}, none seats ${n}`;
     return tables;
   }
@@ -133,8 +123,7 @@ export function tableLineText(summary, party = TABLE_PARTY_DEFAULT, compact = fa
   return null;
 }
 
-// One line for a list or a pin: the live sentence, else the nearest busy
-// range when the sensor is stale, else nothing.
+// The live sentence, else the nearest busy range when the sensor is stale.
 export function tableCompactText(summary, party = TABLE_PARTY_DEFAULT, now = new Date()) {
   const live = tableLineText(summary, party, true);
   if (live) return live;
