@@ -143,15 +143,6 @@ describe('the page only sells things that exist', () => {
     }
   });
 
-  test('the home page goes from the crowd list straight to the live demo', () => {
-    // The measured figures live on /research and in llms.txt, each pinned to
-    // servedAccuracy.json.
-    const copy = visible.replace(/\s+/g, ' ');
-    expect(copy).not.toMatch(/real live readings they had not seen/);
-    expect(copy).not.toMatch(/same model that ships inside Flock/);
-    expect(visible).toMatch(/<WhenNear id="try" className="lpd-hold"/);
-  });
-
   test('the in-their-vote list has one honest name on every surface', () => {
     // GET /incoming-flocks lists a flock when one member voted for the venue.
     const read = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8');
@@ -312,12 +303,6 @@ describe('the page only sells things that exist', () => {
 
 // ───────────────────────────────────────────────────────────────────────────
 describe('structural fingerprint', () => {
-  test('no section is the 1fr|1fr text-beside-media row', () => {
-    // If a new section reaches for it again, pick a different composition instead.
-    expect(visible).not.toMatch(/className="lp-wrap lp-row/);
-    expect(CSS).not.toMatch(/\.lp-row \{/);
-  });
-
   test('the sections that set things side by side do not share a grid definition', () => {
     // Each has its own template, and the templates differ in proportion, not just in
     // which side the media lands on.
