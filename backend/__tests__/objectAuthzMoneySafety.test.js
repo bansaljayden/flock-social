@@ -2,8 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'test-secret-for-money-safety-authz';
 
@@ -299,15 +299,7 @@ app.use('/api', require('../routes/moderation'));
 app.use('/api', require('../routes/messages'));
 app.use('/api/flocks', require('../routes/venues'));
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
-test.after(() => new Promise((resolve) => server.close(resolve)));
+const api = serve(app);
 test.after(() => {
   pool.query = realQuery;
   pool.connect = realConnect;
@@ -332,18 +324,7 @@ const TOKENS = {
 };
 
 async function call(method, path, who, body) {
-  const res = await fetch(base + path, {
-    method,
-    headers: {
-      Authorization: `Bearer ${TOKENS[who]()}`,
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* html or empty */ }
-  return { status: res.status, body: json, text };
+  return api.call(method, path, body, { Authorization: `Bearer ${TOKENS[who]()}` });
 }
 
 function assertQueriesUnderstood() {
@@ -359,7 +340,6 @@ const leaksNothing = (r, ...secrets) => {
     assert.ok(!r.text.includes(s), `response leaked ${s}: ${r.text}`);
   }
 };
-
 
 test('budget: an outsider cannot read a flock budget, and gets no ceiling', async () => {
   const r = await call('GET', `/api/budget/${FLOCK_ID}`, 'mallory');
@@ -465,7 +445,6 @@ test('budget: GET and /submit answer identically for a real and a fake flock (th
   assertQueriesUnderstood();
 });
 
-
 test('billing: an outsider cannot read a flock bill', async () => {
   const r = await call('GET', `/api/billing/${FLOCK_ID}`, 'mallory');
   assert.strictEqual(r.status, 403);
@@ -516,7 +495,6 @@ test('billing: a member cannot name an outsider as the payer', async () => {
   noWriteTo('bill_split');
   assertQueriesUnderstood();
 });
-
 
 test('calendar: an id-walker cannot read, edit or delete another account\'s event', async () => {
   const upd = await call('PUT', `/api/calendar/${CAL_EVENT_ID}`, 'mallory', { title: 'MALLORY-OVERWROTE-THIS' });
@@ -592,7 +570,6 @@ test('safety: the owner can still edit and delete their own contact', async () =
   assertQueriesUnderstood();
 });
 
-
 test('notifications: unregistering somebody else\'s device token does nothing to it', async () => {
   const r = await call('DELETE', '/api/notifications/unregister', 'mallory', { token: ALICE_DEVICE_TOKEN });
   assert.strictEqual(r.status, 200); // scoped by user_id, so it is a no-op rather than a refusal
@@ -615,7 +592,6 @@ test('DEFECT notifications: registering a token that belongs to another account 
   assertQueriesUnderstood();
 });
 
-
 test('venue votes: an outsider cannot vote, unvote or read the tally, and cannot tell a real flock from a fake one', async () => {
   const cases = [
     ['POST', `/api/flocks/${FLOCK_ID}/vote`, { venue_name: 'Mallory Bar' }],
@@ -634,7 +610,6 @@ test('venue votes: an outsider cannot vote, unvote or read the tally, and cannot
   assertQueriesUnderstood();
 });
 
-
 test('dm metadata: an account with no relationship cannot overwrite a pair\'s pinned venue', async () => {
   const r = await call('PUT', '/api/dm/2/pinned-venue', 'mallory', { venue_name: 'MALLORY-PINNED-THIS' });
   assert.strictEqual(r.status, 403);
@@ -648,7 +623,6 @@ test('dm metadata: the same gate holds on the pair\'s venue votes', async () => 
   noWriteTo('dm_venue_votes');
   assertQueriesUnderstood();
 });
-
 
 test('blocks: a banned account is indistinguishable from an id with no row', async () => {
   const banned = await call('POST', '/api/blocks/4', 'alice');
@@ -716,7 +690,6 @@ test('blocks: a caller still cannot block themselves, and an unparseable id is r
   assertQueriesUnderstood();
 });
 
-
 // /current is correct: the header of routes/sensors.js says these rows ARE the public
 // "Live Occupancy" figure, and the consumer venue card renders it.
 test('sensors: any signed-in account can pull a week of any venue\'s occupancy history', async () => {
@@ -739,6 +712,6 @@ test('sensors: /current is the same, which is the documented public live figure'
 });
 
 test('sensors: an unauthenticated caller still gets nothing', async () => {
-  const res = await fetch(`${base}/api/sensors/${OTHER_VENUE}/history`);
+  const res = await fetch(`${api.base}/api/sensors/${OTHER_VENUE}/history`);
   assert.strictEqual(res.status, 401);
 });
