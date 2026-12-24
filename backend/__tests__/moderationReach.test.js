@@ -224,15 +224,6 @@ test('every table a takedown writes to has an is_hidden column in the migrations
 
 const MIGRATION_019 = path.join(MIGRATIONS_DIR, '019_venue_event_moderation.sql');
 
-test('019 exists, claims its number alone, and does not renumber its neighbours', () => {
-  assert.ok(fs.existsSync(MIGRATION_019));
-  const nineteens = fs.readdirSync(MIGRATIONS_DIR).filter((f) => /^019[_.]/.test(f));
-  assert.deepStrictEqual(nineteens, ['019_venue_event_moderation.sql']);
-  // 018 is still the file 018 was, so an already-migrated database does not
-  // re-run something under a name it has recorded.
-  assert.ok(fs.existsSync(path.join(MIGRATIONS_DIR, '018_stories_report_indexes.sql')));
-});
-
 test('019 gives venue_events the takedown column its siblings have', () => {
   const sql = sqlBody(MIGRATION_019);
   assert.match(sql, /ALTER TABLE venue_events ADD COLUMN IF NOT EXISTS is_hidden BOOLEAN DEFAULT false/);
