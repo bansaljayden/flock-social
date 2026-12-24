@@ -1,11 +1,8 @@
 import React, { useState } from 'react';
 import './chat.css';
 
-/**
- * The one small word under your own last message. In a group "Opened by 3" expands to the names on
- * tap; the count and the names are the same array, so they cannot disagree. With an empty
- * `openedBy` the word is plain "Opened".
- */
+/** The word under your own last message. The count and the names are the same array, so they
+ *  cannot disagree. */
 
 const WORDS = {
   sending: 'Sending',
@@ -16,7 +13,6 @@ const WORDS = {
   waiting: 'Sent with your friend request',
 };
 
-/** "Ava", "Ava and Bo", "Ava, Bo and Cal". */
 export function nameList(names) {
   const list = (names || []).filter(Boolean);
   if (list.length === 0) return '';
@@ -24,10 +20,7 @@ export function nameList(names) {
   return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
 }
 
-/**
- * The status word sits at x 22, lining up with the name label above the run rather than
- * with the body text at 18.
- */
+/** At x 22, lining up with the name label rather than the body text at 18. */
 const STATUS_INDENT = 'var(--chat-name-x)';
 
 const SMALL = {
@@ -49,16 +42,14 @@ export default function StatusLine({
 
   if (status === 'failed') {
     return (
-      /* role="alert" on the wrapper, not on either button: a button that claims the alert
-         role stops announcing as a button. */
+      /* On the wrapper: a button with the alert role stops announcing as a button. */
       <div
         role="alert"
         style={{
           display: 'flex',
           alignItems: 'center',
           gap: '10px',
-          /* No `padding` shorthand: this is the same element as the "Sending" line below, and React
-             would write the shorthand over a paddingLeft it believes is already there. */
+          /* No `padding` shorthand: React would write it over the "Sending" line's paddingLeft. */
           paddingTop: '3px',
           paddingLeft: STATUS_INDENT,
         }}
@@ -133,8 +124,7 @@ export default function StatusLine({
   }
 
   return (
-    /* Polite, not assertive: a receipt changing under your own message is worth hearing,
-       and worth hearing after whatever the reader is doing. */
+    /* Polite: worth hearing after whatever the reader is doing. */
     <div
       aria-live="polite"
       style={{
