@@ -2,8 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'venue-search-offset-test-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -111,7 +111,6 @@ global.fetch = (url, opts) => {
   }
   return realFetch(url, opts);
 };
-test.after(() => { global.fetch = realFetch; });
 
 // --- routers (required AFTER every stub above) ------------------------------
 const venueSearchRouter = require('../routes/venueSearch');
@@ -122,31 +121,16 @@ app.use(express.json());
 app.use('/api/venues', venueSearchRouter);
 app.use('/api/crowd', crowdRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const api = serve(app);
+const { get } = api;
 
 test.beforeEach(() => {
   __resetPlacesBudget();
   googleCalls = [];
 });
 
-async function get(pathname) {
-  const res = await realFetch(`${base}${pathname}`);
-  const text = await res.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch { body = text; }
-  return { status: res.status, body, text };
-}
-
 async function post(pathname, payload) {
-  const res = await realFetch(`${base}${pathname}`, {
+  const res = await realFetch(`${api.base}${pathname}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -159,7 +143,6 @@ async function post(pathname, payload) {
 
 let seq = 0;
 const uniq = () => `u${Date.now().toString(36)}${seq++}`;
-
 
 test('the text search asks Google for the venue clock and hands it to the client', async () => {
   const res = await get(`/api/venues/search?query=bars ${uniq()}&location=39.74,-104.98`);
@@ -200,7 +183,6 @@ test('both masks already carry an Enterprise field, so the venue clock costs not
   const details = googleCalls.find((c) => c.url.includes('/v1/places/'));
   assert.ok(ENTERPRISE.some((f) => details.mask.includes(f)));
 });
-
 
 function venueHoursAround(offset, fn) {
   const before = crowdEngine.venueLocalNow(offset).hour;
@@ -268,7 +250,6 @@ test('an offset of zero is a clock, not a missing one', async () => {
   assert.ok(allowed.includes(p.venueClock.hour));
 });
 
-
 // Each entry is a route that spends REAL money per request.
 const PAID_BY_PLACE_ID = [
   { name: 'GET /api/crowd/:placeId', url: (id) => `/api/crowd/${id}?localHour=20&localDay=5`, charge: 1 },
@@ -326,7 +307,6 @@ test('a shaped id reaches Google as exactly one path segment', async () => {
     assert.strictEqual(parsed.search, '', `a place id injected a query string: ${c.url}`);
   }
 });
-
 
 test('the photo proxy serves a real photo name and charges the ledger once', async () => {
   const ref = `places/PLACE_A/photos/${uniq()}`;
