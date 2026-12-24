@@ -401,40 +401,6 @@ test('join_flock presence does not double-count a client that sends 5 and "5"', 
   }
 });
 
-// --- 5. flock_invite echoes verified state, not client input ---------------
-
-test('flock_invite relays only the invites the database confirmed', async () => {
-  __resetRateLimiters();
-  const restore = mockPool([
-    [/status = 'invited'/, [{ user_id: 42 }]],
-    [/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ id: 1 }]],
-    [/FROM flocks WHERE id = \$1/, [{ id: 4104, name: 'Trip' }]],
-    [/FROM user_blocks/, []],
-  ]);
-  try {
-    const io = fakeIo();
-    const member = fakeSocket('m', { id: 70, name: 'Host' });
-    registerHandlers(io, member);
-
-    await fire(member, 'flock_invite', {
-      flockId: 4104,
-      invitedUserIds: [42, 'not-an-id', { evil: true }, 999999],
-    });
-
-    // Only the confirmed invitee is notified.
-    const received = io.emitted.filter((e) => e.event === 'flock_invite_received');
-    assert.deepStrictEqual(received.map((e) => e.room), ['user:42']);
-
-    // ...and the room echo carries that same verified list, not the array the
-    // client made up.
-    const echo = member.emitted.find((e) => e.event === 'flock_members_invited');
-    assert.deepStrictEqual(echo.payload.invitedUserIds, [42]);
-    assert.strictEqual(echo.target, 'flock:4104');
-  } finally {
-    restore();
-  }
-});
-
 // --- 6. venue rooms: gated subscription, anonymous payloads ----------------
 
 test('join_venue refuses ids that are not shaped like a place id, without touching the database', async () => {
@@ -511,7 +477,6 @@ test('handlers survive null, wrong-typed and missing payloads', async () => {
       await fire(s, 'leave_venue', payload);
       await fire(s, 'dm_typing', payload);
       await fire(s, 'send_dm', payload);
-      await fire(s, 'flock_invite', payload);
     }
     // Reaching here at all is the assertion: every one of those is a rejected promise
     // inside a handler, and an unhandled rejection exits the process on Node 18+.

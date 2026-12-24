@@ -21,9 +21,6 @@ const {
   invalidateDmRelationshipCache,
   NOT_CONNECTED_MESSAGE,
 } = require('../utils/relationships');
-// Who may put an account on a plan (migration 133).
-const { acceptsInvitesFromSql } = require('../utils/invitesAndSuggestions');
-const INVITE_RELAY_OPEN_SQL = acceptsInvitesFromSql('iu', '$3');
 // isUserOnline is the DELIVERY signal and nothing else: a socket sitting in
 // `user:{id}` means the emit went out over an open connection, which is what
 // "Delivered" claims. pushHelper's own comment above that function is the
@@ -1523,111 +1520,6 @@ function registerHandlers(io, socket) {
       await announceFlockShareEnded(io, user.id, flockId, { roster: member });
     } catch (err) {
       console.error('stop_sharing_location announce error:', err.message);
-    }
-  });
-
-  // --- Flock invite events ---
-
-  socket.on('flock_invite', async (data) => {
-    try {
-      if (!allowEvent(socket, 'flock_invite', 10, 10_000)) return;
-      const { invitedUserIds } = data || {};
-      const flockId = asId(data?.flockId);
-      if (flockId === null || !Array.isArray(invitedUserIds) || invitedUserIds.length === 0 || invitedUserIds.length > 25) return;
-
-      if (!(await verifyMembership(flockId, user.id))) {
-        socket.emit('error', { message: "You're no longer in this plan." });
-        return;
-      }
-
-      // And the target must take plan invites from this sender (migration 133).
-      const invitedRows = await pool.query(
-        `SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'invited' AND user_id = ANY($2::int[])
-            AND EXISTS (SELECT 1 FROM users iu WHERE iu.id = flock_members.user_id AND ${INVITE_RELAY_OPEN_SQL})`,
-        [flockId, invitedUserIds.map(asId).filter((n) => n !== null), user.id]
-      );
-      // Nobody named holds an invite, so there is nothing to tell them or the room.
-      if (invitedRows.rows.length === 0) return;
-      // The plan is read LAST, right before the emits, so the answer is as fresh as it
-      // can be.
-      const flockResult = await pool.query('SELECT id, name, status FROM flocks WHERE id = $1', [flockId]);
-      if (flockResult.rows.length === 0) return;
-      const flockName = flockResult.rows[0].name;
-      const st = flockResult.rows[0].status;
-      if (st === 'completed' || st === 'cancelled') return;
-
-      // One block lookup for everybody, as in routes/flocks.js POST /:id/invite, not one per
-      // person invited. The set includes banned accounts, which have no connected socket to
-      // reach anyway.
-      let inviteInvisible;
-      try {
-        inviteInvisible = await getInvisibleUserIds(user.id);
-      } catch (_) {
-        return;
-      }
-      const inviteHidden = new Set(inviteInvisible);
-
-      for (const row of invitedRows.rows) {
-        const uid = row.user_id;
-        // Blocked users never see each other's invites
-        if (inviteHidden.has(uid)) continue;
-        io.to(`user:${uid}`).emit('flock_invite_received', {
-          flockId,
-          flockName,
-          invitedBy: { userId: user.id, name: user.name },
-          finished: false,
-        });
-      }
-
-      // And it names the inviter. Its REST twin (routes/flocks.js
-      // POST /:id/invite) has fanned this event out per member skipping blocked
-      // pairs since the takedown audit — __tests__/takedownLeaks.js pins it —
-      // while the socket producer of the SAME event still handed the inviter's
-      // name to anyone in the room who had blocked them. Two transports, one
-      // event, one guard: same block-excluded broadcast as
-      // flock_invite_responded below, delivery scope (room only) unchanged.
-      broadcastExcluding(socket.to(`flock:${flockId}`), inviteInvisible, 'flock_members_invited', {
-        flockId,
-        invitedBy: { userId: user.id, name: user.name },
-        invitedUserIds: invitedRows.rows.map((r) => r.user_id),
-      });
-    } catch (err) {
-      console.error('flock_invite error:', err);
-    }
-  });
-
-  socket.on('flock_invite_response', async (data) => {
-    try {
-      if (!allowEvent(socket, 'invite_response', 10, 10_000)) return;
-      const { action } = data;
-      const flockId = asId(data?.flockId);
-      if (flockId === null || !['accepted', 'declined'].includes(action)) return;
-      const mem = await pool.query(
-        'SELECT status FROM flock_members WHERE flock_id = $1 AND user_id = $2',
-        [flockId, user.id]
-      );
-      if (mem.rows.length === 0 || mem.rows[0].status !== action) return;
-
-      const flockResult = await pool.query('SELECT id, name FROM flocks WHERE id = $1', [flockId]);
-      if (flockResult.rows.length === 0) return;
-
-      // Filtered by blocks, as member_joined and the REST twin are, so a member who blocked the
-      // responder does not see "<name> accepted". With no block list to read, nothing is sent, and
-      // chat history still has it.
-      let invisible;
-      try {
-        invisible = await getInvisibleUserIds(user.id);
-      } catch (_) {
-        return;
-      }
-      broadcastExcluding(io.to(`flock:${flockId}`), invisible, 'flock_invite_responded', {
-        flockId,
-        userId: user.id,
-        userName: user.name,
-        action,
-      });
-    } catch (err) {
-      console.error('flock_invite_response error:', err);
     }
   });
 
