@@ -410,7 +410,6 @@ module.exports.nfcTagSig = (placeId) => {
 module.exports.__test = {
   tryAuth,
   tapIsDuplicate,
-  forgetTap,
   emitVenueCheckin,
   tapCache,
   validPlaceId,

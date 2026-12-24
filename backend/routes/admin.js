@@ -2262,7 +2262,6 @@ module.exports = router;
 module.exports.__test = {
   CONTENT_TEXT_SQL,
   VENUE_PRICE_USD,
-  COST_VENUE_LIMIT,
   REPORT_TEXT_SOURCES,
   REPORT_IMAGE_SOURCES,
   TAKEDOWN_TARGETS,

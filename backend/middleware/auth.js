@@ -274,7 +274,6 @@ module.exports = {
   revokeUserSessions,
   requireVerified,
   isUnverified,
-  TOKEN_EXPIRY,
   TOKEN_ALGORITHMS,
   UNVERIFIED_MESSAGE,
   SOCKET_RETRYABLE_MESSAGE,
@@ -289,6 +288,5 @@ module.exports = {
 module.exports.__testing = {
   UNVERIFIED_DENY,
   normalizeGatePath,
-  gateCandidates,
   unverifiedBlocked,
 };

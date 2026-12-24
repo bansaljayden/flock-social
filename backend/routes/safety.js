@@ -1444,7 +1444,6 @@ module.exports.__test = {
   // A limit wider than its column would be a 500.
   FIELD_LIMITS,
   phoneError,
-  MIN_PHONE_DIGITS,
   escapeHtml,
   safeSubjectText,
   metresBetween,
@@ -1452,10 +1451,8 @@ module.exports.__test = {
   escalationKind,
   isLocationFollowUp,
   SOS_STAND_DOWN_SNAPSHOT_SQL,
-  STOOD_DOWN_CHASE_SOURCE_SQL,
   reachedAnybody,
   standDownCoverage,
-  agoPhrase,
   namePhrase,
   readAccuracy,
   accuracyPhrase,
@@ -1473,6 +1470,5 @@ module.exports.__test = {
   MAX_ATTEMPTS_PER_WINDOW,
   ESCALATION_METERS,
   MAX_CONTACT_WRITES_PER_HOUR,
-  allowContactWrite,
   resetContactWrites: () => contactWrites.clear(),
 };

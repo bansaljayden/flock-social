@@ -189,5 +189,4 @@ module.exports = {
   RESERVATION_POLICIES,
   AGE_POLICIES,
   ANCHOR_TYPES,
-  HHMM_RE,
 };

@@ -1735,9 +1735,6 @@ router.__setFactsForTests = (fn) => {
 module.exports = router;
 // The route plans, for tests.
 module.exports.__INTENT_PLANS = INTENT_PLANS;
-module.exports.__forQuestion = forQuestion;
-module.exports.__readingFor = readingFor;
 module.exports.__answerFor = answerFor;
 module.exports.__formOnRoute = formOnRoute;
 // Main's plans, kept whole for a question the reader is not sure of.
-module.exports.__MAIN_PLANS = MAIN_PLANS;

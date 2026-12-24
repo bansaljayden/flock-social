@@ -26,10 +26,6 @@ const ADMIN_KEY_RECENT_USES = 5;
 // Refused uses written down per key per hour.
 const ADMIN_KEY_REFUSALS_LOGGED_PER_HOUR = 200;
 
-// The table's CHECK refuses any other word (migration 135).
-const ADMIN_KEY_SCOPES = Object.freeze({
-  admin: 'The admin routes in ADMIN_KEY_ROUTES, read and write.',
-});
 const DEFAULT_SCOPES = Object.freeze(['admin']);
 
 const ADMIN_MOUNT = '/api/admin';
@@ -600,11 +596,7 @@ async function settleApproval(token, action, ip) {
 }
 
 module.exports = {
-  ADMIN_KEY_PREFIX,
   ADMIN_KEY_SHAPE,
-  ADMIN_KEY_DEFAULT_DAYS,
-  ADMIN_KEY_MAX_DAYS,
-  ADMIN_KEY_NAME_MAX,
   ADMIN_KEY_ACTIVE_MAX,
   ADMIN_KEY_MINT_FRESH_SECONDS,
   ADMIN_KEY_APPROVAL_MINUTES,
@@ -612,7 +604,6 @@ module.exports = {
   ADMIN_KEY_LIST_LIMIT,
   ADMIN_KEY_RECENT_USES,
   ADMIN_KEY_REFUSALS_LOGGED_PER_HOUR,
-  ADMIN_KEY_SCOPES,
   ADMIN_KEY_ROUTES,
   ADMIN_KEY_REFUSED_ROUTES,
   KEY_WORDS,
@@ -641,9 +632,6 @@ module.exports = {
 module.exports.__testing = {
   onAdminMount,
   boundForAdminMount,
-  compileRoute,
   deadReason,
   lookupKey,
-  authenticateAdminKey,
-  refuseAdminKeyOffAdmin,
 };

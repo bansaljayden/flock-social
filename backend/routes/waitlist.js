@@ -98,5 +98,4 @@ module.exports.__test = {
   },
   mailSendsToday: () => dailySends.count,
   WAITLIST_IP_HOURLY,
-  WAITLIST_GLOBAL_DAILY,
 };

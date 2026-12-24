@@ -1736,7 +1736,6 @@ module.exports.cachedPosition = cachedPosition;
 module.exports.__test = {
   recentPromotionViews,
   claimPromotionViews,
-  VIEW_DEDUPE_MS,
   VIEW_DEDUPE_MAX,
   stripOrderingClaim,
   STRIP_ORDERING_MIN_GAP,
