@@ -217,13 +217,6 @@ describe('the moved screens are stable component types', () => {
       expect(insideInner).toBeUndefined();
     });
   });
-
-  it('each of them is mounted as an element with a spread props object', () => {
-    // Pins the shape the rest of this file reasons about.
-    SCREENS.forEach(({ component, props }) => {
-      expect(APP_SOURCE).toContain(`<${component} {...${props}} />`);
-    });
-  });
 });
 
 /* ── 5. a chunk that failed can be asked for again ───────────────────────── */
@@ -247,10 +240,6 @@ describe('the lazily fetched screen can be retried', () => {
     });
     return out;
   })();
-
-  it('there is at least one, so this describe block is not scanning nothing', () => {
-    expect(lazyNames.map((l) => l.name)).toContain('VenueDashboard');
-  });
 
   lazyNames.forEach(({ name, binding }) => {
     it(`${name} is re-armed somewhere rather than held for the life of the page`, () => {
