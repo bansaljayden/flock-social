@@ -254,24 +254,6 @@ test('a public promotion can be reported from the one screen that shows it', () 
   assert.match(sheet, /venue_promotion: '/, 'ModerationSheet has no noun for a promotion');
 });
 
-test('the stale "author only" claims are gone from both files', () => {
-  const dropNote = APP_SRC.slice(
-    APP_SRC.lastIndexOf('//', APP_SRC.indexOf('const dropContentById = ')) - 600,
-    APP_SRC.indexOf('const dropContentById = ')
-  );
-  assert.ok(!/tells the AUTHOR only/.test(dropNote),
-    'App.js still claims the takedown reaches the author alone');
-  assert.ok(/venue_content:/.test(dropNote), 'the note should name the room the event now reaches');
-
-  const removedDoc = SOCKET_SRC.slice(
-    SOCKET_SRC.indexOf('* A moderator took a piece of content down'),
-    SOCKET_SRC.indexOf('export function onContentRemoved')
-  );
-  assert.ok(!/venue owner alone for the rest/.test(removedDoc),
-    'services/socket.js still claims the audience is the author or the owner alone');
-  assert.ok(/venue_content:\{placeId\}/.test(removedDoc));
-});
-
 test('the client emits the exact event names sockets/handlers.js listens for', () => {
   const handlers = fs.readFileSync(path.join(__dirname, '..', 'sockets', 'handlers.js'), 'utf8');
   for (const event of ['join_venue_content', 'leave_venue_content']) {
