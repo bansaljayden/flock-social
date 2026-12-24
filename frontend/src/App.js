@@ -571,7 +571,6 @@ const SearchResultsSkeleton = () => (
   </div>
 );
 
-// What stands in while the admin console chunk arrives.
 const RevenueScreenSkeleton = ({ colors }) => (
   <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-primary)' }}>
     <p className="sr-only" role="status">Loading the admin console.</p>
@@ -599,8 +598,6 @@ const RevenueScreenSkeleton = ({ colors }) => (
   </div>
 );
 
-// Offline screen with a playable minigame.
-/* The offline game's bird is the real mascot, not a canvas ellipse. */
 /* Missing input counts as movement, so a first fix always lands. */
 const movedAtLeast = (prev, next, metres) => {
   if (!prev || !next) return true;
@@ -632,7 +629,6 @@ const FlockBirdGame = () => {
     const ctx = canvas.getContext('2d');
     ctx.scale(dpr, dpr);
     const rr = (x, y, w, h, r) => {
-      // roundRect with fallback for older WebViews
       if (ctx.roundRect) { ctx.roundRect(x, y, w, h, r); return; }
       ctx.rect(x, y, w, h);
     };
@@ -657,7 +653,6 @@ const FlockBirdGame = () => {
     const MAX_DRAW_TILT = 0.44;         // ~25deg; a photo past this looks broken
     let flapFrameUntil = 0;
 
-    // ---- backdrop: fixed stars + parallax skyline (0.35x speed) ----
     const stars = Array.from({ length: 24 }, (_, i) => ({
       x: (i * 97) % W, y: (i * 53) % (H - 160), r: (i % 3) * 0.4 + 0.5,
     }));
@@ -666,7 +661,6 @@ const FlockBirdGame = () => {
     }));
     let skyX = 0;
 
-    // ---- tiny synth (created on first user gesture; fails silently) ----
     let ac = null;
     const beep = (type, f0, f1, dur, vol) => {
       try {
@@ -717,8 +711,7 @@ const FlockBirdGame = () => {
       }
     };
 
-    // The original vector bird. Still the fallback for the first frame, and
-    // for a cold offline start where neither PNG made it into the cache.
+    // The fallback for the first frame, and for a cold offline start with neither PNG cached.
     const drawVectorBird = () => {
       ctx.scale(1 / squash, squash); // squash-and-stretch on flap
       ctx.fillStyle = CREAM;
@@ -761,7 +754,6 @@ const FlockBirdGame = () => {
       ctx.scale(1 / s, s);
       const w = img.naturalWidth * SPRITE_SCALE;
       const h = img.naturalHeight * SPRITE_SCALE;
-      // Both frames are tight crops, so they are placed by their centre.
       ctx.drawImage(img, -w / 2, -h / 2, w, h);
       ctx.restore();
     };
@@ -823,24 +815,20 @@ const FlockBirdGame = () => {
       ctx.fillRect(-12, -12, W + 24, H + 24);
       ctx.fillStyle = DIM;
       for (const s of stars) { ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); }
-      // parallax skyline silhouette
       ctx.fillStyle = NAVY_2;
       for (const b of skyline) {
         const bx = ((b.x + skyX) % (12 * 58) + 12 * 58) % (12 * 58) - 58;
         ctx.fillRect(bx, H - GROUND_H - b.h, b.w, b.h);
       }
-      // pipes
       ctx.fillStyle = CREAM;
       for (const p of pipes) {
         ctx.beginPath();
         rr(p.x, -8, PIPE_W, p.gapY + 8, [0, 0, 7, 7]);
         rr(p.x, p.gapY + p.gap, PIPE_W, H - p.gapY - p.gap - GROUND_H, [7, 7, 0, 0]);
         ctx.fill();
-        // lip on each pipe mouth gives them dimension
         ctx.fillRect(p.x - 3, p.gapY - 9, PIPE_W + 6, 9);
         ctx.fillRect(p.x - 3, p.gapY + p.gap, PIPE_W + 6, 9);
       }
-      // scrolling ground with motion notches
       ctx.fillStyle = CREAM;
       ctx.fillRect(-12, H - GROUND_H, W + 24, GROUND_H + 12);
       ctx.fillStyle = 'rgba(22,40,61,0.22)';
@@ -850,7 +838,6 @@ const FlockBirdGame = () => {
         ctx.lineTo(x + 6, H - GROUND_H + 6); ctx.closePath(); ctx.fill();
       }
       drawBird(now);
-      // score with pop
       if (phase !== 'ready') {
         ctx.save();
         ctx.translate(W / 2, 52);
@@ -875,7 +862,6 @@ const FlockBirdGame = () => {
         ctx.fillStyle = DIM;
         ctx.fillText('Tap to go again', W / 2, H / 2 + 14);
       }
-      // death flash
       if (flash > 0) {
         ctx.fillStyle = `rgba(241,237,224,${flash})`;
         ctx.fillRect(-12, -12, W + 24, H + 24);
@@ -927,14 +913,12 @@ const OfflineGate = () => {
   const retry = async () => {
     setChecking(true);
     try {
-      // A plain fetch, not the app's request(): that one refuses to send while navigator.onLine is
-      // false, treats a 401 as a failure, and sends the stored token, so an expired session would
-      // sign the person out for tapping "Try again".
+      // A plain fetch, not request(): that one refuses while navigator.onLine is false, and would
+      // sign an expired session out for tapping "Try again".
       await fetchWithin(`${BASE_URL}/api/auth/me`, 8000, { cache: 'no-store' });
       markReachable();
       setOffline(false);
     } catch (_) {
-      // still offline — the game is right there
     } finally {
       setChecking(false);
     }
@@ -946,7 +930,7 @@ const OfflineGate = () => {
         <h1 style={{ fontFamily: 'var(--font-display, Georgia)', fontSize: 'var(--t-display)', fontWeight: '600', color: '#f1ede0', margin: '0 0 6px', letterSpacing: '-0.005em' }}>You're offline</h1>
         <p style={{ fontSize: 'var(--t-body)', color: 'rgba(241,237,224,0.55)', margin: 0 }}>Your plans are safe. Flock reconnects on its own.</p>
       </div>
-      {/* The one thing this screen must never cover. */}
+      {/* An SOS must stay reachable from here. */}
       <a className="hit44" href="tel:911" style={{ display: 'inline-block', padding: '12px 28px', borderRadius: 'var(--r-md)', backgroundColor: '#c8372d', color: '#ffffff', fontSize: 'var(--t-body)', fontWeight: '600', textDecoration: 'none' }}>Call 911</a>
       <FlockBirdGame />
       <button className="hit44"
@@ -960,11 +944,6 @@ const OfflineGate = () => {
   );
 };
 
-// `money` has never been passed to this component; the banknote artwork is a
-// marketing-site plate, drawn by website/LandingPage.js at a fixed size from
-// the -400 files directly, with no srcSet and so no 2x. Its 2x pair was
-// therefore downloaded by nobody and carried by everybody: 2,088,033 bytes of
-// PNG and 141,310 of WebP inside every Capacitor build. Both are deleted.
 const EmptyMark = ({ name, height = 160, style }) => (
   <picture style={{ display: 'contents' }}>
     <source type="image/webp" srcSet={`/marks/mark-${name}-400.webp 1x, /marks/mark-${name}.webp 2x`} />
@@ -983,15 +962,11 @@ const EmptyMark = ({ name, height = 160, style }) => (
 // An older sender's venue_card can carry an object here, so only a string is used.
 const resolveVenuePhoto = (u) => (typeof u === 'string' && u.startsWith('/api/') ? `${BASE_URL}${u}` : u || null);
 
-// Four values in this file are third-party URLs that arrive over the API and go
-// straight into a navigation sink: a venue's `website`, `menu_url` and
-// `google_maps_url` (Google Places) and an event's `url` (Ticketmaster). None of
-// them was checked. React strips a `javascript:` href with a warning, but
-// `window.open('javascript:…')` is NOT React's to strip — it runs in this
-// origin — and that is the sink the Tickets button uses.
+// Third-party URLs (Google Places, Ticketmaster) go into window.open, which runs a `javascript:`
+// one in this origin.
 const httpUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u.trim()) ? u.trim() : null);
 
-// The same link, opened without a handle back to this window.
+// noopener: the page opened gets no handle back to this window.
 const openExternal = (u) => {
   const url = httpUrl(u);
   if (!url || typeof window === 'undefined' || typeof window.open !== 'function') return false;
@@ -999,21 +974,17 @@ const openExternal = (u) => {
   return true;
 };
 
-// Chat photos travel INSIDE the message body as a data: URL, on whichever transport is
-// up.
+// Chat photos travel inside the message body as a data: URL.
 const CHAT_IMAGE_MAX_EDGE = 1600;
 const CHAT_IMAGE_MAX_CHARS = 700 * 1024;
-// What a PICKED file may weigh before it is read.
 const PICKED_PHOTO_MAX_MB = 25;
 const PICKED_PHOTO_MAX_BYTES = PICKED_PHOTO_MAX_MB * 1024 * 1024;
 const PICKED_PHOTO_TOO_BIG = `That photo is too big. Pick one under ${PICKED_PHOTO_MAX_MB} MB.`;
-// What the in-chat viewfinder asks its track for. Module scope so the hook
-// that uses it keeps a stable dependency list.
+// Module scope, so the hook that uses it keeps a stable dependency list.
 const CAMERA_RES = { width: { ideal: 2560 }, height: { ideal: 1440 } };
 const CHAT_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 const dataUrlMime = (u) => (typeof u === 'string' ? ((/^data:([^;,]+)[;,]/.exec(u) || [])[1] || '') : '');
 
-// The small twin prepareChatImage's output gets at SEND time.
 const CHAT_THUMB_MAX_EDGE = 360;
 const CHAT_THUMB_MAX_CHARS = 88 * 1024;
 const makeChatThumb = (dataUrl) => new Promise((resolve) => {
@@ -1047,13 +1018,10 @@ const prepareChatImage = (dataUrl) => new Promise((resolve) => {
     return;
   }
   const mime = dataUrlMime(dataUrl);
-  // Already small enough and already a format the server accepts: leave it
-  // alone. Re-encoding a photo that does not need it only costs quality.
   if (dataUrl.length <= CHAT_IMAGE_MAX_CHARS && CHAT_IMAGE_TYPES.includes(mime)) {
     resolve({ dataUrl });
     return;
   }
-  // An animated GIF is refused server-side on purpose.
   if (mime === 'image/gif') {
     resolve({ error: 'That GIF is too big to send. Try one under 1 MB.' });
     return;
@@ -1076,7 +1044,6 @@ const prepareChatImage = (dataUrl) => new Promise((resolve) => {
     }
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     let out = canvas.toDataURL('image/jpeg', 0.82);
-    // Step down in small increments rather than in thirds.
     for (let q = 0.74; out.length > CHAT_IMAGE_MAX_CHARS && q >= 0.4; q -= 0.08) {
       out = canvas.toDataURL('image/jpeg', q);
     }
@@ -1090,16 +1057,13 @@ const prepareChatImage = (dataUrl) => new Promise((resolve) => {
   img.src = dataUrl;
 });
 
-// Does this optimistic bubble (or pending send) describe the row the server just echoed
-// back?
+// Does this pending send describe the row the server just echoed back?
 const sameSend = (local, server) => {
   if (!local || !server) return false;
   const localImage = local.image_url || local.image || null;
   const trim = (v) => (typeof v === 'string' ? v.trim() : '');
-  // PRESENCE, not equality. The server strips EXIF and tEXt and re-encodes
-  // when it removes anything, so an already-compressed photo comes back as
-  // different bytes than were sent. The echo then matched nothing: the photo
-  // rendered twice, and thirty seconds later the first copy said "Didn't send.
+  // Presence, not equality: the server re-encodes a photo to strip its metadata, so the bytes
+  // differ.
   const serverHasImage = !!(server.image_url || server.thumb_url || server.thumb || null);
   return trim(local.text) === trim(server.message_text)
     && (local.message_type || 'text') === (server.message_type || 'text')
@@ -1110,33 +1074,27 @@ const sameSend = (local, server) => {
 const SERVER_ID_MAX = 2147483647;
 const isServerId = (id) => typeof id === 'number' && Number.isInteger(id) && id > 0 && id <= SERVER_ID_MAX;
 
-// This send's own name, minted once per send and handed to both transports.
 const newClientId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 
-// Does this echo belong to this pending send or bubble?
 const echoMatches = (local, server) => {
   const echoId = server && typeof server.client_id === 'string' && server.client_id ? server.client_id : null;
   if (echoId) return !!local && local.clientId === echoId;
   return sameSend(local, server);
 };
 
-// The newest row the server has issued among these, 0 when there is none.
 const newestServerId = (messages) => {
   let newest = 0;
   for (const m of messages || []) if (isServerId(m.id) && m.id > newest) newest = m.id;
   return newest;
 };
 
-// Matching text is the same words whichever bubble it settles; a matching photo row is
-// not the same picture.
 const sendLandedAs = (bubble, row) => {
   const own = bubble.senderId != null && row.senderId != null
     ? String(row.senderId) === String(bubble.senderId)
     : row.sender === 'You';
   if (!own) return false;
   if (bubble.clientId != null && row.clientId != null) return row.clientId === bubble.clientId;
-  // A bubble from before this field existed has no mark, and keeps the old
-  // content match, narrowed to the caller's own rows.
+  // A bubble with no mark falls back to its content.
   if (typeof bubble.afterId === 'number' && !(row.id > bubble.afterId)) return false;
   if (bubble.image_url || bubble.image || bubble.message_type === 'image') {
     return bubble.clientId != null && row.clientId === bubble.clientId;
@@ -1149,7 +1107,6 @@ const sendLandedAs = (bubble, row) => {
   });
 };
 
-// The unsettled bubbles a history has accounted for, as a Set of the bubbles.
 const landedSends = (bubbles, history, heldIds) => {
   const landed = new Set();
   const claimed = new Set(heldIds || []);
@@ -1164,7 +1121,6 @@ const landedSends = (bubbles, history, heldIds) => {
   return landed;
 };
 
-// The on-screen order is the server's order, once two rows both have ids.
 const orderByServerId = (messages) => {
   if (!Array.isArray(messages) || messages.length < 2) return messages;
   let last = 0;
@@ -1186,8 +1142,7 @@ const orderByServerId = (messages) => {
   return [...lead, ...runs.flatMap((r) => r.rows)];
 };
 
-// `kind` keeps flock ids and DM ids apart, since the two tables number independently; a
-// block is kind-less, because it covers both.
+// `kind` keeps flock and DM ids apart, since the two tables number independently; a block has none.
 const retractedSince = (log, since, kind) => {
   let ids = null;
   let senders = null;
@@ -1199,8 +1154,7 @@ const retractedSince = (log, since, kind) => {
   return ids || senders ? { ids: ids || new Set(), senders: senders || new Set() } : null;
 };
 
-// The ids among these rows that a retraction covers: named outright, or sent
-// by somebody blocked since the read began.
+// The ids a retraction covers: named outright, or sent by somebody blocked since the read began.
 const retractedIdsIn = (rows, drop) => {
   const gone = new Set(drop ? drop.ids : []);
   if (!drop) return gone;
@@ -1210,16 +1164,12 @@ const retractedIdsIn = (rows, drop) => {
   return gone;
 };
 
-// Is this quote (or pin) of something said by one of these senders?
 const saidByAny = (senderId, senders) => senderId != null && senders.has(String(senderId));
 
-// A live row minus its quote when the quoted words are somebody's who is blocked.
 const withoutBlockedQuote = (row, blocked) => (row && row.reply_to && saidByAny(row.reply_to.senderId, blocked)
   ? { ...row, reply_to: null }
   : row);
 
-// Those rows gone, and every quote of them emptied, the way a takedown or an unsend
-// clears them live.
 const dropRetracted = (rows, drop) => {
   if (!drop || !Array.isArray(rows) || rows.length === 0) return rows;
   const gone = retractedIdsIn(rows, drop);
@@ -1245,8 +1195,7 @@ const dropRetractedPins = (pins, gone, drop) => {
   return kept.length === pins.length ? pins : kept;
 };
 
-// One retraction into that log: { kind, messageId } for an unsend or a takedown, {
-// senderId } for a block.
+// { kind, messageId } for an unsend or a takedown, { senderId } for a block.
 const noteRetraction = (ref, entry) => {
   const r = ref.current;
   r.seq += 1;
@@ -1254,40 +1203,29 @@ const noteRetraction = (ref, entry) => {
   if (r.log.length > 200) r.log.splice(0, r.log.length - 200);
 };
 
-// 1. Sends the server never confirmed. Carry those forward — otherwise
-//    stepping out of a chat and back in silently deletes a failed photo and
-//    the retry attached to it — minus any the history now contains, which is
-//    the case where the send actually landed while the client was giving up on
-//    it. (This was `keepUnsettled`.)
 const mapDmRow = (m, myId) => ({
   id: m.id,
   sender: String(m.sender_id) === String(myId) ? 'You' : (m.sender_name || 'Unknown'),
   senderId: m.sender_id,
   text: m.message_text,
   time: localeTime(new Date(m.created_at), 'en-US', { hour: 'numeric', minute: '2-digit' }),
-  // Raw instant beside the formatted time: the day separators need a date,
-  // and a formatted "9:41 PM" cannot say which night it belongs to.
+  // The day separators need the date, not the formatted time.
   sentAt: m.created_at || null,
   message_type: m.message_type || 'text',
   venue_data: m.venue_data,
   image_url: m.image_url,
   thumb_url: m.thumb_url || null,
   reactions: m.reactions || [],
-  // `senderId` is the quoted author's, as on mapFlockRow's quote, so a block can empty a
-  // quote of their words (withoutBlockedQuote).
+  // The quoted author's, so a block can empty a quote of their words (withoutBlockedQuote).
   reply_to: m.reply_to
     ? { id: m.reply_to.id, text: m.reply_to.message_text, sender: m.reply_to.sender_name, senderId: m.reply_to.sender_id != null ? m.reply_to.sender_id : null }
     : null,
-  // The receipt (migration 065), carried through verbatim and never invented.
   status: m.status || null,
-  // The id this account's own app gave the send. The server keeps it on the
-  // row and returns it on the reader's own rows only; it is what ties a bubble
-  // still waiting for its echo to the row it became (sendLandedAs).
+  // Ties a bubble still waiting for its echo to the row it became (sendLandedAs).
   ...(m.client_id ? { clientId: m.client_id } : {}),
 });
 
-// The bubble for a first message the server is holding on a friend request, as
-// GET /api/dm names it (lib/firstMessage.js foldWaiting).
+// A first message the server is holding on a friend request (lib/firstMessage.js foldWaiting).
 const waitingBubble = (w, myId) => asWaiting({
   id: `temp-first-${w.userId}`,
   sender: 'You',
@@ -1314,20 +1252,11 @@ const mapFlockRow = (m, myId) => ({
   message_type: m.message_type || 'text',
   venue_data: m.venue_data || null,
   thumb: m.thumb_url || null,
-  // Keep the whole reaction row, not just its emoji.
   reactions: m.reactions || [],
-  // The flock twin of the DM receipt, plus the one thing a group has that a one-to-one
-  // thread does not: WHO.
   status: m.status || null,
   openedBy: m.openedBy || null,
-  // The id this account's own app gave the send. The server keeps it on the
-  // row and returns it on the reader's own rows only; it is what ties a bubble
-  // still waiting for its echo to the row it became (sendLandedAs).
   ...(m.client_id ? { clientId: m.client_id } : {}),
-  // WHICH plan event this row records (migration 067), when it records one.
   system_kind: m.system_kind || null,
-  // The quote, flattened to the same three names mapDmRow uses so MessageRow draws a
-  // flock reply and a DM reply through one code path.
   reply_to: m.reply_to
     ? {
       id: m.reply_to.id,
@@ -1340,17 +1269,13 @@ const mapFlockRow = (m, myId) => ({
   ...(m.image_url ? { image: m.image_url } : {}),
 });
 
-// Put an older page in front of what is on screen, dropping anything already
-// there. The cursor is exclusive server-side, so an overlap can only come from
-// a row that arrived between the two reads, which belongs where it already is.
 const prependOlder = (current, older) => {
   const have = new Set((current || []).map(m => m.id));
   const fresh = (older || []).filter(m => !have.has(m.id));
   return fresh.length === 0 ? current : [...fresh, ...(current || [])];
 };
 
-// The oldest row on screen that the server actually gave us an id for. Pending
-// and failed bubbles carry temp string ids and can never be a cursor.
+// Pending and failed bubbles carry temp string ids and can never be a cursor.
 const oldestServerId = (messages) => {
   let oldest = null;
   for (const m of messages || []) {
@@ -1360,7 +1285,6 @@ const oldestServerId = (messages) => {
   return oldest;
 };
 
-// What both message routes return when no `limit` is given.
 const DM_PAGE_SIZE = 50;
 
 const heldServerIds = (messages) => {
@@ -1377,7 +1301,6 @@ const pageAgainstHeld = (history, held) => {
   return rows.some((h) => held.has(h.id)) ? 'joins' : 'gap';
 };
 
-// A conversation the snapshot does not have held nothing then.
 const heldBeforeDrop = (snapshot, { flockId = null, dmId = null } = {}) => {
   if (!snapshot) return new Set();
   const conv = flockId != null
@@ -1386,16 +1309,14 @@ const heldBeforeDrop = (snapshot, { flockId = null, dmId = null } = {}) => {
   return heldServerIds(conv && conv.messages);
 };
 
-// `reach` is what point 3 measures the page against, `held` unless the caller knows
-// better (heldBeforeDrop).
+// `reach` is what the page is measured against, `held` unless the caller knows better
+// (heldBeforeDrop).
 const mergeHistory = (local, history, { keepOlder = false, drop = null, held = null, reach = held } = {}) => {
   const hist = dropRetracted(history || [], drop);
   const mine = local || [];
-  // A first message waiting on a friend request is no more settled than one
-  // still sending: the server holds it, and not in the conversation.
+  // A first message waiting on a friend request is no more settled than one still sending.
   const settled = (m) => !m.pending && !m.failed && !m.waiting;
-  // Point 1 above, decided by sendLandedAs: the caller's own row, issued after
-  // the send began, one row per send, never a row already on screen.
+  // sendLandedAs decides: the caller's own row, issued after the send began, one row per send.
   const waiting = mine.filter((m) => !settled(m));
   const landed = landedSends(waiting, hist, mine.filter((m) => settled(m) && isServerId(m.id)).map((m) => m.id));
   const unsettled = waiting.filter((m) => !landed.has(m));
@@ -1417,18 +1338,16 @@ const mergeHistory = (local, history, { keepOlder = false, drop = null, held = n
     return [...hist, ...since, ...unsettled];
   }
 
-  // Point 3: scrollback stays only under a page that reaches it.
+  // Scrollback stays only under a page that reaches it.
   const place = pageAgainstHeld(history, reach);
   const older = keepOlder && (place === null || place === 'joins')
     ? mine.filter((m) => settled(m) && isServerId(m.id) && m.id < oldestId)
     : [];
-  // Point 2: newer than the page, and not on screen when the read went out.
+  // Newer than the page, and not on screen when the read went out.
   const newer = mine.filter((m) => settled(m) && isServerId(m.id) && m.id > newestId && !(held && held.has(m.id)));
   return [...older, ...hist, ...newer, ...unsettled];
 };
 
-// On a phone a reload is the ordinary case, not an unusual one: the tab refreshes, iOS
-// evicts the web view, the person closes Flock and reopens it.
 const FAILED_MSG_KEY = 'flock_failed_msgs';
 const readFailedStore = () => {
   try {
@@ -1458,40 +1377,29 @@ const removeFailedFlockMessage = (flockId, id) => {
   writeFailedFlockMessages(flockId, readFailedFlockMessages(flockId).filter((m) => m.id !== id));
 };
 
-// How often the socket's liveness is sampled, and how close together two
-// history reads of the SAME conversation are allowed to be. See the reconnect
-// catch-up in App for why liveness is polled rather than subscribed to.
+// How often the socket is sampled, and the least gap between two history reads of one conversation.
 const SOCKET_SAMPLE_MS = 2000;
 const CATCHUP_MIN_GAP_MS = 12000;
 // How close together two roster reads of the SAME plan may be when live invite news starts them.
 const ROSTER_REREAD_GAP_MS = 5000;
 
-// The typist says "typing" again every TYPING_REFRESH_MS while they keep going, and a
-// name nobody has refreshed for TYPING_EXPIRE_MS comes off the screen on its own.
 const TYPING_REFRESH_MS = 3000;
-// The flock chat's typing label from the names the listener holds:
-// "Sam", "Sam and Alex", "Sam and 2 others", or '' when nobody is typing.
 const typingLabel = (names) => (names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : names.length > 2 ? `${names[0]} and ${names.length - 1} others` : '');
-// What the Plans calendar is handed for plans while Plans is not the tab.
 const NO_FLOCK_EVENTS = [];
 const TYPING_EXPIRE_MS = 6000;
 
-// One-line summary of a message for the places that can only show one line: the
-// conversation list, the reply bar, a quoted reply.
 const messagePreview = (m) => {
   if (!m) return '';
   const text = typeof m.text === 'string' ? m.text.trim() : '';
   if (text) return text;
   if (m.message_type === 'venue_card' || m.venue_data) return 'Venue';
-  // A thumbnail counts: a live row and a history row both carry a photo as its
-  // thumbnail alone, with image_url null.
+  // A live or history row carries a photo as its thumbnail alone, with image_url null.
   if (m.message_type === 'image' || m.image_url || m.image || m.thumb_url || m.thumb || m.hadContent) return 'Photo';
   return '';
 };
 
 const NOT_CONNECTED_HINT = /connected with/i;
 
-// The highest server id among messages somebody ELSE sent.
 const withVenueCrowd = (list, placeId, score, label) => {
   let changed = false;
   const next = list.map((v) => {
@@ -1504,18 +1412,11 @@ const withVenueCrowd = (list, placeId, score, label) => {
   return changed ? next : list;
 };
 
-// A device fix, stamped with when it arrived (see deviceFixRef in the app).
 const stampFix = (lat, lng) => ({ lat, lng, at: Date.now() });
-// How old that fix may be and still start a live location share without asking
-// for a new one. A minute: past that, the person may well be somewhere else.
+// How old a fix may be and still start a live location share.
 const SHARE_FIX_FRESH_MS = 60 * 1000;
 
-// Roost's own advice for a slow night is one fixed reason to come in every
-// Monday, and the menu could not say it: a Monday quiz night posted as
-// "Weekdays" or went under Custom. They are worded like Weekdays and Weekends,
-// so the deal line reads "Quiz night · All Day · Mondays". The server takes
-// them as it takes any days (free text, 60 characters), and the drink-deal
-// rule reads them like any other words: a day's name is never a drink word.
+// PromoModal's own select below lists the same choices.
 const PROMO_TIME_SLOTS = ['Happy Hour', 'Late Night', 'Weekend Brunch', 'All Day'];
 const PROMO_DAYS = ['Daily', 'Weekdays', 'Weekends', 'Fri-Sun', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
 
@@ -1529,7 +1430,6 @@ const newestFromOthers = (messages) => {
   return newest;
 };
 
-// One clock for every conversation row.
 const conversationStamp = (value) => {
   if (!value) return '';
   const then = new Date(value);
@@ -1542,8 +1442,6 @@ const conversationStamp = (value) => {
   return localeDate(then, 'en-US', { month: 'short', day: 'numeric' });
 };
 
-// Reporting needs the number, because POST /api/reports validates content_id as an
-// integer.
 const guestRsvpId = (g) => {
   const raw = g?.guest_id != null
     ? g.guest_id
@@ -1552,12 +1450,8 @@ const guestRsvpId = (g) => {
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
-// Names are not unique, so a row holding my display name is not proof it is me. The server marks
-// the row holding the reader's own vote (`mine`, routes/venues.js tailorVotes), and exactly one
-// matching name on that row becomes 'You'. The name alone decides only for a payload without
-// `mine`.
-// vote_count is the server's: member votes plus guest-link votes, capped so one person with the
-// share link cannot outvote the members. guest_count stays raw, because it is a headcount.
+// vote_count is capped so one person with the share link cannot outvote the members; guest_count is
+// a headcount.
 const normalizeVotes = (raw, me, previous = []) => {
   if (!Array.isArray(raw)) return Array.isArray(previous) ? previous : [];
   const myId = me?.id != null ? String(me.id) : null;
@@ -1595,36 +1489,28 @@ const normalizeVotes = (raw, me, previous = []) => {
     .filter((v) => v.venue);
 };
 
-// Rank by this with a STABLE sort and nothing else.
 const voteTotal = (v) => (v?.voters?.length || 0) + (v?.unnamedVotes ?? (v?.guestCount || 0));
 
-// Has the person reading this screen already voted in this flock?
 const hasCastMyVote = (flock) => (flock?.votes || []).some(v => (v?.voters || []).includes('You'));
 
-// "1 members" was on screen in three places. One label, counted once.
 const memberCountLabel = (flock) => {
   const n = (Array.isArray(flock?.members) && flock.members.length) || flock?.memberCount || flock?.member_count || 0;
   return `${n} member${n === 1 ? '' : 's'}`;
 };
 
-// Money for a card: whole dollars stay whole, cents print as cents ($39.50,
-// not $39.5).
 const fmtMoney = (n) => (Number.isInteger(n) ? String(n) : Number(n).toFixed(2));
 
-// One label for a flock's time, used by every surface that shows one.
 const formatEventTime = (iso) => {
   if (!iso) return 'TBD';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return 'TBD';
-  // Weekday alone is ambiguous past one week: a Next Week plan read "Wed 9:00 PM"
-  // everywhere, identical to tonight's Wednesday.
+  // A weekday alone is ambiguous past one week.
   if (d.getTime() - Date.now() > 6 * 24 * 3600 * 1000) {
     return localeDateTime(d, 'en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   }
   return localeDateTime(d, 'en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 };
 
-/* List skeleton Three cards in the shape of the rows they stand in for. */
 const ListSkeleton = ({ count = 3, thumb = 46, thumbRadius = 'var(--r-md)', label = 'Loading' }) => (
   <div role="status" aria-label={label}>
     {Array.from({ length: count }, (_, i) => (
@@ -1640,7 +1526,6 @@ const ListSkeleton = ({ count = 3, thumb = 46, thumbRadius = 'var(--r-md)', labe
   </div>
 );
 
-/* Chat skeleton The same argument as ListSkeleton, one screen further in. */
 const ChatSkeleton = ({ label = 'Loading messages' }) => (
   <div role="status" aria-label={label} style={{ padding: '4px 0' }}>
     {[
@@ -1657,13 +1542,8 @@ const ChatSkeleton = ({ label = 'Loading messages' }) => (
   </div>
 );
 
-/* The name and the state in the header are bars, because the name is exactly what has not
-   arrived. */
 export const OpeningScreenSkeleton = ({ kind, label, colors, onBack }) => {
   if (kind === 'plan') {
-    // screens/FlockDetail.js: the round back button, the name and host lines,
-    // the status pill and the time pill (the time in full, so the wider of
-    // the two), then the Going card in the scroll area.
     return (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-primary)' }}>
         <div style={{ background: colors.navyBg, padding: '16px', paddingTop: '20px', flexShrink: 0 }}>
@@ -1688,8 +1568,6 @@ export const OpeningScreenSkeleton = ({ kind, label, colors, onBack }) => {
       </div>
     );
   }
-  // screens/ChatDetail.js's header, and DmDetail.js's with the face beside the name: the
-  // back arrow, the name (and for a plan its state line), the round menu button.
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-card-solid)' }}>
       <div style={{ padding: '6px 10px 5px 4px', background: colors.navyBg, flexShrink: 0, boxShadow: '0 2px 10px rgba(0,0,0,0.1)' }}>
@@ -1716,8 +1594,6 @@ export const OpeningScreenSkeleton = ({ kind, label, colors, onBack }) => {
   );
 };
 
-/* In practice almost never seen: warmScreenChunks fetches these on idle, so a tap
-   normally resolves from the module cache with no suspend at all. */
 const ScreenChunkFallback = ({ chat = false }) => (
   <div
     role="status"
@@ -1732,7 +1608,6 @@ const ScreenChunkFallback = ({ chat = false }) => (
   </div>
 );
 
-/* Flock tile The 46px square next to a flock in the Messages list. */
 const FLOCK_TILE_SWATCHES = [
   { bg: '#1e293b', fg: '#f1ede0' }, // navy
   { bg: '#2d5a87', fg: '#f1ede0' }, // steel
@@ -1789,9 +1664,6 @@ const crowdInkFor = (score, c) => {
   return 'var(--accent-green-text)';
 };
 
-// The crowd colours for a surface that fills a large area: a card-width block of the scale's red
-// reads as an alarm, so these are the accent tokens the app already writes the same readings in.
-// Both themes are resolved there.
 const crowdColorDeepFor = (score) => {
   const band = crowdBandFor(score);
   if (!band) return null;
@@ -1800,42 +1672,34 @@ const crowdColorDeepFor = (score) => {
   return 'var(--accent-green-text)';
 };
 
-// A score of 100 draws 55px at the chart's scale, so 60 is the smallest number that no
-// projection can overflow.
+// A score of 100 draws 55px, so 60 cannot overflow.
 const WEEK_BAR_WELL_PX = 60;
 
-// The faint end of the week's ramp.
 const WEEK_BAR_WEIGHT_MIN = 0.72;
 
-// "Today, Hour by Hour" has the same well, for the same reason the week chart grew one.
 const HOUR_BAR_WELL_PX = 50;
 
-// The server owning the cap is the point; this half only has to stay inside it.
 const AI_CHAT_MAX_MESSAGES = 24;
 const AI_CHAT_MAX_MESSAGE_CHARS = 4000;
 
-// The last `max` turns. The SAME array comes back when nothing had to go, so
-// the ordinary short conversation allocates nothing.
+// The same array comes back when nothing had to go.
 const trimAiHistory = (messages, max = AI_CHAT_MAX_MESSAGES) => {
   if (!Array.isArray(messages)) return [];
   const limit = Number.isInteger(max) && max > 0 ? max : AI_CHAT_MAX_MESSAGES;
   return messages.length > limit ? messages.slice(-limit) : messages;
 };
 
-// Where Birdie's memory starts, as an index into the transcript on screen: the oldest
-// message that will still be in the window after the visitor sends one more.
+// Where Birdie's memory starts: the oldest message still in the window after one more is sent.
 const aiMemoryCutIndex = (count, max = AI_CHAT_MAX_MESSAGES) => {
   const limit = Number.isInteger(max) && max > 0 ? max : AI_CHAT_MAX_MESSAGES;
   if (!Number.isInteger(count) || count < limit) return 0;
   return count - (limit - 1);
 };
 
-// When the box a reply closed opens again.
 const aiResetsAtFromReply = (reply) => (reply && reply.remaining === 0
   && typeof reply.resetsAt === 'string' && Number.isFinite(Date.parse(reply.resetsAt)) ? reply.resetsAt : null);
 
-// How long the timer that opens Birdie's box waits before it reads the meter: until just
-// past the reset time, and once that has passed, half a minute.
+// Until just past the reset time, and once that has passed, half a minute.
 const AI_RESET_RECHECK_MS = 30000;
 const AI_RESET_MAX_WAIT_MS = 5 * 60 * 1000;
 const aiResetWaitMs = (resetsAt, nowMs) => {
@@ -1843,7 +1707,6 @@ const aiResetWaitMs = (resetsAt, nowMs) => {
   return ms > 0 ? Math.min(ms + 1000, AI_RESET_MAX_WAIT_MS) : AI_RESET_RECHECK_MS;
 };
 
-// What actually goes on the wire: {role, text}.
 const withoutFailedTry = (messages, text) => {
   const list = Array.isArray(messages) ? messages : [];
   const n = list.length;
@@ -1869,7 +1732,6 @@ const toAiWireMessages = (messages) => (Array.isArray(messages) ? messages : [])
   };
 });
 
-// Where the user is in the app, as Birdie's context goes on the wire.
 const AI_CONTEXT_NAME_CHARS = 120;
 const aiContextName = (value) => (typeof value === 'string' ? Array.from(value).slice(0, AI_CONTEXT_NAME_CHARS).join('') : value);
 const toAiWireContext = (ctx) => {
@@ -1881,7 +1743,7 @@ const toAiWireContext = (ctx) => {
       venue: c.flock.venue && c.flock.venue !== 'TBD' ? aiContextName(c.flock.venue) : null,
       status: c.flock.status || null,
     };
-    // A saved flock's id only: a plan still being created has none, and goes without.
+    // A plan still being created has no id.
     if (Number.isInteger(c.flock.id) && c.flock.id > 0) out.flock.id = c.flock.id;
   }
   if (c.activeVenue) {
@@ -1893,8 +1755,6 @@ const toAiWireContext = (ctx) => {
   return out;
 };
 
-// The venues birdie already carded, sent back with the next question (backend
-// utils/birdieGrounding.js the cards already shown).
 const AI_CARDED_MAX = 4;
 const AI_CARDED_TYPES_MAX = 5;
 const AI_CARDED_TYPE_CHARS = 60;
@@ -1931,10 +1791,8 @@ const toAiCarded = (messages) => {
   return [];
 };
 
-// How long the app has to disappear before we conclude the wallet app never opened.
 const PAYMENT_HANDOFF_MS = 1500;
 
-// One `methods` element reduced to what the UI can actually do with it.
 const paymentRoutes = (method) => {
   const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
   const appUrl = str(method?.deepLink);
@@ -1944,14 +1802,11 @@ const paymentRoutes = (method) => {
     appUrl,
     webUrl,
     instructions,
-    // A row with none of the three has nothing to do when it is tapped, so it is never
-    // rendered as a control.
     actionable: !!(appUrl || webUrl || instructions),
   };
 };
 
-// "venmo.com", for the button that offers the web route by name. Anything that
-// is not a parseable absolute URL has no name to show and gets none.
+// "venmo.com", for the button that offers the web route by name.
 const paymentWebHost = (webUrl) => {
   if (typeof webUrl !== 'string' || !webUrl) return null;
   try {
@@ -1976,8 +1831,7 @@ function attemptPaymentHandoff(method, options = {}) {
   const noop = () => {};
   if (!win || typeof win.open !== 'function') return noop;
 
-  // No app to hand off to. Whatever is left IS the route, and it is taken
-  // inside the tap rather than raced against anything.
+  // No app to hand off to: take what is left inside the tap.
   if (!appUrl) {
     if (webUrl) {
       win.open(webUrl, '_blank', 'noopener,noreferrer');
@@ -2005,8 +1859,7 @@ function attemptPaymentHandoff(method, options = {}) {
 
   function onBackgrounded(event) {
     if (settled) return;
-    // visibilitychange fires on the way back too. Only the hidden edge means
-    // something replaced the app on screen.
+    // visibilitychange fires on the way back too.
     if (event && event.type === 'visibilitychange' && doc && doc.visibilityState !== 'hidden') return;
     settled = true;
     cleanup();
@@ -2037,20 +1890,15 @@ function attemptPaymentHandoff(method, options = {}) {
   };
 }
 
-// Module scope on purpose: the map component opens on this, and FlockAppInner loads
-// venues around it, and those two must never be able to drift to different cities.
+// Shared by the map and the venue load around it, so they cannot drift to different cities.
 const NO_LOCATION_VIEW = { lat: 39.9526, lng: -75.1652, zoom: 11.5, label: 'Philadelphia' };
 
-/* The ground a map is painted on before it has one: the land colour of the theme's basemap, as
-   MapLibreMapView's own loading panel paints it (MAP_GROUND), so the chunk fetch and the map open
-   on one colour. aria-hidden, because that panel announces itself. */
+// The map's own ground colour (MAP_GROUND), so the chunk fetch and the map open on one colour.
 const MapChunkFallback = () => {
   const { isDark } = useTheme();
   return <div aria-hidden="true" style={{ position: 'absolute', inset: 0, backgroundColor: isDark ? '#0b1220' : 'var(--bg-primary)' }} />;
 };
 
-/* A wrapper rather than the lazy binding itself, for three reasons that all point the
-   same way. */
 const MapLibreMapView = (props) => (
   <React.Suspense fallback={<MapChunkFallback />}>
     <MapLibreMapChunk
@@ -2061,8 +1909,6 @@ const MapLibreMapView = (props) => (
   </React.Suspense>
 );
 
-// Brand Colors
-// Base colors (light mode defaults — used outside components too)
 const colorsLight = {
   navy: '#1e293b',
   navyBg: '#1e293b',
@@ -2079,15 +1925,14 @@ const colorsLight = {
   nightlife: '#1a3a5c',
   music: '#2d5a87',
   sports: '#22C55E',
-  // Was #64748b (4.06:1 on paper, 3.64:1 on --bg-tertiary) and #94a3b8 (2.19:1 / 1.96:1).
+  // Contrast floors: these pass 4.5:1 on paper and on --bg-tertiary.
   textSecondary: '#455263',
   textTertiary: '#586376',
   borderDefault: '#e5e7eb',
   bgHover: '#f3f4f6',
   bgTertiary: '#e8e0d5',
   disabled: '#e5e7eb',
-  // WCAG 1.4.3, and the reason these are separate keys rather than a change to
-  // `red`/`amber`/`food` above: those three are correct as FILL.
+  // Text keys apart from `red`/`amber`/`food`, which are correct as fill.
   redText: '#b91c1c',    // 6.47 white / 5.52 paper
   amberText: '#92400e',  // 7.09 / 6.05 / 5.42 on --bg-tertiary
   foodText: '#9a3412',   // 7.31 / 6.24
@@ -2109,30 +1954,21 @@ const colorsDark = {
   nightlife: '#94a3b8',
   music: '#64748b',
   sports: '#22C55E',
-  // Was #94a3b8 (4.51:1 on --bg-hover #1e3a5c, borderline) and #64748b
-  // (3.75 / 3.07 / 2.43 — failed on every dark surface). Lightened in place.
+  // Lightened to pass on every dark surface.
   textSecondary: '#c2ccd9',
   textTertiary: '#a7b3c4',
   borderDefault: '#1e3a5c',
   bgHover: '#1e3a5c',
   bgTertiary: '#1e3a5c',
   disabled: '#2d5a87',
-  // Dark mode fails in the other direction: the saturated hues are bright enough on
-  // #0f172a but land on --bg-hover #1e3a5c too, where #EF4444 is under 4:1.
   redText: '#fca5a5',    // 7.71 on a card / 6.10 on --bg-hover
   amberText: '#fbbf24',  // 10.69 / 8.76 / 6.93
   foodText: '#fb923c',   // 7.89 / 6.46 / 5.11
 };
 
-// Static fallback for outside-component usage (loading screen)
 // eslint-disable-next-line no-unused-vars
 const colors = colorsLight;
 
-/* Declared here, not inside the component, and this file already states the rule: "Call
-   functions directly instead of JSX to prevent component recreation". */
-// Toggle Component role="switch" + aria-checked is the only thing that makes an
-// unlabelled 44x24 pill announce as a control with a state.
-/* So the split is on whether the request reached anyone at all. */
 const servedReason = (err) => (
   err && err.status && typeof err.message === 'string' && err.message.trim()
     ? err.message
@@ -2152,7 +1988,6 @@ const birdieRefusalText = (err) => (
     : null
 );
 
-/* `pendingOn` carries that value from a caller that can pass it. */
 const PendingSwitchesContext = React.createContext(null);
 const PHONE_DISCOVERY_SWITCH = 'Let friends find me by my phone number';
 const BIRDIE_CONSENT_SWITCH = "Let Birdie use Google's Gemini";
@@ -2170,8 +2005,6 @@ const Toggle = ({ on, onChange, label, pendingOn }) => {
   );
 };
 
-// The glyph beside each of the full chat's suggestions (lib/birdieChips.js
-// fullChatChips), by its words.
 const FULL_CHAT_CHIP_ICON = { [WHATS_ON]: Icons.calendar, [SPOT_TONIGHT]: Icons.mapPin, [BUSY_NOW]: Icons.activity, [BILL]: Icons.dollar };
 
 const NAV_ICONS = { home: Icons.nest, explore: Icons.discover, calendar: Icons.plans, chat: Icons.messages, profile: Icons.you };
@@ -2184,15 +2017,11 @@ const NavIcon = ({ id, selected }) => {
 
 // Roost, stored as 'pro', is the one paid venue plan: $99 a month per location.
 const VENUE_PLAN_PRICE = { pro: 99 };
-// No price at all in a build that does not sell on the web (REACT_APP_PURCHASES
-// off, or iap, the App Store one; lib/purchasesBuild.js), and none inside the
-// app in any build: Roost is sold on the website only (screens/VenueDashboard.js
-// says why, at `native`).
+// No price in a build that does not sell on the web, and none inside the app: Roost is sold on the
+// website only.
 const venuePlanPriceLabel = (tier, per = 'mo') =>
   (process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap') && !isNativeShell() && VENUE_PLAN_PRICE[tier] ? `$${VENUE_PLAN_PRICE[tier]}/${per}` : null;
 
-// The NFC check-in screen. Mounted (not called) by the screen slot, so its
-// hooks live in a component of their own.
 const NfcCheckinView = ({ placeId, sig, onViewVenue, onOpenApp }) => {
   const [status, setStatus] = useState('loading'); // 'loading' | 'ok' | 'error'
   const [checkedInAt, setCheckedInAt] = useState(null);
@@ -2214,8 +2043,7 @@ const NfcCheckinView = ({ placeId, sig, onViewVenue, onOpenApp }) => {
       })
       .catch((err) => {
         if (cancelled) return;
-        // Keep what the server said: "Try tapping the tag again" is wrong for an unknown tag (404)
-        // or a rate limit (429).
+        // Keep what the server said: "Try tapping the tag again" is wrong for a 404 or a 429.
         setFailure({
           status: err?.status || 0,
           message: userMessage(err, ''),
@@ -2284,8 +2112,6 @@ const isFullBleedNow = () => (typeof window !== 'undefined') && (
   (window.matchMedia && window.matchMedia('(max-width: 500px)').matches)
 );
 const makeStyles = (c, isDark, fullBleed = isFullBleedNow()) => ({
-  // It is fixed, it sits at the top of the stacking order, and it publishes its own
-  // height as --cb-height.
   phoneContainer: fullBleed ? {
     width: '100%',
     maxWidth: '100%',
@@ -2301,8 +2127,6 @@ const makeStyles = (c, isDark, fullBleed = isFullBleedNow()) => ({
     backgroundColor: 'var(--bg-primary)',
     position: 'relative',
   } : {
-    // Now it is the window less the wrapper's padding (20px each side, and the notice
-    // bar's height on top while one is up), and still no taller than a phone.
     width: '375px',
     maxWidth: '375px',
     height: 'calc(100vh - 40px - var(--notice-h, 0px))',
@@ -2321,7 +2145,6 @@ const makeStyles = (c, isDark, fullBleed = isFullBleedNow()) => ({
       : '0 25px 80px -12px rgba(0, 0, 0, 0.4), 0 10px 30px rgba(13,40,71,0.10), inset 0 1px 0 rgba(255,255,255,0.1)',
     position: 'relative',
   },
-  // The admin console in a desktop browser.
   consoleContainer: {
     width: 'min(1240px, calc(100vw - 40px))',
     height: 'calc(100vh - 40px - var(--notice-h, 0px))',
@@ -2336,10 +2159,8 @@ const makeStyles = (c, isDark, fullBleed = isFullBleedNow()) => ({
     backgroundColor: 'var(--bg-primary)',
     position: 'relative',
   },
-  // Full-bleed: the fake notch becomes a real safe-area spacer so content
-  // clears the actual status bar / Dynamic Island (viewport-fit=cover).
+  // Full-bleed: a safe-area spacer in place of the drawn notch.
   notch: fullBleed ? {
-    // Status-bar / Dynamic Island spacer.
     height: 'var(--safe-top)',
     backgroundColor: 'var(--bg-primary)',
     flexShrink: 0,
@@ -2367,8 +2188,8 @@ const makeStyles = (c, isDark, fullBleed = isFullBleedNow()) => ({
   bottomNav: {
     display: 'flex',
     justifyContent: 'space-around',
-    // Safe area — Do not replace this shorthand The trailing var(--safe-bottom) is the
-    // iPhone home-indicator inset (see the SAFE-AREA CONTRACT block in index.css).
+    // Do not replace this shorthand: the trailing var(--safe-bottom) is the home-indicator inset
+    // (see index.css).
     padding: '10px 8px calc(12px + var(--safe-bottom))',
     backgroundColor: 'var(--bg-nav)',
     borderTop: 'var(--nav-border)',
@@ -2429,21 +2250,15 @@ const makeStyles = (c, isDark, fullBleed = isFullBleedNow()) => ({
   },
 });
 
-// Isolated modal components These manage their own local state so typing doesn't
-// re-render the parent.
-
-// Two spellings, both read, and that is not belt-and-braces.
 const isModerationHidden = (row) =>
   row?.hidden_by_moderation === true || row?.is_hidden === true;
 
-// What the owner is told, said once.
 const MODERATION_HIDDEN_COPY = {
   promotion: 'Removed by moderation. It is not being shown to anyone and it cannot be edited. Delete it and post a new one.',
   event: 'Removed by moderation. It cannot be edited. Delete it and create a new one.',
 };
 
-// Deliberately not colour alone: the words carry it, so it survives a colourblind reader,
-// a screenshot, and dark mode.
+// The words carry it, not the colour alone.
 const ModerationHiddenNotice = ({ kind }) => (
   <div
     style={{
@@ -2460,15 +2275,9 @@ const ModerationHiddenNotice = ({ kind }) => (
   </div>
 );
 
-/* backend/routes/admin.js emits 'content_removed' (and 'content_restored' for an un-hide)
-   the moment a moderator acts, carrying { contentType, contentId, flockId }. */
-
-// Ids cross the socket as JSON numbers and sit in state as numbers or, for an
-// unsent bubble, as a 'temp-…' string. One spelling of the comparison.
+// Ids arrive as numbers, or as a 'temp-…' string on an unsent bubble.
 const sameContentId = (a, b) => a != null && b != null && String(a) === String(b);
 
-// Every contentType admin.js's TAKEDOWN_TARGETS can emit for, and what this client does
-// with it.
 const TAKEDOWN_HANDLED = {
   flock_message: 'flocks',        // drop the bubble out of the flock thread
   guest_rsvp: 'flocks',           // drop the guest out of the roster
@@ -2477,12 +2286,9 @@ const TAKEDOWN_HANDLED = {
   venue_event: 'ownerRow',        // same
   venue_review: 'venueReviews',   // drop it from the venue card's review list
   venue_reply: 'venueReviews',    // clear the owner's reply, keep the review
-  // Stories have no UI in this client at all: no story state, no story screen, and the
-  // story reader in services/api.js has zero callers anywhere.
   story: 'none',
 };
 
-// A flock_message or a guest_rsvp, out of the flock list.
 const applyTakedownToFlocks = (flocks, ev) => {
   if (!Array.isArray(flocks) || !ev) return flocks;
   const { contentType, contentId, flockId } = ev;
@@ -2491,36 +2297,26 @@ const applyTakedownToFlocks = (flocks, ev) => {
   let touched = false;
   const next = flocks.map((flock) => {
     if (flockId != null && !sameContentId(flock.id, flockId)) return flock;
-    // The pin is a third copy (migration 068): the bar over the chat quotes a
-    // pinned message too. Taken off first, so every return below carries it.
     const pins = contentType === 'flock_message' && Array.isArray(flock.pins) ? flock.pins : null;
     const keptPins = pins && pins.filter((p) => !sameContentId(p.messageId != null ? p.messageId : p.id, contentId));
     const f = keptPins && keptPins.length !== pins.length ? { ...flock, pins: keptPins } : flock;
     if (f !== flock) touched = true;
     if (contentType === 'flock_message') {
       const msgs = f.messages || [];
-      // Two removals, not one, since migration 066.
       const quoting = msgs.some((m) => m.reply_to && sameContentId(m.reply_to.id, contentId));
       const kept = msgs.filter((m) => !sameContentId(m.id, contentId));
       if (kept.length === msgs.length && !quoting) return f;
       touched = true;
-      // Null rather than a tombstone: the bubble simply loses its quote block,
-      // which is exactly what a reply loaded after the takedown looks like.
       const cleaned = quoting
         ? kept.map((m) => (m.reply_to && sameContentId(m.reply_to.id, contentId) ? { ...m, reply_to: null } : m))
         : kept;
-      // Nothing else has to move: the flock list row reads its preview and its
-      // unread dot off this array, so both correct themselves.
       return { ...f, messages: cleaned };
     }
     const guests = f.guests || [];
-    // guestId is the plain guest_rsvps row id; `id` is the namespaced
-    // "guest:12" string the roster is keyed on. content_id is the number.
+    // guestId is the plain row id; `id` is the roster's "guest:12" key.
     const kept = guests.filter((g) => !sameContentId(g.guestId, contentId));
     if (kept.length === guests.length) return f;
     touched = true;
-    // Leaving memberCount alone would print "5 going" over four faces, which is the
-    // mismatch that makes someone go looking for the fifth.
     const goingRemoved = guests.filter(
       (g) => sameContentId(g.guestId, contentId) && g.status === 'accepted'
     ).length;
@@ -2529,7 +2325,6 @@ const applyTakedownToFlocks = (flocks, ev) => {
   return touched ? next : flocks;
 };
 
-// A dm, out of the conversation list.
 const applyTakedownToDms = (conversations, ev) => {
   if (!Array.isArray(conversations) || !ev || ev.contentType !== 'dm') return conversations;
   const { contentId } = ev;
@@ -2541,8 +2336,6 @@ const applyTakedownToDms = (conversations, ev) => {
     const kept = msgs.filter((m) => !sameContentId(m.id, contentId));
     if (kept.length === msgs.length && !quoting) return d;
     touched = true;
-    // Null rather than a tombstone: the bubble simply loses its quote block, which is
-    // exactly what a reply loaded from the server after the takedown looks like.
     const cleaned = quoting
       ? kept.map((m) => (m.reply_to && sameContentId(m.reply_to.id, contentId) ? { ...m, reply_to: null } : m))
       : kept;
@@ -2552,8 +2345,6 @@ const applyTakedownToDms = (conversations, ev) => {
   return touched ? next : conversations;
 };
 
-// The row fades and says Unsending under it on the tap (MessageRow, StatusLine), rather
-// than sitting unchanged for the round trip and then vanishing.
 const markUnsending = (threads, messageId, on) => {
   if (!Array.isArray(threads) || messageId == null) return threads;
   let touched = false;
@@ -2572,18 +2363,14 @@ const markUnsending = (threads, messageId, on) => {
   return touched ? next : threads;
 };
 
-// The undo half of the request handlers that answer on the tap.
 const withRowAt = (list, at, row) => {
   if (!row || !Array.isArray(list) || list.some((r) => r.id === row.id)) return list;
   const i = Math.max(0, Math.min(at, list.length));
   return [...list.slice(0, i), row, ...list.slice(i)];
 };
 
-// How many messages a plan's pin bar holds, as backend routes/messages.js MAX_PINS has
-// it.
 const FLOCK_PIN_SEATS = 3;
 
-// A venue promotion or venue event: MARKED, not removed.
 const setModerationHidden = (rows, contentId, hidden) => {
   if (!Array.isArray(rows) || contentId == null) return rows;
   let touched = false;
@@ -2596,10 +2383,6 @@ const setModerationHidden = (rows, contentId, hidden) => {
   return touched ? next : rows;
 };
 
-// routes/admin.js also emits into `venue_content:{placeId}`, the room this
-// client joins for as long as a venue card is showing that venue's reviews,
-// deals and events, so the recipient is usually a stranger who simply has the
-// card open.
 const dropContentById = (rows, contentId) => {
   if (!Array.isArray(rows) || contentId == null) return rows;
   const kept = rows.filter((r) => !sameContentId(r.id, contentId));
@@ -2617,8 +2400,6 @@ const markReplyModeration = (data, contentId, hidden) => {
   return changed ? { ...data, reviews } : data;
 };
 
-// A venue owner's reply lives on its review's row (migration 114), so taking
-// the reply down clears it from that row and leaves the review standing.
 const dropReplyById = (rows, contentId) => {
   if (!Array.isArray(rows) || contentId == null) return rows;
   let changed = false;
@@ -2630,9 +2411,8 @@ const dropReplyById = (rows, contentId) => {
   return changed ? next : rows;
 };
 
-// Holds the button while a save is in flight, because a second tap would post the deal twice.
-// The ref is the guard, read on every tap. The state only greys the button out, and is
-// released on a refusal so the owner can fix the text.
+// A second tap would post the deal twice. The ref is the guard; the state only greys the button
+// out.
 function useSaveInFlight(onSave) {
   const inFlight = React.useRef(false);
   const open = React.useRef(true);
@@ -2643,7 +2423,7 @@ function useSaveInFlight(onSave) {
     inFlight.current = true;
     setSaving(true);
     try {
-      // Cancelled while saving, the form open by then is another one, and not this save's to close.
+      // A form cancelled while saving is not this save's to close.
       await onSave(form, () => open.current);
     } finally {
       inFlight.current = false;
@@ -2653,23 +2433,16 @@ function useSaveInFlight(onSave) {
   return [saving, save];
 }
 
-// The description an edit starts from.
 export const promoEditDescription = (editing) => {
   const desc = (editing && (editing.description || editing.desc)) || '';
-  // The same test both lists use to hide it, so what the form drops is
-  // exactly what they were already not showing.
   return desc && desc === editing.title ? '' : desc;
 };
 
 export const PromoModal = React.memo(function PromoModal({ editing, onSave, onCancel, colors, category }) {
   const words = venueWords(category);
   const [form, setForm] = React.useState(() => {
-    // A NEW deal starts in All Day, not Happy Hour. The server shows a deal in
-    // the Happy Hour slot only to people it knows are 21 (lib/drinkDeals.js),
-    // so a default of Happy Hour would quietly hide every food deal an owner
-    // did not think to move. A stored deal with no slot opens on All Day for
-    // the same reason: opening it on Happy Hour and pressing Save made it a
-    // drink deal nobody asked for.
+    // All Day, not Happy Hour: a deal in the Happy Hour slot shows only to people known to be 21
+    // (lib/drinkDeals.js).
     const time = splitPromoChoice(editing ? (editing.time_slot || editing.time) : '', PROMO_TIME_SLOTS, 'All Day');
     const days = splitPromoChoice(editing ? editing.days : '', PROMO_DAYS, 'Daily');
     return {
@@ -2682,14 +2455,10 @@ export const PromoModal = React.memo(function PromoModal({ editing, onSave, onCa
     };
   });
   const [saving, save] = useSaveInFlight(onSave);
-  // The form is its own scroll box, so the field being typed in comes up
-  // above the keyboard.
   const boxRef = React.useRef(null);
   const roomRef = React.useRef(null);
   useScrollBoxKeyboard(boxRef, roomRef);
-  // Custom chosen with nothing typed is not a time or a day, so it does not
-  // save. The server would take the empty string as "leave it alone" on an
-  // edit and store nothing on a new deal, neither of which is what was asked.
+  // Custom with nothing typed is not a time or a day.
   const timeValue = joinPromoChoice(form.time, form.timeCustom);
   const daysValue = joinPromoChoice(form.days, form.daysCustom);
   const canSave = !saving && !!form.title.trim() && !!timeValue && !!daysValue;
@@ -2699,13 +2468,8 @@ export const PromoModal = React.memo(function PromoModal({ editing, onSave, onCa
 
   return (
     <div ref={boxRef} data-kb-scroll="" style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', zIndex: 50, padding: '16px', overflowY: 'auto', boxSizing: 'border-box' }}>
-      {/* The Upgrade sheet and the Hours modal on this same screen both do
-          this; these two were the only modals on the venue dashboard that did
-          not, so Escape did nothing and Tab walked straight out of the dialog
-          into the dashboard behind it. */}
       <DialogBehavior onClose={onCancel} label={editing ? 'Edit promotion' : 'New promotion'} />
-      {/* Centred by a wrapper, not by the box: in a flex box the room for the
-          keyboard would be squeezed back to nothing. */}
+      {/* Centred by a wrapper: a flex box would squeeze the keyboard's room to nothing. */}
       <div style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div data-kb-keep="" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '20px', width: '100%', maxWidth: '320px', boxSizing: 'border-box' }}>
         <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '0 0 16px', textAlign: 'center' }}>{editing ? 'Edit Promotion' : 'New Promotion'}</h2>
@@ -2715,13 +2479,8 @@ export const PromoModal = React.memo(function PromoModal({ editing, onSave, onCa
           <div><label style={label}>Description</label>
             <input aria-label="Deal description" type="text" maxLength={300} value={form.desc} onChange={(e) => setForm(f => ({ ...f, desc: e.target.value }))} placeholder={words.dealDescription} style={input} /></div>
           <div><label style={label} htmlFor="promo-time-slot">Time Slot</label>
-            {/* Every slot the dashboard's quick-deal chips save is offered here.
-                One was not, once: a quick deal opened in Edit showing Happy
-                Hour, the select's first option, and choosing Happy Hour then
-                changed nothing because the select already claimed it. Anything else a deal can carry, a quick
-                deal's custom time and a "Weekend" saved before that slot was
-                dropped included, opens under Custom with its words in the box
-                below, never as whatever comes first. */}
+            {/* Anything the list does not offer opens under Custom with its words in the box
+                below. */}
             <select id="promo-time-slot" value={form.time} onChange={(e) => setForm(f => ({ ...f, time: e.target.value }))} style={input}>
               <option value="Happy Hour">Happy Hour (4-7pm)</option>
               <option value="Late Night">Late Night (10pm-close)</option>
@@ -2754,7 +2513,6 @@ export const PromoModal = React.memo(function PromoModal({ editing, onSave, onCa
         <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '14px 0 0', lineHeight: 1.45 }}>{DRINK_DEAL_LINE_PROMO}</p>
         <div style={{ display: 'flex', gap: '10px', marginTop: '20px' }}>
           <button className="hit44 glass-btn glass-secondary" onClick={onCancel} style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontWeight: '600', cursor: 'pointer' }}>Cancel</button>
-          {/* Only the title is required among the typed fields, as it is on the server. */}
           <button className="hit44 glass-btn glass-navy" onClick={() => save({ ...form, time: timeValue, days: daysValue })} disabled={!canSave} aria-busy={saving || undefined} style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: canSave ? colors.navyBg : 'var(--toggle-off)', color: 'white', fontWeight: '600', cursor: canSave ? 'pointer' : 'not-allowed' }}>{saving ? 'Saving…' : editing ? 'Save Changes' : 'Create'}</button>
         </div>
       </div>
@@ -2764,7 +2522,7 @@ export const PromoModal = React.memo(function PromoModal({ editing, onSave, onCa
   );
 });
 
-// Whether the venue has events of its own. Waited for a moment only: the dashboard opens either way.
+// Waited for a moment only: the dashboard opens either way.
 const venueHasEvents = () => Promise.race([
   getVenueEvents().then((d) => (d?.events || []).length > 0, () => false),
   new Promise((resolve) => setTimeout(resolve, 1500, false)),
@@ -2772,19 +2530,16 @@ const venueHasEvents = () => Promise.race([
 
 export const EventModal = React.memo(function EventModal({ editing, onSave, onCancel, colors, category }) {
   const words = venueWords(category);
-  // A date on the calendar, not a sentence: typed text cannot be put in order or retired. An older
-  // event's typed date shows under the picker and is replaced only once a date is picked.
+  // An older event's typed date shows under the picker and is replaced only once a date is picked.
   const storedDate = editing ? String(editing.date || editing.event_date || '').trim() : '';
   const legacyDate = storedDate && !parseEventDay(storedDate) ? storedDate : '';
-  // Its typed time ("doors at 9") too, which is sent back as it was until one is picked.
+  // Its typed time ("doors at 9") too.
   const storedTime = editing ? timeShown(editing.time || editing.event_time) : '';
   const [form, setForm] = React.useState(() => editing
     ? { title: editing.title || '', date: legacyDate ? '' : storedDate, time: storedTime, capacity: (editing.capacity || '').toString(), weekly: editing.weekly === true }
     : { title: '', date: '', time: '', capacity: '', weekly: false });
   const [dateTouched, setDateTouched] = React.useState(false);
   const [saving, save] = useSaveInFlight(onSave);
-  // The form is its own scroll box, so the field being typed in comes up
-  // above the keyboard.
   const boxRef = React.useRef(null);
   const roomRef = React.useRef(null);
   useScrollBoxKeyboard(boxRef, roomRef);
@@ -2797,13 +2552,11 @@ export const EventModal = React.memo(function EventModal({ editing, onSave, onCa
     else if ((dateTouched || !editing) && form.date < bounds.min) dateProblem = 'Pick today or a later date.';
     else if (form.date > bounds.max) dateProblem = 'Pick a date within the next year.';
   }
-  // A new event needs its date, and so does an edit of one that has a calendar date
-  // already. One that repeats every week is on its first date's weekday.
+  // An edit of an event with a calendar date needs its date too, and so does a weekly one.
   const dateRequired = !editing || (!!storedDate && !legacyDate) || form.weekly;
   const typedTime = form.time && !clockOfChoice(form.time) ? form.time : '';
   const canSave = !saving && !!form.title.trim() && !dateProblem && (!dateRequired || !!form.date);
-  // undefined leaves the stored date alone (PUT /events keeps a field the edit
-  // does not send), which is what an untouched older date needs.
+  // undefined leaves the stored date alone.
   const sentDate = editing && !form.date && !dateRequired ? undefined : form.date;
 
   const input = { width: '100%', padding: '10px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-label)', boxSizing: 'border-box', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' };
@@ -2813,8 +2566,6 @@ export const EventModal = React.memo(function EventModal({ editing, onSave, onCa
   return (
     <div ref={boxRef} data-kb-scroll="" style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', zIndex: 50, padding: '16px', overflowY: 'auto', boxSizing: 'border-box' }}>
       <DialogBehavior onClose={onCancel} label={editing ? 'Edit event' : 'New event'} />
-      {/* Centred by a wrapper, not by the box: in a flex box the room for the
-          keyboard would be squeezed back to nothing. */}
       <div style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div data-kb-keep="" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '20px', width: '100%', maxWidth: '320px', boxSizing: 'border-box' }}>
         <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '0 0 16px', textAlign: 'center' }}>{editing ? 'Edit Event' : 'New Event'}</h2>
@@ -2849,7 +2600,6 @@ export const EventModal = React.memo(function EventModal({ editing, onSave, onCa
   );
 });
 
-// /> Parent state only updates after the user pauses typing (debounceMs, default 120ms).
 const SearchInputLocal = React.memo(function SearchInputLocal({
   initialValue = '',
   onCommit,
@@ -2862,17 +2612,15 @@ const SearchInputLocal = React.memo(function SearchInputLocal({
   const [val, setVal] = React.useState(() => (transform ? transform(initialValue) : initialValue));
   const timerRef = React.useRef(null);
   React.useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
-  // The last value this input committed upward. The parent stores it and hands
-  // it straight back as initialValue, and that echo must not reset the box. In the same frame:
-  // a key pressed right after the parent emptied the box used to land on the old words.
+  // The parent hands this commit back as initialValue, and that echo must not reset the box.
   const committedRef = React.useRef(initialValue);
   React.useLayoutEffect(() => {
     if (initialValue === committedRef.current) return;
     committedRef.current = initialValue;
     setVal(transform ? transform(initialValue) : initialValue);
   }, [initialValue, transform]);
-  // A handler that reads the parent's value on that tap (Add by code, Look up a number,
-  // Save this profile) would read the value from one keystroke ago and send it.
+  // A handler that reads the parent's value on the next tap would otherwise get it one keystroke
+  // old.
   const armedRef = React.useRef(null);
   const disarm = () => {
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
@@ -2892,7 +2640,6 @@ const SearchInputLocal = React.memo(function SearchInputLocal({
     timerRef.current = setTimeout(publish, debounceMs);
     document.addEventListener('pointerdown', publish, true);
   };
-  // A blur publishes too, for the same reason a tap does.
   const { onBlur } = inputProps;
   const handleBlur = (e) => {
     if (armedRef.current) armedRef.current();
