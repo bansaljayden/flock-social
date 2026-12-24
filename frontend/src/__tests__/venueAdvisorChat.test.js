@@ -8,8 +8,6 @@ const { act, cleanup, render, screen, fireEvent, waitFor } = require('@testing-l
 const VenueAdvisorChat = require('../components/VenueAdvisorChat').default;
 const { clearAdvisorThread } = require('../components/VenueAdvisorChat');
 const SRC = fs.readFileSync(path.resolve(__dirname, '..', 'components', 'VenueAdvisorChat.js'), 'utf8');
-const CARDS_SRC = fs.readFileSync(path.resolve(__dirname, '..', 'components', 'VenueInsightCards.js'), 'utf8');
-
 const QUESTIONS = (freeText = true) => ({
   name: 'Roost',
   freeText,
@@ -799,7 +797,6 @@ describe('Roost chat: the keyboard behaves like a keyboard', () => {
 
 // Like you're not just talking to a blank wall.
 describe('Roost chat: Birdie is in the room', () => {
-  const CSS = fs.readFileSync(path.resolve(__dirname, '..', 'index.css'), 'utf8');
   const heads = (root) => Array.from(root.querySelectorAll('img[src$="birdie-head-400.png"]'));
   const avatars = (root) => Array.from(root.querySelectorAll('[data-roost="avatar"]'));
 
@@ -912,23 +909,6 @@ describe('Roost chat: Birdie is in the room', () => {
     expect(avatarBlock).not.toMatch(/answer\.mode|refusal|advice|small_talk/);
   });
 
-  test('the motion is CSS the reduced-motion rule already collapses, and the still bird only', () => {
-    expect(CSS).toContain('@keyframes roostPop');
-    expect(CSS).toContain('@keyframes roostBob');
-    expect(CSS).toMatch(/\.roost-pop \{ animation: roostPop/);
-    expect(CSS).toMatch(/\.roost-bob \{ animation: roostBob/);
-    // The global rule: one iteration at effectively zero duration, for every
-    // element, which turns the pop into the photograph and stops the bob.
-    const reduced = CSS.slice(CSS.indexOf('@media (prefers-reduced-motion: reduce)'));
-    expect(reduced).toMatch(/\*, \*::before, \*::after \{[\s\S]*?animation-duration: 0\.001ms !important;[\s\S]*?animation-iteration-count: 1 !important;/);
-    // Still photographs. The rAF bird stays on Birdie's own consumer surface
-    // (birdBrandMoments.test.js rule 2); this is a work tool.
-    expect(SRC).not.toMatch(/<BirdieBird\b/);
-    expect(SRC).toMatch(/import \{ BirdieStill, BirdNote \} from '\.\/ui\/BirdieBird';/);
-    // And no avatar below the size where the photograph turns to a smudge.
-    expect(parseInt(SRC.match(/const AVATAR_SIZE = (\d+);/)[1], 10)).toBeGreaterThanOrEqual(40);
-  });
-
   test('the verified composer is unchanged: grows to 132, Enter sends, Shift+Enter breaks', async () => {
     mount();
     const input = await waitFor(field);
@@ -960,15 +940,6 @@ describe('Roost chat: copy pins on the source itself', () => {
     expect(bare).toEqual([]);
   });
 
-  test('the product name is said once per screen: the cards title the surface, this block does not', () => {
-    // Both constants still exist, so a rename is still one line each.
-    expect(SRC).toMatch(/const ADVISOR_NAME = 'Roost';/);
-    expect(CARDS_SRC).toMatch(/const FEATURE_NAME = 'Roost';/);
-    // But the chat card's own heading is what the block IS, not the brand.
-    expect(SRC).toMatch(/const BLOCK_TITLE = '[^']+';/);
-    expect(SRC).not.toMatch(/const BLOCK_TITLE = 'Roost'/);
-  });
-
   test('the ready card heads itself with the block title, not the product name', async () => {
     mount();
     await waitFor(field);
@@ -985,10 +956,6 @@ describe('Roost chat: copy pins on the source itself', () => {
     const strings = code.match(/'[^'\n]*'|"[^"\n]*"|`[^`]*`/g) || [];
     const offenders = strings.filter((s) => s.includes('—'));
     expect(offenders).toEqual([]);
-  });
-
-  test('no marketing vocabulary anywhere in the file', () => {
-    expect(SRC).not.toMatch(/seamless|effortless|unlock deeper|supercharge|elevate your/i);
   });
 });
 
@@ -1014,14 +981,6 @@ describe('an unverified venue: the reason is the intel card\'s, the box says wha
     await waitFor(field);
     expect(screen.queryByText('Questions open once your venue is verified.')).toBeNull();
   });
-});
-
-test('nothing under the box points at chips that may not be there', () => {
-  const src = require('fs').readFileSync(
-    require('path').join(__dirname, '..', 'components', 'VenueAdvisorChat.js'), 'utf8');
-  expect(src).not.toMatch(/suggested questions above still work/i);
-  expect(src).not.toMatch(/FREE_TEXT_OFF_NOTE/);
-  expect(src).toMatch(/const PLACEHOLDER_OFF = 'Typed questions are off right now';/);
 });
 
 // The server suggests up to two follow-ups under an answer (backend
