@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -124,7 +123,6 @@ function expireTheComp() {
   world.profile.expires_at = new Date(Date.now() - 86400e3).toISOString();
 }
 
-
 test('P: a lapsed comp is refused on the owner\'s Roost routes and keeps its deal on the card', async () => {
   expireTheComp();
 
@@ -216,7 +214,6 @@ test('P6: the public read binds the place id and nothing else; the status list l
   assertQueriesUnderstood();
 });
 
-
 test('no client value reaches a tier decision — attacked, held', async () => {
   expireTheComp();
   CURRENT_USER = { id: OWNER, name: 'Rick', email_verified: true, role: 'venue_owner', tier: 'pro', is_premium: true };
@@ -254,7 +251,6 @@ test('a cached tier with NO grant row can never expire, by design and without a 
   assert.strictEqual(resolveGrantedTier({ tier: 'pro', grant_tier: undefined, expires_at: new Date(0).toISOString() }, Date.now()), 'pro',
     'an expires_at with no grant_tier is ignored entirely');
 });
-
 
 const placesBudget = require('../utils/placesBudget');
 const visionBudget = require('../utils/visionBudget');

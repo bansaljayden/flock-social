@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -66,7 +65,6 @@ function reports(userIds, level, atMs) {
   return userIds.map((uid) => ({ user_id: uid, crowd_level: level, created_at: new Date(atMs).toISOString() }));
 }
 
-
 test('ABUSE M: with the slider driving the published number, contemporaneous reporters stamp a strike', async () => {
   const row = ownerRow({ percent: 95, agoMs: 10 * MIN });
   const contradiction = reports([11, 12, 13, 14, 15, 16, 17, 18, 19, 20], 1, NOW - 5 * MIN);
@@ -131,7 +129,6 @@ test('ABUSE M4: a reading already stamped is not re-stamped once per serve', asy
   await settle();
   assert.deepStrictEqual(stamps, []);
 });
-
 
 test('ABUSE N: re-posting the same false number carries the evidence forward', async () => {
   const first = ownerRow({ id: 1, percent: 95, agoMs: 40 * MIN });
@@ -215,7 +212,6 @@ test('ABUSE N4: the read computes the assertion span itself, so no caller can fo
   assert.match(sql, /ORDER BY r\.google_place_id, r\.created_at DESC/);
 });
 
-
 test('an owner who corrects a genuine mistake is not struck, and speed is not what saves them', async () => {
   const room = reports([11, 12, 13], 1, NOW - 35 * MIN); // the room says 20
 
@@ -250,7 +246,6 @@ test('a busy night history did not predict is not a strike, because the 28-day b
   await settle();
   assert.deepStrictEqual(stamps, [], 'a 28-day-old average is not somebody contradicting a live reading');
 });
-
 
 test('ABUSE O: retracting takes the number down, and takes the evidence with it no longer', async () => {
   const row = ownerRow({ id: 3, percent: 95, agoMs: 20 * MIN, retracted: true });
@@ -294,7 +289,6 @@ test('ABUSE O2: retraction does NOT clear a strike already stamped', () => {
   assert.strictEqual(/SET retracted = true, diverged/.test(retract), false,
     'nothing on the retraction path touches diverged in either direction');
 });
-
 
 test('the 90-minute expiry is enforced in SQL and again in JavaScript', () => {
   const sql = ownerReports.LIVE_OWNER_REPORTS_SQL.replace(/\s+/g, ' ');

@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -266,7 +265,6 @@ function seedReview(placeId, userId, rating, text, { agoDays = 0 } = {}) {
   return row;
 }
 
-
 test('FIXED I: the verified owner of a venue cannot give it five stars', async () => {
   const OWNER = 500;
   const FRIEND = 501;
@@ -350,7 +348,6 @@ test('FIXED I3: an UNVERIFIED claim is still a claim, and cannot review the plac
   assertQueriesUnderstood();
 });
 
-
 test('FIXED J: one account can be the business voice OR a customer, never both', async () => {
   const OWNER = 520;
   const CUSTOMER = 521;
@@ -379,7 +376,6 @@ test('FIXED J: one account can be the business voice OR a customer, never both',
   assert.strictEqual(pub.body.average, 1, 'the complaint is the whole rating, because it is');
   assertQueriesUnderstood();
 });
-
 
 test('FIXED K: an old review can still be edited, and editing it moves nothing', async () => {
   const A = 530;
@@ -416,7 +412,6 @@ test('FIXED K: an old review can still be edited, and editing it moves nothing',
   assert.strictEqual(stranger.body.code, 'VISIT_REQUIRED');
   assertQueriesUnderstood();
 });
-
 
 test('FIXED L: resubmitting old reviews cannot push a complaint off the page', async () => {
   const OWNER = 550;
@@ -569,7 +564,6 @@ test('when verification moves to another account, the old owner\'s reply leaves 
   assertQueriesUnderstood();
 });
 
-
 test('FIXED M: an unverified account cannot review, so a leaked tap is not unlimited five stars', async () => {
   const U = 630;
   as(U, 'Throwaway');
@@ -587,7 +581,6 @@ test('FIXED M: an unverified account cannot review, so a leaked tap is not unlim
   assert.strictEqual((await review(PLACE, 5, 'Five stars, address confirmed.')).status, 201);
   assertQueriesUnderstood();
 });
-
 
 test('no check-in source other than a signed NFC tap can buy presence', async () => {
   const U = 580;

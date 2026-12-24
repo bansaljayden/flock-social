@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -197,7 +196,6 @@ const submit = (amount) => call('POST', `/api/budget/${FLOCK}/submit`, { amount 
 const skip = () => call('POST', `/api/budget/${FLOCK}/submit`, { amount: 0, skipped: true });
 const status = () => call('GET', `/api/budget/${FLOCK}`);
 
-
 test('ABUSE E: a member submits $0.01 and leaves, and the cent leaves with them', async () => {
   seedFlock({ creator: 1, members: [1, 2, 3, 4] });
 
@@ -337,7 +335,6 @@ test('ABUSE E3: a departed submitter cannot hold the lock threshold open either'
   assertQueriesUnderstood();
 });
 
-
 test('ABUSE F: a puppet who submits and leaves cannot lend a flock a third person', async () => {
   // A and B share amounts and C has not answered yet. A wants B's number and
   // cannot have it: two non-skips is below the threshold.
@@ -416,7 +413,6 @@ test('a third account present at the settle is the honest residual, and leaving 
   assertQueriesUnderstood();
 });
 
-
 test('CLOSED: resubmit-and-difference gets ONE sample, because the first answer that completes the flock settles it', async () => {
   // The attacker's first submission is the flock's last answer, so it settles the budget
   // and every probe after it is refused.
@@ -464,7 +460,6 @@ test('one member alone, with no collusion, always learns the band of everyone el
   assert.strictEqual(r.body.isReady, true);
   assertQueriesUnderstood();
 });
-
 
 test('ABUSE H: skipCount is withheld in a two-member flock, where it named the other person', async () => {
   seedFlock({ creator: 1, members: [1, 2] });
@@ -582,7 +577,6 @@ test('the socket fan-out withholds the skip count exactly as the response does',
   }
   assertQueriesUnderstood();
 });
-
 
 test('the raw MIN never reaches the wire on any of the three read paths', async () => {
   seedFlock({ creator: 1, members: [1, 2, 3] });

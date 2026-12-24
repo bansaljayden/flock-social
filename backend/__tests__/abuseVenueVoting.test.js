@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -181,7 +180,6 @@ test.beforeEach(() => {
   world = freshWorld(); log = []; unknown = []; closeAfterStatusRead = false; txnVotes = null; failTally = false;
 });
 
-
 test('a vote whose tally read fails after it committed is answered as saved, with no tally', async () => {
   as(1, 'Ava');
   world.members.push({ user_id: 1, status: 'accepted' });
@@ -260,7 +258,6 @@ const as = (id, name) => {
 };
 const vote = (venueName) => call('POST', `/api/flocks/${FLOCK}/vote`, { venue_name: venueName });
 const votes = () => call('GET', `/api/flocks/${FLOCK}/votes`);
-
 
 test('FIXED U: a completed flock refuses a new vote, and the standings do not move', async () => {
   as(1, 'Ava'); as(2, 'Bo');
@@ -341,7 +338,6 @@ test('FIXED U4: reading the tally of a finished plan is still allowed', async ()
   assertQueriesUnderstood();
 });
 
-
 test('FIXED U5: an un-vote on a plan closed between the check and the delete removes nothing', async () => {
   as(1, 'Ava'); as(2, 'Bo');
   world.members.push({ user_id: 1, status: 'accepted' }, { user_id: 2, status: 'accepted' });
@@ -406,7 +402,6 @@ test('taking back a vote you do not have is still a quiet 200 on an open plan', 
   assert.strictEqual(r.body.removed, 0);
   assertQueriesUnderstood();
 });
-
 
 test('FIXED V: fifty stuffed guest votes cannot outweigh a three-member roster', async () => {
   as(1, 'Ava'); as(2, 'Bo'); as(3, 'Cy');
@@ -479,7 +474,6 @@ test('FIXED V3: a guest who said out does not count, the way a member who declin
   assert.match(guestSql, /WHERE gv\.flock_id = \$1 AND COALESCE\(gr\.is_hidden, false\) = false AND gr\.status = 'in'/);
   assertQueriesUnderstood();
 });
-
 
 test('one member is one vote, however many times they post and however fast', async () => {
   as(1, 'Ava'); as(2, 'Bo');
