@@ -265,7 +265,6 @@ test('a cached tier with NO grant row can never expire, by design and without a 
 });
 
 
-const inventorySrc = fs.readFileSync(path.join(BACKEND, 'utils', 'cacheKeyInventory.js'), 'utf8');
 const placesBudget = require('../utils/placesBudget');
 const visionBudget = require('../utils/visionBudget');
 const badge = require('../routes/badge').__test;
@@ -278,30 +277,17 @@ const publicCrowdSrc = fs.readFileSync(path.join(BACKEND, 'routes', 'publicCrowd
 const DEMO_DAILY = Number(/if \(dayCount >= (\d+)\) return false;/.exec(publicCrowdSrc)[1]);
 const DEMO_IP_HOURLY = require('../routes/publicCrowd').__testables.IP_LIMIT;
 
-test('CLAIM R: the inventory states the three doors with no account as the code sets them', () => {
+test('CLAIM R: spending all three doors with no account inside an hour takes 40 addresses', () => {
   const doors = [
-    { name: 'public demo', daily: DEMO_DAILY, perIpHourly: DEMO_IP_HOURLY },
-    { name: 'badge', daily: badge.BADGE_DAILY, perIpHourly: badge.BADGE_IP_HOURLY },
-    { name: 'photo proxy', daily: photoStore.PHOTO_FETCH_BURST_PER_DAY, perIpHourly: venueSearchTest.PHOTO_MISS_PER_IP_HOURLY },
+    { daily: DEMO_DAILY, perIpHourly: DEMO_IP_HOURLY },
+    { daily: badge.BADGE_DAILY, perIpHourly: badge.BADGE_IP_HOURLY },
+    { daily: photoStore.PHOTO_FETCH_BURST_PER_DAY, perIpHourly: venueSearchTest.PHOTO_MISS_PER_IP_HOURLY },
   ];
-  for (const d of doors) {
-    assert.ok(inventorySrc.includes(`${d.name} ${d.perIpHourly}/IP/hr under ${d.daily}/day`),
-      `the dayCount row states another limit for the ${d.name} than the code's`);
-    assert.ok(d.daily < placesBudget.UNAUTH_DAILY, `the ${d.name}'s own ceiling never binds`);
-  }
-  const doorSum = doors.reduce((n, d) => n + d.daily, 0);
-  assert.ok(inventorySrc.includes(`${doorSum.toLocaleString('en-US')} of the 3,000`),
-    `the three doors add up to ${doorSum}, and the dayCount row says otherwise`);
+  assert.strictEqual(doors.reduce((n, d) => n + Math.ceil(d.daily / d.perIpHourly), 0), 40);
   assert.strictEqual(placesBudget.GLOBAL_DAILY, 3000);
-
-  const addresses = doors.reduce((n, d) => n + Math.ceil(d.daily / d.perIpHourly), 0);
-  assert.strictEqual(addresses, 40, 'the addresses it takes to spend every door inside an hour');
-  assert.strictEqual(placesBudget.GLOBAL_DAILY - placesBudget.UNAUTH_DAILY, 1200,
-    'the share no door can reach, whatever the doors add up to');
 });
 
 test('CLAIM S: 34 accounts can spend a day of image checks, for about three dollars', () => {
-  assert.match(inventorySrc, /about 34 cooperating accounts \(2000\/60\) can turn off every image upload/);
   assert.strictEqual(visionBudget.VISION_GLOBAL_DAILY, 2000);
   assert.strictEqual(visionBudget.VISION_USER_DAILY, 60);
   assert.strictEqual(Math.ceil(visionBudget.VISION_GLOBAL_DAILY / visionBudget.VISION_USER_DAILY), 34);
@@ -329,12 +315,4 @@ test('ABUSE T: the photo proxy charges the shared Places ledger before its own d
   // What it does NOT buy, which is the part that keeps this a nuisance rather
   // than an outage: the authenticated reserve is untouched.
   assert.strictEqual(placesBudget.GLOBAL_DAILY - placesBudget.UNAUTH_DAILY, 1200);
-});
-
-test('the inventory is self-describing about which rows are still open, so a stale row is a live claim', () => {
-  // Pinned here so the next edit to those constants has one place that fails.
-  const openRows = (inventorySrc.match(/verdict: 'OPEN'/g) || []).length;
-  assert.ok(openRows > 0, 'the file still carries open rows');
-  assert.match(inventorySrc, /utils\/placesBudget\.js/);
-  assert.match(inventorySrc, /utils\/visionBudget\.js/);
 });

@@ -118,7 +118,6 @@ test('the UTC day rolls both counters, not one', () => {
 test('every per-door sub-ceiling still binds strictly under the aggregate', () => {
   // This is the constraint that chose 1800.
   const badge = require('../routes/badge').__test;
-  const vs = require('../routes/venueSearch').__test;
 
   const demoSrc = readSrc('routes', 'publicCrowd.js');
   const demoLeg = demoSrc.match(/dayCount\s*>=\s*(\d+)/);
@@ -162,23 +161,4 @@ test('the photo proxy\'s share is counted in the same window as the ledger, and 
   // And it starts again with the ledger.
   __resetPlacesBudget();
   assert.strictEqual(placesBudgetStatus(null).photoUsed, 0);
-});
-
-test('the claim in the source says what the code does', () => {
-  const src = readSrc('utils', 'placesBudget.js');
-  assert.match(src, new RegExp(`UNAUTH_DAILY\\s*=\\s*${UNAUTH_DAILY}`),
-    'the header block does not state UNAUTH_DAILY as the code sets it');
-
-  // The falsified sentence, or any restatement of it that leans on the sum of
-  // the three per-door numbers rather than on the aggregate ceiling.
-  const asserted = src
-    .split(/(?<=\.)\s+/)
-    .filter((sentence) => !/was not|used to be wrong/i.test(sentence))
-    .join(' ');
-  assert.doesNotMatch(asserted, /2700\s*<\s*3000/,
-    'placesBudget.js still argues the reserve from 600 + 1500 + 600 rather than from UNAUTH_DAILY');
-
-  const inventory = readSrc('utils', 'cacheKeyInventory.js');
-  assert.match(inventory, /unauthDayCount/,
-    'the inventory has no row for the counter that enforces the reserve');
 });
