@@ -1,11 +1,8 @@
-// The JavaScript half of the press system whose CSS half is the PRESS block at the end of
-// index.css; read that block first.
+// The CSS half is the PRESS block at the end of index.css.
 
-/** Everything the press system treats as a button. */
 export const PRESSABLE = 'button, [role="button"]';
 
-/* index.css excludes the same list from the generic rule; src/__tests__/pressFeel.test.js
-   holds the two lists equal. */
+/* index.css excludes the same list; pressFeel.test.js holds the two equal. */
 export const OWN_PRESS = [
   '.glass-btn',
   '.fab-press',
@@ -23,16 +20,14 @@ export const OWN_PRESS = [
   '.es-call',
 ];
 
-/** The CSS transition a control with its own inline `transition` adds so its release still eases back. */
+/** For a control with its own inline `transition`, so its release still eases back. */
 export const PRESS_TRANSITION = 'transform var(--press-out) var(--press-ease), opacity var(--press-out) var(--press-ease)';
 
-/** True when a computed colour paints nothing. */
 export function isClear(color) {
   if (!color) return true;
   const c = String(color).trim().toLowerCase();
   if (c === 'transparent' || c === 'none') return true;
-  // The space-separated forms carry alpha after a slash: rgb(r g b / 0),
-  // color(srgb r g b / 0). The comma form only as a fourth part: rgba(r, g, b, 0).
+  // Alpha comes after a slash, or as the fourth part of the comma form.
   const slash = c.match(/\/\s*([0-9.]+)%?\s*\)$/);
   if (slash) return Number(slash[1]) === 0;
   const parts = c.match(/^(?:rgba?|hsla?)\(([^)]*)\)$/);
@@ -41,10 +36,8 @@ export function isClear(color) {
   return values.length === 4 && Number(values[3].trim().replace('%', '')) === 0;
 }
 
-/**
- * The press a button gets from its resting face: 'fill' when it paints a background, a
- * border or a shadow, 'text' when it is only its label or icon.
- */
+/** 'fill' when it paints a background, a border or a shadow, 'text' when it is only its label
+ *  or icon. */
 export function classifyPress(cs) {
   if (!cs) return 'fill';
   if (!isClear(cs.backgroundColor)) return 'fill';
@@ -59,7 +52,6 @@ export function classifyPress(cs) {
   return 'text';
 }
 
-/** Writes data-press-auto on the button a press landed in. Exported for the tests. */
 export function markPress(target, win = typeof window !== 'undefined' ? window : null) {
   try {
     if (!target || typeof target.closest !== 'function' || !win) return null;
@@ -77,7 +69,7 @@ export function markPress(target, win = typeof window !== 'undefined' ? window :
 
 let installed = false;
 
-/** Once, at boot (index.js). Safe to call again; safe without a document. */
+/** Once, at boot. Safe to call again; safe without a document. */
 export function installPress(doc = typeof document !== 'undefined' ? document : null) {
   if (installed || !doc || typeof doc.addEventListener !== 'function') return false;
   installed = true;
