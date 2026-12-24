@@ -1,6 +1,5 @@
-/* Field for field what Start a flock posts into a new flock's chat for the same venue, so
-   the card a friend sees in a DM is the card they would have seen in the flock. Takes a map row,
-   a venue's details or one of Birdie's places. */
+/* Field for field what Start a flock posts. Takes a map row, a venue's details or one of
+   Birdie's places. */
 export function venueCardFor(venue) {
   if (!venue || !venue.name) return null;
   const rating = venue.rating || venue.stars || null;
@@ -25,7 +24,6 @@ export function venueCardFor(venue) {
   };
 }
 
-/* What the plan says in the thread. */
 export function planDmSends({ name = '', when = '', venue = null, whenChosen = false } = {}) {
   const title = String(name || '').trim();
   const card = venueCardFor(venue);
@@ -37,12 +35,10 @@ export function planDmSends({ name = '', when = '', venue = null, whenChosen = f
   return sends;
 }
 
-/* Which plan, and for whom. */
 export function planSignature(userId, sends) {
   return JSON.stringify([String(userId), Array.isArray(sends) ? sends : []]);
 }
 
-/* Has this send been stored? */
 const storedRow = (rows, clientId) => rows.find((m) => m
   && m.clientId === clientId
   && typeof m.id === 'number'
@@ -50,7 +46,7 @@ const storedRow = (rows, clientId) => rows.find((m) => m
   && !m.failed) || null;
 const storedAs = (rows, clientId) => storedRow(rows, clientId) !== null;
 
-/* The plan's messages go one at a time, each after the one before it is stored. */
+/* One at a time, each after the one before it is stored. */
 export function planHandOffStep(messages, clientIds, started = 0, confirmed = 0) {
   const rows = Array.isArray(messages) ? messages : [];
   const ids = Array.isArray(clientIds) ? clientIds : [];
@@ -62,8 +58,7 @@ export function planHandOffStep(messages, clientIds, started = 0, confirmed = 0)
   return { state: bubble && bubble.failed ? 'failed' : 'waiting', index, bubble };
 }
 
-/* One of a plan's messages as the DM send path takes it, under the id the plan
-   gave it once. The server stores an id once however often it is sent. */
+/* Under the id the plan gave it once: the server stores an id once however often it is sent. */
 const planDmPayload = (held, index) => ({
   ...held.sends[index],
   image_url: null,
@@ -72,10 +67,7 @@ const planDmPayload = (held, index) => ({
   client_id: held.ids[index],
 });
 
-/* The plans handed off, as one list the caller keeps (a ref in App.js), oldest first. */
-
-/* Keep the server's id of each message the read has just found stored: steps
-   `from` up to `to`, which is what planHandOffStep counted on these rows. */
+/* Steps `from` up to `to`, as planHandOffStep counted on these rows. */
 const keepRowIds = (held, messages, from, to) => {
   const rows = Array.isArray(messages) ? messages : [];
   for (let i = from; i < to; i += 1) {
@@ -84,8 +76,7 @@ const keepRowIds = (held, messages, from, to) => {
   }
 };
 
-/* "Stored" is counted once and never looked at again (`confirmed`, above), so a stored
-   plan stayed "in the thread" after its sender unsent it. */
+/* "Stored" is counted once, so an unsent plan has to be forgotten here. */
 export function forgetRetractedPlans(list, retractions) {
   if (!Array.isArray(retractions) || retractions.length === 0) return;
   const gone = (id) => id != null
@@ -101,8 +92,7 @@ export function tapPlanHandOff(list, { userId, sends, form = null, messages = []
   forgetRetractedPlans(list, retractions);
   const sig = planSignature(userId, sends);
   let held = list.find((h) => h.sig === sig) || null;
-  // Two taps inside a second are one tap: the first one's bubble has not been drawn yet,
-  // and "no bubble" below would send it a second time.
+  // Two taps inside a second are one tap: the first one's bubble has not been drawn yet.
   if (held && !held.done && now - held.tappedAt < 1000) {
     if (list[list.length - 1] === held) {
       held.form = form;
@@ -110,8 +100,7 @@ export function tapPlanHandOff(list, { userId, sends, form = null, messages = []
     }
     return out;
   }
-  // A stored plan was kept only for the form it left. The form is now this
-  // plan, so the others that are done are done with.
+  // The form is now this plan, so the others that are done are done with.
   for (let i = list.length - 1; i >= 0; i -= 1) {
     if (list[i].done && list[i] !== held) list.splice(i, 1);
   }
@@ -131,8 +120,7 @@ export function tapPlanHandOff(list, { userId, sends, form = null, messages = []
     held.started = step.index + 1;
     out.send = planDmPayload(held, step.index);
   } else if (step.state === 'failed') {
-    // The thread's retry takes the failed bubble down and sends it again
-    // under the id it carries.
+    // The thread's retry sends the failed bubble again under the id it carries.
     out.retry = step.bubble;
   } else if (step.state === 'waiting' && !step.bubble) {
     // Its bubble was removed: it goes again, under the same id.
@@ -144,13 +132,12 @@ export function tapPlanHandOff(list, { userId, sends, form = null, messages = []
   return out;
 }
 
-/* The rest, each time the threads change. */
 export function advancePlanHandOffs(list, threads, formNow, retractions = null) {
   const out = { sends: [], clearForm: false };
   const all = Array.isArray(threads) ? threads : [];
   forgetRetractedPlans(list, retractions);
   for (const held of [...list]) {
-    // A stored plan is decided once. Only a tap moves it after that.
+    // Only a tap moves a stored plan.
     if (held.done) continue;
     const thread = all.find((d) => d && d.userId === held.userId);
     if (!thread) continue;
@@ -174,7 +161,7 @@ export function advancePlanHandOffs(list, threads, formNow, retractions = null) 
       continue;
     }
     held.done = true;
-    // Its form was cleared already, so the same plan typed there again is a new one.
+    // The same plan typed into a cleared form is a new one.
     if (held.cleared) {
       list.splice(list.indexOf(held), 1);
       continue;
@@ -187,12 +174,10 @@ export function advancePlanHandOffs(list, threads, formNow, retractions = null) 
   return out;
 }
 
-/* The person is looking at the create form again. */
 export function planFormReopened(list) {
   if (list.length > 0) list[list.length - 1].returned = true;
 }
 
-/* Everything the create form holds. */
 export const PLAN_FORM_FIELDS = [
   'flockName',
   'flockFriends',
