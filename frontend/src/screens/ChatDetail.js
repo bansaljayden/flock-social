@@ -2027,8 +2027,7 @@ export default function ChatDetail({
 
         {/* Image preview bar */}
 
-        {/* TypingRow collapses to nothing instead. */}
-        <TypingRow members={isTyping && typingUser ? [{ id: 'typing', name: typingUser, typing: true }] : []} />
+        <TypingRow name={isTyping && typingUser} />
 
         {/* Input area */}
         <ChatInputBar
