@@ -31,9 +31,6 @@ const INVITE_RELAY_OPEN_SQL = acceptsInvitesFromSql('iu', '$3');
 // attention, and a laptop tab left open would otherwise report a person as
 // reading their messages for as long as the tab lived.
 const { pushIfOfflineDebounced, isUserOnline } = require('../services/pushHelper');
-// The sender's own capped photo, for friend_request_received below, which
-// routes/friends.js sends with the same three fields.
-const { ownAvatar } = require('../utils/ownAvatar');
 // Single source of truth in middleware/auth.js.
 const { TOKEN_ALGORITHMS, tokenVersionOf } = require('../middleware/auth');
 
@@ -270,36 +267,6 @@ function clearBuckets(socket) {
   }
 }
 
-// For events that announce a state TRANSITION rather than carry new content (friend
-// request sent / answered).
-const NOTIFY_ONCE_MS = 10 * 60 * 1000;
-const RELAY_MAX_ENTRIES = 20000;
-const relayedNotifications = new Map(); // "kind|from|to" -> last delivery ms
-
-// How many DISTINCT relay targets one ACCOUNT may open in a NOTIFY_ONCE_MS window.
-const RELAY_NEW_KEYS_PER_USER = 60;
-
-function alreadyRelayed(key, actorId) {
-  const now = Date.now();
-  const last = relayedNotifications.get(key);
-  if (last && now - last < NOTIFY_ONCE_MS) return true;
-  // Charged only for a key that is about to be CREATED, so the ordinary
-  // suppressed re-emit above (the flood case) never touches this budget.
-  if (actorId != null
-      && !takeToken(userBuckets, actorId, 'relay_new_key', RELAY_NEW_KEYS_PER_USER, NOTIFY_ONCE_MS)) {
-    return true;
-  }
-  if (relayedNotifications.size > RELAY_MAX_ENTRIES) {
-    for (const [k, ts] of relayedNotifications) {
-      if (now - ts >= NOTIFY_ONCE_MS) relayedNotifications.delete(k);
-    }
-    // Every entry still live means the map is full of genuine recent pairs.
-    if (relayedNotifications.size > RELAY_MAX_ENTRIES) return true;
-  }
-  relayedNotifications.set(key, now);
-  return false;
-}
-
 // dm_member_stopped_sharing is an ACCOUNT-level event: the recipient holds one pin per
 // user and clears it on the first stop they hear.
 const dmShareCounts = new Map(); // "actorId:receiverId" -> sockets currently sharing
@@ -396,7 +363,6 @@ function __resetRateLimiters() {
   socketBuckets.clear();
   userBuckets.clear();
   userSockets.clear();
-  relayedNotifications.clear();
   dmShareCounts.clear();
   flockPinHolders.clear();
   shareEndMarks.clear();
@@ -1560,53 +1526,6 @@ function registerHandlers(io, socket) {
     }
   });
 
-  // --- Friend request events ---
-
-  // Nothing is written, so the write budgets never covered it.
-  socket.on('friend_request_sent', async (data) => {
-    if (!allowEvent(socket, 'friend_event', 20, 10_000)) return;
-    const toUserId = asId(data?.toUserId);
-    if (toUserId === null || toUserId === user.id) return;
-    // Checked BEFORE the two queries, so a flood costs nothing downstream.
-    if (alreadyRelayed(`req|${user.id}|${toUserId}`, user.id)) return;
-    if (await isBlockedBetween(user.id, toUserId)) return;
-    const row = await pool.query(
-      `SELECT 1 FROM friendships WHERE requester_id = $1 AND addressee_id = $2 AND status = 'pending'`,
-      [user.id, toUserId]
-    );
-    if (row.rows.length === 0) return;
-    // One event, one shape, whichever transport sent it: the REST doors in
-    // routes/friends.js carry the sender's photo, so the relay does too. ownAvatar answers null
-    // rather than throwing, so a failed read never drops the event.
-    io.to(`user:${toUserId}`).emit('friend_request_received', {
-      fromUserId: user.id,
-      fromUserName: user.name,
-      fromUserImage: await ownAvatar(user.id),
-    });
-  });
-
-  socket.on('friend_request_response', async (data) => {
-    if (!allowEvent(socket, 'friend_event', 20, 10_000)) return;
-    const { action } = data || {}; // action: 'accepted' | 'declined'
-    const toUserId = asId(data?.toUserId);
-    if (toUserId === null || toUserId === user.id || !['accepted', 'declined'].includes(action)) return;
-    // An answered request is just as re-emittable as a pending one: 'accepted'
-    // is a terminal state, so this would relay forever otherwise.
-    if (alreadyRelayed(`res|${user.id}|${toUserId}|${action}`, user.id)) return;
-    if (await isBlockedBetween(user.id, toUserId)) return;
-    // The claimed outcome must match the persisted friendship state.
-    const row = await pool.query(
-      `SELECT 1 FROM friendships WHERE requester_id = $1 AND addressee_id = $2 AND status = $3`,
-      [toUserId, user.id, action]
-    );
-    if (row.rows.length === 0) return;
-    io.to(`user:${toUserId}`).emit('friend_request_responded', {
-      fromUserId: user.id,
-      fromUserName: user.name,
-      action,
-    });
-  });
-
   // --- Flock invite events ---
 
   socket.on('flock_invite', async (data) => {
@@ -2399,12 +2318,6 @@ module.exports = {
   allowPacket,
   PACKETS_PER_WINDOW,
   PACKET_FLOOD_DISCONNECT,
-  // The relay ceiling is now bounded per account as well as globally,
-  // and the per-account bound is only reachable over ten real minutes of live
-  // traffic — so it is asserted against this function directly rather than
-  // through a handler that the event rate limiter would gate first.
-  alreadyRelayed,
-  RELAY_NEW_KEYS_PER_USER,
   clearBuckets,
   trackUserSocket,
   evaluateSession,

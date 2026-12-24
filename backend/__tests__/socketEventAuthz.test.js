@@ -697,42 +697,6 @@ test('one socket cannot spend more than the global packet ceiling, whatever it n
     'a client still pushing after everything is refused is a script, and the connection goes');
 });
 
-// --- 8. friend events: verified state only, blocks first --------------------
-
-test('friend_request_sent between a blocked pair is refused before the row is even read', async () => {
-  __resetRateLimiters();
-  const calls = [];
-  const restore = mockPool([
-    [BLOCK_PAIR, [{ '?column?': 1 }]],
-    [/FROM friendships/, [{ '?column?': 1 }]],
-  ], calls);
-  try {
-    const io = fakeIo();
-    const s = fakeSocket('friend', { id: 1401, name: 'Friend' }, io);
-    registerHandlers(io, s);
-    await fire(s, 'friend_request_sent', { toUserId: 1402 });
-    assert.ok(!io.emitted.some((e) => e.event === 'friend_request_received'));
-    assert.ok(!calls.some((c) => /FROM friendships/.test(c.text)),
-      'the block check comes first, so the pending-row lookup never runs');
-  } finally { restore(); }
-});
-
-test('friend_request_response relays only an outcome the database actually holds', async () => {
-  __resetRateLimiters();
-  const restore = mockPool([
-    [BLOCK_PAIR, []],
-    [/FROM friendships/, []],
-  ]);
-  try {
-    const io = fakeIo();
-    const s = fakeSocket('liar', { id: 1403, name: 'Liar' }, io);
-    registerHandlers(io, s);
-    await fire(s, 'friend_request_response', { toUserId: 1404, action: 'accepted' });
-    assert.ok(!io.emitted.some((e) => e.event === 'friend_request_responded'),
-      'a claimed acceptance with no matching row must not be relayed');
-  } finally { restore(); }
-});
-
 // --- 9. flock_invite: member-only, canonical ids ----------------------------
 
 test('flock_invite requires membership and canonicalizes every id it touches', async () => {

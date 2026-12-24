@@ -16,8 +16,6 @@ pushMod.pushIfOffline = async () => ({ skipped: true });
 const {
   registerHandlers,
   __resetRateLimiters,
-  alreadyRelayed,
-  RELAY_NEW_KEYS_PER_USER,
 } = require('../sockets/handlers');
 
 // A route may also return a rejected promise, to model a database that cannot answer —
@@ -291,46 +289,6 @@ test('no identity-bearing broadcast on this file reaches a flock room unfiltered
 });
 
 
-test('one account cannot claim an unbounded share of the process-global relay map', () => {
-  __resetRateLimiters();
-
-  let delivered = 0;
-  for (let i = 0; i < RELAY_NEW_KEYS_PER_USER * 3; i++) {
-    if (!alreadyRelayed(`req|1|${1000 + i}`, 1)) delivered++;
-  }
-
-  // The global cap's failure mode is global, so it must not be the mechanism that a
-  // single actor gets to trigger.
-  assert.strictEqual(delivered, RELAY_NEW_KEYS_PER_USER,
-    `one account claimed ${delivered} relay slots`);
-});
-
-test('one account spending its relay budget does not silence anybody else', () => {
-  __resetRateLimiters();
-
-  for (let i = 0; i < RELAY_NEW_KEYS_PER_USER * 3; i++) alreadyRelayed(`req|1|${2000 + i}`, 1);
-
-  assert.strictEqual(alreadyRelayed('req|2|9', 2), false,
-    'the budget is per actor — a spammer must not be able to mute the product');
-});
-
-test('a suppressed re-emit is not charged to the budget genuine requests draw on', () => {
-  __resetRateLimiters();
-
-  // The harassment case: one legitimately pending request, re-fired forever.
-  assert.strictEqual(alreadyRelayed('req|1|9', 1), false, 'the first delivery goes through');
-  for (let i = 0; i < 500; i++) {
-    assert.strictEqual(alreadyRelayed('req|1|9', 1), true, 'and never again inside the window');
-  }
-
-  let delivered = 0;
-  for (let i = 0; i < RELAY_NEW_KEYS_PER_USER - 1; i++) {
-    if (!alreadyRelayed(`req|1|${3000 + i}`, 1)) delivered++;
-  }
-  assert.strictEqual(delivered, RELAY_NEW_KEYS_PER_USER - 1,
-    'the 500 refusals cost nothing; only the two real targets did');
-});
-
 
 test('the crowd tie margin still sits inside the error band the model reports', () => {
   // Until the November 2026 retrain this read evaluation.holdout, every row of the
@@ -441,19 +399,4 @@ test('revalidateSession refuses a token that names a different account', async (
   assert.strictEqual(s.disconnected, true);
   assert.strictEqual(calls.length, 0, 'and it refuses before spending a query on the wrong row');
 });
-
-test('a real friend request still rings over the socket, budget untouched', async () => {
-  const { io, socket } = connect({ id: 1, name: 'Ava' });
-  routes = [
-    [/FROM user_blocks/, []],
-    [/FROM friendships/, [{ '?column?': 1 }]],
-  ];
-
-  for (let i = 0; i < 5; i++) {
-    await fire(socket, 'friend_request_sent', { toUserId: 500 + i });
-  }
-
-  const rings = io.emitted.filter((e) => e.event === 'friend_request_received');
-  assert.strictEqual(rings.length, 5, 'five different people, five deliveries');
-  assert.deepStrictEqual(rings.map((r) => r.room), [500, 501, 502, 503, 504].map((id) => `user:${id}`));
-});
+
