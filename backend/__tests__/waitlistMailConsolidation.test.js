@@ -1,10 +1,10 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
 const fs = require('node:fs');
 const path = require('node:path');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'test-secret-waitlist-mail-consolidation';
 delete process.env.RESEND_API_KEY;   // set per test via withEnv
@@ -13,6 +13,7 @@ delete process.env.PUBLIC_API_URL;
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 
 // ── Database, faked (same pattern as edgeCaseSweep.test.js) ────────────────
+const { withEnv, captureConsole, stubResend } = require('./helpers/toCapture');
 const pool = require('../config/database');
 let queries = [];
 // Called for the waitlist INSERT; swapped per test to simulate the dedupe.
@@ -30,34 +31,6 @@ const waitlistRouter = require('../routes/waitlist');
 
 const RESEND_PATH = require.resolve('resend');
 
-function stubResend({ error = null, throws = null } = {}) {
-  const realEntry = require.cache[RESEND_PATH];
-  const sends = [];
-  class FakeResend {
-    constructor(key) {
-      this.key = key;
-      this.emails = {
-        send: async (payload, options) => {
-          sends.push({ payload, options, key });
-          if (throws) throw new Error(throws);
-          if (error) return { data: null, error };
-          return { data: { id: `msg_${sends.length}` }, error: null };
-        },
-      };
-    }
-  }
-  require.cache[RESEND_PATH] = {
-    id: RESEND_PATH, filename: RESEND_PATH, loaded: true, exports: { Resend: FakeResend },
-  };
-  return {
-    sends,
-    restore() {
-      if (realEntry) require.cache[RESEND_PATH] = realEntry;
-      else delete require.cache[RESEND_PATH];
-    },
-  };
-}
-
 function stubBrokenResendModule() {
   const realEntry = require.cache[RESEND_PATH];
   class ExplodingResend {
@@ -74,47 +47,12 @@ function stubBrokenResendModule() {
   };
 }
 
-function captureConsole() {
-  const real = { log: console.log, warn: console.warn, error: console.error };
-  const lines = [];
-  const push = (...a) => lines.push(a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
-  console.log = push; console.warn = push; console.error = push;
-  return {
-    text: () => lines.join('\n'),
-    restore() { console.log = real.log; console.warn = real.warn; console.error = real.error; },
-  };
-}
-
-function withEnv(vars, fn) {
-  const saved = {};
-  for (const [k, v] of Object.entries(vars)) {
-    saved[k] = process.env[k];
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-  }
-  const restore = () => {
-    for (const [k, v] of Object.entries(saved)) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
-  };
-  const out = fn();
-  if (out && typeof out.then === 'function') return out.finally(restore);
-  restore();
-  return out;
-}
-
 // ── The route, mounted for real ────────────────────────────────────────────
 const app = express();
 app.use(express.json({ limit: '1mb' }));
 app.use('/api/waitlist', waitlistRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((r) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; r(); });
-}));
-test.after(() => new Promise((r) => server.close(() => r())));
+const site = serve(app);
 
 test.beforeEach(() => {
   queries = [];
@@ -124,17 +62,8 @@ test.beforeEach(() => {
 });
 
 async function signup(email) {
-  const res = await fetch(base + '/api/waitlist', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, text, body: json };
+  return site.call('POST', '/api/waitlist', { email });
 }
-
 
 test('consolidation: a new signup mails one confirmation through the service, deadline and all', async () => {
   const r = stubResend();
@@ -172,7 +101,6 @@ test('consolidation: the route no longer owns a mail client, a signal, or a temp
     'the route must import the service');
   assert.ok(/sendWaitlistConfirmation/.test(code), 'the route must use the service sender');
 });
-
 
 test('contract: a provider outage costs the confirmation, never the 201 or the row', async () => {
   const r = stubResend({ throws: 'socket hang up' });
@@ -216,7 +144,6 @@ test('contract: a resend module whose constructor throws still cannot 500 the si
   } finally { cap.restore(); r.restore(); emailService.resetClient(); }
 });
 
-
 test('missing key: signup succeeds, the provider is never consulted, the budget is not spent', async () => {
   const r = stubResend();
   const cap = captureConsole();
@@ -232,7 +159,6 @@ test('missing key: signup succeeds, the provider is never consulted, the budget 
     });
   } finally { cap.restore(); r.restore(); emailService.resetClient(); }
 });
-
 
 test('budget: an exhausted mail budget skips the service entirely and still records the signup', async () => {
   const r = stubResend();
@@ -285,7 +211,6 @@ test('throttle: the per-IP hourly budget still bites, with the mail path live', 
     });
   } finally { r.restore(); emailService.resetClient(); }
 });
-
 
 test('injection: the typed address never appears in the HTML body at all', async () => {
   const r = stubResend();
@@ -357,7 +282,6 @@ test('injection: an address that could carry markup is refused before the provid
     });
   } finally { cap.restore(); r.restore(); emailService.resetClient(); }
 });
-
 
 test('copy: plain signoff, www logo host, headline intact, no em dash, no slop', async () => {
   const r = stubResend();
