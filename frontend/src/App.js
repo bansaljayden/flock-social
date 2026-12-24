@@ -5131,7 +5131,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setPulseSaving(true);
     const shown = myPulse;
     try {
-      // Expire at 4am local tomorrow (i.e. "tonight")
       const now = new Date();
       const tomorrow4am = new Date(now);
       tomorrow4am.setDate(now.getDate() + (now.getHours() < 4 ? 0 : 1));
@@ -5139,12 +5138,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       const expiresAt = tomorrow4am.toISOString();
 
       myPulseSeqRef.current += 1;
-      // Tapping the same status clears it, but only while that status is still on.
+      // Tapping the same status clears it, but only while it is still on.
       if (pulseTapAction(myPulse, status) === 'clear') {
         setMyPulse(null);
         await clearAvailability();
-        // Again once it is cleared: a pulse read that started during the wait
-        // (a reconnect, the app coming back) can have drawn the old one back.
+        // Again: a pulse read that started during the wait can have drawn the old one back.
         setMyPulse(null);
       } else {
         setMyPulse({ status, note: null, set_at: now.toISOString(), expires_at: expiresAt });
@@ -5153,7 +5151,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       }
     } catch (err) {
       setMyPulse(shown);
-      // A dead session has already said so through api.js.
       if (!err?.sessionExpired) showToast(userMessage(err, "Your answer for tonight didn't save. Try again."), 'error');
     } finally {
       pulseBusyRef.current = false;
@@ -5161,8 +5158,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [myPulse, showToast]);
 
-  // The pulse goes out when it ends, rather than staying lit until something else happens
-  // to re-render the Nest.
+  // The pulse goes out when it ends, rather than staying lit until the next render.
   useEffect(() => {
     const end = pulseEndsAt(myPulse);
     if (end == null) return undefined;
@@ -5173,33 +5169,24 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => clearTimeout(t);
   }, [myPulse]);
 
-  // The hairline under the top of the Nest: the edge content scrolls under.
   const headerRef = useRef(null);
-  // And the hairline along the top of the strip above the tabs, drawn while
-  // page is scrolled beneath it.
+  // Drawn while the page is scrolled beneath the strip above the tabs.
   const nestDockLineRef = useRef(null);
-  // The Nest's Birdie section, as an element, for the strip's Ask Birdie pill
-  // to watch (components/nest/NestDock.js): a callback ref, so a section the
-  // page replaces is watched again at once.
+  // A callback ref, so a section the page replaces is watched again at once (NestDock.js).
   const [nestBirdieBand, setNestBirdieBand] = useState(null);
   const scrollEls = useRef({});
   const feedScroll = useMemo(() => {
     const make = (tabId) => ({
-      // Restore on attach. Assigning scrollTop on a fresh element is a layout
-      // write, not an animation, so there is no visible jump.
+      // Restore on attach, with no visible jump.
       ref: (el) => {
         scrollEls.current[tabId] = el;
         if (el && TAB_SCROLL.has(tabId)) el.scrollTop = TAB_SCROLL.get(tabId);
       },
       onScroll: (e) => { TAB_SCROLL.set(tabId, e.currentTarget.scrollTop); },
     });
-    // Built once: a fresh ref callback every render would detach and reattach
-    // on each pass, and the restore would fight the user's own scrolling.
+    // Built once: a fresh ref callback every render would fight the user's own scrolling.
     return { home: make('home'), calendar: make('calendar'), chat: make('chat') };
   }, []);
-  // The Nest's scroll: remember where it was left, and show the hairline at
-  // the top only while something is under it. A DOM write, and only when the
-  // scroll crosses 0, so a scroll never re-renders the app.
   const handleScroll = useCallback((e) => {
     feedScroll.home.onScroll(e);
     const line = headerRef.current;
@@ -5208,27 +5195,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if ((line.style.opacity === '1') !== under) line.style.opacity = under ? '1' : '0';
     const dock = nestDockLineRef.current;
     if (!dock) return;
-    // Content under the strip, not blank space (components/nest/NestDock.js).
     const below = contentBelow(e.currentTarget);
     if ((dock.style.opacity === '1') !== below) dock.style.opacity = below ? '1' : '0';
   }, [feedScroll]);
 
-  // The note named the three things a real fix needs, together: the migration, both
-  // transports, and the quote render.
   const [flockReplyingTo, setFlockReplyingTo] = useState(null);
 
   const [aiMessages, setAiMessages] = useState([]);
-  // One confirm at a time across every Birdie action card, so a double tap
-  // cannot create two flocks or cast two votes.
+  // One confirm at a time, so a double tap cannot create two flocks or cast two votes.
   const [birdieActionBusy, setBirdieActionBusy] = useState(false);
-  // The same flag, read synchronously.
   const birdieBusyRef = useRef(false);
   const [recapSharing, setRecapSharing] = useState(false);
   const [aiInputHasText, setAiInputHasText] = useState(false);
   const aiInputHasTextRef = useRef(false);
   const aiInputValueRef = useRef('');
   const [aiTyping, setAiTyping] = useState(false);
-  // One turn in flight at a time.
   const aiSendingRef = useRef(false);
   const [aiRemaining, setAiRemaining] = useState(null); // free-tier daily chirps left, from the last reply
   const [aiResetsAt, setAiResetsAt] = useState(null); // ISO, when a spent day's box opens: from the 429, the reply that spent it, or the snapshot
@@ -5237,10 +5218,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const aiChatModeRef = useRef('bubble');
   aiChatModeRef.current = aiChatMode;
   const [aiShareVenue, setAiShareVenue] = useState(null); // venue to share to flock/DM
-  // Whether this account has let Birdie send its data to Google's Gemini
-  // (users.birdie_ai_consent_at), read off authUser, so the server's answer is the only copy. Until
-  // then the panel shows the question and sendAiMessage sends nothing. The server refuses on its
-  // own too (403 BIRDIE_CONSENT_REQUIRED).
+  // Read off authUser, so the server's answer is the only copy. The server refuses on its own too
+  // (BIRDIE_CONSENT_REQUIRED).
   const birdieConsented = !!authUser?.birdie_ai_consent_at;
   const birdieConsentedRef = useRef(birdieConsented);
   birdieConsentedRef.current = birdieConsented;
@@ -5248,11 +5227,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [birdieConsentTo, setBirdieConsentTo] = useState(null);
   const birdieConsentBusy = birdieConsentTo !== null;
   const [birdieConsentError, setBirdieConsentError] = useState('');
-  // Whether the Birdie panel is open, read when an answer fails (below).
   const birdiePanelOpenRef = useRef(false);
   birdiePanelOpenRef.current = aiChatMode !== 'bubble';
-  // One answer in flight at a time: the busy flag is read from the render a
-  // tap came from, and a double tap lands both before React redraws.
+  // A double tap lands both before React redraws the busy flag.
   const birdieConsentBusyRef = useRef(false);
   // Allow (true) or withdraw (false).
   const answerBirdieConsent = useCallback(async (allow) => {
@@ -5277,7 +5254,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [onUserPatch, showToast]);
 
-  // Calendar
   const [calendarMonth, setCalendarMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [calendarEvents, setCalendarEvents] = useState([]);
@@ -5286,10 +5262,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [newEventVenue, setNewEventVenue] = useState('');
   const [newEventTime, setNewEventTime] = useState('');
   const [newEventCategory, setNewEventCategory] = useState('social');
-  // The saved event the form is changing and the day it is on; null while the form adds one.
   const [calendarEdit, setCalendarEdit] = useState(null);
   const [newEventDate, setNewEventDate] = useState('');
-  // The event whose change is on its way: its form holds still until the answer closes it.
   const [calendarSavingId, setCalendarSavingId] = useState(null);
   const calendarEditRef = useRef(null);
   calendarEditRef.current = calendarEdit;
@@ -5302,10 +5276,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setNewEventTime('');
   }, []);
 
-  // Load persisted calendar events when Plans is opened (server is source of truth).
   const [calendarLoading, setCalendarLoading] = useState(true);
-  // So a failed read does not show "Nothing on this day". Named so the retry runs the same
-  // read the screen ran.
+  // So a failed read does not show "Nothing on this day".
   const [calendarError, setCalendarError] = useState('');
   // Counts every add and remove as it starts and as it lands.
   const calendarWritesRef = useRef(0);
@@ -5328,8 +5300,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, []);
   // Read on each visit to Plans, not on leaving it.
   const onCalendarTab = currentTab === 'calendar';
-  // The app stays open for days on a phone, and Plans opened on whatever day
-  // the app was started. If today was the day picked, it is still today.
+  // The app stays open for days on a phone: if today was the day picked, it is still today.
   const calendarTodayRef = useRef(new Date());
   useEffect(() => {
     if (!onCalendarTab) return;
@@ -5346,38 +5317,24 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onCalendarTab]);
 
-  // The line over the Nest's greeting is components/nest/NestDayLine.js. It
-  // reads the clock in its own component, so the app never re-renders for it.
-
-  // Flocks
   const [flocks, setFlocks] = useState([]);
-  // Read, not discarded: every screen that lists flocks branches on this so it
-  // does not render an empty state over data that is still in flight.
+  // So no screen draws an empty state over data still in flight.
   const [flocksLoading, setFlocksLoading] = useState(true);
-  // Set when the plans could not be loaded, so no screen says "No conversations yet" over a list
-  // that failed.
   const [flocksError, setFlocksError] = useState('');
-  // Latest signed-in user, for socket handlers that must not resubscribe when
-  // the profile object changes identity.
+  // For socket handlers that must not resubscribe when the profile object changes identity.
   const meRef = useRef(authUser);
   meRef.current = authUser;
 
-  // Latest flocks for effects that must READ them without re-firing when the
-  // list changes identity (which it does on every message).
+  // For effects that must read them without re-firing on every message.
   const flocksRef = useRef(flocks);
   flocksRef.current = flocks;
 
-  // Invites the server has said this account cannot accept (403 CANNOT_JOIN: somebody
-  // already on the plan has a block with them, either way).
+  // The server refused these (403 CANNOT_JOIN: a block on the plan, either way).
   const refusedInvitesRef = useRef(new Set());
-  // The unread-plan read-ahead (prefetchUnreadThread, beside loadFlockMessages further
-  // down).
   const prefetchUnreadRef = useRef(null);
 
-  // Named so the retry on the Nest and Messages error cards runs the same read
-  // the screen ran, rather than a second, slightly different one.
   const inviteVerifyAskedRef = useRef(false);
-  // The list reads in the order they went out: one that lands after a newer one draws nothing.
+  // A list read that lands after a newer one draws nothing.
   const flocksReadRef = useRef({ sent: 0, landed: 0 });
   const loadFlocks = useCallback(() => {
     let turn = 0;
@@ -5399,32 +5356,23 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           creatorId: f.creator_id,
           hostId: f.creator_id,
           memberStatus: f.member_status,
-          // Invite cards carry this instead of a status (status is private to
-          // members); the gate below reads it.
+          // Invite cards carry this instead of a status, which is private to members.
           finished: f.finished === true,
-          // Server truth for the row badge (the migration 056 cursor): the
-          // socket handler increments it live and opening the chat zeroes it.
+          // The row badge: the socket handler increments it live and opening the chat zeroes it.
           unread: Number(f.unread_count) || 0,
-          // Has this reader voted in this flock, answered by the list read
-          // itself. The Nest's "needs your vote" card is addressed to YOU and
-          // may only appear when the app knows the answer; before this the
-          // only source was the per-flock tally, which is read when a chat is
-          // opened, so the card could never fire on the screen it lives on.
+          // "Needs your vote" may only appear when the app knows the answer.
           iVoted: typeof f.i_voted === 'boolean' ? f.i_voted : undefined,
           iBudgetOpen: typeof f.i_budget_open === 'boolean' ? f.i_budget_open : undefined,
           iOwe: typeof f.i_owe === 'boolean' ? f.i_owe : undefined,
-          // null before that column, or for a plan never locked.
           confirmedAt: f.confirmed_at || null,
           members: [],
           memberPreviews: Array.isArray(f.member_previews) ? f.member_previews : [],
-          // going_count includes guests who RSVPed through the share link;
-          // member_count is accounts only and stays as the fallback.
+          // going_count includes guests from the share link; member_count is accounts only.
           memberCount: f.going_count ?? f.member_count ?? 1,
           invitesOut: f.invites_out === true,
-          // What a bill actually divides by.
+          // What a bill divides by.
           billableCount: f.billable_count ?? f.member_count ?? null,
           time: formatEventTime(f.event_time),
-          // Keep the raw timestamp: "Add to calendar" cannot use the display string.
           eventTime: f.event_time || null,
           status: f.status === 'planning' ? 'voting' : f.status,
           venue: f.venue_name || 'TBD',
@@ -5434,7 +5382,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           venueLng: f.venue_longitude || null,
           venuePhoto: resolveVenuePhoto(f.venue_photo_url),
           venueRating: f.venue_rating || null,
-          // No venuePriceLevel here: `flocks` has no such column.
           cashPool: null,
           budgetEnabled: f.budget_enabled || false,
           budgetContext: f.budget_context || null,
@@ -5466,20 +5413,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             hiddenAccepted: old.hiddenAccepted !== undefined ? old.hiddenAccepted : f.hiddenAccepted,
             askedIds: old.askedIds !== undefined ? old.askedIds : f.askedIds,
             notGoing: old.notGoing !== undefined ? old.notGoing : f.notGoing,
-            // The history read's two: the pinned bar and the receipt roster.
             pins: old.pins !== undefined ? old.pins : f.pins,
             readers: old.readers !== undefined ? old.readers : f.readers,
           };
         }));
-        // An invite to a night that already happened is not an invitation, and accepting
-        // one dropped the person into a finished plan.
+        // An invite to a night that already happened is not an invitation.
         const refused = (f) => refusedInvitesRef.current.has(`${meRef.current?.id}:${f.id}`);
         if (!late) setPendingFlockInvites(mapped.filter(f => f.memberStatus === 'invited' && !f.finished && f.status !== 'completed' && f.status !== 'cancelled' && !refused(f)));
-        // A declined membership row still comes down on every load.
         if (!late) setDeclinedFlockInvites(mapped.filter(f => f.memberStatus === 'declined' && !f.finished && f.status !== 'completed' && f.status !== 'cancelled' && !refused(f)));
-        // The join needs a confirmed email, so say that and offer the resend. The stash is kept,
-        // and the join finishes by itself once they confirm. Once per launch: the list is read
-        // again on every return to the app, and the sheet would come back each time.
+        // Once per launch: the list is read again on every return, and the sheet would come back
+        // each time.
         if (invite && invite.needsEmailVerification) {
           if (!inviteVerifyAskedRef.current) {
             inviteVerifyAskedRef.current = true;
@@ -5487,21 +5430,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             setVerifyNote('');
           }
         } else if (invite && invite.refused) {
-          // The link cannot be redeemed (turned off, plan over or full): the
-          // server's own sentence, once (services/inviteHandoff.js).
+          // The link cannot be redeemed: the server's own sentence, once.
           showToast(invite.message, 'error');
         } else if (invite) {
           openJoinedFlock(invite);
         }
-        // One unread plan's thread, read ahead on idle, in the list's own
-        // order (prefetchUnreadThread says which and why).
         prefetchUnreadRef.current?.(fresh.map((f) => f.id));
       })
       .catch((err) => {
-        // The list on screen is NOT cleared. A failed refresh must not delete
-        // plans the user can already see; the error card says the read missed
-        // and offers the retry, which is the same rule Past flocks and the
-        // venue dashboard lists follow.
+        // The list on screen is not cleared: a failed refresh must not delete plans the user can
+        // see.
         if (turn < flocksReadRef.current.landed) return;
         setFlocksError(userMessage(err, 'Your flocks are not loading right now.'));
       })
@@ -5515,14 +5453,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (pendingInvite()) loadFlocks();
   }, [emailUnconfirmed, authUser?.email_verified, loadFlocks]);
 
-  // Mount only: loadFlocks holds no reactive value, so its identity never
-  // changes and this cannot become a refetch loop.
+  // loadFlocks holds no reactive value, so this cannot become a refetch loop.
   useEffect(() => { loadFlocks(); }, [loadFlocks]);
 
-  // Accept a flock invite.
   const [acceptingInviteId, setAcceptingInviteId] = useState(null);
   const acceptingInviteRef = useRef(null);
-  // Where the person is when the join lands, read then rather than closed over.
   const joinNavRef = useRef(null);
   joinNavRef.current = { screen: currentScreen, tab: currentTab };
   const openChatAfterJoin = useCallback((flockId, from) => {
@@ -5539,8 +5474,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const from = joinNavRef.current ? { ...joinNavRef.current } : null;
     try {
       await acceptFlockInvite(flockId, storedGuestTokens({ name: meRef.current?.name }));
-      // After the server says yes, not before: the RSVP is the one step here
-      // with no optimistic card to take back, so the buzz means it is done.
+      // After the server says yes: the RSVP has no optimistic card to take back.
       hapticSuccess();
       const invite = pendingFlockInvites.find(f => f.id === flockId);
       if (invite) {
@@ -5548,19 +5482,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setFlocks(prev => [...prev, { ...invite, memberStatus: 'accepted', status: invite.status || 'voting' }]);
       }
       showToast(`Joined ${invite?.name || 'the plan'}`);
-      // Awaited now, because the chat opens on the row it lands.
       await loadFlocks();
       if (from) openChatAfterJoin(flockId, from);
     } catch (err) {
       if (needsEmailVerification(err, 'join a flock')) return;
-      // The plan is gone or finished: the card leaves instead of staying
-      // behind a red toast.
+      // The plan is gone or finished, so the card leaves.
       if (err?.status === 404 || err?.status === 409) {
         setPendingFlockInvites(prev => prev.filter(f => f.id !== flockId));
         showToast(userMessage(err, 'That plan is no longer open.'));
         return;
       }
-      // Somebody on the plan has a block with this account.
       if (err?.status === 403 && err?.code === 'CANNOT_JOIN') {
         refusedInvitesRef.current.add(`${meRef.current?.id}:${flockId}`);
         setPendingFlockInvites(prev => prev.filter(f => f.id !== flockId));
@@ -5574,7 +5505,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [pendingFlockInvites, showToast, needsEmailVerification, loadFlocks, openChatAfterJoin]);
 
-  // Change your mind after declining.
   const handleRejoinDeclinedFlock = useCallback(async (flockId) => {
     if (acceptingInviteRef.current != null) return;
     acceptingInviteRef.current = flockId;
@@ -5583,7 +5513,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     try {
       const declining = decliningInvitesRef.current.get(flockId);
       if (declining) await declining.catch(() => {});
-      // Same accept, so the same retirement of this person's link answer.
       await acceptFlockInvite(flockId, storedGuestTokens({ name: meRef.current?.name }));
       hapticSuccess();
       const invite = declinedFlockInvites.find(f => f.id === flockId);
@@ -5605,8 +5534,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         showToast(userMessage(err, 'That plan is no longer open.'));
         return;
       }
-      // The same refusal as on an invite card, and the same answer: the
-      // Re-join button would be refused on every tap, so the row leaves.
+      // Re-join would be refused on every tap, so the row leaves.
       if (err?.status === 403 && err?.code === 'CANNOT_JOIN') {
         refusedInvitesRef.current.add(`${meRef.current?.id}:${flockId}`);
         setDeclinedFlockInvites(prev => prev.filter(f => f.id !== flockId));
@@ -5620,8 +5548,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [declinedFlockInvites, showToast, needsEmailVerification, loadFlocks, openChatAfterJoin]);
 
-  // ── Past flocks ────────────────────────────────────────────────────────
-  // Completed and cancelled flocks, fetched when the Past screen opens.
   const [pastFlocks, setPastFlocks] = useState(null);
   const [pastFlocksLoading, setPastFlocksLoading] = useState(false);
   const [pastFlocksError, setPastFlocksError] = useState('');
@@ -5640,8 +5566,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (currentScreen === 'pastFlocks') loadPastFlocks();
   }, [currentScreen, loadPastFlocks]);
 
-  // Web Share with a file where the platform has it (iOS 15+), the share sheet without
-  // the file next, and a plain download last, so the button is never dead.
+  // Web Share with a file, then without, then a plain download, so the button is never dead.
   const shareNightRecap = useCallback(async (flock) => {
     if (recapSharing || !flock) return;
     setRecapSharing(true);
@@ -5718,15 +5643,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         a.click();
       }
     } catch (err) {
-      // A person closing the share sheet is not an error and gets no toast.
       if (err?.name !== 'AbortError') showToast("That share didn't go through. Try again.", 'error');
     } finally {
       setRecapSharing(false);
     }
   }, [recapSharing, showToast]);
 
-  // "Do it again": clone a past flock and land in its chat, exactly the way a freshly
-  // created flock does.
   const handleRerunFlock = useCallback(async (pf) => {
     if (rerunningFlockId) return; // one at a time
     setRerunningFlockId(pf.id);
@@ -5747,8 +5669,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       const data = await rerunFlock(pf.id, { event_time: eventTime });
       const rerunInvited = Array.isArray(data.invited_user_ids) && data.invited_user_ids.length > 0;
       if (data.closed) {
-        // Opening it as tonight's plan would show it open; the next load of the list
-        // shows it as what it is.
+        // The next load of the list shows it as what it is.
         showToast('That plan closed as soon as it was made. Check the time and try again.', 'warning');
         return;
       }
@@ -5764,7 +5685,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         memberPreviews: [],
         memberCount: f.going_count ?? f.member_count ?? 1,
         invitesOut: rerunInvited,
-        // What a bill actually divides by.
         billableCount: f.billable_count ?? f.member_count ?? null,
         time: formatEventTime(f.event_time || eventTime),
         eventTime: f.event_time || eventTime,
@@ -5785,8 +5705,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         votes: [],
         messages: [],
       };
-      // Same success path as handleCreate: remember it is brand new, put it in
-      // the list, open its chat.
       hapticSuccess();
       newlyCreatedFlockRef.current = f.id;
       setFlocks(prev => [...prev, newFlock]);
@@ -5795,8 +5713,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setSelectedFlockId(f.id);
         setCurrentScreen('chatDetail');
       }
-      // The server says so with the plan rather than answering 500, which is what made a
-      // second copy when the person tapped again.
+      // The server says so with the plan rather than a 500, so nobody taps again and makes a second
+      // copy.
       if (data.invitesFailed) {
         showToast('Your new plan is ready, but the invites did not go out. Invite people from the plan.', 'warning');
       } else if (!stayed) {
@@ -5809,10 +5727,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [rerunningFlockId, authUser, needsEmailVerification, showToast]);
 
-  // Load trusted contacts on mount (for SOS modal). A failure here is the one
-  // that matters most in the file: these are the people an emergency alert
-  // goes to, and a silent catch left the Safety screen saying the user had
-  // none. See loadTrustedContacts for the retry.
+  // Load trusted contacts on mount. An SOS goes to these people, so a failed read is said.
   useEffect(() => {
     (takeBootRead('trustedContacts') || getTrustedContacts())
       .then((d) => { setTrustedContacts(d.contacts || []); setTrustedContactsLoaded(true); setTrustedContactsError(''); })
@@ -5821,8 +5736,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   // Load real user stats on mount (streak, friends)
   useEffect(() => {
-    // The count takes its turn with every later read of it (refreshFriendCount): a slow
-    // first read landing after an accept's read put the count a friend back.
+    // In turn with every later read, so a slow first one does not put the count a friend back.
     const countRead = ++friendCountSeqRef.current;
     (takeBootRead('userStats') || getUserStats()).then(d => {
       setStreak(typeof d.streak === 'number' ? d.streak : null);
@@ -5837,7 +5751,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     refreshMyPulse();
     refreshFriendsPulses();
 
-    // And again on the way back to the app.
     let lastReadAt = Date.now();
     const onVisible = () => {
       if (document.visibilityState !== 'visible' || Date.now() - lastReadAt < 60000) return;
@@ -5847,11 +5760,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     };
     document.addEventListener('visibilitychange', onVisible);
 
-    // Registry subscription, not sock.on(): this effect has an empty dependency
-    // array, so a listener bound to whatever instance getSocket() returned at
-    // mount stayed bound to it forever — and returned undefined (no listener at
-    // all) when this ran before the socket existed, which is the common order on
-    // a cold start. Friends' pulses then never updated live for the session.
+    // Registry subscription, not sock.on(): this can run before the socket exists.
     const unsubscribe = onAvailabilityUpdated((payload) => {
       if (!payload || !payload.userId) return;
       friendsPulseNewsRef.current += 1;
@@ -5880,9 +5789,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     };
   }, [refreshFriendsPulses, refreshMyPulse]);
 
-  // Flock ordering & pinning (persisted in localStorage)
   const [pinnedFlockIds, setPinnedFlockIds] = useState(() => {
-    // A stored shape that is not an array made .includes below throw on every boot.
+    // A stored shape that is not an array would make .includes throw on every boot.
     try { const v = JSON.parse(localStorage.getItem('flock_pinned') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
   });
   const [flockOrder, setFlockOrder] = useState(() => {
@@ -5890,7 +5798,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   });
   const [editingFlockList, setEditingFlockList] = useState(false);
 
-  // And a list the account already holds is not sent to it.
+  // A list the account already holds is not sent to it.
   const accountListsRef = useRef({});
   const pinsSyncedRef = useRef(false);
   useEffect(() => {
@@ -5907,21 +5815,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     queueSync({ flockOrder });
   }, [flockOrder]);
 
-  // Create Flock form
   const [flockName, setFlockName] = useState(planDraft.name || '');
-  // The name the create form took from an event, so it can go when the event does.
+  // The name the form took from an event, so it can go when the event does.
   const nameFromEventRef = useRef('');
-  // The day and hour that form moved to by itself, which nobody picked.
+  // The day and hour the form moved to by itself, which nobody picked.
   const planAutoWhenRef = useRef(null);
   const [flockNameError, setFlockNameError] = useState('');
-  // Editing the time of an EXISTING flock (Details panel). Before this there
-  // was no path to a time at all once a flock had been created.
   const [showTimeEditor, setShowTimeEditor] = useState(false); // the plan whose time it is changing, or false
   const [timeEditDay, setTimeEditDay] = useState('Tonight');
   const [timeEditHour, setTimeEditHour] = useState('9 PM');
   const [savingEventTime, setSavingEventTime] = useState(false);
-  // In flight while the host locks a plan in, so the button cannot be tapped
-  // twice into two PUTs.
   const [confirmingPlan, setConfirmingPlan] = useState(false);
   const [flockDate, setFlockDate] = useState(planDraft.date || 'Tonight');
   const [flockTime, setFlockTime] = useState(planDraft.time || '9 PM');
@@ -5934,14 +5837,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [flockCashPool, setFlockCashPool] = useState(false);
   const [flockBudgetContext, setFlockBudgetContext] = useState('dinner');
   const [flockGhostMode, setFlockGhostMode] = useState(true); // default on when budget is on
-  // Kept on the device as it is typed, so the iPhone closing the app in the background loses nothing.
+  // iOS can close the app in the background.
   useEffect(() => {
     const auto = planAutoWhenRef.current;
     const picked = !(auto && auto.date === flockDate && auto.time === flockTime);
     writePlanDraft(authUser && authUser.id, { name: flockName, date: picked ? flockDate : 'Tonight', time: picked ? flockTime : '9 PM', venue: selectedVenueForCreate, friends: flockFriends });
   }, [authUser, flockName, flockDate, flockTime, selectedVenueForCreate, flockFriends]);
 
-  // Money layer state
   const [budgetStatus, setBudgetStatus] = useState(null);
   const [budgetAmount, setBudgetAmount] = useState(null);
   const [budgetCustom, setBudgetCustom] = useState('');
@@ -5953,13 +5855,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [billPaidBy, setBillPaidBy] = useState(null);
   const [paymentOptions, setPaymentOptions] = useState(null);
   const [showPaymentPicker, setPaymentPickerOpen] = useState(false);
-  /* Opening the picker warms its own chunk, and this wrapper exists only so that it can. */
+  // Opening the picker warms its own chunk.
   const setShowPaymentPicker = useCallback((open) => {
     if (open) loadPaymentSheets();
     setPaymentPickerOpen(open);
   }, []);
-  // The wallet app did not come to the foreground, or there was never one to
-  // open (Zelle). Shape: { method, routes, reason, payTo, amount }.
+  // The wallet app never opened. { method, routes, reason, payTo, amount }
   const [paymentFallback, setPaymentFallback] = useState(null);
   // The live handoff race, so it can be disarmed when the screen goes away.
   const paymentHandoffRef = useRef(null);
@@ -5989,7 +5890,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (routes.appUrl || routes.webUrl) showToast('After paying, tap "Mark as paid"');
   }, [showToast]);
 
-  // A pending race must not outlive the component: its callback sets state.
   useEffect(() => () => {
     if (paymentHandoffRef.current) {
       paymentHandoffRef.current();
@@ -5997,20 +5897,17 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, []);
 
-  // Explore
-  // searchText removed — filtering handled by venue search
   const [category, setCategory] = useState('All');
   const [categoryExpanded, setCategoryExpanded] = useState(false);
   const [activeVenue, setActiveVenue] = useState(null);
   const [venueDetailModal, setVenueDetailModal] = useState(null); // full venue details for modal
 
-  /* openVenueDetail guards its writes with a sequence number so two taps in a row cannot
-     overwrite each other, but only an OPEN ever advanced that number. */
+  // A close advances the sequence too, so an open still on its way cannot reopen the sheet.
   const closeVenueDetailSheet = useCallback((next) => {
     if (!next) venueDetailSeqRef.current += 1;
     setVenueDetailModal(next || null);
   }, []);
-  // A place opened from the search list goes back to that list, scrolled where it was, when its sheet is closed.
+  // A place opened from the search list goes back to that list where it was.
   const listUnderSheetRef = useRef(false);
   const listScrollRef = useRef({ top: 0, places: '', back: false });
   const keepListUnderSheet = useCallback((top, places) => {
@@ -6023,7 +5920,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     listScrollRef.current.back = true;
     setShowSearchResults(true);
   }, []);
-  // The spot is given back once, and only to a list holding the places it was left with.
+  // Given back once, and only to a list holding the places it was left with.
   const takeListScroll = useCallback((places) => {
     const { top, places: was, back } = listScrollRef.current;
     listScrollRef.current = { top: 0, places: '', back: false };
@@ -6031,10 +5928,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, []);
   useEffect(() => { if (!showSearchResults) listScrollRef.current.back = false; }, [showSearchResults]);
   useEffect(() => { if (!venueDetailModal) listUnderSheetRef.current = false; }, [venueDetailModal]);
-  // Null until a read lands, so "No reviews yet. Be the first!" is only said about a venue
-  // the server answered for.
+  // Null until a read lands, so "No reviews yet" is only said of a venue the server answered for.
   const [venueDetailReviews, setVenueDetailReviews] = useState(null);
-  // The server's total, not the length of the page we loaded.
   const [venueDetailReviewTotal, setVenueDetailReviewTotal] = useState(null);
   const [venueDetailReviewsError, setVenueDetailReviewsError] = useState('');
   const [showReviewForm, setShowReviewForm] = useState(false);
@@ -6042,26 +5937,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [reviewText, setReviewText] = useState('');
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const [venueDetailPromos, setVenueDetailPromos] = useState([]);
-  // The open venue's upcoming events (GET /public-events), for the card's
-  // "Happening here" list.
   const [venueDetailEvents, setVenueDetailEvents] = useState([]);
-  // Group admission party size (auto-pulls from active flock, user can adjust)
   const [partySize, setPartySize] = useState(null); // null = not set, shows prompt
   const tableParty = tablePartyForFlockId(flocks, pickingVenueForFlockId);
-  // Reliability + Attendance
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
   const [attendanceFlockId, setAttendanceFlockId] = useState(null);
   const [attendanceMembers, setAttendanceMembers] = useState([]);
   const [attendanceChecks, setAttendanceChecks] = useState({});
   const [attendanceSubmitting, setAttendanceSubmitting] = useState(false);
   const [reliabilityScore, setReliabilityScore] = useState(null);
-  // Research analytics Live by default.
   const [researchDemoMode, setResearchDemoMode] = useState(false);
   const [researchLiveData, setResearchLiveData] = useState(null);
   const [researchLoading, setResearchLoading] = useState(false);
   const [researchError, setResearchError] = useState(false);
 
-  // Money is the one place where a stale number is worse than no number.
+  // For money, a stale number is worse than no number.
   const [costsData, setCostsData] = useState(null);
   const [costsLoading, setCostsLoading] = useState(false);
   const [costsError, setCostsError] = useState(false);
@@ -6071,7 +5961,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Fetch crowd data when activeVenue changes (map pin tapped)
   useEffect(() => {
     if (!activeVenue || !activeVenue.place_id) { setCrowdData(null); return; }
-    // A12: back-navigation restores a snapshot instead of refetching.
+    // Back-navigation restores a snapshot instead of refetching.
     let restoredStale = false;
     if (skipCrowdFetchRef.current) {
       const stamp = skipCrowdFetchRef.current;
