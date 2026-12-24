@@ -6,6 +6,8 @@ const http = require('node:http');
 const path = require('node:path');
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const withEnv = require('./helpers/withEnv');
+const silence = require('./helpers/captureConsole');
 
 process.env.JWT_SECRET = 'location-share-opt-out-test-secret';
 
@@ -103,31 +105,6 @@ function stubResend() {
   };
 }
 
-function withEnv(vars, fn) {
-  const saved = {};
-  for (const [k, v] of Object.entries(vars)) {
-    saved[k] = process.env[k];
-    if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  }
-  const restore = () => {
-    for (const [k, v] of Object.entries(saved)) {
-      if (v === undefined) delete process.env[k]; else process.env[k] = v;
-    }
-  };
-  const out = fn();
-  if (out && typeof out.then === 'function') return out.finally(restore);
-  restore();
-  return out;
-}
-
-function silence() {
-  const real = { log: console.log, warn: console.warn, error: console.error };
-  const lines = [];
-  const push = (...a) => lines.push(a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
-  console.log = push; console.warn = push; console.error = push;
-  return { text: () => lines.join('\n'), restore() { Object.assign(console, real); } };
-}
-
 // --- HTTP -------------------------------------------------------------------
 async function callSafety(method, urlPath, body, userId = ME.id) {
   const app = express();
@@ -188,7 +165,6 @@ function stopPathIn(payload) {
 }
 
 const wroteSuppression = () => queries.some((q) => /INSERT INTO email_suppressions/.test(q.sql));
-
 
 test('every location email names who added the recipient and carries their own stop link', async () => {
   resetWorld();
@@ -263,7 +239,6 @@ test('with no signing key there is no dead link and no header: the email says to
     } finally { emailService.locationShareStopUrl = real; }
   } finally { cap.restore(); r.restore(); }
 });
-
 
 test('the stop link stops later location emails to that address, and only that address', async () => {
   resetWorld();
@@ -389,7 +364,6 @@ test("a mail client's one-click POST works: no Origin, the fixed RFC 8058 body",
   assert.strictEqual(twice.status, 200);
 });
 
-
 test('an SOS alert still reaches an address that stopped location emails', async () => {
   resetWorld();
   const r = stubResend();
@@ -414,7 +388,6 @@ test('an SOS alert still reaches an address that stopped location emails', async
     });
   } finally { cap.restore(); r.restore(); }
 });
-
 
 test('a missing, garbled, edited, forged or foreign token stops nothing, on either verb', async () => {
   resetWorld();
@@ -444,7 +417,6 @@ test('a missing, garbled, edited, forged or foreign token stops nothing, on eith
     assert.ok(!wroteSuppression(), 'a refused token still wrote a row');
   } finally { cap.restore(); }
 });
-
 
 test('the do-not-mail list: an unsubscribe stops optional mail and never a reset or an SOS', async () => {
   resetWorld();
@@ -542,7 +514,6 @@ test('the waitlist page no longer says "nothing else changes", because the same 
   assert.match(page.text, /stops any other optional Flock email/);
   assert.match(page.text, /SOS alert from someone who named this address as a trusted contact/);
 });
-
 
 test('the privacy policy promise this file pins is still the one on the page, and the code keeps it', () => {
   const policy = fs.readFileSync(
