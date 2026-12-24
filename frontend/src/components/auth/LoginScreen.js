@@ -5,7 +5,7 @@ import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
 import AuthShell, {
   ageFromDob, AuthError, AuthLabelRow, AuthNotice, AuthRule, formatDob, GoogleG, MIN_AGE, PasswordEye,
-  returnGoesOn,
+  returnGoesOn, StartWithoutAccount,
 } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
 import {
@@ -727,6 +727,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
       )}
 
       {!(providersFirst && !stepOpen) && newHere('auth-foot')}
+      {!stepOpen && <StartWithoutAccount />}
 
       <button type="button" className="auth-venue" onClick={onSwitchToVenueLogin}>
         Run a venue? <span>Start here</span>

@@ -362,6 +362,7 @@ export default function PrivacyPolicy() {
                 <li>Show you crowd predictions, venue details, weather and nearby events for the area you are looking at.</li>
                 <li>Send transactional email (email verification at sign-up, password resets, SOS alerts) through Resend.</li>
                 <li>Email you when a friend request or a plan invite has no phone to reach, if it comes from someone who is your friend, used your friend code, or shares a friend or a plan with you. At most once a day, to an address you confirmed, and every one of these emails has a link that stops them.</li>
+                <li>Email you when someone answers a plan you made, if you don't have notifications on.</li>
                 <li>Send push notifications you opted into, including the crowd alerts for a plan you have confirmed.</li>
                 <li>Answer questions in Birdie, and answer venue owners' questions in Roost. Both are described in <a href="#ai">Birdie and Roost</a>.</li>
                 <li>Improve our crowd forecasts. Crowd reports people submit at a venue correct the live prediction for that venue and go into the data the model is retrained on. Venue owners' occupancy readings do the same. Sensor readings are described in section 3.</li>
@@ -592,7 +593,7 @@ export default function PrivacyPolicy() {
 
               <h3>They receive something about you</h3>
               <ul>
-                <li><strong>Resend</strong> sends our email. It receives your email address and the contents of the message: the verification link, a password reset, an SOS alert (with your location when it has one), the waitlist confirmation and launch email, the Monday venue email, and the friend request and plan invite emails (with your first name, the other person's name and the plan's name). It also tells us when an address bounces or someone marks a message as spam, which is how our do-not-mail list gets written.</li>
+                <li><strong>Resend</strong> sends our email. It receives your email address and the contents of the message: the verification link, a password reset, an SOS alert (with your location when it has one), the waitlist confirmation and launch email, the Monday venue email, and the friend request, plan invite and plan answer emails (with your first name, the other person's name and the plan's name). It also tells us when an address bounces or someone marks a message as spam, which is how our do-not-mail list gets written.</li>
                 <li><strong>Apple Push Notification service</strong> and <strong>Firebase Cloud Messaging</strong> deliver push notifications. They receive the device token and the notification.</li>
                 <li><strong>Google Cloud Vision</strong> screens every image you upload against our content rules before anyone can see it. The image is sent for that check and for nothing else. If the check cannot run, the upload is refused rather than let through.</li>
                 <li><strong>Google Gemini</strong> powers Birdie and Roost. <a href="#ai">Birdie and Roost</a> says exactly what each of them sends.</li>
@@ -758,9 +759,9 @@ export default function PrivacyPolicy() {
               <p>
                 Everything else is optional and every message carries an unsubscribe link that
                 works without signing in. The waitlist emails, the Monday venue email
-                and the friend request and plan invite emails all do, and the links work
+                and the friend request, plan invite and plan answer emails all do, and the links work
                 differently because the lists are different. Unsubscribing from the waitlist,
-                or stopping the friend request and plan invite emails, writes your address to
+                or stopping the friend request, plan invite and plan answer emails, writes your address to
                 a do-not-mail list.
                 Turning off the Monday email switches off a setting on your venue account
                 instead, so it stops that one email and writes nothing about your address. The
@@ -875,7 +876,7 @@ export default function PrivacyPolicy() {
                 <li><strong>Push notifications:</strong> Flock asks before it sends any. To stop them, turn notifications off for Flock in your device settings. Signing out also deletes that device's push token from our servers.</li>
                 <li><strong>Photos and contacts:</strong> both are asked for at the moment you use them, and both can be withdrawn in your device settings. Phone numbers you matched were never stored. Turning off "Let friends find me by my phone number" erases the code we matched you against.</li>
                 <li><strong>Usage analytics:</strong> in the app, switch it off under You &rarr; Share usage analytics. The choice is saved to your account and applies on every device you sign in on. On our website, nothing is counted unless you say yes when asked, and you can change your answer under <a href="#analytics">Analytics, error reports, and email</a>.</li>
-                <li><strong>Email:</strong> we don't send marketing email beyond the one launch email the waitlist was for. Optional email, which today means the waitlist emails, the Monday venue email and the friend request and plan invite emails, carries an unsubscribe link in every message and needs no sign-in. Transactional email cannot be turned off while your account is active.</li>
+                <li><strong>Email:</strong> we don't send marketing email beyond the one launch email the waitlist was for. Optional email, which today means the waitlist emails, the Monday venue email and the friend request, plan invite and plan answer emails, carries an unsubscribe link in every message and needs no sign-in. Transactional email cannot be turned off while your account is active.</li>
                 <li><strong>Blocking and reporting:</strong> you can block anyone and report any message, profile, review or guest from inside the app. Our <a href="/guidelines">Community Guidelines</a> say where every one of those controls is.</li>
                 <li><strong>Complaints:</strong> if you think we have handled your information badly, tell us first at {mail}. If you are in the EEA or the UK you can also complain to your national data protection authority.</li>
               </ul>

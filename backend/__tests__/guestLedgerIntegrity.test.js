@@ -13,7 +13,7 @@ test('a table on one wifi can all answer: the per-network identity budget is twe
 });
 
 test('the same name cannot answer twice on one plan, and the refusal says what to do', () => {
-  assert.match(src, /async function nameInUse\(run, flockId, name\)/);
+  assert.match(src, /async function nameInUse\(run, flockId, name, exceptId = null\)/);
   const fn = src.slice(src.indexOf('async function nameInUse'), src.indexOf('async function nameInUse') + 600);
   assert.match(fn, /COALESCE\(is_hidden, false\) = false/);
   assert.match(fn, /lower\(regexp_replace\(btrim\(name\)/);

@@ -122,6 +122,7 @@ import NestDayLine from './components/nest/NestDayLine';
 import NestHero from './components/nest/NestHero';
 import NestRows from './components/nest/NestRows';
 import NestPulse from './components/nest/NestPulse';
+import NestNearby from './components/nest/NestNearby';
 import NestComingUp, { NestStillOpen } from './components/nest/NestComingUp';
 import NestBirdieSection from './components/nest/NestBirdieSection';
 import { BAND_GAP } from './components/nest/nestBand';
@@ -8067,6 +8068,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Start empty — venues load from API based on user's actual location
   const [allVenues, setAllVenues] = useState([]);
   const [mapVenuesLoaded, setMapVenuesLoaded] = useState(false);
+  // The places around the person, for the Nest. A search on the map replaces its pins, not these.
+  const [nearbyPlaces, setNearbyPlaces] = useState([]);
 
   // A failure now says it failed.
 
@@ -8101,7 +8104,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const mine = pinsSeqRef.current;
     // From the cache or the network, an answer clears an earlier failure.
     const show = (venues) => {
-      setAllVenues(venuesToMapPins(venues));
+      const pins = venuesToMapPins(venues);
+      setAllVenues(pins);
+      setNearbyPlaces(lat === NO_LOCATION_VIEW.lat && lng === NO_LOCATION_VIEW.lng ? [] : pins);
       setPinsFor('');
       setMapVenuesLoaded(true);
       setVenueLoadError('');
@@ -14380,6 +14385,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               action={<button className="hit44" onClick={loadFlocks} style={{ padding: '0 16px', minHeight: '40px', borderRadius: 'var(--r-md)', border: 'none', background: 'var(--btn-primary-bg)', color: 'var(--btn-primary-fg)', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>Try again</button>}
             />
           </div>
+        )}
+
+        {!flocksLoading && !flocksError && liveFlocks.length === 0 && !nestThreadOpen && (
+          <NestNearby
+            places={nearbyPlaces}
+            predictions={crowdPredictions}
+            origin={locationEnabled ? userLocation : null}
+            loading={!mapVenuesLoaded}
+            ListSkeleton={ListSkeleton}
+            onOpen={(v) => openVenueDetail(v.place_id, { name: v.name, formatted_address: v.addr, place_id: v.place_id, rating: v.stars, price_level: v.price_level, photo_url: v.photo_url, photo_attribution: v.photo_attribution })}
+            onLook={() => {
+              setCurrentTab('explore');
+              if (locationEnabled && (!mapVenuesLoaded || !userLocation)) requestUserLocation();
+            }}
+          />
         )}
 
         {/* Nothing on yet. "No flocks yet" is a statement about the account, so it waits for a read

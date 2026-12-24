@@ -232,7 +232,7 @@ function scriptGuestRsvp() {
   on(/COALESCE\(is_hidden, false\) = true/, () => ({ rows: [], rowCount: 0 }));
   // The same-name guard asked inside the insert transaction (nameInUse): no
   // visible row answers under this name yet, so the insert proceeds.
-  on(/COALESCE\(is_hidden, false\) = false\s+AND lower\(regexp_replace/, () => ({ rows: [], rowCount: 0 }));
+  on(/COALESCE\(is_hidden, false\) = false\s+AND \(\$3::int IS NULL OR id <> \$3::int\)\s+AND lower\(regexp_replace/, () => ({ rows: [], rowCount: 0 }));
   let nextGuestId = 100;
   on(/INSERT INTO guest_rsvps/, () => {
     nextGuestId += 1;

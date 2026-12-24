@@ -638,6 +638,9 @@ test('ids that are not ids, a request to oneself and other kinds are refused bef
     ['abc', { type: 'friend_request', fromUserId: '2' }],
     [maya.id, { type: 'flock_invite', fromUserId: '2' }],
     [maya.id, { type: 'flock_invite', fromUserId: '2', flockId: '-4' }],
+    [maya.id, { type: 'flock_rsvp', fromUserId: '2' }],
+    [maya.id, { type: 'flock_rsvp', fromUserId: String(maya.id), flockId: '4' }],
+    [maya.id, { type: 'guest_rsvp', fromUserId: 'guest:x', flockId: '4' }],
   ]) {
     const out = await noDeviceEmail.emailInsteadOfPush(userId, data);
     assert.ok(out.skipped === 'kind' || out.skipped === 'ids', JSON.stringify([data, out]));
@@ -988,7 +991,7 @@ test('the stop page reads on GET, writes on POST, and the next email is refused'
   assert.strictEqual(page.status, 200);
   const html = await page.text();
   assert.ok(html.includes('Stop these emails to this address?'), html);
-  assert.ok(html.includes('Requests and invites still show up in the app.'), html);
+  assert.ok(html.includes('Requests, invites and answers still show up in the app.'), html);
   assert.ok(!html.includes(sam.email), 'the page does not print the address');
   assert.strictEqual(await suppression.suppressionReason(sam.email), null, 'a GET writes nothing');
 
@@ -1038,6 +1041,73 @@ test('an invite push that finds no device becomes the email too', async () => {
   assert.strictEqual(sent[0].subject, 'Maya Patel invited you to Bowling');
 });
 
+async function guestAnswer(flockId, name, { status = 'in', hidden = false, host = false, retired = false } = {}) {
+  const r = await pool.query(
+    `INSERT INTO guest_rsvps (flock_id, name, status, is_hidden, is_host, retired_at)
+     VALUES ($1, $2, $3, $4, $5, CASE WHEN $6::boolean THEN NOW() END) RETURNING id`,
+    [flockId, name, status, hidden, host, retired]
+  );
+  return { type: 'guest_rsvp', flockId: String(flockId), fromUserId: `guest:${r.rows[0].id}` };
+}
+
+async function memberAnswer(flockId, who, status = 'accepted') {
+  await pool.query('INSERT INTO flock_members (flock_id, user_id, status) VALUES ($1, $2, $3)', [flockId, who.id, status]);
+  return { type: 'flock_rsvp', flockId: String(flockId), fromUserId: String(who.id) };
+}
+
+test('an answer push that finds no device becomes one email to the host, and the rest that day send nothing', async () => {
+  const host = await user('Sam Lee');
+  const flockId = await plan(host);
+  const first = await guestAnswer(flockId, 'Lee');
+  await pushHelper.pushIfOffline(io, host.id, 'Lee is in!', 'Friday tacos', first);
+  assert.ok(await until(() => sent.length === 1));
+  const m = sent[0];
+  assert.strictEqual(m.to, host.email);
+  assert.strictEqual(m.category, 'activity');
+  assert.strictEqual(m.subject, 'Someone answered your plan');
+  assert.ok(m.text.includes('You have a new answer on Friday tacos.'), m.text);
+  assert.ok(m.text.includes(`Open it to see who's in: https://www.flockcorp.com/app?flock=${flockId}`), m.text);
+  assert.deepStrictEqual(await ledger(host.id), [{ push_type: 'guest_rsvp', outcome: 'emailed' }]);
+  const second = await memberAnswer(flockId, await user('Maya Patel'));
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(host.id, second), { skipped: 'already_today' });
+  assert.strictEqual(sent.length, 1);
+});
+
+test('a member who joins and the digest of several answers are mailed too', async () => {
+  const host = await user('Sam Lee');
+  const joined = await memberAnswer(await plan(host), await user('Maya Patel'));
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(host.id, joined), { sent: true });
+  const other = await user('Ana Ruiz');
+  const flockId = await plan(other);
+  const digest = { type: 'flock_rsvp', flockId: String(flockId) };
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(other.id, digest), { skipped: 'not_eligible' }, 'nobody has answered');
+  await guestAnswer(flockId, 'Lee');
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(other.id, digest), { sent: true });
+});
+
+test('an answer that is a no, taken down, the host\'s own or from a blocked person mails nobody', async () => {
+  const host = await user('Sam Lee');
+  const flockId = await plan(host);
+  const refused = async (data, label, to = host) => assert.deepStrictEqual(
+    await noDeviceEmail.emailInsteadOfPush(to.id, data), { skipped: 'not_eligible' }, label);
+  await refused(await guestAnswer(flockId, 'A', { status: 'out' }), 'out');
+  await refused(await guestAnswer(flockId, 'B', { hidden: true }), 'hidden');
+  await refused(await guestAnswer(flockId, 'C', { host: true }), 'host');
+  await refused(await guestAnswer(flockId, 'D', { retired: true }), 'retired');
+  await refused(await memberAnswer(flockId, await user('Not Yet'), 'invited'), 'invited');
+  const blocked = await user('Blocked');
+  await pool.query('INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)', [host.id, blocked.id]);
+  await refused(await memberAnswer(flockId, blocked), 'blocked');
+  await refused({ type: 'flock_rsvp', flockId: String(flockId) }, 'digest with none of them counting');
+  const yes = await guestAnswer(flockId, 'Lee');
+  await refused(yes, 'somebody who is not the host', await user('Maya Patel'));
+  for (const opts of [{ status: 'cancelled' }, { status: 'completed' }, { when: '-1 hour' }]) {
+    await refused(await guestAnswer(await plan(host, opts), 'Lee'), JSON.stringify(opts));
+  }
+  assert.strictEqual(sent.length, 0);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(host.id, yes), { sent: true });
+});
+
 test('a push that landed, one that failed, and any other kind send no email', async () => {
   const maya = await user('Maya Patel');
   const sam = await user('Sam Lee');
@@ -1050,7 +1120,7 @@ test('a push that landed, one that failed, and any other kind send no email', as
   // Every device attended: the app is open on it, which is not "no device".
   provider.answer = { sent: 0, failed: 0, attended: 1 };
   await pushHelper.pushIfOffline(io, sam.id, 'New friend request', 'Maya Patel wants to be friends', data);
-  // No device, but not one of the two kinds.
+  // No device, but not one of the kinds that are mailed.
   provider.answer = { sent: 0, failed: 0 };
   await pushHelper.pushIfOffline(io, sam.id, 'You are now friends', 'Maya Patel accepted your friend request.', { type: 'friend_accepted', fromUserId: String(maya.id) });
   assert.strictEqual(provider.calls, 4);

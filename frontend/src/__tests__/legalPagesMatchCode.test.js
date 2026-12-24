@@ -525,7 +525,7 @@ describe('privacy claims that depend on how the code behaves', () => {
     // The stop link in the email that stands in for a notification is a second page on
     // the same router, and it records the opt-out the way the waitlist link does.
     expect(unsub).toMatch(/router\.post\('\/activity', tokenValidator, recordOptOut\(ACTIVITY\)\)/);
-    expect(privacy).toMatch(/Unsubscribing from the waitlist,\s+or stopping the friend request and plan invite emails, writes your address to\s+a do-not-mail list/);
+    expect(privacy).toMatch(/Unsubscribing from the waitlist,\s+or stopping the friend request, plan invite and plan answer emails, writes your address to\s+a do-not-mail list/);
     expect(privacy).toMatch(/switches off a setting on your venue account/);
   });
 
@@ -534,11 +534,14 @@ describe('privacy claims that depend on how the code behaves', () => {
     const template = read('backend', 'templates', 'noDeviceEmail.js');
     const text = flat(privacy);
 
-    // "has no phone to reach": two kinds only, and only when the account has
+    // "has no phone to reach": requests, invites and answers only, and only when the account has
     // no device at all.
-    expect(service).toMatch(/const KINDS = new Set\(\['friend_request', 'flock_invite'\]\);/);
+    expect(service).toMatch(/const KINDS = new Set\(\['friend_request', 'flock_invite', \.\.\.ANSWER_KINDS\]\);/);
     expect(service).toMatch(/AND NOT EXISTS \(SELECT 1 FROM device_tokens d WHERE d\.user_id = r\.id\)/);
     expect(text).toMatch(/Email you when a friend request or a plan invite has no phone to reach/);
+
+    expect(service).toMatch(/const ANSWER_KINDS = new Set\(\['flock_rsvp', 'guest_rsvp'\]\);/);
+    expect(text).toContain("Email you when someone answers a plan you made, if you don't have notifications on.");
 
     // "someone who is your friend, used your friend code, or shares a friend
     // or a plan with you": both statements carry the link clause.
@@ -557,13 +560,13 @@ describe('privacy claims that depend on how the code behaves', () => {
     expect(service).toMatch(/'List-Unsubscribe': `<\$\{stopUrl\}>`/);
     expect(template).toMatch(/Stop these emails: \$\{input\.stopUrl\}/);
     expect(text).toMatch(/every one of these emails has a link that stops them/);
-    expect(text).toMatch(/Optional email, which today means the waitlist emails, the Monday venue email and the friend request and plan invite emails/);
+    expect(text).toMatch(/Optional email, which today means the waitlist emails, the Monday venue email and the friend request, plan invite and plan answer emails/);
 
     // What Resend is handed: a first name, the other person's name and the
     // plan's name.
     expect(template).toMatch(/function parts\(\{ kind, toName, fromName, planName \}\)/);
     expect(template).toMatch(/const to = firstName\(toName\);/);
-    expect(text).toMatch(/the friend request and plan invite emails \(with your first name, the other person's name and the plan's name\)/);
+    expect(text).toMatch(/the friend request, plan invite and plan answer emails \(with your first name, the other person's name and the plan's name\)/);
 
     // The ledger line: the claim is a row in the push ledger.
     expect(service).toMatch(/INSERT INTO push_sends \(user_id, push_type, outcome\)/);
@@ -574,10 +577,11 @@ describe('privacy claims that depend on how the code behaves', () => {
     const mirror = read('frontend', 'api', 'marketing-page.js');
     for (const sentence of [
       'Email you when a friend request or a plan invite has no phone to reach, if it comes from someone who is your friend, used your friend code, or shares a friend or a plan with you.',
-      "and the friend request and plan invite emails (with your first name, the other person's name and the plan's name)",
-      'or stopping the friend request and plan invite emails, writes your address to a do-not-mail list',
+      "and the friend request, plan invite and plan answer emails (with your first name, the other person's name and the plan's name)",
+      'or stopping the friend request, plan invite and plan answer emails, writes your address to a do-not-mail list',
       'or that an email was sent in its place',
-      'the Monday venue email and the friend request and plan invite emails, carries',
+      "Email you when someone answers a plan you made, if you don't have notifications on.",
+      'the Monday venue email and the friend request, plan invite and plan answer emails, carries',
     ]) {
       expect(mirror).toContain(sentence);
     }
