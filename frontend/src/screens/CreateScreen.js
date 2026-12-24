@@ -1,4 +1,3 @@
-// Start a flock: the name, the place, the time and who to invite.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES, FormGroup, FormRow } from '../components/ui/FormBits';
 import { hourChoicesWith, hourGoneAt } from '../lib/planTime';
@@ -14,7 +13,6 @@ import { searchRetryHelps } from '../lib/searchRetry';
 import { planDmSends } from '../lib/planAsDm';
 import { nameList } from '../components/chat/StatusLine';
 
-// The days after tomorrow, a week's worth, by date: the word chips cannot say "Friday".
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const dateKeyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const laterDayKeys = (now = new Date()) => Array.from({ length: 6 }, (_, i) => dateKeyOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2 + i)));
@@ -25,7 +23,7 @@ const dayKeyLabel = (key) => {
 };
 const longWhen = (at) => at.toLocaleString('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-// A new plan's link, asked for again when the connection drops the answer.
+// Asked again when the connection drops the answer.
 async function mintInviteLink(flockId, waits = [1500, 5000]) {
   try {
     return await createFlockInviteLink(flockId);
@@ -36,7 +34,6 @@ async function mintInviteLink(flockId, waits = [1500, 5000]) {
   }
 }
 
-// The group signpost, outside the container.
 const GroupLabel = ({ children, aside }) => (
   <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '10px', margin: '0 4px 6px' }}>
     <h2 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-tertiary)', margin: 0, flexShrink: 0 }}>{children}</h2>
@@ -46,7 +43,6 @@ const GroupLabel = ({ children, aside }) => (
   </div>
 );
 
-// The 32px icon box the You tab's rows lead with.
 const IconBox = ({ children }) => (
   <div aria-hidden="true" style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{children}</div>
 );
@@ -61,12 +57,10 @@ export default function CreateScreen({
   persistFailedFlockMessage,
   resolveEventTime,
   resolveVenuePhoto,
-  // Everything else is declared in FlockAppInner and stays declared there.
   Toggle,
   authUser,
   colors,
-  // The confirm-your-email line App.js draws on the Nest, or null for a confirmed
-  // account.
+  // Null for a confirmed account.
   emailConfirmLine,
   flockBudgetContext,
   flockCashPool,
@@ -85,11 +79,9 @@ export default function CreateScreen({
   nameFromEventRef,
   needsEmailVerification,
   newlyCreatedFlockRef,
-  // The venue sheet, for the picked venue's photo and name.
   openVenueDetail,
   planAutoWhenRef,
   selectedVenueForCreate,
-  // The plan, said in the direct message a one-person plan becomes.
   sendPlanToDm,
   setCopiedInviteUrl,
   setCurrentScreen,
@@ -123,7 +115,6 @@ export default function CreateScreen({
       return '$'.repeat(level);
     };
 
-    // System stars, not a local drawing.
     const StarRating = ({ rating }) => {
       if (!rating) return null;
       return (
@@ -133,19 +124,16 @@ export default function CreateScreen({
       );
     };
 
-    // Exactly one person picked, and that person is a real account.
     const dmTarget = flockFriends.length === 1 && flockFriends[0]?.id ? flockFriends[0] : null;
     const dmFirstName = dmTarget ? String(dmTarget.name || '').split(' ')[0] : '';
-    // Their friend request already carries a message from here, and the server takes no
-    // second one until they accept: the plan would only come back refused.
+    // Their friend request already carries a message, and the server takes no second one until they
+    // accept.
     const dmHeldBack = !!dmTarget && !!waitingDmIds && waitingDmIds.has(String(dmTarget.id));
-    // A direct message needs no name, so the "give the flock a name" line from an earlier
-    // tap goes the moment one person is picked.
+    // A direct message needs no name, so the error goes once one person is picked.
     useEffect(() => {
       if (dmTarget && flockNameError) setFlockNameError('');
     }, [dmTarget, flockNameError, setFlockNameError]);
-    // The clock is read again on each new minute and on coming back to the app, so an hour that has
-    // just gone by stops showing as tonight's.
+    // Read again each minute, so an hour that has just gone by stops showing as tonight's.
     const [, setClockTick] = useState(0);
     useEffect(() => {
       let timer = null;
@@ -160,24 +148,23 @@ export default function CreateScreen({
     const hourGone = (t) => hourGoneAt(t, nowAt);
     const kindHours = hoursForVenue(selectedVenueForCreate);
     const tonightLeft = kindHours.choices.filter((t) => !hourGone(t));
-    // A time picked from the clock rather than from a chip.
-    // A time from the clock is the person's own even on a chip's hour, so an hour typed on the way
-    // to its minutes is not moved on like a chip.
+    // A time from the clock is the person's own even on a chip's hour, so it is not moved on like a
+    // chip.
     const clockTimeRef = useRef(null);
     const ownTime = !kindHours.choices.includes(flockTime) || clockTimeRef.current === flockTime;
     const pickChipTime = (t) => { clockTimeRef.current = null; setFlockTime(t); };
     const pickClockTime = (t) => { clockTimeRef.current = t; setFlockTime(t); };
-    // The day and hour the screen moved on to by itself, which the person did not pick. The app
-    // holds it, so it is still known after a trip to another screen to change the place.
+    // A day and hour the screen moved on to by itself. The app holds it across a trip to another
+    // screen.
     const ownAutoWhenRef = useRef(null);
     const autoWhenRef = planAutoWhenRef || ownAutoWhenRef;
-    // Tomorrow, when the rule below put it there and the person has not picked a day since.
+    // Tomorrow, when the rule below put it there.
     const movedDayRef = useRef(!!autoWhenRef.current && autoWhenRef.current.date === 'Tomorrow'
       && flockDate === 'Tomorrow' && autoWhenRef.current.time === flockTime);
     const pickDay = (d) => {
       movedDayRef.current = false;
-      // Tonight is the person's word now, so a picked time that has gone gives way to the
-      // next hour still ahead.
+      // Tonight is the person's word now, so a picked time that has gone gives way to the next hour
+      // ahead.
       if (d === 'Tonight' && ownTime && hourGone(flockTime) && tonightLeft.length > 0) pickChipTime(tonightLeft[0]);
       setFlockDate(d);
     };
@@ -191,7 +178,7 @@ export default function CreateScreen({
     const yearOutKey = dateKeyOf(new Date(nowAt.getFullYear() + 1, nowAt.getMonth(), nowAt.getDate()));
     const laterDays = laterDayKeys(nowAt);
     const pickedDayKey = DATE_KEY_RE.test(String(flockDate || '')) ? flockDate : null;
-    // A day picked earlier that has come round is Tonight, whose rule moves a passed hour on.
+    // A day picked earlier that has come round is Tonight.
     useEffect(() => {
       if (pickedDayKey && pickedDayKey <= todayKey) setFlockDate('Tonight');
     }, [pickedDayKey, todayKey, setFlockDate]);
@@ -199,38 +186,30 @@ export default function CreateScreen({
       ? [...laterDays, pickedDayKey].sort()
       : laterDays;
 
-    // The made step's state, and it is local on purpose.
     const [made, setMade] = useState(null);
-    // Who the server took an invite for, so the made step names them.
     const [madeInvited, setMadeInvited] = useState([]);
     const [sending, setSending] = useState(false);
-    // The send in flight: a second tap finds it set and starts nothing. A layout effect ends it,
-    // so it also ends when this screen is only hidden while the next one loads.
+    // A second tap finds it set and starts nothing. A layout effect ends it, so it also ends when
+    // this screen is only hidden.
     const sendRef = useRef(null);
     useLayoutEffect(() => () => { sendRef.current = null; setSending(false); }, [made]);
     const inviteLinkRef = useRef(null);
-    // False once the person has left this screen: a plan that finishes being made after that
-    // must not take the place of the one they have open. A layout effect, so it is also false
-    // while this screen is only hidden behind the next one loading.
+    // False once the person has left: a plan that finishes being made after that must not replace
+    // the one they have open.
     const openRef = useRef(true);
     useLayoutEffect(() => { openRef.current = true; return () => { openRef.current = false; }; }, []);
     const madeHeadingRef = useRef(null);
-    // The form's fields stay above the keyboard.
     const formRef = useRef(null);
     const kbSpacerRef = useRef(null);
     useScrollBoxKeyboard(formRef, kbSpacerRef);
     useEffect(() => {
       if (!made) return;
-      // Focus lands on the heading so a screen reader announces the swap from the form to
-      // the made step, the same reason the name input takes focus on a validation miss.
+      // So a screen reader announces the swap to the made step.
       try { madeHeadingRef.current?.focus(); } catch { /* detached */ }
     }, [made]);
 
     const handleCreate = async () => {
-      // A name is what a flock's invite says, so a flock needs one. A direct
-      // message does not: the button reads "Message Dana", and answering that
-      // tap with "Name your flock first" asked for something the screen had
-      // just said it was not making.
+      // A flock's invite says its name; a direct message needs none.
       if (!flockName.trim() && !dmTarget) {
         setFlockNameError('Give the flock a name so your friends know what they are saying yes to.');
         showToast('Name your flock first', 'error');
@@ -239,13 +218,11 @@ export default function CreateScreen({
         return;
       }
       setFlockNameError('');
-      // Two people is a conversation, not a plan with a roster, so this path stays.
       const invitedFriends = flockFriends.filter(f => f.id);
       if (invitedFriends.length === 1) {
         const friend = invitedFriends[0];
-        // Worked out at the tap, as a flock's time is: a Tonight that has just gone by means tomorrow.
+        // Worked out at the tap: a Tonight that has just gone by means tomorrow.
         const dmPlan = { name: flockName.trim(), when: longWhen(fixedEventAt || resolveEventTime(flockDate, flockTime)), venue: selectedVenueForCreate, whenChosen };
-        // A form with nothing in it only opens their conversation.
         if (dmHeldBack && planDmSends(dmPlan).length > 0) {
           showToast(`${dmFirstName || friend.name} has not accepted your friend request yet. Plans can go to them once they do.`, 'info');
           return;
@@ -256,7 +233,6 @@ export default function CreateScreen({
       }
       setIsLoading(true);
 
-      // Capture form values before clearing
       const capturedName = flockName;
       const capturedVenue = selectedVenueForCreate;
       const capturedFriends = [...flockFriends];
@@ -269,19 +245,16 @@ export default function CreateScreen({
       const venueLat = capturedVenue?.lat || capturedVenue?.location?.latitude || null;
       const venueLng = capturedVenue?.lng || capturedVenue?.location?.longitude || null;
       const invitedIds = capturedFriends.map(f => f.id).filter(Boolean);
-      // The When/Time chips were being collected and then thrown away: the POST
-      // body carried no event_time at all, so every flock was created "TBD".
+      // Without event_time every flock is created "TBD".
       const capturedFixedIso = capturedVenue?.event_datetime_utc
         || (capturedVenue?.event_date && capturedVenue?.event_time ? `${capturedVenue.event_date}T${capturedVenue.event_time}` : null);
       const capturedFixedAt = capturedFixedIso && !Number.isNaN(new Date(capturedFixedIso).getTime()) ? new Date(capturedFixedIso) : null;
       const capturedEventTime = (capturedFixedAt || resolveEventTime(flockDate, flockTime)).toISOString();
 
-      // Clear form immediately for snappy feel
       const capturedBudget = flockCashPool;
       const capturedBudgetCtx = flockBudgetContext;
       const capturedGhostMode = flockGhostMode;
       setFlockName(''); setFlockFriends([]); setInviteSearch(''); setInviteResults([]); setFlockCashPool(false); setFlockBudgetContext('dinner'); setFlockGhostMode(true); setSelectedVenueForCreate(null);
-      // The day and the hour go back to where the form starts them too.
       const capturedDate = flockDate;
       const capturedTime = flockTime;
       setFlockDate('Tonight'); setFlockTime('9 PM');
@@ -289,7 +262,6 @@ export default function CreateScreen({
       try {
         const data = await apiCreateFlock({ name: capturedName, venue_name: venueName, venue_address: venueAddr, venue_id: venueId, venue_latitude: venueLat || undefined, venue_longitude: venueLng || undefined, venue_rating: venueRating || undefined, venue_photo_url: venuePhoto || undefined, event_time: capturedEventTime, invited_user_ids: invitedIds.length > 0 ? invitedIds : undefined, budget_enabled: capturedBudget || undefined, budget_context: capturedBudget ? capturedBudgetCtx : undefined, ghost_mode_enabled: capturedBudget ? capturedGhostMode : undefined });
         const f = data.flock;
-        // A pick known only by its name and id comes back with the rest, looked up by the server.
         const place = {
           addr: venueAddr || f.venue_address || null,
           photo: venuePhoto || resolveVenuePhoto(f.venue_photo_url) || null,
@@ -312,8 +284,7 @@ export default function CreateScreen({
             venue_data: venueCardData,
             pending: true,
           });
-          // This is the first thing everyone invited sees, and the whole reason it is
-          // posted as a message rather than held on the flock row.
+          // The first thing everyone invited sees.
           apiSendMessage(f.id, `Check out ${venueName}!`, { message_type: 'venue_card', venue_data: venueCardData })
             .then((sent) => {
               const savedId = sent?.message?.id;
@@ -360,7 +331,6 @@ export default function CreateScreen({
         setIsLoading(false);
       } catch (err) {
         if (!needsEmailVerification(err, 'start a flock')) showToast(userMessage(err, "That flock didn't get created. Try again."), 'error');
-        // The form is wiped before the request goes out so the screen feels instant.
         setFlockName(capturedName);
         setFlockFriends(capturedFriends);
         setSelectedVenueForCreate(capturedVenue);
@@ -373,18 +343,16 @@ export default function CreateScreen({
       }
     };
 
-    // Read-backs the labels and the footer share.
     const fixedEventIso = selectedVenueForCreate?.event_datetime_utc
       || (selectedVenueForCreate?.event_date && selectedVenueForCreate?.event_time ? `${selectedVenueForCreate.event_date}T${selectedVenueForCreate.event_time}` : null);
     const fixedEventAt = fixedEventIso && !Number.isNaN(new Date(fixedEventIso).getTime()) ? new Date(fixedEventIso) : null;
     const eventAt = fixedEventAt || resolveEventTime(flockDate, flockTime);
-    // Tonight at an hour already gone moves on to the next hour still ahead tonight, or to
-    // tomorrow when none is left, so the chips never say tonight for tomorrow. A time picked
-    // from the clock keeps its time and moves to tomorrow, and it is still the person's pick.
-    // A day moved that way comes back to tonight when the time picked next is still ahead.
+    // Tonight at an hour already gone moves to the next hour ahead, or to tomorrow when none is
+    // left; a clock time keeps its time. A day moved that way comes back to tonight when the next
+    // time picked is still ahead.
     useEffect(() => {
       if (fixedEventAt) return;
-      // A time nobody picked follows the kind of place picked.
+      // A time nobody picked follows the kind of place.
       if (!whenChosen && clockTimeRef.current !== flockTime && !kindHours.choices.includes(flockTime)) {
         autoWhenRef.current = { date: flockDate, time: kindHours.first };
         setFlockTime(kindHours.first);
@@ -407,8 +375,7 @@ export default function CreateScreen({
       }
       if (next.time !== flockTime) setFlockTime(next.time);
     });
-    // The event's name is the plan's until the person types one: it changes and
-    // goes with the event, never over something typed.
+    // Changes and goes with the event, never over something typed.
     const eventName = selectedVenueForCreate?.event_name || '';
     useEffect(() => {
       const before = nameFromEventRef.current;
@@ -426,13 +393,11 @@ export default function CreateScreen({
       setSelectedVenueForCreate(null);
       requestAnimationFrame(() => browseRef.current?.focus({ preventScroll: true }));
     };
-    /* The state lives in FlockAppInner, not here, so simply not clearing it is the whole
-       fix. */
+    /* The form's state lives in FlockAppInner, so leaving keeps it. */
     const leave = () => { setCurrentScreen('main'); setFlockNameError(''); };
 
     const goToChat = () => { setCurrentScreen('chatDetail'); };
 
-    // The link for the flock just made.
     const inviteUrlFor = async (flock) => {
       const held = inviteLinkRef.current;
       const early = held && held.flockId === flock.id ? await held.promise : null;
@@ -449,8 +414,7 @@ export default function CreateScreen({
       sendRef.current = send;
       // True once this plan's made step has gone: an answer that comes back then does nothing.
       const late = () => sendRef.current !== send;
-      // On the usual path the mint that started with the create has long settled, and the
-      // first tap shares.
+      // Usually already settled, so the first tap shares.
       const held = inviteLinkRef.current;
       const ready = held && held.flockId === made.id && held.settled && held.result?.url ? held.result.url : null;
       if (!ready) {
@@ -459,8 +423,7 @@ export default function CreateScreen({
           await inviteUrlFor(made);
         } catch (err) {
           if (late()) return;
-          // The step stays up: the plan is made, the link is not, and the
-          // button is still the way to try again.
+          // The step stays up: the button is still the way to try again.
           sendRef.current = null;
           setSending(false);
           showToast(userMessage(err, "Couldn't make an invite link. Try again."), 'error');
@@ -476,8 +439,6 @@ export default function CreateScreen({
       const url = ready;
       const when = made.time && made.time !== 'TBD' ? made.time : '';
       const text = `${made.name}${when ? `, ${when}` : ''}. Say if you're in, no app needed.`;
-      // Web Share where it exists (mobile Safari, Chrome on Android, which is where a
-      // texted invite is sent from).
       if (typeof navigator.share === 'function') {
         try {
           await navigator.share({ title: made.name, text, url });
@@ -490,8 +451,7 @@ export default function CreateScreen({
           // fall through to the clipboard
         }
       }
-      // Copying can fail on an insecure origin or a denied permission. The chat then
-      // opens on its invite sheet with the link on show, to copy by hand.
+      // The chat then opens on its invite sheet with the link on show, to copy by hand.
       try {
         await navigator.clipboard.writeText(url);
         if (late()) return;
@@ -511,24 +471,20 @@ export default function CreateScreen({
       return (
         <div key="create-screen-container" style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-card-solid)' }}>
           <DialogBehavior modal={false} onClose={goToChat} />
-          {/* The same bar as the form, back arrow included. */}
           <div style={{ padding: '12px', display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid var(--divider)', backgroundColor: 'var(--bg-card-solid)', flexShrink: 0 }}>
             <button aria-label="Go to the chat" className="hit44" onClick={goToChat} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{Icons.arrowLeft(colors.navy, 20)}</button>
             <h1 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: 0 }}>Start a flock</h1>
           </div>
 
           <div style={{ flex: 1, padding: '24px 16px 16px', overflowY: 'auto', backgroundColor: 'var(--bg-primary)' }}>
-            {/* Stacked, not the opener's side-by-side: a plan name is up to 255
-                characters and at 320px a heading beside a 92px bird has about 190px to
-                wrap in. */}
+            {/* Stacked: at 320px a heading beside the bird has about 190px for a name of up to
+                255 characters. */}
             <BirdieStill bird={WARM_BIRD} size={92} eager />
             <h2 ref={madeHeadingRef} tabIndex={-1} style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.01em', fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: '14px 0 6px', lineHeight: 1.2, overflowWrap: 'anywhere' }}>{made.name} is made.</h2>
             <p style={{ fontSize: 'var(--t-body)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>{madeInvited.length > 0
               ? `${madeInvited.length > 3 ? `${madeInvited.slice(0, 3).join(', ')} and ${madeInvited.length - 3} more` : nameList(madeInvited)} ${madeInvited.length === 1 ? 'is' : 'are'} invited. Send the link to anyone else.`
               : 'Now put it where your friends already are.'}</p>
 
-          {/* The commit, in the shape the Create button has: same class, same padding,
-              same radius, same busy state. */}
           <div style={{ marginTop: '24px' }}>
             <button className="hit44 glass-btn glass-primary" onClick={sendLink} disabled={sending} style={{
               width: '100%', padding: '16px', borderRadius: 'var(--r-lg)', border: 'none',
@@ -559,11 +515,8 @@ export default function CreateScreen({
 
         <div ref={formRef} data-kb-scroll="" style={{ flex: 1, padding: '16px 16px 8px', overflowY: 'auto', backgroundColor: 'var(--bg-primary)' }}>
 
-          {/* An unconfirmed address is said before the form, not after it. */}
           {emailConfirmLine && <div style={{ marginBottom: '16px' }}>{emailConfirmLine}</div>}
 
-          {/* The warm bird, feet on the same line as the words, at a size that reads as
-              the brand rather than an icon. */}
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: '14px', padding: '0 2px 20px' }}>
             <BirdieStill bird={WARM_BIRD} size={92} eager style={{ flexShrink: 0 }} />
             <div style={{ flex: 1, minWidth: 0, paddingBottom: '8px' }}>
@@ -581,8 +534,6 @@ export default function CreateScreen({
               )}
             </FormRow>
 
-            {/* A list row, not a dashed button: icon box, what it is, and a chevron
-                because it goes to Discover and comes back. */}
             {selectedVenueForCreate ? (
               <FormRow divided>
                 <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
@@ -632,9 +583,7 @@ export default function CreateScreen({
                         )}
                         <button className="hit44 glass-btn glass-secondary" onClick={openVenuePicker} style={{ padding: '6px 12px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, backgroundColor: 'var(--icon-bg)', color: colors.navy, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer', flexShrink: 0 }}>Change</button>
                       </div>
-                      {/* A Google place's name, rating, address and photo are
-                          Google Maps data off a Google map, so the row carries
-                          Google's attribution. */}
+                      {/* Google Maps data off a Google map. */}
                       {v.place_id && (
                         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>
                           <GoogleMapsMark />
@@ -646,8 +595,7 @@ export default function CreateScreen({
               </FormRow>
             ) : (
               <FormRow divided style={{ padding: 0 }}>
-                {/* Plain hit44, not glass-secondary: that class paints its own background
-                    and border with !important, which would put a box inside the card. */}
+                {/* Not glass-secondary, which paints its own box with !important. */}
                 <button ref={browseRef} className="hit44" onClick={openVenuePicker} style={{ width: '100%', padding: '12px', border: 'none', backgroundColor: 'transparent', cursor: 'pointer', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '12px', borderBottomLeftRadius: '13px', borderBottomRightRadius: '13px' }}>
                   <IconBox>{Icons.mapPin(colors.navy, 18)}</IconBox>
                   <span style={{ flex: 1, minWidth: 0, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Browse venues</span>
@@ -677,7 +625,6 @@ export default function CreateScreen({
                 {dayKeys.map(k => (
                   <ChoiceChip key={k} selected={flockDate === k} onClick={() => pickDay(k)} style={{ padding: '9px 8px', fontSize: 'var(--t-meta)' }}>{dayKeyLabel(k)}</ChoiceChip>
                 ))}
-                {/* Any later day, up to a year out, from the phone's own date picker. */}
                 <label className="hit44" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '9px 8px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>
                   Another day
                   <input
@@ -708,20 +655,16 @@ export default function CreateScreen({
                 {hourChoicesWith(kindHours.choices, flockTime).map(t => (
                   <ChoiceChip key={t} selected={flockTime === t} disabled={flockDate === 'Tonight' && hourGone(t)} onClick={() => pickChipTime(t)} style={{ flex: '1 1 auto', padding: '9px 10px', fontSize: 'var(--t-meta)' }}>{t}</ChoiceChip>
                 ))}
-                {/* Any other time, a morning included, from the phone's own clock picker. */}
                 <AnotherTime value={flockTime} onPick={pickClockTime} style={{ flex: '1 1 auto' }} />
               </div>
             </FormRow>
             </>)}
-            {/* The answer the two rows above add up to, on its own row and on
-                the page background so it reads as a result, not a caption. */}
             <FormRow divided style={{ padding: '10px 12px', backgroundColor: 'var(--bg-primary)', borderBottomLeftRadius: '13px', borderBottomRightRadius: '13px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>{Icons.calendar(colors.steel, 14)}</span>
               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, fontWeight: '600' }}>{whenLong}</p>
             </FormRow>
           </FormGroup>
 
-          {/* 25 is the server's ceiling for one create; more join from the chat. */}
           <GroupLabel aside={flockFriends.length >= 25 ? '25 invited, the most at once. Add more from the chat.' : flockFriends.length > 0 ? `${flockFriends.length} invited` : 'Just you'}>Who</GroupLabel>
           <FormGroup>
             <FormRow>
@@ -748,7 +691,6 @@ export default function CreateScreen({
                 </div>
               )}
 
-              {/* Suggested friends, one tap to add. Meta size, not an eyebrow. */}
               {suggestedToShow.length > 0 && (
                 <div style={{ marginBottom: '10px' }}>
                   <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-tertiary)', margin: '0 0 6px' }}>Suggested</p>
@@ -766,11 +708,9 @@ export default function CreateScreen({
                 </div>
               )}
 
-              {/* Search input. data-kb-keep="top": with the keys up it goes to
-                  the top of the form, so the people it finds get the room. */}
+              {/* With the keys up it goes to the top of the form, so the people it finds get
+                  the room. */}
               <div data-kb-keep="top" style={{ position: 'relative' }}>
-                {/* Local state, committed on a debounce. See the flock-name
-                    field above: the same reason, the same component. */}
                 <SearchInputLocal aria-label="Search people by name"
                   type="text"
                   initialValue={inviteSearch}
@@ -785,7 +725,6 @@ export default function CreateScreen({
                 )}
               </div>
 
-              {/* Search results */}
               {inviteSearching && (
                 <div style={{ marginTop: '6px' }}>
                   <ListSkeleton count={3} thumb={32} thumbRadius="var(--r-pill)" label="Searching people" />
@@ -795,8 +734,7 @@ export default function CreateScreen({
                 <div style={{ maxHeight: '160px', overflowY: 'auto', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, backgroundColor: 'var(--bg-card-solid)', marginTop: '6px' }}>
                   {inviteResults.filter(u => !flockFriends.some(f => f.id === u.id)).map((user, i, arr) => (
                     <button className="hit44" key={user.id} disabled={flockFriends.length >= 25} onClick={() => {
-                      // 25 at most, as the Suggested row holds it: a 26th
-                      // from search made the whole create fail.
+                      // 25 is the server's ceiling: a 26th fails the whole create.
                       setFlockFriends(prev => (prev.length >= 25 ? prev : [...prev, user]));
                       setInviteSearch('');
                       setInviteResults([]);
@@ -804,8 +742,7 @@ export default function CreateScreen({
                       <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', backgroundColor: colors.navyMidBg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--t-meta)', fontWeight: '500', color: 'white', flexShrink: 0, overflow: 'hidden' }}>
                         {user.profile_image_url ? <img src={user.profile_image_url} alt="" style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : initialOf(user.name)}
                       </div>
-                      {/* Name only: GET /api/users/search matches and returns
-                          the name, never an address (routes/users.js). */}
+                      {/* Name only: the search never returns an address. */}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <p style={{ fontWeight: '600', fontSize: 'var(--t-label)', color: colors.navy, margin: 0 }}>{user.name}</p>
                       </div>
@@ -814,7 +751,6 @@ export default function CreateScreen({
                   ))}
                 </div>
               )}
-              {/* A search that hit a network or server error, not an empty result. */}
               {!inviteSearching && inviteSearchError && (
                 <div style={{ textAlign: 'center', padding: '16px 8px', marginTop: '10px' }}>
                   <p role="status" style={{ fontSize: 'var(--t-label)', color: 'var(--accent-red-text, #b91c1c)', margin: 0, lineHeight: 1.5 }}>{inviteSearchError}</p>
@@ -823,8 +759,6 @@ export default function CreateScreen({
                   )}
                 </div>
               )}
-              {/* A search that found nobody. Warm bird, because this is about
-                  the user's own people rather than a Flock-wide list. */}
               {!inviteSearching && !inviteSearchError && inviteSearch.trim().length >= 1 && inviteResults.length === 0 && (
                 <BirdNote
                   layout="row"
@@ -869,12 +803,10 @@ export default function CreateScreen({
               </>
             )}
           </FormGroup>
-          {/* Room for the keyboard, sized by useScrollBoxKeyboard. Last, and
-              never given a style here. */}
+          {/* Sized by useScrollBoxKeyboard. Last, and never given a style here. */}
           <div ref={kbSpacerRef} aria-hidden="true" />
         </div>
 
-        {/* The read-back, then the commit. */}
         <div style={{ padding: '10px 16px 16px', flexShrink: 0, backgroundColor: 'var(--bg-card-solid)', borderTop: '1px solid var(--divider)' }}>
           {trimmedName && (
             <p style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: '0 0 2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{trimmedName}</p>
@@ -886,8 +818,6 @@ export default function CreateScreen({
             <span aria-hidden="true" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', flexShrink: 0 }}>·</span>
             <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
               {dmTarget ? (dmHeldBack ? `${dmFirstName || dmTarget.name} has not accepted yet` : `Just ${dmTarget.name}`) : flockFriends.length === 0 ? 'Just you so far' : `You and ${flockFriends.length} more`}
-              {/* The venue is read back for a direct message too: it goes into that
-                  thread as a card now, so leaving it off said less than the tap does. */}
               {selectedVenueForCreate && !dmHeldBack ? ` at ${selectedVenueForCreate.name}` : ''}
               {!selectedVenueForCreate && !dmTarget ? ', venue by vote' : ''}
             </span>
