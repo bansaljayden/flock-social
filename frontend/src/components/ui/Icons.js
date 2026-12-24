@@ -143,7 +143,6 @@ const YOU_ICON = make(
     <path d="M5 20.75A7 7 0 0 1 19 20.75" />
   </>
 );
-const PARTY_ICON = make(PARTY);
 const PRO_ICON = make(
   <>
     <path d={gull(12, 15, 5)} />
@@ -330,13 +329,6 @@ const Icons = {
     </>
   ),
 
-  award: make(
-    <>
-      <circle cx="12" cy="9" r="7" />
-      <path d="M8 14 8 22 12 18 16 22 16 14" />
-    </>
-  ),
-
   ban: make(
     <>
       <circle cx="12" cy="12" r="9" />
@@ -357,13 +349,6 @@ const Icons = {
     <>
       <path d="M4 18 6 16 6 10A6 6 0 0 1 18 10L18 16 20 18Z" />
       {dot(12, 20.5)}
-    </>
-  ),
-
-  briefcase: make(
-    <>
-      <path d="M3 8 21 8 21 20 3 20Z" />
-      <path d="M9 8 9 5 15 5 15 8" />
     </>
   ),
 
@@ -543,8 +528,6 @@ const Icons = {
 
   gripVertical: make(<path d="M8 8 16 8M8 12 16 12M8 16 16 16" />),
 
-  heart: make(<path d="M12 20 4 12A5 5 0 0 1 12 7A5 5 0 0 1 20 12Z" />),
-
   helpCircle: make(
     <>
       <circle cx="12" cy="12" r="9" />
@@ -565,15 +548,6 @@ const Icons = {
       <path d="M3 4 21 4 21 20 3 20Z" />
       <path d={gull(9, 8.75, 2)} />
       <path d="M3 19.5 8.5 14 11.5 17 17 11.5 21 15.5" />
-    </>
-  ),
-
-  laugh: make(
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M8 14A5 5 0 0 0 16 14" />
-      {dot(9, 10)}
-      {dot(15, 10)}
     </>
   ),
 
@@ -675,32 +649,13 @@ const Icons = {
     { color: '#2d5a87' }
   ),
 
-  palette: make(
-    <>
-      <path d="M20.46 15.08A9 9 0 1 0 15.08 20.46A4 4 0 0 0 20.46 15.08Z" />
-      {dot(7, 13.5)}
-      {dot(9, 8.5)}
-      {dot(14, 6.5)}
-      {dot(18, 10)}
-    </>
-  ),
-
-  party: PARTY_ICON,
-  partyPopper: PARTY_ICON,
+  party: make(PARTY),
 
   phone: make(
     <>
       <path d="M9 3 15 3A2 2 0 0 1 17 5L17 18A2 2 0 0 1 15 20L9 20A2 2 0 0 1 7 18L7 5A2 2 0 0 1 9 3Z" />
       <path d="M10 6 14 6" />
       {dot(12, 17)}
-    </>
-  ),
-
-  pieChart: make(
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 12 12 3" />
-      <path d="M12 12 18.36 18.36" />
     </>
   ),
 
@@ -834,13 +789,6 @@ const Icons = {
     </>
   ),
 
-  thumbsUp: make(
-    <>
-      <path d="M7 10 18 10 18 20 7 20Z" />
-      <path d="M7 10 7 6 11 2 11 10" />
-    </>
-  ),
-
   trash: make(
     <>
       <path d="M3 6 21 6" />
@@ -860,13 +808,6 @@ const Icons = {
     <>
       <path d="M3 6 10 13 14 9 21 16" />
       <path d="M15 16 21 16 21 10" />
-    </>
-  ),
-
-  upload: make(
-    <>
-      <path d="M12 20 12 5" />
-      <path d="M7 10 12 5 17 10" />
     </>
   ),
 
@@ -893,13 +834,6 @@ const Icons = {
       <path d="M3 14.5 21 14.5 21 20.5 3 20.5Z" />
       <path d="M5 14.5 5 2.5 19 2.5 19 14.5" />
       <path d="M8.75 8.25 11 10.5 15.25 6.25" />
-    </>
-  ),
-
-  wave: make(
-    <>
-      <path d={gull(8, 13, 4)} />
-      <path d={gull(17, 10, 3)} />
     </>
   ),
 

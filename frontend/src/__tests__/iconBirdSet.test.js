@@ -419,7 +419,7 @@ describe('the second pass', () => {
     expect([...draw('image').querySelectorAll('path')].map((p) => p.getAttribute('d'))).toContain('M7 9.75 9 7.75 11 9.75'); // ... for a gull
   });
 
-  test('the gull stays a spice: five glyphs at most draw one', () => {
+  test('the gull stays a spice: only three glyphs draw one', () => {
     const SRC_ICONS = read('components', 'ui', 'Icons.js');
     const keysWithGull = Object.keys(Icons).filter((key) => {
       const start = SRC_ICONS.indexOf(`\n  ${key}: `);
@@ -430,7 +430,7 @@ describe('the second pass', () => {
       const body = (end < 0 ? rest : rest.slice(0, end)).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
       return /gull\(/.test(body) || /PRO_ICON/.test(body);
     });
-    expect(keysWithGull.sort()).toEqual(['activity', 'image', 'pro', 'wave']);
+    expect(keysWithGull.sort()).toEqual(['activity', 'image', 'pro']);
   });
 
   test('vote is a ballot going into a box, not a checkbox', () => {
