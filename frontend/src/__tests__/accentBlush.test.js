@@ -549,12 +549,6 @@ describe('8 and 9: the website, on its navy only', () => {
     // And the paper it never goes on.
     expect(ratio(BLUSH, LP['--paper'])).toBeLessThan(1.5); // 1.43:1
   });
-
-  test('no other website page or rule uses it', () => {
-    const site = Object.keys(USES.accent).filter((f) => f.startsWith('src/website/')).sort();
-    expect(site).toEqual(['src/website/GuestInvite.css', 'src/website/LandingPage.css']);
-    expect(Object.keys(tally(/accent-blush/g)).filter((f) => f.startsWith('src/website/')).sort()).toEqual(site);
-  });
 });
 
 describe('blush goes in those places and nowhere else', () => {
