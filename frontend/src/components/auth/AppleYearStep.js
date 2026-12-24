@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthError, ageFromDob } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
 
-// A brand-new Apple account is answered 403 {needsDob, dobGranularity:'year'}, because
-// Apple never sends a birth year.
+// Apple never sends a birth year, so a new account is answered 403 {needsDob,
+// dobGranularity:'year'}.
 export function useAppleYearStep({ fieldId, onSuccess, provider = 'Apple' }) {
   const [step, setStep] = useState(null);
   const [error, setError] = useState('');
@@ -19,15 +19,13 @@ export function useAppleYearStep({ fieldId, onSuccess, provider = 'Apple' }) {
     setError('');
   }, []);
 
-  // The creation 403 arrived with credentials that can be sent again.
   const hold = useCallback((resume) => {
     resumeRef.current = resume;
     setError('');
     setStep('resume');
   }, []);
 
-  // The creation 403 arrived with nothing held, so there is nothing to send
-  // again: the step opens with the Apple button, which carries the year.
+  // Nothing held: the step opens with the Apple button, which carries the year.
   const retap = useCallback((message) => {
     resumeRef.current = null;
     setError(message || '');
@@ -38,19 +36,16 @@ export function useAppleYearStep({ fieldId, onSuccess, provider = 'Apple' }) {
     if (step !== 'resume') return;
     const field = document.getElementById(fieldId);
     if (!field) return;
-    // preventScroll off on purpose: focusing is also what brings the field into view on a
-    // short screen.
+    // Focusing also brings the field into view on a short screen.
     field.focus();
     if (typeof field.scrollIntoView === 'function') field.scrollIntoView({ block: 'center' });
   }, [step, fieldId]);
 
-  // Continue on the Apple step: the same credentials, now with the year.
   const continueWith = async (birthYear) => {
     if (busy) return;
     setError('');
     const sendDob = birthYearToDob(birthYear);
-    // Two local checks, the same two the sign-up form makes: an empty field, and a year
-    // nobody alive can have.
+    // An empty field, and a year nobody alive can have.
     if (!sendDob) {
       setError('Add the year you were born.');
       document.getElementById(fieldId)?.focus();
@@ -73,11 +68,9 @@ export function useAppleYearStep({ fieldId, onSuccess, provider = 'Apple' }) {
       leave();
       onSuccess(data.user);
     } catch (err) {
-      // Closed while this was in flight: the screen has moved on, so the
-      // refusal changes nothing on it, and nothing held is put back.
+      // Closed while in flight: the screen has moved on.
       if (leftRef.current !== visit) return;
-      // Provably never reached Flock (offline, or a captive portal answered): the same
-      // credentials are still good, so Continue stays and can be tapped again.
+      // Never reached Flock, so the same credentials are still good.
       if ((err?.isOffline || err?.isCaptivePortal) && !err?.expired) {
         resumeRef.current = resume;
         setError(err.message);
@@ -89,8 +82,7 @@ export function useAppleYearStep({ fieldId, onSuccess, provider = 'Apple' }) {
         setError(`${provider} sign-in timed out, so ${provider} needs to check it is you again. Tap Continue to open it. Your year is still filled in.`);
         return;
       }
-      // Otherwise the credentials are gone. Put the provider's button back;
-      // it carries the year now, so one more sheet finishes the account.
+      // The credentials are gone. The provider's button carries the year now.
       setStep('retap');
       const status = err?.status;
       const timedOut = err?.expired || err?.isTimeout || status === 401 || status === 503 || !status;
@@ -105,7 +97,6 @@ export function useAppleYearStep({ fieldId, onSuccess, provider = 'Apple' }) {
   return { step, error, setError, busy, hold, retap, leave, continueWith };
 }
 
-// The step itself: what is being asked, and the field to answer it in.
 export default function AppleYearStep({ idPrefix, provider = 'apple', error, value, onChange, hint }) {
   const id = `${idPrefix}-${provider}`;
   return (
@@ -125,7 +116,6 @@ export default function AppleYearStep({ idPrefix, provider = 'apple', error, val
   );
 }
 
-// Continue, the screen's one filled button while the step holds a sign-in.
 export function AppleStepContinue({ busy, busyLabel, onClick }) {
   return (
     <button type="button" className="auth-primary" disabled={busy} onClick={onClick}>
