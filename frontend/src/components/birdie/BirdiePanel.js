@@ -1,4 +1,3 @@
-// Birdie's chat: the panel and the full-screen view.
 import { liftNestField, dropNestField } from '../../lib/nestKeyboard';
 import React, { useEffect, useRef } from 'react';
 import Icons from '../ui/Icons';
@@ -9,21 +8,17 @@ import { GoogleMapsMark } from '../ui/GoogleCredit';
 import { birdieBackText } from '../../lib/meterResets';
 import { venuesByMention } from '../../lib/birdieCardOrder';
 import { landingTop, awayFromEnd } from '../../lib/threadLanding';
-// A venue's deal on its card, the line a vote option draws too.
 import VenueDealLine from '../venue/VenueDealLine';
 import { eventWhenLine } from '../../lib/venueEvents';
 import { nightIcon } from '../../lib/nightsNear';
-// How busy a place usually is on the later day an answer is about.
 import UsualNightStrip from '../venue/UsualNightStrip';
-// What the card's open pill says: right now, later today, or that day.
 import { cardOpenPill } from '../../lib/cardOpenPill';
 import { isLaterDay } from '../../lib/usualNight';
 import { venueCardFor } from '../../lib/planAsDm';
 import { initialOf } from '../../lib/initialOf';
 import { voteClosedIn } from '../../lib/voteClosed';
 
-// The consent question's two answers, drawn the same: neither is the filled one (the
-// consent block, below, says why).
+// Drawn the same: neither answer is the filled one.
 const consentChoice = {
   flex: 1,
   minHeight: '44px',
@@ -36,14 +31,11 @@ const consentChoice = {
   fontWeight: '600',
 };
 
-// When today's free messages come back, in the reader's own clock
-// (lib/meterResets.js, shared with the Pro sheet so the two never disagree).
+// In the reader's own clock (lib/meterResets.js, shared with the Pro sheet).
 function chirpsBackText(aiResetsAt) {
   return birdieBackText(aiResetsAt);
 }
 
-// The thread's own top padding: an answer that lands at the top keeps the gap
-// the first message has.
 const THREAD_TOP_GAP_PX = 12;
 
 // Read off the laid-out rows, so the answer's venue cards count toward its height.
@@ -124,11 +116,9 @@ export default function BirdiePanel({
   const isInline = presentation === 'inline';
   // How wide a venue card may run.
   const venueCardMax = isInline ? 'none' : '280px';
-  // And in the page they are flat, the Nest's own card: no border, no shadow, its 12px
-  // radius.
+  // In the page they are flat, like the Nest's own card.
   const venueCardSurface = isInline ? { borderRadius: 'var(--r-md)', border: 'none', boxShadow: 'none' } : null;
-  // Inline shows the latest exchange: the reader's last question and what
-  // came after it. Older turns are a tap away in the full screen.
+  // Older turns are a tap away in the full screen.
   let inlineFrom = 0;
   for (let k = aiMessages.length - 1; k >= 0; k -= 1) {
     if (aiMessages[k].role === 'user') { inlineFrom = k; break; }
@@ -145,7 +135,6 @@ export default function BirdiePanel({
     if (!el || typeof document === 'undefined') return;
     const active = document.activeElement;
     if (!active || active === document.body || active.isConnected === false) el.focus({ preventScroll: true });
-    // The question is taller than the field it replaces, and its answers opened under the page's edge.
     const box = getPageScroller ? getPageScroller() : null;
     if (!box || !consentAnswersRef.current) return;
     const under = consentAnswersRef.current.getBoundingClientRect().bottom + 24 - box.getBoundingClientRect().bottom;
@@ -160,7 +149,7 @@ export default function BirdiePanel({
     }
   }, [isAiPanel, isAiFullscreen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Now: your own question pins to the end, with Birdie's typing dots under it.
+  // Your own question pins to the end, with Birdie's typing dots under it.
   useEffect(() => {
     if (!isInline) return;
     const seen = aiMsgCountRef.current;
@@ -209,7 +198,6 @@ export default function BirdiePanel({
     });
   }, [aiMessages, aiTyping, isAiPanel, isAiFullscreen, isInline, aiChatEndRef, aiMsgCountRef]);
 
-  // The reader's own scrolling: away from the end on purpose, or back at it.
   const onThreadScroll = (e) => {
     const box = e.currentTarget;
     const auto = threadAutoTopRef.current;
@@ -220,8 +208,7 @@ export default function BirdiePanel({
 
   return (
       <div data-birdie-inline={isInline ? '' : undefined} onClick={isInline ? undefined : (e) => { if (e.target === e.currentTarget) closeAiChat(); }} style={isInline ? undefined : {
-        /* The panel keeps pointerEvents 'none' on the backdrop so the screen underneath
-           is still usable while it is open. */
+        /* The backdrop takes no pointer events, so the screen underneath stays usable. */
         position: 'absolute',
         inset: 0,
         backgroundColor: isAiFullscreen ? 'rgba(0,0,0,0.8)' : 'transparent',
@@ -230,8 +217,7 @@ export default function BirdiePanel({
         justifyContent: isAiPanel ? 'flex-start' : 'stretch',
         zIndex: 50,
         pointerEvents: isAiPanel ? 'none' : 'auto',
-        /* The same curve as `.kb-lift`, written out because this element has its own
-           transition. */
+        /* The same curve as `.kb-lift`: this element has its own transition. */
         paddingBottom: isAiFullscreen ? 'var(--kb-inset, 0px)' : undefined,
         transition: 'background-color 0.3s ease, padding-bottom 250ms cubic-bezier(0.38, 0.7, 0.125, 1)',
       }}>
@@ -241,8 +227,7 @@ export default function BirdiePanel({
           width: isAiFullscreen ? '100%' : 'calc(100% - 24px)',
           maxWidth: isAiPanel ? '360px' : '100%',
           height: isAiFullscreen ? '85%' : '55%',
-          /* The docked panel is absolutely positioned, which a backdrop's padding cannot
-             move, so it takes the keyboard directly. */
+          /* Absolutely positioned, so a backdrop's padding cannot move it. */
           minHeight: isAiPanel ? 'min(380px, calc(100% - var(--kb-height, 0px) - 72px))' : undefined,
           maxHeight: isAiPanel ? 'min(520px, calc(100% - var(--kb-height, 0px) - 72px))' : undefined,
           display: 'flex',
@@ -255,16 +240,13 @@ export default function BirdiePanel({
           boxShadow: isAiPanel ? '0 12px 48px rgba(0,0,0,0.25), 0 4px 16px rgba(0,0,0,0.12)' : 'none',
           border: isAiPanel ? '1px solid var(--border-subtle)' : 'none',
           pointerEvents: 'auto',
-          /* Size and place only, on the keyboard's own curve (.kb-lift in index.css), so
-             the docked panel rides the keys and a switch to full screen moves with them. */
+          /* Size and place only, on the keyboard's own curve (.kb-lift in index.css). */
           transition: 'width 0.25s cubic-bezier(0.38, 0.7, 0.125, 1), height 0.25s cubic-bezier(0.38, 0.7, 0.125, 1), border-radius 0.25s cubic-bezier(0.38, 0.7, 0.125, 1), bottom 0.25s cubic-bezier(0.38, 0.7, 0.125, 1)',
           animation: 'birdieExpand 0.25s var(--ease-out)',
           overflow: 'hidden',
         }}>
           {!isInline && <DialogBehavior modal={isAiFullscreen} onClose={closeAiChat} label="Birdie" />}
-          {/* Header, on the card's own surface with a hairline under it. The controls are painted
-              at 32px, 8px apart, so their 44px hit boxes (.hit44) do not overlap. Not drawn inline,
-              where the Nest's section carries its own heading. */}
+          {/* Drawn at 32px, 8px apart, so the 44px hit boxes do not overlap. */}
           {!isInline && (
           <div style={{ padding: isAiPanel ? '10px 12px' : '12px', borderBottom: '1px solid var(--divider)', background: 'var(--bg-card-solid)', borderRadius: isAiFullscreen ? 'var(--r-xl) var(--r-xl) 0 0' : 'var(--r-xl) var(--r-xl) 0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 }}>
             {/* minWidth 0 and a one-line subtitle. The header gained a third
@@ -272,8 +254,7 @@ export default function BirdiePanel({
                 320px the tagline wrapped to three lines and pushed the header
                 down into a panel that is only 55% of the screen tall. */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
-              {/* No green "online" dot: Birdie is software, always there, and
-                  a presence light is a person's cue. */}
+              {/* No "online" dot: Birdie is software. */}
               <div style={{ width: isAiPanel ? '34px' : '40px', height: isAiPanel ? '34px' : '40px', borderRadius: '50%', background: isDark ? '#162046' : '#e8eaf0', overflow: 'hidden', flexShrink: 0 }}>
                 <img src={isDark ? "/birdie-avatar.png" : "/birdie-avatar-light.png"} alt="Birdie" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               </div>
@@ -295,26 +276,21 @@ export default function BirdiePanel({
                   {Icons.plus('var(--text-primary)', 14)}
                 </button>
               )}
-              {/* Expand/Collapse toggle */}
               <button aria-label="Toggle full screen" className="hit44" onClick={toggleAiFullscreen} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--bg-inset)', border: 'none', color: 'var(--text-primary)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 {(isAiFullscreen ? Icons.minimize : Icons.maximize)('currentColor', 14)}
               </button>
-              {/* Close */}
               <button aria-label="Close" className="hit44" onClick={closeAiChat} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--bg-inset)', border: 'none', color: 'var(--text-primary)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.x('var(--text-primary)', 14)}</button>
             </div>
           </div>
           )}
 
-          {/* Asked once, before the first message. App Store Guideline 5.1.2(i): personal data goes
-              to a third-party AI only with the person's permission. It names the provider and every
-              kind of data a turn can carry, as the privacy policy does, and nothing reaches Gemini
-              until Allow has landed on the server. The thread, the chips and the box are not
-              mounted while it shows (the words typed wait in aiInputValueRef). Not now closes
-              Birdie, and the question comes back the next time. */}
+          {/* Asked once, before the first message. App Store Guideline 5.1.2(i): it names the
+              provider and every kind of data a turn can carry, and nothing reaches Gemini until
+              Allow has landed on the server. The thread and the box are not mounted while it
+              shows. */}
           {!birdieConsented ? (
             <div className={isInline ? undefined : 'birdie-bg'} style={isInline ? { backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '16px' } : { flex: 1, minHeight: 0, padding: '12px', display: 'flex', flexDirection: 'column', position: 'relative' }}>
-              {/* The sheets keep their centred card. In them the words scroll and the two answers
-                  stay on screen. */}
+              {/* The words scroll and the two answers stay on screen. */}
               <div ref={consentRef} tabIndex={-1} role="group" aria-labelledby="birdie-consent-title" style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: isInline ? 'flex-start' : 'center', gap: '10px', maxWidth: isInline ? 'none' : '320px', minHeight: 0, margin: '0 auto', padding: '4px 4px 8px', textAlign: isInline ? 'left' : 'center', outline: 'none' }}>
                 <div data-birdie-consent-words="" style={isInline ? { display: 'contents' } : { flex: '0 1 auto', minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
                 <BirdieStill size={isAiPanel || isInline ? 64 : 96} eager />
@@ -333,33 +309,27 @@ export default function BirdiePanel({
               </div>
             </div>
           ) : (<>
-          {/* Messages */}
           <div ref={threadRef} onScroll={isInline ? undefined : onThreadScroll} data-birdie-thread="" className={isInline ? undefined : 'birdie-bg'} style={isInline ? undefined : { flex: 1, padding: '12px', overflowY: 'auto', position: 'relative' }}>
-            {/* Inline, older turns are one tap away in the full screen. */}
             {isInline && inlineFrom > 0 && (
               <button type="button" onClick={toggleAiFullscreen} style={{ display: 'block', minHeight: '44px', padding: 0, margin: '-8px 0 4px', border: 'none', background: 'none', color: 'var(--accent-purple-text)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer' }}>
                 Earlier in this chat ({inlineFrom})
               </button>
             )}
-            {/* Once the chat starts he steps aside: a whisper behind the
-                thread rather than a second thing to read. */}
+            {/* A whisper behind the thread. */}
             {!isInline && aiMessages.length > 0 && (
               <div style={{ position: 'absolute', inset: 0, zIndex: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: isDark ? 0.12 : 0.07, pointerEvents: 'none' }}>
                 <BirdieBird size={isAiPanel ? 148 : 200} />
               </div>
             )}
 
-            {/* Empty state: Birdie, then the greeting, then the chips — one stack in
-                normal flow so nothing overlaps him. */}
+            {/* In normal flow so nothing overlaps him. */}
             {!isInline && aiMessages.length === 0 && (
               <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '0 16px 12px', pointerEvents: 'none', zIndex: 1 }}>
                 <BirdieBird size={isAiPanel ? 120 : 168} style={{ marginBottom: '2px' }} />
                 <p style={{ fontSize: isAiPanel ? 'var(--t-label)' : 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)', margin: 0, textAlign: 'center' }}>Hi, I'm Birdie.</p>
-                {/* This is the one screen a first-time user reads before typing, so it
-                    says it here, in the same words as the Terms so the two cannot drift. */}
+                {/* The same words as the Terms, so the two cannot drift. */}
                 <p style={{ fontSize: isAiPanel ? 'var(--t-micro)' : 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, textAlign: 'center', maxWidth: '280px', lineHeight: 1.5 }}>Ask where to go and how busy it gets. Birdie is an assistant built on Google's Gemini. Its answers are generated and can be wrong.</p>
-                {/* No chips while the day's messages are spent: each one sends,
-                    and a send that cannot go through is a dead button. */}
+                {/* No chips while the day's messages are spent: each one sends. */}
                 {!outOfChirps && (
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'center', pointerEvents: 'auto' }}>
                   {aiSuggestedQuestions.slice(0, isAiPanel ? 2 : 4).map((q, i) => (
@@ -375,11 +345,8 @@ export default function BirdiePanel({
 
             {aiMessages.map((msg, i) => (isInline && i < inlineFrom ? null : (
               <React.Fragment key={i}>
-              {/* The server takes the last 24 messages and this client sends exactly
-                  that, so past 24 the oldest of the thread stop being read. */}
-              {/* aiMemoryCutIndex marks the oldest message that survives the NEXT send,
-                  so at exactly 24 messages the line appears while all 24 are still being
-                  read. */}
+              {/* The server reads the last 24 messages. aiMemoryCutIndex marks the oldest that
+                  survives the NEXT send. */}
               {aiMemoryCut > 0 && i === aiMemoryCut && (
                 <div style={{ position: 'relative', zIndex: 2, margin: '2px 0 12px', paddingTop: '8px', borderTop: '1px solid var(--divider)' }}>
                   <p style={{ margin: 0, fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', textAlign: 'center', lineHeight: 1.45 }}>
@@ -409,21 +376,16 @@ export default function BirdiePanel({
                   {isInline && msg.role !== 'user' && i === aiMessages.length - 1 && (
                     <p data-birdie-disclosure-inline="" style={{ margin: '6px 0 0', fontSize: 'var(--t-label)', fontWeight: '500', color: 'var(--text-secondary)' }}>Answers are generated and can be wrong.</p>
                   )}
-                  {/* Venue Cards from AI */}
-                  {/* Navigation button from AI */}
                   {msg.navigate && (
                     <button className="hit44" onClick={() => {
                       const nav = msg.navigate;
-                      // 'profile' is the same class of drift as the 'chats' clamp below,
-                      // and the server allowlist still admits it (routes/ai.js
-                      // pick(toolInput.screen, [...'profile'])).
+                      // The server allowlist still admits 'profile' (routes/ai.js).
                       if (nav.screen === 'profile') {
                         setCurrentTab('profile');
                         setCurrentScreen('main');
                       } else if (nav.screen) setCurrentScreen(nav.screen);
                       else setCurrentScreen('main');
-                      // The server strings are fixed; this clamp keeps an already-cached
-                      // model answer working too.
+                      // For an answer cached before the server's names were fixed.
                       if (nav.tab) setCurrentTab(nav.tab === 'chats' ? 'chat' : nav.tab);
                       if (nav.profile_section === 'safety') { setProfileScreen('safety'); loadTrustedContacts(); }
                       else if (nav.profile_section === 'payment') setProfileScreen('payment');
@@ -440,7 +402,6 @@ export default function BirdiePanel({
                         {msg.flockDraft.event_time ? formatEventTime(msg.flockDraft.event_time) : 'Time still open'}
                         {msg.flockDraft.venue ? ` \u00b7 ${msg.flockDraft.venue.name}` : ''}
                       </p>
-                      {/* Once it has started its plan the card opens that plan. */}
                       {msg.flockDraft.startedFlockId ? (
                         <button className="hit44" onClick={() => { setSelectedFlockId(msg.flockDraft.startedFlockId); setCurrentScreen('chatDetail'); closeAiChat(); }} style={{ marginTop: '10px', width: '100%', padding: '10px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-default)', background: 'transparent', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>
                           Started. Open it
@@ -470,17 +431,13 @@ export default function BirdiePanel({
                   {msg.venues && msg.venues.length > 0 && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '8px' }}>
                       {venuesByMention(msg.venues, msg.text).map((v, vi) => {
-                        // When Birdie hasn't checked this venue, the card simply has no
-                        // crowd row; a number derived from the venue's name is a lie, not
-                        // a design.
+                        // No crowd row unless Birdie checked this venue.
                         const crowd = typeof v.crowd === 'number' ? v.crowd : null;
                         const crowdColor = crowd == null ? null : crowd > 84 ? 'var(--accent-red-text)' : crowd > 39 ? 'var(--accent-amber-text)' : 'var(--accent-green-text)';
                         const crowdBar = crowd == null ? null : crowd > 84 ? '#EF4444' : crowd > 39 ? '#F59E0B' : '#22C55E';
-                        // photo_url is a proxy ref path from the backend — the
-                        // old place-id URL never resolved (proxy takes ?ref=).
+                        // photo_url is a proxy path from the backend (?ref=).
                         const photoUrl = v.photo_url ? `${BASE_URL}${v.photo_url}` : null;
-                        // "Open", "Opens 5 PM", "Closed", nothing about now
-                        // on a card about another day (lib/cardOpenPill.js).
+                        // Nothing about now on a card about another day (lib/cardOpenPill.js).
                         const pill = cardOpenPill(v);
                         const pillBg = pill && (pill.tone === 'open' ? 'var(--accent-green-bg)' : pill.tone === 'later' ? 'var(--accent-amber-bg)' : 'var(--accent-red-bg)');
                         const pillInk = pill && (pill.tone === 'open' ? 'var(--accent-green-text)' : pill.tone === 'later' ? 'var(--accent-amber-text)' : 'var(--accent-red-text)');
@@ -498,7 +455,6 @@ export default function BirdiePanel({
                               )}
                             </div>
 
-                            {/* One meta line: price · rating · street */}
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', minWidth: 0 }}>
                               {v.price_level > 0 && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '500', flexShrink: 0 }}>{'$'.repeat(v.price_level)}</span>}
                               {v.rating && (
@@ -511,12 +467,9 @@ export default function BirdiePanel({
                               )}
                             </div>
 
-                            {/* The venue's deal, the one its page leads with for this
-                                person (the server's choice, per person), drawn the way a
-                                vote option draws it. */}
+                            {/* The server's choice, per person. */}
                             {v.deal && <VenueDealLine deal={v.deal} iconColor={colors.steel} style={{ marginTop: '6px' }} />}
 
-                            {/* What is on there, when the answer is about that. */}
                             {v.on && (
                               <p data-night-line="" style={{ margin: '6px 0 0', fontSize: 'var(--t-meta)', lineHeight: 1.3, color: 'var(--text-tertiary)', overflowWrap: 'anywhere' }}>
                                 <span aria-hidden="true" style={{ display: 'inline-flex', verticalAlign: '-2px', marginRight: '4px' }}>{Icons[nightIcon(v.on.title)](colors.steel, 12)}</span>
@@ -525,10 +478,8 @@ export default function BirdiePanel({
                               </p>
                             )}
 
-                            {/* A live number, when there is one, keeps its row. */}
                             {crowd == null && v.usual && <UsualNightStrip usual={v.usual} style={{ marginTop: '10px' }} />}
 
-                            {/* Crowd row — only when Birdie actually checked */}
                             {crowd != null && (
                               <div style={{ marginTop: '10px' }}>
                                 <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: '4px' }}>
@@ -557,14 +508,8 @@ export default function BirdiePanel({
                         </div>
                         );
                       })}
-                      {/* A searched place is Google Maps data, so a set with one ends on
-                          Google's attribution (components/ui/GoogleCredit.js); a place that
-                          only has something on is not, and carries no types.
-                          No per-photo credit: the cards' photos are thumbnails
-                          and Details opens the venue sheet, which credits its
-                          photo in full. The credit is also kept out of what
-                          Birdie's model reads, since a display name is anybody's
-                          text. */}
+                      {/* A searched place is Google Maps data; one that only has something on
+                          is not. The photos are thumbnails, and Details credits them in full. */}
                       {msg.venues.some((v) => v.types || !v.on) && (
                         <div style={{ display: 'flex', justifyContent: 'flex-end', maxWidth: venueCardMax }}>
                           <GoogleMapsMark />
@@ -577,7 +522,6 @@ export default function BirdiePanel({
               </React.Fragment>
             )))}
 
-            {/* The still bird and what is happening, in words. */}
             {aiTyping && (
               <div data-birdie-working="" role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: '8px', position: 'relative', zIndex: 1 }}>
                 <BirdieStill size={40} eager />
@@ -587,9 +531,8 @@ export default function BirdiePanel({
             <div ref={aiChatEndRef} />
           </div>
 
-          {/* Suggested Questions — mid-conversation only; the empty state
-              carries its own chips under the bird. With the keys up on a small phone these give
-              way, and scroll, so the box being typed in stays on screen. */}
+          {/* With the keys up on a small phone these give way, so the box being typed in stays
+              on screen. */}
           {!isInline && !aiTyping && aiMessages.length > 0 && !outOfChirps && (
             <div data-birdie-suggestions="" style={{ padding: isAiPanel ? '6px 10px' : '8px 12px', borderTop: '1px solid var(--divider)', backgroundColor: 'var(--bg-tertiary)', minHeight: 0, overflowY: 'auto' }}>
               {isAiFullscreen && <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: '0 0 6px' }}>Try asking</p>}
@@ -605,19 +548,15 @@ export default function BirdiePanel({
           )}
 
           <div data-nest-birdie-field={isInline ? '' : undefined} style={isInline ? { marginTop: '10px' } : { flexShrink: 0, padding: isAiFullscreen ? '8px 12px calc(10px + var(--safe-bottom))' : '8px 12px 10px', backgroundColor: 'var(--bg-card-solid)' }}>
-            {/* The field sets no outline; the box draws its keyboard ring
-                on its own edge (index.css .birdie-compose-box). */}
+            {/* The box draws the keyboard ring on its own edge (index.css .birdie-compose-box). */}
             <div className="birdie-compose-box" style={isInline ? { borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-card-solid)', padding: '4px 4px 4px 6px' } : { borderRadius: 'var(--r-xl)', backgroundColor: 'var(--bg-tertiary)', padding: '6px' }}>
-              {/* Text input row */}
               <div style={{ display: 'flex', alignItems: 'flex-end', gap: '0', padding: '0 2px 0 10px' }}>
                 {/* maxLength is the server's own per-message ceiling. */}
-                {/* defaultValue off the ref, not a literal empty string. */}
                 <input aria-label="Ask Birdie" enterKeyHint="send" ref={aiInputRef} onFocus={isInline ? liftNestField : undefined} onBlur={isInline ? dropNestField : undefined} type="text" defaultValue={aiInputValueRef.current || ''} maxLength={AI_CHAT_MAX_MESSAGE_CHARS} onInput={(e) => { aiInputValueRef.current = e.target.value; const has = !!e.target.value; if (has !== aiInputHasTextRef.current) { aiInputHasTextRef.current = has; setAiInputHasText(has); } }} onKeyDown={(e) => e.key === 'Enter' && sendAiMessage()} placeholder={isInline ? 'Ask a follow-up' : 'Ask about a place or a night out'} style={{ flex: 1, padding: '11px 0', backgroundColor: 'transparent', color: 'var(--text-primary)', border: 'none', fontSize: 'var(--t-body)', outline: 'none', fontWeight: '500', lineHeight: '1.4' }} autoComplete="off" />
                 <button aria-label="Send" className="hit44" onClick={sendAiMessage} disabled={!canSendAi} style={{ width: '34px', height: '34px', minWidth: '34px', borderRadius: 'var(--r-pill)', border: 'none', background: canSendAi ? '#1e293b' : 'transparent', color: 'white', cursor: canSendAi ? 'pointer' : 'default', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'background-color 0.15s ease, opacity 0.15s ease', opacity: canSendAi ? 1 : 0.4 }}>
                   {Icons.send('currentColor', 16)}
                 </button>
               </div>
-              {/* Say so, say when they come back, and offer the one thing that lifts it. */}
               {outOfChirps ? (
                 <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 4px 2px 10px', borderTop: '1px solid var(--border-subtle)', marginTop: '4px' }}>
                   <p style={{ flex: 1, minWidth: 0, margin: 0, fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
@@ -643,14 +582,12 @@ export default function BirdiePanel({
                   </button>
                 ))}
                 <div style={{ flex: 1 }} />
-                {/* Free-tier meter surfaces only when it's about to matter. */}
                 {entitlements?.paywallEnabled && !isPro && aiRemaining != null && aiRemaining <= 5 ? (
                   <span style={{ flexBasis: '100%', padding: '2px 10px 0', fontSize: 'var(--t-meta)', color: aiRemaining === 0 ? 'var(--accent-red-text)' : 'var(--text-tertiary)', fontWeight: '500' }}>
                     {aiRemaining === 0 ? (aiResetsAt ? `Out of chirps until ${new Date(aiResetsAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : 'Out of chirps today') : `${aiRemaining} chirp${aiRemaining === 1 ? '' : 's'} left today`}
                   </span>
                 ) : aiMessages.length > 0 ? (
-                  /* Before one, the empty state's own sentence says it in the Terms'
-                     words, and this line under it said it a second time on one screen. */
+                  /* Not before a first message: the empty state's own sentence says it. */
                   <span data-birdie-disclosure="" style={{ flexBasis: '100%', padding: '2px 10px 0', fontSize: 'var(--t-label)', color: 'var(--text-secondary)', fontWeight: '500' }}>Answers are generated and can be wrong.</span>
                 ) : null}
               </div>
@@ -665,12 +602,10 @@ export default function BirdiePanel({
           )}
           </>)}
 
-          {/* It sizes itself, up to the panel's height less a strip of the dimmed answer above,
-              with its own scroll. Held to 60% it cut off "Start a flock here" on a 380px panel. */}
+          {/* Sizes itself, up to the panel's height, with its own scroll. */}
           {aiShareVenue && (() => {
             const card = venueCardFor({ ...aiShareVenue, photo_url: aiShareVenue.photo_url ? `${BASE_URL}${aiShareVenue.photo_url}` : null });
-            // The people this account already messages, newest first as the Messages tab
-            // lists them, at most five.
+            // Newest first, at most five.
             const refused = (map, id) => Boolean(map && (map[String(id)] || map[id]));
             const shareFriends = aiShareVenue._shareToDm ? [] : (Array.isArray(directMessages) ? directMessages : [])
               .filter((d) => d && d.userId != null && typeof d.name === 'string' && d.name.trim())
@@ -689,7 +624,6 @@ export default function BirdiePanel({
                 </div>
                 <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: '8px' }}>
                   {aiShareVenue._shareToDm ? (
-                    /* DM — navigate to DM tab with venue in clipboard */
                     <div style={{ padding: '20px', textAlign: 'center' }}>
                       <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', marginBottom: '12px' }}>Open your DMs to share <strong>{aiShareVenue.name}</strong></p>
                       <button className="hit44" onClick={() => {
@@ -745,9 +679,8 @@ export default function BirdiePanel({
                             setSelectedDmId(d.userId);
                             setCurrentScreen('dmDetail');
                           }} style={{ width: '100%', padding: '8px 12px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px', textAlign: 'left' }}>
-                            {/* Their photo, as the Messages tab draws it, over the
-                                initial, which shows when there is none or it will not
-                                load. */}
+                            {/* Over the initial, which shows when there is no photo or it will
+                                not load. */}
                             <div aria-hidden="true" style={{ position: 'relative', width: '32px', height: '32px', borderRadius: 'var(--r-pill)', overflow: 'hidden', backgroundColor: 'var(--bg-hover)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--t-label)', fontWeight: '700', flexShrink: 0 }}>
                               {initialOf(d.name)}
                               {typeof d.image === 'string' && d.image && (
