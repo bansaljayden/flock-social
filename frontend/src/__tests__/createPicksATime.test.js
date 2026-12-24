@@ -218,8 +218,8 @@ describe('the plan page\'s time editor', () => {
   });
 
   test('reads times through the module the form uses', () => {
-    expect(DETAIL_SRC).toContain("import { hourChoicesWith, timeChoiceOf, timeOfChoice } from '../lib/planTime';");
-    expect(CREATE_SRC).toContain("import { hourChoicesWith } from '../lib/planTime';");
+    expect(DETAIL_SRC).toContain("import { hourChoicesWith, nightOf, onNightOf, timeChoiceOf, timeOfChoice } from '../lib/planTime';");
+    expect(CREATE_SRC).toContain("import { hourChoicesWith, hourGoneAt } from '../lib/planTime';");
     expect(DETAIL_SRC).not.toMatch(/\nconst (timeOfChoice|timeChoiceOf|hourChoicesWith) = /);
   });
 });

@@ -6,7 +6,7 @@ import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { lsGet } from '../lib/storage';
 import { guestKeyFor, guestLinkAt, startedPlanHere } from '../lib/guestLink';
 import { inAppBrowser } from '../lib/inAppBrowser';
-import { choiceOfClock } from '../lib/planTime';
+import { choiceOfClock, nightOf } from '../lib/planTime';
 import { wasCalledOff } from '../lib/planNight';
 import { holdConsentBar } from '../lib/consentBarHold';
 import useRestoredPage from '../hooks/useRestoredPage';
@@ -1485,7 +1485,7 @@ export default function GuestInvite() {
   // The same plan for its next such day, filled in on /start.
   const again = finished && !calledOff && !inApp && eventDate ? `/start?${new URLSearchParams({
     plan: flockName,
-    on: WEEKDAYS[eventDate.getDay()].slice(0, 3).toLowerCase(),
+    on: WEEKDAYS[nightOf(eventDate).getDay()].slice(0, 3).toLowerCase(),
     at: `${String(eventDate.getHours()).padStart(2, '0')}:${String(eventDate.getMinutes()).padStart(2, '0')}`,
     ...(flock.chosenVenue ? { where: flock.chosenVenue } : {}),
   })}` : null;

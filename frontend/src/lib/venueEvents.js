@@ -1,5 +1,5 @@
 // A venue's own events, as the venue card and the owner's dashboard print them.
-import { choiceOfClock } from './planTime';
+import { choiceOfClock, hourGoneAt } from './planTime';
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -85,8 +85,7 @@ export const eventPlanWhen = (e, now = new Date()) => {
   if (!day) return null;
   const time = choiceOfClock(e.starts_at);
   const today = localDayString(now);
-  const started = (key) => key === today && !!time
-    && String(e.starts_at).slice(0, 5) <= `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const started = (key) => key === today && !!time && hourGoneAt(time, now);
   const key = localDayString(day);
   if (e.repeats_weekly !== true) {
     if (key < today) return null;

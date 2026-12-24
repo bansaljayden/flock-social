@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { START_DAYS_AHEAD } from '../lib/planLink';
+import { nightOf, onNightOf } from '../lib/planTime';
 
 const two = (n) => String(n).padStart(2, '0');
 const dayOf = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
@@ -8,7 +9,7 @@ const clockOf = (d) => `${two(d.getHours())}:${two(d.getMinutes())}`;
 // What the host of a plan started on the website changes from its link (website/GuestInvite.js).
 // `onSave` is given what differs: { eventTime, place }, with a null place for a vote left open.
 export default function PlanChanges({ id, eventDate, places, pick, weekly, busy, onSave, onSkip, onCancel, onProblem, children }) {
-  const [day, setDay] = useState(() => dayOf(eventDate));
+  const [day, setDay] = useState(() => dayOf(nightOf(eventDate)));
   const [clock, setClock] = useState(() => clockOf(eventDate));
   const [place, setPlace] = useState(pick);
   const [sure, setSure] = useState(null);
@@ -29,8 +30,8 @@ export default function PlanChanges({ id, eventDate, places, pick, weekly, busy,
     if (busy) return;
     const [y, m, d] = day.split('-').map(Number);
     const [h, min] = clock.split(':').map(Number);
-    const moved = day !== dayOf(eventDate) || clock !== clockOf(eventDate);
-    const at = new Date(y, m - 1, d, h, min);
+    const moved = day !== dayOf(nightOf(eventDate)) || clock !== clockOf(eventDate);
+    const at = onNightOf(new Date(y, m - 1, d), h, min);
     if (!day || !clock || Number.isNaN(at.getTime())) { onProblem('Pick a day and a time.'); return; }
     if (moved && at <= now) { onProblem('That time has already passed. Pick a later one.'); return; }
     if (moved && day > dayOf(last)) {
@@ -47,7 +48,7 @@ export default function PlanChanges({ id, eventDate, places, pick, weekly, busy,
           <label className="gi-label" htmlFor="gi-day">Day</label>
           <input
             id="gi-day" className="gi-input" type="date" value={day}
-            min={dayOf(now)} max={dayOf(last)} onChange={(e) => setDay(e.target.value)}
+            min={dayOf(nightOf(now))} max={dayOf(last)} onChange={(e) => setDay(e.target.value)}
           />
         </p>
         <p className="gi-field">

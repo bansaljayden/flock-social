@@ -146,7 +146,7 @@ describe('the nights themselves', () => {
 
   test('every kind of night falls under a chip of its own, and only these under Other', () => {
     const other = new Set(everyNight.map(({ night }) => night[2]).filter((what) => kindsOf(what).includes('other')));
-    expect([...other].sort()).toEqual(['Line dancing', 'Salsa and bachata', 'Salsa night']);
+    expect([...other].sort()).toEqual(['Improv comedy', 'Student ski night', 'Unlimited go-karts']);
     expect(kindsOf('Trivia or music bingo')).toEqual(['trivia', 'bingo']);
     expect(kindsOf('Jazz jam')).toEqual(['music', 'open-mic']);
     expect(kindsOf('Quizzo')).toEqual(['trivia']);
@@ -154,7 +154,9 @@ describe('the nights themselves', () => {
     expect(kindsOf('DJ ice skating')).toEqual(['skating']);
     expect(kindsOf('Trivia and game night')).toEqual(['trivia', 'games']);
     expect(kindsOf('Game show')).toEqual(['trivia']);
-    expect(kindsIn(areaOf('connecticut'))).toEqual([['trivia', 'Trivia']]);
+    expect(kindsOf('Glow jump night')).toEqual(['climbing']);
+    expect(kindsOf('Salsa and bachata')).toEqual(['dancing']);
+    expect(kindsIn(areaOf('harford-county'))).toEqual([['trivia', 'Trivia'], ['karaoke', 'Karaoke'], ['bingo', 'Bingo']]);
   });
 
   test('hours read the way people say them', () => {
@@ -324,7 +326,7 @@ describe('the title and description each page is found by', () => {
       expect([title, title.length <= 60, title.endsWith(' | Flock')]).toEqual([title, true, true]);
       expect([description, description.length >= 50 && description.length <= 155, /[.]$/.test(description), /[—|]/.test(description)]).toEqual([description, true, true, false]);
       const has = new Set(kindsIn(area).map(([id]) => id));
-      for (const [word, id] of [['live music', 'music'], ['karaoke', 'karaoke'], ['bingo', 'bingo'], ['open mics', 'open-mic']]) {
+      for (const [word, id] of [['live music', 'music'], ['karaoke', 'karaoke'], ['bingo', 'bingo'], ['open mics', 'open-mic'], ['bowling', 'bowling'], ['skating', 'skating'], ['climbing', 'climbing'], ['dancing', 'dancing'], ['game nights', 'games']]) {
         if (`${heading} ${description}`.includes(word)) expect([area.id, word, has.has(id)]).toEqual([area.id, word, true]);
       }
       titles.add(title);
@@ -362,7 +364,7 @@ describe('the stylesheet does the ordering and the filtering', () => {
   test('each day and each kind has its rules', () => {
     for (const day of DAY_IDS) expect([day, CSS.includes(`.tn-list[data-day="${day}"] .tn-day[data-day="${day}"] .tn-now`)]).toEqual([day, true]);
     const kinds = [...new Set(DATA.areas.flatMap((a) => kindsIn(a).map(([id]) => id)))];
-    expect(kinds.sort()).toEqual(['bingo', 'bowling', 'games', 'karaoke', 'music', 'open-mic', 'other', 'skating', 'trivia']);
+    expect(kinds.sort()).toEqual(['bingo', 'bowling', 'climbing', 'dancing', 'games', 'karaoke', 'music', 'open-mic', 'other', 'skating', 'trivia']);
     for (const kind of kinds) {
       expect(CSS).toContain(`.tn-list[data-show="${kind}"] a.tn-kind[data-kind="${kind}"]`);
       expect(CSS).toContain(`.tn-list[data-show="${kind}"] .tn-row:not([data-kind~="${kind}"])`);

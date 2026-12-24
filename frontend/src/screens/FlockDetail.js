@@ -1,7 +1,7 @@
 // A plan's page: roster, RSVPs, venue, votes, time, check-in and the recap.
 import React from 'react';
 import { AnotherTime, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES } from '../components/ui/FormBits';
-import { hourChoicesWith, timeChoiceOf, timeOfChoice } from '../lib/planTime';
+import { hourChoicesWith, nightOf, onNightOf, timeChoiceOf, timeOfChoice } from '../lib/planTime';
 import { submitVenueFeedback, userMessage } from '../services/api';
 import { lsGet } from '../lib/storage';
 import { isNightOver, reportWindowWords, wasCalledOff } from '../lib/planNight';
@@ -44,7 +44,7 @@ const resolveEditTime = (resolveEventTime, day, hour, now = new Date()) => {
   const m = DATE_KEY_RE.exec(String(day || ''));
   if (!m) return resolveEventTime(day, hour, now);
   const { h, min } = timeOfChoice(hour);
-  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), h, min, 0, 0);
+  return onNightOf(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])), h, min);
 };
 const dayChipLabel = (day) => {
   const m = DATE_KEY_RE.exec(String(day || ''));
@@ -53,7 +53,7 @@ const dayChipLabel = (day) => {
 };
 // Tonight at an hour that has gone by is tomorrow, and the chip says so.
 const dayAfterHourPick = (resolveEventTime, day, hour, now = new Date()) => (
-  day === 'Tonight' && !sameLocalDay(resolveEditTime(resolveEventTime, day, hour, now), now) ? 'Tomorrow' : day
+  day === 'Tonight' && nightOf(resolveEditTime(resolveEventTime, day, hour, now)) > now ? 'Tomorrow' : day
 );
 // The same, remembering a day it moved (`moved`): that one comes back to Tonight when the hour
 // picked next is still ahead, where a Tomorrow the person tapped stays.
@@ -66,9 +66,10 @@ const editDayAfterHour = (resolveEventTime, { day, moved }, hour, now = new Date
 // start of today, because Tonight at an hour that has gone by lands on tomorrow as well.
 const dayChipFor = (resolveEventTime, dayChoices, when, hourLabel, now = new Date()) => {
   const dawn = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const hit = dayChoices.find((d) => sameLocalDay(resolveEventTime(d, '11 PM', dawn), when)
-    && sameLocalDay(resolveEditTime(resolveEventTime, d, hourLabel, now), when));
-  return hit || dateKeyOf(when);
+  const night = nightOf(when);
+  const hit = dayChoices.find((d) => sameLocalDay(resolveEventTime(d, '11 PM', dawn), night)
+    && sameLocalDay(nightOf(resolveEditTime(resolveEventTime, d, hourLabel, now)), night));
+  return hit || dateKeyOf(night);
 };
 
 export default function FlockDetail({

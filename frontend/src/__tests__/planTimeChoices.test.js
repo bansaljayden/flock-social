@@ -4,7 +4,7 @@ const { render, screen, fireEvent, cleanup } = require('@testing-library/react')
 
 jest.mock('../services/haptics', () => ({ hapticSelection: jest.fn() }));
 
-const { timeOfChoice, timeChoiceOf, hourChoicesWith, choiceOfClock, clockOfChoice } = require('../lib/planTime');
+const { timeOfChoice, timeChoiceOf, hourChoicesWith, choiceOfClock, clockOfChoice, hourGoneAt, nightOf, onNightOf, resolveEventTime } = require('../lib/planTime');
 const { AnotherTime, FLOCK_HOUR_CHOICES } = require('../components/ui/FormBits');
 
 afterEach(cleanup);
@@ -51,6 +51,51 @@ test('a time of the person\'s own sits among the chips in clock order', () => {
   expect(hourChoicesWith(FLOCK_HOUR_CHOICES, '12:30 AM')).toEqual([...FLOCK_HOUR_CHOICES, '12:30 AM']);
   expect(hourChoicesWith(FLOCK_HOUR_CHOICES, '9 PM')).toBe(FLOCK_HOUR_CHOICES);
   expect(hourChoicesWith(FLOCK_HOUR_CHOICES, null)).toBe(FLOCK_HOUR_CHOICES);
+});
+
+describe('an hour past midnight is the end of the day it is picked with', () => {
+  const at = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()];
+  // Thursday, December 24, 5 PM.
+  const now = new Date(2026, 11, 24, 17, 0);
+
+  test('New Year\'s Eve at midnight is the midnight that ends it', () => {
+    expect(at(resolveEventTime('2026-12-31', '12 AM', now))).toEqual([2027, 1, 1, 0, 0]);
+    expect(at(resolveEventTime('2026-12-31', '1:30 AM', now))).toEqual([2027, 1, 1, 1, 30]);
+    expect(at(resolveEventTime('2026-12-31', '11:59 PM', now))).toEqual([2026, 12, 31, 23, 59]);
+    // From 4 AM an hour is the morning of its own day.
+    expect(at(resolveEventTime('2026-12-31', '4 AM', now))).toEqual([2026, 12, 31, 4, 0]);
+    expect(at(resolveEventTime('2026-12-31', '10 AM', now))).toEqual([2026, 12, 31, 10, 0]);
+  });
+
+  test('so is every word for a day', () => {
+    expect(at(resolveEventTime('Tonight', '12 AM', now))).toEqual([2026, 12, 25, 0, 0]);
+    expect(at(resolveEventTime('Tomorrow', '12 AM', now))).toEqual([2026, 12, 26, 0, 0]);
+    expect(at(resolveEventTime('This Weekend', '1 AM', now))).toEqual([2026, 12, 27, 1, 0]);
+    expect(at(resolveEventTime('Next Week', '2 AM', now))).toEqual([2027, 1, 1, 2, 0]);
+    // A Saturday and a Sunday keep their own night.
+    expect(at(resolveEventTime('This Weekend', '1 AM', new Date(2026, 11, 26, 20, 0)))).toEqual([2026, 12, 27, 1, 0]);
+    expect(at(resolveEventTime('This Weekend', '1 AM', new Date(2026, 11, 27, 20, 0)))).toEqual([2026, 12, 28, 1, 0]);
+  });
+
+  test('after midnight, tonight is still this night while its hour is ahead', () => {
+    const late = new Date(2027, 0, 1, 0, 20);
+    expect(at(resolveEventTime('Tonight', '1 AM', late))).toEqual([2027, 1, 1, 1, 0]);
+    expect(at(resolveEventTime('Tonight', '12 AM', late))).toEqual([2027, 1, 2, 0, 0]);
+    expect(at(resolveEventTime('Tonight', '9 PM', late))).toEqual([2027, 1, 1, 21, 0]);
+  });
+
+  test('a small hour has never gone by for tonight, and a form shows a time on its own night', () => {
+    expect(hourGoneAt('12 AM', now)).toBe(false);
+    expect(hourGoneAt('3:59 AM', now)).toBe(false);
+    expect(hourGoneAt('4 AM', now)).toBe(true);
+    expect(hourGoneAt('5 PM', now)).toBe(true);
+    expect(hourGoneAt('5:01 PM', now)).toBe(false);
+    for (const [h, min] of [[0, 0], [3, 59], [4, 0], [12, 0], [23, 59]]) {
+      const t = onNightOf(new Date(2026, 11, 31), h, min);
+      expect(at(nightOf(t))).toEqual([2026, 12, 31, 0, 0]);
+      expect([t.getHours(), t.getMinutes()]).toEqual([h, min]);
+    }
+  });
 });
 
 test('Another time opens on the time in hand and answers with a choice', () => {
