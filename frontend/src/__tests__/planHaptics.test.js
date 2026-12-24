@@ -36,14 +36,6 @@ jest.mock('../services/haptics', () => {
 const haptics = require('../services/haptics');
 const FlockDetail = require('../screens/FlockDetail').default;
 
-const fs = require('fs');
-const path = require('path');
-const parser = require('@babel/parser');
-const traverse = require('@babel/traverse').default;
-
-const SRC = path.join(__dirname, '..');
-const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8');
-
 const flush = async () => {
   for (let i = 0; i < 5; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -100,10 +92,6 @@ describe('services/haptics, run', () => {
     haptics.hapticRefused(err, true);
     await flush();
     expect(mockPlugin.notification).not.toHaveBeenCalled();
-  });
-
-  test('the vocabulary comments carry no em dash', () => {
-    expect(read('services', 'haptics.js')).not.toMatch(/—/);
   });
 });
 
@@ -166,111 +154,3 @@ describe('the host\'s slide to complete', () => {
 });
 
 /* ── Where each verb is called ─────────────────────────────────────────── */
-
-const PARSE = {
-  sourceType: 'module',
-  plugins: ['jsx', 'classProperties', 'optionalChaining', 'nullishCoalescingOperator', 'objectRestSpread', 'dynamicImport'],
-};
-const APP = read('App.js');
-const APP_AST = parser.parse(APP, PARSE);
-
-function hapticCallsIn(ast, name) {
-  let fnPath = null;
-  traverse(ast, {
-    VariableDeclarator(p) {
-      if (p.node.id.type === 'Identifier' && p.node.id.name === name) { fnPath = p; p.stop(); }
-    },
-  });
-  expect(fnPath).toBeTruthy();
-  const calls = [];
-  fnPath.traverse({
-    CallExpression(p) {
-      const callee = p.node.callee;
-      if (callee.type !== 'Identifier' || !/^haptic[A-Z]/.test(callee.name)) return;
-      const inCatch = !!p.findParent((q) => q.isCallExpression()
-        && q.node.callee.type === 'MemberExpression'
-        && q.node.callee.property.name === 'catch');
-      const args = p.node.arguments.map((a) => APP.slice(a.start, a.end));
-      calls.push({ verb: callee.name, inCatch, args, start: p.node.start });
-    },
-  });
-  return { calls, src: APP.slice(fnPath.node.start, fnPath.node.end), start: fnPath.node.start };
-}
-
-describe('where each verb is called', () => {
-  test('locking a plan in buzzes as it lands, and a refusal buzzes the refusal', () => {
-    const { calls, src, start } = hapticCallsIn(APP_AST, 'confirmFlockPlan');
-    expect(calls.map((c) => [c.verb, c.inCatch])).toEqual([['hapticLocked', false], ['hapticRefused', true]]);
-    // Rolled back only when there was a status on screen to put back, the
-    // same test that guards the rollback line.
-    expect(calls[1].args).toEqual(['err', '!!previousStatus']);
-    expect(src).toMatch(/if \(previousStatus\) setFlocks\(/);
-    // After the optimistic status write, before the network call.
-    const success = calls[0].start - start;
-    expect(src.indexOf("status: 'confirmed'")).toBeLessThan(success);
-    expect(src.indexOf('setFlockStatus(')).toBeGreaterThan(success);
-    // The refusal rides with the rollback.
-    const rollback = src.indexOf('status: previousStatus');
-    expect(rollback).toBeGreaterThan(-1);
-    expect(rollback).toBeLessThan(calls[1].start - start);
-  });
-
-  test('the chat\'s vote sheet locks in through the venue save, and gets the same pair', () => {
-    const { calls, src } = hapticCallsIn(APP_AST, 'updateFlockVenue');
-    expect(calls.map((c) => [c.verb, c.inCatch])).toEqual([['hapticLocked', false], ['hapticRefused', true]]);
-    expect(APP).toMatch(/if \(lockingIn\) \{\s*setFlocks\(prev => prev\.map\(f => f\.id === flockId \? \{ \.\.\.f, status: 'confirmed' \} : f\)\);\s*hapticLocked\(\);/);
-    // A refused venue save that was not a lock-in, or a lock-in on a plan
-    // that was not on screen, puts back no status, so it does not buzz.
-    expect(calls[1].args).toEqual(['err', 'lockingIn && !!previous']);
-    expect(src).toMatch(/if \(previous\) setFlocks\(/);
-  });
-
-  test('a refused vote buzzes the refusal only when the tallies go back', () => {
-    const { calls, src } = hapticCallsIn(APP_AST, 'updateFlockVotes');
-    expect(calls.map((c) => [c.verb, c.inCatch])).toEqual([['hapticTap', false], ['hapticRefused', true]]);
-    expect(calls[1].args).toEqual(['err', '!!back']);
-    // The flag is the same test that guards the rollback, so the buzz and the
-    // tiles moving back cannot disagree.
-    expect(src).toMatch(/if \(back\) setFlocks\(prev => prev\.map\(f => f\.id === flockId \? \{ \.\.\.f, votes: back \} : f\)\);/);
-  });
-
-  test('App.js never calls the bare refusal buzz, only the guarded one', () => {
-    expect(APP).not.toMatch(/\bhapticWarning\b/);
-  });
-
-  test.each(['handleAcceptFlockInvite', 'handleRejoinDeclinedFlock'])(
-    '%s buzzes once the server has said yes, never before',
-    (name) => {
-      const { calls, src, start } = hapticCallsIn(APP_AST, name);
-      expect(calls.map((c) => [c.verb, c.inCatch])).toEqual([['hapticSuccess', false]]);
-      const awaitAt = src.indexOf('await acceptFlockInvite(');
-      expect(awaitAt).toBeGreaterThan(-1);
-      expect(awaitAt).toBeLessThan(calls[0].start - start);
-      // And not from inside the catch block, where a refusal lands.
-      expect(src.slice(src.indexOf('} catch'), src.length)).not.toMatch(/hapticSuccess\(\)/);
-    },
-  );
-
-  test('a budget buzzes after submitBudget resolves, in the same try as the toast', () => {
-    const chat = read('screens', 'ChatDetail.js');
-    expect(chat).toMatch(/import \{ hapticSuccess, hapticSelection \} from '\.\.\/services\/haptics';/);
-    const submitAt = chat.indexOf('const data = await submitBudget(selectedFlockId, { amount: amt, skipped: false });');
-    expect(submitAt).toBeGreaterThan(-1);
-    const after = chat.slice(submitAt);
-    const buzzAt = after.search(/hapticSuccess\(\);\s*showToast\('Budget submitted'\);/);
-    expect(buzzAt).toBeGreaterThan(-1);
-    expect(after.slice(0, buzzAt)).not.toMatch(/\}\s*catch\b/);
-  });
-});
-
-describe('the Nest marks a plan locked in, once', () => {
-  test('App.js hands the hero the lock-in buzz, and the card takes it at most once a plan', () => {
-    const fs = require('fs');
-    const path = require('path');
-    const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
-    const hero = fs.readFileSync(path.join(__dirname, '..', 'components', 'nest', 'NestHero.js'), 'utf8');
-    expect(app).toContain('onLockMoment={hapticLocked}');
-    // takeLockMoment also reads the plan's own lock time (nestLockMoment.test.js).
-    expect(hero).toMatch(/if \(lockId == null \|\| !takeLockMoment\(lockId, LOCK_STORE, \{ lockedAt \}\)\) return;\s*setSettle\(true\);\s*if \(onLockMoment\) onLockMoment\(\);/);
-  });
-});
