@@ -1,18 +1,11 @@
-//   POST   /api/reports            — report content or a user
-//   GET    /api/blocks             — list users I've blocked
-//   POST   /api/blocks/:userId     — block a user (mutual invisibility)
-//   DELETE /api/blocks/:userId     — unblock
 const express = require('express');
 const { body, param } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 const { invalidateBlockCache } = require('../utils/blocks');
-// Shape before content — see validators/shape.js.
 const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 // The story feed's visibility rule, defined once.
 const { storyVisibilitySql } = require('../utils/relationships');
-// Per-user probe budget, the same primitive routes/users.js and routes/friends.js
-// ration their directory answers with. See blockProbeBudget below.
 const { createUserBudget } = require('../utils/probeBudget');
 const { listedNightNamed } = require('../services/listedNights');
 
@@ -21,8 +14,7 @@ router.use(authenticate);
 
 const INT4_MAX = 2147483647;
 
-// content_reports.content_type has a CHECK holding the same list, so a type added here needs a
-// migration in the same commit. __tests__/safetyFlow.test.js compares the two.
+// The table has a CHECK with the same list, so a new type needs a migration (safetyFlow.test.js).
 const VALID_CONTENT_TYPES = ['flock_message', 'dm', 'profile', 'story', 'venue_review', 'venue_promotion', 'guest_rsvp', 'venue_event', 'venue_reply'];
 const VALID_REASONS = ['spam', 'harassment', 'hate', 'sexual', 'violence', 'self_harm', 'other'];
 
@@ -47,8 +39,7 @@ function allowReport(userId) {
   return true;
 }
 
-// The flag on a listed weekly night (services/listedNights.js). No account posted it, so the report
-// says which one it is in place of a row's id.
+// Nobody posted it, so the report names the night itself (services/listedNights.js).
 function nameListedNight(req, res, next) {
   const night = req.body && req.body.content_type === 'venue_event' ? listedNightNamed(req.body.content_id) : null;
   if (night) {
@@ -58,7 +49,6 @@ function nameListedNight(req, res, next) {
   next();
 }
 
-// POST /api/reports — file a report against content or a user.
 router.post('/reports',
   nameListedNight,
   [
@@ -67,27 +57,22 @@ router.post('/reports',
     // toInt(), so the check below against req.user.id compares two numbers.
     scalarOnly(body('content_id').optional({ values: 'null' }), 'content id').isInt({ min: 1, max: 2147483647 }).withMessage('Invalid content id').toInt(),
     scalarOnly(body('reported_user_id').optional({ values: 'null' }), 'user id').isInt({ min: 1, max: 2147483647 }).withMessage('Invalid user id').toInt(),
-    // `details` is free text a reporter types and a moderator reads in the
-    // console; as an array it kept its markup past stripHtml and was stored.
+    // A moderator reads this, and an array would keep its markup.
     freeText(body('details').optional(), 'details').isLength({ max: 1000 }),
   ],
   async (req, res) => {
     try {
-      // Reporting abuse is an App Review 1.2 obligation and the budget must only be spent
-      // on real reports — validate first, meter second.
+      // Before the meter, so only real reports spend it.
       if (rejectInvalid(req, res)) return;
 
       const { content_type, content_id, reported_user_id, reason, details } = req.body;
 
-      // Both ids are optional, but a report with neither cannot be acted on: nothing to hide
-      // and nobody to ban.
+      // Neither would leave nothing to hide and nobody to ban.
       const listedNight = req.listedNight || null;
       if (!content_id && !reported_user_id && !listedNight) {
         return res.status(400).json({ error: 'A report has to name the message or the person it is about.' });
       }
 
-      // `{"content_type":"profile","reason":"spam","reported_user_id":<me>}` is the
-      // cheapest actionable-looking payload in the app.
       if (reported_user_id && reported_user_id === req.user.id) {
         return res.status(400).json({ error: 'You cannot report yourself' });
       }
@@ -96,13 +81,10 @@ router.post('/reports',
         return res.status(429).json({ error: 'You have filed a lot of reports recently. Try again in a little while.' });
       }
 
-      // The author the content row resolves to, carried out of the block so the INSERT
-      // can name them when the client could not (see there).
+      // For the INSERT, when the client could not name them.
       let contentAuthorId = null;
       if (content_id) {
         let row = null;
-        // 'flock_message' is the validated type name — checking 'message' here
-        // made every legitimate group-chat report 400 as "not found"
         if (content_type === 'flock_message') {
           const r = await pool.query(
             `SELECT m.sender_id, COALESCE(m.is_hidden, false) AS is_hidden FROM messages m
@@ -150,10 +132,8 @@ router.post('/reports',
           );
           row = r.rows[0] || null;
         } else if (content_type === 'guest_rsvp') {
-          // A guest RSVP is only visible to accepted members of its flock, so
-          // only they may report it. sender_id stays NULL: there is no Flock
-          // account behind a guest, which also means a reported_user_id sent
-          // alongside this type correctly fails the author check below.
+          // Only accepted members can see a guest's answer, so only they can report it. sender_id
+          // is NULL: there is no account behind a guest.
           const r = await pool.query(
             `SELECT NULL::int AS sender_id, COALESCE(gr.is_hidden, false) AS is_hidden FROM guest_rsvps gr
              JOIN flock_members fm ON fm.flock_id = gr.flock_id AND fm.user_id = $2 AND fm.status = 'accepted'
@@ -162,8 +142,7 @@ router.post('/reports',
           );
           row = r.rows[0] || null;
         } else if (content_type === 'story') {
-          // Same visibility predicate as the story feed — a bare id lookup let any user
-          // probe/report stories they could never see.
+          // As the feed, or anybody could probe stories they cannot see.
           const r = await pool.query(
             `SELECT s.user_id AS sender_id, COALESCE(s.is_hidden, false) AS is_hidden FROM stories s
              WHERE s.id = $1
@@ -180,11 +159,7 @@ router.post('/reports',
         if (!row) {
           return res.status(400).json({ error: 'That content could not be found' });
         }
-        // `!= null` rather than a truthy test: a guest RSVP resolves sender_id
-        // to NULL because there is no Flock account behind a guest, and reading
-        // "no author" as "the author is me" would take the only takedown path
-        // for an abusive guest name back off the board — the exact outage
-        // migration 016 was written to end.
+        // `!= null`: a guest has no author, and "no author" must not read as "the author is me".
         if (row.sender_id != null && row.sender_id === req.user.id) {
           return res.status(400).json({ error: 'You cannot report your own content' });
         }
@@ -203,8 +178,7 @@ router.post('/reports',
         }
       }
 
-      // While their earlier report is still unhandled, answer the same success without a
-      // second row or a second alert.
+      // The same success, without a second row or alert.
       const reportedId = reported_user_id || contentAuthorId || null;
 
       // Copied now because the block that usually follows a report deletes the request.
@@ -242,8 +216,7 @@ router.post('/reports',
           [req.user.id, content_type, content_id || null, reportedId, listedNight]
         );
         if (dupe.rows.length > 0) {
-          // A message written since the first report is added to it. The block
-          // that follows deletes the request, and this is the only copy.
+          // The block that follows deletes the request, and this is the only copy.
           if (evidence) {
             await client.query(
               `UPDATE content_reports SET details = CONCAT_WS(E'\\n\\n', NULLIF(details, ''), $2::text)
@@ -259,8 +232,6 @@ router.post('/reports',
           `INSERT INTO content_reports (reporter_id, reported_user_id, content_type, content_id, reason, details)
            VALUES ($1, $2, $3, $4, $5, $6)
            RETURNING id, status, created_at`,
-          // The author-mismatch check above already holds the two consistent when both
-          // are present; a guest row resolves to null.
           [req.user.id, reportedId, content_type, content_id || null, reason, [listedNight, details, evidence].filter(Boolean).join('\n\n') || null]
         );
         await client.query('COMMIT');
@@ -295,7 +266,6 @@ router.post('/reports',
   }
 );
 
-// GET /api/blocks — users the current user has blocked.
 const BLOCK_LIST_LIMIT = 500;
 
 router.get('/blocks', async (req, res) => {
@@ -316,9 +286,8 @@ router.get('/blocks', async (req, res) => {
   }
 });
 
-// Blocking answers "is there an account behind this id", as GET /api/users/:id/card does, and
-// users.id counts up, so it has a probe budget like the others. A banned account gets the same 404
-// as a missing one.
+// Says whether an id has an account, so it has a probe budget. A banned account answers 404 like a
+// missing one.
 const BLOCK_PROBE_HOURLY = 60;
 const BLOCK_PROBE_DAILY = 150;
 const blockProbeBudget = createUserBudget({ name: 'block-probe', hourly: BLOCK_PROBE_HOURLY, daily: BLOCK_PROBE_DAILY });
@@ -332,8 +301,7 @@ router.post('/blocks/:userId', [param('userId').isInt({ min: 1, max: INT4_MAX })
     // The single response for "nothing here".
     const miss = () => res.status(404).json({ error: 'User not found' });
 
-    // Runs FIRST because it reads the caller's OWN rows and therefore carries no
-    // directory information: it decides whether this call is a probe at all.
+    // First: the caller's own rows, which decide whether this is a probe at all.
     const already = await pool.query(
       'SELECT 1 FROM user_blocks WHERE blocker_id = $1 AND blocked_id = $2',
       [req.user.id, blockedId]
@@ -348,11 +316,8 @@ router.post('/blocks/:userId', [param('userId').isInt({ min: 1, max: INT4_MAX })
     );
     if (!withinBudget || exists.rows.length === 0) return miss();
 
-    // A data-modifying CTE makes both halves one statement, so they commit
-    // together or not at all, and a failure now reaches the catch below and
-    // answers 500 instead of reporting a block it only half performed. It also
-    // keeps the work on pool.query rather than a pool.connect() client, which
-    // matters because the DROP/TRUNCATE pool guard only wraps pool.query.
+    // One statement, so the block and the clean-up land together. On pool.query, because the
+    // DROP/TRUNCATE guard wraps only that.
     await pool.query(
       `WITH placed AS (
          INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)
@@ -371,8 +336,7 @@ router.post('/blocks/:userId', [param('userId').isInt({ min: 1, max: INT4_MAX })
       [req.user.id, blockedId]
     );
 
-    // The 30s block cache must not outlive the block itself — live location/
-    // typing events check the cached variant.
+    // Live location and typing read the cached answer.
     invalidateBlockCache(req.user.id, blockedId);
 
     const io = req.app.get('io');
@@ -388,7 +352,6 @@ router.post('/blocks/:userId', [param('userId').isInt({ min: 1, max: INT4_MAX })
   }
 });
 
-// DELETE /api/blocks/:userId — unblock.
 router.delete('/blocks/:userId', [param('userId').isInt({ min: 1, max: INT4_MAX })], async (req, res) => {
   try {
     if (rejectInvalid(req, res, 'Invalid user id')) return;
@@ -412,15 +375,11 @@ router.delete('/blocks/:userId', [param('userId').isInt({ min: 1, max: INT4_MAX 
 });
 
 module.exports = router;
-// Exposed for __tests__/safetyFlow.test.js. A property on the router changes
-// nothing about the mount in server.js (same pattern as checkin.js/safety.js).
 module.exports.__test = {
   VALID_CONTENT_TYPES,
   VALID_REASONS,
   REPORTS_PER_HOUR,
   REPORT_ACCEPTED,
-  // The block probe budget is process-wide in-memory state, so a suite needs a way to
-  // start each case from a clean allowance and to read what a call actually consumed.
   blockProbeBudget,
   resetBlockProbeBudget: () => blockProbeBudget.reset(),
   BLOCK_PROBE_HOURLY,
