@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -133,7 +132,6 @@ async function join(user, over = {}) {
 const guestSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'guest.js'), 'utf8');
 const authSrc = fs.readFileSync(path.join(__dirname, '..', 'middleware', 'auth.js'), 'utf8');
 
-
 test('no session is a 401 and the database is never asked about the link', async () => {
   on(/FROM flock_invite_links/, () => ({ rows: [link()] }));
   const res = await join(null);
@@ -187,7 +185,6 @@ test('there is still no unauthenticated write to chat anywhere on this surface',
   assert.strictEqual(authed.length, 1, 'exactly one authenticated route in the guest router');
 });
 
-
 test('a dead, revoked or deleted-flock token is the same 404 a stranger gets', async () => {
   scriptViewer();
   const res = await join(VIEWER);
@@ -220,7 +217,6 @@ test('a cancelled or completed plan refuses the join with a 409', async () => {
     assert.strictEqual(ran(/INSERT INTO flock_members/).length, 0);
   }
 });
-
 
 test('a stranger with the link becomes an accepted member and is told where to go', async () => {
   scriptViewer();
@@ -481,7 +477,6 @@ test('an announcement failure never turns a committed join into a 500', async ()
   assert.strictEqual(res.body.joined, true);
 });
 
-
 test('someone already in the flock is sent to the chat, silently', async () => {
   // The host tapping their own share link, or anyone re-opening it later. This
   // must not be an error, must not re-announce, and must not write.
@@ -517,7 +512,6 @@ test('an already-invited account joins without being counted as new weight', asy
   assert.strictEqual(ran(/SELECT COUNT\(\*\)::int AS n FROM flock_members/).length, 0,
     'an invited account is not measured against the walk-up cap');
 });
-
 
 test('a leaked link cannot pack a flock past the member cap', async () => {
   scriptViewer();
@@ -571,7 +565,6 @@ test('the budget is keyed per user AND per flock, so one abuser cannot lock othe
     'the key is the pair, not the user alone');
 });
 
-
 test('a member who answered the link by name before signing in has that guest row retired too', async () => {
   // The hide and the vote carry run in one transaction for this branch too, and the
   // removal is announced after the response the way the new-member path announces it.
@@ -610,7 +603,6 @@ test('a member who answered the link by name before signing in has that guest ro
     && at(/^SELECT status FROM flocks WHERE id = \$1$/) < at(/UPDATE guest_rsvps SET is_hidden = TRUE/),
   'flockvote:, then the plan\'s row and its status, then the guest row');
 });
-
 
 function scriptCarry({ newest }) {
   on(/FROM guest_votes gv WHERE gv\.flock_id = \$1 AND gv\.guest_rsvp_id = ANY\(\$3::int\[\]\)/,

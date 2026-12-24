@@ -1,5 +1,4 @@
 'use strict';
-// Run: node --test __tests__/invitesAndSuggestions.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -152,7 +151,6 @@ test.beforeEach(() => {
   flocksRouter.__resetBudgets();
   handlers.__resetRateLimiters();
 });
-
 
 test('the age defaults ship off', () => {
   assert.strictEqual(reach.MINOR_SAFER_DEFAULTS, false,
@@ -325,7 +323,6 @@ test('the SQL builders take route constants only', () => {
   assert.match(reach.suggestableToSql('u', '$1'), /^\(COALESCE\(u\.show_in_suggestions, NOT FALSE\) IS NOT FALSE OR /);
 });
 
-
 test('the switches read today\'s behaviour for every account that never chose, whatever its age', async () => {
   const minor = await teen('Mina');
   const grown = await adult('Gus');
@@ -385,7 +382,6 @@ test('neither half answers without a session', async () => {
   assert.strictEqual((await call('GET', '/api/users/me/privacy')).status, 401);
   assert.strictEqual((await call('PUT', '/api/users/me/privacy', { body: { invitesFrom: 'friends' } })).status, 401);
 });
-
 
 test('POST /:id/invite: a teen who never chose is invited by anyone, exactly like an adult', async () => {
   const host = await adult('Host');
@@ -550,7 +546,6 @@ test('POST /:id/invite: the live card counts the guests going, as the card GET /
   assert.strictEqual(card.payload.goingCount, opened.body.flock.going_count);
 });
 
-
 test('Quick Add keeps a teen who never chose, and leaves out anyone who turned it off', async () => {
   const viewer = await adult('Viewer');
   const bridge = await adult('Bridge');
@@ -603,7 +598,6 @@ test('existing friendships, requests and searches are untouched by either switch
   assert.strictEqual(asked.body.status, 'pending');
 });
 
-
 test('migration 133 adds both columns the way the runner and the replay suite expect', async () => {
   const dir = path.join(ROOT, 'migrations');
   const sql = fs.readFileSync(path.join(dir, '133_invites_and_suggestions.sql'), 'utf8');
@@ -635,7 +629,6 @@ test('the data export selects both choices and publishes them', () => {
   assert.match(src, /invites_friends_only: account\.invites_friends_only \?\? null,/);
   assert.match(src, /show_in_suggestions: account\.show_in_suggestions \?\? null,/);
 });
-
 
 test('with the age defaults on, a choice never made follows the age', () => {
   const on = reachWith(true);

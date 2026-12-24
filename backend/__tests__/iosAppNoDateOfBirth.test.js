@@ -1,5 +1,3 @@
-// Run: node --test __tests__/iosAppNoDateOfBirth.test.js (from backend/)
-
 process.env.JWT_SECRET = 'test-secret-for-ios-no-dob-tests';
 process.env.GOOGLE_CLIENT_ID = 'flock-test.apps.googleusercontent.com';
 process.env.PUBLIC_WEB_URL = 'http://localhost:3000';
