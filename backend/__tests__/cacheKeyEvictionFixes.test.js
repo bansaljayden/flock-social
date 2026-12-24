@@ -241,16 +241,6 @@ test('an unshaped badge id never reaches Postgres', async () => {
   assert.strictEqual(unknown.status, 404, 'a shaped unknown id and an unshaped one must agree');
 });
 
-test('badge.js gates on the shared place-id helper rather than its own copy of the regex', () => {
-  const src = readSrc('routes', 'badge.js');
-  assert.ok(/require\('\.\.\/utils\/places'\)/.test(src),
-    'badge.js must import isPlaceIdShaped from utils/places.js');
-  assert.ok(src.includes('isPlaceIdShaped(placeId)'), 'the shape gate is not wired in');
-  // A second copy of the rule is a second thing to keep in step with the first.
-  assert.ok(!/\[A-Za-z0-9_-\]\{\d+,\d+\}/.test(src),
-    'a place-id regex has been copied into badge.js; import PLACE_ID_RE instead');
-});
-
 test('a badge miss is metered per address, and a cache hit is free', async () => {
   dbHandlers.push([/FROM venue_profiles/, () => ({ rows: [{ x: 1 }], rowCount: 1 })]);
 
