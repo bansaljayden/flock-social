@@ -1760,13 +1760,12 @@ export async function deleteAdminExpense(id) {
   return request(`/api/admin/expenses/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-// The expense list as CSV text, with the file name to save it under.
 export async function exportAdminExpenses() {
   return request('/api/admin/expenses/export');
 }
 
-// A pasted list, all or nothing: the server checks every row before it writes
-// any, and a bill already on the list is updated rather than added twice.
+// All or nothing: every row is checked before any is written, and a bill already on the list is
+// updated.
 export async function importAdminExpenses(expenses) {
   return request('/api/admin/expenses/import', {
     method: 'POST',
@@ -1774,8 +1773,7 @@ export async function importAdminExpenses(expenses) {
   });
 }
 
-// A receipt the owner's Gmail forwarded from a vendor the expense list has never seen
-// waits on the hub, counted nowhere (backend/services/ receiptInbox.js).
+// A receipt from a vendor the expense list has never seen (backend/services/receiptInbox.js).
 export async function confirmAdminEmailReceipt(id, { kind } = {}) {
   return request(`/api/admin/email-receipts/${encodeURIComponent(id)}/confirm`, {
     method: 'POST',
@@ -1790,8 +1788,7 @@ export async function dismissAdminEmailReceipt(id) {
   });
 }
 
-// Admin access keys (backend/middleware/adminKeys.js): the keys a tool on the owner's
-// computer uses for the admin routes.
+// Keys for a tool on the owner's computer (backend/middleware/adminKeys.js).
 export async function getAdminKeys() {
   return request('/api/admin/keys');
 }
@@ -1800,13 +1797,11 @@ export async function revokeAdminKey(id) {
   return request(`/api/admin/keys/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-// Venue votes — member votes carry voter identities, guest-link votes are
-// folded in as guest_count only.
+// Member votes carry voter identities; guest-link votes are only a guest_count.
 export async function getFlockVotes(flockId) {
   return readList(`votes:${flockId}`, `/api/flocks/${flockId}/votes`);
 }
 
-// Does the mechanic the product is named for get used?
 export async function voteForVenue(flockId, venueName, venueId) {
   const data = await request(`/api/flocks/${flockId}/vote`, {
     method: 'POST',
@@ -1821,14 +1816,12 @@ export async function clearVenueVote(flockId) {
   return request(`/api/flocks/${flockId}/vote`, { method: 'DELETE', changes: ['plans', `votes:${flockId}`] });
 }
 
-// Messages. `before` is the same message-id cursor the DM read uses; see the
-// note on getDMs.
+// `before` is the cursor getDMs uses.
 export async function getMessages(flockId, { before } = {}) {
   const q = before ? `?before=${encodeURIComponent(before)}` : '';
   return request(`/api/flocks/${flockId}/messages${q}`);
 }
 
-// One message's reactions, as the server holds them for this reader.
 export async function getFlockMessageReactions(flockId, messageId) {
   const before = Number(messageId) + 1;
   const data = await request(`/api/flocks/${flockId}/messages?before=${encodeURIComponent(before)}&limit=1`);
@@ -1836,10 +1829,7 @@ export async function getFlockMessageReactions(flockId, messageId) {
   return row ? (Array.isArray(row.reactions) ? row.reactions : []) : null;
 }
 
-// The full-size original behind a history thumbnail. History withholds
-// image_url when a thumb exists (routes/messages.js documents the saving);
-// these are the membership-gated reads that return it when a person actually
-// asks for the photo, so full quality is one tap away instead of gone.
+// History withholds image_url when a thumb exists; this is the full-size original.
 export async function getFlockMessageImage(flockId, messageId) {
   return request(`/api/flocks/${flockId}/messages/${messageId}/image`);
 }
@@ -1848,8 +1838,7 @@ export async function getDmMessageImage(messageId) {
   return request(`/api/dm/messages/${messageId}/image`);
 }
 
-// Unsend. Sender-only on the server (the UPDATE's own predicate), a
-// tombstone rather than a delete so reported messages stay evidence.
+// A tombstone rather than a delete, so reported messages stay evidence.
 export async function unsendFlockMessage(flockId, messageId) {
   return request(`/api/flocks/${flockId}/messages/${messageId}`, { method: 'DELETE' });
 }
@@ -1858,8 +1847,7 @@ export async function unsendDm(messageId) {
   return request(`/api/dm/messages/${messageId}`, { method: 'DELETE', changes: ['dms'] });
 }
 
-// Advance this member's flock read cursor (migration 056). Monotonic on the
-// server, so calling with a stale id is a harmless no-op.
+// Monotonic on the server, so a stale id does nothing.
 export async function markFlockRead(flockId, lastMessageId) {
   return request(`/api/flocks/${flockId}/read`, {
     method: 'PUT',
@@ -1868,9 +1856,7 @@ export async function markFlockRead(flockId, lastMessageId) {
   });
 }
 
-// The fallback for sendFlockOpen and sendDmOpen in services/socket.js: App.js calls these only when
-// the emit answers false. Both routes are idempotent, so a repeat opens nothing and says so with an
-// empty list.
+// For when the socket's sendFlockOpen or sendDmOpen answers false. Idempotent.
 export async function markFlockOpened(flockId, lastMessageId) {
   return request(`/api/flocks/${flockId}/opened`, {
     method: 'PUT',
@@ -1878,7 +1864,6 @@ export async function markFlockOpened(flockId, lastMessageId) {
   });
 }
 
-// A message carries text, an image, or both.
 const MESSAGE_KINDS = ['text', 'image', 'venue'];
 function messageKind(opts) {
   const kind = opts && opts.message_type;
@@ -1886,8 +1871,8 @@ function messageKind(opts) {
   return opts && opts.image_url ? 'image' : 'text';
 }
 
-/* Counted where a message goes out over the socket. sendMessage() and sendDM() below are the
-   fallback for when it is down, so counting only there would measure outages and not messages. */
+// Counted where a message goes out over the socket; counting only the fallbacks below would measure
+// outages.
 export function trackFlockMessageSent(opts) {
   track('flock_message_sent', { kind: messageKind(opts), transport: 'socket' });
 }
@@ -1899,8 +1884,7 @@ export function trackDmSent(opts) {
 export async function sendMessage(flockId, text, opts = {}) {
   const sent = await request(`/api/flocks/${flockId}/messages`, {
     method: 'POST',
-    // A message carrying a photo IS an upload: the image travels in the body as a data:
-    // URL.
+    // A message with a photo is an upload: the image travels in the body.
     timeout: opts.image_url ? UPLOAD_TIMEOUT_MS : undefined,
     body: JSON.stringify({
       message_text: text || '',
@@ -1909,9 +1893,7 @@ export async function sendMessage(flockId, text, opts = {}) {
       image_url: opts.image_url || undefined,
       thumb_url: opts.thumb_url || undefined,
       reply_to_id: opts.reply_to_id || undefined,
-      // The socket twin's echo token, the same on both transports: the reply and the
-      // sender's other devices carry it back, and App.js settles the one bubble that sent
-      // it.
+      // The echo token: App.js settles the one bubble that sent it.
       client_id: opts.client_id || undefined,
     }),
   });
@@ -1926,24 +1908,19 @@ export async function addReaction(messageId, emoji) {
   });
 }
 
-// The other half: POST only adds, so this is what takes a reaction back.
 export async function removeReaction(messageId, emoji) {
   return request(`/api/messages/${messageId}/react/${encodeURIComponent(emoji)}`, {
     method: 'DELETE',
   });
 }
 
-// DMs
 export async function getDMConversations() {
   return readList('dms', '/api/dm');
 }
 
-/**
- * The two lists the first screen draws, asked for beside /api/auth/me.
- */
+// The two lists the first screen draws, asked for beside /api/auth/me.
 const BOOT_READ_TTL_MS = 10000;
-// Each loader takes its read once, at its first call, which is the one at mount; every
-// later call (a refresh, a retry, the way back to the app) reads fresh.
+// Taken once, at each loader's first call; every later call reads fresh.
 const BOOT_READERS = {
   flocks: getFlocks,
   dms: getDMConversations,
@@ -1965,8 +1942,7 @@ export function primeBootReads() {
   const reads = {};
   Object.keys(BOOT_READERS).forEach((key) => {
     const promise = BOOT_READERS[key]();
-    // Held, not awaited: a read nobody ends up taking (a boot refused with a 403, a
-    // session that ends first) must not surface as an unhandled rejection.
+    // A read nobody ends up taking must not surface as an unhandled rejection.
     promise.catch(() => {});
     reads[key] = promise;
   });
@@ -1986,20 +1962,14 @@ export function dropBootReads() {
   bootReads = null;
 }
 
-// `before` is a message-id cursor: the route answers with the newest rows
-// STRICTLY OLDER than it. It has been implemented, ordered on the cursor column
-// and commented at length in backend/routes/messages.js since the query
-// reliability round, and nothing has ever sent it, so every DM thread in the
-// app was the newest 50 messages with no way back past them, however long the
-// conversation. Same cursor on the flock-message twin below.
+// `before` is a message-id cursor: the newest rows strictly older than it.
 export async function getDMs(userId, { before } = {}) {
   const q = before ? `?before=${encodeURIComponent(before)}` : '';
   // Reading a thread marks it read on the server, so the list changes with it.
   return request(`/api/dm/${userId}${q}`, { changes: ['dms'] });
 }
 
-// The DM twin already forwarded `image_url`; the rest of the body is normalised to match
-// sendMessage above so the two transports and the two surfaces cannot drift.
+// The body sendMessage sends.
 export async function sendDM(userId, text, opts = {}) {
   const sent = await request(`/api/dm/${userId}`, {
     method: 'POST',
