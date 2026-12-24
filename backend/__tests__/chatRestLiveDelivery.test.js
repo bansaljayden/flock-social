@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -62,7 +61,6 @@ const call = (method, p, body) => jsonRequest(method, base + p, body);
 // The response is sent before the delivery block runs, so a test that asserts on `emits`
 // immediately after the fetch resolves is racing it.
 const settle = () => new Promise((r) => setTimeout(r, 20));
-
 
 function scriptFlockSend({ members = [2, 3], blocked = [], earlier = [] } = {}) {
   on(/SELECT id FROM flock_members WHERE flock_id/, () => ({ rows: [{ id: 10 }], rowCount: 1 }));
@@ -358,7 +356,6 @@ test("an account that left the plan while its send was screened gets no copy on 
   assert.ok(emits.some((e) => e.event === 'new_message' && e.room === 'user:2'),
     'the members still get the message, which is stored and in their history');
 });
-
 
 function scriptDmSend({ replyRow = null, earlier = [] } = {}) {
   on(/FROM direct_messages dm WHERE dm\.sender_id = \$1 AND dm\.client_id = \$2/, () => ({ rows: earlier, rowCount: earlier.length }));
