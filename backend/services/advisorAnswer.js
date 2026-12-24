@@ -1,7 +1,3 @@
-// Until this date Roost could not write a digit.
-
-// ── The shape ───────────────────────────────────────────────────────────────
-
 // Not a text dump: a short answer and a few points. Anything past these is
 // cut, not refused, because a long answer is still an answer.
 const MAX_ANSWER_SENTENCES = 3;
@@ -12,7 +8,6 @@ const MAX_PLAIN_SENTENCES = 8;
 // A point is one line on a phone. Past this it is a paragraph wearing a bullet.
 const MAX_POINT_CHARS = 260;
 
-// The bullet the server writes into `text`.
 const BULLET = '• ';
 
 // What the model is asked to return, for the API's structured output mode.
@@ -32,7 +27,6 @@ function splitSentences(text) {
     .filter(Boolean);
 }
 
-// A point the model wrote with its own bullet or number in front.
 const LEADING_MARK = /^\s*(?:[-*•‣◦⁃]|\d{1,2}[.)])\s+/;
 
 function parseAnswer(raw) {
@@ -74,15 +68,12 @@ function parseAnswer(raw) {
   return { structured: false, answer: splitSentences(lines.join(' ')), points: [] };
 }
 
-/** The text the owner receives: the answer, then one line per point. */
 function assemble({ structured, answer, points }) {
   if (!structured) return answer.join(' ');
   const lead = answer.join(' ');
   return [lead, ...points.map((p) => `${BULLET}${p}`)].filter(Boolean).join('\n');
 }
 
-// The old valve threw the whole answer away for one; now it is mended in place, because a
-// dash is punctuation, not a claim.
 const DASH = '[\\u2012\\u2013\\u2014\\u2015]';
 function repairDashes(text) {
   return String(text)
@@ -118,7 +109,6 @@ function twelveHour(hour, minutes) {
   return `${h % 12 === 0 ? 12 : h % 12}${mm} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-/** One answer line with the model's own numbers in house style. */
 function tidyNumbers(text) {
   let out = String(text)
     .replace(MONEY_UNGROUPED, (m, d) => `$${groupThousands(d)}`)
@@ -137,8 +127,6 @@ function tidyNumbers(text) {
     .replace(PLUS_OVER_USUAL, '$1')
     .replace(WEEKDAY_THEN_DATE, '$1, $2');
 }
-
-// ── Content that voids the whole answer ─────────────────────────────────────
 
 // A refusal that sells is the darkest pattern available to this product.
 const UPSELL = /\b(upgrade|pro\s+plan|premium\s+plan|subscription|paid\s+tier|paid\s+plan|our\s+plans)\b/i;
@@ -190,8 +178,6 @@ function wholeAnswerVeto(text) {
   return null;
 }
 
-// ── Content that drops one sentence ─────────────────────────────────────────
-
 // A study, survey or report nobody can find is a number wearing borrowed authority.
 const FABRICATED_SOURCE = /\b(stud(?:y|ies)\s+(?:show|shows|showed|found|find|finds|suggest|suggests)|research\s+(?:shows?|showed|found|finds|suggests?)|surveys?\s+(?:show|shows|showed|found|find|finds)|according\s+to\s+(?:a|the|one|recent)\s+(?:study|report|survey|poll)|a\s+(?:recent\s+)?(?:study|survey|report|poll)\s+(?:by|from|found|showed|shows))\b/i;
 // General advice dressed as a measurement of THIS venue, or of venues like it.
@@ -204,8 +190,6 @@ const NO_DATA_AS_EMPTY = new RegExp(
   `\\b${PART_OF_THE_WEEK}\\b[^.!?]{0,40}?\\b${NO_RECORDED}|\\b${NO_RECORDED}[^.!?]{0,20}?\\b(?:on|during|across|for|in)\\s+(?:the\\s+|your\\s+)?${PART_OF_THE_WEEK}\\b`,
   'i',
 );
-
-// ── Numbers ──────────────────────────────────────────────────────────────────
 
 // Digits in any script, folded to ASCII, so a claim written in fullwidth or
 // Arabic-Indic digits is read as the number it shows the owner.
@@ -224,7 +208,6 @@ const MONTH_DAY = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]
 const CLOCK_TIME = /\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s?([ap])\.?\s?m\b\.?/gi;
 const CLOCK_24 = /\b([01]?\d|2[0-3]):([0-5]\d)\b/g;
 const CLOCK_OCLOCK = /\b(1[0-2]|[1-9])\s?o['’]?clock\b/gi;
-// "Midday" is a part of the day, not a time, and stays prose.
 const CLOCK_WORD = /\b(midnight|noon)\b/gi;
 const CLOCK_WORD_HOUR = Object.freeze({ midnight: 0, noon: 12 });
 const NUMBER = /(\$\s?)?\b(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:(st|nd|rd|th)\b)?(\s?(?:%|percent\b|per\s+cent\b))?/gi;
@@ -278,7 +261,6 @@ function oclockAlt(hour) {
   return hour >= 1 && hour <= 11 ? [otherHalf(hour)] : [];
 }
 
-/** Every number written in a piece of text, with where it sits. */
 // `owner`: the text is the owner's own words, read for support (buildSupport).
 function numbersIn(text, { owner = false } = {}) {
   const src = asciiDigits(text);
