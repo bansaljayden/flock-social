@@ -33,5 +33,5 @@ test('a new plan counts only the host as going, and a cancelled plan reads as fi
   const detail = read('screens/FlockDetail.js');
   expect(create).toContain("members: [], invited: invitedNames, memberCount: 1, invitesOut: acceptedInvites > 0,");
   expect(detail).toContain("const isCompleted = flock.status === 'completed' || flock.status === 'cancelled';");
-  expect(detail).toContain("{isCompleted ? (flock.status === 'cancelled' ? 'Cancelled' : 'Done') : isConfirmed ? 'Locked in' : 'Planning'}");
+  expect(detail).toContain("{isCompleted ? (wasCalledOff(flock.status, flock.eventTime) ? 'Cancelled' : flock.status === 'cancelled' ? 'Over' : 'Done') : isConfirmed ? 'Locked in' : 'Planning'}");
 });

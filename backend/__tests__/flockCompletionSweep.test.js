@@ -102,8 +102,10 @@ test('overlapping passes cannot rewrite a finished plan or close one whose time 
   assert.match(sql, /LIMIT \$2::int FOR UPDATE SKIP LOCKED \)/,
     'the batch is claimed, and a row another pass or a host edit holds is skipped rather than waited on');
   const outer = sql.slice(sql.indexOf('FOR UPDATE SKIP LOCKED )'));
-  assert.match(outer, /^FOR UPDATE SKIP LOCKED \) AND status IN \('planning', 'confirmed'\) AND event_time IS NOT NULL AND event_time < \(NOW\(\) AT TIME ZONE 'UTC'\) - make_interval\(hours => \$1::int\) RETURNING id, status$/,
+  assert.match(outer, /^FOR UPDATE SKIP LOCKED \) AND status IN \('planning', 'confirmed'\) AND event_time IS NOT NULL AND web_weekly_zone IS NULL AND event_time < \(NOW\(\) AT TIME ZONE 'UTC'\) - make_interval\(hours => \$1::int\) RETURNING id, status$/,
     'the outer UPDATE re-checks the status and the time on the row it actually writes');
+  assert.match(sql.slice(0, sql.indexOf('FOR UPDATE SKIP LOCKED )')), /AND web_weekly_zone IS NULL AND event_time </,
+    'a plan that is on every week is moved by its own pass, never closed by this one');
 });
 
 test('the grace window is measured from event_time, not from created_at', async () => {

@@ -20,5 +20,5 @@ test('a place to vote on, a pinned place, or a vote still loading keeps "Still v
 });
 
 test('the header says it only for an open plan', () => {
-  expect(CHAT).toMatch(/flock\.status === 'confirmed' \? 'Locked in' : flock\.status === 'completed' \? 'Done' : flock\.status === 'cancelled' \? 'Called off' : noPlaceYet \? 'No place yet' : 'Still voting'/);
+  expect(CHAT).toMatch(/flock\.status === 'confirmed' \? 'Locked in' : flock\.status === 'completed' \? 'Done' : flock\.status === 'cancelled' \? \(wasCalledOff\(flock\.status, flock\.eventTime\) \? 'Called off' : 'Over'\) : noPlaceYet \? 'No place yet' : 'Still voting'/);
 });

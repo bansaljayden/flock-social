@@ -1231,13 +1231,13 @@ describe('a cancelled plan is called cancelled where it is still listed', () => 
   test('Messages: the chip reads Cancelled, not the Planning it fell through to', () => {
     const list = read('screens', 'ChatListScreen.js');
     const label = list.slice(list.indexOf('const statusLabel = '), list.indexOf('\n', list.indexOf('const statusLabel = ')));
-    expect(label).toContain("f.status === 'cancelled' ? 'Cancelled'");
+    expect(label).toContain("f.status === 'cancelled' ? (wasCalledOff(f.status, f.eventTime) ? 'Cancelled' : 'Over')");
     expect(label.indexOf("'Cancelled'")).toBeLessThan(label.indexOf("'Planning'"));
   });
 
   test('the plan screen: the status says Cancelled, once, and never Done', () => {
     const detail = read('screens', 'FlockDetail.js');
-    expect(detail).toContain("{isCompleted ? (flock.status === 'cancelled' ? 'Cancelled' : 'Done') : isConfirmed ? 'Locked in' : 'Planning'}");
+    expect(detail).toContain("{isCompleted ? (wasCalledOff(flock.status, flock.eventTime) ? 'Cancelled' : flock.status === 'cancelled' ? 'Over' : 'Done') : isConfirmed ? 'Locked in' : 'Planning'}");
     expect(detail).not.toContain("'Still Planning'");
     expect(detail.match(/'Cancelled'/g)).toHaveLength(1);
   });

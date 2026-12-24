@@ -5,6 +5,7 @@ import Icons from '../components/ui/Icons';
 import { FlockListSkeleton } from '../components/ui/Skeleton';
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 import { initialOf } from '../lib/initialOf';
+import { wasCalledOff } from '../lib/planNight';
 
 export default function PastFlocksScreen({
   // Declared at App.js module scope and shared with screens other than this one, so it
@@ -78,7 +79,8 @@ export default function PastFlocksScreen({
                 const dateLabel = formatPastDate(pf.event_time);
                 const members = Array.isArray(pf.members) ? pf.members : [];
                 const busy = rerunningFlockId === pf.id;
-                const cancelled = pf.status === 'cancelled';
+                const [mark, word] = pf.status !== 'cancelled' ? ['check', 'Happened']
+                  : wasCalledOff(pf.status, pf.event_time) ? ['x', 'Cancelled'] : ['clock', 'Over'];
                 return (
                   <div key={pf.id} style={{ padding: '14px 16px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', boxShadow: 'var(--card-shadow-sm)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '8px' }}>
@@ -89,7 +91,7 @@ export default function PastFlocksScreen({
                         )}
                       </div>
                       <span style={{ fontSize: 'var(--t-meta)', padding: '3px 8px', borderRadius: 'var(--r-sm)', fontWeight: '500', flexShrink: 0, whiteSpace: 'nowrap', backgroundColor: 'var(--icon-bg)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                        {cancelled ? Icons.x('var(--text-secondary)', 12) : Icons.check('var(--text-secondary)', 12)} {cancelled ? 'Cancelled' : 'Happened'}
+                        {Icons[mark]('var(--text-secondary)', 12)} {word}
                       </span>
                     </div>
                     {/* flexWrap: at 320px a full avatar stack + date + button cannot

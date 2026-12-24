@@ -1016,7 +1016,7 @@ describe('where the page lives', () => {
     expect(read('src', 'website', 'LandingPage.js')).toContain('<a className="lp-btn lp-btn-cream lp-btn-lg" href="/start">Start a plan</a>');
     expect(read('src', 'website', 'PlanLink.js')).toContain("onClick={() => go('/start')}>Start a plan here</button>");
     const linked = /["'`]\/start["'`/?#]/g;
-    for (const [file, times] of [['LandingPage.js', 1], ['PlanLink.js', 2], ['SiteNav.js', 0], ['SiteFooter.js', 0], ['GuestInvite.js', 1], ['FriendLink.js', 0]]) {
+    for (const [file, times] of [['LandingPage.js', 1], ['PlanLink.js', 2], ['SiteNav.js', 0], ['SiteFooter.js', 0], ['GuestInvite.js', 2], ['FriendLink.js', 0]]) {
       expect([file, (read('src', 'website', file).match(linked) || []).length]).toEqual([file, times]);
     }
     expect(read('public', 'sitemap.xml')).toContain('<loc>https://www.flockcorp.com/start</loc>');

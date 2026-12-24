@@ -5,12 +5,13 @@ const { handOverGuestPlaces } = require('./venueOptions');
 const GUEST_ID_PREFIX = 'guest:';
 
 // Every member-facing read of guest_rsvps uses this exact projection + filter.
-// $1 is the flock id.
+// $1 is the flock id. 'none' is a guest of a plan that was weekly on the website, who has not
+// answered for its last date: nobody in the app asked them, so they are not on the list.
 const GUEST_RSVP_SELECT = `
   SELECT id, name, status, created_at, updated_at, reconfirmed_at,
          (reconfirmed_at IS NOT NULL AND reconfirmed_at >= (SELECT reconfirm_opened_at FROM flocks WHERE id = guest_rsvps.flock_id)) AS reconfirmed
   FROM guest_rsvps
-  WHERE flock_id = $1 AND COALESCE(is_hidden, false) = false
+  WHERE flock_id = $1 AND COALESCE(is_hidden, false) = false AND status <> 'none'
   ORDER BY created_at ASC`;
 
 function guestEntryId(guestRowId) {

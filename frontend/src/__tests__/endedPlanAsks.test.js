@@ -142,9 +142,18 @@ describe('a cancelled plan', () => {
     }
   });
 
-  test('still reads as cancelled and still offers the same plan again', () => {
-    render(React.createElement(FlockDetail, detailProps(endedFlock('cancelled'))));
+  test('reads as cancelled ahead of its time, and still offers the same plan again', () => {
+    const ahead = new Date(Date.now() + 20 * 3600 * 1000).toISOString();
+    render(React.createElement(FlockDetail, detailProps(endedFlock('cancelled', { eventTime: ahead }))));
     expect(screen.getAllByText('Cancelled').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Over')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Do Friday again' })).toBeInTheDocument();
+  });
+
+  test('reads as over once its time has gone, because the sweep leaves the same word on a plan nobody called off', () => {
+    render(React.createElement(FlockDetail, detailProps(endedFlock('cancelled'))));
+    expect(screen.getAllByText('Over').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Cancelled')).toBeNull();
     expect(screen.getByRole('button', { name: 'Do Friday again' })).toBeInTheDocument();
   });
 });

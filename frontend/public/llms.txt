@@ -33,7 +33,8 @@ Updated: December 24, 2026.
 - [Start a plan](https://www.flockcorp.com/start): A hangout planner in the
   browser with no account and no app. Name the plan, pick a time and up to four
   places, and it gives one link for the group chat, iPhone or Android, where
-  friends vote on the place and say if they are in.
+  friends vote on the place and say if they are in. The plan can repeat every
+  week on the same link, and it goes in a phone's calendar.
 - [Trivia nights and live music near you](https://www.flockcorp.com/tonight):
   Weekly trivia, karaoke, open mics, bingo and live music at bars and
   restaurants in Pennsylvania, New York, New Jersey, Maryland, Delaware and

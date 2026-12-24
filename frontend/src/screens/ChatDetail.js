@@ -46,7 +46,7 @@ import TableAvailability, { tableCompactText } from '../components/venue/TableAv
 /* A venue's deal on its vote option, as this member's venue page leads with it; the
    server sends it per member on each vote row (normalizeVotes keeps it as `deal`). */
 import VenueDealLine, { dealSpokenText } from '../components/venue/VenueDealLine';
-import { isNightOver } from '../lib/planNight';
+import { isNightOver, wasCalledOff } from '../lib/planNight';
 import { planDayOf } from '../lib/usualNight';
 /* "On my way" arithmetic and bounds. The ETA is a labelled estimate by
    design; that file's header says why there is no routing call behind it. */
@@ -1571,7 +1571,7 @@ export default function ChatDetail({
         <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>Nothing here yet</p>
         <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: planClosed ? 0 : '0 0 16px', lineHeight: '1.5' }}>
           {planClosed
-            ? `${flock.status === 'cancelled' ? 'This plan was called off.' : 'This plan is done.'} You can still send messages here.`
+            ? `${wasCalledOff(flock.status, flock.eventTime) ? 'This plan was called off.' : flock.status === 'cancelled' ? 'This plan is over.' : 'This plan is done.'} You can still send messages here.`
             : <>This is where {flock.name} gets sorted out. Say hi, or put a place on the table for everyone to vote on.</>}
         </p>
         {!planClosed && (
@@ -1664,7 +1664,7 @@ export default function ChatDetail({
                   {/* Reads the live socket, not a literal. One line high: what does not fit wraps out of
                       sight whole, so a lost connection is said first and "online" last. */}
                   {!isTyping && connectionState !== 'online' && <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500', whiteSpace: 'nowrap' }}>{connectionState === 'offline' ? 'offline' : 'reconnecting...'}<span aria-hidden="true"> ·</span></span>}
-                  {isTyping ? <span style={{ fontSize: 'var(--t-meta)', color: '#86EFAC', fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{typingUser} is typing...</span> : <><span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flock.time && flock.time !== 'TBD' ? flock.time : 'Time still open'} · {flock.status === 'confirmed' ? 'Locked in' : flock.status === 'completed' ? 'Done' : flock.status === 'cancelled' ? 'Called off' : noPlaceYet ? 'No place yet' : 'Still voting'}</span>{connectionState === 'online' && <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500', display: 'flex', gap: '5px', whiteSpace: 'nowrap' }}><span aria-hidden="true">·</span><span>online</span></span>}</>}
+                  {isTyping ? <span style={{ fontSize: 'var(--t-meta)', color: '#86EFAC', fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{typingUser} is typing...</span> : <><span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flock.time && flock.time !== 'TBD' ? flock.time : 'Time still open'} · {flock.status === 'confirmed' ? 'Locked in' : flock.status === 'completed' ? 'Done' : flock.status === 'cancelled' ? (wasCalledOff(flock.status, flock.eventTime) ? 'Called off' : 'Over') : noPlaceYet ? 'No place yet' : 'Still voting'}</span>{connectionState === 'online' && <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500', display: 'flex', gap: '5px', whiteSpace: 'nowrap' }}><span aria-hidden="true">·</span><span>online</span></span>}</>}
                 </span>
             </button>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>

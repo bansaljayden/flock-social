@@ -1,6 +1,6 @@
 // lib/planNight.js: whether a locked-in plan's night is over.
 
-import { isNightOver, NIGHT_OVER_AFTER_MS } from '../lib/planNight';
+import { isNightOver, NIGHT_OVER_AFTER_MS, wasCalledOff } from '../lib/planNight';
 
 const NOW = Date.parse('2026-09-27T12:00:00Z');
 const at = (msFromNow) => new Date(NOW + msFromNow).toISOString();
@@ -30,6 +30,16 @@ test('no readable time is no night to be over', () => {
     expect(isNightOver({ status: 'confirmed', eventTime }, NOW)).toBe(false);
   }
   expect(isNightOver(null, NOW)).toBe(false);
+});
+
+test('only a cancelled plan that is still ahead, or has no time, was called off for certain', () => {
+  expect(wasCalledOff('cancelled', at(3 * 3600 * 1000), NOW)).toBe(true);
+  expect(wasCalledOff('cancelled', at(0), NOW)).toBe(true);
+  expect(wasCalledOff('cancelled', at(-1), NOW)).toBe(false);
+  for (const eventTime of [null, undefined, '', 'not a date']) expect(wasCalledOff('cancelled', eventTime, NOW)).toBe(true);
+  for (const status of ['planning', 'voting', 'confirmed', 'completed', undefined]) {
+    expect(wasCalledOff(status, at(3 * 3600 * 1000), NOW)).toBe(false);
+  }
 });
 
 test('a future plan is not over', () => {

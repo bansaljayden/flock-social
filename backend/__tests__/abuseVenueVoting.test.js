@@ -433,7 +433,8 @@ test('FIXED V: fifty stuffed guest votes cannot outweigh a three-member roster',
   // One person holding the share link fills the guest cap and votes them all.
   const guestSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'guest.js'), 'utf8');
   // Pin the named form AND the value, so renaming cannot silently loosen the cap either.
-  assert.match(guestSrc, /if \(count\.rows\[0\]\.n >= GUEST_ROWS_CAP\)/, 'the cap, read from the route');
+  // `again` is a guest answering for a new week on the row they already have.
+  assert.match(guestSrc, /if \(!again && count\.rows\[0\]\.n >= GUEST_ROWS_CAP\)/, 'the cap, read from the route');
   assert.match(guestSrc, /const GUEST_ROWS_CAP = 50;/, 'and the ceiling is still fifty');
   for (let i = 0; i < 50; i += 1) world.guestVotes.push({ guest_rsvp_id: i + 1, venue_name: 'The Link Holders Pick', hidden: false });
 

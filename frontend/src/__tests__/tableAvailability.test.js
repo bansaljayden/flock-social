@@ -383,7 +383,7 @@ describe('the chat and the plan', () => {
     const gate = "flock.status === 'completed' || flock.status === 'cancelled' || isNightOver(flock)";
     expect(CHAT).toContain(`const tablesOver = !!flock && (${gate});`);
     expect(CHAT).toContain('useTableSummaries(tablesOver ? [] : flockTablePlaceIds(flock), tableParty)');
-    expect(CHAT).toContain("import { isNightOver } from '../lib/planNight';");
+    expect(CHAT).toMatch(/import \{ isNightOver(?:, \w+)* \} from '\.\.\/lib\/planNight';/);
     expect(PLAN).toContain(`const tablesOver = !!flock && (${gate});`);
     expect(PLAN).toContain('useTableSummary(tablesOver ? null : (flock?.venueId || null), tableParty)');
     // The plan screen also takes the plan window's words from the same file.

@@ -6,6 +6,7 @@ const pool = require('../config/database');
 // is an alert the same day instead of last month's plans quietly staying live.
 const { recordJobRun } = require('../utils/serverFault');
 const { reportedPlanContentInsert } = require('../utils/reportEvidence');
+const { nextWeeklyTime, MOVE_AFTER_HOURS, QUIET_DAYS } = require('../utils/webPlanWeekly');
 
 // Every half hour. The grace period is measured in hours, so the only cost of
 // being a few minutes late is a few minutes.
@@ -105,12 +106,109 @@ async function purgeOldWebPlanStarts() {
   }
 }
 
+// The plan's row first, the order every guest write takes. A plan kept, taken down or moved since
+// the list was read is not there any more. It lives while a guest answered for this date, however
+// long ago, or anybody has answered lately.
+const HOLD_WEEKLY_PLAN_SQL = `SELECT web_weekly_zone AS zone, (event_time AT TIME ZONE 'UTC') AS at,
+         EXISTS (SELECT 1 FROM guest_rsvps g
+                  WHERE g.flock_id = flocks.id AND COALESCE(g.is_hidden, false) = false
+                    AND ((g.status <> 'none' AND g.is_host IS NOT TRUE)
+                         OR g.updated_at > NOW() - make_interval(days => $3::int))) AS alive
+    FROM flocks
+   WHERE id = $1 AND creator_id IS NULL AND web_weekly_zone IS NOT NULL AND status = 'planning'
+     AND event_time < (NOW() AT TIME ZONE 'UTC') - make_interval(hours => $2::int)
+   FOR UPDATE SKIP LOCKED`;
+
+/** One weekly web plan to its next date, its answers and votes cleared. Resolves to whether it moved. */
+async function moveWeeklyPlan(client, flockId) {
+  try {
+    await client.query('BEGIN');
+    const plan = (await client.query(HOLD_WEEKLY_PLAN_SQL, [flockId, MOVE_AFTER_HOURS, QUIET_DAYS])).rows[0];
+    const next = plan && plan.alive ? nextWeeklyTime(plan.at, plan.zone) : null;
+    if (!next) {
+      // Nobody answered for weeks: it stops repeating, and the next pass closes it like any other.
+      if (plan) await client.query('UPDATE flocks SET web_weekly_zone = NULL WHERE id = $1', [flockId]);
+      await client.query('COMMIT');
+      return false;
+    }
+    await client.query(
+      `UPDATE flocks SET event_time = $2,
+              updated_at = NOW()
+        WHERE id = $1`,
+      [flockId, next.toISOString()]
+    );
+    await client.query(
+      `UPDATE flock_invite_links SET expires_at = GREATEST(expires_at, $2::timestamptz + INTERVAL '7 days')
+        WHERE flock_id = $1 AND revoked = false`,
+      [flockId, next.toISOString()]
+    );
+    await client.query('DELETE FROM guest_votes WHERE flock_id = $1', [flockId]);
+    // The host's own places are what the group votes between every week.
+    await client.query(
+      `DELETE FROM flock_venue_options o USING guest_rsvps g
+        WHERE o.flock_id = $1 AND o.added_by IS NULL AND g.id = o.added_by_guest AND g.is_host IS NOT TRUE`,
+      [flockId]
+    );
+    // Gone quiet, so off the list and out of the guest cap. A hidden row stays, because it is what
+    // keeps a removed name off the plan, and so does one an open report points at.
+    await client.query(
+      `DELETE FROM guest_rsvps g
+        WHERE g.flock_id = $1 AND g.is_host IS NOT TRUE AND COALESCE(g.is_hidden, false) = false
+          AND g.status = 'none' AND g.updated_at < NOW() - make_interval(days => $2::int)
+          AND NOT EXISTS (SELECT 1 FROM content_reports r
+                           WHERE r.content_type = 'guest_rsvp' AND r.content_id = g.id
+                             AND r.status IN ('open', 'under_review'))`,
+      [flockId, QUIET_DAYS]
+    );
+    // updated_at stays: it is when they last answered. The host is in unless they said they are out.
+    await client.query(
+      `UPDATE guest_rsvps SET status = CASE WHEN is_host AND status = 'in' THEN 'in' ELSE 'none' END, reconfirmed_at = NULL
+        WHERE flock_id = $1 AND COALESCE(is_hidden, false) = false`,
+      [flockId]
+    );
+    await client.query('COMMIT');
+    return true;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  }
+}
+
+/** Every weekly web plan whose date has passed. One that fails does not hold up the rest. */
+async function moveWeeklyPlans() {
+  const client = await pool.connect();
+  let moved = 0;
+  let failed = null;
+  try {
+    const due = await client.query(
+      `SELECT id FROM flocks
+        WHERE creator_id IS NULL AND web_weekly_zone IS NOT NULL AND status = 'planning'
+          AND event_time < (NOW() AT TIME ZONE 'UTC') - make_interval(hours => $1::int)
+        ORDER BY event_time
+        LIMIT $2::int`,
+      [MOVE_AFTER_HOURS, SWEEP_BATCH_SIZE]
+    );
+    for (const row of due.rows) {
+      try {
+        if (await moveWeeklyPlan(client, row.id)) moved += 1;
+      } catch (err) {
+        failed = err;
+        console.error(`[flockSweep] weekly plan ${row.id} did not move:`, err.message);
+      }
+    }
+  } finally {
+    client.release();
+  }
+  if (moved > 0) console.log(`[flockSweep] moved ${moved} weekly web plan${moved === 1 ? '' : 's'} to the next date`);
+  return { moved, failed };
+}
+
 /**
  * Move every confirmed flock whose event_time is more than `graceHours()` in the past to
  * 'completed'. The inner select takes its rows FOR UPDATE SKIP LOCKED and the outer UPDATE repeats
  * the status and time predicates, so a row another pass or a host edit holds, or has just changed,
  * is left alone. reconfirmSweep.js does the same; __tests__/planFlowRaces.test.js drives both
- * overlaps.
+ * overlaps. A weekly web plan is never closed here: moveWeeklyPlans moves it or stops its repeat.
  */
 async function runFlockCompletionSweep(io) {
   if (!flockSweepEnabled()) return 0;
@@ -128,6 +226,7 @@ async function runFlockCompletionSweep(io) {
             SELECT id FROM flocks
              WHERE status IN ('planning', 'confirmed')
                AND event_time IS NOT NULL
+               AND web_weekly_zone IS NULL
                AND event_time < (NOW() AT TIME ZONE 'UTC') - make_interval(hours => $1::int)
              ORDER BY event_time
              LIMIT $2::int
@@ -135,6 +234,7 @@ async function runFlockCompletionSweep(io) {
           )
             AND status IN ('planning', 'confirmed')
             AND event_time IS NOT NULL
+            AND web_weekly_zone IS NULL
             AND event_time < (NOW() AT TIME ZONE 'UTC') - make_interval(hours => $1::int)
           RETURNING id, status`,
         [hours, SWEEP_BATCH_SIZE]
@@ -167,8 +267,10 @@ async function runFlockCompletionSweep(io) {
         console.error('[flockSweep] completion fan-out failed:', err.message);
       }
     }
+    const weekly = await moveWeeklyPlans();
     await purgeUnclaimedWebPlans();
     await purgeOldWebPlanStarts();
+    if (weekly.failed) throw weekly.failed;
     recordJobRun('flockSweep', true, null, FLOCK_SWEEP_INTERVAL_MS);
     return moved;
   } catch (err) {
@@ -180,6 +282,7 @@ async function runFlockCompletionSweep(io) {
 
 module.exports = {
   runFlockCompletionSweep,
+  moveWeeklyPlans,
   purgeUnclaimedWebPlans,
   purgeOldWebPlanStarts,
   UNCLAIMED_PLAN_KEEP_DAYS,
