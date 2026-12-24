@@ -28,7 +28,6 @@ const rcSecret = () => keyValue(process.env.REVENUECAT_SECRET_API_KEY);
 const rcStripePublic = () => keyValue(process.env.REVENUECAT_STRIPE_PUBLIC_KEY);
 const stripeConfigured = () => !!stripeSecret();
 
-// The one-time products that grant Pro for life (fetchProActive).
 const LIFETIME_PRO_PRODUCTS = new Set(['flock_pro_lifetime']);
 
 // Accounts allowed to be Pro through a SANDBOX purchase: App Review's demo account and
@@ -62,7 +61,6 @@ function webBase() {
   return base.replace(/\/+$/, '');
 }
 
-// The plans the web can sell, from price ids in the environment.
 function planPrices() {
   const plans = {};
   const monthly = plain(process.env.STRIPE_PRICE_PRO_MONTHLY);
@@ -95,7 +93,6 @@ function taxEnabled() {
   return boolFlag('STRIPE_AUTOMATIC_TAX');
 }
 
-// Trial length in days for web purchases.
 function trialDays() {
   const n = Number.parseInt(plain(process.env.PRO_WEB_TRIAL_DAYS) || '0', 10);
   return Number.isFinite(n) && n > 0 && n <= 30 ? n : 0;
@@ -105,7 +102,6 @@ function trialDays() {
 // never show a number the checkout will not charge. Cached for ten minutes.
 const priceCache = new Map();
 const PRICE_TTL_MS = 10 * 60 * 1000;
-// A failure is remembered for a minute too.
 const PRICE_FAIL_TTL_MS = 60 * 1000;
 async function describePrice(priceId) {
   const hit = priceCache.get(priceId);
@@ -137,7 +133,6 @@ function rcHeaders(key, extra) {
   return { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...extra };
 }
 
-// Whether this account holds the Pro entitlement right now, per RevenueCat.
 async function fetchProActive(userId) {
   const key = rcSecret();
   if (!key) throw new Error('REVENUECAT_SECRET_API_KEY is not configured');
@@ -200,7 +195,6 @@ async function rcRefusalReason(r) {
   }
 }
 
-// Tells RevenueCat about a Stripe subscription right away.
 async function postStripeReceipt(userId, subscriptionId) {
   const key = rcStripePublic();
   if (!key || !subscriptionId) return false;
@@ -224,7 +218,6 @@ async function customerIdFor(userId) {
   return rows[0] ? rows[0].stripe_customer_id || null : null;
 }
 
-// The account's Stripe customer, created once.
 const missingAtStripe = (err) => !!err && (err.code === 'resource_missing' || err.statusCode === 404);
 const MAX_CUSTOMER_REPLACEMENTS = 3;
 
@@ -342,7 +335,6 @@ function constructWebhookEvent(rawBody, signature) {
   return stripe().webhooks.constructEvent(rawBody, signature, secret);
 }
 
-// What is wrong with the shape of STRIPE_WEBHOOK_SECRET, in words, or null.
 function stripeWebhookSecretProblem() {
   const secret = stripeWebhookSecret();
   if (!secret) return null;
@@ -353,7 +345,6 @@ function stripeWebhookSecretProblem() {
   return null;
 }
 
-// What keeps the Stripe webhook from applying anything, in words.
 function stripeWebhookSetupProblems() {
   const problems = [];
   const keySet = stripeConfigured();
@@ -382,7 +373,6 @@ function withCheckoutLock(userId, fn) {
   return run;
 }
 
-// The same queue, held by a caller whose work is not one function.
 function holdCheckoutLock(key) {
   return new Promise((held) => {
     withCheckoutLock(key, () => new Promise((release) => {
@@ -444,7 +434,6 @@ async function createSession(params) {
   }
 }
 
-// The sentence directly above Stripe's Pay button.
 function submitText({ amount, every, tax }) {
   return `Flock Pro renews every ${every} at ${amount}${tax ? ' plus tax' : ''} until you cancel, or at the lower price shown above while a code applies. `
     + `There is no minimum term. Cancel any time in Flock on the web (You, Flock Pro, Cancel subscription) or by emailing social@flockcorp.com, and you keep Pro until the paid ${every} ends. `
@@ -476,7 +465,6 @@ async function buildCheckout(user, plan, options = {}) {
   const price = await describePrice(priceId);
   const every = price.interval === 'year' ? 'year' : 'month';
   const tax = taxEnabled();
-  // One trial per customer, ever.
   const trial = trialDays() && !(await hasEverSubscribed(customerId)) ? trialDays() : 0;
   const web = webBase();
   const appUserId = String(user.id);
