@@ -1,92 +1,16 @@
 // Run: node --test __tests__/signInMethodAndSignupRace.test.js (from backend/)
 
-process.env.JWT_SECRET = 'sign-in-method-secret';
-process.env.GOOGLE_CLIENT_ID = 'flock-sign-in-method.apps.googleusercontent.com';
-process.env.APPLE_BUNDLE_ID = 'com.flockcorp.flock';
-process.env.PUBLIC_WEB_URL = 'http://localhost:3000';
-process.env.PUBLIC_API_URL = 'http://localhost:5000';
-delete process.env.RESEND_API_KEY;
-delete process.env.APPLE_REQUIRE_NONCE;
-delete process.env.GOOGLE_REQUIRE_NONCE;
-delete process.env.NODE_ENV;
-
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
-const crypto = require('node:crypto');
 const express = require('express');
-const jwt = require('jsonwebtoken');
+const { fakeProviders, serveBursts } = require('./helpers/toSocialSignIn');
 const bcrypt = require('bcrypt');
 
-const { publicKey: PROVIDER_PUB, privateKey: PROVIDER_PRIV } = crypto.generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-});
-
-const jwksPath = require.resolve('jwks-rsa');
-require.cache[jwksPath] = {
-  id: jwksPath, filename: jwksPath, loaded: true,
-  exports: () => ({ getSigningKey: (_kid, cb) => cb(null, { getPublicKey: () => PROVIDER_PUB }) }),
-};
-
-const appleAuthPath = require.resolve('../services/appleAuth');
-require.cache[appleAuthPath] = {
-  id: appleAuthPath, filename: appleAuthPath, loaded: true,
-  exports: {
-    isConfigured: () => false,
-    exchangeAppleCode: async () => ({}),
-    revokeAppleToken: async () => true,
-  },
-};
-
-const googleLibPath = require.resolve('google-auth-library');
-require.cache[googleLibPath] = {
-  id: googleLibPath, filename: googleLibPath, loaded: true,
-  exports: {
-    OAuth2Client: class {
-      async verifyIdToken({ idToken, audience }) {
-        const payload = jwt.verify(idToken, PROVIDER_PUB, {
-          algorithms: ['RS256'],
-          audience,
-          issuer: 'https://accounts.google.com',
-        });
-        return { getPayload: () => payload };
-      }
-    },
-  },
-};
+const { googleToken, appleToken } = fakeProviders('sign-in-method');
 
 const pool = require('../config/database');
 const authRouter = require('../routes/auth');
 const { canonicalEmail } = authRouter.__testing;
-
-let subSeq = 0;
-function googleToken(claims = {}) {
-  subSeq += 1;
-  return jwt.sign({
-    iss: 'https://accounts.google.com',
-    aud: process.env.GOOGLE_CLIENT_ID,
-    azp: process.env.GOOGLE_CLIENT_ID,
-    sub: `g-${subSeq}`,
-    email: `g${subSeq}@gmail.com`,
-    email_verified: true,
-    name: 'Ava',
-    ...claims,
-  }, PROVIDER_PRIV, { algorithm: 'RS256', expiresIn: '1h', keyid: 'g-kid' });
-}
-
-function appleToken(claims = {}) {
-  subSeq += 1;
-  return jwt.sign({
-    iss: 'https://appleid.apple.com',
-    aud: process.env.APPLE_BUNDLE_ID,
-    sub: `a-${subSeq}`,
-    email: `a${subSeq}@icloud.com`,
-    email_verified: true,
-    ...claims,
-  }, PROVIDER_PRIV, { algorithm: 'RS256', expiresIn: '10m', keyid: 'a-kid' });
-}
 
 // Strict: a statement nothing below expects throws, so a route that starts issuing new
 // SQL fails here instead of passing on an empty answer.
@@ -98,7 +22,6 @@ let nextUserId = 1;
 // When set, the next INSERT INTO users raises it instead of writing a row.
 let insertRaises = null;
 
-const realQuery = pool.query;
 pool.query = async (text, params = []) => {
   const sql = String(text).replace(/\s+/g, ' ').trim();
 
@@ -160,28 +83,7 @@ app.use(express.json());
 app.set('io', { in: () => ({ disconnectSockets: () => {} }) });
 app.use('/api/auth', authRouter);
 
-const server = app.listen(0);
-const base = () => `http://127.0.0.1:${server.address().port}`;
-test.after(() => { server.close(); pool.query = realQuery; });
-
-function post(pathname, body) {
-  return new Promise((resolve, reject) => {
-    const payload = JSON.stringify(body);
-    const req = http.request(`${base()}${pathname}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
-    }, (res) => {
-      let data = '';
-      res.on('data', (d) => { data += d; });
-      res.on('end', () => resolve({
-        status: res.statusCode,
-        json: () => (data ? JSON.parse(data) : {}),
-      }));
-    });
-    req.on('error', reject);
-    req.end(payload);
-  });
-}
+const post = serveBursts(app);
 
 function reset() {
   users = [];
@@ -190,7 +92,6 @@ function reset() {
 }
 
 const DOB = { date_of_birth: '2000-01-01' };
-
 
 test('POST /login answers sign_in_method "password" for a password account', async () => {
   reset();
@@ -234,7 +135,6 @@ test('the three responses derive the field the way GET /me does, from the same s
   assert.strictEqual(me.length, 1, 'GET /me derives sign_in_method once');
   assert.strictEqual(signIns.length, 3, '/login, /google and /apple each set sign_in_method on their response');
 });
-
 
 test('a signup that loses the race to an identical address is told the address is taken, not that the server failed', async () => {
   reset();
