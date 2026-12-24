@@ -5,6 +5,7 @@ const http = require('node:http');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen, close } = require('./helpers/testServer');
+const txClient = require('./helpers/txClient');
 
 process.env.JWT_SECRET = 'dm-unpin-test-secret';
 
@@ -27,13 +28,7 @@ async function dispatch(sql, params) {
 }
 
 pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({
-  query: (sql, params) => {
-    if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(String(sql))) return Promise.resolve({ rows: [], rowCount: 0 });
-    return dispatch(sql, params);
-  },
-  release: () => {},
-});
+pool.connect = async () => txClient(dispatch);
 
 const on = (re, fn) => handlers.push([re, fn]);
 
