@@ -900,8 +900,8 @@
   margin: 0 0 8px;
 }
 
-/* Another day, under the four day chips. */
-.gi-chips > label:last-child { grid-column: 1 / -1; }
+/* Another day has a row to itself when the day chips fill theirs. */
+.gi-chips > label:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 .gi-chips-hours { display: flex; flex-wrap: wrap; margin-bottom: 0; }
 
