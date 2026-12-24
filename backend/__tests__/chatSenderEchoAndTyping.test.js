@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const answerSql = require('./helpers/answerSql');
@@ -70,7 +69,6 @@ function scriptFlockSend({ members = [2], invisible = [], fanoutFails = false, e
   ];
 }
 
-
 test("a flock send is echoed to the sender's whole account, carrying the client id", async () => {
   const { io, socket } = connect();
   scriptFlockSend();
@@ -138,7 +136,6 @@ test('when live delivery fails, only the sending socket is answered, with its cl
   assert.strictEqual(own.payload.client_id, 'c-1');
   assert.strictEqual(own.payload.status, undefined, 'no receipt for a send the server could not account for');
 });
-
 
 function scriptDmSend({ earlier = [] } = {}) {
   routes = [
@@ -260,7 +257,6 @@ test('a DM id that names a row in another thread sends a new message and stores 
   assert.strictEqual(inserts()[0].params[8], null);
   assert.ok(io.emitted.find((e) => e.event === 'new_dm' && e.room === 'user:1'));
 });
-
 
 function scriptTyping({ members = [2, 3], invisible = [], blockedPair = false, related = true } = {}) {
   routes = [
