@@ -1383,6 +1383,12 @@ test('the plan goes in a calendar: a file, or Google\'s own page on Android', as
   assert.match(once.raw, /\r\nLOCATION:Bolete\\, upstairs\r\n/);
   assert.ok(once.raw.replace(/\r\n /g, '').includes(`/w/${plan.token}`));
   assert.doesNotMatch(once.raw, /RRULE/);
+  assert.match(once.raw, /\r\nDTEND:20990107T020000Z\r\n/);
+
+  // An evening on December 31 lasts past midnight.
+  await setTime(plan.flockId, '2099-01-01T01:00:00Z');
+  assert.match((await get(plan.token, IPHONE)).raw, /\r\nDTSTART:20990101T010000Z\r\nDTEND:20990101T053000Z\r\n/);
+  await setTime(plan.flockId, '2099-01-07T00:00:00Z');
 
   await weekly(plan);
   const every = await get(plan.token, IPHONE);

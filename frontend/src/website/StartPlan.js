@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES } from '../components/ui/FormBits';
 import { AFTERNOON_HOURS, DAYTIME_HOURS, EVENING_HOURS } from '../lib/planHours';
-import { choiceOfClock, hourChoicesWith, hourGoneAt, nightOf, resolveEventTime } from '../lib/planTime';
+import { choiceOfClock, clockOfChoice, hourChoicesWith, hourGoneAt, nightOf, resolveEventTime } from '../lib/planTime';
 import { START_DAYS_AHEAD, forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
 import { guestKeyFor } from '../lib/guestLink';
 import { samePlace } from '../lib/venuePick';
@@ -101,6 +101,55 @@ const filledIn = (now = new Date()) => {
   }
 };
 
+// What the person has typed or picked and not sent, kept for the tab: a phone drops a page that is
+// out of sight for a while, and the lists the Where row leads to come back by a link of their own.
+const DRAFT_KEY = 'flock_start_draft';
+const linkOpened = () => `${window.location.search}${window.location.hash}`;
+const keepDraft = (draft) => {
+  try {
+    if (draft) window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ from: linkOpened(), on: dateKeyOf(new Date()), ...draft }));
+    else window.sessionStorage.removeItem(DRAFT_KEY);
+  } catch { /* the page itself still holds it until a reload */ }
+};
+const keptDraft = (now) => {
+  try {
+    const kept = JSON.parse(window.sessionStorage.getItem(DRAFT_KEY)) || {};
+    const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : undefined);
+    // "Tomorrow" is another day once the date has changed.
+    const sameDay = kept.on === dateKeyOf(now) && clockOfChoice(kept.hour)
+      && (FLOCK_DAY_CHOICES.includes(kept.day) || DATE_KEY_RE.test(kept.day));
+    return {
+      from: kept.from,
+      name: text(kept.name, NAME_MAX),
+      title: text(kept.title, TITLE_MAX),
+      places: Array.isArray(kept.places) ? kept.places.map((p) => text(p, PLACE_MAX) || '').slice(0, PLACES_MAX) : undefined,
+      ...(sameDay ? { day: kept.day, hour: kept.hour } : {}),
+    };
+  } catch {
+    return {};
+  }
+};
+// The form as it opens. The same page again is as it was left. A link that has come since brings its
+// own day and places, and the plan keeps the name the person gave it. `own` is what they changed.
+const formAsLeft = (now = new Date()) => {
+  const link = filledIn(now);
+  const draft = keptDraft(now);
+  const same = draft.from === linkOpened();
+  const own = {
+    title: draft.title !== undefined && (same || draft.title !== ''),
+    when: draft.day !== undefined && (same || !(link.day || link.hour)),
+    places: draft.places !== undefined && (same || link.places.length === 0),
+  };
+  return {
+    own,
+    name: draft.name || '',
+    title: own.title ? draft.title : link.title,
+    day: own.when ? draft.day : link.day,
+    hour: own.when ? draft.hour : link.hour,
+    places: own.places ? draft.places : link.places,
+  };
+};
+
 // December 31 as a day of its own while it is close. On the day itself it is tonight.
 const newYearsEve = (now) => (now.getMonth() === 11 && now.getDate() >= 20 && now.getDate() < 31 ? `${now.getFullYear()}-12-31` : '');
 
@@ -142,7 +191,8 @@ function AnotherDay({ value, min, max, onPick, onOutside }) {
 }
 
 export default function StartPlan() {
-  const [filled] = useState(filledIn);
+  const [filled] = useState(formAsLeft);
+  const own = useRef(filled.own);
   const [title, setTitle] = useState(filled.title);
   const [{ day, hour }, setWhen] = useState(() => settleWhen(filled.day || 'Tonight', filled.hour || EVENING_HOURS.first, EVENING_HOURS.choices));
   const [hours, setHours] = useState(EVENING_HOURS.choices);
@@ -154,7 +204,7 @@ export default function StartPlan() {
   const [where, setWhere] = useState(filled.places[0] || '');
   // The boxes added under Where, for a plan whose place goes to a vote: { id, value }.
   const [others, setOthers] = useState(() => filled.places.slice(1).map((value, i) => ({ id: i + 1, value })));
-  const [name, setName] = useState('');
+  const [name, setName] = useState(filled.name);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   // Which field the line under the button is about: 'title' | 'name' | ''.
@@ -231,11 +281,13 @@ export default function StartPlan() {
   // Tonight is the person's word, so a time that has gone gives way to the next hour still ahead.
   const pickDay = (d) => {
     pickedWhen.current = true;
+    own.current.when = true;
     setDayProblem('');
     setWhen(d === 'Tonight' && hourGone(hour) && tonightLeft.length > 0 ? { day: d, hour: tonightLeft[0] } : settleWhen(d, hour, hours));
   };
   const pickHour = (t) => {
     pickedWhen.current = true;
+    own.current.when = true;
     setDayProblem('');
     setWhen(settleWhen(day, t, hours));
   };
@@ -279,6 +331,19 @@ export default function StartPlan() {
   }, [shownAs, forgetIdentity]);
 
   useEffect(() => {
+    const mine = own.current;
+    // A plan that is made is not a draft of the next one.
+    if (madeRef.current && madeRef.current.sentAs === shownAs) { keepDraft(null); return; }
+    if (!name && !mine.title && !mine.when && !mine.places) return;
+    keepDraft({
+      name,
+      ...(mine.title ? { title } : {}),
+      ...(mine.when ? { day, hour } : {}),
+      ...(mine.places ? { places: [where, ...others.map((o) => o.value)] } : {}),
+    });
+  }, [name, title, day, hour, where, others, shownAs]);
+
+  useEffect(() => {
     if (linkHere && copyRef.current) copyRef.current.focus();
   }, [linkHere]);
 
@@ -315,6 +380,7 @@ export default function StartPlan() {
     setOthers((list) => [...list, { id, value: '' }]);
   };
   const removePlace = (id) => {
+    own.current.places = true;
     focusNext.current = 'add';
     setOthers((list) => list.filter((o) => o.id !== id));
   };
@@ -382,6 +448,7 @@ export default function StartPlan() {
       // The plan has its link, so its identity is done with: a changed form starts another plan.
       forgetIdentity();
       madeRef.current = { sentAs, link };
+      keepDraft(null);
       if (withId) forgetPlanPlace(kept.id);
       // With no mark the guest page would take this browser for a stranger, so the link is given here.
       if (!marked) {
@@ -451,7 +518,7 @@ export default function StartPlan() {
                 className="gi-input"
                 type="text"
                 value={title}
-                onChange={(e) => { setTitle(e.target.value); if (bad === 'title') setBad(''); }}
+                onChange={(e) => { own.current.title = true; setTitle(e.target.value); if (bad === 'title') setBad(''); }}
                 onKeyDown={onward(whereRef)}
                 placeholder={daytime ? 'Coffee Saturday' : afternoon ? 'Birthday Saturday' : 'Dinner Friday'}
                 autoComplete="off"
@@ -502,7 +569,7 @@ export default function StartPlan() {
                 className="gi-input"
                 type="text"
                 value={where}
-                onChange={(e) => setWhere(e.target.value)}
+                onChange={(e) => { own.current.places = true; setWhere(e.target.value); }}
                 onKeyDown={(e) => onward(placeAfter(0))(e)}
                 placeholder="Optional"
                 autoComplete="off"
@@ -523,6 +590,7 @@ export default function StartPlan() {
                     value={other.value}
                     onChange={(e) => {
                       const { value } = e.target;
+                      own.current.places = true;
                       setOthers((list) => list.map((o) => (o.id === other.id ? { ...o, value } : o)));
                     }}
                     onKeyDown={(e) => onward(placeAfter(i + 1))(e)}

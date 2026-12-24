@@ -332,6 +332,28 @@ test('on a plan no account has kept, the host\'s roster row carries one more fie
   assert.deepStrictEqual(made.body.people, [{ name: 'Sam', rsvp: 'in', kind: 'guest', reconfirmed: false }]);
 });
 
+test('two people with one first name are told apart by an initial, and nobody else gets one', async () => {
+  on(/FROM flock_invite_links/, () => ({ rows: [link()] }));
+  on(/AS member_votes/, () => ({ rows: [] }));
+  on(/COUNT\(\*\)::int AS n FROM venue_votes/, () => ({ rows: [{ n: 0 }] }));
+  on(/AS members/, () => ({ rows: [{ members: 2, guests: 7 }] }));
+  on(/FROM flock_members fm JOIN users u/, () => ({ rows: [
+    { name: 'Theo Lang', status: 'accepted' },
+    { name: 'Noor Haddad', status: 'accepted' },
+  ] }));
+  on(/SELECT name, status, reconfirmed_at, id FROM guest_rsvps/, () => ({ rows: [
+    'Theo', 'theo Baker', 'Jas Park', 'Jas (work)', 'Mia', 'Mia \u{1F389}', 'Riley Park',
+  ].map((name, id) => ({ id, name, status: 'in' })) }));
+
+  const res = await call('GET', `/api/guest/${LEGACY_TOKEN}`);
+  assert.deepStrictEqual(res.body.people.map((p) => p.name),
+    ['Theo', 'Noor', 'Theo', 'theo B', 'Jas P', 'Jas W', 'Mia', 'Mia', 'Riley']);
+  for (const p of res.body.people) {
+    assert.deepStrictEqual(Object.keys(p).sort(), ['kind', 'name', 'reconfirmed', 'rsvp']);
+  }
+  assert.doesNotMatch(JSON.stringify(res.body), /Lang|Haddad|Baker|Park|work/, 'an initial at most');
+});
+
 test('a plan at the join ceiling says so on the preview, before anybody signs up', async () => {
   // The preview now answers the same question the join route will answer, using the same
   // count and the same ceiling, so the page can be honest before the trip starts.
