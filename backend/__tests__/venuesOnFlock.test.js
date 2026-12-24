@@ -3,21 +3,12 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
-const http = require('node:http');
-const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('venuesOnFlock');
-const DB_NAME = 'flock_venues_on_flock_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
+const db = realDb('venuesOnFlock');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret-for-venues-on-flock';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -63,10 +54,7 @@ global.fetch = async (url, opts) => {
 const placesBudget = require('../utils/placesBudget');
 const detailsCache = require('../services/placeDetailsCache');
 
-let pg;
 let pool;
-let dataDir;
-let server;
 let base;
 let venuesOnFlock;
 const owners = {};
@@ -84,12 +72,7 @@ async function venue(placeId, { verified = true, banned = false } = {}) {
 }
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-venues-on-flock-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'venuesOnFlock', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  await require('../db/migrate').migrate(pool);
+  pool = await db.start();
   venuesOnFlock = require('../services/venuesOnFlock');
   await venue('ChIJnearLanes01');
   await venue('ChIJnextArcade1');
@@ -101,17 +84,12 @@ test.before(async () => {
 
   const app = express();
   app.use('/api/venues', require('../routes/venueSearch'));
-  server = http.createServer(app);
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = await db.serve(app);
 });
 
 test.after(async () => {
   global.fetch = realFetch;
-  await new Promise((resolve) => (server ? server.close(resolve) : resolve()));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'venuesOnFlock');
+  await db.stop(pool);
 });
 
 test.beforeEach(() => {
