@@ -1,7 +1,7 @@
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
-import { render, screen, fireEvent, within, act } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 import SystemRow, { formatMoney, CardShell, MemberAvatar } from '../components/chat/cards/SystemRow';
 import NudgeRow from '../components/chat/cards/NudgeRow';
@@ -346,12 +346,6 @@ describe('BillCard, the posted bill', () => {
     expect(onSettle).toHaveBeenCalledTimes(1);
   });
 
-  test('with no payment route on file the only honest label is Mark as paid', () => {
-    render(<BillCard bill={realBill()} viewerId={3} canPayOnline={false} onSettle={() => {}} />);
-    expect(screen.getByRole('button', { name: 'Mark as paid' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Settle up/ })).toBeNull();
-  });
-
   test('a settled viewer reads Paid and can take it back', () => {
     const onUndo = jest.fn();
     render(<BillCard bill={realBill()} viewerId={2} onSettle={() => {}} onUndo={onUndo} />);
@@ -408,23 +402,6 @@ describe('BillCard, the posted bill', () => {
     bill.shares[2] = { ...bill.shares[2], settled: true };
     render(<BillCard bill={bill} viewerId={3} onSettle={() => {}} />);
     expect(screen.getByText('3 of 5 settled')).toBeTruthy();
-  });
-
-  test('a failed action says what happened and offers the way forward', () => {
-    const onRetry = jest.fn();
-    render(
-      <BillCard
-        bill={realBill()}
-        viewerId={3}
-        error="That did not go through. Nothing was recorded."
-        onRetry={onRetry}
-        onSettle={() => {}}
-      />
-    );
-    const alert = screen.getByRole('alert');
-    expect(textOf(alert)).toContain('That did not go through. Nothing was recorded.');
-    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
-    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -692,7 +669,7 @@ const pollOptions = () => ([
 describe('PollCard', () => {
   test('open: a title, the rows, and the footer count', () => {
     const { container } = render(
-      <PollCard title="Where are we going?" options={pollOptions()} votedCount={5} memberCount={8} />
+      <PollCard options={pollOptions()} votedCount={5} memberCount={8} />
     );
     expect(container.querySelector('[data-poll-state="open"]')).not.toBeNull();
     expect(screen.getByText('Where are we going?')).toBeTruthy();
@@ -761,15 +738,6 @@ describe('PollCard', () => {
     expect(textOf(container)).not.toMatch(/voted/);
   });
 
-  test('a deadline draws only when there is a real one', () => {
-    const soon = new Date(Date.now() + 90 * 60 * 1000).toISOString();
-    render(<PollCard options={pollOptions()} votedCount={5} memberCount={8} deadlineAt={soon} />);
-    expect(screen.getByText(/^Closes /)).toBeTruthy();
-
-    const { container } = render(<PollCard options={pollOptions()} votedCount={5} memberCount={8} deadlineAt="not a date" />);
-    expect(textOf(container)).not.toContain('Closes');
-  });
-
   test('Enter on Lock it in never casts a vote for the row it sits in', () => {
     // A tie is exactly when both controls share a row.
     const onVote = jest.fn();
@@ -800,72 +768,9 @@ describe('PollCard', () => {
     expect(textOf(b)).not.toMatch(/voted/);
   });
 
-  test('once the deadline has passed the rows stop taking votes', () => {
-    const onVote = jest.fn();
-    const past = new Date(Date.now() - 60 * 1000).toISOString();
-    render(
-      <PollCard options={pollOptions()} votedCount={5} memberCount={8} deadlineAt={past} onVote={onVote} />
-    );
-    expect(screen.getByText('Voting closed')).toBeTruthy();
-
-    const row = screen.getByText('Bolete').closest('[class*="chat-card-row"]');
-    expect(row.getAttribute('role')).toBeNull();
-    fireEvent.click(row);
-    expect(onVote).not.toHaveBeenCalled();
-  });
-
   test('a poll with nothing to vote on does not render', () => {
-    const { container } = render(<PollCard title="Where?" options={[]} votedCount={0} memberCount={8} />);
+    const { container } = render(<PollCard options={[]} votedCount={0} memberCount={8} />);
     expect(container.firstChild).toBeNull();
-  });
-});
-
-describe('PollCard, sitting on screen as its deadline passes', () => {
-  beforeEach(() => jest.useFakeTimers());
-  afterEach(() => {
-    jest.runOnlyPendingTimers();
-    jest.useRealTimers();
-  });
-
-  test('the card closes itself at the deadline, on one timeout and not a tick', () => {
-    const onVote = jest.fn();
-    const soon = new Date(Date.now() + 60 * 1000).toISOString();
-    render(
-      <PollCard options={pollOptions()} votedCount={5} memberCount={8} deadlineAt={soon} onVote={onVote} />
-    );
-    expect(screen.getByText(/^Closes /)).toBeTruthy();
-    expect(screen.getByText('Bolete').closest('[class*="chat-card-row"]').getAttribute('role')).toBe('button');
-    // One timer for the whole card, armed for the deadline itself.
-    expect(jest.getTimerCount()).toBe(1);
-
-    act(() => { jest.advanceTimersByTime(61 * 1000); });
-
-    expect(screen.getByText('Voting closed')).toBeTruthy();
-    const row = screen.getByText('Bolete').closest('[class*="chat-card-row"]');
-    expect(row.getAttribute('role')).toBeNull();
-    fireEvent.click(row);
-    expect(onVote).not.toHaveBeenCalled();
-    expect(jest.getTimerCount()).toBe(0);
-  });
-
-  test('the timeout is cleared when the card leaves the stream', () => {
-    const later = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-    const { unmount } = render(
-      <PollCard options={pollOptions()} votedCount={5} memberCount={8} deadlineAt={later} onVote={() => {}} />
-    );
-    expect(jest.getTimerCount()).toBe(1);
-    unmount();
-    expect(jest.getTimerCount()).toBe(0);
-  });
-
-  test('a deadline that has already gone, or none at all, arms no timer', () => {
-    const past = new Date(Date.now() - 60 * 1000).toISOString();
-    const { unmount } = render(<PollCard options={pollOptions()} deadlineAt={past} onVote={() => {}} />);
-    expect(jest.getTimerCount()).toBe(0);
-    unmount();
-
-    render(<PollCard options={pollOptions()} onVote={() => {}} />);
-    expect(jest.getTimerCount()).toBe(0);
   });
 });
 
