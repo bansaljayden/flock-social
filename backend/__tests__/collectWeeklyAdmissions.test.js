@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 // The module builds a Pool at load time.
 process.env.DATABASE_URL = 'postgresql://nobody@127.0.0.1:1/never';
 // The collector refuses to start without a key.
