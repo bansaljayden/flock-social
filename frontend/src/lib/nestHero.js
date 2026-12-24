@@ -1,11 +1,6 @@
-/** The hero is tonight's plan, or the next one (lib/nestTime.js pickHero). */
-
 const firstName = (name) => String(name || '').trim().split(/\s+/)[0] || '';
 
-/**
- * The names line under the faces, the reader always first as "You": "Just you", "You and
- * Jordan", "You, Jordan and 1 more".
- */
+/** The reader first: "You, Jordan and 1 more". */
 export function heroNames(previews, total, myId) {
   const list = Array.isArray(previews) ? previews.filter((p) => p && typeof p === 'object') : [];
   const isMe = (p) => myId != null && String(p.id) === String(myId);
@@ -19,7 +14,7 @@ export function heroNames(previews, total, myId) {
   return `You, ${named} and ${rest - 1} more`;
 }
 
-/** On Sam's plan the faces read S, M while the line said "You and Sam". */
+/** In the same order as the names line. */
 export function heroFaces(previews, myId) {
   const list = Array.isArray(previews) ? previews : [];
   const faces = list.map((m, i) => (typeof m === 'string'
@@ -29,7 +24,6 @@ export function heroFaces(previews, myId) {
   return ordered.map(({ me, ...face }) => face);
 }
 
-/** The plan's status beside its time. */
 export function heroStatus(flock) {
   if (!flock) return null;
   if (flock.status === 'confirmed' || flock.status === 'locked') return { key: 'locked', label: 'Locked in' };
@@ -37,10 +31,7 @@ export function heroStatus(flock) {
   return null;
 }
 
-/**
- * The one button, or null: the first ask the plan has (lib/nestAsks.js, in its order:
- * owe, budget, bring, vote).
- */
+/** The first ask the plan has (lib/nestAsks.js), or null. */
 export const HERO_ACTION_LABEL = {
   owe: 'Pay your share of the bill',
   budget: 'Add your budget',
@@ -55,18 +46,9 @@ export function heroAction(flock, asks) {
   return null;
 }
 
-/** The place line: the venue, or "No place yet" for a plan still choosing. */
 export const placeLine = (venue) => (venue && venue !== 'TBD' ? venue : 'No place yet');
 
-/**
- * The chip on a plan row or card: the READER's state, not the plan's phase.
- *
- *   voting, the reader's vote    "Needs your vote"   accent
- *   voting, voted                "Voted"             neutral
- *   voting, not known            "Voting"            neutral
- *   a night over, unrated        "How was it?"       neutral, star
- *   locked in                    "Locked in"         locked (blush), check
- */
+/** The READER's state, not the plan's phase. */
 export const ASK_CHIP = { owe: 'Needs your share', budget: 'Needs your budget', vote: 'Needs your vote' };
 
 export function planChip(flock, { needsVote = false, voted = false, ask = null } = {}) {
@@ -83,7 +65,7 @@ export function planChip(flock, { needsVote = false, voted = false, ask = null }
   return null;
 }
 
-/** The lock-in moment, once per plan per device, and only near the lock. */
+/** Once per plan per device, and only near the lock. */
 const lockSeenThisSession = new Set();
 
 export const lockSeenKey = (id) => `nest.lockSeen.${id}`;
