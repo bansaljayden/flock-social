@@ -3,8 +3,6 @@ import { startsInEdgeBand } from '../../hooks/useEdgeSwipeBack';
 import './chat.css';
 import { localeTime } from '../../lib/localeFormat';
 
-/** Text, or a photo, or a card the parent supplies. */
-
 /** One pill per emoji, counting people. */
 export function groupReactions(reactions) {
   const byEmoji = new Map();
@@ -19,16 +17,12 @@ export function groupReactions(reactions) {
   return [...byEmoji.values()];
 }
 
-/** The photo on this row, whichever field it arrived in. */
 export function imageOf(message) {
   if (!message) return null;
   return message.thumb || message.image || message.thumb_url || message.image_url || null;
 }
 
-/**
- * `time` is what both mappers already write ("9:41 PM", in the reader's locale); `sentAt` is the
- * fallback for a row with only the raw instant. A row with neither offers no reveal.
- */
+/** `time` is what both mappers write; `sentAt` is for a row with only the raw instant. */
 export function timeOf(message) {
   if (!message) return null;
   if (typeof message.time === 'string' && message.time.trim().length > 0) return message.time.trim();
@@ -38,7 +32,7 @@ export function timeOf(message) {
   return localeTime(d, 'en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
-/** Known aspect ratio, or null. Never guessed from the bytes after they land. */
+/** Never guessed from the bytes after they land. */
 export function aspectOf(message) {
   if (!message) return null;
   if (typeof message.image_aspect === 'number' && message.image_aspect > 0) return message.image_aspect;
@@ -48,10 +42,8 @@ export function aspectOf(message) {
   return null;
 }
 
-/** Can somebody reply to this row? */
 export function canQuote(message) {
-  // A row being unsent is on its way out, and a reply to it would be refused
-  // the moment the unsend lands ("no longer there to reply to").
+  // A reply to a row being unsent would be refused the moment the unsend lands.
   if (!message || message.pending || message.failed || message.waiting || message.unsending) return false;
   const id = message.id;
   return typeof id === 'number' && Number.isInteger(id) && id > 0 && id <= 2147483647;
@@ -83,7 +75,6 @@ function MessageRow({
   const lastTouchRef = useRef(0);
   const suppressClickRef = useRef(false);
   const dragRef = useRef(0);
-  /* A long press from there still works. */
   const fromEdgeRef = useRef(false);
   const [dragging, setDragging] = useState(false);
   const [timeShown, setTimeShown] = useState(false);
@@ -98,14 +89,13 @@ function MessageRow({
 
   useEffect(() => clearTimer, [clearTimer]);
 
-  /* The click a finger gesture leaves behind. */
   const consumeClick = () => {
     if (!suppressClickRef.current) return false;
     suppressClickRef.current = false;
     return true;
   };
 
-  /* The row can be confirmed while the finger is down; the menu opens on what it is by then. */
+  /* The row can be confirmed while the finger is down. */
   const messageRef = useRef(message);
   useLayoutEffect(() => { messageRef.current = message; });
 
@@ -121,8 +111,7 @@ function MessageRow({
 
   const startPress = useCallback((x, y, source) => {
     cancelledRef.current = false;
-    // A new press starts clean, so an unspent suppression cannot outlive the
-    // gesture that armed it and eat a genuine tap later.
+    // An unspent suppression cannot outlive its gesture and eat a later tap.
     suppressClickRef.current = false;
     originRef.current = { x, y };
     clearTimer();
@@ -134,8 +123,7 @@ function MessageRow({
     }, LONG_PRESS_MS);
   }, [clearTimer, fireLongPress, onLongPress]);
 
-  /* The style prop's `transform: 'none'` never changes, so React never writes over what
-     this puts there. */
+  /* The style prop never changes, so React never writes over this. */
   const setDrag = (px) => {
     dragRef.current = px;
     const node = hostRef.current;
@@ -159,15 +147,13 @@ function MessageRow({
     const dx = t.clientX - origin.x;
     const dy = t.clientY - origin.y;
 
-    // Any real movement is a scroll or a swipe, never a press.
     if (Math.abs(dx) > SLOP || Math.abs(dy) > SLOP) {
       cancelledRef.current = true;
       clearTimer();
     }
     if (!swipeReply || fromEdgeRef.current) return;
 
-    // Rightward and roughly horizontal only, so a vertical scroll always keeps
-    // the gesture it started.
+    // Rightward and roughly horizontal only, so a vertical scroll keeps its gesture.
     if (dx > SLOP && Math.abs(dy) < 24) {
       if (!dragging) setDragging(true);
       setDrag(Math.min(dx - SLOP, SWIPE_MAX));
@@ -183,8 +169,7 @@ function MessageRow({
     const travelled = dragRef.current;
     setDragging(false);
     setDrag(0);
-    // The row starts following the finger SLOP px in, so the finger has
-    // travelled SLOP further than the transform says.
+    // The row starts following SLOP px in.
     if (swipeReply && travelled + SLOP >= SWIPE_THRESHOLD) {
       suppressClickRef.current = true;
       swipeReply(message);
@@ -214,24 +199,20 @@ function MessageRow({
   const card = renderCard ? renderCard(message) : null;
   const reactions = groupReactions(message && message.reactions);
   const reply = message && message.reply_to;
-  // Faded while it is on the wire either way: still sending, or being unsent
-  // (App.js markUnsending), so the tap that unsends answers on the frame.
+  // Still sending, or being unsent.
   const pending = !!(message && (message.pending || message.unsending));
   const who = isMine ? 'you' : ((message && message.sender) || 'this chat');
   const time = timeOf(message);
 
-  /* Offered only where there is a real time to show and the space under the
-     row is still free. A failed send's Retry and Remove already live there. */
+  /* A failed send's Retry and Remove already live under the row. */
   const canRevealTime = !!time && !status;
 
   const onRowClick = (e) => {
     if (!canRevealTime) return;
-    /* A control inside the row owns its own tap: the keyboard actions door, a card the
-       parent rendered, the failed line's two buttons. */
+    /* A control inside the row owns its own tap. */
     const target = e.target;
     if (target && typeof target.closest === 'function'
       && target.closest('button, a, [role="button"], input, textarea, select')) return;
-    // The click a long press leaves behind is not a tap either.
     if (consumeClick()) return;
     setTimeShown((shown) => !shown);
   };
@@ -240,20 +221,17 @@ function MessageRow({
     <div
       ref={hostRef}
       data-message-id={message && message.id}
-      /* A row that can be replied to keeps a sideways swipe for the reply; the back swipe
-         takes it only from the screen's edge band (hooks/useEdgeSwipeBack.js). */
+      /* The back swipe takes this row only from the screen's edge band
+         (hooks/useEdgeSwipeBack.js). */
       data-edge-swipe={swipeReply ? 'band' : undefined}
       className={`chat-swipe${dragging ? ' is-dragging' : ''}`}
       style={{
         position: 'relative',
-        // A reaction gets room of its own: half over the row, it hid the words it was about.
+        // A reaction gets room of its own.
         paddingBottom: reactions.length > 0 ? 'calc(var(--chat-reaction-h) - 1px)' : 'var(--chat-reaction-overlap)',
-        /* The last row in a run is handed 0 by MessageGroup: the gap to the next name is
-           measured from the last BASELINE, and the reserved 8 above already spends most
-           of it. */
+        /* The last row in a run is handed 0 by MessageGroup. */
         marginBottom: gapBelow,
-        /* Fixed: the drag writes the live value straight onto the node
-           (setDrag above). */
+        /* Fixed: the drag writes the live value onto the node (setDrag). */
         transform: 'none',
         opacity: pending ? 0.6 : 1,
       }}
@@ -311,8 +289,7 @@ function MessageRow({
             maxWidth: '260px',
             padding: 0,
             border: 'none',
-            /* Known ratio: an exact box. Unknown: a 4:5 box the photo is drawn
-               inside. Either way the box exists before the bytes do. */
+            /* The box exists before the bytes do. */
             aspectRatio: ratio ? String(ratio) : '4 / 5',
             borderRadius: 'var(--r-sm)',
             overflow: 'hidden',
@@ -322,7 +299,7 @@ function MessageRow({
             cursor: 'pointer',
           }}
         >
-          {/* The button carries the name, so the image stays silent. */}
+          {/* The button carries the name. */}
           <img
             src={src}
             alt=""
@@ -337,7 +314,6 @@ function MessageRow({
       {message && message.text && (
         <div
           className="chat-row-body"
-          // Arabic or Hebrew runs right to left, set by the message's own first letter.
           dir="auto"
           style={{
             fontSize: 'var(--chat-body-size)',
@@ -366,8 +342,8 @@ function MessageRow({
           }}
         >
           {reactions.map((r) => {
-            /* A tap toggles, so a viewer who cannot see that one of these is already
-               theirs taps it again and silently removes it. */
+            /* Unknown ownership is not offered as a toggle: a tap could silently remove their
+               own. */
             const canTellMine = myId != null && r.userIds.length > 0;
             const mine = canTellMine && r.userIds.some((id) => String(id) === String(myId));
             const counted = r.count === 1 ? '1 reaction' : `${r.count} reactions`;
@@ -387,7 +363,7 @@ function MessageRow({
                   if (consumeClick()) return;
                   if (onReactionTap) onReactionTap(r.emoji, message);
                 }}
-                /* A real 44 tall target rather than index.css's `.hit44` overlay. */
+                /* A real 44 tall target, not index.css's `.hit44` overlay. */
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -396,7 +372,6 @@ function MessageRow({
                   border: 'none',
                   background: 'none',
                   cursor: 'pointer',
-                  // The 44px target is for the finger, not the eye.
                   outline: 'none',
                 }}
               >
@@ -428,7 +403,7 @@ function MessageRow({
       {time && <span className="chat-sr-only">{`Sent at ${time}`}</span>}
 
       {timeShown && time && (
-        /* Aligned to the same 16 the body text keeps clear of the right edge. */
+        /* The 16 the body text keeps clear of the right edge. */
         <span
           className="chat-row-time"
           style={{
@@ -463,7 +438,7 @@ function MessageRow({
       )}
 
       {status && (
-        /* Inside the row's box, outside the row's press gestures. */
+        /* Outside the row's press gestures. */
         <div
           onTouchStart={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
@@ -476,6 +451,5 @@ function MessageRow({
   );
 }
 
-/* The shallow compare holds only while the callbacks above stay stable, which is the
-   caller's side of the bargain. */
+/* Holds only while the callbacks above stay stable. */
 export default React.memo(MessageRow);
