@@ -3,10 +3,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'reconfirm-window-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -84,15 +84,7 @@ app.set('io', io);
 app.use('/api/flocks', flocksRouter);
 app.use('/api/guest', guest.router);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const api = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -110,7 +102,7 @@ test.beforeEach(() => {
 });
 
 async function call(method, p, body) {
-  const res = await fetch(base + p, {
+  const res = await fetch(api.base + p, {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -180,7 +172,6 @@ const MEMBER_WRITE = /^UPDATE flock_members fm SET reconfirmed_at = NOW\(\)/;
 const GUEST_WRITE = /^UPDATE guest_rsvps g SET reconfirmed_at = NOW\(\)/;
 const MEMBER_WRITE_SQL = "UPDATE flock_members fm SET reconfirmed_at = NOW() FROM flocks f WHERE fm.flock_id = $1 AND fm.user_id = $2 AND fm.status = 'accepted' AND f.id = fm.flock_id AND f.reconfirm_opened_at IS NOT NULL AND f.status = 'confirmed' AND f.event_time > (NOW() AT TIME ZONE 'UTC') AND (fm.reconfirmed_at IS NULL OR fm.reconfirmed_at < f.reconfirm_opened_at) RETURNING 1";
 const GUEST_WRITE_SQL = "UPDATE guest_rsvps g SET reconfirmed_at = NOW(), updated_at = NOW() FROM flocks f WHERE g.id = $1 AND g.flock_id = $2 AND g.status = 'in' AND COALESCE(g.is_hidden, false) = false AND f.id = g.flock_id AND f.reconfirm_opened_at IS NOT NULL AND f.status = 'confirmed' AND f.event_time > (NOW() AT TIME ZONE 'UTC') AND (g.reconfirmed_at IS NULL OR g.reconfirmed_at < f.reconfirm_opened_at) RETURNING 1";
-
 
 test('the lead defaults to three hours and is bounded to a sane band', () => {
   assert.strictEqual(DEFAULT_LEAD_HOURS, 3);
@@ -359,7 +350,6 @@ test('the day word is never "tomorrow", and stays true when delivery is retried 
   assert.ok(checked > 15000, `only ${checked} readings checked`);
 });
 
-
 test('reconfirmState answers the closed shape when there is no row', async () => {
   for (const answer of [{ rows: [] }, { rows: undefined }, {}, undefined, null]) {
     const s = await reconfirmState(async () => answer, FLOCK);
@@ -406,7 +396,6 @@ test('the state statement decides open in SQL and counts over both rosters', () 
   // bare NOW() the answer depends on the database session's zone.
   assert.ok(!/NOW\(\)(?! AT TIME ZONE 'UTC')/.test(flat), 'never a bare NOW() against a naive column');
 });
-
 
 test('the sweep claims confirmed plans inside the lead that nobody has touched lately, in time order, bounded', async () => {
   const n = await runReconfirmSweep(io);
@@ -594,7 +583,6 @@ test('the sweep is registered on a timer in server.js and both handles are clear
   assert.match(body, /clearTimeout\(reconfirmSweepKickoff\)/);
 });
 
-
 test('no membership row: 404, no state read, no write', async () => {
   scriptMembership(null);
   scriptWindow();
@@ -682,7 +670,6 @@ test('after the deadline a tap is 409 even from someone who had answered', async
   assert.strictEqual(res.status, 409, res.text);
   assert.strictEqual(res.body.code, 'NOT_OPEN');
 });
-
 
 test('no RSVP row: 403, and the lookup applies the takedown filter', async () => {
   scriptGuest(null);
@@ -786,7 +773,6 @@ test('a plan that is over: 409 before the guest is looked up', async () => {
   assert.strictEqual(ran(/FROM guest_rsvps WHERE guest_token/).length, 0);
   assert.strictEqual(ran(GUEST_WRITE).length, 0);
 });
-
 
 const RESET_FLOCK = /^UPDATE flocks SET reconfirm_opened_at = NULL WHERE id = \$1$/;
 const RESET_MEMBERS = /^UPDATE flock_members SET reconfirmed_at = NULL WHERE flock_id = \$1$/;
@@ -925,7 +911,6 @@ test('a reset that fails takes the move back with it, and the answer says nothin
   assert.strictEqual(renamed.status, 200, renamed.text);
   assert.strictEqual(log.filter((q) => /^(BEGIN|COMMIT|ROLLBACK)/.test(q.sql)).length, 0, 'a rename opened a transaction');
 });
-
 
 test('a guest who says out loses their night-of answer in the RSVP statement itself, and one who stays in keeps it', async () => {
   // reconfirmed_at is an answer to "still in?", and "out" is the opposite answer.

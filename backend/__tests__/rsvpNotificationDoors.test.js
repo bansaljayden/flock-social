@@ -2,8 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'rsvp-notification-doors-test-secret';
 
@@ -56,8 +56,6 @@ pool.connect = async () => ({
 });
 
 function on(re, fn) { handlers.push([re, fn]); }
-function ran(re) { return log.filter((q) => re.test(q.sql)); }
-
 // The statements every push passes through on its way to Firebase. Modelled
 // rather than left to the zero-rows default for the reason in the header.
 function scriptPushMachinery() {
@@ -109,15 +107,7 @@ app.set('io', io);
 app.use('/api/flocks', flocksRouter);
 app.use('/api/guest', guestRouter.router);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -132,24 +122,11 @@ test.beforeEach(() => {
   guestRouter.guestActionLog?.clear();
 });
 
-async function call(method, p, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
-
 // The scan found what it expected to find, or its silence means nothing.
 function assertQueriesUnderstood() {
   assert.deepStrictEqual(unknownSql, [],
     `the fixture did not model these statements, so their empty answer decided the test:\n${unknownSql.join('\n')}`);
 }
-
 
 function scriptCreate({ realUsers = [2, 3, 4], blocked = [] } = {}) {
   on(/INSERT INTO flocks \(name, creator_id/, (params) => ({
@@ -213,7 +190,6 @@ test('a flock created with nobody on it sends no invite push at all', async () =
   assert.deepStrictEqual(SENT, [], 'an empty invite list must not reach Firebase');
   assertQueriesUnderstood();
 });
-
 
 const LINK_TOKEN = 'ABCDEFGHJKLM';
 

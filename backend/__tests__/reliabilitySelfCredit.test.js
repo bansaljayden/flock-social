@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'reliability-self-credit-test-secret';
 
@@ -140,15 +140,7 @@ app.set('io', null);
 app.use('/api/flocks', flocksRouter);
 app.use('/api/checkin', checkinRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   world = freshWorld();
@@ -160,20 +152,7 @@ test.beforeEach(() => {
   flocksRouter.__resetBudgets();
 });
 
-async function call(method, p, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
-
 const settle = () => new Promise((r) => setImmediate(r));
-
 
 test('exploit: solo instant flock + check-in moves the score by nothing', async () => {
   // Attacker 7 has one REAL prior plan (a completed 2-person flock) where they no-showed:
@@ -247,7 +226,6 @@ test('exploit variant: event_time in the past changes nothing', async () => {
   ]);
 });
 
-
 test('honest path: a two-person flock (the boundary: exactly 2 accepted) still credits in full', async () => {
   // TWO accepted members is the smallest real flock and sits exactly ON the >= 2 boundary
   // — the rule must not rob it.
@@ -295,7 +273,6 @@ test('boundary, other side: an invited-but-never-accepted second member does not
     { userId: 10, reliabilityScore: null, totalPlansJoined: 0, totalPlansAttended: 0 },
   ], 'accepted_count is 1, so this is still a solo flock');
 });
-
 
 test('the tally guards BOTH counts, symmetrically, without touching the scoping', async () => {
   CURRENT_USER = { id: 8, name: 'Trudy', email_verified: true, role: 'user' };
