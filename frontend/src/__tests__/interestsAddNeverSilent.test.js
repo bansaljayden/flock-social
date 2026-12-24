@@ -45,18 +45,9 @@ jest.mock('../components/ui/BirdieBird', () => {
 });
 
 const ProfileSettings = require('../screens/ProfileSettings').default;
+const { profileProps } = require('./helpers/screenProps.cjs');
 
-const PROFILE_SRC = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ProfileSettings.js'), 'utf8');
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
-
-// Every parameter ProfileSettings takes, read off its own signature.
-const PARAMS = (() => {
-  const start = PROFILE_SRC.indexOf('export default function ProfileSettings({');
-  const block = PROFILE_SRC.slice(start, PROFILE_SRC.indexOf('}) {', start));
-  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
-})();
-const COMPONENTS = new Set(['DialogBehavior', 'ListSkeleton', 'BottomNav', 'SafetyButton']);
-const ARRAYS = new Set(['blockedUsers', 'flocks', 'pendingRequests', 'trustedContacts', 'userInterests', 'suggestedInterests']);
 
 // App.js's SearchInputLocal, reduced to what this screen relies on: a real
 // field that forwards its ref and hands its value up.
@@ -64,32 +55,14 @@ const SearchInputLocal = ({ inputRef, initialValue, onCommit, ...rest }) => (
   React.createElement('input', { ...rest, ref: inputRef, defaultValue: initialValue, onChange: (e) => onCommit(e.target.value) })
 );
 
-function props(overrides) {
-  const out = {};
-  for (const name of PARAMS) {
-    if (COMPONENTS.has(name)) out[name] = () => null;
-    else if (ARRAYS.has(name)) out[name] = [];
-    else if (name === 'showToast' || /^(set|handle|load|on[A-Z]|toggle|switch|confirm|open|needs|session|answer)/.test(name)) out[name] = jest.fn();
-    else out[name] = undefined;
-  }
-  return {
-    ...out,
-    SearchInputLocal,
-    Toggle: () => null,
-    colors: { navy: '#16283d', redText: '#b91c1c', navyMidBg: '#1e3a5c', creamDark: '#e8e0d5' },
-    styles: { card: {}, input: {}, gradientButton: {} },
-    entitlements: {},
-    PROFILE_SUBSCREEN_TITLES: { interests: 'Interests' },
-    deleteAlertRef: React.createRef(),
-    newContact: {},
-    authUser: { id: 42, name: 'Ren' },
-    sessionEndCopy: (reason) => `ended: ${reason}`,
-    needsEmailVerification: () => false,
-    profileScreen: 'interests',
-    newInterest: '',
-    ...overrides,
-  };
-}
+const props = (overrides) => profileProps({
+  SearchInputLocal,
+  colors: { navy: '#16283d', redText: '#b91c1c', navyMidBg: '#1e3a5c', creamDark: '#e8e0d5' },
+  PROFILE_SUBSCREEN_TITLES: { interests: 'Interests' },
+  profileScreen: 'interests',
+  newInterest: '',
+  ...overrides,
+});
 
 const addButton = () => screen.getByRole('button', { name: 'Add' });
 const field = () => screen.getByRole('textbox', { name: 'Add an interest' });
