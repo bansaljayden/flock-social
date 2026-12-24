@@ -86,7 +86,8 @@ const keptPlace = () => {
 };
 
 // Any later day, from the browser's own date picker. It reads as the picked day once there is one.
-function AnotherDay({ value, min, max, onPick }) {
+// Not every phone's picker stops at min and max, so a day outside them is said and not dropped.
+function AnotherDay({ value, min, max, onPick, onOutside }) {
   const picked = DATE_KEY_RE.test(value);
   return (
     <label className="hit44" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '9px 10px', borderRadius: 'var(--r-sm)', border: picked ? '1.5px solid transparent' : '1.5px solid var(--border-default)', backgroundColor: picked ? '#2d5a87' : 'var(--bg-card-solid)', color: picked ? '#ffffff' : 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>
@@ -101,7 +102,9 @@ function AnotherDay({ value, min, max, onPick }) {
         onClick={(e) => { try { if (e.currentTarget.showPicker) e.currentTarget.showPicker(); } catch { /* the field still takes a typed date */ } }}
         onChange={(e) => {
           const v = e.target.value;
-          if (DATE_KEY_RE.test(v) && v >= min && v <= max) onPick(v);
+          if (!DATE_KEY_RE.test(v)) return;
+          if (v < min || v > max) onOutside(v);
+          else onPick(v);
         }}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', margin: 0 }}
       />
@@ -117,6 +120,7 @@ export default function StartPlan() {
   const afternoon = hours === AFTERNOON_HOURS.choices;
   // A day or an hour the person picked is never moved by the venue's answer.
   const pickedWhen = useRef(false);
+  const [dayProblem, setDayProblem] = useState('');
   const [where, setWhere] = useState('');
   // The boxes added under Where, for a plan whose place goes to a vote: { id, value }.
   const [others, setOthers] = useState([]);
@@ -196,10 +200,12 @@ export default function StartPlan() {
   // Tonight is the person's word, so a time that has gone gives way to the next hour still ahead.
   const pickDay = (d) => {
     pickedWhen.current = true;
+    setDayProblem('');
     setWhen(d === 'Tonight' && hourGone(hour) && tonightLeft.length > 0 ? { day: d, hour: tonightLeft[0] } : settleWhen(d, hour, hours));
   };
   const pickHour = (t) => {
     pickedWhen.current = true;
+    setDayProblem('');
     setWhen(settleWhen(day, t, hours));
   };
 
@@ -268,7 +274,7 @@ export default function StartPlan() {
     const target = focusNext.current;
     focusNext.current = null;
     if (target === null) return;
-    const el = target === 'add' ? addPlaceRef.current || whereRef.current : otherRefs.current[target];
+    const el = target === 'add' ? addPlaceRef.current : otherRefs.current[target];
     if (el) el.focus();
   }, [others]);
   const addPlace = () => {
@@ -439,8 +445,10 @@ export default function StartPlan() {
                   min={todayKey}
                   max={lastKey}
                   onPick={(v) => pickDay(v === todayKey ? 'Tonight' : v)}
+                  onOutside={(v) => setDayProblem(v < todayKey ? 'That day has passed.' : `Pick a day by ${dayLabel(lastKey)}.`)}
                 />
               </div>
+              <p className="gi-msg gi-msg-bad" aria-live="polite">{dayProblem}</p>
               <div className="gi-chips gi-chips-hours">
                 {hourChoicesWith(hours, hour).map((t) => (
                   <ChoiceChip key={t} selected={hour === t} disabled={day === 'Tonight' && hourGone(t)} onClick={() => pickHour(t)} style={{ flex: '1 1 auto', padding: '9px 10px' }}>{t}</ChoiceChip>
@@ -497,7 +505,7 @@ export default function StartPlan() {
                 </span>
               </span>
             ))}
-            {where.trim() && others.length < PLACES_MAX - 1 ? (
+            {others.length < PLACES_MAX - 1 ? (
               <span className="gi-field">
                 <button ref={addPlaceRef} type="button" className="gi-btn-quiet" onClick={addPlace}>
                   Add another place

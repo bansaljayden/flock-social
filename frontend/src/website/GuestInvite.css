@@ -907,6 +907,9 @@
 
 .gi-start .gi-row .gi-btn-strong { flex: 1 1 auto; max-width: 22rem; }
 
-/* A place box added under Where, and the button that takes it off again. */
+/* A place box and the button beside it. */
 .gi-place-row { display: flex; align-items: center; gap: 12px; max-width: 22rem; }
 .gi-place-row .gi-input { flex: 1 1 0; min-width: 0; }
+.gi-place-row .gi-btn { flex: 0 0 auto; }
+
+.gi-suggest { margin: 14px 0; }

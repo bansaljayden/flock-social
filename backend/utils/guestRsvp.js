@@ -1,5 +1,7 @@
 // Shared shaping for guest-link RSVPs (the `guest_rsvps` table).
 
+const { handOverGuestPlaces } = require('./venueOptions');
+
 const GUEST_ID_PREFIX = 'guest:';
 
 // Every member-facing read of guest_rsvps uses this exact projection + filter.
@@ -128,6 +130,8 @@ async function carryGuestVote(run, flockId, userId, guestRsvpIds) {
     .filter((n) => Number.isInteger(n) && n > 0);
   if (ids.length === 0) return null;
   await lockVoteSlot(run, flockId, userId);
+  // The places they put up go with them, whether or not they still vote for one.
+  await handOverGuestPlaces(run, flockId, userId, ids);
   const pick = await run(
     `SELECT gv.venue_name,
             NOT EXISTS (

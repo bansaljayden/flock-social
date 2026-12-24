@@ -7,10 +7,12 @@
 // them. Past either, a vote still counts and its place is listed while somebody votes for it.
 const OPTIONS_PER_PLAN = 12;
 const OPTIONS_PER_MEMBER = 8;
+// A guest on the plan's link has this many. The one who started the plan has a member's share.
+const OPTIONS_PER_GUEST = 4;
 
 // A place is up only while whoever put it up is in the plan and not banned, the rule the tally
-// reads member votes by (routes/venues.js collectVoteRows). One put up by the guest who started
-// the plan on the website is up while that guest's row is not hidden.
+// reads member votes by (routes/venues.js collectVoteRows). One put up by a guest on the plan's
+// link is up while that guest's row is not hidden.
 const PLACES_UP = `flock_venue_options vo
   JOIN LATERAL (
     SELECT 1 FROM users vou
@@ -58,6 +60,32 @@ async function recordVenueOption(run, flockId, userId, venueName, placeId) {
   // Only a new place waits here, so two put up at once cannot both take the last space.
   await run("SELECT pg_advisory_xact_lock(hashtext('flockoptions:' || $1::text))", [String(flockId)]);
   await run(PUT_UP_SQL, [flockId, venueName, placeId || null, userId]);
+}
+
+const NAMES_SQL = `SELECT vo.venue_name FROM ${PLACES_UP} WHERE vo.flock_id = $1
+  UNION SELECT venue_name FROM venue_votes WHERE flock_id = $1
+  UNION SELECT venue_name FROM guest_votes WHERE flock_id = $1
+  UNION SELECT venue_name FROM flocks WHERE id = $1 AND venue_name IS NOT NULL`;
+
+const PUT_UP_BY_GUEST_SQL = `INSERT INTO flock_venue_options (flock_id, venue_name, added_by_guest)
+  SELECT $1::int, $2::text, g.id FROM guest_rsvps g
+   WHERE g.id = $3::int
+     AND (SELECT COUNT(*) FROM ${PLACES_UP} WHERE vo.flock_id = $1::int) < ${OPTIONS_PER_PLAN}
+     AND (SELECT COUNT(*) FROM ${PLACES_UP} WHERE vo.flock_id = $1::int AND vo.added_by IS NULL AND vo.added_by_guest = g.id)
+         < CASE WHEN g.is_host THEN ${OPTIONS_PER_MEMBER} ELSE ${OPTIONS_PER_GUEST} END
+  ON CONFLICT (flock_id, venue_name) DO UPDATE
+    SET added_by = NULL, added_by_guest = EXCLUDED.added_by_guest, created_at = EXCLUDED.created_at
+  RETURNING id`;
+
+// A place in a guest's own words, before their vote for it and in the same transaction. Resolves to
+// the name to vote for, which is the plan's own when the place is there already, or to null when
+// there is no room for another.
+async function putUpGuestPlace(run, flockId, guestId, name) {
+  await run("SELECT pg_advisory_xact_lock(hashtext('flockoptions:' || $1::text))", [String(flockId)]);
+  const there = (await run(NAMES_SQL, [flockId])).rows.map((r) => r.venue_name);
+  const twin = there.includes(name) ? name : there.find((known) => samePlace({ name: known }, { name }));
+  if (twin) return twin;
+  return (await run(PUT_UP_BY_GUEST_SQL, [flockId, name, guestId])).rows.length > 0 ? name : null;
 }
 
 // The votes that keep a place are the ones the tally counts.
@@ -116,12 +144,12 @@ function putUpHostPlaces(run, flockId, hostGuestId, places) {
   );
 }
 
-// Runs in the transaction that hands the plan to the account keeping it.
-function handOverHostPlaces(run, flockId, userId) {
+// Runs in the transaction that retires a guest's rows for the account they made or signed in to.
+function handOverGuestPlaces(run, flockId, userId, guestIds) {
   return run(
     `UPDATE flock_venue_options SET added_by = $2, added_by_guest = NULL
-      WHERE flock_id = $1 AND added_by IS NULL`,
-    [flockId, userId]
+      WHERE flock_id = $1 AND added_by IS NULL AND added_by_guest = ANY($3::int[])`,
+    [flockId, userId, guestIds]
   );
 }
 
@@ -134,5 +162,6 @@ module.exports = {
   withdrawVenueOption,
   distinctPlaces,
   putUpHostPlaces,
-  handOverHostPlaces,
+  putUpGuestPlace,
+  handOverGuestPlaces,
 };

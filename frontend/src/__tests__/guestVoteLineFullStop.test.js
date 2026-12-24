@@ -6,7 +6,7 @@ test('the vote line ends in one full stop when the place name already ends in on
   const m = /say\('vote', `Counted\. You picked \$\{(.+?)\}\.`\);/.exec(src);
   expect(m).not.toBeNull();
   // eslint-disable-next-line no-new-func
-  const named = new Function('venueName', `return ${m[1]};`);
+  const named = new Function('picked', `return ${m[1]};`);
   expect(named('Hearthstone Slice Co.')).toBe('Hearthstone Slice Co');
   expect(named('Morning Ridge Coffee House')).toBe('Morning Ridge Coffee House');
 });

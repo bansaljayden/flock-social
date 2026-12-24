@@ -119,6 +119,7 @@ function scriptAccept({ memberStatus = 'invited', transitions = true } = {}) {
 
 function scriptRetire({ retired = [77], pick = null } = {}) {
   on(/^UPDATE guest_rsvps SET is_hidden = TRUE/, () => ({ rows: retired.map((id) => ({ id })), rowCount: retired.length }));
+  on(/^UPDATE flock_venue_options SET added_by = \$2, added_by_guest = NULL/, () => ({ rows: [], rowCount: 0 }));
   on(/FROM guest_votes gv WHERE gv\.flock_id = \$1 AND gv\.guest_rsvp_id = ANY\(\$3::int\[\]\)/, () => ({ rows: pick ? [pick] : [] }));
   on(/INSERT INTO venue_votes/, () => ({ rows: [{ venue_name: pick && pick.venue_name }], rowCount: 1 }));
   on(/^DELETE FROM venue_votes WHERE flock_id = \$1 AND user_id = \$2 AND venue_name <> \$3$/, () => ({ rows: [], rowCount: 0 }));
@@ -162,6 +163,8 @@ test('the guest row this person answered the link under is retired in the accept
   const commit = at(/^COMMIT/);
   assert.ok(begin < accepted && accepted < hideAt && hideAt < commit,
     'after the membership lands and before the one COMMIT, so the count is never doubled or short');
+  const places = ran(/^UPDATE flock_venue_options SET added_by = \$2, added_by_guest = NULL/);
+  assert.deepStrictEqual(places.map((q) => q.params), [[String(FLOCK), ME.id, [77]]], 'the places the row put up are the account\'s now');
   assert.deepStrictEqual(unknown, []);
 });
 

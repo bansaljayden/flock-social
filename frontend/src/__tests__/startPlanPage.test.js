@@ -168,6 +168,27 @@ describe('the page', () => {
   });
 });
 
+test('a day outside the ones a plan can be on is said, not dropped, until a day that works is picked', () => {
+  serve([() => reply(201, made())]);
+  render(React.createElement(StartPlan));
+  const now = new Date();
+  const keyOn = (n) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const pick = (n) => fireEvent.change(screen.getByLabelText('Pick another day'), { target: { value: keyOn(n) } });
+  const before = document.querySelector('.gi-when-at').textContent;
+  pick(-1);
+  expect(screen.getByText('That day has passed.').getAttribute('aria-live')).toBe('polite');
+  expect(document.querySelector('.gi-when-at').textContent).toBe(before);
+  pick(5);
+  expect(screen.queryByText('That day has passed.')).toBeNull();
+  pick(200);
+  expect(screen.getByText(/^Pick a day by \w{3}, \w{3} \d{1,2}\.$/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Tomorrow' }));
+  expect(screen.queryByText(/^Pick a day by/)).toBeNull();
+});
+
 describe('a good submit', () => {
   test('posts the plan, keeps the identity under the guest key, and opens the guest page', async () => {
     serve([() => reply(201, made())]);
@@ -637,13 +658,9 @@ describe('several places for the vote', () => {
   const add = () => screen.queryByRole('button', { name: 'Add another place' });
   const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-  test('the button waits for a first place, and stops at four in all', () => {
+  test('the button is there from the start, and stops at four in all', () => {
     serve([() => reply(201, made())]);
     render(React.createElement(StartPlan));
-    expect(add()).toBeNull();
-    type('Where', '   ');
-    expect(add()).toBeNull();
-    type('Where', 'Kome');
     for (const label of ['Place 2', 'Place 3', 'Place 4']) {
       expect(screen.queryByLabelText(label)).toBeNull();
       expect(add().getAttribute('type')).toBe('button');
@@ -670,11 +687,19 @@ describe('several places for the vote', () => {
     expect(screen.getByLabelText('Place 3').value).toBe('The Bookstore');
     expect(screen.queryByLabelText('Place 4')).toBeNull();
     expect(document.activeElement).toBe(add());
-    // With no first place there is no button to land on.
-    type('Where', '');
-    expect(add()).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove place 3' }));
-    expect(document.activeElement).toBe(screen.getByLabelText('Where'));
+  });
+
+  test('the first box left empty: the places in the others are the ones sent, in order', async () => {
+    serve([() => reply(201, made())]);
+    render(React.createElement(StartPlan));
+    fill();
+    for (const [label, value] of [['Place 2', 'Bolete'], ['Place 3', 'Tulum']]) {
+      fireEvent.click(add());
+      type(label, value);
+    }
+    send();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ venue: { name: 'Bolete' }, otherPlaces: [{ name: 'Tulum' }] });
   });
 
   test('Enter goes through the place boxes to the first name', () => {
