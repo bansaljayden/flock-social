@@ -16,19 +16,11 @@ jest.mock('../components/ui/BirdieBird', () => {
 
 const api = require('../services/api');
 const CreateScreen = require('../screens/CreateScreen').default;
+const { createProps } = require('./helpers/screenProps.cjs');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, ...p), 'utf8').replace(/\r\n/g, '\n');
-const CREATE_SRC = read('..', 'screens', 'CreateScreen.js');
 const FLOCKS_ROUTE_SRC = read('..', '..', '..', 'backend', 'routes', 'flocks.js');
 
-// Every parameter CreateScreen takes, read off its own signature.
-const PARAMS = (() => {
-  const start = CREATE_SRC.indexOf('export default function CreateScreen({');
-  const block = CREATE_SRC.slice(start, CREATE_SRC.indexOf('}) {', start));
-  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
-})();
-
-const Stub = () => null;
 const Toggle = ({ on, onChange, label }) => (
   React.createElement('button', { role: 'switch', 'aria-checked': !!on, 'aria-label': label, onClick: onChange })
 );
@@ -37,46 +29,13 @@ const Toggle = ({ on, onChange, label }) => (
 // (one person would open a direct message instead).
 const ANA = { id: 2, name: 'Ana' };
 const BEN = { id: 3, name: 'Ben' };
-function props(overrides = {}) {
-  const out = {};
-  for (const name of PARAMS) {
-    out[name] = /^(set|handle|show|start|persist|on[A-Z])/.test(name) ? jest.fn() : undefined;
-  }
-  return {
-    ...out,
-    DialogBehavior: Stub,
-    ListSkeleton: Stub,
-    SearchInputLocal: Stub,
-    Toggle,
-    formatEventTime: () => 'Fri 8:00 PM',
-    isServerId: () => true,
-    resolveEventTime: () => new Date('2026-11-06T20:00:00Z'),
-    resolveVenuePhoto: (url) => (url ? `https://api.test${url}` : null),
-    authUser: { id: 1, name: 'Ren' },
-    colors: {},
-    styles: {},
-    emailConfirmLine: null,
-    flockBudgetContext: 'dinner',
-    flockCashPool: false,
-    flockGhostMode: true,
-    flockDate: 'today',
-    flockTime: '20:00',
-    flockFriends: [ANA, BEN],
-    flockName: 'Friday',
-    flockNameError: '',
-    inviteResults: [],
-    inviteSearch: '',
-    inviteSearchError: '',
-    inviteSearching: false,
-    isLoading: false,
-    nameFromEventRef: { current: '' },
-    needsEmailVerification: () => false,
-    newlyCreatedFlockRef: { current: null },
-    selectedVenueForCreate: null,
-    suggestedUsers: [],
-    ...overrides,
-  };
-}
+const props = (overrides) => createProps({
+  Toggle,
+  resolveEventTime: () => new Date('2026-11-06T20:00:00Z'),
+  resolveVenuePhoto: (url) => (url ? `https://api.test${url}` : null),
+  flockDate: 'today', flockTime: '20:00', flockFriends: [ANA, BEN], flockName: 'Friday',
+  ...overrides,
+});
 
 const FLOCK = { id: 77, name: 'Friday', creator_id: 1, event_time: '2026-11-06T20:00:00Z' };
 const PARTLY = /^Invited \d+ of \d+\. The rest can join from the invite link\.$/;
@@ -98,9 +57,7 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-test('the harness reads the whole signature, and the answer below is the server\'s own shape', () => {
-  expect(PARAMS.length).toBeGreaterThan(40);
-  expect(PARAMS).toEqual(expect.arrayContaining(['showToast', 'flockFriends', 'resolveEventTime', 'suggestedUsers']));
+test('the answer below is the server\'s own shape', () => {
   expect(FLOCKS_ROUTE_SRC).toMatch(/res\.status\(201\)\.json\(\{ flock, invited_user_ids: invitedUids \}\);/);
 });
 
