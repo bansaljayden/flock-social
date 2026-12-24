@@ -130,7 +130,7 @@ describe('the page', () => {
 
     expect([...container.querySelectorAll('button[type="submit"]')].map((b) => b.textContent)).toEqual(['Get the link']);
     expect(container.querySelectorAll('.gi-btn-strong')).toHaveLength(1);
-    expect(document.title).toBe('Start a group plan, no account needed | Flock');
+    expect(document.title).toBe('Hangout planner for friends, no account needed | Flock');
     expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
     // Nothing is asked of the server, and no identity is minted, until the button.
     expect(global.fetch).not.toHaveBeenCalled();
