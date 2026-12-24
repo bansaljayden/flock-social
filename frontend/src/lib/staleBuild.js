@@ -1,5 +1,3 @@
-// Handles a tab whose build is gone from the server and asks for a script that no longer exists.
-
 import { isNativeShell } from './nativeShell';
 
 export const RELOADED_FROM_KEY = 'flock_reloaded_from_build';
@@ -7,7 +5,7 @@ export const RELOADED_FROM_KEY = 'flock_reloaded_from_build';
 // What a crash card says once the reload is the person's to make.
 export const NEWER_BUILD_NOTE = 'Flock was updated after this tab was opened. Reload to get the new version.';
 
-// main.<content hash>.js, by the hash rule services/crashReport.js reads a build id with.
+// By the hash rule services/crashReport.js reads a build id with.
 const MAIN_FILE = /\/static\/js\/(main\.[0-9a-f]{6,}\.js)(?![\w.])/;
 
 const mainName = (url) => {
@@ -15,12 +13,10 @@ const mainName = (url) => {
   return found ? found[1] : null;
 };
 
-/** The main bundle this page is running, as "main.<hash>.js", or null. */
 export function runningMain(doc = typeof document === 'undefined' ? null : document) {
   try {
     for (const script of Array.from((doc && doc.scripts) || [])) {
-      // The prerendered pages start from cloudflare/paint-first.js, whose tag
-      // names the main bundle in data-main and adds the script itself later.
+      // Prerendered pages name the main bundle in data-main (cloudflare/paint-first.js).
       const name = mainName(script.src) || mainName(script.getAttribute && script.getAttribute('data-main'));
       if (name) return name;
     }
@@ -28,8 +24,7 @@ export function runningMain(doc = typeof document === 'undefined' ? null : docum
   return null;
 }
 
-// One question to the site, with a deadline that covers reading the answer.
-// Null when there was no answer to read.
+// The deadline covers reading the answer. Null when there was none.
 async function ask(url, init, read, { fetchImpl = typeof fetch === 'function' ? fetch : null, timeoutMs = 5000 } = {}) {
   if (!fetchImpl) return null;
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -44,10 +39,8 @@ async function ask(url, init, read, { fetchImpl = typeof fetch === 'function' ? 
   }
 }
 
-/** The main bundle the site serves right now, as "main.<hash>.js", or null. */
 export function liveMain(options) {
-  // Anything that is not the manifest (the 404 page, a hotel network's sign-in
-  // page) fails one of these three lines and is no answer.
+  // The 404 page or a hotel network's sign-in page fails one of these and is no answer.
   return ask('/asset-manifest.json', {}, async (response) => {
     if (!response.ok) return null;
     const manifest = await response.json();
@@ -55,8 +48,7 @@ export function liveMain(options) {
   }, options);
 }
 
-// The address webpack asked for, when it is one of this site's own built
-// files. Nothing else is ever asked about.
+// Only one of this site's own built files is ever asked about.
 function failedFile(error, base = typeof window === 'undefined' ? '' : window.location.href) {
   try {
     const request = error && error.request;
@@ -84,8 +76,7 @@ export async function failedFileState(error, { base, ...options } = {}) {
 
 async function diagnose(error, { doc, base, fetchImpl, timeoutMs, native = isNativeShell() } = {}) {
   if (native) return { state: 'unknown' };
-  // Read before anything goes out: a page with no build to compare (a dev
-  // server, a test) asks the network nothing.
+  // A page with no build to compare asks the network nothing.
   const running = runningMain(doc);
   if (!running) return { state: 'unknown' };
   const file = await failedFileState(error, { base, fetchImpl, timeoutMs });
@@ -111,8 +102,7 @@ const reloadedFrom = (storage) => {
   }
 };
 
-// Read back, so a store that takes the write and keeps nothing counts as no
-// note.
+// Read back, so a store that keeps nothing counts as no note.
 const noteReload = (storage, name) => {
   try {
     if (!storage) return false;
@@ -133,7 +123,6 @@ export async function checkStaleBuild(error, options) {
   }
 }
 
-/** For a chunk that would not load. */
 export async function healStaleBuild(error, {
   storage = sessionStore(),
   reload = () => window.location.reload(),
