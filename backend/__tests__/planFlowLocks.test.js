@@ -3,33 +3,17 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const os = require('node:os');
-const path = require('node:path');
-const http = require('node:http');
 const express = require('express');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('planFlowLocks');
-const DB_NAME = 'flock_plan_flow_locks';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
+const db = realDb('planFlowLocks');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret-for-plan-flow-locks';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 delete process.env.RESEND_API_KEY;
 
-let pg;
 let pool;
-let dataDir;
-let server;
-let base;
 let signUserToken;
 let guestRsvp;
 let registerHandlers;
@@ -49,16 +33,7 @@ const io = {
 };
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-plan-flow-locks-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'planFlowLocks', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 
   ({ signUserToken } = require('../middleware/auth'));
   guestRsvp = require('../utils/guestRsvp');
@@ -70,31 +45,15 @@ test.before(async () => {
   app.use('/api/flocks', require('../routes/flocks'));
   app.use('/api/guest', require('../routes/guest').router);
   app.use('/api/flocks', require('../routes/venues'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  await db.serve(app);
 });
 
-test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'planFlowLocks');
-});
+test.after(() => db.stop(pool));
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
 async function call(method, url, { token, body } = {}) {
-  const res = await fetch(base + url, {
-    method,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
+  return db.call(method, url, body, token ? { Authorization: `Bearer ${token}` } : {});
 }
 
 async function mkUser(name) {
@@ -262,7 +221,6 @@ function socketFor(user) {
   return { fire: (event, data) => handlers.get(event)(data), errors };
 }
 
-
 // The two statements, run directly: one plan, one account, one guest row per
 // case, rolled back after. `retires` is whether the statement took the row.
 async function retires(sql, { account, guest, asArray, planStatus = 'planning', memberAs = 'accepted' }) {
@@ -391,7 +349,6 @@ test('the link join keeps somebody else\'s answer on this device, and retires th
   assert.deepEqual(await guestVotesOf(maya), ['Maya Pick']);
 });
 
-
 test('in the old order, a join holding the plan\'s row and a vote holding flockvote: deadlock', async () => {
   const host = await mkUser('Host Old');
   const uma = await mkUser('Uma Old');
@@ -469,7 +426,6 @@ test('a link join carrying a guest vote and a vote for the same person both fini
   assert.equal(await hidden(g), true);
   assert.deepEqual(await votesOf(flockId, uma), ['App Pick']);
 });
-
 
 test('already in: a plan cancelled before the retire keeps the guest row and its vote', async () => {
   const host = await mkUser('Host Closed A');
@@ -577,7 +533,6 @@ test('new member: a plan cancelled while the join waits for its row is refused, 
   assert.deepEqual(await guestVotesOf(g), ['Link Pick']);
 });
 
-
 // Nineteen other requests hold a connection each, so the route gets the last one.
 const DEPARTURES = [
   ['a member leaves', async ({ flockId, leaver }) => call('POST', `/api/flocks/${flockId}/leave`, { token: leaver.token }),
@@ -626,7 +581,6 @@ for (const [door, act, ...expectations] of DEPARTURES) {
   });
 }
 
-
 test('an un-vote that removed nothing answers 200 even when the same person\'s vote lands right after it', async () => {
   const host = await mkUser('Host Unvote');
   const ava = await mkUser('Ava Unvote');
@@ -660,7 +614,6 @@ test('an un-vote that removed nothing answers 200 even when the same person\'s v
   }
   assert.deepEqual(await votesOf(flockId, ava), ['New Place'], 'the vote from her other device stands');
 });
-
 
 // finish() is the rest of the delete, the cascade through the plan's rows, and resolves
 // to its error.
@@ -1046,7 +999,6 @@ for (const [door, d] of PLAN_ROW_DOORS) {
     assert.equal(doorRes.status, 200, doorRes.text);
   });
 }
-
 
 async function planOfFour() {
   const host = await mkUser('Host Told');
