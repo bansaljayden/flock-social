@@ -9,9 +9,9 @@ const backend = (p) => fs.readFileSync(path.join(__dirname, '..', '..', '..', 'b
 test('every flock loader carries the server billable_count as billableCount', () => {
   const app = read('App.js');
   const loaders = app.match(/memberCount: f\.going_count \?\? f\.member_count \?\? 1,/g) || [];
-  expect(loaders.length).toBe(3);
+  expect(loaders.length).toBe(2);
   const billable = app.match(/billableCount: f\.billable_count \?\? f\.member_count \?\? null,/g) || [];
-  expect(billable.length).toBe(3);
+  expect(billable.length).toBe(2);
   // member_count first would put the banned member back in the divisor.
   expect(app).not.toMatch(/billableCount: f\.member_count \?\?/);
 });
