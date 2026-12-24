@@ -8,31 +8,10 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { PANDAS, skipWithout, runDriver, rng } = require('./helpers/toPython');
 
 const { _internals: I } = require('../services/mlPredictor');
 const B = require('../scripts/ml/train/bandEval');
-
-const TRAIN_DIR = path.join(__dirname, '..', 'scripts', 'ml', 'train');
-
-const PY_PANDAS = (() => {
-  for (const bin of ['python', 'python3']) {
-    const probe = spawnSync(bin, ['-c', 'import pandas, numpy'], { encoding: 'utf8' });
-    if (probe.status === 0) return bin;
-  }
-  return null;
-})();
-
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6D2B79F5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const ARENAS = [[39.90083333333333, -75.1675], [39.9012, -75.1720], [40.6048, -75.3786], [40.6973, -75.2104]];
 const DATES = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2026, 8, 1 + i)).toISOString().slice(0, 10));
@@ -84,25 +63,16 @@ out['names'] = pf.SPORTS_FEATURE_NAMES
 print('RESULT ' + json.dumps(out))
 `;
 
-test('add_sports_features and sportsFeatureValues agree on every row of a random grid', { skip: PY_PANDAS ? false : 'python with pandas not available' }, (t) => {
+test('add_sports_features and sportsFeatureValues agree on every row of a random grid', { skip: skipWithout(PANDAS) }, (t) => {
   const { events, rows } = buildGrid();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-sports-'));
   const csv = path.join(dir, 'sports_events.csv');
-  const data = path.join(dir, 'rows.json');
-  const driver = path.join(dir, 'drive.py');
   // exportSportsEvents.js's header and field order.
   const lines = ['sportsdb_event_id,league,team_key,is_home,event_local_date,event_local_time,venue_lat,venue_lon',
     ...events.map((e) => [e.id, e.league, e.team, e.is_home, e.date, e.time, e.lat == null ? '' : e.lat, e.lon == null ? '' : e.lon].join(','))];
   fs.writeFileSync(csv, lines.join('\n') + '\n');
-  fs.writeFileSync(data, JSON.stringify(rows));
-  fs.writeFileSync(driver, DRIVER);
-  let r;
   try {
-    r = spawnSync(PY_PANDAS, [driver, TRAIN_DIR, data, csv], { encoding: 'utf8', maxBuffer: 1 << 26 });
-    assert.equal(r.status, 0, r.stderr);
-    const line = r.stdout.split('\n').find((l) => l.startsWith('RESULT '));
-    assert.ok(line, r.stdout + r.stderr);
-    const py = JSON.parse(line.slice(7));
+    const py = runDriver(DRIVER, rows, csv);
     assert.deepEqual(py.names, [...I.SPORTS_FEATURE_NAMES]);
     assert.deepEqual(py.consts, [I.SPORTS_DIST_CAP_KM, I.SPORTS_LOCAL_KM, I.SPORTS_HOME_NEAR_KM]);
 
