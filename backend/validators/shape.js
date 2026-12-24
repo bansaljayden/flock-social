@@ -5,24 +5,20 @@ const { stripHtml } = require('../utils/sanitize');
 
 const isScalar = (v) => v === undefined || v === null || typeof v !== 'object';
 
-// Put it FIRST in the chain, so the rules after it are reading a value whose shape is
-// already settled.
+// First in the chain, so the rules after it read a settled shape.
 const scalarOnly = (chain, label) => chain.custom(isScalar).withMessage(`Invalid ${label}`);
 
-// `shape -> trim -> strip markup -> trim again`, as a reusable chain fragment, for any
-// field a person types that is read back on a surface this route does not own.
+// For anything a person types that is read somewhere else.
 const freeText = (chain, label) => scalarOnly(chain, label).trim().customSanitizer(stripHtml).trim();
 
 // For normalizeEmail(). A hyphen is part of a Yahoo address: by default main-street@yahoo.com
 // becomes main@yahoo.com, somebody else's mailbox.
 const EMAIL_FORM = { yahoo_remove_subaddress: false };
 
-// Whole-body gate, for a route on which EVERY body field is a single scalar and nothing
-// it accepts is ever legitimately structured.
+// For a route where every body field is one scalar.
 function requireScalarBody(req, res, next) {
   const body = req.body;
-  // body-parser runs in strict mode, so this is an object or an array; either
-  // way the validators below will answer for the missing required fields.
+  // An object or an array: body-parser is strict.
   if (body === null || body === undefined) return next();
   if (typeof body !== 'object') return next();
   for (const [field, value] of Object.entries(body)) {
