@@ -16,14 +16,12 @@ const MAX_NEW_ROWS_PER_DAY = 200;
 const MAX_EMAILS_PER_DAY = 10;
 const RETENTION_DAYS = 90;
 
-// Identifiers only: a component or error name is a JavaScript identifier,
-// possibly dotted, and a boundary label is a short tag the app chooses.
+// A JavaScript identifier, possibly dotted, or a short tag of the app's.
 const NAME_RE = /^[A-Za-z_$][\w$.]{0,59}$/;
 const LABEL_RE = /^[A-Za-z0-9][\w .:-]{0,39}$/;
 const BUILD_RE = /^[A-Za-z0-9._-]{1,40}$/;
 
-// The client scrubs with the same rules as its analytics (index.js
-// scrubUrlTokens), and this does it again, because a report is caller data.
+// The client scrubs too, but a report is caller data.
 const EMAIL_SHAPE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const JWT_SHAPE = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
 const COORD_SHAPE = /-?\b\d{1,3}\.\d{4,}\b/g;
@@ -76,8 +74,7 @@ async function alertFirstSighting(report, fingerprint) {
         `Error:       ${report.name}${report.message ? `: ${report.message}` : ''}`,
         `Screen:      the "${report.boundary}" error boundary`,
         `Build:       ${report.build || 'unknown'}`,
-        // Only a development build sends names; a line saying "none" on every
-        // report from a phone would read as something missing.
+        // Only a development build sends names.
         ...(report.components.length ? [`Components:  ${report.components.join(' < ')}`] : []),
         '',
         'No account is attached, by design. Every report of this same crash today',
@@ -99,8 +96,7 @@ async function alertFirstSighting(report, fingerprint) {
 router.post(
   '/',
   (req, res, next) => {
-    // The 64 KB default parser has already run; this is the route's own
-    // ceiling, checked on what was actually sent.
+    // This route's own ceiling, on what was actually sent.
     const declared = Number(req.headers['content-length']);
     if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
       return res.status(413).json({ error: 'That report is too large to send.' });
@@ -136,11 +132,9 @@ router.post(
       };
       const fingerprint = fingerprintOf(report.boundary, report.name, report.message, report.components[0]);
 
-      // One statement: a new shape is stored only while today is under its cap, and a
-      // shape already seen today is always counted.
+      // A new shape is stored only under today's cap; one already seen is always counted.
       const { rows } = await pool.query(
-        // Every parameter is cast: $1 is both inserted and compared, and a
-        // bare parameter used two ways is refused with 42P08.
+        // Every parameter is cast: a bare one used two ways is refused with 42P08.
         `INSERT INTO client_crash_reports
                 (fingerprint, boundary, error_name, error_message, components, build, platform)
          SELECT $1::varchar, $2::varchar, $3::varchar, $4::varchar, $5::text[], $6::varchar, $7::varchar
