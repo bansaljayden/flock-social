@@ -135,14 +135,6 @@ const PROOFS = [
 ];
 
 
-test('routes/users.js runs its password work on the native library, not the pure-JS one', () => {
-  const requires = [...usersSrc.matchAll(/require\('(bcrypt(?:js)?)'\)/g)].map((m) => m[1]);
-  assert.deepStrictEqual(requires, ['bcrypt'],
-    'routes/users.js must require the native `bcrypt`. It runs three compares and a hash, '
-    + 'one of them repeatable at apiLimiter\'s ~200/min by anyone with an account, and '
-    + '`bcryptjs` runs every round of that on the event loop.');
-});
-
 test('no request path is left on bcryptjs', () => {
   // Seed scripts and test fixtures may keep it — they are not on a request
   // path, and it is the rollback path for the hashes in production.
