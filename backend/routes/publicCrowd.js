@@ -2,7 +2,7 @@
 const crypto = require('crypto');
 const net = require('net');
 const express = require('express');
-const { query, param, validationResult } = require('express-validator');
+const { query, param } = require('express-validator');
 const { getWeather } = require('../services/weatherService');
 const mlPredictor = require('../services/mlPredictor');
 const { upstreamSignal } = require('../utils/upstream');
@@ -10,7 +10,7 @@ const { allowGlobalPlacesCall } = require('../utils/placesBudget');
 // Free outage detection. This is the file whose console.error below ran for five days in September with nobody counting it. See utils/placesHealth.js.
 const { recordPlacesResult, isPlaceNotFoundAnswer } = require('../utils/placesHealth');
 const { isPlaceIdShaped } = require('../utils/places');
-const { scalarOnly } = require('../validators/shape');
+const { scalarOnly, rejectInvalid } = require('../validators/shape');
 const { paywallEnabled } = require('../services/entitlements');
 const { recommendBestTime, findPeakTime, publishedLabel, describePredictionSupport, describePublishedArithmetic, venueLocalNow, isOpenAt, buildHoursByDay, weekdayOffset, stripClock } = require('../services/crowdEngine');
 // The venue's IANA zone off a Places payload (utils/venueZone.js).
@@ -511,8 +511,7 @@ router.get('/demo/venues',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
       if (!API_KEY) return res.status(503).json({ error: DEMO_BUSY_MSG });
 
       const lat = +(+req.query.lat).toFixed(2); // ~1km buckets = shared cache
@@ -667,8 +666,7 @@ router.get('/demo/venue/:placeId',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
       if (!API_KEY) return res.status(503).json({ error: DEMO_BUSY_MSG });
 
       const placeId = req.params.placeId;
