@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'abuse-venue-review-test-secret';
 
@@ -239,17 +240,7 @@ test.after(() => new Promise((resolve) => {
 
 test.beforeEach(() => { world = freshWorld(); log = []; unknown = []; });
 
-async function call(method, p, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, p, body) => jsonRequest(method, base + p, body);
 const as = (id, name) => {
   CURRENT_USER = { id, name, email_verified: true, role: 'user' };
   world.users.set(id, { id, name, profile_image_url: null });

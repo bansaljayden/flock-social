@@ -5,6 +5,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'abuse-tier-cost-test-secret';
 // The gate is a no-op until this is exactly the string 'true'.
@@ -121,13 +122,7 @@ test.after(() => new Promise((resolve) => {
 
 test.beforeEach(() => { world = freshWorld(); log = []; unknown = []; });
 
-async function call(method, p) {
-  const res = await fetch(base + p, { method, headers: { 'Content-Type': 'application/json' } });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, p) => jsonRequest(method, base + p);
 
 function expireTheComp() {
   world.profile.expires_at = new Date(Date.now() - 86400e3).toISOString();
