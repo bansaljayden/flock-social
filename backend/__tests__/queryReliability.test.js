@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'query-reliability-test-secret';
 
@@ -85,15 +85,7 @@ app.set('io', null); // no socket fan-out: it would add queries this file counts
 app.use('/api/flocks', flocksRouter);
 app.use('/api', messagesRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -106,18 +98,6 @@ test.beforeEach(() => {
   CURRENT_USER = { id: 1, name: 'Ava', email_verified: true, role: 'user' };
   flocksRouter.__resetBudgets();
 });
-
-async function call(method, p, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
 
 // Read the long comment above the loop in routes/flocks.js first.
 
@@ -304,7 +284,6 @@ test('invite: a concurrent duplicate cannot 23505 the whole request', async () =
   );
 });
 
-
 test('invite: an id with no user behind it gets no row and no name', async () => {
   scriptInvite({ missing: new Set([3]) });
   const res = await call('POST', '/api/flocks/7/invite', { user_ids: [2, 3, 4] });
@@ -366,7 +345,6 @@ test('invite: still refuses blocked pairs, dupes, self and the already-invited',
   );
 });
 
-
 test('flock list: is bounded, and the counts still come from unfiltered COUNTs', async () => {
   let listSql = null;
   let listParams = null;
@@ -389,7 +367,6 @@ test('flock list: is bounded, and the counts still come from unfiltered COUNTs',
     /\(SELECT COUNT\(\*\) FROM flock_members WHERE flock_id = f\.id AND status = 'accepted'\) AS member_count/,
     'counts stay unfiltered plain COUNTs; only member_previews carries a block predicate');
 });
-
 
 function scriptAttendance(memberIds, { tally } = {}) {
   on(/SELECT creator_id, status, name FROM flocks WHERE id = \$1/,
@@ -550,7 +527,6 @@ test('attendance: the pool client is released when the transaction throws', asyn
   assert.strictEqual(peakCheckedOut, 1, 'and only one was ever taken');
 });
 
-
 const BIG_AVATAR = 'data:image/png;base64,' + 'A'.repeat(13000);
 
 // It interprets the SQL rather than replaying the behaviour the route wants.
@@ -706,7 +682,6 @@ test('dm list: unread counts survive, and are asked only for the partners return
   assert.match(unread.sql, /sender_id = ANY/,
     'the aggregate used to group every sender in the account history and throw most of it away');
 });
-
 
 const A_PHOTO = 'data:image/png;base64,' + 'A'.repeat(2048);
 

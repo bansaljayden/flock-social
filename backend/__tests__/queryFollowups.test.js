@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'invite-row-ceiling-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -172,35 +172,15 @@ app.set('io', null); // no fan-out and no push: this file counts the route's own
 app.use('/api/flocks', flocksRouter);
 app.use('/api/flocks', venuesRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const api = serve(app);
 test.beforeEach(reset);
 
 async function getVotes() {
-  const res = await fetch(`${base}/api/flocks/${FLOCK_ID}/votes`, { headers: { 'Content-Type': 'application/json' } });
-  const text = await res.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body, text };
+  return api.call('GET', `/api/flocks/${FLOCK_ID}/votes`);
 }
 
 async function invite(ids) {
-  const res = await fetch(`${base}/api/flocks/${FLOCK_ID}/invite`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ user_ids: ids }),
-  });
-  const text = await res.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body, text };
+  return api.call('POST', `/api/flocks/${FLOCK_ID}/invite`, { user_ids: ids });
 }
 
 const assertQueriesUnderstood = () =>
@@ -211,7 +191,6 @@ const assertQueriesUnderstood = () =>
 function fillDeclined(n, from = 1000) {
   for (let i = 0; i < n; i++) members.set(from + i, 'declined');
 }
-
 
 test('the seat count and the row count come back from ONE round trip', async () => {
   fillDeclined(10);
@@ -248,7 +227,6 @@ test('declining still returns the seat, so a churned flock keeps inviting', asyn
   assert.strictEqual(res.body.full, undefined);
   assertQueriesUnderstood();
 });
-
 
 test('a brand-new invite is refused once the flock is out of ROWS, with seats to spare', async () => {
   fillDeclined(MAX_FLOCK_ROWS - 1);       // 200 rows exactly, 1 seat used
@@ -324,7 +302,6 @@ test('re-invites in the same call do not eat the rows the new people need', asyn
     'and only ONE row was actually added: 198 rows in, 199 out, not 201');
   assertQueriesUnderstood();
 });
-
 
 test('out of seats and out of rows are the same answer', async () => {
   // Two different facts about a flock, one of which ("how many people have said
