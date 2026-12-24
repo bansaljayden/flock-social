@@ -7,6 +7,7 @@ const path = require('node:path');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen, close } = require('./helpers/testServer');
+const txClient = require('./helpers/txClient');
 
 process.env.JWT_SECRET = 'billing-webhook-trust-test-secret';
 delete process.env.PAYWALL_ENABLED;
@@ -37,16 +38,7 @@ function dispatch(sql, params) {
 }
 
 pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({
-  query: (sql, params) => {
-    if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql)) {
-      log.push({ sql: String(sql).trim(), params: null });
-      return Promise.resolve({ rows: [], rowCount: 0 });
-    }
-    return dispatch(sql, params);
-  },
-  release: () => {},
-});
+pool.connect = async () => txClient(dispatch, log);
 
 // Auth + push are stubbed BEFORE the routers are required — both are
 // destructured at module load.

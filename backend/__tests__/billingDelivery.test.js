@@ -6,6 +6,7 @@ const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen, close } = require('./helpers/testServer');
 const answerSql = require('./helpers/answerSql');
+const txClient = require('./helpers/txClient');
 
 process.env.JWT_SECRET = 'billing-delivery-test-secret';
 
@@ -17,16 +18,7 @@ let log = [];
 const dispatch = (sql, params) => answerSql(handlers, log, sql, params);
 
 pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({
-  query: (sql, params) => {
-    if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql)) {
-      log.push({ sql: String(sql).trim(), params: null });
-      return Promise.resolve({ rows: [] });
-    }
-    return dispatch(sql, params);
-  },
-  release: () => {},
-});
+pool.connect = async () => txClient(dispatch, log);
 
 // Both must be replaced BEFORE the routers are required — the routers
 // destructure them at module load.
