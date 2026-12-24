@@ -141,8 +141,8 @@ describe('contrast, computed from the shipped tokens', () => {
     expectRatio(lp['--cream-3'], lp['--navy'], 4.5, '--cream-3 fine print on navy');
     expectRatio(lp['--cream-3'], lp['--navy-deep'], 4.5, 'footer links');
     expectRatio(lp['--cream-3'], heroLightest, 4.5, '.lp-plate-cap on the hero gradient');
-    expectRatio(lp['--steel'], lp['--paper'], 4.5, '.lp-kicker / .lp-step-n on cream');
-    expectRatio(lp['--steel-lift'], lp['--navy'], 4.5, '.lp-kicker on navy');
+    expectRatio(lp['--steel'], lp['--paper'], 4.5, '--steel on cream');
+    expectRatio(lp['--steel-lift'], lp['--navy'], 4.5, '--steel-lift on navy');
     expectRatio(lp['--ink-3'], lp['--plate'], 4.5, 'the SOS email fine print');
   });
 
