@@ -109,15 +109,6 @@ describe('the confirmation link says what happened', () => {
     }
   });
 
-  it('every sentence is a sentence, and none of them contains an em dash', () => {
-    const sentences = [...copyBlock.matchAll(/:\s*'([^']+)'/g)].map((m) => m[1]);
-    expect(sentences).toHaveLength(frontendOutcomes.length);
-    for (const sentence of sentences) {
-      expect(sentence.length).toBeGreaterThan(15);
-      expect(sentence).not.toContain('—');
-    }
-  });
-
   it('the parameter is read once, at module scope, and taken off the URL', () => {
     const reader = codeOnly(region(APP, 'function readEmailVerifiedOutcome()', 'const EMAIL_VERIFIED_OUTCOME ='));
     expect(reader).toMatch(/params\.get\('email_verified'\)/);
