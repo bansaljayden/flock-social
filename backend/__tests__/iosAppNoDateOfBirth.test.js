@@ -13,40 +13,22 @@ const assert = require('node:assert');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
-const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 
 const { pinClock } = require('./helpers/pinnedClock');
 const { listen } = require('./helpers/testServer');
+const { appleIdentityToken } = require('./helpers/appleKeys');
+const stubModule = require('./helpers/stubModule');
+const withGoogle = require('./helpers/withGoogle');
 const pinnedClock = pinClock(Date.UTC(2026, 9, 18, 12, 0, 0));
 test.after(() => pinnedClock.restore());
 
 // Module stubs, installed before routes/auth.js loads.
-const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+stubModule(require.resolve('../services/appleAuth'), {
+  isConfigured: () => false,
+  exchangeAppleCode: async () => ({}),
+  revokeAppleToken: async () => {},
 });
-const jwksPath = require.resolve('jwks-rsa');
-require.cache[jwksPath] = {
-  id: jwksPath, filename: jwksPath, loaded: true,
-  exports: () => ({ getSigningKey: (_kid, cb) => cb(null, { getPublicKey: () => APPLE_PUB }) }),
-};
-const appleAuthPath = require.resolve('../services/appleAuth');
-require.cache[appleAuthPath] = {
-  id: appleAuthPath, filename: appleAuthPath, loaded: true,
-  exports: {
-    isConfigured: () => false,
-    exchangeAppleCode: async () => ({}),
-    revokeAppleToken: async () => {},
-  },
-};
-
-const appleIdentityToken = (claims) => jwt.sign(
-  { iss: 'https://appleid.apple.com', aud: 'com.flockcorp.flock', ...claims },
-  APPLE_PRIV,
-  { algorithm: 'RS256', expiresIn: '10m', keyid: 'test-kid' }
-);
 
 const pool = require('../config/database');
 const authRouter = require('../routes/auth');
@@ -180,19 +162,6 @@ const fromApp = (path, body) => post(path, body, APP_ORIGIN);
 // The Google route refuses a replayed access token, so every call gets its own.
 const freshToken = () => `opaque-${crypto.randomUUID()}`;
 const fromWeb = (path, body) => post(path, body, WEB_ORIGIN);
-
-async function withGoogle(profile, fn) {
-  const saved = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    const u = String(url);
-    if (u.includes('googleapis.com')) {
-      if (u.includes('tokeninfo')) return { ok: true, json: async () => ({ aud: process.env.GOOGLE_CLIENT_ID }) };
-      return { ok: true, json: async () => profile };
-    }
-    return saved(url, init);
-  };
-  try { return await fn(); } finally { globalThis.fetch = saved; }
-}
 
 function reset() {
   users = [];

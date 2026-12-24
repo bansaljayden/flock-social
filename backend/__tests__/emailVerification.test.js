@@ -14,68 +14,46 @@ const assert = require('node:assert');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
-const jwt = require('jsonwebtoken');
 const { listen } = require('./helpers/testServer');
+const { appleIdentityToken } = require('./helpers/appleKeys');
+const stubModule = require('./helpers/stubModule');
+const withGoogle = require('./helpers/withGoogle');
 
 // Module stubs, installed in the require cache BEFORE routes/auth.js loads.
-const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-});
-const jwksPath = require.resolve('jwks-rsa');
-require.cache[jwksPath] = {
-  id: jwksPath, filename: jwksPath, loaded: true,
-  exports: () => ({ getSigningKey: (_kid, cb) => cb(null, { getPublicKey: () => APPLE_PUB }) }),
-};
 
 // Resend recorder.
 let sentMail = [];
 let resendBehaviour = 'ok'; // 'ok' | 'error' | 'throw' | 'rate-limited' | 'aborted'
-const resendPath = require.resolve('resend');
-require.cache[resendPath] = {
-  id: resendPath, filename: resendPath, loaded: true,
-  exports: {
-    Resend: class {
-      constructor() {
-        this.emails = {
-          send: async (msg) => {
-            sentMail.push(msg);
-            if (resendBehaviour === 'throw') throw new Error('resend exploded');
-            if (resendBehaviour === 'error') return { data: null, error: { message: 'rejected' } };
-            // The two shapes resend@6 really returns for a transient fault.
-            if (resendBehaviour === 'rate-limited') {
-              return { data: null, error: { statusCode: 429, name: 'rate_limit_exceeded', message: 'Too many requests' } };
-            }
-            if (resendBehaviour === 'aborted') {
-              return { data: null, error: { statusCode: null, name: 'application_error', message: 'Unable to fetch data. The request could not be resolved.' } };
-            }
-            return { data: { id: `mail-${sentMail.length}` }, error: null };
-          },
-        };
-      }
-    },
+stubModule(require.resolve('resend'), {
+  Resend: class {
+    constructor() {
+      this.emails = {
+        send: async (msg) => {
+          sentMail.push(msg);
+          if (resendBehaviour === 'throw') throw new Error('resend exploded');
+          if (resendBehaviour === 'error') return { data: null, error: { message: 'rejected' } };
+          // The two shapes resend@6 really returns for a transient fault.
+          if (resendBehaviour === 'rate-limited') {
+            return { data: null, error: { statusCode: 429, name: 'rate_limit_exceeded', message: 'Too many requests' } };
+          }
+          if (resendBehaviour === 'aborted') {
+            return { data: null, error: { statusCode: null, name: 'application_error', message: 'Unable to fetch data. The request could not be resolved.' } };
+          }
+          return { data: { id: `mail-${sentMail.length}` }, error: null };
+        },
+      };
+    }
   },
-};
+});
 
 // Apple server-to-server config, toggled per test.
 let appleConfigured = false;
 let appleExchange = async () => ({ refresh_token: 'apple-refresh' });
-const appleAuthPath = require.resolve('../services/appleAuth');
-require.cache[appleAuthPath] = {
-  id: appleAuthPath, filename: appleAuthPath, loaded: true,
-  exports: {
-    isConfigured: () => appleConfigured,
-    exchangeAppleCode: (code) => appleExchange(code),
-    revokeAppleToken: async () => {},
-  },
-};
-
-const appleIdentityToken = (claims) => jwt.sign(
-  { iss: 'https://appleid.apple.com', aud: 'com.flockcorp.flock', ...claims },
-  APPLE_PRIV,
-  { algorithm: 'RS256', expiresIn: '10m', keyid: 'test-kid' }
-);
+stubModule(require.resolve('../services/appleAuth'), {
+  isConfigured: () => appleConfigured,
+  exchangeAppleCode: (code) => appleExchange(code),
+  revokeAppleToken: async () => {},
+});
 
 const pool = require('../config/database');
 const authRouter = require('../routes/auth');
@@ -405,19 +383,6 @@ function captureConsole() {
   const real = { log: console.log, warn: console.warn, error: console.error };
   console.log = () => {}; console.warn = () => {}; console.error = () => {};
   return { restore() { Object.assign(console, real); } };
-}
-
-async function withGoogle(profile, fn) {
-  const saved = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    const u = String(url);
-    if (u.includes('googleapis.com')) {
-      if (u.includes('tokeninfo')) return { ok: true, json: async () => ({ aud: process.env.GOOGLE_CLIENT_ID }) };
-      return { ok: true, json: async () => profile };
-    }
-    return saved(url, init);
-  };
-  try { return await fn(); } finally { globalThis.fetch = saved; }
 }
 
 const SIGNUP = { email: 'new@example.com', password: 'Password1', name: 'New User', date_of_birth: '2000-01-01' };
