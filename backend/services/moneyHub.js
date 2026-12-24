@@ -62,8 +62,6 @@ const APPLE_SMALL_BUSINESS_PCT = costModel.RATES.stores.appleSmallBusinessPct;
 const EXPENSE_KINDS = ['infrastructure', 'tooling', 'legal', 'other'];
 const EXPENSE_CADENCES = ['monthly', 'quarterly', 'yearly', 'usage', 'one_time'];
 const EXPENSE_LIST_LIMIT = 500;
-// A quarter ahead: a yearly bill shows up three months out, not two
-// (was 60).
 const RENEWAL_WINDOW_DAYS = 90;
 // The totals under the renewals list: what is due in the next week, month
 // and quarter, in dollars.
@@ -206,7 +204,6 @@ async function mapLimit(items, limit, fn) {
   return out;
 }
 
-// Monthly share of an amount billed every `recurring` interval.
 function monthsPerCharge(recurring) {
   const count = recurring && Number.isFinite(recurring.interval_count) && recurring.interval_count > 0
     ? recurring.interval_count : 1;
@@ -305,8 +302,6 @@ async function cachedRead(key, read, {
 }
 
 
-// Every id a row's replaces_line may name: the fixed, annual and one-time lines, and the
-// reconciled bill lines.
 function codeLineIds() {
   return [
     ...costModel.FIXED_MONTHLY.map((e) => e.id),
@@ -325,7 +320,6 @@ function codeLineOptions() {
   return out;
 }
 
-// The columns every read of business_expenses returns.
 function expenseFromRow(r) {
   return {
     id: Number(r.id),
@@ -345,8 +339,6 @@ function expenseFromRow(r) {
     // A credit is money back (a refund, a vendor credit): the amount is stored positive
     // like every other row and subtracted from every total it lands in.
     isCredit: r.is_credit === true,
-    // Migration 117. The day a bill whose renewal is turned off stops: see
-    // "The end of a bill" below.
     endsOn: r.ends_on ? String(r.ends_on).slice(0, 10) : null,
     updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : null,
   };
@@ -446,8 +438,6 @@ function centsFromInput(raw) {
   return cents >= 0 && cents <= 1000000000 ? cents : null;
 }
 
-// The row as the table stores it, from input that has already passed the
-// route's validators. Defaults live here and nowhere else.
 function expenseRowFromInput(raw) {
   const text = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
   return {
@@ -522,7 +512,6 @@ const EXPENSE_MATCH_SQL = `SELECT id, vendor, product, category, kind, amount_ce
       ORDER BY id
       FOR UPDATE`;
 
-// Which stored field each pasted key sets.
 const IMPORT_FIELD_KEYS = {
   category: ['category'],
   kind: ['kind'],
@@ -668,13 +657,11 @@ function lastBillByOf(x) {
   return x && x.cadence === 'usage' && isYmd(x.endsOn) ? usageLastBillBy(x.endsOn) : null;
 }
 
-// The day nothing more is charged, or null for a bill that renews.
 function stopsOn(x, todayYmd) {
   const end = endOf(x, todayYmd);
   return end === 'ending' || end === 'ended' ? x.endsOn : null;
 }
 
-// Still being charged: marked so, and not past its end date.
 function isRunning(x, todayYmd) {
   return !!x && x.active === true && endOf(x, todayYmd) !== 'ended';
 }
@@ -789,8 +776,6 @@ function buildPlanNets(pricing = {}) {
   return out;
 }
 
-// What the business costs per person using it and per plan made, from the burn and the
-// last seven days.
 function buildUnitCosts({ burnCents, people }) {
   if (!Number.isFinite(burnCents) || !people || people.status !== 'ok') {
     return { status: 'unavailable', reason: !Number.isFinite(burnCents) ? 'burn' : 'people' };
@@ -808,7 +793,6 @@ function buildUnitCosts({ burnCents, people }) {
   };
 }
 
-// `total` is the rounded sum of the exact values.
 function roundRowsToTotal(rows, field, total) {
   const floors = rows.map((r) => Math.floor(r[field]));
   let left = total - floors.reduce((a, b) => a + b, 0);
@@ -906,14 +890,12 @@ function buildPriceSheet({ expenses = [], reconciled = null, todayYmd }) {
     // Never checked is always due; otherwise only past the row's own date.
     r.stale = r.ageDays === null || (r.dueAfterDays !== null && r.ageDays > r.dueAfterDays);
   }
-  // Never checked first, then the oldest check.
   rows.sort((a, b) => (a.checkedOn === null) - (b.checkedOn === null) === 0
     ? (a.checkedOn || '').localeCompare(b.checkedOn || '') || a.label.localeCompare(b.label)
     : (a.checkedOn === null ? -1 : 1));
   return { staleAfterDays: PRICE_SHEET_STALE_DAYS, rows, stale: rows.filter((r) => r.stale).length };
 }
 
-// Amounts in dollars with two decimals; dates as typed.
 const EXPENSE_CSV_COLUMNS = [
   ['Vendor', (x) => x.vendor],
   ['Product', (x) => x.product],
@@ -926,10 +908,7 @@ const EXPENSE_CSV_COLUMNS = [
   ['Currency', (x) => x.currency],
   ['Last charged', (x) => x.lastChargedOn],
   ['Renews', (x) => x.renewsOn],
-  // Migration 117: the day a bill set to end stops.
   ['Ends', (x) => x.endsOn],
-  // As of the day of the export: a bill past its end date is no longer
-  // charged, whether or not it was marked stopped.
   ['Still charged', (x, today) => (isRunning(x, today) ? 'yes' : 'no')],
   ['Checked against a receipt', (x) => (x.verified ? 'yes' : 'no')],
   ['Counts instead of', (x) => x.replacesLine],
@@ -984,7 +963,6 @@ function licenceExposures({ lines, expenses, perMonthCents, todayYmd }) {
   return { items, toComplyPerMonthCents: toComplyCents, licensedPerMonthCents: perMonthCents + toComplyCents };
 }
 
-// What falls due in the next week, month and quarter, in dollars.
 function renewalTotals(expenses, todayYmd) {
   return RENEWAL_BUCKETS_DAYS.map((days) => {
     const until = addDaysYmd(todayYmd, days);
@@ -1012,7 +990,6 @@ function renewalTotals(expenses, todayYmd) {
   });
 }
 
-// How many bills the Costs card ranks by size before it sums the rest.
 const BIGGEST_BILLS_SHOWN = 5;
 
 // The burn after a bill ends is not the burn less that bill: a bill that stood in for a
@@ -1031,8 +1008,6 @@ function runRateWith(codeLines, expenses, running) {
 }
 
 function buildCostPicture({ expenses = [], reconciled = null, month }) {
-  // Still being charged today: active, and not past an end date. Everywhere below that asked whether a
-  // row was active asks this.
   const today = month.todayYmd;
   const running = (x) => isRunning(x, today);
   // Only a row that is itself counted may take a code line out of the total: running, and
@@ -1163,7 +1138,6 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
     const next = runRateWith(codeLines, expenses, (y) => running(y) && !gone.has(y.id));
     steps.set(x.id, {
       burnChangeCents: x.currency === 'USD' ? r0(next.exact) - r0(step.exact) : null,
-      // The code lines this bill was the last stand-in for.
       restores: [...step.replaced].filter((id) => !next.replaced.has(id) && !endedCodeIds.has(id)).map((id) => codeLabel.get(id) || id),
     });
     step = next;
@@ -1187,10 +1161,8 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
   const afterEnding = moved.length === 0 ? null : {
     burnCents: r0(step.exact),
     changeCents: r0(step.exact) - perMonthTotal,
-    // The day the last of the ones that move it ends.
     by: moved[moved.length - 1].endsOn,
     bills: moved.length,
-    // Named when it is the only one, so the screen can say which.
     label: moved.length === 1 ? moved[0].label : null,
   };
 
@@ -1235,7 +1207,6 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
 
   for (const l of lines) { delete l.perMonthExact; delete l.thisMonthExact; }
 
-  // Renewals in the window, from the expense list.
   const horizon = addDaysYmd(month.todayYmd, RENEWAL_WINDOW_DAYS);
   const upcoming = [];
   for (const x of expenses) {
@@ -1264,9 +1235,7 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
   for (const c of lines) {
     if (c.origin === 'expense' || !c.counted || !(c.amountCents > 0) || !has(CODE_LINE_LOOKALIKE, c.id)) continue;
     for (const x of expenses) {
-      // Every row counted this month, a stopped one paid this month included.
       if (!countedExpenseIds.has(x.id)) continue;
-      // Skipped only when it replaces THIS line.
       if (x.replacesLine === c.id || x.isCredit) continue;
       if (lookalikeLinesOf(x).includes(c.id) && fits(c.cadence, x.cadence)) {
         possibleDoubles.push({ codeLineId: c.id, codeLabel: c.label, expenseId: x.id, expenseLabel: x.product ? `${x.vendor}, ${x.product}` : x.vendor });
@@ -1308,7 +1277,6 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
       label: l.label,
       amountCents: l.amountCents,
       currency: l.currency,
-      // Named so the screen can say the code line it points at still counts.
       replacesLine: l.replacesLine || null,
       isCredit: l.isCredit === true,
     })),
@@ -1332,7 +1300,6 @@ function costsLedger({ expenses, reconciled, month, readError = null }) {
     readError: readError || (truncated ? `The expense list has more than ${EXPENSE_LIST_LIMIT} rows, so its totals would leave bills out.` : null),
     truncated,
     rows: (expenses || []).length,
-    // Still charged today: a bill past its end date is not, whatever its flag.
     activeRows: (expenses || []).filter((x) => isRunning(x, month.todayYmd)).length,
     burnMonthlyUsd: usd(pic.totals.perMonthCents),
     infrastructureMonthlyUsd: kind('infrastructure'),
@@ -1428,8 +1395,6 @@ function couponOf(discount, coupons) {
   return undefined;
 }
 
-// Recurring revenue from one subscription, in cents a month, after the discounts still
-// running on it.
 function subscriptionMonthly(sub, coupons, nowSec) {
   const items = sub && sub.items && Array.isArray(sub.items.data) ? sub.items.data : [];
   let base = 0;
@@ -1715,7 +1680,6 @@ async function readStripe(month) {
     return { status: 'error', reason: stripeProblem(settled[0].reason).words, mode: stripeMode() };
   }
 
-  // Coupons the subscriptions and promotion codes point at, fetched once each.
   const couponIds = new Set();
   const collect = (raw) => { if (typeof raw === 'string') couponIds.add(raw); };
   if (subsR.status === 'fulfilled') {
@@ -2169,8 +2133,6 @@ function buildPricing({ stripe, revenuecat, venuePriceUsd }) {
     };
   });
 
-  // The code against itself: two places stating different amounts for the
-  // same thing is a discrepancy whether or not Stripe can be read.
   const internal = [];
   const byRole = new Map();
   for (const s of stated) {
@@ -2338,9 +2300,6 @@ async function readHealth(db = pool, now = new Date()) {
   };
 }
 
-// Every figure is a count; no id, name or email leaves the database, per NOTHING PERSONAL
-// above.
-
 const PEOPLE_DAYS = 14;
 // First-week activation: accounts from 8 to 37 days old, so each has had a
 // whole week to start or join a plan, and the group is the last month's.
@@ -2471,7 +2430,6 @@ async function readPeople(db = pool, now = new Date()) {
       db.query(PEOPLE_ACTIVE_SQL, [now]),
       db.query(PEOPLE_PLANS_SQL, [now]),
     ]);
-    // Every day of the strip, a day with nobody new as a real zero.
     const seen = new Map((byDay.rows || []).map((r) => [String(r.day), count(r.n)]));
     const days = [];
     for (let i = 0; i < PEOPLE_DAYS; i += 1) {
@@ -2625,7 +2583,6 @@ function crowdBandLadder() {
   return { cuts, bands };
 }
 
-// The ladder, or the reason there is none.
 function safeLadder() {
   try {
     const ladder = crowdBandLadder();
@@ -2825,7 +2782,6 @@ async function readModelVersion({ predictor = null, metaPath = MODEL_META_PATH }
   }
 }
 
-// Configuration, not a meter, so it is read on every build like the version.
 function readServing({ predictor = null } = {}) {
   try {
     const p = predictor || require('./mlPredictor');
@@ -2846,10 +2802,8 @@ function buildModelBlock({ version, accuracy, ladder, coverage = null, serving =
   const measured = !!accuracy && accuracy.status === 'ok' && accuracy.enough === true && Number.isFinite(accuracy.percent);
   return {
     version,
-    // What makes the numbers now: see readServing.
     serving,
     accuracy,
-    // What answered the numbers people were served, over the last week.
     coverage,
     goal: { percent: MODEL_GOAL_PCT, metric: 'within_one_band' },
     // Points short of the goal; zero or less means the goal is met. Only ever
@@ -2952,7 +2906,6 @@ function buildNet({ stripe, revenuecat, costs, costsComplete = true, appStoreCom
     revenueThisMonthCents: revenueCents,
     revenueParts: { stripeNetCents, appStoreNetCents },
     revenueMissing: missing,
-    // See WHERE THE APP STORE FIGURES COME FROM above.
     appStoreFrom: 'current_pro_accounts',
     costsThisMonthCents,
     costsMissing: gaps(costGap),
@@ -2985,8 +2938,6 @@ function buildNet({ stripe, revenuecat, costs, costsComplete = true, appStoreCom
     },
   };
 }
-
-// This block lists those steps.
 
 const PRIVATE_DB_HOST_SUFFIX = '.railway.internal';
 const DB_PRIVATE_NETWORK_FIX = 'railway variables --service Flock-app- --set PGHOST=postgres.railway.internal --set PGPORT=5432';
@@ -3053,7 +3004,6 @@ function revenueCatWebhookConfigured() {
   }
 }
 
-// null when the route could not be asked.
 function emailWebhookSecretStatus() {
   try {
     return require('../routes/emailWebhook').secretStatus();
@@ -3109,7 +3059,6 @@ function judgeMaptilerUsage(usage) {
     // At or past the limit, so the maps stop (or have stopped) before the period ends.
     reachesCap: worstOver >= cap.cents,
     capReached: soFar >= cap.cents,
-    // What is left under the limit on the figure that is furthest along.
     headroomCents: cap.cents - worstOver,
   };
 }
@@ -3164,7 +3113,6 @@ function judgeResendUsage(usage, now = new Date()) {
 
 const RC_V2_HOWTO = 'In RevenueCat, open Project settings, then API keys, and make a secret key for API v2 with read access to charts and metrics and to project configuration. Set it on the server as REVENUECAT_V2_SECRET_API_KEY, and leave REVENUECAT_SECRET_API_KEY as it is.';
 
-// roundTrip is the cached SELECT 1 answer.
 function buildOwnerActions({ roundTrip, expensesRead, revenuecat, maptiler = null }) {
   const { network, via } = databaseNetwork();
   const onPrivate = network === 'private';
@@ -3203,7 +3151,6 @@ function buildOwnerActions({ roundTrip, expensesRead, revenuecat, maptiler = nul
     webhookWords = 'REVENUECAT_WEBHOOK_SECRET is not set to a usable value, 16 characters or more, so the server refuses every webhook RevenueCat sends. Set a long random one on the server (openssl rand -hex 32 makes one), and put the same value in the Authorization header of RevenueCat\'s webhook, under Integrations, then Webhooks. The server cannot see RevenueCat\'s side.';
   }
 
-  // Stripe's webhook, in the words routes/stripeWebhook.js says at boot.
   const stripeProblems = billing.stripeWebhookSetupProblems();
   const stripeHookReady = billing.stripeConfigured() && billing.stripeWebhookConfigured() && stripeProblems.length === 0;
   let stripeHookWords;
@@ -3215,7 +3162,6 @@ function buildOwnerActions({ roundTrip, expensesRead, revenuecat, maptiler = nul
     stripeHookWords = 'Neither STRIPE_SECRET_KEY nor STRIPE_WEBHOOK_SECRET is set, so web checkout stays off (it needs both) and POST /api/stripe-webhook answers 503 to every Stripe event. Set the secret key, and the signing secret of the endpoint for /api/stripe-webhook.';
   }
 
-  // Resend's webhook, judged by the route's own reading of its secret.
   const emailSecret = emailWebhookSecretStatus();
   const emailHookCost = 'so POST /api/email-events refuses every event Resend sends: no hard bounce or spam complaint is recorded, and Flock keeps mailing addresses that no longer exist.';
   let emailHookState = 'unknown';
@@ -3251,9 +3197,7 @@ function buildOwnerActions({ roundTrip, expensesRead, revenuecat, maptiler = nul
     maptilerWords = "MAPTILER_SERVICE_TOKEN is set, so the hub reads this billing period's map sessions and API requests from MapTiler, every 30 minutes at most.";
   }
 
-  // instrument.js's own test, so this step and the boot log line agree.
   const sentrySet = Boolean(process.env.SENTRY_DSN);
-  // The checkouts' own switch, so this step and what a buyer is charged agree.
   const taxOn = billing.taxEnabled();
 
   const server = [
@@ -3335,7 +3279,6 @@ function buildOwnerActions({ roundTrip, expensesRead, revenuecat, maptiler = nul
     },
   ].map((s) => ({ optional: false, fix: null, link: null, ...s, checkedBy: 'server' }));
 
-  // The steps the server cannot see.
   const { appleStandardPct, appleSmallBusinessPct } = costModel.RATES.stores;
   const yours = [
     {
@@ -3384,8 +3327,6 @@ function buildOwnerActions({ roundTrip, expensesRead, revenuecat, maptiler = nul
 
   return {
     items: [...server, ...yours],
-    // A required step left to do and an optional one are counted apart, so
-    // the screen can say which without doing arithmetic of its own.
     counts: {
       todo: server.filter((s) => s.state === 'todo' && !s.optional).length,
       optionalTodo: server.filter((s) => s.state === 'todo' && s.optional).length,
@@ -3461,7 +3402,6 @@ async function buildMoneyHub({
     // Never held, like the other database reads, and never throws: a failed
     // read comes back as a block with a reason.
     readPeople(db, now),
-    // Held for the hour with the served-forecast check beside it.
     cachedRead(
       modelCoverageCacheKey(MODEL_COVERAGE_DAYS),
       () => readModelCoverage(db, { windowDays: MODEL_COVERAGE_DAYS }),
@@ -3479,8 +3419,6 @@ async function buildMoneyHub({
       console.error('[money] resend usage read failed:', (err && err.name) || 'unknown error');
       return { status: 'failed', reason: 'The Resend meter failed before it could answer.' };
     }),
-    // The receipts the owner's Gmail forwarded and what each one changed
-    // (services/receiptInbox.js).
     require('./receiptInbox').readForHub(db, now),
   ]);
   const maptiler = judgeMaptilerUsage(maptilerRead);
@@ -3577,11 +3515,7 @@ async function buildMoneyHub({
         photosBought: Number.isFinite(photoR.value.monthUsed) ? photoR.value.monthUsed : null,
         photosUsd: Number.isFinite(photoR.value.monthUsd) ? photoR.value.monthUsd : null,
       } : null,
-      // This billing period's MapTiler sessions and requests, the pace, and the
-      // allowances and spending limit they are judged against.
       maptilerUsage: maptiler,
-      // Today's and this month's emails against Resend's caps (100 a day and 3,000 a
-      // month on the free plan), with an alert per window at 80% and at the cap.
       resendUsage: resend,
     },
     expenses: {
@@ -3601,16 +3535,12 @@ async function buildMoneyHub({
     pricing,
     // Counts only, of people accounts. See PEOPLE above.
     people,
-    // The collector's own rows are health.collector, which the screen shows
-    // beside this block; they are not read a second time here.
     crowdData: {
       besttime: besttimeRead,
       plan: statedBestTimePlan(now),
     },
     model: buildModelBlock({ version: modelVersion, accuracy: modelAccuracy, ladder, coverage: modelCoverage, serving: readServing({ predictor }) }),
     health,
-    // See "Only you can do these" above. Whether each variable is set, never
-    // its value.
     ownerActions,
   };
 }
