@@ -1,6 +1,6 @@
 /** It is what a venue-mode login lands on the first time, before the dashboard exists. */
 import React, { useEffect, useRef, useState } from 'react';
-import { checkVenueClaim, createVenueProfile, getVenueDetails, searchVenues, userMessage } from '../services/api';
+import { checkVenueClaim, createVenueProfile, getVenueDetails, requestVenueVerification, searchVenues, userMessage } from '../services/api';
 import { forgetVenueFind, forgetVenueIntent, venueFind } from '../services/venueIntent';
 import { lsSet } from '../lib/storage';
 import { clearVenueDraft } from '../lib/venueOnboardingDraft';
@@ -14,6 +14,9 @@ import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 // The support address in a sentence, as a link and text that copies.
 import { withSupportAddress } from '../components/ui/SupportAddress';
+
+// How long finishing waits for the ownership check before it opens the dashboard anyway.
+const VERIFY_WAIT_MS = 8000;
 
 export default function VenueOnboarding({
   // App.js's own input component, shared with screens that are not this one,
@@ -488,6 +491,14 @@ export default function VenueOnboarding({
           setLaunching(false);
           return; // stay on this step with every answer still filled in
         }
+        // Finishing asks for the ownership check too: a venue nobody asked about is never confirmed.
+        // The dashboard has the same button, so a request that fails here is not lost.
+        let waited = null;
+        await Promise.race([
+          Promise.resolve(requestVenueVerification()).catch(() => {}),
+          new Promise((resolve) => { waited = setTimeout(resolve, VERIFY_WAIT_MS); }),
+        ]);
+        clearTimeout(waited);
         setVenueOnboardingError('');
         // The claim is already saved on the server by this line.
         lsSet('flockVenueOnboardingComplete', 'true');

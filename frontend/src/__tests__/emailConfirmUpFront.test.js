@@ -259,6 +259,7 @@ function checkScope(over = {}) {
     getCurrentUser: jest.fn().mockResolvedValue({ user: { id: 1, email_verified: true } }),
     patchSessionUser: jest.fn(),
     setVerifyPrompt: jest.fn(),
+    setVenueOnboardingError: jest.fn(),
     showToast: jest.fn(),
     // api.js's own: a failed read is shown in its words only when api.js
     // wrote them for people.
@@ -284,6 +285,7 @@ describe('checkEmailConfirmed, lifted out of App.js and executed', () => {
     expect(s.getCurrentUser).toHaveBeenCalledTimes(1);
     expect(s.patchSessionUser).toHaveBeenCalledWith({ email_verified: true });
     expect(s.setVerifyPrompt).toHaveBeenCalledWith(null);
+    expect(s.setVenueOnboardingError).toHaveBeenCalledWith('');
     expect(s.showToast).toHaveBeenCalledWith('Your email is confirmed.');
     expect(s.setVerifyChecking).toHaveBeenLastCalledWith(false);
     expect(s.verifyCheckInFlight.current).toBeNull();
