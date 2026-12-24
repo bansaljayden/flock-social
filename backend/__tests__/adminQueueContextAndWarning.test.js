@@ -5,6 +5,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'admin-queue-context-test-secret';
 
@@ -82,17 +83,7 @@ test.beforeEach(() => {
   CURRENT_USER = { id: 9, name: 'Mod', role: 'admin' };
 });
 
-async function call(method, p, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, p, body) => jsonRequest(method, base + p, body);
 
 const ran = (re) => log.filter((q) => re.test(q.sql));
 const ADMIN_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'admin.js'), 'utf8');

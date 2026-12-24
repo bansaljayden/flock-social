@@ -5,6 +5,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'admin-queue-pagination-test-secret';
 
@@ -69,13 +70,7 @@ test.beforeEach(() => {
   CURRENT_USER = { id: 9, name: 'Mod', role: 'admin' };
 });
 
-async function call(p) {
-  const res = await fetch(base + p, { headers: { 'Content-Type': 'application/json' } });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (p) => jsonRequest('GET', base + p);
 
 const ran = (re) => log.filter((q) => re.test(q.sql));
 const nRows = (n, over = {}) => Array.from({ length: n }, (_, i) => ({ id: i + 1, status: 'open', ...over }));

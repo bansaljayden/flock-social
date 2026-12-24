@@ -5,6 +5,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'admin-evidence-test-secret';
 
@@ -86,17 +87,7 @@ test.beforeEach(() => {
   CURRENT_USER = { id: 9, name: 'Mod', role: 'admin' };
 });
 
-async function call(method, p, body, headers) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json', ...(headers || {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text, headers: res.headers };
-}
+const call = (method, p, body, headers) => jsonRequest(method, base + p, body, { headers });
 
 const ran = (re) => log.filter((q) => re.test(q.sql));
 const timeline = () => log.map((q) => q.sql);
