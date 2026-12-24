@@ -228,7 +228,7 @@ test('places put up over the socket stay too, and a refused name is never record
   assert.deepEqual(await recorded(flockId), ['Kome', 'Bolete', 'Corvid']);
 });
 
-test('a guest on the link picks a place nobody votes for, and cannot add one', async () => {
+test('a guest on the link picks a place nobody votes for, and a vote alone never adds one', async () => {
   const host = await mkUser('Hana');
   const { flockId, link } = await mkPlan(host);
   await vote(flockId, host, 'Kome');
@@ -247,6 +247,133 @@ test('a guest on the link picks a place nobody votes for, and cannot add one', a
 
   assert.equal((await guestVote(link, guest, 'Bolete')).status, 201);
   assert.deepEqual(await guestList(link), [['Bolete', 2], ['Kome', 0]], 'and back at 0 when the guest moves on');
+});
+
+const suggest = (link, guest, place) => call('POST', `/api/guest/${link}/vote`, {
+  body: { guestToken: guest.guest_token, place },
+});
+
+test('a guest puts a place up in their own words: it is on both lists with their vote, and stays when they move on', async () => {
+  const host = await mkUser('Hana');
+  const { flockId, link } = await mkPlan(host);
+  const guest = await mkGuest(flockId);
+
+  emits.length = 0;
+  const up = await suggest(link, guest, '  Taco <b>Spot</b> ');
+  assert.equal(up.status, 201, up.text);
+  assert.equal(up.body.venueName, 'Taco Spot');
+  assert.deepEqual(up.body.venues, [{ venue_name: 'Taco Spot', votes: 1 }]);
+  assert.deepEqual(counts(await memberList(flockId, host)), [['Taco Spot', 1]]);
+  const heard = emits.filter((e) => e.event === 'new_vote' && e.room === `user:${host.id}`);
+  assert.equal(heard.length, 1);
+  assert.equal(heard[0].payload.venue_name, 'Taco Spot');
+  assert.deepEqual(counts(heard[0].payload.votes), [['Taco Spot', 1]]);
+
+  assert.equal((await suggest(link, guest, 'Pizza Barn')).status, 201);
+  assert.deepEqual(await guestList(link), [['Pizza Barn', 1], ['Taco Spot', 0]]);
+  await vote(flockId, host, 'Taco Spot');
+  assert.deepEqual(await guestList(link), [['Taco Spot', 1], ['Pizza Barn', 1]]);
+});
+
+test('a place the plan has already is voted for under the plan\'s own name, whoever put it there', async (t) => {
+  process.env.GUEST_VOTES_FULL = 'on';
+  t.after(() => { delete process.env.GUEST_VOTES_FULL; });
+  const host = await mkUser('Hana');
+  const { flockId, link } = await mkPlan(host, [], { venue: 'Good Dog Bar' });
+  const [gia, sam] = [await mkGuest(flockId), await mkGuest(flockId, 'Sam')];
+  await vote(flockId, host, 'Kome');
+  assert.equal((await suggest(link, gia, 'KOME')).body.venueName, 'Kome');
+  assert.equal((await suggest(link, sam, 'good dog  bar')).body.venueName, 'Good Dog Bar');
+  assert.deepEqual(await recorded(flockId), ['Kome'], 'nothing new was put up');
+  assert.equal((await suggest(link, sam, 'Taco Spot')).body.venueName, 'Taco Spot');
+  assert.equal((await suggest(link, gia, 'taco spot')).body.venueName, 'Taco Spot');
+  assert.deepEqual(await recorded(flockId), ['Kome', 'Taco Spot']);
+  assert.deepEqual(Object.fromEntries(await guestList(link)), { Kome: 1, 'Taco Spot': 2 });
+});
+
+test('a place with a link, a phone number, a slur, no words or too many is turned away, and nothing is written', async () => {
+  const host = await mkUser('Hana');
+  const { flockId, link } = await mkPlan(host);
+  const guest = await mkGuest(flockId);
+  for (const bad of ['tacos at www.tacos.com', 'call 610-555-0142', 'Fuck This Bar', '   ', '<b></b>', 'x'.repeat(81), ['Kome'], { name: 'Kome' }]) {
+    const r = await suggest(link, guest, bad);
+    assert.equal(r.status, 400, `${JSON.stringify(bad)}: ${r.text}`);
+    assert.ok(r.body.error, 'with a sentence');
+  }
+  const address = await suggest(link, guest, 'Taco Spot, 12 Main St, Bethlehem, PA 18015-1234');
+  assert.equal(address.status, 201, address.text);
+  assert.deepEqual(await recorded(flockId), ['Taco Spot, 12 Main St, Bethlehem, PA 18015-1234']);
+});
+
+test('nobody who is out, unknown or late puts one up', async () => {
+  const host = await mkUser('Hana');
+  const { flockId, link } = await mkPlan(host);
+  const guest = await mkGuest(flockId);
+  await pool.query("UPDATE guest_rsvps SET status = 'out' WHERE id = $1", [guest.id]);
+  assert.equal((await suggest(link, guest, 'Taco Spot')).body.code, 'NOT_IN');
+  assert.equal((await suggest(link, { guest_token: '11111111-2222-4333-8444-555555555555' }, 'Taco Spot')).status, 403);
+  await pool.query("UPDATE guest_rsvps SET status = 'in' WHERE id = $1", [guest.id]);
+  await pool.query("UPDATE flocks SET status = 'confirmed' WHERE id = $1", [flockId]);
+  assert.equal((await suggest(link, guest, 'Taco Spot')).body.code, 'LOCKED');
+  assert.deepEqual(await recorded(flockId), []);
+});
+
+test('one guest has four places and a plan has twelve, and a place turned away leaves the vote where it was', async () => {
+  const host = await mkUser('Hana');
+  const { flockId, link } = await mkPlan(host);
+  const guests = [];
+  const TREES = ['Alder', 'Birch', 'Cedar'];
+  for (const name of ['Gia', 'Sam', 'Ana', 'Lee']) guests.push(await mkGuest(flockId, name));
+  for (const [g, guest] of guests.slice(0, 3).entries()) {
+    for (let i = 1; i <= 4; i += 1) assert.equal((await suggest(link, guest, `${TREES[g]} ${i}`)).status, 201);
+    if (g > 0) continue;
+    const fifth = await suggest(link, guest, 'One Too Many');
+    assert.equal(fifth.status, 409, fifth.text);
+    assert.match(fifth.body.error, /no room for another place/);
+    const kept = await pool.query('SELECT venue_name FROM guest_votes WHERE guest_rsvp_id = $1', [guest.id]);
+    assert.deepEqual(kept.rows, [{ venue_name: 'Alder 4' }]);
+  }
+  assert.equal((await suggest(link, guests[3], 'The Thirteenth')).status, 409);
+  assert.equal((await recorded(flockId)).length, 12);
+  assert.equal((await suggest(link, guests[3], 'alder 1')).status, 201, 'a place that is up is still theirs to vote for');
+});
+
+test('two guests putting the same new place up at once make one place', async (t) => {
+  process.env.GUEST_VOTES_FULL = 'on';
+  t.after(() => { delete process.env.GUEST_VOTES_FULL; });
+  const host = await mkUser('Hana');
+  const { flockId, link } = await mkPlan(host);
+  const [gia, sam] = [await mkGuest(flockId), await mkGuest(flockId, 'Sam')];
+  const both = await Promise.all([suggest(link, gia, 'Taco Spot'), suggest(link, sam, 'taco spot')]);
+  assert.deepEqual(both.map((r) => r.status), [201, 201]);
+  assert.equal(both[0].body.venueName, both[1].body.venueName);
+  assert.equal((await recorded(flockId)).length, 1);
+  assert.deepEqual((await guestList(link)).map(([, n]) => n), [2]);
+});
+
+test('a guest\'s place goes when they are taken off the plan, and becomes their account\'s when they join', async () => {
+  const host = await mkUser('Hana');
+  const { flockId, link } = await mkPlan(host);
+  const [gia, sam] = [await mkGuest(flockId, 'Gia'), await mkGuest(flockId, 'Sam')];
+  await suggest(link, gia, 'Taco Spot');
+  await suggest(link, gia, 'Pizza Barn');
+  await suggest(link, sam, 'Kome');
+
+  const account = await mkUser('Gia');
+  const joined = await call('POST', `/api/guest/${link}/join`, { token: account.token, body: { guestToken: gia.guest_token } });
+  assert.equal(joined.status, 200, joined.text);
+  const owners = await pool.query(
+    'SELECT venue_name, added_by, added_by_guest FROM flock_venue_options WHERE flock_id = $1 ORDER BY id', [flockId]
+  );
+  assert.deepEqual(owners.rows, [
+    { venue_name: 'Taco Spot', added_by: account.id, added_by_guest: null },
+    { venue_name: 'Pizza Barn', added_by: account.id, added_by_guest: null },
+    { venue_name: 'Kome', added_by: null, added_by_guest: sam.id },
+  ]);
+  assert.deepEqual((await guestList(link)).map(([name]) => name).sort(), ['Kome', 'Pizza Barn', 'Taco Spot']);
+
+  await pool.query('UPDATE guest_rsvps SET is_hidden = true WHERE id = $1', [sam.id]);
+  assert.deepEqual((await guestList(link)).map(([name]) => name).sort(), ['Pizza Barn', 'Taco Spot']);
 });
 
 test('taking a vote back takes your own place off the list, unless somebody else votes for it', async () => {

@@ -30,6 +30,8 @@ const ROSTER_SHOWN = 14;
 // The most vote rows the server sends: guestTalliesWeighted in backend/routes/guest.js keeps the
 // twelve places with the most votes.
 const VENUES_SENT_MAX = 12;
+// The longest place a guest can put up (WEB_PLAN_PLACE_MAX there).
+const PLACE_MAX = 80;
 
 // Escaped rather than literal so the source file stays pure ASCII and cannot
 // pick up mojibake from a tool that guesses the encoding wrong.
@@ -331,6 +333,9 @@ export default function GuestInvite() {
   // The venue just tapped, shown as this guest's vote while the vote is on its way, the
   // way pendingRsvp shows an answer.
   const [pendingVote, setPendingVote] = useState(null);
+  // A place nobody has put up yet, in this person's own words.
+  const [placeText, setPlaceText] = useState('');
+  const placeRef = useRef(null);
   const [feedback, setFeedback] = useState({ where: 'rsvp', kind: '', text: '' });
   const [nameProblem, setNameProblem] = useState(false);
   const nameRef = useRef(null);
@@ -529,7 +534,7 @@ export default function GuestInvite() {
     ...feedback,
     text: feedback.answer !== 'in'
       ? `Answered. ${host || 'They'} can see you can't make it.`
-      : venues.length > 0 && !settled
+      : !settled
         ? "You're in. Now say where."
         : `You're in. ${host || 'They'} can see it.`,
   };
@@ -937,17 +942,18 @@ export default function GuestInvite() {
     }
   };
 
-  const submitVote = async (venueName) => {
+  // `isNew` is a place typed here: the vote for it puts it up.
+  const submitVote = async (venueName, isNew = false) => {
     if (busy) return;
     if (!canVote || joinedElsewhere()) return;
     setBusy({ kind: 'vote', key: venueName });
-    setPendingVote(venueName); // optimistic: "Your vote" moves on the tap
+    if (!isNew) setPendingVote(venueName); // optimistic: "Your vote" moves on the tap
     hush('vote');
 
     const r = await ask(`${API}/api/guest/${encodeURIComponent(token)}/vote`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guestToken: guest.guestToken, venueName }),
+      body: JSON.stringify({ guestToken: guest.guestToken, ...(isNew ? { place: venueName } : { venueName }) }),
     });
     const body = r.body;
 
@@ -978,6 +984,10 @@ export default function GuestInvite() {
       load({ quiet: true });
       return;
     }
+    if (r.status === 400 && isNew) {
+      complain('vote', failureText(r, 'That place did not go up. Try again.'));
+      return;
+    }
     if (r.status === 400) {
       // The group dropped that venue between the page load and the tap.
       complain('vote', 'That place is not on the list anymore. Getting the current options.');
@@ -996,12 +1006,27 @@ export default function GuestInvite() {
       setData((d) => ({ ...d, venues: body.venues }));
     }
     trackGuest((api) => api.trackGuestVenueVote());
-    const next = { ...guest, vote: venueName };
+    // The plan may have had the place already, under its own spelling.
+    const picked = isNew && typeof body.venueName === 'string' && body.venueName ? body.venueName : venueName;
+    const next = { ...guest, vote: picked };
     setGuest(next);
     writeStore(storageKey, next);
-    say('vote', `Counted. You picked ${String(venueName).replace(/\.+$/, '')}.`);
+    if (isNew) setPlaceText('');
+    say('vote', `Counted. You picked ${String(picked).replace(/\.+$/, '')}.`);
     // EVERY successful write starts a quiet refresh.
     load({ quiet: true });
+  };
+
+  const suggestPlace = (e) => {
+    e.preventDefault();
+    const typed = placeText.trim();
+    if (!typed) {
+      if (placeRef.current) placeRef.current.focus();
+      return;
+    }
+    const listed = venues.find((v) => samePlace(v.venue_name, typed));
+    if (listed) setPlaceText('');
+    submitVote(listed ? listed.venue_name : typed, !listed);
   };
 
   // A number, or a skip, into the same pipe a member's answer takes (routes/guest.js runs
@@ -1764,7 +1789,9 @@ export default function GuestInvite() {
           <p className="gi-sub">
             {closed
               ? 'No places were put up for a vote on this one.'
-              : 'Nobody has suggested a place yet.'}
+              : answered || settled || inApp || guestsFull
+                ? 'Nobody has suggested a place yet.'
+                : 'Nobody has suggested a place yet. Answer above first, then you can.'}
           </p>
         ) : (
           <>
@@ -1834,6 +1861,26 @@ export default function GuestInvite() {
               <GoogleMapsMark />
             </div>
           </>
+        )}
+
+        {canVote && !inApp && venues.length < VENUES_SENT_MAX && (
+          <form className="gi-suggest" onSubmit={suggestPlace} noValidate>
+            <label className="gi-label" htmlFor="gi-place">Suggest a place</label>
+            <span className="gi-place-row">
+              <input
+                id="gi-place"
+                ref={placeRef}
+                className="gi-input"
+                type="text"
+                value={placeText}
+                onChange={(e) => setPlaceText(e.target.value)}
+                autoComplete="off"
+                enterKeyHint="send"
+                maxLength={PLACE_MAX}
+              />
+              <button type="submit" className="gi-btn" aria-disabled={busy !== null}>Add</button>
+            </span>
+          </form>
         )}
 
         <Feedback where="vote" feedback={feedback} />

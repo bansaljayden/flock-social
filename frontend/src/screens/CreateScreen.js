@@ -682,7 +682,11 @@ export default function CreateScreen({
                     onClick={(e) => { try { if (e.currentTarget.showPicker) e.currentTarget.showPicker(); } catch { /* the field still takes a typed date */ } }}
                     onChange={(e) => {
                       const v = e.target.value;
-                      if (!DATE_KEY_RE.test(v) || v < todayKey || v > yearOutKey) return;
+                      if (!DATE_KEY_RE.test(v)) return;
+                      if (v < todayKey || v > yearOutKey) {
+                        showToast(v < todayKey ? 'That day has passed' : 'Pick a day in the next year', 'error');
+                        return;
+                      }
                       pickDay(v === todayKey ? 'Tonight' : v === tomorrowKey ? 'Tomorrow' : v);
                     }}
                     style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', margin: 0 }}

@@ -15,7 +15,7 @@ const {
   guestVotesFull,
 } = require('../utils/guestRsvp');
 const {
-  PLACES_UP, listVenueOptions, distinctPlaces, putUpHostPlaces, handOverHostPlaces,
+  PLACES_UP, listVenueOptions, distinctPlaces, putUpHostPlaces, putUpGuestPlace,
 } = require('../utils/venueOptions');
 // Shape before content — see validators/shape.js.
 const { scalarOnly, freeText } = require('../validators/shape');
@@ -557,8 +557,11 @@ const WEB_PLAN_BUDGET_SQL = `SELECT
   FROM web_plan_starts
  WHERE created_at > NOW() - INTERVAL '1 day'`;
 
-// A US ZIP+4 after its state is nine digits and nobody's phone number.
+// A US ZIP+4 after its state is nine digits and nobody's phone number, and a typed place is often a
+// whole address.
 const ZIP_PLUS_FOUR = /\b([A-Z]{2}) (\d{5})-\d{4}\b/g;
+const placeReadsLikeContact = (text) => readsLikeContact(text && text.replace(ZIP_PLUS_FOUR, '$1 $2'));
+const PLACE_CONTACT_MSG = 'A place cannot have a link, a handle or a phone number in it';
 
 // Which limit a reading is over, and the sentence for it, or null.
 function webPlanRefusal(used) {
@@ -661,10 +664,8 @@ router.post('/',
       // the caller sent, so both take the full list and the contact check.
       for (const p of given) if (rejectIfProfaneVenue(res, p.name)) return;
       if (venueAddress && rejectIfProfaneVenue(res, venueAddress)) return;
-      // A typed place is often a whole address, so the ZIP+4 allowance covers the name too.
-      const sansZip = (text) => text && text.replace(ZIP_PLUS_FOUR, '$1 $2');
-      if ([...given.map((p) => p.name), venueAddress].some((text) => readsLikeContact(sansZip(text)))) {
-        return res.status(400).json({ error: 'A place cannot have a link, a handle or a phone number in it' });
+      if ([...given.map((p) => p.name), venueAddress].some(placeReadsLikeContact)) {
+        return res.status(400).json({ error: PLACE_CONTACT_MSG });
       }
 
       const addressHash = webAddressHash(req.ip);
@@ -1081,14 +1082,19 @@ router.post('/:token/rsvp',
   }
 );
 
-// POST /api/guest/:token/vote — { guestToken, venueName } -> updated tallies
+// POST /api/guest/:token/vote — { guestToken, venueName } -> updated tallies. With `place` instead
+// of venueName the guest puts a place up in their own words and votes for it, and the answer's
+// venueName is what the plan calls it.
 router.post('/:token/vote',
   [
     param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
     scalarOnly(body('guestToken'), 'guest token').isUUID().withMessage('RSVP first, then vote'),
+    freeText(body('place').optional(), 'place name').isLength({ min: 1 }).withMessage('Type a place first')
+      .isLength({ max: WEB_PLAN_PLACE_MAX }).withMessage(`Place name is too long (${WEB_PLAN_PLACE_MAX} characters max)`),
     // venueName is compared against three tables and then written to a
     // VARCHAR(255); as an array it reached all four as a Postgres array literal.
-    scalarOnly(body('venueName'), 'venue').trim().isLength({ min: 1, max: 255 }).withMessage('Pick a venue'),
+    scalarOnly(body('venueName').if((_, { req }) => req.body.place === undefined), 'venue')
+      .trim().isLength({ min: 1, max: 255 }).withMessage('Pick a venue'),
   ],
   async (req, res) => {
     try {
@@ -1104,7 +1110,8 @@ router.post('/:token/vote',
       const locked = votingClosedFor(link.status);
       if (locked) return res.status(409).json({ code: 'LOCKED', error: locked });
 
-      const { guestToken, venueName } = req.body;
+      const { guestToken, place } = req.body;
+      let { venueName } = req.body;
 
       const guest = await pool.query(
         `SELECT id, status FROM guest_rsvps
@@ -1124,6 +1131,11 @@ router.post('/:token/vote',
         });
       }
 
+      if (place) {
+        if (rejectIfProfaneVenue(res, place)) return;
+        if (placeReadsLikeContact(place)) return res.status(400).json({ error: PLACE_CONTACT_MSG });
+      }
+
       // Before the confirmation the key would be a caller-invented UUID; after it, the
       // key space is bounded by rows that exist and the key itself has exactly one
       // spelling.
@@ -1133,31 +1145,34 @@ router.post('/:token/vote',
           `You have voted a lot in the last hour. You can vote again ${waitPhrase(ms)}.`));
       }
 
-      // Guests vote on venues the group is already considering — they can't
-      // introduce new venues from outside the flock.
-      const known = await pool.query(
-        `SELECT 1 FROM venue_votes WHERE flock_id = $1 AND venue_name = $2
-         UNION SELECT 1 FROM guest_votes WHERE flock_id = $1 AND venue_name = $2
-         UNION SELECT 1 FROM ${PLACES_UP} WHERE vo.flock_id = $1 AND vo.venue_name = $2
-         UNION SELECT 1 FROM flocks WHERE id = $1 AND venue_name = $2 LIMIT 1`,
-        [link.flock_id, venueName]
-      );
-      if (!known.rows.length) return res.status(400).json({ error: 'That venue is not in this flock' });
+      let unchanged = false;
+      if (!place) {
+        // A vote is for a place the plan has. A new one comes as `place`, screened above.
+        const known = await pool.query(
+          `SELECT 1 FROM venue_votes WHERE flock_id = $1 AND venue_name = $2
+           UNION SELECT 1 FROM guest_votes WHERE flock_id = $1 AND venue_name = $2
+           UNION SELECT 1 FROM ${PLACES_UP} WHERE vo.flock_id = $1 AND vo.venue_name = $2
+           UNION SELECT 1 FROM flocks WHERE id = $1 AND venue_name = $2 LIMIT 1`,
+          [link.flock_id, venueName]
+        );
+        if (!known.rows.length) return res.status(400).json({ error: 'That venue is not in this flock' });
 
-      // One vote per guest per flock — the same model member voting follows in
-      // routes/venues.js. This was an INSERT ... DO NOTHING that
-      // never cleared the guest's previous pick, so a single guest could vote
-      // for every venue in the flock one after another and inflate all of them.
-      const current = await pool.query(
-        `SELECT COUNT(*)::int AS n,
-                COUNT(*) FILTER (WHERE venue_name = $3)::int AS same
-         FROM guest_votes WHERE flock_id = $1 AND guest_rsvp_id = $2`,
-        [link.flock_id, guestId, venueName]
-      );
-      const cur = current.rows[0];
-      const unchanged = !!cur && cur.n === 1 && cur.same === 1;
+        // One vote per guest per flock — the same model member voting follows in
+        // routes/venues.js. This was an INSERT ... DO NOTHING that
+        // never cleared the guest's previous pick, so a single guest could vote
+        // for every venue in the flock one after another and inflate all of them.
+        const current = await pool.query(
+          `SELECT COUNT(*)::int AS n,
+                  COUNT(*) FILTER (WHERE venue_name = $3)::int AS same
+           FROM guest_votes WHERE flock_id = $1 AND guest_rsvp_id = $2`,
+          [link.flock_id, guestId, venueName]
+        );
+        const cur = current.rows[0];
+        unchanged = !!cur && cur.n === 1 && cur.same === 1;
+      }
       let planOver = false;
       let lockedNow = null;
+      let noRoom = false;
 
       if (!unchanged) {
         const client = await pool.connect();
@@ -1169,20 +1184,26 @@ router.post('/:token/vote',
           // cascades through its votes, so the other order deadlocks. A plan deleted while this
           // waits leaves no row, and the insert below writes nothing.
           await client.query(VOTE_WRITE_LOCK_SQL, [link.flock_id]);
+          if (place) {
+            venueName = await putUpGuestPlace((q, p) => client.query(q, p), link.flock_id, guestId, place);
+            noRoom = !venueName;
+          }
           await client.query(
             'DELETE FROM guest_votes WHERE flock_id = $1 AND guest_rsvp_id = $2 AND venue_name <> $3',
             [link.flock_id, guestId, venueName]
           );
           // Written only while the plan is open, like the RSVP above: the check ran on
           // the pool, the write reads the status itself.
-          const voted = await client.query(
+          const voted = noRoom ? null : await client.query(
             `INSERT INTO guest_votes (flock_id, guest_rsvp_id, venue_name)
              SELECT $1::int, $2::int, $3::text
               WHERE EXISTS (SELECT 1 FROM flocks WHERE id = $1::int AND status NOT IN ('completed', 'cancelled', 'confirmed', 'locked'))
              ON CONFLICT (flock_id, guest_rsvp_id, venue_name) DO NOTHING`,
             [link.flock_id, guestId, venueName]
           );
-          if (voted.rowCount === 0) {
+          if (noRoom) {
+            await client.query('ROLLBACK');
+          } else if (voted.rowCount === 0) {
             const now = await client.query('SELECT status FROM flocks WHERE id = $1', [link.flock_id]);
             const st = now.rows[0] && now.rows[0].status;
             if (!now.rows[0] || st === 'completed' || st === 'cancelled') {
@@ -1212,6 +1233,7 @@ router.post('/:token/vote',
         return res.status(409).json({ error: 'This plan is no longer taking votes' });
       }
       if (lockedNow) return res.status(409).json({ code: 'LOCKED', error: lockedNow });
+      if (noRoom) return res.status(409).json({ error: 'There is no room for another place on this plan. Vote for one that is up.' });
 
       const venues = await guestTalliesWeighted(link.flock_id);
 
@@ -1228,7 +1250,7 @@ router.post('/:token/vote',
 
       // The guest still gets the live tally back either way — their client asked
       // what the standings are, and "you already voted for this" is not an error.
-      res.status(201).json({ venues });
+      res.status(201).json(place ? { venues, venueName } : { venues });
     } catch (err) {
       console.error('Guest vote error:', err);
       res.status(500).json({ error: 'Could not save your vote' });
@@ -1750,8 +1772,6 @@ router.post('/:token/join',
             unclaimed = true;
             claiming = false;
             await client.query('ROLLBACK');
-          } else {
-            await handOverHostPlaces((q, p) => client.query(q, p), link.flock_id, req.user.id);
           }
         }
 

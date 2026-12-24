@@ -1717,7 +1717,7 @@ function buildContextDataLine(ctx) {
 }
 
 // A turn from inside a plan gets that plan's facts, for a member of it (services/birdiePlan.js).
-// They go in the user turn as a data line, because venue names in a vote are typed by members; the
+// They go in the user turn as a data line, because venue names in a vote are typed by the people on the plan; the
 // rule for using them goes in the system instruction, which is the server's own text. A turn with
 // no plan gets neither.
 const planVenueRef = (v) => `"${dataName(v.name)}"${v.placeId ? ` (place_id: ${promptSafe(v.placeId, MAX_CONTEXT_PLACE_ID_CHARS)})` : ''}`;
