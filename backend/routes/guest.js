@@ -7,11 +7,8 @@ const pool = require('../config/database');
 const {
   rejectIfProfane, moderateVenueText, readsLikeContact, VENUE_REJECTED_MESSAGE,
 } = require('../utils/moderation');
-// carryGuestVote is the one-vote rule for a guest who becomes a member; the
-// join route below uses it on both of its paths, and routes/flocks.js on the
-// in-app accept. RETIRE_ON_LINK_JOIN_SQL is which guest row that join may
-// retire (whose name it has to carry), and lockVoteSlot the lock it takes
-// first; utils/guestRsvp.js has why for both.
+// One vote for a guest who becomes a member, which guest row a join may retire, and the lock it
+// takes first (utils/guestRsvp.js).
 const {
   guestEntryId, carryGuestVote, lockVoteSlot, RETIRE_ON_LINK_JOIN_SQL, RETIRE_HOST_ON_CLAIM_SQL, goingCount,
   guestVotesFull,
@@ -19,7 +16,6 @@ const {
 const {
   PLACES_UP, listVenueOptions, distinctPlaces, putUpHostPlaces, putUpGuestPlace,
 } = require('../utils/venueOptions');
-// Shape before content — see validators/shape.js.
 const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 const { broadcastGuestRsvp, emitToFlockExcludingBlocked, emitToFlockMembers } = require('../sockets/handlers');
 // The ONE authenticated route in this file (POST /:token/join).
@@ -29,28 +25,20 @@ const {
 const {
   getInvisibleUserIds, isBlockedBetween, ROSTER_BLOCK_SQL, ROSTER_BLOCK_REFUSAL,
 } = require('../utils/blocks');
-// The member-facing venue tally has one implementation and it lives with the
-// member vote routes — see broadcastGuestVote there for why a guest vote is
-// announced through it rather than emitted from here. VOTE_PLAN_LOCK_SQL is the
-// lock a vote switch takes on the plan's row before any vote row; the guest
-// vote and a new guest RSVP below take the same one before they write.
+// One member-facing tally, in routes/venues.js. VOTE_PLAN_LOCK_SQL is the lock taken before any
+// vote row.
 const { broadcastGuestVote, VOTE_PLAN_LOCK_SQL, VOTE_WRITE_LOCK_SQL, votingClosedFor } = require('./venues');
 const { pushIfOffline } = require('../services/pushHelper');
 const { listedIdFor, isListedPlace } = require('../services/listedNights');
 const { activeDealsForVenues, leadDeals } = require('../utils/venueDeals');
-// The budget door for a guest runs the member door's settle and publication
-// (routes/budget.js exports them for exactly this), so there is one of each.
 const {
   PRESENT_ANSWERS, settledCeiling, settleIfComplete, answerPayload, emitAnswer,
   pushBudgetSet, answeringPopulation, settleAfterPopulationChange, settledCrowdHolds,
 } = require('./budget');
 const { reconfirmState, RECONFIRM_GUEST_WRITE_SQL, answeredWindow } = require('../utils/reconfirm');
-// Every refusal in this file is read by a stranger with no account, no app and no way to
-// ask anyone what happened, so the window it names has to be the real one.
+// A stranger with no account reads these refusals, so the wait they name is the real one.
 const { waitPhrase, refusalBody } = require('../utils/retryAfter');
 const { ownAvatar } = require('../utils/ownAvatar');
-// A plan started on the website takes the checks, the link expiry and the link address a plan
-// made in the app takes.
 const { eventTimeField, VENUE_ADDRESS_MAX, LINK_EXPIRES_AT_SQL } = require('./flocks');
 const { isPlaceIdShaped } = require('../utils/places');
 const { inviteBase } = require('../utils/inviteBase');
@@ -65,14 +53,11 @@ const router = express.Router();
 
 // Guest access (NO auth) — the cold-start growth mechanic.
 
-// The alphabet stays look-alike-free (no 0/O/1/I/l) because these tokens get
-// read aloud and retyped; log2(55) ≈ 5.78 bits per character.
+// No 0/O/1/I/l: these get read aloud and retyped. log2(55) is about 5.78 bits a character.
 const LINK_TOKEN_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'; // gitleaks:allow -- character set for token generation, not a credential
-// The floor is 128: this is the app's only unauthenticated door and the token is the
-// entire credential.
+// At least 128 bits: the token is the whole credential.
 const LINK_TOKEN_LENGTH = 24;
-// Accept legacy 12-char tokens (min 8 predates this file) up to the widened
-// column (VARCHAR(64), migration 022). One definition for all three routes.
+// Older links have 12 characters; the column is VARCHAR(64).
 const LINK_TOKEN_PARAM_MIN = 8;
 const LINK_TOKEN_PARAM_MAX = 64;
 
@@ -89,8 +74,7 @@ const newLinkToken = () => {
   return t;
 };
 
-// Caps new guests per link. Guest votes count in the tally, so 50 made-up guests could outvote
-// a group of five.
+// Guest votes count, so 50 made-up guests could outvote a group of five.
 function createGuestCounter({ name, limit, windowMs, maxKeys }) {
   const entries = new Map(); // key -> { count, resetAt }
   const lowWater = Math.floor(maxKeys * 0.9);
@@ -114,8 +98,6 @@ function createGuestCounter({ name, limit, windowMs, maxKeys }) {
     if (!entry || now > entry.resetAt) {
       entry = { count: 0, resetAt: now + windowMs };
       entries.set(k, entry);
-      // No delete-before-set here, unlike routes/checkin.js's tapCache and utils/places.js, which
-      // evict by age: this evicts by use, and nothing reads insertion order.
     }
     if (entry.count >= limit) return false;
     entry.count += 1;
@@ -135,14 +117,12 @@ function createGuestCounter({ name, limit, windowMs, maxKeys }) {
   return { name, allow, retryAfterMs, entries, limit, windowMs, maxKeys };
 }
 
-// Abuse stays bounded by the per-plan ledger cap below, the per-row action budget, and
-// the same hour window: a flood from one address still cannot fill a plan.
+// The per-plan cap and the per-guest budget still hold, so one address cannot fill a plan.
 const NEW_GUESTS_PER_IP_PER_FLOCK = 30;
 const NEW_GUEST_WINDOW_MS = 60 * 60 * 1000;
 const NEW_GUEST_MAX_KEYS = 5000;
 
-// The most guest answers one plan holds. A plan started on the website has no member list beside
-// them, and a club's weekly one keeps four weeks of names.
+// A website plan has no member list beside its guests, and a weekly one keeps four weeks of names.
 const GUEST_ROWS_CAP = 50;
 const WEB_PLAN_ROWS_CAP = 200;
 const rowsCapOf = (link) => (link.from_web === true ? WEB_PLAN_ROWS_CAP : GUEST_ROWS_CAP);
@@ -153,8 +133,7 @@ const newGuestCounter = createGuestCounter({
   windowMs: NEW_GUEST_WINDOW_MS,
   maxKeys: NEW_GUEST_MAX_KEYS,
 });
-// The Map itself stays exported under its old name: __tests__/unauthSurface.js
-// and __tests__/pushRestDelivery.js clear it between cases.
+// Tests clear this Map between cases.
 const newGuestLog = newGuestCounter.entries; // "ip|flockId" -> { count, resetAt }
 
 function allowNewGuest(ip, flockId) {
@@ -186,8 +165,7 @@ function guestActionRetryMs(guestRowId) {
   return guestActionCounter.retryAfterMs(guestRowId);
 }
 
-// A ceiling on what one guest identity can make the server READ, for POST /:token/me,
-// which the page asks on every load and which costs about eight statements.
+// For POST /:token/me, which the page asks on every load and which costs about eight statements.
 const GUEST_READS_PER_HOUR = 120;
 const guestReadCounter = createGuestCounter({
   name: 'guest-read',
@@ -206,18 +184,12 @@ function guestReadRetryMs(guestRowId) {
 const TERMINAL_FLOCK_STATUSES = new Set(['completed', 'cancelled']);
 const flockIsOver = (link) => TERMINAL_FLOCK_STATUSES.has(String(link.status || ''));
 
-// Two display names are "the same" for takedown purposes if they differ only by case,
-// surrounding space, or runs of whitespace.
+// The same name for a takedown whatever its case or spacing.
 function normalizeGuestName(name) {
   return String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
-// The comparison is normalised on both sides: SQL lowercases, trims and
-// collapses whitespace runs in the stored name, normalizeGuestName does the
-// same to the candidate. It runs on the SANITIZED name, because freeText's
-// customSanitizer has already fired by the time a handler reads req.body — so
-// `B<b></b>ob` is compared as `bob` and markup cannot split a removed name past
-// the guard the way it once split words past the profanity filter.
+// Both sides are normalised, after freeText has stripped markup, so `B<b></b>ob` is `bob`.
 async function nameIsTakenDown(run, flockId, name) {
   const r = await run(
     `SELECT 1 FROM guest_rsvps
@@ -231,8 +203,7 @@ async function nameIsTakenDown(run, flockId, name) {
   return r.rows.length > 0;
 }
 
-// Did this identity's answer leave because its person joined the plan as a member? The refusal
-// to send, or null when it did not. A row with no account recorded still reads as joined.
+// The refusal to send when this guest's person joined as a member, else null.
 const JOINED_IN_APP = {
   code: 'JOINED_IN_APP',
   error: 'You joined this plan in the app, so your answer and the chat are there now.',
@@ -258,8 +229,7 @@ async function retiredOnJoin(flockId, guestToken) {
   return r.rows[0].still_member === true ? JOINED_IN_APP : LEFT_IN_APP;
 }
 
-// Is this display name already answering on this plan, visibly?
-// A guest's own row (`exceptId`) does not count, so "Pat" can become "pat".
+// The guest's own row (`exceptId`) does not count, so "Pat" can become "pat".
 async function nameInUse(run, flockId, name, exceptId = null) {
   const r = await run(
     `SELECT 1 FROM guest_rsvps
@@ -273,10 +243,8 @@ async function nameInUse(run, flockId, name, exceptId = null) {
   return r.rows.length > 0;
 }
 
-// On a weekly plan the same people come back every week, often in a browser that has forgotten who
-// they are. A name nobody has answered as for this date yet ('none') is theirs to answer as again.
-// Never the host's row, whose token is what keeps the plan. $5 is the name as normalizeGuestName
-// has it.
+// People on a weekly plan come back in browsers that forgot them, so a name nobody has used for
+// this date can be answered as again. Never the host's row, whose token keeps the plan.
 const ANSWER_AGAIN_SQL = `UPDATE guest_rsvps
       SET name = $2, status = $3, guest_token = COALESCE($4::uuid, gen_random_uuid()), updated_at = NOW()
     WHERE id = (SELECT id FROM guest_rsvps
@@ -289,9 +257,8 @@ const ANSWER_AGAIN_SQL = `UPDATE guest_rsvps
 
 // Resolve a link token to its live flock, or null.
 async function resolveLink(token) {
-  // creator_id is read for the preview's host line, which a signed-in viewer with a block
-  // against the host does not get (GET /:token). A plan started on the website (POST /) has no
-  // creator until an account keeps it, and its host is the guest row marked is_host.
+  // creator_id is for the block check on the host's name. A website plan has no creator until an
+  // account keeps it; its host is the guest row marked is_host.
   const r = await pool.query(
     `SELECT il.flock_id, f.name, f.event_time, f.venue_name,
             f.venue_id, f.status, f.creator_id,
@@ -314,11 +281,8 @@ async function resolveLink(token) {
   return r.rows[0] || null;
 }
 
-// The vote counts this page shows, by venue name: counts only, never who voted, and a hidden guest
-// RSVP counts for nothing. Weighted as members see it (routes/venues.js): guest votes for a venue
-// count for at most the number of member votes cast on the flock, so both pages put the same venue
-// first. GUEST_VOTES_FULL (utils/guestRsvp.js) counts every guest vote, there and here. Places put up
-// with no vote on them come after, as they do for members.
+// Counts only, never who voted; hidden guests count for nothing. Weighted as members see it
+// (routes/venues.js), so both pages put the same venue first.
 async function guestTalliesWeighted(flockId) {
   const [rows, membersCast, options] = await Promise.all([
     pool.query(
@@ -363,10 +327,8 @@ async function guestTalliesWeighted(flockId) {
     .map(({ venue_name, votes }) => ({ venue_name, votes, venue_id: idOf.get(venue_name) || null }));
 }
 
-// What the page shows of a tally: each place with its count, and with the newest deal a verified
-// venue is running there, as members see it in their vote. Nobody on a link has said their age, so
-// no deal on drinks. `pickId` is the plan's own place, which need not be up for a vote. The place
-// ids stay here.
+// Nobody on a link has said their age, so no deal on drinks. The place ids stay here. `pickId` is
+// the plan's own place.
 async function withDeals(tallies, pickId = null) {
   const ids = [pickId, ...tallies.map((v) => v.venue_id)].filter(Boolean);
   let deals = new Map();
@@ -384,18 +346,15 @@ async function withDeals(tallies, pickId = null) {
   };
 }
 
-// The roster — who is going, who is not, and who has not answered. A plan started on the website
-// lists everybody it holds: its host has no other place to see them.
+// A website plan lists everybody: its host has no other place to see them.
 const ROSTER_LIMIT = 60;
 
-// The same reduction `host` uses, in one place, with a length cap so a 60-char
-// single-token "first name" cannot be used to pad the payload.
+// Capped, so a 60-character "first name" cannot pad the page.
 function firstNameOnly(name) {
   return String(name || '').trim().split(/\s+/)[0].slice(0, 24);
 }
 
-// Two people on one list with the same first name: a guest who gave more than one word gets the
-// first letter of the last, "Theo B". Whoever is there only as Theo stays Theo.
+// "Theo B" when two share a first name and one gave a last name.
 function toldApart(rows) {
   const same = (a, b) => a.name.toLowerCase() === b.name.toLowerCase();
   return rows.map(({ typed, ...p }) => {
@@ -409,8 +368,7 @@ function toldApart(rows) {
 // hostGuestId is the guest row that started a plan no account has kept yet, or null.
 async function rosterFor(flockId, openedAt = null, hiddenIds = [], hostGuestId = null, limit = ROSTER_LIMIT) {
   const [members, guests] = await Promise.all([
-    // flock_members.status is invited | accepted | declined (CHECK constraint, migration
-    // 000).
+    // invited | accepted | declined
     pool.query(
       `SELECT u.name AS name, fm.status AS status, fm.reconfirmed_at AS reconfirmed_at
        FROM flock_members fm
@@ -476,8 +434,7 @@ async function announceGuestRsvp(req, link, { guestId, name, status, isNew }) {
 
     await broadcastGuestRsvp(io, link.flock_id, {
       flockId: link.flock_id,
-      // Same identity shape the REST roster returns, so a client can reconcile
-      // the live event against the list it already rendered.
+      // As in the roster, so a client can match the two.
       guestId: guestEntryId(guestId),
       name,
       status,
@@ -486,15 +443,12 @@ async function announceGuestRsvp(req, link, { guestId, name, status, isNew }) {
       guestsGoing,
     });
 
-    // An offline host still needs to know somebody answered the link — that is the whole
-    // point of sharing it.
+    // So an offline host hears somebody answered.
     if (isNew && status === 'in') {
       const host = await pool.query('SELECT creator_id, name FROM flocks WHERE id = $1', [link.flock_id]);
       // A plan nobody has kept yet has no account to push to.
       if (host.rows.length && host.rows[0].creator_id != null) {
-        // That is verbatim the defect routes/flocks.js built the RSVP digest to
-        // stop, and POST /:token/join below was already moved onto it; the guest
-        // half of the same link was left behind.
+        // Through the RSVP digest, so a group answering at once is one notification.
         const { claimRsvpPush } = require('./flocks');
         const firstOfWindow = claimRsvpPush({
           io,
@@ -518,18 +472,12 @@ async function announceGuestRsvp(req, link, { guestId, name, status, isNew }) {
   }
 }
 
-// The budget, as the link sees it: coordination only. "3 of 6 answered", the
-// three-amount floor, whether it has settled. Never the ceiling on this
-// unauthenticated read: the band names nobody, but the page is reachable by
-// anyone holding the link, and the group's number is the group's. A guest who
-// has answered the plan reads it through POST /:token/me, keyed on their
-// server-issued identity, on the terms a member does.
+// Counts only, never the ceiling: anybody with the link can read this page. A guest who answered
+// reads it through POST /:token/me.
 async function guestBudgetSummary(link) {
   if (!link.budget_enabled) return null;
-  // The settled count holds the crowd it settled over (routes/budget.js, settledCrowdHolds), as GET
-  // /api/budget/:id and POST /:token/me do. Counting who is present now would change isReady when a
-  // sharer leaves and not when a skipper does, which on a public page tells anybody with the link
-  // which one left.
+  // The crowd it settled over (settledCrowdHolds). Counting who is here now would show the page
+  // which sharer left.
   const [counts, population, settledHolds] = await Promise.all([
     pool.query(
       `SELECT COUNT(*) AS total_submissions,
@@ -551,23 +499,21 @@ async function guestBudgetSummary(link) {
   };
 }
 
-// A plan started on the website, before its host has an account. The plan has no creator and no
-// members: its host is a guest row marked is_host, and an account keeps the plan later through
-// POST /:token/join. Off unless WEB_PLAN_START is exactly "on".
+// No creator and no members until an account keeps it through POST /:token/join. Off unless
+// WEB_PLAN_START is exactly "on".
 const WEB_PLAN_TITLE_MAX = 60;
 const WEB_PLAN_PLACE_MAX = 80;
 const WEB_PLAN_PLACES = 4;
 const WEB_PLAN_MAX_DAYS_AHEAD = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Counted in web_plan_starts (migration 144), a row for each plan made: keeping a plan or taking
-// one down gives nothing back, and a deploy does not hand anybody a fresh allowance.
-// Everybody on one bar's Wi-Fi, or one school's, is the same address.
+// Counted in web_plan_starts (migration 144), so keeping a plan or a deploy gives nothing back. A
+// whole school or bar can share one address.
 const WEB_PLANS_PER_ADDRESS_PER_HOUR = 30;
 const WEB_PLANS_PER_ADDRESS_PER_DAY = 100;
 const WEB_PLANS_PER_DAY = 1500;
 
-// flocks.web_ip_hash marks a plan started on the website and holds one of these two words, never
-// anything made from an address: members read the whole row (routes/flocks.js selects f.*).
+// Members read the whole row, so web_ip_hash holds one of these words and never anything made from
+// an address.
 const OPEN_WEB_PLAN = 'web';
 const KEPT_WEB_PLAN = 'kept';
 
@@ -578,8 +524,7 @@ function requireWebPlanStart(req, res, next) {
   return next();
 }
 
-// What an address is counted under: an IPv4 address whole, mapped into IPv6 or not, and an IPv6
-// address by its first four groups, because one connection is handed a whole /64 of those.
+// An IPv6 address by its first four groups: one connection is handed a whole /64.
 function webAddressBucket(ip) {
   let addr = typeof ip === 'string' ? ip.trim().toLowerCase() : '';
   if (addr.includes('%')) addr = addr.slice(0, addr.indexOf('%'));
@@ -608,8 +553,7 @@ function webAddressHash(ip) {
   return identityDigest('web-plan-address', webAddressBucket(ip)) || 'unknown';
 }
 
-// $1 the address digest. Each *_frees_ms is how long until the oldest start counted leaves its
-// window, which is when a full window has room again.
+// $1 is the address digest. *_frees_ms is when a full window next has room.
 const WEB_PLAN_BUDGET_SQL = `SELECT
     COUNT(*) FILTER (WHERE address_hash = $1 AND created_at > NOW() - INTERVAL '1 hour')::int AS address_hour,
     COUNT(*) FILTER (WHERE address_hash = $1)::int AS address_day,
@@ -622,8 +566,7 @@ const WEB_PLAN_BUDGET_SQL = `SELECT
   FROM web_plan_starts
  WHERE created_at > NOW() - INTERVAL '1 day'`;
 
-// A US ZIP+4 after its state is nine digits and nobody's phone number, and a typed place is often a
-// whole address.
+// Nine digits that are not a phone number.
 const ZIP_PLUS_FOUR = /\b([A-Z]{2}) (\d{5})-\d{4}\b/g;
 const HELLS_KITCHEN = /\bhell['\u2019]?s kitchen\b/gi;
 const NAME_CONTACT_MSG = 'A name cannot have a link, a handle or a phone number in it';
@@ -656,8 +599,7 @@ function webPlanRefusal(used) {
   return null;
 }
 
-// The plan a guest token already started, with its live link. The page keeps its token until an
-// answer comes back, so a request sent twice is answered with the plan the first one made.
+// A request sent twice gets the plan the first one made.
 const WEB_PLAN_HELD_SQL = `SELECT f.name, f.event_time, f.venue_name, f.status, gr.name AS host_name,
          (gr.is_host AND f.creator_id IS NULL AND COALESCE(gr.is_hidden, false) = false) AS is_open_host,
          (SELECT il.token FROM flock_invite_links il
@@ -667,8 +609,7 @@ const WEB_PLAN_HELD_SQL = `SELECT f.name, f.event_time, f.venue_name, f.status, 
     JOIN flocks f ON f.id = gr.flock_id
    WHERE gr.guest_token = $1`;
 
-// The link is /w/<token>: the same guest page as /i/<token>, on a path the iPhone app does not
-// claim, so it opens in a browser while no account answers for the plan.
+// The guest page on /w/, which the iPhone app does not claim, so it opens in a browser.
 function webPlanAnswer(plan, token, hostName, guestToken) {
   return {
     token,
@@ -693,9 +634,8 @@ function webPlanTimeProblem(eventTime) {
   return null;
 }
 
-// POST /api/guest — { name, title, eventTime, venue?: { placeId?, name, address? },
-//   otherPlaces?: [{ placeId?, name }], guestToken }
-// One place is where the plan goes. Two or more are put up for the vote and none is picked.
+// { name, title, eventTime, venue?: { placeId?, name, address? }, otherPlaces?: [{ placeId?, name
+// }], guestToken } One place is where the plan goes; two or more go up for the vote.
 router.post('/',
   requireWebPlanStart,
   [
@@ -823,7 +763,6 @@ async function viewerFrom(req) {
   }
 }
 
-// GET /api/guest/:token — the public plan preview
 router.get('/:token',
   param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
   async (req, res) => {
@@ -833,8 +772,7 @@ router.get('/:token',
       const link = await resolveLink(req.params.token);
       if (!link) return res.status(404).json({ error: 'This invite link is no longer active' });
 
-      // A failed lookup here fails the request rather than falling back to the unfiltered
-      // page.
+      // A failed lookup fails the request rather than showing the unfiltered page.
       const viewerId = await viewerFrom(req);
       const [hiddenIds, hostBlocked] = viewerId
         ? await Promise.all([
@@ -856,8 +794,7 @@ router.get('/:token',
           link.unclaimed === true ? link.host_guest_id : null,
           link.from_web === true ? WEB_PLAN_ROWS_CAP : ROSTER_LIMIT),
         guestBudgetSummary(link),
-        // Only asked once a window has been opened; a plan that has never
-        // had one costs nothing here.
+        // Costs nothing until a window has been opened.
         link.reconfirm_opened_at ? reconfirmState((q, p) => pool.query(q, p), link.flock_id) : null,
       ]);
       const { pick, venues } = await withDeals(tallies, link.venue_id);
@@ -865,8 +802,6 @@ router.get('/:token',
       res.json({
         flock: {
           name: link.name,
-          // event_time is the full timestamp; the page formats day + time
-          // in the guest's own locale.
           when: link.event_time || null,
           chosenVenue: link.venue_name || null,
           status: link.status,
@@ -874,24 +809,19 @@ router.get('/:token',
           weekly: weeklyClock(link.event_at, link.web_weekly_zone),
           ...pick,
         },
-        // First name only — the host invited these people, but the page is reachable by
-        // anyone with the link, so keep it minimal.
+        // First name only: anybody with the link can read this.
         host: hostBlocked ? '' : firstNameOnly(link.host_name),
         // Started on the website and not yet kept by an account: nobody can join it in the app.
         unclaimed: link.unclaimed === true,
         going: going.rows[0].members + going.rows[0].guests,
-        // A guest RSVP is NOT capped by this: guests have their own ceiling
-        // and their own table, so the answer section below the join band keeps
-        // working on a full plan and the page stays free of dead ends.
+        // Guests have their own ceiling, so answering still works on a full plan.
         full: going.rows[0].members >= LINK_JOIN_MEMBER_CAP,
-        // Counts every row, hidden included, because that is what the RSVP door counts. One who has
-        // not answered for this date yet has a row to answer on.
+        // Hidden rows included, as the RSVP door counts them.
         guestsFull: going.rows[0].guest_rows >= rowsCapOf(link),
         // Who those people are, and what each of them said.
         people: reconfirm && reconfirm.open ? people : people.map((p) => ({ ...p, reconfirmed: false })),
         venues,
-        // The budget as a count (see guestBudgetSummary), or null when the
-        // plan is not matching budgets.
+        // Null when the plan is not matching budgets.
         budget,
         // The night-of window while it is open: { open, deadline, count, total }.
         reconfirm: reconfirm && reconfirm.open ? reconfirm : null,
@@ -907,13 +837,11 @@ router.get('/:token',
 router.post('/:token/rsvp',
   [
     param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
-    // 60 is the guest_rsvps.name column's width, so a longer name is a 400 here and not a database
-    // error.
+    // The column's width.
     freeText(body('name'), 'name').isLength({ min: 1, max: 60 }).withMessage('Tell them who you are'),
     // guest_rsvps.status also holds 'none', which only the weekly sweep writes.
     scalarOnly(body('status'), 'RSVP').isIn(['in', 'out']).withMessage('RSVP must be in or out'),
-    // isUUID() accepts a one-element array too, and guest_rsvps.guest_token is
-    // a UUID column: '{9d3f...}' is 22P02, i.e. another unauthenticated 500.
+    // isUUID() accepts a one-element array, and the column is a UUID.
     scalarOnly(body('guestToken').optional({ values: 'null' }), 'guest token').isUUID(),
     eventTimeField(body('when').optional({ values: 'null' })),
   ],
@@ -938,8 +866,7 @@ router.post('/:token/rsvp',
       // Returning guest updates their RSVP; new guest gets a fresh identity.
       if (guestToken) {
         const existing = await pool.query(
-          // `id` is selected for the per-guest budget below — it is the identity the
-          // counter is keyed on, because a uuid has many spellings and a row id has one.
+          // `id` is what the per-guest budget is keyed on: a uuid has many spellings.
           `SELECT id, name, status, COALESCE(is_hidden, false) AS is_hidden
            FROM guest_rsvps WHERE guest_token = $1 AND flock_id = $2`,
           [guestToken, link.flock_id]
@@ -953,8 +880,7 @@ router.post('/:token/rsvp',
         }
 
         if (existing.rows.length) {
-          // Only now — the row is confirmed, so the budget's key space is
-          // bounded by rows that exist rather than by tokens a caller invented.
+          // After the row is confirmed, so the budget holds only rows that exist.
           if (!allowGuestAction(existing.rows[0].id)) {
             // GUEST_ACTIONS_PER_HOUR over a fixed hour.
             const ms = guestActionRetryMs(existing.rows[0].id);
@@ -974,10 +900,8 @@ router.post('/:token/rsvp',
           }
         }
 
-        // The plan's row first, then the guest's own: the order every guest write here takes. A
-        // settle reads the amounts and the answers in separate statements under that row lock, so
-        // an edit without it could land between them and publish a number over somebody who cannot
-        // pay it.
+        // The plan's row first, then the guest's, as in every guest write: a settle reads amounts
+        // and answers under that lock.
         let prior = null;
         let upd = null;
         let hiddenSince = false;
@@ -1021,15 +945,12 @@ router.post('/:token/rsvp',
           if (changed) {
             await announceGuestRsvp(req, link, { guestId: upd.rows[0].id, name, status, isNew: false });
           }
-          // A guest's vote counts only while they are in (both tallies read gr.status =
-          // 'in'), so a guest with a vote who changes their answer moves the standings.
+          // Both tallies count only guests who are in, so this moves the standings.
           if (prior && prior.status !== status && upd.rows[0].voted_venue) {
             await broadcastGuestVote(req.app.get('io'), link.flock_id, upd.rows[0].voted_venue);
           }
-          // A guest going from in to out can be what a budget was waiting on: the members may all
-          // have answered already. The same settle as routes/budget.js, under the same lock. It
-          // runs after the COMMIT, in its own transaction, because raising the key share held above
-          // to the settle's row lock would deadlock against another guest's edit. Never throws.
+          // The budget may have been waiting on this guest. After the COMMIT, in its own
+          // transaction: raising the lock held above would deadlock. Never throws.
           if (prior && prior.status === 'in' && status === 'out') {
             await settleAfterPopulationChange(req.app.get('io'), link.flock_id);
           }
@@ -1037,11 +958,8 @@ router.post('/:token/rsvp',
         }
       }
 
-      // Everything below creates a NEW guest identity.
       if (readsLikeContact(name)) return res.status(400).json({ error: NAME_CONTACT_MSG });
       if (!allowNewGuest(req.ip, link.flock_id)) {
-        // NEW_GUEST_WINDOW_MS is an hour, and "later" was doing the work of
-        // saying so. Nobody guesses an hour from "later".
         const ms = newGuestRetryMs(req.ip, link.flock_id);
         return res.status(429).json(refusalBody(res, ms,
           `${NEW_GUESTS_PER_IP_PER_FLOCK} people have already RSVPed to this plan from this connection in the last hour. You can add another name ${waitPhrase(ms)}.`));
@@ -1053,8 +971,7 @@ router.post('/:token/rsvp',
       let blockedByTakedown = false;
       let nameTaken = false;
       let planOver = false;
-      // The identity the page minted for this answer, when it sent one that no
-      // row on this plan holds yet (the returning-guest path above found none).
+      // The identity the page minted, when no row here holds it yet.
       let pageToken = guestToken || null;
       let replay = null;
       // The row of somebody back on a weekly plan (ANSWER_AGAIN_SQL).
@@ -1063,8 +980,8 @@ router.post('/:token/rsvp',
         await client.query('BEGIN');
         await client.query("SELECT pg_advisory_xact_lock(hashtext('guest_rsvp:' || $1::text))", [String(link.flock_id)]);
 
-        // The page now mints the identity, keeps it until an answer comes back, and sends
-        // it with the first answer (website/GuestInvite.js), and the row is keyed on it.
+        // The page keeps it until an answer comes back (website/GuestInvite.js), so a retry lands
+        // on the same row.
         if (pageToken) {
           const held = await client.query(
             `SELECT id, flock_id, guest_token, status, COALESCE(is_hidden, false) AS is_hidden
@@ -1085,16 +1002,12 @@ router.post('/:token/rsvp',
           }
           return res.json({ guestToken: replay.guest_token, status: replay.status });
         }
-        // Then the plan's row, the order the vote below takes: this route's own lock, the plan's
-        // key share, then the row it writes. A plan deleted first leaves no row to lock, so the
-        // insert writes nothing and the answer is the 409 a closed plan gets. A key share conflicts
-        // only with the FOR UPDATE that deletes, joins, bills and settles take, and none of those
-        // takes guest_rsvp:, so there is no cycle.
+        // Then the plan's row, as the vote below does. A plan deleted first leaves no row to lock,
+        // so the insert writes nothing and the answer is a closed plan's 409.
         await client.query(VOTE_PLAN_LOCK_SQL, [link.flock_id]);
 
         const count = await client.query('SELECT COUNT(*)::int AS n FROM guest_rsvps WHERE flock_id = $1', [link.flock_id]);
-        // Only a plan no account has kept can be weekly. Somebody back on one takes no new row, so
-        // the cap does not turn them away.
+        // Somebody back on a weekly plan takes no new row, so the cap does not turn them away.
         if (link.unclaimed === true && !(await nameIsTakenDown((q, p) => client.query(q, p), link.flock_id, name))) {
           again = (await client.query(ANSWER_AGAIN_SQL,
             [link.flock_id, name, status, pageToken, normalizeGuestName(name)])).rows[0] || null;
@@ -1110,13 +1023,7 @@ router.post('/:token/rsvp',
           });
         }
 
-        // Hiding a guest RSVP was a one-request bypass: the 403 above only
-        // guards the path where the guest presents their original guestToken,
-        // and nothing forces them to. Dropping the token fell straight through
-        // to this INSERT, minting a fresh row with a fresh guest_token and the
-        // SAME abusive display name — which is then broadcast live to every
-        // member of the flock again. The name is the reported content here, so
-        // a moderator who removed it had removed nothing.
+        // The name is what was removed, so a fresh identity must not bring it back.
         const revoked = !again && await nameIsTakenDown((q, p) => client.query(q, p), link.flock_id, name);
         const taken = !again && !revoked && await nameInUse((q, p) => client.query(q, p), link.flock_id, name);
         if (again) {
@@ -1129,8 +1036,7 @@ router.post('/:token/rsvp',
           nameTaken = true;
           await client.query('ROLLBACK');
         } else {
-          // flockIsOver read the plan on the pool a moment ago; a cancel landing since
-          // then would seat a guest on a finished plan, and announce them to the roster.
+          // The plan may have been cancelled since flockIsOver read it.
           ins = await client.query(
             `INSERT INTO guest_rsvps (flock_id, name, status, guest_token)
              SELECT $1::int, $2::text, $3::text, COALESCE($4::uuid, gen_random_uuid())
@@ -1181,17 +1087,14 @@ router.post('/:token/rsvp',
   }
 );
 
-// POST /api/guest/:token/vote — { guestToken, venueName } -> updated tallies. With `place` instead
-// of venueName the guest puts a place up in their own words and votes for it, and the answer's
-// venueName is what the plan calls it.
+// { guestToken, venueName }, or `place` to put one up in their own words and vote for it.
 router.post('/:token/vote',
   [
     param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
     scalarOnly(body('guestToken'), 'guest token').isUUID().withMessage('RSVP first, then vote'),
     freeText(body('place').optional(), 'place name').isLength({ min: 1 }).withMessage('Type a place first')
       .isLength({ max: WEB_PLAN_PLACE_MAX }).withMessage(`Place name is too long (${WEB_PLAN_PLACE_MAX} characters max)`),
-    // venueName is compared against three tables and then written to a
-    // VARCHAR(255); as an array it reached all four as a Postgres array literal.
+    // A one-element array would reach Postgres as an array literal.
     scalarOnly(body('venueName').if((_, { req }) => req.body.place === undefined), 'venue')
       .trim().isLength({ min: 1, max: 255 }).withMessage('Pick a venue'),
   ],
@@ -1220,8 +1123,7 @@ router.post('/:token/vote',
         return res.status(403).json((await retiredOnJoin(link.flock_id, guestToken)) || { error: 'RSVP first, then vote' });
       }
       const guestId = guest.rows[0].id;
-      // A vote is for somebody who is going, so a guest who said out is refused, in the budget
-      // route's words and code, and the page can say why.
+      // Refused in the budget route's words and code, so the page can say why.
       if (guest.rows[0].status !== 'in') {
         return res.status(409).json({
           code: 'NOT_IN',
@@ -1232,9 +1134,7 @@ router.post('/:token/vote',
       const badPlace = placeProblem(place);
       if (badPlace) return res.status(400).json(badPlace);
 
-      // Before the confirmation the key would be a caller-invented UUID; after it, the
-      // key space is bounded by rows that exist and the key itself has exactly one
-      // spelling.
+      // After the row is confirmed, so the budget holds only rows that exist.
       if (!allowGuestAction(guestId)) {
         const ms = guestActionRetryMs(guestId);
         return res.status(429).json(refusalBody(res, ms,
@@ -1253,10 +1153,7 @@ router.post('/:token/vote',
         );
         if (!known.rows.length) return res.status(400).json({ error: 'That venue is not in this flock' });
 
-        // One vote per guest per flock — the same model member voting follows in
-        // routes/venues.js. This was an INSERT ... DO NOTHING that
-        // never cleared the guest's previous pick, so a single guest could vote
-        // for every venue in the flock one after another and inflate all of them.
+        // One vote per guest, as for members.
         const current = await pool.query(
           `SELECT COUNT(*)::int AS n,
                   COUNT(*) FILTER (WHERE venue_name = $3)::int AS same
@@ -1275,10 +1172,8 @@ router.post('/:token/vote',
         try {
           await client.query('BEGIN');
           await client.query("SELECT pg_advisory_xact_lock(hashtext('guest_vote:' || $1::text))", [String(guestId)]);
-          // Then the plan's row, before any vote row, the order the member votes take
-          // (VOTE_WRITE_LOCK_SQL in routes/venues.js has why). A plan delete locks the plan and
-          // cascades through its votes, so the other order deadlocks. A plan deleted while this
-          // waits leaves no row, and the insert below writes nothing.
+          // Then the plan's row, before any vote row (VOTE_WRITE_LOCK_SQL in routes/venues.js). A
+          // plan delete locks in this order, so the other one deadlocks.
           await client.query(VOTE_WRITE_LOCK_SQL, [link.flock_id]);
           if (place) {
             venueName = await putUpGuestPlace((q, p) => client.query(q, p), link.flock_id, guestId, place, listedIdFor(place));
@@ -1288,8 +1183,7 @@ router.post('/:token/vote',
             'DELETE FROM guest_votes WHERE flock_id = $1 AND guest_rsvp_id = $2 AND venue_name <> $3',
             [link.flock_id, guestId, venueName]
           );
-          // Written only while the plan is open, like the RSVP above: the check ran on
-          // the pool, the write reads the status itself.
+          // The write reads the status itself.
           const voted = noRoom ? null : await client.query(
             `INSERT INTO guest_votes (flock_id, guest_rsvp_id, venue_name)
              SELECT $1::int, $2::int, $3::text
@@ -1303,8 +1197,7 @@ router.post('/:token/vote',
             const now = await client.query('SELECT status FROM flocks WHERE id = $1', [link.flock_id]);
             const st = now.rows[0] && now.rows[0].status;
             if (!now.rows[0] || st === 'completed' || st === 'cancelled') {
-              // The DELETE above goes back with it: a closed plan keeps the
-              // vote the guest had.
+              // The DELETE goes back with it, so the guest keeps the vote they had.
               planOver = true;
               await client.query('ROLLBACK');
             } else if (votingClosedFor(st)) {
@@ -1333,19 +1226,13 @@ router.post('/:token/vote',
 
       const { venues } = await withDeals(await guestTalliesWeighted(link.flock_id));
 
-      // The GUEST gets counts only (guestTalliesWeighted) — no voter identities ever
-      // cross onto the public link surface. The MEMBERS get the same `new_vote`
-      // payload a member vote produces, fanned out to their personal rooms, so
-      // a guest answering the link reaches them wherever they are in the app
-      // and their tally arrives complete rather than needing a refetch. One
-      // implementation of that tally, in the file that owns it — see
-      // broadcastGuestVote in routes/venues.js.
+      // Guests get counts only. Members get a full `new_vote` in their own rooms
+      // (broadcastGuestVote).
       if (!unchanged) {
         await broadcastGuestVote(req.app.get('io'), link.flock_id, venueName);
       }
 
-      // The guest still gets the live tally back either way — their client asked
-      // what the standings are, and "you already voted for this" is not an error.
+      // "Already voted for this" is not an error.
       res.status(201).json(place ? { venues, venueName } : { venues });
     } catch (err) {
       console.error('Guest vote error:', err);
@@ -1354,15 +1241,12 @@ router.post('/:token/vote',
   }
 );
 
-// A guest's budget answer counts as a member's does: the same MIN, three-amount floor and one-time
-// settle (routes/budget.js settleIfComplete), and the same message to the room.
+// Counts as a member's does (routes/budget.js settleIfComplete).
 router.post('/:token/budget',
   [
     param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
     scalarOnly(body('guestToken'), 'guest token').isUUID().withMessage('RSVP first, then answer the budget'),
-    // The same two validators POST /api/budget/:id/submit carries, for the same
-    // two reasons (an array amount reaching DECIMAL as '{50}'; the string
-    // 'false' read as a skip). See routes/budget.js.
+    // The member door's validators: an array amount, and the string 'false' read as a skip.
     scalarOnly(body('amount').optional({ checkFalsy: true }), 'amount')
       .isFloat({ min: 0.01, max: 10000 }).withMessage('Amount must be between $0.01 and $10,000'),
     scalarOnly(body('skipped').optional({ values: 'null' }), 'skip flag').isBoolean().toBoolean(),
@@ -1407,8 +1291,7 @@ router.post('/:token/budget',
       let settled;
       try {
         await client.query('BEGIN');
-        // Same gate, same statement, same order as the member door: the flock
-        // row is held FOR UPDATE so exactly one answer can settle the budget.
+        // The flock row is held FOR UPDATE, so exactly one answer settles the budget.
         const flockCheck = await client.query(
           'SELECT budget_enabled, budget_locked, status FROM flocks WHERE id = $1 FOR UPDATE',
           [link.flock_id]
@@ -1428,8 +1311,7 @@ router.post('/:token/budget',
         }
         if (f.budget_locked) {
           await client.query('ROLLBACK');
-          // Refused in words, not silently excluded: routes/budget.js says why
-          // a late number below the published cap is turned away.
+          // A late number below the published cap is refused in words (routes/budget.js).
           return res.status(409).json({ error: 'The group budget is already set', code: 'BUDGET_LOCKED' });
         }
         await client.query(
@@ -1450,12 +1332,10 @@ router.post('/:token/budget',
 
       const payload = answerPayload(settled);
       const io = req.app.get('io');
-      // The room's copy carries the member count (see emitAnswer); this
-      // guest's own reply does not.
+      // The room's copy has the member count; this guest's does not.
       await emitAnswer(io, link.flock_id, payload, settled.memberCount);
       res.json({ submitted: true, ...payload, userSubmitted: true });
-      // A guest has no account to leave out of the fan-out: every accepted
-      // member hears "Budget set!" on the answer that settled it.
+      // Every accepted member hears it.
       await pushBudgetSet(io, link.flock_id, payload.ceiling, null);
     } catch (err) {
       console.error('Guest budget error:', err);
@@ -1464,9 +1344,8 @@ router.post('/:token/budget',
   }
 );
 
-// A POST that reads, because the guest token is a credential and does not go in a URL. It answers
-// the guest's own budget row and, once the budget has settled, the group's banded number on the
-// terms a member reads it (three member sharers), and only for a visible 'in' answer.
+// A POST, because the guest token does not go in a URL. The group's number is shown once settled,
+// on a member's terms, to a visible 'in' answer only.
 router.post('/:token/me',
   [
     param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
@@ -1484,8 +1363,7 @@ router.post('/:token/me',
         [req.body.guestToken, link.flock_id]
       );
       if (!guest.rows.length) {
-        // Still a 403, so a page from before this answer drops the identity
-        // the way it always has; the code lets a current page say why.
+        // Still a 403, so an older page drops the identity as it always has.
         return res.status(403).json((await retiredOnJoin(link.flock_id, req.body.guestToken)) || { error: 'RSVP first' });
       }
       const g = guest.rows[0];
@@ -1506,9 +1384,8 @@ router.post('/:token/me',
           [link.flock_id]
         );
         const row = (counts.rows && counts.rows[0]) || {};
-        // Settled: the crowd it settled over (routes/budget.js,
-        // settledCrowdHolds), so a member leaving after the settle does not
-        // take the band back off the link and, with it, name who had shared.
+        // The crowd it settled over, so a member leaving does not take the number back and show who
+        // had shared.
         const isReady = row.budget_locked
           ? await settledCrowdHolds((q, p) => pool.query(q, p), link.flock_id)
           : parseInt(row.non_skip_count || 0) >= 3;
@@ -1528,8 +1405,7 @@ router.post('/:token/me',
           submissionCount: parseInt(row.total_submissions || 0),
           totalMembers: population.total,
           isReady,
-          // The WHO gate (a visible 'in' guest, checked above and here) on
-          // top of the WHEN gate (settledCeiling) on top of the count gate.
+          // Who may see it, when, and how many shared.
           ceiling: g.status === 'in' && isReady ? settledCeiling(fr.budget_locked, fr.budget_ceiling) : null,
           userSubmitted: !!mine,
           userAmount: mine && !mine.skipped ? parseFloat(mine.amount) : null,
@@ -1564,8 +1440,7 @@ async function guestVoteOf(guestId) {
   return own.rows.length > 0 ? own.rows[0].venue_name : null;
 }
 
-// The guest row of whoever started a plan on the website, when this token is theirs, or null. Once
-// an account keeps the plan its creator changes it in the app, through PUT /api/flocks/:id.
+// Null unless this token is the host's. Once an account keeps the plan, it is changed in the app.
 async function hostRowId(link, guestToken) {
   if (link.unclaimed !== true || link.host_guest_id == null) return null;
   const host = await pool.query(
@@ -1623,10 +1498,8 @@ async function changeWebPlan(run, flockId, hostId, held, { eventTime, place, new
   return null;
 }
 
-// The host of a plan started on the website changes it from its link: { eventTime }, { place } to
-// lock one of its places in or { place: null } to open the vote again, { newPlace } for one in the
-// host's own words, { remove } to take one off, { change: 'skip', when } for a weekly plan that is
-// not on that date, or { change: 'off' }.
+// The host changes a website plan from its link: { eventTime }, { place } or { place: null },
+// { newPlace }, { remove }, { change: 'skip', when } for a week off, or { change: 'off' }.
 router.post('/:token/plan',
   [
     param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
@@ -1665,8 +1538,7 @@ router.post('/:token/plan',
       let plan = null;
       try {
         await run('BEGIN');
-        // The plan's row before any other, the order the votes and answers take. A vote being
-        // written lands before this, and one that comes after sees the place locked.
+        // The plan's row first, the order votes and answers take.
         const held = (await run(
           `SELECT web_weekly_zone, (event_time AT TIME ZONE 'UTC') AS event_at FROM flocks
             WHERE id = $1 AND creator_id IS NULL AND status NOT IN ('completed', 'cancelled')
@@ -1732,8 +1604,8 @@ router.post('/:token/plan',
   }
 );
 
-// The host of a plan started on the website says whether it is on every week. The repeat belongs to
-// a plan no account has kept: services/flockSweep.js moves it, in the zone the host's browser named.
+// Only while no account has kept it: services/flockSweep.js moves it, in the zone the host's
+// browser named.
 router.post('/:token/weekly',
   [
     param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
@@ -1779,8 +1651,7 @@ router.post('/:token/weekly',
   }
 );
 
-// GET /api/guest/:token/calendar: the plan for the phone's own calendar. A page the browser goes to
-// and not a fetch, so what it cannot give is said in a sentence.
+// The browser goes to this address, so a refusal is a sentence.
 router.get('/:token/calendar',
   param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
   async (req, res) => {
@@ -1798,8 +1669,8 @@ router.get('/:token/calendar',
         url: `${inviteBase()}/${link.unclaimed === true ? 'w' : 'i'}/${req.params.token}`,
       });
       res.set('Cache-Control', 'private, no-store');
-      // Android has nothing that opens a calendar file from the browser, and Google Calendar takes
-      // the same event off an address.
+      // Android opens no calendar file from the browser; Google Calendar takes the event from an
+      // address.
       if (/android/i.test(String(req.headers['user-agent'] || ''))) return res.redirect(302, entry.google);
       res.set('Content-Type', 'text/calendar; charset=utf-8');
       res.set('Content-Disposition', 'inline; filename="plan.ics"');
@@ -1811,10 +1682,8 @@ router.get('/:token/calendar',
   }
 );
 
-// The night-of tap, from the link. services/reconfirmSweep.js opens the window a few hours before a
-// confirmed plan and it closes at the plan's time (utils/reconfirm.js). A guest who is out gets a
-// 409; one who already tapped gets the current count. Announced to members as a guest RSVP is, so
-// the chat's count moves.
+// The window opens a few hours before a confirmed plan and closes at its time (utils/reconfirm.js).
+// A guest who is out gets a 409; a second tap gets the current count.
 router.post('/:token/reconfirm',
   [
     param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
@@ -1857,8 +1726,7 @@ router.post('/:token/reconfirm',
         });
       }
 
-      // Window-bound, like the member tap (utils/reconfirm.js): the write re-checks the
-      // window and changes only a row that has not answered it.
+      // The write re-checks the window and changes only a row that has not answered it.
       const write = await pool.query(RECONFIRM_GUEST_WRITE_SQL, [g.id, link.flock_id]);
       const after = await reconfirmState(run, link.flock_id);
       if ((write.rowCount || 0) === 0) {
@@ -1895,15 +1763,13 @@ router.post('/:token/reconfirm',
   }
 );
 
-// Anyone holding the link can join, as with RSVPs and votes: the token is the credential, and a
-// host who leaked it revokes and shares again (routes/flocks.js). Joining needs an account, so
-// bans, blocks (the roster gate below), reports and the age floor all apply.
+// Anybody with the link can join: the token is the credential. It needs an account, so bans,
+// blocks, reports and the age floor apply.
 
 // A leaked link must not be able to pack a flock.
 const LINK_JOIN_MEMBER_CAP = 50;
 
-// A plan started on the website has no members until its host keeps it, so nobody else can
-// join it yet.
+// No members until its host keeps it.
 const UNCLAIMED_REFUSAL = {
   code: 'unclaimed',
   error: 'Whoever started this plan has not moved it into the app yet. Answer here with your name for now.',
@@ -1944,8 +1810,7 @@ router.post('/:token/join',
           `You have opened this invite a lot in the last hour. You can try again ${waitPhrase(ms)}.`));
       }
 
-      // Already in? Answer before touching anything, so the common re-tap costs
-      // one indexed read and writes nothing.
+      // So a second tap costs one read and writes nothing.
       const existing = await pool.query(
         'SELECT status FROM flock_members WHERE flock_id = $1 AND user_id = $2',
         [link.flock_id, req.user.id]
@@ -1956,11 +1821,9 @@ router.post('/:token/join',
         && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawGuestToken))
         ? rawGuestToken : null;
 
-      // The block rule for a NEW membership is asked inside the join's transaction below,
-      // under the plan's row lock.
+      // The block rule for a new member is asked below, under the plan's lock.
       if (existing.rows.length && existing.rows[0].status === 'accepted') {
-        // A member without the app opens the link on a laptop, answers by name, then taps
-        // "Sign in and join".
+        // A member may have answered by name on a laptop first.
         let hiddenGuestId = null;
         let carriedVote = null;
         if (guestUuid) {
@@ -1968,11 +1831,8 @@ router.post('/:token/join',
           try {
             retireClient = await pool.connect();
             await retireClient.query('BEGIN');
-            // The vote routes' lock first, the order every vote writer takes
-            // (utils/guestRsvp.js lockVoteSlot).
+            // The vote lock first, the order every vote writer takes.
             await lockVoteSlot((q, p) => retireClient.query(q, p), link.flock_id, req.user.id);
-            // The same two statements, and the same reading of them, as the new-member
-            // path below, so a fixture that answers one path answers both.
             await retireClient.query('SELECT id FROM flocks WHERE id = $1 FOR UPDATE', [link.flock_id]);
             const locked = await retireClient.query('SELECT status FROM flocks WHERE id = $1', [link.flock_id]);
             const planOver = TERMINAL_FLOCK_STATUSES.has(String((locked.rows[0] && locked.rows[0].status) || ''));
@@ -1985,8 +1845,7 @@ router.post('/:token/join',
                 );
               }
             }
-            // Under the row lock the carry cannot find the plan closed; if it
-            // ever does, the hide goes back with it, as on every other door.
+            // The lock should make this impossible; if it happens, the hide goes back too.
             if (planOver || (carriedVote && carriedVote.closed)) {
               await retireClient.query('ROLLBACK');
               hiddenGuestId = null;
@@ -2013,11 +1872,7 @@ router.post('/:token/join',
                 contentId: hiddenGuestId,
                 flockId: link.flock_id,
               });
-              // The tally moved whether the vote came across or the member's
-              // own newer vote stood: the guest vote left the guest ledger
-              // either way. The same tailored new_vote the new-member path
-              // sends, rather than a bare venue name every client had to
-              // refetch the tally for.
+              // The tally moved whichever vote stood.
               if (carriedVote) {
                 await broadcastGuestVote(io, link.flock_id, carriedVote.venueName);
               }
@@ -2039,24 +1894,21 @@ router.post('/:token/join',
       let claiming = false;
       try {
         await client.query('BEGIN');
-        // A join that may carry a guest vote takes the vote routes' flockvote:
-        // lock before anything else, the order every vote writer takes it in.
+        // The vote lock before anything else, the order every vote writer takes.
         if (guestUuid) {
           await lockVoteSlot((q, p) => client.query(q, p), link.flock_id, req.user.id);
         }
-        // The flock row lock next, the same one POST /api/billing/:flockId/ create holds
-        // while it reads the accepted roster and commits a bill divided across it.
+        // The lock bill creation holds while it reads the roster.
         await client.query('SELECT id FROM flocks WHERE id = $1 FOR UPDATE', [link.flock_id]);
-        // A cancel is an UPDATE on the row just locked, so what this reads is what the
-        // join commits against, the rule POST /api/flocks/:id/join follows.
+        // A cancel waits for this lock, so this is what the join commits against.
         const locked = await client.query('SELECT status FROM flocks WHERE id = $1', [link.flock_id]);
         if (TERMINAL_FLOCK_STATUSES.has(String((locked.rows[0] && locked.rows[0].status) || ''))) {
           planOver = true;
           await client.query('ROLLBACK');
         }
 
-        // Keeping a web plan: the caller holds its host row's token. Read under the row lock,
-        // so of two arriving together the second finds a creator and joins like anybody else.
+        // Under the lock, so of two arriving together the second finds a creator and joins like
+        // anybody else.
         if (!planOver && link.unclaimed) {
           const owner = await client.query('SELECT creator_id FROM flocks WHERE id = $1', [link.flock_id]);
           if (owner.rows[0] && owner.rows[0].creator_id == null) {
@@ -2076,10 +1928,8 @@ router.post('/:token/join',
           }
         }
 
-        // Joining would hand over the venue, the time and the chat of a plan that has somebody in
-        // it one of the two has blocked, while every read hides them from each other. A block that
-        // let the person walk into the evening unseen would be worse than none, so the join is
-        // refused.
+        // Joining would hand over the venue, time and chat of a plan with somebody in it one of
+        // them has blocked.
         if (!planOver && !unclaimed) {
           const blocked = await client.query(ROSTER_BLOCK_SQL, [link.flock_id, req.user.id]);
           if (blocked.rows.length > 0) {
@@ -2092,8 +1942,7 @@ router.post('/:token/join',
           await client.query("SELECT pg_advisory_xact_lock(hashtext('flock_join:' || $1::text))", [String(link.flock_id)]);
         }
 
-        // An already-invited account is not new weight on the flock: the host
-        // put them there. Only a link walk-up is capped.
+        // The host already put an invited account there; only a walk-up is capped.
         if (!planOver && !unclaimed && !refused && !wasInvited) {
           const count = await client.query(
             "SELECT COUNT(*)::int AS n FROM flock_members WHERE flock_id = $1 AND status = 'accepted'",
@@ -2106,8 +1955,7 @@ router.post('/:token/join',
         }
 
         if (claiming && !planOver && !refused && !overCap) {
-          // The same gate the member insert below carries, on the write that hands the plan over.
-          // In the app a plan is on once.
+          // The member insert's own gate, on the write that hands the plan over.
           const kept = await client.query(
             `UPDATE flocks SET creator_id = $2, web_ip_hash = $3, web_weekly_zone = NULL, updated_at = NOW()
               WHERE id = $1 AND creator_id IS NULL
@@ -2122,9 +1970,7 @@ router.post('/:token/join',
         }
 
         if (!planOver && !unclaimed && !refused && !overCap) {
-          // The last line of the unverified-account gate, at the write itself. requireVerified and
-          // the middleware's deny list already refuse this request; this holds even if one of them
-          // is not mounted. IS NOT FALSE, so a NULL reads as not gated (routes/flocks.js).
+          // The unverified-account gate again, at the write. IS NOT FALSE, so NULL is not gated.
           const ins = await client.query(
             `INSERT INTO flock_members (flock_id, user_id, status, joined_at)
              SELECT $1::int, $2::int, 'accepted', NOW()
@@ -2136,16 +1982,13 @@ router.post('/:token/join',
             [link.flock_id, req.user.id]
           );
           joined = ins.rowCount > 0;
-          // HIDE, not delete: hidden rows keep their cap slot by the ledger's own rule,
-          // and every read already filters is_hidden.
+          // Hidden, not deleted: a hidden row keeps its place under the cap.
           if (guestUuid) {
             const hid = claiming
               ? await client.query(RETIRE_HOST_ON_CLAIM_SQL, [link.flock_id, guestUuid, req.user.id])
               : await client.query(RETIRE_ON_LINK_JOIN_SQL, [link.flock_id, guestUuid, req.user.id]);
-            // Remembered for the fan-out after the response (see below).
             res.locals.hiddenGuestId = hid.rows.length ? hid.rows[0].id : null;
-            // carryGuestVote keeps the newer pick, under the flockvote: lock, in this
-            // transaction.
+            // Keeps the newer pick.
             if (res.locals.hiddenGuestId) {
               res.locals.carriedVote = await carryGuestVote(
                 (q, p) => client.query(q, p), link.flock_id, req.user.id, [res.locals.hiddenGuestId]
@@ -2188,14 +2031,11 @@ router.post('/:token/join',
 
       res.json({ flockId: link.flock_id, flockName: link.name, joined, ...(claiming ? { claimed: true } : {}) });
 
-      // Everything below is after the response: the membership is committed and
-      // the joiner is not waiting on the rest of the flock finding out.
       if (!joined) return;
       try {
         const io = req.app.get('io');
         if (io) {
-          // The event a moderator takedown sends drops the entry and its count on every
-          // client (App.js applyTakedownToFlocks).
+          // The event a takedown sends, which drops the entry on every client.
           if (res.locals.hiddenGuestId != null) {
             await emitToFlockMembers(io, link.flock_id, 'content_removed', {
               contentType: 'guest_rsvp',
@@ -2203,10 +2043,7 @@ router.post('/:token/join',
               flockId: link.flock_id,
             });
           }
-          // The vote left the guest ledger inside the transaction above, into
-          // the member one or, when the member's own newer vote stood, nowhere,
-          // so open clients have to re-tally either way or they keep showing a
-          // guest vote the server has already retired.
+          // The guest vote left whichever vote stood, so clients re-tally.
           if (res.locals.carriedVote) {
             await broadcastGuestVote(io, link.flock_id, res.locals.carriedVote.venueName);
           }
@@ -2223,8 +2060,7 @@ router.post('/:token/join',
         }
         const host = await pool.query('SELECT creator_id, name FROM flocks WHERE id = $1', [link.flock_id]);
         if (host.rows.length && host.rows[0].creator_id !== req.user.id) {
-          // Through the RSVP digest: a whole group joins on one link at once, and these pushes
-          // replace each other on the lock screen.
+          // Through the RSVP digest: a whole group can join on one link at once.
           const { claimRsvpPush } = require('./flocks');
           const firstOfWindow = claimRsvpPush({
             io,
@@ -2262,20 +2098,14 @@ module.exports = {
   allowNewGuest,
   normalizeGuestName,
   newGuestLog,
-  // Exposed for __tests__/guestSurfaceAbuse.test.js, which pins the
-  // ceilings and the eviction order rather than trusting them.
   allowGuestAction,
   guestActionLog,
-  // The counter factory itself, so its eviction ORDER can be exercised on a
-  // ten-key instance instead of by flooding the twenty-thousand-key one.
   createGuestCounter,
   GUEST_ACTIONS_PER_HOUR,
   GUEST_ACTION_MAX_KEYS,
   NEW_GUESTS_PER_IP_PER_FLOCK,
   NEW_GUEST_MAX_KEYS,
   TERMINAL_FLOCK_STATUSES,
-  // The join path — pinned by __tests__/inviteJoinFlow.test.js, which exercises
-  // the ceilings rather than trusting them, and clears joinLog between cases.
   rosterFor,
   firstNameOnly,
   ROSTER_LIMIT,
