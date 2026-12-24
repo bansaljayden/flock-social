@@ -4,46 +4,30 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { stubModule } = require('./helpers/toStubModule');
+const { realDb } = require('./helpers/toRealDb');
 
 const MIGRATION_FILE = '023_backfill_ml_weekly_local_hours.sql';
 const MIGRATION_PATH = path.join(__dirname, '..', 'migrations', MIGRATION_FILE);
 
 // This suite boots its own embedded Postgres, so its port must be distinct from
 // e2e-local.js's 59595 and from every sibling suite that does the same.
-const PG_PORT = pickEmbeddedPgPort('mlClockAxisBackfill');
-const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_axis_test`;
+const db = realDb('mlClockAxisBackfill');
 
-// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE Railway
-// database.
-process.env.DATABASE_URL = CONN;
-process.env.PGSSLMODE = 'disable';
 // collectWeekly refuses to start without a BestTime key.
 process.env.BESTTIME_API_KEY = 'not-a-real-key';
 
-// Both collectors destructure their dependencies at require time, so the stubs have to be
-// in the module cache BEFORE the requires below.
-function stubModule(request, exports) {
-  const filename = require.resolve(request);
-  require.cache[filename] = { id: filename, filename, loaded: true, exports, children: [], paths: [] };
-}
 // Busyness depends ONLY on the venue-local hour: slot s of any BestTime day is the
 // venue's (s+6)%24, and carries 4x that hour.
 const FORECAST_HOURS = Array.from({ length: 24 }, (_, slot) => ((slot + 6) % 24) * 4);
-stubModule('../services/weatherService', {
+stubModule(require.resolve('../services/weatherService'), {
   getWeather: async () => ({ temp: 70, humidity: 50, windSpeed: 3, conditions: 'Clear', isRaining: false }),
   getForecast: async () => [],
 });
-stubModule('../scripts/ml/bestTimeService', {
+stubModule(require.resolve('../scripts/ml/bestTimeService'), {
   fetchWeeklyForecast: async () => ({
     venueId: 'bt_axis_venue',
     days: [0, 1, 2, 3, 4, 5, 6].map((dayInt) => ({ dayInt, dayText: 'x', hours: FORECAST_HOURS })),
@@ -53,7 +37,7 @@ stubModule('../scripts/ml/bestTimeService', {
     forecastedBusyness: 50, liveBusyness: 64, liveAvailable: true, hour: null, venueOpen: true,
   }),
 });
-stubModule('../scripts/ml/eventService', {
+stubModule(require.resolve('../scripts/ml/eventService'), {
   getNearestEvent: async () => ({
     event_nearby: false, event_distance_km: null, event_size: null, event_type: null, event_hours_until: null,
   }),
@@ -69,9 +53,7 @@ const { ML_CORPUS_LOCK_SQL } = require('../scripts/ml/config');
 const NY_PLACE = 'ChIJaxisNewYork01';   // ordinary venue, real timezone
 const NOTZ_PLACE = 'ChIJaxisNoZone001'; // ml_venues.timezone is garbage
 
-let pg;
 let pool;
-let dataDir;
 const venueIds = {};
 
 // `slot` is what the OLD collectWeekly wrote: a BestTime day_raw index, not an hour.
@@ -139,16 +121,9 @@ async function applyMigration() {
 }
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), 'flock-axis-pg-' + Date.now());
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'mlClockAxisBackfill', port: PG_PORT, databaseDir: dataDir,
-  });
-  // Not pg.start(): the wrapper turns embedded-postgres's bare reject() into an
-  // error that names the suite, the port, and whether an orphan is holding it.
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_axis_test');
+  await db.open();
 
-  pool = new Pool({ connectionString: CONN });
+  pool = new Pool({ connectionString: db.url });
 
   // The REAL chain, via the REAL runner: 023 must apply cleanly in order, or
   // production's boot (server.js awaits migrate() before listen) dies with it.
@@ -201,11 +176,7 @@ test.before(async () => {
   }
 });
 
-test.after(async () => {
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'mlClockAxisBackfill');
-});
+test.after(() => db.stop(pool));
 
 test('023 exists at its number and declares @noTransaction (the DO block COMMITs)', () => {
   const src = fs.readFileSync(MIGRATION_PATH, 'utf8');
