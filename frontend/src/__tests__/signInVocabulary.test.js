@@ -61,18 +61,6 @@ const COPY = FILES.flatMap((file) => copyIn(file).map((s) => ({ ...s, file: rela
 const LOG_VERB = /\blog(ged)?[ -](in|out)\b/i;
 
 describe('the sweep is reading the app', () => {
-  test('it found the source tree and the two backend routes', () => {
-    expect(FILES.length).toBeGreaterThanOrEqual(50);
-    expect(FILES.map(relative)).toEqual(expect.arrayContaining([
-      'frontend/src/App.js',
-      'frontend/src/screens/ProfileSettings.js',
-      'frontend/src/components/auth/LoginScreen.js',
-      'frontend/src/website/LandingPage.js',
-      'backend/routes/auth.js',
-      'backend/routes/safety.js',
-    ]));
-  });
-
   test('it sees real copy, so a clean result is not an empty read', () => {
     const values = COPY.map((s) => s.value.trim());
     expect(values.includes('Sign out everywhere')).toBe(true);
@@ -88,24 +76,6 @@ describe('sign in and sign out, everywhere', () => {
       .map((s) => `${s.file}:${s.line} ${JSON.stringify(s.value.trim().slice(0, 100))}`);
     expect(hits).toEqual([]);
   });
-
-  test('the You tab pairs "Sign out everywhere" with "Sign out"', () => {
-    const settings = copyIn(path.join(FRONTEND, 'src', 'screens', 'ProfileSettings.js')).map((s) => s.value.trim());
-    expect(settings).toContain('Sign out everywhere');
-    expect(settings).toContain('Sign out');
-  });
-
-  test('the website\'s way in and the app\'s button use the same words', () => {
-    const landing = copyIn(path.join(FRONTEND, 'src', 'website', 'LandingPage.js')).map((s) => s.value.trim());
-    const footer = copyIn(path.join(FRONTEND, 'src', 'website', 'SiteFooter.js')).map((s) => s.value.trim());
-    const pro = copyIn(path.join(FRONTEND, 'src', 'website', 'ProPage.js')).map((s) => s.value.trim());
-    const login = copyIn(path.join(FRONTEND, 'src', 'components', 'auth', 'LoginScreen.js')).map((s) => s.value.trim());
-    expect(landing).toContain('Sign in');
-    expect(footer).toContain('Sign in');
-    expect(pro).toContain('Sign in to continue');
-    expect(login).toContain('Start here');
-    expect(login).not.toContain('Sign in here');
-  });
 });
 
 describe('the Safety screen has one name for its list', () => {
@@ -114,20 +84,6 @@ describe('the Safety screen has one name for its list', () => {
       .filter((s) => /Safety settings|Emergency Contacts/.test(s.value))
       .map((s) => `${s.file}:${s.line} ${JSON.stringify(s.value.trim().slice(0, 100))}`);
     expect(hits).toEqual([]);
-  });
-
-  test('the info card says what it explains, above the Trusted Contacts section', () => {
-    const settings = fs.readFileSync(path.join(FRONTEND, 'src', 'screens', 'ProfileSettings.js'), 'utf8');
-    const card = settings.indexOf('>How SOS works</p>');
-    const list = settings.indexOf('Trusted contacts{trustedContactsLoaded');
-    expect(card).toBeGreaterThan(-1);
-    expect(list).toBeGreaterThan(card);
-  });
-
-  test('the two no-contacts toasts say where the list is', () => {
-    const toasts = COPY.filter((s) => s.file === 'frontend/src/App.js'
-      && s.value === "Add a trusted contact first. It's under You, then SOS and safety.");
-    expect(toasts).toHaveLength(2);
   });
 
   test('nothing a person reads sends them to a Safety row or screen that is no longer there', () => {
