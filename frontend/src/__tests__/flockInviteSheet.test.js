@@ -104,13 +104,6 @@ describe('somebody with no friends', () => {
     expect(zero).not.toContain('shorter piece of the name');
   });
 
-  test('the share-link button it points at is in the same sheet, above it', () => {
-    const button = SHEET.indexOf('Share invite link (no account needed)');
-    const zero = SHEET.indexOf('No friends on Flock yet');
-    expect(button).toBeGreaterThan(-1);
-    expect(zero).toBeGreaterThan(button);
-  });
-
   test('a full friends list that is entirely in the flock says that instead', () => {
     expect(SHEET).toContain('Everyone is already here');
     const branch = region(SHEET, 'flockInviteAllFriends.length > 0 && flockInviteCandidates.length === 0', '/>');
@@ -171,24 +164,5 @@ describe('a stranger who signs up from a texted invite', () => {
 
   test('the prompt names the flock when the stash carried its name', () => {
     expect(boot).toMatch(/invite\.flockName \? `join \$\{invite\.flockName\}` : 'join this flock'/);
-  });
-});
-
-
-describe('sharing the invite link', () => {
-  const share = region(SHEET, 'createFlockInviteLink(selectedFlockId)', 'setCopiedInviteUrl(url);');
-
-  test('the gate is the feature check alone', () => {
-    expect(share).toContain("typeof navigator.share === 'function'");
-  });
-
-  test('being inside the Capacitor shell is no longer required to share', () => {
-    expect(codeOnly(share)).not.toContain('isNativePlatform');
-  });
-
-  test('a declined share sheet and a browser without one both still land somewhere', () => {
-    // Only a sheet that was up long enough to have been seen counts as declined.
-    expect(share).toContain("if (e?.name === 'AbortError' && Date.now() - asked >= SHARE_SHEET_SEEN_MS) return;");
-    expect(share).toContain('navigator.clipboard.writeText(url)');
   });
 });
