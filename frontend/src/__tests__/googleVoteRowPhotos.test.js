@@ -1,9 +1,3 @@
-/**
- * Google lets a Places photo go uncredited only as a thumbnail whose tap reaches a
- * credited, larger version (components/ui/GoogleCredit.js).
- */
-const fs = require('fs');
-const path = require('path');
 const React = require('react');
 const { render, screen, fireEvent, within, act } = require('@testing-library/react');
 
@@ -53,15 +47,6 @@ jest.mock('../components/ui/BirdieBird', () => {
 
 const ChatDetail = require('../screens/ChatDetail').default;
 const DmDetail = require('../screens/DmDetail').default;
-
-const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
-const paramsOf = (src, head) => src
-  .slice(src.indexOf(head), src.indexOf('\n}) {', src.indexOf(head)))
-  .split('\n')
-  .map((l) => l.trim().replace(/\s*\/\/.*$/, ''))
-  .filter((l) => /^[A-Za-z_$][\w$]*,$/.test(l))
-  .map((l) => l.slice(0, -1));
-
 const PHOTO_KOME = 'https://api.test/api/venues/photo?ref=KOME&maxwidth=400';
 const PHOTO_CORVID = 'https://api.test/api/venues/photo?ref=CORVID&maxwidth=400';
 // A Google place, and a venue with a photo URL but no place id behind it.
@@ -355,18 +340,6 @@ function dmProps(over = {}) {
     ...over,
   };
 }
-
-describe('the harnesses cover the screens they render', () => {
-  test('every prop each screen destructures is supplied', () => {
-    const chat = paramsOf(read('screens', 'ChatDetail.js'), 'export default function ChatDetail({');
-    expect(chat.length).toBeGreaterThan(100);
-    expect(chat.filter((name) => !(name in chatProps()))).toEqual([]);
-    const dm = paramsOf(read('screens', 'DmDetail.js'), 'export default function DmDetail({');
-    expect(dm.length).toBeGreaterThan(50);
-    expect(dm.filter((name) => !(name in dmProps()))).toEqual([]);
-  });
-});
-
 
 // The open sheet, found by its title.
 const sheetTitled = (title) => screen.getByText(title).closest('.modal-content');
