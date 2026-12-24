@@ -40,6 +40,10 @@ describe('the Roost price comes from Stripe while it is on sale', () => {
     expect(roostPlanPriceLabel(null)).toBeNull();
   });
 
+  test('the Roost card prints it, and falls back to the constant in App.js', () => {
+    expect(DASH).toContain("<VenueBillingStatus>{({ status }) => roostPlanPriceLabel(status) || venuePlanPriceLabel('pro')}</VenueBillingStatus>");
+  });
+
   test('the sheet asks once for its price and its buttons together', async () => {
     getVenueBillingStatus.mockResolvedValue({ checkoutAvailable: true, plans: [MONTHLY, YEARLY], trialDays: 14, taxAdded: false, verified: true, canManage: false });
     render(
@@ -105,6 +109,26 @@ describe('the line under Settings\' plan buttons', () => {
     // Neither is in the app (roostNotSoldInApp.test.js renders it), so both
     // branches that rest on the web's status are the web's alone.
     expect(block).toMatch(/: !native && venueTierSource !== 'stripe' && status\?\.checkoutAvailable/);
+  });
+
+  test('with checkout on, a plan we set up still changes by email, and signing up is not denied', () => {
+    expect(block).toMatch(/venueTierSource !== 'stripe' && status\?\.checkoutAvailable\s*\?\s*<>We set this plan up for you, so it changes by email\./);
+  });
+
+  test('otherwise, and inside the app, it is the sentence it always was', () => {
+    expect(block).toMatch(/: <>There is no switch for this in the app yet, and there is no switch to sign up with either\./);
+    // The mailto that sentence refers to is still there.
+    expect(DASH).toContain('Change or cancel this plan');
+  });
+});
+
+describe('"Plans are set up by hand" is said only while checkout is off', () => {
+  test('checkout on drops the line; checkout off prints the address beside the email request', () => {
+    const at = DASH.indexOf('{({ status }) => (status?.checkoutAvailable ? null : (');
+    expect(at).toBeGreaterThan(-1);
+    const branch = DASH.slice(at, DASH.indexOf('</p>', at));
+    expect(branch).toMatch(/Plans are set up by hand right now\. Write to \{VENUE_SALES_EMAIL\} and we will get you moved over\./);
+    expect(DASH).not.toMatch(/Questions about a plan\?/);
   });
 });
 

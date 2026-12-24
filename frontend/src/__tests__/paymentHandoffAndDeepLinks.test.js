@@ -473,6 +473,29 @@ describe('every method backend/routes/billing.js builds is one the client can ac
 });
 
 describe('both Pay entry points go through the one handoff', () => {
+  const appCode = appSource;
+  const count = (re) => (appCode.match(re) || []).length;
+
+  test('no call site opens a deep link straight out of a method again', () => {
+    expect(appCode).not.toMatch(/window\.open\(\s*\w+\.deepLink/);
+    expect(appCode).not.toMatch(/window\.open\(\s*\w+\.webLink/);
+    // The old shape in full: a deepLink test with a webLink branch reachable
+    // only when it was null.
+    expect(appCode).not.toMatch(/if\s*\(\s*\w+\.deepLink\s*\)/);
+  });
+
+  test('the single-method button and the picker share one entry point', () => {
+    // One definition plus exactly two call sites.
+    expect(count(/const startPaymentHandoff = useCallback/g)).toBe(1);
+    expect(count(/startPaymentHandoff\(/g)).toBe(2);
+    // And that entry point is the only thing that arms the race.
+    expect(count(/attemptPaymentHandoff\(/g)).toBe(2); // the definition and its one caller
+  });
+
+  test('unactionable methods are filtered before anything is offered', () => {
+    expect(appSource).toMatch(/paymentRoutes\(m\)\.actionable/);
+  });
+
   test('the fallback sheet exists and is what onNoHandoff reaches', () => {
     expect(appSource).toMatch(/const \[paymentFallback, setPaymentFallback\] = useState\(null\)/);
     expect(appSource).toMatch(/onNoHandoff:\s*\(\)\s*=>\s*raise\('no-handoff'\)/);
@@ -488,6 +511,23 @@ describe('both Pay entry points go through the one handoff', () => {
     );
     expect(handoff).not.toMatch(/settleShare\(/);
     expect(handoff).toMatch(/Mark as paid/);
+  });
+
+  test('the race is disarmed when the component goes away', () => {
+    // Its callbacks set state, so a pending timer outliving the tree is a setState on an
+    // unmounted component at best.
+    expect(appCode).toMatch(
+      /useEffect\(\(\) => \(\) => \{\s*if \(paymentHandoffRef\.current\) \{\s*paymentHandoffRef\.current\(\);/
+    );
+  });
+
+  test('starting a second handoff disarms the first', () => {
+    // Two races in flight means two sheets, and the stale one describes a
+    // method the payer already moved on from.
+    expect(count(/paymentHandoffRef\.current\(\);/g)).toBe(2); // the new-tap one and the unmount one
+    const body = appCode.slice(appCode.indexOf('const startPaymentHandoff = useCallback'));
+    expect(body.slice(0, body.indexOf('const routes = paymentRoutes(method);')))
+      .toMatch(/paymentHandoffRef\.current\(\);/);
   });
 });
 
@@ -729,11 +769,69 @@ describe('pushNavigation asks for the launch URL at all', () => {
 });
 
 describe('the Live Sensor panel is asked for on every venue, not just half of them', () => {
+  const hydration = appSource.slice(
+    appSource.indexOf('getVenueProfile().then'),
+    appSource.indexOf('const needsGoogleData')
+  );
+
+  test('the place id is resolved in the unconditional profile hydration', () => {
+    // The hardware worked; the dashboard never asked.
+    expect(hydration).toBeTruthy();
+    expect(hydration).toMatch(/const savedPlaceId = p\.google_place_id \|\| venueOnboardingData\.googlePlaceId;/);
+    expect(hydration).toMatch(/if \(savedPlaceId\) setOwnerVenuePlaceId\(savedPlaceId\);/);
+  });
+
   test('the dashboard never re-points the claim, and the panel keys on the saved id', () => {
     // The saved id is the claim; the panel is keyed on it and nothing here changes it.
     expect(appSource).toMatch(/if \(savedPlaceId\) setOwnerVenuePlaceId\(savedPlaceId\);/);
     expect(appSource).toMatch(/applyVenue\(verifiedVenue, savedPlaceId, false\);/);
     expect(appSource).not.toMatch(/setOwnerVenuePlaceId\(resolvedPlaceId\)/);
+  });
+
+  test('the sensor effect still keys on it', () => {
+    expect(appSource).toMatch(/const pid = ownerVenuePlaceId;/);
+    expect(appSource).toMatch(/joinVenueRoom\(pid\)/);
+  });
+});
+
+describe('the admin Research tab never prints an unmeasured zero', () => {
+  test('the tab reads on entry instead of rendering whatever null degrades to', () => {
+    expect(appSource).toMatch(/adminTab !== 'research' \|\| researchAskedRef\.current/);
+    expect(appSource).toMatch(/fetchResearchLive\(true\)/);
+  });
+
+  test('the guard is a ref, so a failed read does not retry forever', () => {
+    // The obvious `if (!researchLiveData)` version loops: the failure leaves
+    // the data null and the loading flag flips back, so the effect re-runs.
+    expect(appSource).toMatch(/researchAskedRef\.current = true;/);
+    expect(appSource).not.toMatch(/if \(!researchLiveData\) fetchResearchLive/);
+  });
+
+  test('a failed read is its own state, distinct from a reading of zero', () => {
+    expect(appSource).toMatch(/const \[researchError, setResearchError\] = useState\(false\)/);
+    expect(appSource).toMatch(/setResearchError\(true\);/);
+    // And it clears the stale numbers rather than leaving them under a "Live data" label.
+    expect(appSource).toMatch(
+      /setResearchLiveData\(null\);[\s\S]{0,160}?setResearchError\(true\)|setResearchError\(true\);[\s\S]{0,160}?setResearchLiveData\(null\)/
+    );
+  });
+
+  test('nothing renders the cards until something was actually read', () => {
+    expect(appSource).toMatch(/if \(!data\) \{/);
+  });
+
+  test('a field the response omitted says so rather than showing a zero', () => {
+    expect(appSource).toMatch(/const has = \(v\) => typeof v === 'number' && Number\.isFinite\(v\);/);
+    expect(appSource).toMatch(/'No data'/);
+  });
+});
+
+describe('no switch is offered for an owner notification that cannot be sent', () => {
+  test('the one switch that came back has its send', () => {
+    expect(appSource).toMatch(/updateVenueProfile\(\{ notificationPrefs: \{ weekly \} \}\)/);
+    const digest = readSource('backend', 'services', 'venueDigest.js');
+    expect(digest).toMatch(/prefs\.weekly === true/);
+    expect(digest).toMatch(/notification_prefs/);
   });
 });
 

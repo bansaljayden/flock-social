@@ -53,8 +53,28 @@ describe('revenue simulator: projections labelled as projections', () => {
     expect(visible).toContain('>From the numbers you typed<');
   });
 
+  test('the simulator seed is the one venue price there is', () => {
+    // Roost at $99 is the only venue plan since the tiers collapsed to a free account and
+    // Roost.
+    expect(app).toContain('const [subscriptionPrice, setSubscriptionPrice] = useState(99)');
+    expect(app).toMatch(/const VENUE_PLAN_PRICE = \{ pro: 99 \};/);
+  });
+
   test('demo research data is labelled demo on screen', () => {
     expect(visible).toContain('Demo data · Tap for real data');
+  });
+});
+
+describe('break-even: impossible inputs read as a sentence, not Infinity', () => {
+  test('the render is gated on Number.isFinite', () => {
+    expect(app).toContain('const breakEvenReachable = Number.isFinite(breakEvenVenues)');
+    expect(app).toContain("breakEvenReachable ? hubPlural(breakEvenVenues, 'venue', 'venues') : 'Not reachable'");
+  });
+
+  test('arithmetic on the figure is behind the same gate', () => {
+    // "Need Infinity more venues" was the worse half of the bug.
+    expect(app).toContain('const isAboveBreakEven = breakEvenReachable && numVenues >= breakEvenVenues');
+    expect(visible).toContain('A venue brings in nothing at these inputs, so there is no break-even point.');
   });
 });
 
