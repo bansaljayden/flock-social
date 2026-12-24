@@ -4,10 +4,6 @@ import { hourlyTypicalWords } from '../lib/crowd';
 import { signInKey } from '../lib/sessionIdentity';
 import { isNativeShell } from '../lib/nativeShell';
 
-// No LLM anywhere near this file.
-
-// The advisor surface's name. Title only; body copy stays
-// unbranded. Every user-facing use goes through this constant.
 const FEATURE_NAME = 'Roost';
 
 export const CARD_STYLE = {
@@ -18,14 +14,11 @@ export const CARD_STYLE = {
   boxShadow: 'var(--card-shadow-sm)',
 };
 
-// The scrubber's hourly strip draws a score of 100 at 40px, so 40 is the smallest well no
-// hour can overflow.
+// The strip draws a score of 100 at 40px, so 40 is the smallest well no hour can overflow.
 const HOUR_BAR_WELL_PX = 40;
 
 const isRefusal = (entry) => !!entry && entry.status === 'refused';
 
-// A refusal that says "add it in venue settings" and leaves the owner to find venue
-// settings is half an answer.
 const SETTINGS_PATH = /venue settings/i;
 const pointsAtSettings = (entries) => entries.some(
   (e) => isRefusal(e) && SETTINGS_PATH.test(String(e.whatWouldUnlock || ''))
@@ -44,16 +37,15 @@ const dayChipLabel = (dateStr) => {
   return { weekday: WEEKDAY_SHORT[d.getUTCDay()], dayNum: String(d.getUTCDate()) };
 };
 
-// Parsing is deliberately conservative: a row that does not parse contributes nothing,
-// and no parsed rows at all means the screen makes no open or closed claims.
+// Conservative: a row that does not parse contributes nothing, and with none parsed nothing says
+// open or closed.
 
 const DAY_TOKENS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const dayIndex = (tok) => DAY_TOKENS.findIndex((d) => tok.toLowerCase().startsWith(d));
 
 const parseDays = (text) => {
   if (typeof text !== 'string' || !text.trim()) return null;
-  // Owners paste dashes of every width; normalize en and em dashes (by code
-  // point, so no literal dash character lives in this file) before matching.
+  // Owners paste dashes of every width.
   const s = text.toLowerCase().replace(/[\u2013\u2014]/g, '-');
   if (/(daily|every ?day|all week|7 days)/.test(s)) return new Set([0, 1, 2, 3, 4, 5, 6]);
   const out = new Set();
@@ -105,7 +97,6 @@ const isOpenAt = (windows, d) => {
   const h = d.getHours() + d.getMinutes() / 60;
   return windows.some((w) => {
     if (w.close > w.open) return w.days.has(day) && h >= w.open && h < w.close;
-    // Overnight: today's late half, or yesterday's spill past midnight.
     return (w.days.has(day) && h >= w.open) || (w.days.has((day + 6) % 7) && h < w.close);
   });
 };
@@ -125,11 +116,9 @@ const nextOpening = (windows, from) => {
   return null;
 };
 
-// The lead card's title, from the clock. A breakfast cafe gets its morning, a
-// lunch spot gets its day, and nothing here assumes the night.
+// From the clock: nothing here assumes the night.
 const daypartTitle = (h) => (h >= 5 && h < 11 ? 'This morning' : h >= 11 && h < 17 ? 'Today' : 'Tonight');
 
-// todayHourly entries label their hour as "6 AM" / "11 PM" strings.
 const hourFromLabel = (label) => {
   const m = String(label).trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
   if (!m) return null;
@@ -139,7 +128,6 @@ const hourFromLabel = (label) => {
   return h;
 };
 
-// One fact or refusal, as a row.
 const EntryRow = ({ entry, first, navy }) => {
   const border = { padding: '8px 0', borderTop: first ? 'none' : '1px solid var(--border-light)' };
   if (isRefusal(entry)) {
@@ -152,8 +140,7 @@ const EntryRow = ({ entry, first, navy }) => {
       </div>
     );
   }
-  // A fact without a label and without a primitive value has nothing honest
-  // to print, so it prints nothing (defensive; the server always labels).
+  // No label and no primitive value: nothing honest to print.
   const main = entry.label || ((typeof entry.value === 'string' || typeof entry.value === 'number') ? String(entry.value) : null);
   if (!main) return null;
   return (
@@ -163,8 +150,7 @@ const EntryRow = ({ entry, first, navy }) => {
   );
 };
 
-// Pull the per-day structure out of the week-ahead card. Facts carry their
-// date in value.date; per-day refusals carry it in the id suffix.
+// Facts carry their date in value.date, per-day refusals in the id suffix.
 const parseWeekDays = (entries) => {
   const days = [];
   for (const e of entries) {
@@ -180,12 +166,10 @@ const parseWeekDays = (entries) => {
   return days;
 };
 
-// Memory, not storage: a reload starts clean and nothing about the venue is written to
-// disk.
+// Memory only: nothing about the venue is written to disk.
 let cardsStore = { key: null, at: 0, payload: null };
 
-// `flockToken` is a shared localStorage key: a second tab signing in as another owner
-// overwrites it under this one's feet.
+// A second tab signing in as another owner overwrites the shared `flockToken`.
 const sessionKey = () => {
   try {
     const token = window.localStorage.getItem('flockToken') || '';
@@ -195,15 +179,12 @@ const sessionKey = () => {
   }
 };
 
-// The window is sized for the trip to another tab and back, which takes seconds.
 const CARDS_HOLD_MS = 60 * 1000;
 
-// The suite can call it between tests so one venue's facts cannot leak into the next,
-// which is the job clearAdvisorThread does for the conversation below this card.
+// Called between tests, so one venue's facts cannot leak into the next.
 export const clearAdvisorCards = () => { cardsStore = { key: null, at: 0, payload: null }; };
 
-// What a fresh mount may draw before it asks for anything: null whenever the
-// store is empty, past the window, or another account's.
+// Null when the store is empty, past the window, or another account's.
 const restoreCards = () => {
   if (!cardsStore.payload) return null;
   if (cardsStore.key !== sessionKey()) {
@@ -217,7 +198,6 @@ const restoreCards = () => {
   return cardsStore.payload;
 };
 
-// Hands one payload to the next mount.
 const holdCards = (issuedUnder, payload) => {
   const holdable = !!issuedUnder && issuedUnder === sessionKey()
     && !!payload && payload.available !== false
@@ -227,22 +207,18 @@ const holdCards = (issuedUnder, payload) => {
     : { key: null, at: 0, payload: null };
 };
 
-// What this card says while the venue is not verified. The why and the button
-// are on the intel card at the top of the same tab (see the unavailable branch).
+// The why and the button are on the intel card at the top of the tab.
 const UNVERIFIED_NOTE = "Roost's cards open once your venue is verified.";
 
 const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHours, onOpenSettings, now }) => {
   const navy = colors?.navy || 'var(--text-primary)';
-  // A payload still inside the window is drawn on this very render: no skeleton, no
-  // request.
+  // Drawn on this very render: no skeleton, no request.
   const [held] = useState(restoreCards);
-  // 'loading' | 'ready' | 'locked' | 'error'
   const [state, setState] = useState(held ? 'ready' : 'loading');
   const [payload, setPayload] = useState(held);
   const [lockedReason, setLockedReason] = useState(null);
   const [selectedDate, setSelectedDate] = useState(null);
   const alive = useRef(true);
-  // Re-arm on mount, not just disarm on unmount.
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; };
@@ -251,27 +227,21 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
   const load = useCallback(async () => {
     if (typeof fetchCards !== 'function') return;
     setState('loading');
-    // Read who is asking before the request leaves, and compare it again when
-    // the answer lands. See holdCards.
+    // Compared again when the answer lands.
     const issuedUnder = sessionKey();
     try {
       const data = await fetchCards();
-      // Held BEFORE the alive check on purpose.
       holdCards(issuedUnder, data || null);
       if (!alive.current) return;
       setPayload(data || null);
       setState('ready');
     } catch (err) {
       if (!alive.current) return;
-      // A plan refusal or a failed read is the server's newest word about this
-      // account, so nothing older is left standing behind it.
+      // Nothing older is left standing behind the server's newest word.
       clearAdvisorCards();
       if (err?.status === 403) {
-        // A build that does not sell on the web (off, and iap, the App Store
-        // one) names no plan (lib/purchasesBuild.js), including the server's
-        // own wording. Nor does a web build inside the app: that wording asks
-        // for a venue plan upgrade, and Roost is sold on the website only
-        // (lib/nativeShell.js).
+        // A build that does not sell on the web names no plan, the server's wording included; nor
+        // does a web build inside the app (lib/nativeShell.js).
         setLockedReason(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap' && !isNativeShell()
           ? (err?.data?.error || `${FEATURE_NAME} is the paid venue plan.`)
           : 'Not turned on for your venue.');
@@ -282,7 +252,7 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
     }
   }, [fetchCards]);
 
-  // One read per mount, and none at all on a mount that inherited a payload.
+  // None at all on a mount that inherited a payload.
   useEffect(() => { if (!held) load(); }, [held, load]);
 
   const clock = now instanceof Date ? now : new Date();
@@ -320,7 +290,6 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
 
   const activeDate = selectedDate || (weekDays.some((d) => d.date === todayStr) ? todayStr : weekDays[0]?.date) || null;
 
-  // The door to Settings is also notice that these facts are about to change.
   const openSettings = () => {
     clearAdvisorCards();
     if (typeof onOpenSettings === 'function') onOpenSettings();
@@ -329,7 +298,6 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
   if (typeof fetchCards !== 'function') return null;
 
   if (state === 'loading') {
-    // One skeleton card standing in for the stack.
     return (
       <div style={CARD_STYLE} aria-hidden="true">
         <div className="skeleton" style={{ width: '45%', height: '14px', borderRadius: '4px', marginBottom: '10px' }} />
@@ -372,8 +340,7 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
     );
   }
 
-  // The route's own unavailable states (no linked listing, unverified) are a designed
-  // answer, not an error: say the reason in the server's words.
+  // No linked listing or unverified is an answer, not an error: the server's words.
   if (payload && payload.available === false) {
     return (
       <div style={CARD_STYLE}>
@@ -385,13 +352,10 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
 
   if (!cards.length) return null;
 
-  // The lead card: the venue's active daypart, or its next opening Open now (or hours
-  // unknown): today's facts under a daypart title.
+  // Open now, or hours unknown: today's facts under a daypart title. Otherwise the next opening.
   const openNow = windows.length ? isOpenAt(windows, clock) : null;
   const upNext = openNow === false ? nextOpening(windows, clock) : null;
   const heroDate = upNext ? upNext.date : todayStr;
-  // The day it leads with is in the title, since every line under it is that
-  // day's.
   const heroTitle = upNext ? `When you open next: ${WEEKDAY_LONG[upNext.dow]}` : daypartTitle(clock.getHours());
 
   const heroDay = weekDays.find((d) => d.date === heroDate) || null;
@@ -399,8 +363,7 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
   const heroWeather = aroundByDate.weather[heroDate] || null;
   const hasLive = !!liveReading && Number.isFinite(Number(liveReading.percent));
   const showHero = !!(heroDay || heroEvent || heroWeather || hasLive);
-  // The lead card is the one that leads, so when the selected day IS the day it already
-  // printed, the scrubber leaves those lines to it.
+  // The scrubber leaves out the lines the lead card already printed for this day.
   const heroPrintedDayRows = !!(heroDay || heroEvent || heroWeather);
 
   const liveRowEl = (first) => (
@@ -411,14 +374,12 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
     </div>
   );
 
-  // Density and repetition, which is the thing this product's copy rules exist to stop.
   const scrubberReaches = !!byId.week_ahead && byId.week_ahead.status !== 'locked' && weekDays.length >= 2;
   const weekDateSet = new Set(weekDays.map((d) => d.date));
   const aroundEntries = (Array.isArray(byId.around_you?.facts) ? byId.around_you.facts : []).filter(
     (e) => !(scrubberReaches && !isRefusal(e) && e.value && typeof e.value.date === 'string' && weekDateSet.has(e.value.date))
   );
 
-  // ── The selected scrubber day ─────────────────────────────────────────────
   const activeDay = weekDays.find((d) => d.date === activeDate) || null;
   const activeEvent = activeDate ? aroundByDate.events[activeDate] : null;
   const activeWeather = activeDate ? aroundByDate.weather[activeDate] : null;
@@ -427,8 +388,7 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
     : false;
   const heroCoversActiveDay = showHero && heroPrintedDayRows && activeDate === heroDate;
 
-  // Today's hourly bars, narrowed to the venue's own listed hours (with an hour of
-  // shoulder either side) when those hours parse.
+  // Narrowed to the venue's own hours, an hour of shoulder either side, when those hours parse.
   let hourly = activeDate === todayStr && Array.isArray(intel?.todayHourly) && intel.todayHourly.length > 0
     ? intel.todayHourly
     : null;
@@ -457,7 +417,6 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
 
   const renderPlainCard = (card, extraFirstRow) => {
     if (card.status === 'locked') {
-      // Roost is the one paid venue plan, so a locked card can only be waiting on Roost.
       return renderCardShell(card, (
         <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0 }}>
           {(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap') ? 'Part of Roost.' : 'Not turned on for your venue.'}
@@ -486,10 +445,8 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
 
   return (
     <>
-      {/* Section header: the surface's name. */}
       <p style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: navy, margin: '4px 2px 8px' }}>{FEATURE_NAME}</p>
 
-      {/* The venue's own daypart in progress, or its next opening. */}
       {showHero && (
         <div style={CARD_STYLE}>
           <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: navy, margin: '0 0 4px' }}>{heroTitle}</h3>
@@ -500,7 +457,6 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
         </div>
       )}
 
-      {/* The verdict, first of the server's cards. */}
       {byId.last_night_verdict && renderPlainCard(byId.last_night_verdict)}
 
       {/* Week ahead with the day scrubber. */}
@@ -537,14 +493,10 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
             )}
             {hourly && (
               <div style={{ padding: '8px 0', borderTop: '1px solid var(--border-light)' }}>
-                {/* The strip's title carries its one qualifier, read off the bars drawn
-                    (hourlyTypicalWords): projected, or what is typical for the venue's
-                    category. */}
+                {/* Read off the bars drawn: projected, or typical for the venue's category. */}
                 <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-secondary)', margin: '0 0 6px' }}>
                   {`Today hour by hour (${hourlyTypicalWords(hourly, intel?.model) || 'projected'})`}
                 </p>
-                {/* The bar lives in a fixed well and the hour label sits under it in
-                    flow. */}
                 <div style={{ display: 'flex', gap: '3px', alignItems: 'flex-start' }}>
                   {hourly.map((h, i) => (
                     <div key={i} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
@@ -562,21 +514,16 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
           </>
         )))}
 
-      {/* Whatever the scrubber above could not reach. */}
       {byId.around_you && (byId.around_you.status === 'locked' || aroundEntries.length > 0)
         ? renderPlainCard({ ...byId.around_you, facts: aroundEntries })
         : null}
 
-      {/* YOUR LISTING, READ BACK: intake facts, arithmetic joins, and prompts
-          for the blanks. */}
       {byId.listing_read_back && renderPlainCard(byId.listing_read_back)}
 
-      {/* A live reading shows up here the moment the owner sets one, so playing with the
-          slider visibly does something. */}
+      {/* A live reading shows up the moment the owner sets one. */}
       {byId.readings_vs_estimates && renderPlainCard(byId.readings_vs_estimates, hasLive ? liveRowEl(true) : null)}
 
-      {/* Any card this file does not know by id still renders, generically:
-          the server may grow a fifth card before this file learns its name. */}
+      {/* The server may grow a card this file does not name yet. */}
       {cards.filter((c) => !['last_night_verdict', 'week_ahead', 'around_you', 'listing_read_back', 'readings_vs_estimates'].includes(c.id)).map((c) => renderPlainCard(c))}
     </>
   );
