@@ -1,10 +1,10 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serveSensors } = require('./helpers/toSensors');
 const crypto = require('node:crypto');
 
 process.env.JWT_SECRET = 'sensor-integrity-test-secret';
@@ -48,33 +48,7 @@ app.set('io', io);
 app.use('/api/sensors', sensorRouter);
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 
-const server = app.listen(0);
-const port = server.address().port;
-test.after(() => server.close());
-
-function call(pathname, { apiKey, body, method = 'POST' } = {}) {
-  return new Promise((resolve, reject) => {
-    const payload = body === undefined ? undefined : JSON.stringify(body);
-    const headers = {};
-    if (payload !== undefined) {
-      headers['content-type'] = 'application/json';
-      headers['content-length'] = Buffer.byteLength(payload);
-    }
-    if (apiKey !== undefined) headers['x-api-key'] = apiKey;
-    const req = http.request({ agent: false, host: '127.0.0.1', port, path: pathname, method, headers }, (res) => {
-      let raw = '';
-      res.on('data', (c) => { raw += c; });
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-        resolve({ status: res.statusCode, body: parsed, raw });
-      });
-    });
-    req.on('error', reject);
-    if (payload !== undefined) req.write(payload);
-    req.end();
-  });
-}
+const call = serveSensors(app);
 
 // --- Fixtures --------------------------------------------------------------
 
