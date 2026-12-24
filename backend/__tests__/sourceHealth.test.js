@@ -75,16 +75,13 @@ const DO_NOT_REQUIRE = new Map([
     'calls boot() at module scope: runs migrations against a real database and ' +
     'listen()s on PORT. scripts/e2e-local.js:85 requires it precisely for that ' +
     'side effect, so it must keep it.'],
-  ['setup-database.js',
-    'connects to Postgres and calls process.exit() at module scope — requiring ' +
-    'it would kill the test runner.'],
   ['instrument.js',
     "calls require('dotenv').config(), which loads the developer's local " +
     'backend/.env into process.env for the rest of the process. What the ' +
     'remaining assertions saw would then differ machine to machine.'],
 ]);
 
-const DO_NOT_REQUIRE_TREES = ['scripts', 'seeds'];
+const DO_NOT_REQUIRE_TREES = ['scripts'];
 
 
 function walk(dir, out) {
@@ -239,7 +236,7 @@ test('no literal control or invisible characters in backend source', () => {
 });
 
 // Scoped deliberately to the DO_NOT_REQUIRE set — server.js, instrument.js,
-// setup-database.js, scripts/**, seeds/**.
+// scripts/**.
 
 const REQUIRE_LITERAL = /\brequire\(\s*(['"])([^'"\n]+)\1\s*\)/g;
 
