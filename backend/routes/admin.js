@@ -659,18 +659,19 @@ async function readPreservedCopy(report, rowId, selectList) {
   );
 }
 
+async function readReport(reportId) {
+  if (reportId === null) return null;
+  const { rows } = await pool.query(
+    'SELECT id, content_type, content_id, reported_user_id FROM content_reports WHERE id = $1',
+    [reportId]
+  );
+  return rows[0] || null;
+}
+
 router.get('/reports/:id/image', async (req, res) => {
   try {
-    // An id that is not a number names no row.
-    const reportId = serialId(req.params.id);
-    if (reportId === null) return res.status(404).json({ error: 'Report not found' });
-
-    const rep = await pool.query(
-      'SELECT id, content_type, content_id, reported_user_id FROM content_reports WHERE id = $1',
-      [reportId]
-    );
-    if (rep.rows.length === 0) return res.status(404).json({ error: 'Report not found' });
-    const report = rep.rows[0];
+    const report = await readReport(serialId(req.params.id));
+    if (!report) return res.status(404).json({ error: 'Report not found' });
 
     const source = Object.prototype.hasOwnProperty.call(REPORT_IMAGE_SOURCES, report.content_type)
       ? REPORT_IMAGE_SOURCES[report.content_type]
@@ -695,13 +696,13 @@ router.get('/reports/:id/image', async (req, res) => {
     await pool.query(
       `INSERT INTO moderation_actions (report_id, moderator_id, action, content_type, content_id, reason)
        VALUES ($1, $2, 'evidence_viewed', $3, $4, 'image')`,
-      [reportId, req.user.id, report.content_type, report.content_id]
+      [report.id, req.user.id, report.content_type, report.content_id]
     );
 
     // Reported content, sometimes a minor's photo: no proxy or browser cache.
     res.set('Cache-Control', 'no-store, private');
     res.json({
-      reportId,
+      reportId: report.id,
       contentType: report.content_type,
       contentId: report.content_id,
       imageUrl,
@@ -733,15 +734,8 @@ const NO_TEXT = 'That report has no text content.';
 
 router.get('/reports/:id/content', async (req, res) => {
   try {
-    const reportId = serialId(req.params.id);
-    if (reportId === null) return res.status(404).json({ error: 'Report not found' });
-
-    const rep = await pool.query(
-      'SELECT id, content_type, content_id, reported_user_id FROM content_reports WHERE id = $1',
-      [reportId]
-    );
-    if (rep.rows.length === 0) return res.status(404).json({ error: 'Report not found' });
-    const report = rep.rows[0];
+    const report = await readReport(serialId(req.params.id));
+    if (!report) return res.status(404).json({ error: 'Report not found' });
 
     const own = (map, key) => (Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null);
     const source = own(REPORT_TEXT_SOURCES, report.content_type);
@@ -769,13 +763,13 @@ router.get('/reports/:id/content', async (req, res) => {
     await pool.query(
       `INSERT INTO moderation_actions (report_id, moderator_id, action, content_type, content_id, reason)
        VALUES ($1, $2, 'evidence_viewed', $3, $4, 'full text')`,
-      [reportId, req.user.id, report.content_type, report.content_id]
+      [report.id, req.user.id, report.content_type, report.content_id]
     );
 
     // No proxy or browser cache, as for the image.
     res.set('Cache-Control', 'no-store, private');
     res.json({
-      reportId,
+      reportId: report.id,
       contentType: report.content_type,
       contentId: report.content_id,
       text: body,
