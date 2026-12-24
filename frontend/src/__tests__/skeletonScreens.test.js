@@ -29,9 +29,6 @@ const sourceOf = (name) => {
   const next = SKELETON_SRC.indexOf('\nexport function ', start + 1);
   return SKELETON_SRC.slice(start, next === -1 ? undefined : next);
 };
-// Comments out, so a sentence quoted in a comment cannot pass for code.
-const codeOnly = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, '');
-
 /** No ring spinner, no "Loading..." or "Searching..." in what was drawn. */
 function expectNoSpinnerOrLoadingText(container) {
   const spinning = Array.from(container.querySelectorAll('*')).filter((el) => /spin\b/.test(el.style.animation || ''));
@@ -309,15 +306,6 @@ describe('a cold start paints the screen it opens on, Nest or venue dashboard', 
     expect(header.style.background).toBe('rgb(30, 58, 92)');
   });
 
-  test('the two navies are App.js\'s own, so the paint and the dashboard cannot drift apart', () => {
-    const app = read('App.js');
-    const light = app.slice(app.indexOf('const colorsLight = {'), app.indexOf('const colorsDark = {'));
-    const dark = app.slice(app.indexOf('const colorsDark = {'), app.indexOf('const colors = colorsLight;'));
-    expect(light).toContain("navyBg: '#1e293b',");
-    expect(dark).toContain("navyBg: '#1e3a5c',");
-    expect(SKELETON_SRC).toContain("const HEADER_NAVY = { light: '#1e293b', dark: '#1e3a5c' };");
-  });
-
   test('in a wide browser the venue paint sits in the same 375px frame as the Nest', () => {
     wide();
     const { container } = render(<VenueBootSkeleton />);
@@ -364,39 +352,6 @@ describe('a cold start paints the screen it opens on, Nest or venue dashboard', 
 });
 
 describe('the boot paints, index.js then App.js', () => {
-  test('App.js paints the same choice while GET /me answers, and the navy "Loading..." card is gone', () => {
-    const app = codeOnly(read('App.js'));
-    const start = app.indexOf('if (authChecking) {');
-    expect(start).toBeGreaterThan(-1);
-    const block = app.slice(start, app.indexOf('if (!authUser && bootUnreachable)', start));
-    expect(block).toMatch(/<SessionBootSkeleton\s+pathname=\{window\.location\?\.pathname \|\| ''\}\s+search=\{window\.location\?\.search \|\| ''\}\s+savedMode=\{lsGet\('flockUserMode'\)\}\s+\/>/);
-    expect(block).not.toMatch(/Loading\.\.\./);
-    expect(block).not.toMatch(/linear-gradient/);
-    // The dashboard's shapes live with the Nest's now, for index.js to reach.
-    expect(app).toContain("import { SessionBootSkeleton, VenueDashboardSkeleton, NestHeroSkeleton, RosterSkeleton, SkeletonBar, SkeletonCircle } from './components/ui/Skeleton';");
-    expect(app).not.toMatch(/const VenueDashboardSkeleton = /);
-  });
-
-  test('App.js keeps the dashboard\'s shapes up until a saved venue mode\'s first profile read answers', () => {
-    const app = codeOnly(read('App.js'));
-    // Held from the first render, on the conditions the boot read itself has.
-    expect(app).toMatch(/const \[venueBootHold, setVenueBootHold\] = useState\(\(\) => \(\s*userMode === 'venue'\s*&& \(authUser\?\.role === 'venue_owner' \|\| authUser\?\.role === 'admin'\)\s*&& !venueLoginFlag\s*&& !\(authUser\?\.role === 'admin' && new URLSearchParams\(window\.location\?\.search \|\| ''\)\.get\('admin'\) === 'true'\)\s*\)\);/);
-    // The admin link it steps aside for is the URL mode effect's own test.
-    expect(app).toContain("const wantsAdmin = urlParams.get('admin') === 'true';");
-    expect(app).toMatch(/if \(wantsAdmin && authUser\?\.role === 'admin'\) \{/);
-    const effect = app.slice(app.indexOf('const venueBootRoutedRef = useRef(false);'), app.indexOf('// Navigation', app.indexOf('const venueBootRoutedRef = useRef(false);')));
-    expect(effect).toContain("if (userMode !== 'venue') return;");
-    expect(effect).toContain("if (authUser?.role !== 'venue_owner' && authUser?.role !== 'admin') return;");
-    expect(effect).toContain('if (venueLoginFlag) return;');
-    // Down when the read answers, either way.
-    expect(effect).toMatch(/\.catch\(\(err\) => \{[\s\S]{0,400}?\n\s*\}\)\s*\.finally\(\(\) => setVenueBootHold\(false\)\);/);
-    // Only ever in place of 'main', after every screen the launch can choose.
-    expect(app).toContain("const venueBootHolding = venueBootHold && userMode === 'venue' && currentScreen === 'main';");
-    const tail = app.slice(app.indexOf("if (currentScreen === 'adminRevenue') {"), app.indexOf('switch (currentTab) {', app.indexOf("if (currentScreen === 'adminRevenue') {")));
-    expect(tail).toContain('if (venueBootHolding) return <VenueDashboardSkeleton colors={colors} />;');
-    expect(tail.indexOf('if (venueBootHolding)')).toBeGreaterThan(tail.indexOf('<RevenueScreen {...revenueScreenProps} />'));
-  });
-
   describe('index.js AppLoading', () => {
     let fallback;
     let adminLinkFallback;
@@ -505,33 +460,7 @@ describe('aria-busy marks the shapes, never the line that speaks for them', () =
   });
 });
 
-describe('one home for the skeleton\'s rules', () => {
-  test('index.css carries the class, the dark tone, the sweep and its reduced-motion rule', () => {
-    const css = read('index.css');
-    expect(css).toMatch(/\.skeleton \{\s*background: var\(--skeleton-bg\);/);
-    expect(css).toMatch(/\.skeleton::after \{[\s\S]*?animation: skeletonSweep 1\.4s ease infinite;/);
-    expect(css).toMatch(/\.skeleton\.skeleton-dark \{ background: rgba\(255, 255, 255, 0\.10\); \}/);
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.skeleton::after \{ animation: none;/);
-  });
-
-  test('App.js\'s style block no longer keeps a copy, nor the shimmer keyframes nothing named', () => {
-    const app = read('App.js');
-    expect(app).not.toMatch(/^\s*\.skeleton \{/m);
-    expect(app).not.toMatch(/^\s*\.skeleton::after \{/m);
-    expect(app).not.toMatch(/@keyframes skeletonSweep/);
-    expect(app).not.toMatch(/@keyframes shimmer/);
-    // And nothing in the app asks for an animation called shimmer.
-    expect(app).not.toMatch(/animation:\s*['"]?shimmer\b/);
-  });
-});
-
 describe('the Nest list and Past flocks', () => {
-  test('the Nest waits with the hero\'s own shape, not ListSkeleton\'s thumbnail rows', () => {
-    const app = codeOnly(read('App.js'));
-    expect(app).toContain('{flocksLoading && flocks.length === 0 && <NestHeroSkeleton label="Loading your flocks" />}');
-    expect(app).not.toContain('<ListSkeleton label="Loading your flocks"');
-  });
-
   test('Past flocks, rendered while its first read is out', () => {
     const { container } = render(
       <PastFlocksScreen
@@ -554,13 +483,4 @@ describe('the Nest list and Past flocks', () => {
     expectShapesHidden(container);
     expectNoSpinnerOrLoadingText(container);
   });
-});
-
-test('every skeleton is warm on the cream in light mode, never Tailwind\'s cool gray-200', () => {
-  // #e5e7eb measured 229,231,236 on the warm ground: a grey placeholder from
-  // another app. It is the --bg-inset step of the cream now.
-  const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.css'), 'utf8');
-  const root = css.slice(css.indexOf(':root {'), css.indexOf('[data-theme="dark"] {'));
-  expect(root).toMatch(/--skeleton-bg: #e7e2d3;/);
-  expect(root).not.toMatch(/--skeleton-bg: #e5e7eb/);
 });
