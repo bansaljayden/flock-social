@@ -76,7 +76,7 @@ function perInterval(plan) {
   return plan.interval === 'year' ? `${plan.label} a year` : `${plan.label} a month`;
 }
 
-function longDate(iso) {
+export function longDate(iso) {
   const d = iso ? new Date(iso) : null;
   return d && !Number.isNaN(d.getTime())
     ? d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })

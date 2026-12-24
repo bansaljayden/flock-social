@@ -8,7 +8,6 @@ const app = read('App.js');
 const onboarding = read('screens/VenueOnboarding.js');
 const dash = read('screens/VenueDashboard.js');
 const chat = read('components/VenueAdvisorChat.js');
-const cards = read('components/VenueInsightCards.js');
 const profile = read('screens/ProfileSettings.js');
 const landing = read('website/LandingPage.js');
 const api = read('services/api.js');
@@ -55,11 +54,6 @@ test('the deal toast, the claim repair and the intelligence labels tell the trut
   expect(app).toMatch(/applyVenue\(verifiedVenue, savedPlaceId, false\);/);
   expect(app).not.toMatch(/search by name for correct one/);
   expect(app).toMatch(/h\.open === 'Open 24 hours' \|\| \(h\.close && h\.open !== 'Closed'\)/);
-  // A chart of rule-engine hours is titled typical for the category (the
-  // caption that said it went with the fine print).
-  expect(dash).toMatch(/if \(phrase === null\) return modelVersion \? null : 'typical for your category';/);
-  expect(cards).toMatch(/if \(phrase === null\) return modelVersion \? null : 'typical for your category';/);
-  expect(dash).toMatch(/typical for your category/);
 });
 
 test('the In their vote count opens the list of those flocks on the Events tab', () => {

@@ -159,7 +159,13 @@ export const hourlySourcePhrase = (bars, { reader = 'owner' } = {}) => {
   return withRule(base);
 };
 
-export const hourlyTypicalOnly = (bars) => hourlySourcePhrase(bars) === CATEGORY_HOURS_WORDS;
+/** For the chart's title: null for the venue's own estimates, else what is typical for its category. */
+export const hourlyTypicalWords = (bars, modelVersion) => {
+  const phrase = hourlySourcePhrase(bars);
+  if (phrase === null) return modelVersion ? null : 'typical for your category';
+  if (phrase === CATEGORY_HOURS_WORDS) return 'typical for your category';
+  return /what is typical/.test(phrase) ? 'some hours typical for your category' : null;
+};
 
 /** The note under the public demo's chart, without its "updated" tail. */
 const DEMO_RULE_ENGINE_NOTE = 'An estimate from typical patterns for this kind of place';
