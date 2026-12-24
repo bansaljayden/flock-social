@@ -128,15 +128,15 @@ describe('the note on the sheet', () => {
 describe('App.js: all nine sheets carry the error and the note', () => {
   const APP = read('App.js');
   const SHEETS = [
-    ['AttendanceSheetUnavailable', 'onClick={close}'],
-    ['EventDetailUnavailable', 'onClick={close}'],
-    ['PaymentSheetsUnavailable', 'onClick={close}'],
-    ['SearchResultsUnavailable', 'onClick={close}'],
-    ['VenueDetailUnavailable', 'onClick={close}'],
-    ['BirdiePanelUnavailable', 'onClick={close}'],
-    ['ModerationSheetUnavailable', 'onClick={close}'],
-    ['PaywallSheetUnavailable', 'onClick={close}'],
-    ['VenueLoginUnavailable', 'onClick={back}'],
+    ['AttendanceSheetUnavailable'],
+    ['EventDetailUnavailable'],
+    ['PaymentSheetsUnavailable'],
+    ['SearchResultsUnavailable'],
+    ['VenueDetailUnavailable'],
+    ['BirdiePanelUnavailable'],
+    ['ModerationSheetUnavailable'],
+    ['PaywallSheetUnavailable'],
+    ['VenueLoginUnavailable'],
   ];
 
   test('every loader that resolves to a sheet hands it the error', () => {
@@ -149,16 +149,20 @@ describe('App.js: all nine sheets carry the error and the note', () => {
     expect(APP).toMatch(/const WithChunkError = \(props\) => <Sheet \{\.\.\.props\} chunkError=\{chunkError\} \/>;/);
   });
 
-  test.each(SHEETS)('%s takes chunkError and draws the note above its way out', (name, way) => {
+  test.each(SHEETS)('%s takes chunkError and draws the note above its way out', (name) => {
     const start = APP.indexOf(`const ${name} = (`);
     expect(start).toBeGreaterThan(-1);
     const body = APP.slice(start, APP.indexOf('\n};', start));
     expect(body).toMatch(new RegExp(`^const ${name} = \\(\\{[^}]*\\bchunkError \\}\\) => \\{`));
-    const note = body.indexOf('<NewerBuildNote error={chunkError} />');
-    const out = body.indexOf(`<button className="hit44" ${way}`);
+    // Eight of the nine draw the same lines, in DidNotLoad.
+    const shared = body.includes('<DidNotLoad chunkError={chunkError} close={close}');
+    const from = APP.indexOf('const DidNotLoad = (');
+    const drawn = shared ? APP.slice(from, APP.indexOf('\n);', from)) : body;
+    const note = drawn.indexOf('<NewerBuildNote error={chunkError} />');
+    const out = drawn.indexOf(`<button className="hit44" onClick={${shared ? 'close' : 'back'}}`);
     expect(note).toBeGreaterThan(-1);
     expect(out).toBeGreaterThan(note);
     // The reload is the person's: nothing in a sheet reloads by itself.
-    expect(body).not.toMatch(/location\.reload|healStaleBuild/);
+    expect(body + drawn).not.toMatch(/location\.reload|healStaleBuild/);
   });
 });
