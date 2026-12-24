@@ -5,19 +5,7 @@
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import ExploreScreen from '../screens/ExploreScreen';
-
-const fs = require('fs');
-const path = require('path');
-
-const EXPLORE_SRC = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ExploreScreen.js'), 'utf8').replace(/\r\n/g, '\n');
-const EXPLORE_PARAMS = (() => {
-  const start = EXPLORE_SRC.indexOf('export default function ExploreScreen({');
-  const end = EXPLORE_SRC.indexOf('}) {', start);
-  return EXPLORE_SRC.slice(start, end).split('\n').map((l) => l.trim())
-    .filter((l) => /^[A-Za-z_]\w*(\s*=.*)?,$/.test(l))
-    .map((l) => l.replace(/\s*=.*$/, '').replace(/,$/, ''));
-})();
-const none = () => null;
+import { exploreProps } from './helpers/screenProps.cjs';
 
 // The box itself is App.js's; this one hands its commit to the test.
 const commits = {};
@@ -27,21 +15,13 @@ const SearchInputLocal = (props) => {
 };
 
 const HERE = { lat: 39.95, lng: -75.16 };
-const exploreProps = (over = {}) => {
-  const p = {};
-  for (const name of EXPLORE_PARAMS) p[name] = jest.fn();
-  return Object.assign(p, {
-    DialogBehavior: none, EmptyMark: none, MapLibreMapView: none, BottomNav: none, SafetyButton: none, SearchInputLocal,
-    renderConsumerVenueCard: none, REVIEW_HIDE_LOCATION_BANNER: false, fmtMoney: String, ListSkeleton: none,
-    activeVenue: null, allVenues: [], budgetFilteredVenues: [], budgetStatus: null, category: 'All', categoryExpanded: false,
-    colors: {}, connectResults: [], connectSearch: '', connectSearchError: '', connectSearching: false, discoverNavOpen: false,
-    eventsSearchQuery: '', eventsSearchTimerRef: { current: null }, featuredEvents: [], featuredEventsError: '', featuredEventsLoading: false,
-    flockMemberLocations: {}, friendStatuses: {}, isDark: false, isExploreVisible: true, locationEnabled: true, locationError: '',
-    locationLoading: false, mapVenuesLoaded: true, pickingVenueForCreate: false, pickingVenueForDm: false, pickingVenueForFlockId: null,
-    sharingLocationForFlock: null, showConnectPanel: false, showEventsView: true, showSearchDropdown: false, tableParty: 2,
-    userLocation: HERE, venueLoadError: '', venueQuery: '', venueResults: [], venueResultsFor: '', venueSearching: false,
-  }, over);
-};
+const screenProps = (over) => exploreProps({
+  SearchInputLocal,
+  featuredEvents: [],
+  showEventsView: true,
+  userLocation: HERE,
+  ...over,
+});
 
 const searchedFor = (fetch, word) => fetch.mock.calls.some(([, q]) => q === word);
 
@@ -49,7 +29,7 @@ beforeEach(() => { jest.useFakeTimers(); });
 afterEach(() => { jest.useRealTimers(); });
 
 test('the X cancels a search still waiting to go out', () => {
-  const props = exploreProps();
+  const props = screenProps();
   const { rerender } = render(<ExploreScreen {...props} />);
   act(() => { commits['Search events']('jazz'); });
   // App.js now holds the word, so the X is drawn.
@@ -61,7 +41,7 @@ test('the X cancels a search still waiting to go out', () => {
 });
 
 test('a box emptied by hand cancels it too', () => {
-  const props = exploreProps();
+  const props = screenProps();
   render(<ExploreScreen {...props} />);
   act(() => { commits['Search events']('jazz'); });
   act(() => { commits['Search events'](''); });
@@ -71,7 +51,7 @@ test('a box emptied by hand cancels it too', () => {
 });
 
 test('a search left alone still goes out after the pause', () => {
-  const props = exploreProps();
+  const props = screenProps();
   render(<ExploreScreen {...props} />);
   act(() => { commits['Search events']('jazz'); });
   act(() => { jest.advanceTimersByTime(280); });
