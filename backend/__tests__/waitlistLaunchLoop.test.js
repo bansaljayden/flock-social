@@ -2,10 +2,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'waitlist-launch-test-secret';
 // The route refuses a real send until the launch mail can point at the store.
@@ -77,33 +77,10 @@ emailService.sendWaitlistLaunchEmail = async ({ to }) => {
 const app = express();
 app.use(express.json());
 app.use('/api/admin', require('../routes/admin'));
-const server = http.createServer(app);
+const api = serve(app);
 
-function call(method, urlPath, body, token) {
-  return new Promise((resolve, reject) => {
-    const data = body ? JSON.stringify(body) : null;
-    const addr = server.address();
-    const req = http.request({ agent: false,
-      host: '127.0.0.1', port: addr.port, path: urlPath, method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        ...(data ? { 'Content-Length': Buffer.byteLength(data) } : {}),
-      },
-    }, (res) => {
-      let raw = '';
-      res.on('data', (c) => (raw += c));
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-        resolve({ status: res.statusCode, body: parsed });
-      });
-    });
-    req.on('error', reject);
-    if (data) req.write(data);
-    req.end();
-  });
-}
+const call = (method, path, body, token) => (
+  api.call(method, path, body || undefined, { Authorization: `Bearer ${token}` }));
 
 function reset() {
   waitlistRows = [];
@@ -113,9 +90,6 @@ function reset() {
   sendDelayMs = 0;
   CURRENT.user = ADMIN;
 }
-
-test.before(() => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve)));
-test.after(() => new Promise((resolve) => server.close(resolve)));
 
 test('a real send is refused when the button would not open the App Store, and nothing goes out', async () => {
   // An override pointing anywhere else (a web signup form, say) is the wrong
