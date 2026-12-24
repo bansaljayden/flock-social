@@ -7,8 +7,7 @@ const { getInvisibleUserIds } = require('../utils/blocks');
 const { pushIfOffline, isPushConfigured } = require('../services/pushHelper');
 // Shape before content — see validators/shape.js.
 const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
-// Which of a venue's deals a person sees, the venue page's own rules
-// (utils/venueDeals.js). See voteDealsFor below.
+// The venue page's own rules.
 const { activeDealsForViewers, leadDeals } = require('../utils/venueDeals');
 const { guestVotesFull } = require('../utils/guestRsvp');
 const { listVenueOptions, recordVenueOption, withdrawVenueOption } = require('../utils/venueOptions');
@@ -17,14 +16,11 @@ const router = express.Router();
 
 router.use(authenticate);
 
-// flocks.id is INTEGER. A bare isInt() accepts 99999999999, which Postgres
-// rejects with 22003 — a 500 on a route where the honest answer is "no such
-// flock". Same bound routes/flocks.js already uses on its own :id params.
+// Ids are INT4: a larger one would be a 500.
 const INT4_MAX = 2147483647;
 const flockIdParam = () => param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID');
 
-// Voter identities respect mutual blocks: counts stay honest, but a
-// blocked user's id/name never appears in a voters list either direction.
+// Counts stay honest; a blocked person's name is never listed, either way round.
 async function invisibleSetsForFlock(flockId) {
   const members = await pool.query(
     "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'accepted'",
@@ -44,7 +40,6 @@ async function invisibleSetsForFlock(flockId) {
   return { ids, sets };
 }
 
-// Helper: check flock membership
 async function verifyFlockMember(flockId, userId) {
   const result = await pool.query(
     "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
@@ -53,9 +48,8 @@ async function verifyFlockMember(flockId, userId) {
   return result.rows.length > 0;
 }
 
-// The tally has a closing time (game-rule abuse round)
-// A place locked in closes it too, or a vote cast after the lock puts another place ahead of the
-// one the plan is going to. Every vote write checks the same list in its own statement.
+// A place locked in closes the vote too, or a later vote could put another ahead of it. Every vote
+// write checks this in its own statement.
 const VOTING_CLOSED = new Set(['completed', 'cancelled', 'confirmed', 'locked']);
 
 // Null when a plan with this status takes votes, or the message saying why it does not.
@@ -73,22 +67,17 @@ async function votingClosedReason(flockId, db = pool) {
   return votingClosedFor(flock.rows[0].status);
 }
 
-// Taken before any vote row. Switching a vote deletes one row and inserts another, and deleting
-// a plan takes those rows in the other order, so without this the two can deadlock. KEY SHARE,
-// so votes by different members never wait on each other. Shared with sockets/handlers.js and
-// routes/guest.js.
+// Before any vote row, the order a plan's delete takes, or the two deadlock. KEY SHARE, so votes
+// never wait on each other.
 const VOTE_PLAN_LOCK_SQL = `SELECT id FROM flocks WHERE id = $1 FOR KEY SHARE`;
-// Vote writes take the plan's row in SHARE mode: a lock-in's UPDATE of the status waits for a share
-// but not for a key share, so a vote already being written lands before the lock. Shares never wait on each other.
+// SHARE: a lock-in waits for a vote already being written. Shares never wait on each other.
 const VOTE_WRITE_LOCK_SQL = `SELECT id FROM flocks WHERE id = $1 FOR SHARE`;
 
-// Every tally in this file comes from here so the REST responses, the socket
-// broadcasts and the GET all agree: member votes carry identities (kept
-// internally so each recipient's blocked users can be stripped), guest-link
-// votes are counts only. A place put up with no vote on it now comes last, with zeros.
+// The one tally. Member votes keep names so each person's blocks can be applied; guests are counts
+// only. A place with no votes comes last.
 async function collectVoteRows(flockId) {
-  // Grouped by name alone, as the unique key is. Grouping by place id too splits one venue into
-  // several rows and counts its guest votes twice.
+  // By name alone, as the unique key is: with the id one venue splits into several and its guest
+  // votes count twice.
   const memberTally = pool.query(
     `SELECT venue_name,
             MIN(venue_id) FILTER (WHERE venue_id IS NOT NULL) AS venue_id,
@@ -104,9 +93,7 @@ async function collectVoteRows(flockId) {
     [flockId]
   );
 
-  // This counted guest votes WITHOUT the is_hidden join that
-  // routes/guest.js applies, so a guest whose RSVP a moderator took down still
-  // moved the member-facing tally. A takedown has to remove them everywhere.
+  // A guest taken down must stop counting here too.
   const guestTally = pool.query(
     `SELECT gv.venue_name, COUNT(*)::int AS guest_count
      FROM guest_votes gv
@@ -115,11 +102,8 @@ async function collectVoteRows(flockId) {
      GROUP BY gv.venue_name`,
     [flockId]
   ).catch((err) => {
-    // A database without these two tables or the is_hidden column (migrations 001 and 005) has no
-    // guest votes to miss, so 42P01 and 42703 read as none. Any other failure reaches the caller:
-    // this tally decides where people go, and a silent zero would change that. Once a vote has been
-    // saved, broadcastGuestVote and tallyAfterCommit catch a failed tally themselves, so a saved
-    // vote is never answered as an error.
+    // A database without these tables or columns has no guest votes. Any other failure is the
+    // caller's: this decides where people go, so it must not be a silent zero.
     if (err?.code === '42P01' || err?.code === '42703') {
       console.warn('[venues] guest vote tally skipped: schema not migrated (' + err.code + ')');
       return { rows: [] };
@@ -133,9 +117,8 @@ async function collectVoteRows(flockId) {
   ]);
   const guestByVenue = Object.fromEntries(guests.rows.map(g => [g.venue_name, g.guest_count]));
 
-  // Guest votes for a venue count for at most the number of votes members cast on the whole flock.
-  // Guest RSVPs are capped per flock and not per person, so one holder of the link could otherwise
-  // outvote everyone with no name attached. GUEST_VOTES_FULL (utils/guestRsvp.js) lifts the cap.
+  // Guests are capped per flock and not per person, so together they count for at most the members'
+  // votes. GUEST_VOTES_FULL lifts it.
   const memberVotesCast = raw.rows.reduce((n, v) => n + v.member_count, 0);
   const guestCap = guestVotesFull() ? Infinity : Math.max(memberVotesCast, 1);
   const weigh = (n) => Math.min(n, guestCap);
@@ -166,8 +149,7 @@ async function collectVoteRows(flockId) {
   return rows;
 }
 
-// Answers a function from a member's id to a Map of place id to that member's
-// deal, for tailorVotes.
+// Answers a member's id with a Map of place id to deal.
 async function voteDealsFor(rows, viewerIds) {
   let seenBy;
   try {
@@ -177,8 +159,7 @@ async function voteDealsFor(rows, viewerIds) {
     const none = new Map();
     return () => none;
   }
-  // At most two answers exist (known to be 21, or not), so each is cut to its
-  // lead deals once however many members there are.
+  // Two answers at most: known to be 21, or not.
   const lead = new Map();
   return (viewerId) => {
     const seen = seenBy(viewerId);
@@ -199,8 +180,7 @@ function tailorVotes(rows, invisible, { voterObjects = false, viewerId = null, d
       const row = {
         venue_name: v.venue_name,
         venue_id: v.venue_id,
-        // Members count themselves; guests count up to the roster's own size
-        // (see collectVoteRows). guest_count below is still the raw number.
+        // guest_count below is the raw number.
         vote_count: v.member_count + v.guest_weight,
         guest_count: v.guest_count,
         voters: voterObjects ? visible : visible.map(p => p.name),
@@ -214,12 +194,9 @@ function tailorVotes(rows, invisible, { voterObjects = false, viewerId = null, d
     });
 }
 
-// Tell the host when the vote is done: once, the first time every accepted member other than the
-// host has a vote in. "The votes are in" stays true when the host has not voted.
-// Claimed in the statement that checks (flocks.votes_in_pushed_at, migration 099), so two votes
-// landing together send one push and a changed pick sends none. A column, because push_debounce is
-// cleared after an hour and a Map is empty after every deploy. When the host's own vote is the one
-// that completes it, the claim is taken and nothing is sent.
+// Once, when every member but the host has voted. Claimed in the statement that checks
+// (votes_in_pushed_at, migration 099), so two votes at once send one push and a deploy forgets
+// nothing.
 const VOTES_IN_CLAIM_SQL = `
   UPDATE flocks f
      SET votes_in_pushed_at = NOW()
@@ -275,8 +252,7 @@ async function notifyHostVotesIn(io, flockId, voterId, rows) {
   }
 }
 
-// Broadcast the new tallies to every other accepted member, tailored to what each of them
-// is allowed to see: whose names, and which deals.
+// Each sees only the names and deals they may.
 async function broadcastVotes(req, flockId, rows, venue_name, notify = true) {
   const io = req.app.get('io');
   const { ids, sets } = await invisibleSetsForFlock(flockId);
@@ -310,15 +286,10 @@ async function tallyAfterCommit(req, flockId, venueName, notify, onRows) {
   }
 }
 
-// POST /api/flocks/:id/vote - Vote for a venue
 router.post('/:id/vote',
   [
     flockIdParam(),
-    // This was the ONE venue-name write with no stripHtml, no
-    // profanity screen and no maximum length — the socket `vote_venue` handler
-    // does all three (sockets/handlers.js). The name is persisted and
-    // broadcast to the whole flock, and 255 matches the VARCHAR(255) column,
-    // so an over-long name was a 500 from Postgres instead of a 400.
+    // Stored in a VARCHAR(255) and sent to the whole flock.
     freeText(body('venue_name'), 'venue name')
       .isLength({ min: 1 }).withMessage('Venue name is required')
       .isLength({ max: 255 }).withMessage('Venue name too long'),
@@ -342,8 +313,7 @@ router.post('/:id/vote',
 
       const { venue_name, venue_id } = req.body;
 
-      // Same UGC screen the socket path runs (Apple 1.2). Google's text is
-      // screened as Google's text; see moderateVenueText.
+      // Google's text gets Google's screen (moderateVenueText).
       if (rejectIfProfaneVenue(res, venue_name, venue_id)) return;
 
       // One vote per member per flock.
@@ -356,9 +326,7 @@ router.post('/:id/vote',
           "SELECT pg_advisory_xact_lock(hashtext('flockvote:' || $1::text || ':' || $2::text))",
           [String(flockId), String(req.user.id)]
         );
-        // Then the plan's row, before any vote row (VOTE_PLAN_LOCK_SQL and VOTE_WRITE_LOCK_SQL
-        // have why): flockvote:, the plan, then the rows it writes, the order every join takes
-        // them in.
+        // flockvote:, the plan, then the rows it writes: the order every join takes.
         await client.query(VOTE_WRITE_LOCK_SQL, [flockId]);
         const before = await client.query(
           'SELECT venue_name FROM venue_votes WHERE flock_id = $1 AND user_id = $2',
@@ -369,8 +337,7 @@ router.post('/:id/vote',
           'DELETE FROM venue_votes WHERE flock_id = $1 AND user_id = $2 AND venue_name <> $3',
           [flockId, req.user.id, venue_name]
         );
-        // The write reads the status in the same statement, so it decides for itself; an
-        // empty write is read back below.
+        // The write reads the status itself; an empty write is read back below.
         const upsert = await client.query(
           `INSERT INTO venue_votes (flock_id, user_id, venue_name, venue_id)
            SELECT $1::int, $2::int, $3::text, $4::text
@@ -381,13 +348,9 @@ router.post('/:id/vote',
           [flockId, req.user.id, venue_name, venue_id || null]
         );
         if (upsert.rowCount === 0) {
-          // Nothing written means the plan closed or vanished under the
-          // vote, or its status could not be read as open. Whatever the
-          // reason, a transaction whose write did not land is not
-          // committed: the DELETE above goes back with it, so the vote the
-          // caller had stays. The reason is read on this client rather than
-          // the pool, so a burst of refused votes cannot hold every
-          // connection while each waits for one more.
+          // The plan closed or is gone, so the DELETE above goes back too and the caller keeps
+          // their vote. Read on this client, so refused votes do not each wait for another
+          // connection.
           await client.query('ROLLBACK');
           const closedNow = await votingClosedReason(flockId, client);
           if (closedNow) {
@@ -405,14 +368,12 @@ router.post('/:id/vote',
         client.release();
       }
 
-      // Re-voting for the venue you already picked is a no-op, not an error:
-      // the client re-sends its current pick whenever the vote list changes.
+      // The client re-sends its pick whenever the list changes.
       let talliedRows = null;
       const tally = await tallyAfterCommit(req, flockId, venue_name, true, (rows) => { talliedRows = rows; });
       res.status(changed ? 201 : 200).json({ vote, ...tally });
 
-      // A re-sent pick changed nothing and cannot be the vote that finished it,
-      // and a tally that could not be read gives nothing to judge it by.
+      // A re-sent pick cannot be the vote that finished it.
       if (changed && talliedRows) await notifyHostVotesIn(req.app.get('io'), flockId, req.user.id, talliedRows);
     } catch (err) {
       console.error('Vote error:', err);
@@ -431,8 +392,7 @@ router.delete('/:id/vote', flockIdParam(), async (req, res) => {
       return res.status(403).json({ error: 'Not a member of this flock' });
     }
 
-    // Taking a vote back is the half of this that rewrites history rather than
-    // just adding to it, so it gets the same closing time (votingClosedReason).
+    // Taking a vote back closes when voting does.
     const closed = await votingClosedReason(flockId);
     if (closed) {
       return res.status(closed === 'Flock not found' ? 404 : 409).json({ error: closed });
@@ -473,8 +433,7 @@ router.delete('/:id/vote', flockIdParam(), async (req, res) => {
       for (const r of removed.rows) {
         await withdrawVenueOption((q, p) => client.query(q, p), flockId, req.user.id, r.venue_name);
       }
-      // An empty delete wrote nothing, so a refusal and a quiet 200 end the
-      // transaction the same way.
+      // Nothing was written.
       await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK').catch(() => {});
@@ -495,7 +454,6 @@ router.delete('/:id/vote', flockIdParam(), async (req, res) => {
   }
 });
 
-// GET /api/flocks/:id/votes - Get vote counts for a flock
 router.get('/:id/votes', flockIdParam(), async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
@@ -518,8 +476,7 @@ router.get('/:id/votes', flockIdParam(), async (req, res) => {
   }
 });
 
-// Sends a guest's vote to the plan. routes/guest.js calls this rather than emitting a payload of
-// its own, so there is one tally and one block rule.
+// So there is one tally and one block rule.
 async function broadcastGuestVote(io, flockId, venue_name) {
   if (!io) return;
   try {
@@ -540,22 +497,17 @@ async function broadcastGuestVote(io, flockId, venue_name) {
 }
 
 module.exports = router;
-// A property on the router changes nothing about the mount in server.js — an
-// express Router is a function object. Same pattern as checkin.js/stories.js.
 module.exports.broadcastGuestVote = broadcastGuestVote;
-// The tally, for sockets/handlers.js, which also sends `new_vote`. One copy of the arithmetic
-// keeps the cap on guest votes (guestCap above) in both.
+// For sockets/handlers.js, which also sends `new_vote`.
 module.exports.collectVoteRows = collectVoteRows;
 module.exports.tailorVotes = tailorVotes;
-// Each member's deal on each option, for the socket vote's fan-out, so the two
-// producers of `new_vote` tell a member the same thing about a deal.
+// For the socket vote.
 module.exports.voteDealsFor = voteDealsFor;
 module.exports.votingClosedReason = votingClosedReason;
 module.exports.votingClosedFor = votingClosedFor;
 module.exports.VOTE_PLAN_LOCK_SQL = VOTE_PLAN_LOCK_SQL;
 module.exports.VOTE_WRITE_LOCK_SQL = VOTE_WRITE_LOCK_SQL;
-// The host's "votes are in" push, for the socket vote path, which writes the
-// same venue_votes rows and so can finish the same vote.
+// For the socket vote, which can finish the same vote.
 module.exports.notifyHostVotesIn = notifyHostVotesIn;
 module.exports.VOTES_IN_CLAIM_SQL = VOTES_IN_CLAIM_SQL;
 module.exports.votesInPush = votesInPush;
