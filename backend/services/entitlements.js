@@ -3,6 +3,7 @@
 const pool = require('../config/database');
 const { getUsedToday, nextUtcMidnightISO, PREMIUM_DAILY_LIMIT, FREE_DAILY_LIMIT } = require('./birdieUsage');
 const { FREE_MONTHLY_FORECASTS, getUsedThisMonth } = require('./forecastUsage');
+const accountId = require('../utils/accountId');
 
 // The first week is not metered: an account younger than this gets Pro's forecast allowance and
 // Birdie cap, and nothing else of Pro's. is_premium is never written, and crowd alerts stay Pro
@@ -36,15 +37,6 @@ class EntitlementUnavailableError extends Error {
     this.code = 'ENTITLEMENT_UNAVAILABLE';
     this.reason = reason || 'lookup_failed';
   }
-}
-
-// It also means an unusable id never reaches Postgres: `WHERE id = 'abc'` is a
-// 22P02 that would land in the catch below and read as "not a subscriber",
-// which is fail-closed but indistinguishable from a real database outage.
-function accountId(userId) {
-  if (typeof userId !== 'number' && typeof userId !== 'string') return null;
-  const n = Number(userId);
-  return Number.isInteger(n) && n > 0 ? n : null;
 }
 
 // A boolean kill switch is ON only for the exact string "true".

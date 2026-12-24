@@ -2,6 +2,7 @@
 // utils/placesBudget.js opens with, and this file is deliberately its twin.
 
 const { createUserBudget } = require('./probeBudget');
+const accountId = require('./accountId');
 
 const VISION_USER_HOURLY = 30;
 const VISION_USER_DAILY = 60;
@@ -48,12 +49,6 @@ function rollDay() {
 }
 
 // Loud, greppable, and not floodable.
-function isMeterableId(userId) {
-  if (typeof userId !== 'number' && typeof userId !== 'string') return false;
-  const n = Number(userId);
-  return Number.isInteger(n) && n > 0;
-}
-
 function reportExhaustion(scope, userId) {
   const now = Date.now();
   if (now - lastLog[scope] < LOG_THROTTLE_MS) {
@@ -104,7 +99,7 @@ function allowVisionCall(userId) {
   }
 
   if (userId != null && !userBudget.allow(userId)) {
-    const scope = isMeterableId(userId) ? 'account' : 'identity';
+    const scope = accountId(userId) ? 'account' : 'identity';
     reportExhaustion(scope, userId);
     return { allowed: false, scope };
   }
