@@ -15325,6 +15325,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [showToast]);
 
   const venueDashOpenRef = useRef(false);
+  const venueFirstTabRef = useRef(false);
   venueDashOpenRef.current = currentScreen === 'venueDashboard';
 
   // Load venue profile + all dashboard data when entering
@@ -15353,6 +15354,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           if (p.tier && ['free', 'premium', 'pro'].includes(p.tier)) {
             setVenueTier(p.tier);
             setVenueTierKnown(true);
+            // Analytics is Roost's, so a free owner's first look is the tab with things to do.
+            if (!venueFirstTabRef.current) {
+              venueFirstTabRef.current = true;
+              if (p.tier === 'free') setVenueTab((tab) => (tab === 'analytics' ? 'promotions' : tab));
+            }
           }
           setVenueTierEndsAt(p.tier_expires_at || null);
           setVenueTierSource(p.tier_source || null);
