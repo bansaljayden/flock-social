@@ -13,7 +13,6 @@ const {
   planClock,
   deviceZoneForPlan,
   PLAN_REPORT_FLOOR_MS,
-  PLAN_JOIN_GRACE_MS,
   DEVICE_ZONE_TOLERANCE_HOURS,
 } = require('../utils/planReportWindow');
 
@@ -661,9 +660,8 @@ test('PLAN_FACTS_SQL judges the lock-in and every yes an hour after the plan beg
   assert.match(sql, /EXTRACT\(EPOCH FROM \(f\.event_time AT TIME ZONE 'UTC'\)\) \* 1000 AS event_ms/);
   assert.match(sql, /f\.venue_longitude,/);
   // The cutoff: the later of the plan's time and its making, as UTC, plus
-  // the hour planReportWindow.js names.
+  // an hour.
   assert.match(sql, /\(GREATEST\(f\.event_time, f\.created_at\) AT TIME ZONE 'UTC'\) \+ INTERVAL '1 hour' AS cutoff/);
-  assert.equal(PLAN_JOIN_GRACE_MS, 60 * 60 * 1000, 'the SQL says one hour');
   assert.match(sql, /f\.status IN \('confirmed', 'completed'\) AND f\.confirmed_at IS NOT NULL AND f\.confirmed_at <= b\.cutoff\) AS locked_in/);
   assert.match(sql, /COALESCE\(\(fm\.joined_at AT TIME ZONE 'UTC'\) <= b\.cutoff, false\) AS joined_in_time/);
   assert.match(sql, /fm\.attendance IS DISTINCT FROM 'no_show'/);

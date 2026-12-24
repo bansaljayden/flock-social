@@ -14,9 +14,6 @@ const PLAN_REPORT_FLOOR_MS = 12 * HOUR_MS;
 // A plan needs a second accepted member, as VERIFIED_PRESENCE_SQL does: one account can
 // make a plan at any place id, so a solo plan certifies itself.
 const MIN_ACCEPTED_MEMBERS = 2;
-// How long after a plan began its lock-in and its members' yeses still count for this
-// window.
-const PLAN_JOIN_GRACE_MS = HOUR_MS;
 // How far a device zone's offset may sit from the plan venue's solar time
 // (longitude / 15) and still be taken as the venue's zone.
 const DEVICE_ZONE_TOLERANCE_HOURS = 3;
@@ -114,7 +111,6 @@ module.exports = {
   REPORT_CLOSE_HOUR,
   PLAN_REPORT_FLOOR_MS,
   MIN_ACCEPTED_MEMBERS,
-  PLAN_JOIN_GRACE_MS,
   DEVICE_ZONE_TOLERANCE_HOURS,
   noonAfterNightMs,
   planReportClosesAtMs,
