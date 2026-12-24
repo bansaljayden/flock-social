@@ -12,7 +12,6 @@ delete process.env.FIREBASE_SERVICE_ACCOUNT;
 delete process.env.RESEND_API_KEY;
 
 let pool;
-let base;
 let signUserToken;
 let handlers;
 let seq = 0;
@@ -38,7 +37,7 @@ test.before(async () => {
   app.use(express.json());
   app.set('io', io);
   app.use('/api', require('../routes/messages'));
-  base = await db.serve(app);
+  await db.serve(app);
 });
 
 test.after(() => db.stop(pool));
@@ -71,15 +70,7 @@ async function befriend(a, b) {
 }
 
 async function call(method, p, who, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${who.token}` },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
+  return db.call(method, p, body, { Authorization: `Bearer ${who.token}` });
 }
 
 // One connected device of `who`: what it was sent, and its handlers.

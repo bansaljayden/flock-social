@@ -13,7 +13,6 @@ delete process.env.FIREBASE_SERVICE_ACCOUNT;
 delete process.env.RESEND_API_KEY;
 
 let pool;
-let base;
 let signUserToken;
 let seq = 0;
 
@@ -61,7 +60,7 @@ test.before(async () => {
   app.use(express.json());
   app.set('io', null);
   app.use('/api/users', require('../routes/users'));
-  base = await db.serve(app);
+  await db.serve(app);
 });
 
 test.after(async () => {
@@ -70,15 +69,7 @@ test.after(async () => {
 });
 
 async function call(method, url, { token, body } = {}) {
-  const res = await fetch(base + url, {
-    method,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
+  return db.call(method, url, body, token ? { Authorization: `Bearer ${token}` } : {});
 }
 
 async function mkUser(name) {
