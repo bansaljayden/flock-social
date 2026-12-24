@@ -9,8 +9,6 @@ const FULL_BASELINE_ROWS = 168;
 // How long a stored answer is trusted before the next read refreshes it.
 const CORPUS_TTL_MS = 24 * 60 * 60 * 1000;
 
-const STATUSES = ['baselines', 'venue_only', 'absent', 'unknown'];
-
 // Rows of this venue's own curve, counted.
 function noteCurveRowsSeen(placeId) {
   try {
@@ -69,5 +67,4 @@ module.exports = {
   hasModelBackedData,
   corpusSummary,
   CORPUS_TTL_MS,
-  STATUSES,
 };
