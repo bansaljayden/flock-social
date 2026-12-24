@@ -39,7 +39,6 @@ function addOneMonth(ymd) {
   return ymdOfMs(Date.UTC(y, m, Math.min(d, last)));
 }
 
-// Which allowance a session item draws on.
 function sessionPool(text) {
   if (/search|geocod/i.test(text)) return 'searchSessions';
   if (/\b3d\b|splat/i.test(text)) return 'sessions3d';
@@ -70,7 +69,6 @@ function included() {
   };
 }
 
-/** Turn MapTiler's JSON answer into totals. */
 function parseTimeline(body) {
   if (!body || typeof body !== 'object' || !Array.isArray(body.datasets) || !isYmd(body.since)) return null;
   const labels = new Map();
@@ -106,7 +104,6 @@ function parseTimeline(body) {
   return { since: body.since, until: isYmd(body.until) ? body.until : null, totals, byItem };
 }
 
-/** The period's arithmetic and the pace, from parsed totals and today's date. */
 function summarize(parsed, now = new Date()) {
   const today = ymdOfMs(now.getTime());
   const since = parsed.since;
@@ -199,7 +196,6 @@ async function readOnce({ fetchImpl, now, token }) {
   return summarize(parsed, now);
 }
 
-/** This billing period's MapTiler usage. */
 async function readUsage({ fetchImpl = null, now = new Date(), force = false } = {}) {
   const token = plainToken();
   if (!token) return { ...unset(), cached: false };

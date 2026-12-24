@@ -53,7 +53,6 @@ function body(h) {
   ].filter((line, i, all) => !(line === '' && all[i - 1] === '')).join('\n');
 }
 
-/** Tell a person once a day while Places is failing. */
 async function runPlacesOutageAlert(status) {
   try {
     const h = status || placesHealthStatus();
@@ -105,7 +104,6 @@ function photosBody(p) {
   ].filter((line, i, all) => !(line === '' && all[i - 1] === '')).join('\n');
 }
 
-/** Tell a person once a day while the photo proxy's calls are failing. */
 async function runPlacesPhotoOutageAlert(photos) {
   try {
     const p = photos || placesHealthStatus().photos;

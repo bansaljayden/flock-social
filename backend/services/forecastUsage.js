@@ -73,7 +73,6 @@ function __hydrate(row) {
   return true;
 }
 
-// Hourly cleanup of stale (previous-month) entries so the map can't grow forever.
 const cleanup = setInterval(() => {
   const month = monthKey();
   for (const [userId, rec] of usage) {

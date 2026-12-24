@@ -6,7 +6,6 @@ let pushHelper = null;
 try {
   pushHelper = require('./pushHelper');
 } catch (err) {
-  // Optional, but not silently optional: losing this drops a whole leg.
   console.error(`[MODERATION] pushHelper failed to load (${err.message}). The push leg is off for the life of this process.`);
 }
 
@@ -159,7 +158,6 @@ async function alertModerators(io, rawReport = {}) {
     childSafety: false,
   };
 
-  // Normalize once, here, and every field below is reading something known.
   const report = (rawReport && typeof rawReport === 'object' && !Array.isArray(rawReport)) ? rawReport : {};
   const reportId = labelField(report.reportId) || 'unknown';
   const label = [
@@ -168,7 +166,6 @@ async function alertModerators(io, rawReport = {}) {
     report.reporter ? `by ${labelField(report.reporter)}` : '',
   ].filter(Boolean).join(' • ');
 
-  // LEG 1, first and unconditionally.
   console.warn(`[MODERATION] New report #${reportId}: ${label}`);
   summary.logged = true;
 
@@ -185,7 +182,6 @@ async function alertModerators(io, rawReport = {}) {
   }
 
   try {
-    // One database round trip for both remaining legs.
     let admins = [];
     try {
       const r = await pool.query("SELECT id, email FROM users WHERE role = 'admin'");
@@ -222,7 +218,6 @@ async function alertModerators(io, rawReport = {}) {
       }
     }
 
-    // ---- LEG 2: email -----------------------------------------------------
     await Promise.allSettled(pushes);
     const configured = configuredRecipients();
     const adminAddresses = admins.map((a) => a.email).filter(isMailable);

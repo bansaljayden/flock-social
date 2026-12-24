@@ -29,7 +29,6 @@ function included() {
 
 const isCount = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
-/** One window (daily or monthly). */
 function parseWindow(w) {
   if (!w || typeof w !== 'object') return null;
   if (!isCount(w.used)) return null;
@@ -47,7 +46,6 @@ function parseWindow(w) {
   return { used: w.used, limit, resetsAt, share: limit === null ? null : w.used / limit };
 }
 
-/** Turn Resend's JSON answer into the two windows. */
 function parseUsage(body) {
   if (!body || typeof body !== 'object' || !body.emails || typeof body.emails !== 'object') return null;
   if (body.object !== undefined && body.object !== 'usage') return null;
@@ -124,7 +122,6 @@ function pastReset(value, now) {
   });
 }
 
-/** Today's and this month's email usage against Resend's caps. */
 async function readUsage({ fetchImpl = null, now = new Date(), force = false } = {}) {
   const key = plainKey();
   if (!key) return { ...unset(), cached: false };

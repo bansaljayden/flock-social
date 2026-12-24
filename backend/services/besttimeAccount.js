@@ -1,5 +1,4 @@
 'use strict';
-// The endpoint reports on the key itself.
 
 const KEY_STATUS_URL = 'https://besttime.app/api/v1/keys/';
 
@@ -144,7 +143,6 @@ async function fetchKeyStatus(key, { timeoutMs = 10000 } = {}) {
   try {
     response = await fetch(KEY_STATUS_URL + encodeURIComponent(key), {
       method: 'GET',
-      // A 3xx comes back as an HTTP failure like any other.
       redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),
     });

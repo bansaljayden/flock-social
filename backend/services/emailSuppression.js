@@ -73,7 +73,6 @@ async function suppressionReason(addr) {
   }
 }
 
-// The question the send path actually asks.
 async function checkSendAllowed(addr, category = 'transactional') {
   // Asked BEFORE the lookup, so an emergency does not wait on a database read it is going
   // to ignore.

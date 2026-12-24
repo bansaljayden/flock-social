@@ -93,7 +93,6 @@ async function runCostHeartbeat() {
     if (!costHeartbeatEnabled()) return;
 
     const findings = [];
-    // The merged block: a dashboard entry wins over the code constant.
     findings.push(reconciledFinding(await costModel.readReconciled(pool)));
     let photo = null;
     try {
@@ -110,7 +109,6 @@ async function runCostHeartbeat() {
       await opsAlert({ key: f.key, subject: f.subject, text: f.lines.join('\n'), tag: '[COST-HEARTBEAT]' });
     }
   } catch (err) {
-    // The heartbeat must never take the app down with it.
     console.error('[COST-HEARTBEAT] sweep failed:', err && err.message ? err.message : err);
   }
 }

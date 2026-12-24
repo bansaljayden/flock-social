@@ -51,14 +51,12 @@ function validate(raw) {
 
 const WINDOWS = Object.freeze(validate(RAW));
 
-// The window a day number falls in, or null.
 function windowForDay(day, windows = WINDOWS) {
   if (!Number.isInteger(day)) return null;
   for (const w of windows) if (day >= w.fromDay && day <= w.throughDay) return w;
   return null;
 }
 
-// Whether a reading's local date ('YYYY-MM-DD') with this label_source is quarantined.
 function isQuarantinedDate(dateStr, labelSource = 'live', windows = WINDOWS) {
   if (labelSource !== 'live') return false;
   return windowForDay(dayNumber(dateStr), windows) !== null;
@@ -71,7 +69,6 @@ function withoutQuarantinedSlots(list, windows = WINDOWS) {
   return list.filter((r) => !(r && Number.isInteger(r.slot) && windowForDay(Math.floor(r.slot / 24), windows)));
 }
 
-// Whether the span [fromMs, toMs] (instants) can hold a reading dated inside a window.
 function overlapsQuarantine(fromMs, toMs, windows = WINDOWS) {
   if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) return false;
   const a = Math.floor(Math.min(fromMs, toMs) / DAY_MS) - 1;

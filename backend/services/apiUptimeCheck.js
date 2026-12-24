@@ -1,4 +1,3 @@
-// A healthy API still costs exactly one GET.
 const emailService = require('./emailService');
 const { alertAddresses } = require('./opsAlert');
 
@@ -22,7 +21,6 @@ function healthUrl() {
   return `${emailService.baseApiUrl()}/api/health`;
 }
 
-/** Resolves { ok, status, detail } and never rejects. */
 async function probeApi({ url = healthUrl(), timeoutMs = HEALTH_TIMEOUT_MS, fetchImpl = fetch } = {}) {
   try {
     const res = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs), headers: { accept: 'application/json' } });
