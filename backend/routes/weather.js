@@ -1,9 +1,9 @@
 const express = require('express');
-const { query, validationResult } = require('express-validator');
+const { query } = require('express-validator');
 const { authenticate } = require('../middleware/auth');
 const { getWeather, getForecast } = require('../services/weatherService');
 // Shape before content — see validators/shape.js.
-const { scalarOnly } = require('../validators/shape');
+const { scalarOnly, rejectInvalid } = require('../validators/shape');
 
 const router = express.Router();
 
@@ -21,10 +21,7 @@ router.get('/',
   scalarCoord('lon', -180, 180, 'longitude'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const lat = parseFloat(req.query.lat);
       const lon = parseFloat(req.query.lon);
@@ -48,10 +45,7 @@ router.get('/forecast',
   scalarCoord('lon', -180, 180, 'longitude'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const lat = parseFloat(req.query.lat);
       const lon = parseFloat(req.query.lon);
