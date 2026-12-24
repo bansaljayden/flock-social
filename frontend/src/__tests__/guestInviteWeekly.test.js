@@ -262,7 +262,7 @@ describe('somebody back for the next week', () => {
 });
 
 describe('a plan whose time has gone', () => {
-  const next = (when, where) => `/start?${new URLSearchParams({
+  const next = (when, where) => `/start#${new URLSearchParams({
     plan: 'Trivia team', on: DAYS[when.getDay()].slice(0, 3).toLowerCase(), at: '19:00', ...(where ? { where } : {}),
   })}`;
   const again = () => screen.queryByRole('link', { name: 'Plan the next one' });

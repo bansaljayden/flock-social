@@ -193,6 +193,8 @@ describe("the website's page for a venue's link", () => {
     describe('what is on there', () => {
       const answerWith = (events) => { global.fetch = answer(200, { name: 'Copper Kettle Tap Room', events }); };
       const events = () => screen.getAllByRole('listitem').map((li) => within(li).getByRole('button').textContent);
+      // What the start form is given. It goes after a #, which a browser sends to no server.
+      const filled = (to) => Object.fromEntries(new URLSearchParams(to.split('/start#')[1]));
 
       test('each event is under the two buttons, and starts a plan with its name, day and hour', async () => {
         const quizDay = dayFromNow(5);
@@ -210,12 +212,27 @@ describe("the website's page for a venue's link", () => {
 
         fireEvent.click(screen.getByRole('button', { name: /Pub quiz/ }));
         expect(keptPlanPlace()).toBe(PLACE);
-        const to = new URL(assign.mock.calls[0][0], 'https://flockcorp.com');
-        expect(to.pathname).toBe('/start');
-        expect(Object.fromEntries(to.searchParams)).toEqual({ plan: 'Pub quiz & pizza', on: quizDay, at: '19:00' });
+        expect(filled(assign.mock.calls[0][0])).toEqual({ plan: 'Pub quiz & pizza', on: quizDay, at: '19:00' });
         // No hour that can be read: the start form picks its own.
         fireEvent.click(screen.getByRole('button', { name: /Open mic/ }));
-        expect(Object.fromEntries(new URL(assign.mock.calls[1][0], 'https://flockcorp.com').searchParams)).toEqual({ plan: 'Open mic', on: dayFromNow(1) });
+        expect(filled(assign.mock.calls[1][0])).toEqual({ plan: 'Open mic', on: dayFromNow(1) });
+      });
+
+      test('a party already under way is planned for the next hour of the same night', async () => {
+        const evening = new Date(2026, 11, 31, 21, 10).getTime();
+        const clock = jest.spyOn(Date, 'now').mockReturnValue(evening);
+        const RealDate = Date;
+        global.Date = class extends RealDate { constructor(...args) { super(...(args.length > 0 ? args : [evening])); } };
+        try {
+          answerWith([{ title: "New Year's Eve party", event_date: '2026-12-31', event_time: '9 PM', starts_at: '21:00' }]);
+          const { assign } = at(`/plan/${PLACE}`);
+          render(React.createElement(PlanLink));
+          fireEvent.click(await screen.findByRole('button', { name: /New Year's Eve party/ }));
+          expect(filled(assign.mock.calls[0][0])).toEqual({ plan: "New Year's Eve party", on: '2026-12-31', at: '22:00' });
+        } finally {
+          global.Date = RealDate;
+          clock.mockRestore();
+        }
       });
 
       test('its newest deal is under what is on, and starts a plan with its name', async () => {
@@ -228,7 +245,7 @@ describe("the website's page for a venue's link", () => {
         fireEvent.click(screen.getByRole('button', { name: /Half-price wings/ }));
         expect(keptPlanPlace()).toBe(PLACE);
         // The next Tuesday. On any other days the form asks which.
-        const asked = () => Object.fromEntries(new URL(assign.mock.calls.pop()[0], 'https://flockcorp.com').searchParams);
+        const asked = () => filled(assign.mock.calls.pop()[0]);
         expect(asked()).toEqual({ plan: 'Half-price wings', on: 'tue' });
         first.unmount();
         for (const [days, on] of [['Sunday', 'sun'], ['Weekdays'], ['Fri-Sun'], ['Daily'], ['Sundays in summer']]) {

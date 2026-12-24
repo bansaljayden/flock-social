@@ -6,6 +6,7 @@ export const scrubUrlTokens = (v) =>
       .replace(/\/([iw])\/[A-Za-z0-9_-]+/g, '/$1/:token')
       .replace(/\/(add|by-code)\/[^/?#\s"']+/gi, '/$1/:code')
       .replace(/(\/claim\/?#)[^\s"']+/gi, '$1:token')
+      .replace(/(\/start\/?[?#])[^\s"']+/gi, '$1:plan')
       .replace(/([?#&](?:token|host)=)[^&#\s"']*/gi, '$1redacted')
       .replace(/([?#&](?:lat|lon|lng|latitude|longitude)=)[^&#\s"']*/gi, '$1redacted')
       .replace(
