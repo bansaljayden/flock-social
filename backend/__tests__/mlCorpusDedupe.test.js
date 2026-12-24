@@ -7,6 +7,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const { Pool } = require('pg');
+const { stubModule } = require('./helpers/toStubModule');
 const { realDb } = require('./helpers/toRealDb');
 
 const MIGRATION_FILE = '024_ml_training_data_unique_slot.sql';
@@ -21,13 +22,6 @@ const db = realDb('mlCorpusDedupe');
 // collectWeekly refuses to start without a BestTime key.
 process.env.BESTTIME_API_KEY = 'not-a-real-key';
 
-// ZERO paid API calls: BestTime and OpenWeatherMap are both replaced in the module cache
-// before the collectors are required.
-function stubModule(request, exports) {
-  const filename = require.resolve(request);
-  require.cache[filename] = { id: filename, filename, loaded: true, exports, children: [], paths: [] };
-}
-
 // Mutable so a SECOND collection run can return different numbers, which is the
 // only way to tell "refreshed in place" apart from "did nothing".
 let weeklyBusynessFor = (localHour) => localHour * 2;
@@ -36,7 +30,7 @@ let weeklyEpoch = 1786000000;
 const forecastHours = () => Array.from({ length: 24 }, (_, slot) => weeklyBusynessFor((slot + 6) % 24));
 
 const WEATHER_CONDITION_ID = 502; // OWM "heavy intensity rain"
-stubModule('../services/weatherService', {
+stubModule(require.resolve('../services/weatherService'), {
   getWeather: async () => ({
     temp: 61, humidity: 80, windSpeed: 7,
     conditions: 'heavy intensity rain',
@@ -45,7 +39,7 @@ stubModule('../services/weatherService', {
   }),
   getForecast: async () => [],
 });
-stubModule('../scripts/ml/bestTimeService', {
+stubModule(require.resolve('../scripts/ml/bestTimeService'), {
   fetchWeeklyForecast: async () => ({
     venueId: 'bt_dedupe_venue',
     days: [0, 1, 2, 3, 4, 5, 6].map((dayInt) => ({ dayInt, dayText: 'x', hours: forecastHours() })),
@@ -55,7 +49,7 @@ stubModule('../scripts/ml/bestTimeService', {
     forecastedBusyness: 40, liveBusyness: 71, liveAvailable: true, hour: null, venueOpen: true,
   }),
 });
-stubModule('../scripts/ml/eventService', {
+stubModule(require.resolve('../scripts/ml/eventService'), {
   getNearestEvent: async () => ({
     event_nearby: false, event_distance_km: null, event_size: null, event_type: null, event_hours_until: null,
   }),
