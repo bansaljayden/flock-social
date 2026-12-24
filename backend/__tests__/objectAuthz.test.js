@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'test-secret-for-object-authz-tests';
 
@@ -226,15 +226,7 @@ app.use('/api/friends', require('../routes/friends'));
 app.use('/api/users', require('../routes/users'));
 app.use('/api/stories', require('../routes/stories'));
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
-test.after(() => new Promise((resolve) => server.close(resolve)));
+const api = serve(app);
 test.after(() => { pool.query = realQuery; pool.connect = realConnect; return pool.end().catch(() => {}); });
 
 test.beforeEach(reset);
@@ -246,7 +238,7 @@ const TOKENS = {
 };
 
 function call(method, path, who, body) {
-  return fetch(base + path, {
+  return fetch(api.base + path, {
     method,
     headers: {
       Authorization: `Bearer ${TOKENS[who]()}`,
