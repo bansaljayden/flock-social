@@ -12,6 +12,7 @@ const { listen } = require('./helpers/testServer');
 
 const realDb = require('./helpers/realDb');
 const { fakeSocket, fakeIo } = require('./helpers/fakeChatSocket');
+const jsonRequest = require('./helpers/jsonRequest');
 
 const db = realDb('invitesAndSuggestions');
 process.env.JWT_SECRET = 'test-secret-for-invites-and-suggestions';
@@ -49,29 +50,7 @@ let flocksRouter;
 let app;
 let seq = 0;
 
-function call(method, url, { token, body } = {}) {
-  return new Promise((resolve, reject) => {
-    const payload = body === undefined ? null : Buffer.from(JSON.stringify(body));
-    const req = http.request(base + url, {
-      method,
-      headers: {
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...(payload ? { 'content-type': 'application/json', 'content-length': payload.length } : {}),
-      },
-    }, (res) => {
-      let raw = '';
-      res.on('data', (c) => { raw += c; });
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = raw ? JSON.parse(raw) : null; } catch { parsed = raw; }
-        resolve({ status: res.statusCode, body: parsed, text: raw });
-      });
-    });
-    req.on('error', reject);
-    if (payload) req.write(payload);
-    req.end();
-  });
-}
+const call = (method, url, { token, body } = {}) => jsonRequest(method, base + url, body, { token });
 
 // A calendar date `years` before today's UTC date, as YYYY-MM-DD.
 function yearsAgo(years) {

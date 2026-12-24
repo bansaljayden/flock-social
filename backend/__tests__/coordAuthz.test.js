@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'coord-authz-test-secret';
 
@@ -58,31 +59,10 @@ app.use('/api/billing', require('../routes/billing'));
 app.use('/api/friends', require('../routes/friends'));
 const server = http.createServer(app);
 
-function request(method, path, body) {
-  return new Promise((resolve, reject) => {
-    const data = body ? JSON.stringify(body) : null;
-    const addr = server.address();
-    const req = http.request({ agent: false,
-      host: '127.0.0.1', port: addr.port, path, method,
-      headers: {
-        Authorization: `Bearer ${TOKEN}`,
-        'Content-Type': 'application/json',
-        ...(data ? { 'Content-Length': Buffer.byteLength(data) } : {}),
-      },
-    }, (res) => {
-      let raw = '';
-      res.on('data', (c) => (raw += c));
-      res.on('end', () => {
-        let json = null;
-        try { json = raw ? JSON.parse(raw) : null; } catch { /* non-JSON */ }
-        resolve({ status: res.statusCode, json });
-      });
-    });
-    req.on('error', reject);
-    if (data) req.write(data);
-    req.end();
-  });
-}
+const request = async (method, path, body) => {
+  const res = await jsonRequest(method, `http://127.0.0.1:${server.address().port}${path}`, body || undefined, { token: TOKEN });
+  return { status: res.status, json: res.body };
+};
 
 test.before(() => new Promise((r) => server.listen(0, '127.0.0.1', r)));
 test.after(() => { pool.query = realQuery; server.close(); });
