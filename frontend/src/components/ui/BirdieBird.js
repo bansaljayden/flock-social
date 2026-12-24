@@ -34,19 +34,14 @@ const REMEASURE_MS = 250;
 // sits right of centre on the canvas, so the pivot does too.
 const NECK = '66% 37%';
 
-// Birdie also has a wings-spread frame; the warm bird does not, so the flap layer is
-// optional and the hop simply runs without it.
 export const BIRDIE = {
   body: '/birdie/birdie-body',
   head: '/birdie/birdie-head',
   flap: '/birdie/birdie-flap',
-  neck: NECK,
 };
 export const WARM_BIRD = {
   body: '/birdie/warm-bird',
   head: '/birdie/warm-bird-head',
-  flap: null,
-  neck: '62% 32%',
 };
 
 // One set of window listeners for the whole page, however many birds are on it.
@@ -108,37 +103,31 @@ const layer = {
   willChange: 'auto',
 };
 
+// One photograph. display:contents on the <picture> is deliberate.
+const Layer = React.forwardRef(({ file, eager = false, origin }, ref) => (
+  <picture style={PICTURE}>
+    <source type="image/webp" srcSet={`${file}-400.webp 1x, ${file}.webp 2x`} />
+    <img
+      ref={ref}
+      src={`${file}-400.png`}
+      srcSet={`${file}-400.png 1x, ${file}.png 2x`}
+      alt=""
+      draggable={false}
+      decoding="async"
+      loading={eager ? 'eager' : 'lazy'}
+      style={origin ? { ...layer, transformOrigin: origin } : layer}
+    />
+  </picture>
+));
+
 // BirdieStill: the same photographed bird, standing still, for the dashboards. No animation loop
 // and no listeners, two <img> layers at rest. It still draws body and head, because the body file's
 // own head is deliberately soft and looks blurry at any size without the other layer.
 export function BirdieStill({ size = 96, bird = BIRDIE, style, eager = false }) {
-  const loading = eager ? 'eager' : 'lazy';
   return (
     <div style={{ width: size, height: size, position: 'relative', ...style }} aria-hidden="true">
-      <picture style={PICTURE}>
-        <source type="image/webp" srcSet={`${bird.body}-400.webp 1x, ${bird.body}.webp 2x`} />
-        <img
-          src={`${bird.body}-400.png`}
-          srcSet={`${bird.body}-400.png 1x, ${bird.body}.png 2x`}
-          alt=""
-          draggable={false}
-          decoding="async"
-          loading={loading}
-          style={layer}
-        />
-      </picture>
-      <picture style={PICTURE}>
-        <source type="image/webp" srcSet={`${bird.head}-400.webp 1x, ${bird.head}.webp 2x`} />
-        <img
-          src={`${bird.head}-400.png`}
-          srcSet={`${bird.head}-400.png 1x, ${bird.head}.png 2x`}
-          alt=""
-          draggable={false}
-          decoding="async"
-          loading={loading}
-          style={layer}
-        />
-      </picture>
+      <Layer file={bird.body} eager={eager} />
+      <Layer file={bird.head} eager={eager} />
     </div>
   );
 }
@@ -152,7 +141,6 @@ export function BirdNote({
   title,
   body,
   action,
-  eager = false,
   role,
   style,
 }) {
@@ -170,20 +158,20 @@ export function BirdNote({
   if (layout === 'row') {
     return (
       <div role={role} style={{ display: 'flex', alignItems: 'flex-end', gap: '12px', ...style }}>
-        <BirdieStill bird={bird} size={Math.max(48, size)} eager={eager} style={{ flexShrink: 0 }} />
+        <BirdieStill bird={bird} size={Math.max(48, size)} style={{ flexShrink: 0 }} />
         <div style={{ flex: 1, minWidth: 0, paddingBottom: '2px' }}>{words}</div>
       </div>
     );
   }
   return (
     <div role={role} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '14px 0 6px', ...style }}>
-      <BirdieStill bird={bird} size={size} eager={eager} />
+      <BirdieStill bird={bird} size={size} />
       <div style={{ marginTop: '10px', maxWidth: '300px' }}>{words}</div>
     </div>
   );
 }
 
-export default function BirdieBird({ size = 200, style, bird = BIRDIE, eager = false }) {
+export default function BirdieBird({ size = 200, style }) {
   const wrapRef = useRef(null);
   const bodyRef = useRef(null);
   const carrierRef = useRef(null);
@@ -196,8 +184,6 @@ export default function BirdieBird({ size = 200, style, bird = BIRDIE, eager = f
   const sizeRef = useRef(size);
   sizeRef.current = size;
 
-  const flapSrc = bird.flap;
-
   useEffect(() => {
     const wrap = wrapRef.current;
     const body = bodyRef.current;
@@ -205,8 +191,7 @@ export default function BirdieBird({ size = 200, style, bird = BIRDIE, eager = f
     const head = headRef.current;
     const flap = flapRef.current;
     const flapWebp = flapWebpRef.current;
-    // flap is optional — only Birdie has a wings-spread frame.
-    if (!wrap || !body || !carrier || !head) return undefined;
+    if (!wrap || !body || !carrier || !head || !flap || !flapWebp) return undefined;
 
     const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     let reduced = !!(mq && mq.matches);
@@ -435,7 +420,7 @@ export default function BirdieBird({ size = 200, style, bird = BIRDIE, eager = f
         carrier.style.transform = t;
         // The flap frame is a whole bird, so it rides the same transform. It
         // carries its own head, so the head layer hides while it is up.
-        if (flap) flap.style.transform = t;
+        flap.style.transform = t;
       }
 
       const nHX = Math.round(headX * 10);
@@ -447,17 +432,15 @@ export default function BirdieBird({ size = 200, style, bird = BIRDIE, eager = f
           `translate(${nHX / 10}px, ${nHY / 10}px) rotate(${nHR / 100}deg)`;
       }
 
-      if (flap) {
-        const nFA = Math.round(flapA * 1000);
-        if (nFA !== qFA) {
-          qFA = nFA;
-          flap.style.opacity = nFA / 1000;
-          // Fade the perched body out underneath so folded wings do not show
-          // through the spread ones, and drop the turning head with it.
-          const under = (1000 - nFA) / 1000;
-          body.style.opacity = under;
-          carrier.style.opacity = under;
-        }
+      const nFA = Math.round(flapA * 1000);
+      if (nFA !== qFA) {
+        qFA = nFA;
+        flap.style.opacity = nFA / 1000;
+        // Fade the perched body out underneath so folded wings do not show
+        // through the spread ones, and drop the turning head with it.
+        const under = (1000 - nFA) / 1000;
+        body.style.opacity = under;
+        carrier.style.opacity = under;
       }
     };
 
@@ -468,13 +451,13 @@ export default function BirdieBird({ size = 200, style, bird = BIRDIE, eager = f
       body.style.willChange = v;
       carrier.style.willChange = v;
       head.style.willChange = v;
-      if (flap) flap.style.willChange = on ? 'transform, opacity' : 'auto';
+      flap.style.willChange = on ? 'transform, opacity' : 'auto';
     };
 
     // Fold the wings back down and bring the perched bird back to full. Called
     // whenever the loop stops, so he can never be parked mid-flap.
     const clearFlap = () => {
-      if (!flap || qFA === 0) return;
+      if (qFA === 0) return;
       qFA = 0;
       flap.style.opacity = '0';
       body.style.opacity = '';
@@ -489,7 +472,7 @@ export default function BirdieBird({ size = 200, style, bird = BIRDIE, eager = f
       carrier.style.transform = '';
       head.style.transform = '';
       // The flap rides the body transform, so it has to come home too.
-      if (flap) flap.style.transform = '';
+      flap.style.transform = '';
       clearFlap();
     };
 
@@ -498,14 +481,14 @@ export default function BirdieBird({ size = 200, style, bird = BIRDIE, eager = f
     let flapArmed = false;
     let idleHandle = 0;
     const armFlap = () => {
-      if (flapArmed || !flap || !flapSrc) return;
+      if (flapArmed) return;
       flapArmed = true;
       idleHandle = idleIn(() => {
         idleHandle = 0;
         // The <source> first, then the <img>.
-        if (flapWebp) flapWebp.srcset = `${flapSrc}-400.webp 1x, ${flapSrc}.webp 2x`;
-        flap.srcset = `${flapSrc}-400.png 1x, ${flapSrc}.png 2x`;
-        flap.src = `${flapSrc}-400.png`;
+        flapWebp.srcset = `${BIRDIE.flap}-400.webp 1x, ${BIRDIE.flap}.webp 2x`;
+        flap.srcset = `${BIRDIE.flap}-400.png 1x, ${BIRDIE.flap}.png 2x`;
+        flap.src = `${BIRDIE.flap}-400.png`;
       });
     };
 
@@ -578,9 +561,7 @@ export default function BirdieBird({ size = 200, style, bird = BIRDIE, eager = f
       }
       if (idleHandle) { idleCancel(idleHandle); idleHandle = 0; }
     };
-  }, [flapSrc]);
-
-  const loading = eager ? 'eager' : 'lazy';
+  }, []);
 
   return (
     <div
@@ -588,43 +569,18 @@ export default function BirdieBird({ size = 200, style, bird = BIRDIE, eager = f
       style={{ width: size, height: size, position: 'relative', touchAction: 'manipulation', ...style }}
       aria-hidden="true"
     >
-      {/* display:contents on every <picture> here is deliberate. */}
-      <picture style={PICTURE}>
-        <source type="image/webp" srcSet={`${bird.body}-400.webp 1x, ${bird.body}.webp 2x`} />
-        <img
-          ref={bodyRef}
-          src={`${bird.body}-400.png`}
-          srcSet={`${bird.body}-400.png 1x, ${bird.body}.png 2x`}
-          alt=""
-          draggable={false}
-          decoding="async"
-          loading={loading}
-          style={{ ...layer, transformOrigin: '50% 88%' }}
-        />
-      </picture>
+      <Layer ref={bodyRef} file={BIRDIE.body} origin="50% 88%" />
       {/* Carries the body's transform so the head rides the hop and the
           breath, then the head turns about the neck inside it. */}
       <div
         ref={carrierRef}
         style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', transformOrigin: '50% 88%', willChange: 'auto' }}
       >
-        <picture style={PICTURE}>
-          <source type="image/webp" srcSet={`${bird.head}-400.webp 1x, ${bird.head}.webp 2x`} />
-          <img
-            ref={headRef}
-            src={`${bird.head}-400.png`}
-            srcSet={`${bird.head}-400.png 1x, ${bird.head}.png 2x`}
-            alt=""
-            draggable={false}
-            decoding="async"
-            loading={loading}
-            style={{ ...layer, transformOrigin: bird.neck }}
-          />
-        </picture>
+        <Layer ref={headRef} file={BIRDIE.head} origin={NECK} />
       </div>
       {/* A <source> carrying no srcset is skipped by the picture algorithm, so until then
           this is exactly the empty <img> it has always been. */}
-      {bird.flap && <picture style={PICTURE}>
+      <picture style={PICTURE}>
         <source ref={flapWebpRef} type="image/webp" />
         <img
           ref={flapRef}
@@ -632,23 +588,9 @@ export default function BirdieBird({ size = 200, style, bird = BIRDIE, eager = f
           draggable={false}
           decoding="async"
           fetchPriority="low"
-          style={{
-            position: 'absolute',
-            left: FLAP.left,
-            top: FLAP.top,
-            width: FLAP.width,
-            height: FLAP.height,
-            objectFit: 'contain',
-            objectPosition: 'center bottom',
-            opacity: 0,
-            pointerEvents: 'none',
-            userSelect: 'none',
-            WebkitUserSelect: 'none',
-            transformOrigin: '50% 88%',
-            willChange: 'auto',
-          }}
+          style={{ ...layer, ...FLAP, opacity: 0, pointerEvents: 'none', transformOrigin: '50% 88%' }}
         />
-      </picture>}
+      </picture>
     </div>
   );
 }
