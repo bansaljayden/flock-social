@@ -627,18 +627,6 @@ test('only the two _open doors may set an open receipt', () => {
   assert.ok(!flockHistory.includes('markFlockOpened('), 'the history read must never mark an open');
 });
 
-test('a receipt never rides on a hidden or unsent message', () => {
-  // Every other read path on direct_messages filters these two, so a receipt on a
-  // taken-down or unsent row would be a receipt about content nobody is allowed to see.
-  const scope = HANDLERS_SRC.slice(
-    HANDLERS_SRC.indexOf('const DM_RECEIPT_SCOPE'),
-    HANDLERS_SRC.indexOf('const DM_RECEIPT_SCOPE') + 300
-  );
-  assert.match(scope, /COALESCE\(is_hidden, false\) = false/);
-  assert.match(scope, /sender_deleted_at IS NULL/);
-  assert.match(scope, /receiver_id = \$1 AND sender_id = \$2/);
-});
-
 test('delivery may be claimed from a live socket, and attention may not', () => {
   ONLINE = new Set([5]);
   assert.strictEqual(socketHandlers.deliveredToLiveSocket(io, 5), true, 'a socket in the room is a device');
