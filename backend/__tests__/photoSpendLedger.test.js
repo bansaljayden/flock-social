@@ -4,27 +4,19 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 
 const { Client } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('photoSpendLedger');
+const db = realDb('photoSpendLedger');
 
 // The statement under test, read out of the module that owns it rather than
 // retyped. A copy here could pass forever while the shipped SQL drifted.
 const { __test: photoStoreTest } = require('../services/photoStore');
 const CHARGE_SQL = photoStoreTest.CHARGE_SQL;
 
-let pg;
 let client;
-let dataDir;
 
 async function charge(monthCeiling, dayBrake) {
   const r = await client.query(CHARGE_SQL, [monthCeiling, dayBrake]);
@@ -41,14 +33,8 @@ async function totals() {
 }
 
 test.before(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-photospend-pg-'));
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'photoSpendLedger', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  client = new Client({
-    host: '127.0.0.1', port: PG_PORT, user: 'postgres', password: 'postgres', database: 'postgres',
-  });
+  await db.open();
+  client = new Client({ connectionString: db.url });
   await client.connect();
 
   // The real migration, not a hand-written approximation of it.
@@ -60,8 +46,7 @@ test.before(async () => {
 
 test.after(async () => {
   if (client) await client.end().catch(() => {});
-  if (pg) await pg.stop().catch(() => {});
-  removeTempDir(dataDir, 'photoSpendLedger');
+  await db.stop();
 });
 
 test.beforeEach(async () => {
@@ -140,12 +125,8 @@ test('concurrent charges at the boundary cannot both win', async () => {
   const BRAKE = 3;
   for (let i = 1; i <= BRAKE - 1; i++) await charge(1000, BRAKE);
 
-  const a = new Client({
-    host: '127.0.0.1', port: PG_PORT, user: 'postgres', password: 'postgres', database: 'postgres',
-  });
-  const b = new Client({
-    host: '127.0.0.1', port: PG_PORT, user: 'postgres', password: 'postgres', database: 'postgres',
-  });
+  const a = new Client({ connectionString: db.url });
+  const b = new Client({ connectionString: db.url });
   await a.connect();
   await b.connect();
   try {
@@ -169,9 +150,7 @@ test('a hundred concurrent charges never exceed the brake', async () => {
   const CONNECTIONS = 10;
   const clients = [];
   for (let i = 0; i < CONNECTIONS; i++) {
-    const c = new Client({
-      host: '127.0.0.1', port: PG_PORT, user: 'postgres', password: 'postgres', database: 'postgres',
-    });
+    const c = new Client({ connectionString: db.url });
     await c.connect();
     clients.push(c);
   }
