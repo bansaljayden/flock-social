@@ -1,5 +1,4 @@
-// Haptic feedback, guarded so the web build never pays for it and a failure can never
-// break the action it decorates.
+// A failure here can never break the action it decorates.
 
 import { isNativeShell } from '../lib/nativeShell';
 
@@ -8,8 +7,7 @@ let loading = null;
 
 async function load() {
   if (bridge) return bridge;
-  // The plugin's web half answers impact() with navigator.vibrate, so Chrome on an
-  // Android phone buzzed on a website that has no haptics to give.
+  // The plugin's web half calls navigator.vibrate, which would buzz Chrome on Android.
   if (!isNativeShell()) {
     bridge = { Haptics: null };
     return bridge;
@@ -55,7 +53,7 @@ export function hapticSuccess() { impact('Medium'); }
 export function hapticWarning() { notify('Error'); }
 export function hapticAlarm() { impact('Heavy'); }
 
-// The refusal buzz for a catch that may or may not have put the screen back.
+// For a catch that may or may not have put the screen back.
 export function hapticRefused(err, rolledBack) {
   if (!rolledBack || (err && err.sessionExpired)) return;
   hapticWarning();
