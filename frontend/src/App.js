@@ -8,7 +8,7 @@ import useKeyboardInset from './hooks/useKeyboardInset';
 import useLeaveOnNextTap from './hooks/useLeaveOnNextTap';
 import useScrollBoxKeyboard from './hooks/useScrollBoxKeyboard';
 import useSheetDrag from './hooks/useSheetDrag';
-import { getCurrentUser, logout, isLoggedIn, getFlocks, getFlock, reconfirmFlock as apiReconfirmFlock, createFlock as apiCreateFlock, getMessages, addReaction, removeReaction, sendMessage as apiSendMessage, searchVenues, searchUsers, getSuggestedUsers, sendFriendRequest, checkVenueClaim, getVenueDetails, getDMConversations, getDMs, sendDM as apiSendDM, getDmVenueVotes, getDmPinnedVenue, markDmRead, BASE_URL, inviteToFlock, acceptFlockInvite, declineFlockInvite, unsendFlockMessage, unsendDm, markFlockRead, markFlockOpened, markDmOpened, getFriends, acceptFriendRequest, declineFriendRequest, getPendingRequests, getOutgoingRequests, getFriendSuggestions, addFriendByCode, getMyFriendCode, findFriendsByPhone, getTrustedContacts, addTrustedContact, updateTrustedContact, deleteTrustedContact, sendEmergencyAlert, cancelEmergencyAlert, shareLocationWithContacts, getUserStats, getCrowdPrediction, getCrowdBatch, getCrowdAlternatives, getWeather, uploadProfileImage, saveProfileImageUrl, removeProfileImage, getBudgetStatus, getBillSplit, getFeaturedEvents, searchEvents, sendAiChat, getWeatherForecast, getAdminAnalytics, getAdminCosts, getVenueProfile, updateVenueProfile, getVenuePromotions, getVenueEvents, getIncomingFlocks, getVenueReviews, getPublicReviews, getPublicPromotions, getPublicEvents, exportMyData, getVenueBusyNow, updateVenueBusyNow, clearVenueBusyNow, getVenueThisWeek, requestVenueVerification, getUserProfile, setPhoneDiscovery, pinDmVenue, unpinDmVenue as apiUnpinDmVenue, pinFlockMessage as apiPinFlockMessage, unpinFlockMessage as apiUnpinFlockMessage, markReachable, isOffline as isDeviceOffline, grantBirdieConsent, withdrawBirdieConsent, userMessage } from './services/api';
+import { getCurrentUser, logout, isLoggedIn, getFlocks, getFlock, reconfirmFlock as apiReconfirmFlock, createFlock as apiCreateFlock, getMessages, addReaction, removeReaction, sendMessage as apiSendMessage, searchVenues, searchUsers, getSuggestedUsers, sendFriendRequest, checkVenueClaim, getVenueDetails, getDMConversations, getDMs, sendDM as apiSendDM, getDmVenueVotes, getDmPinnedVenue, markDmRead, BASE_URL, inviteToFlock, acceptFlockInvite, declineFlockInvite, unsendFlockMessage, unsendDm, markFlockRead, markFlockOpened, markDmOpened, getFriends, acceptFriendRequest, declineFriendRequest, getPendingRequests, getOutgoingRequests, getFriendSuggestions, addFriendByCode, getMyFriendCode, findFriendsByPhone, getTrustedContacts, addTrustedContact, updateTrustedContact, deleteTrustedContact, sendEmergencyAlert, cancelEmergencyAlert, shareLocationWithContacts, getUserStats, getCrowdPrediction, getCrowdBatch, getCrowdAlternatives, getWeather, uploadProfileImage, saveProfileImageUrl, removeProfileImage, getBudgetStatus, getBillSplit, getFeaturedEvents, searchEvents, sendAiChat, getNightsNear, getWeatherForecast, getAdminAnalytics, getAdminCosts, getVenueProfile, updateVenueProfile, getVenuePromotions, getVenueEvents, getIncomingFlocks, getVenueReviews, getPublicReviews, getPublicPromotions, getPublicEvents, exportMyData, getVenueBusyNow, updateVenueBusyNow, clearVenueBusyNow, getVenueThisWeek, requestVenueVerification, getUserProfile, setPhoneDiscovery, pinDmVenue, unpinDmVenue as apiUnpinDmVenue, pinFlockMessage as apiPinFlockMessage, unpinFlockMessage as apiUnpinFlockMessage, markReachable, isOffline as isDeviceOffline, grantBirdieConsent, withdrawBirdieConsent, userMessage } from './services/api';
 // The address book lives behind one service, so nothing in this file has to know which
 // platform it is on or which API answers.
 import { contactsAvailable, contactsPermissionState, syncContacts } from './services/contacts';
@@ -126,6 +126,7 @@ import NestHero from './components/nest/NestHero';
 import NestRows from './components/nest/NestRows';
 import NestPulse from './components/nest/NestPulse';
 import NestNearby from './components/nest/NestNearby';
+import NestNights from './components/nest/NestNights';
 import NestComingUp, { NestStillOpen } from './components/nest/NestComingUp';
 import NestBirdieSection from './components/nest/NestBirdieSection';
 import { BAND_GAP } from './components/nest/nestBand';
@@ -157,6 +158,7 @@ import { asWaiting, canGoWithRequest, dropWaiting, firstMessageOutcome, foldWait
 import { isTextEntryField, isCoarsePointer } from './lib/textEntry';
 import { nextKeyGaps, searchWaitMs } from './lib/searchCadence';
 import { formatDistance } from './lib/distance';
+import { nightsDay, roughSpot } from './lib/nightsNear';
 import { categorizeVenueTypes } from './lib/categoryGlyph';
 import { ACTIVITY_SEARCH, activitiesNear, withMorePins } from './lib/venueCategory';
 import { COMMITTED_FIT_RADIUS_KM } from './lib/fitResults';
@@ -8087,6 +8089,18 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [mapVenuesLoaded, setMapVenuesLoaded] = useState(false);
   // The places around the person, for the Nest. A search on the map replaces its pins, not these.
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
+  // What is on near the person in the coming week, for the Nest. Read once a day for a spot.
+  const [nightsNear, setNightsNear] = useState([]);
+  const nightsSpot = locationEnabled ? roughSpot(userLocation) : null;
+  const nightsToday = nightsDay();
+  useEffect(() => {
+    if (!nightsSpot) return undefined;
+    let current = true;
+    getNightsNear(nightsSpot)
+      .then((d) => { if (current) setNightsNear(Array.isArray(d?.nights) ? d.nights : []); })
+      .catch(() => {});
+    return () => { current = false; };
+  }, [nightsSpot, nightsToday]);
 
   // A failure now says it failed.
 
@@ -14576,6 +14590,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             <span style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)' }}>Add friends</span>
             <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>{Icons.chevronRight('var(--text-tertiary)', 14)}</span>
           </button>
+        )}
+
+        {nestBirdieFirst && !nestThreadOpen && locationEnabled && (
+          <NestNights nights={nightsNear} now={nestNow} onOpen={(e) => openVenueDetail(e.place_id, { name: e.name, place_id: e.place_id })} />
         )}
 
         {nestBirdieFirst && nestBirdieSection}

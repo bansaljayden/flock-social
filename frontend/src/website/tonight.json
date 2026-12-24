@@ -59,7 +59,7 @@
    {"n": "Artillery Brewing", "t": "Drexel Hill", "u": "https://artillerybrewing.com/events/", "on": [["tue", "18:30", "Quizzo"]]},
    {"n": "Bistro on Bridge", "t": "Phoenixville", "u": "https://bistroonbridge.com/", "on": [["tue", "19:00", "Trivia"]]},
    {"n": "Black Powder Tavern", "t": "Wayne", "u": "https://blackpowdertavern.com/blog/", "on": [["fri", "17:30", "Live music"]]},
-   {"n": "Char & Stave", "t": "Ardmore", "u": "https://www.charandstave.com/", "on": [["wed", "19:00", "Live music"]]},
+   {"n": "Char & Stave", "t": "Ardmore", "u": "https://www.charandstave.com/", "on": [["tue", "19:00", "Quizzo"], ["wed", "19:00", "Live music"]]},
    {"n": "Fava", "t": "Glen Mills", "u": "https://favaglenmills.com/events", "on": [["mon", "17:00", "Piano bar"], ["fri", "19:00", "Piano bar"]]},
    {"n": "G Lodge", "t": "Phoenixville", "u": "https://www.glodgecafe.com", "on": [["fri", "18:00", "Live music"]]},
    {"n": "Giordano's", "t": "Kennett Square", "u": "https://www.giordanoksq.com/quizzo/", "on": [["tue", "19:00", "Quizzo"]]},
@@ -93,6 +93,7 @@
    {"n": "Bourbon & Branch", "t": "Philadelphia", "u": "https://bourbonandbranchphilly.com/", "on": [["tue", "20:00", "Music quizzo"]]},
    {"n": "Brasil's", "t": "Philadelphia", "u": "https://brasilsnightclub-philly.com/", "on": [["wed", "20:30", "Salsa night"], ["fri", "20:30", "Salsa night"], ["sat", "20:30", "Salsa night"]]},
    {"n": "Cartesian Brewing", "t": "Philadelphia", "u": "http://cartesianbrewing.com/info-1", "on": [["thu", "19:00", "Trivia"]]},
+   {"n": "Char & Stave", "t": "Philadelphia", "u": "https://www.charandstave.com/", "on": [["tue", "19:00", "Quizzo"], ["wed", "19:00", "Live music"]]},
    {"n": "Concierge Ballroom", "t": "Philadelphia", "u": "https://conciergeballroom.com/upcoming/", "on": [["tue", "18:00", "Salsa and bachata"]]},
    {"n": "Cuba Libre", "t": "Philadelphia", "u": "https://cubalibrerestaurant.com/en/philadelphia/", "on": [["thu", "21:00", "Salsa night"]]},
    {"n": "Deli at Dwell", "t": "Philadelphia", "u": "https://johnnygoodtimes.com/weekly-quizzo/", "on": [["thu", "19:00", "Quizzo"]]},
@@ -159,7 +160,6 @@
    {"n": "P.J. Whelihan's", "t": "Reading", "u": "https://pjspub.com/events", "on": [["wed", "19:00", "Trivia"]]},
    {"n": "Pour Man's Brewing", "t": "Ephrata", "u": "https://cnptrivia.com/weekly-schedule/", "on": [["mon", "18:30", "Music bingo"]]},
    {"n": "Red Pin Bar & Grill", "t": "Lancaster", "u": "https://redpinbarandgrill.net/", "on": [["mon", "19:00", "Music trivia"], ["thu", "19:00", "Trivia"]]},
-   {"n": "Reflections", "t": "Leola", "u": "https://www.reflections-restaurant.com/", "on": [["wed", "19:00", "Trivia"]]},
    {"n": "The Sandwich Factory", "t": "Lancaster", "u": "https://cnptrivia.com/weekly-schedule/", "on": [["tue", "19:30", "Trivia"]]},
    {"n": "Snitz Creek Brewery", "t": "Annville", "u": "https://cnptrivia.com/weekly-schedule/", "on": [["mon", "19:00", "Karaoke"], ["tue", "19:00", "Trivia"], ["thu", "19:00", "Trivia"]]},
    {"n": "Snitz Creek Brewery", "t": "Lebanon", "u": "https://cnptrivia.com/weekly-schedule/", "on": [["thu", "19:00", "Trivia"]]},
@@ -246,7 +246,7 @@
    {"n": "Rossi's", "t": "Hamilton", "u": "https://www.quizzoholics.com/schedule", "on": [["tue", "19:00", "Trivia"]]},
    {"n": "Tavern on the Lake", "t": "Hightstown", "u": "https://tavernonthelake.net/", "on": [["tue", "18:00", "Trivia"], ["wed", "19:00", "Karaoke"]]},
    {"n": "Two Ton Brewing", "t": "Kenilworth", "u": "https://www.twotonbrewing.com/", "on": [["thu", "18:00", "Trivia"], ["sun", "15:00", "Bingo"]]},
-   {"n": "Yale Terrace", "t": "Cranford", "u": "https://www.ytbrewery.com/", "on": [["wed", "19:45", "Trivia"]]}
+   {"n": "Yale Terrace Brewery", "t": "Cranford", "u": "https://www.ytbrewery.com/", "on": [["wed", "19:45", "Trivia"]]}
   ]},
   {"id": "south-jersey", "name": "South Jersey and the Shore", "short": "South Jersey", "state": "NJ", "towns": "Cherry Hill, Medford and Asbury Park", "near": ["philadelphia", "north-jersey", "bucks-montgomery", "brooklyn", "main-line"], "places": [
    {"n": "Asbury Ale House", "t": "Asbury Park", "u": "https://asburypark.asburyalehouse.com/events", "on": [["mon", "20:00", "Music bingo"]]},
@@ -445,8 +445,7 @@
    {"n": "Pig Beach Queens", "t": "Astoria", "u": "https://nyctrivialeague.com/listings/pig-beach-queens/", "on": [["fri", "19:00", "Music bingo"]]},
    {"n": "Rockaway Brewing Co.", "t": "Long Island City", "u": "https://nyctrivialeague.com/listings/rockaway-brewing-lic/", "on": [["wed", "19:00", "Music bingo"], ["thu", "20:00", "Trivia"]]},
    {"n": "Sanger Hall", "t": "Sunnyside", "u": "https://nyctrivialeague.com/listings/sanger-hall-queens/", "on": [["fri", "20:00", "Trivia"]]},
-   {"n": "SingleCut Beersmiths", "t": "Astoria", "u": "https://nyctrivialeague.com/listings/singlecut-beersmiths/", "on": [["fri", "20:00", "Trivia"]]},
-   {"n": "SingleCut Queens", "t": "Astoria", "u": "https://nyctrivialeague.com/listings/singlecut-beersmiths/", "on": [["thu", "19:30", "Music bingo"]]},
+   {"n": "SingleCut Beersmiths", "t": "Astoria", "u": "https://nyctrivialeague.com/listings/singlecut-beersmiths/", "on": [["thu", "19:30", "Music bingo"], ["fri", "20:00", "Trivia"]]},
    {"n": "The Skillman", "t": "Sunnyside", "u": "https://nyctrivialeague.com/listings/the-skillman/", "on": [["thu", "19:00", "Trivia"]]},
    {"n": "Sunswick 35/35", "t": "Astoria", "u": "https://nyctrivialeague.com/listings/sunswick-astoria/", "on": [["wed", "20:00", "Trivia"]]}
   ]},
@@ -520,7 +519,7 @@
    {"n": "Angeli's Pizzeria", "t": "Govans, Baltimore", "u": "https://charmcityentertainment.com/locations/angelis-pizzeria-govans", "on": [["thu", "19:00", "Trivia"]]},
    {"n": "Angle Inn", "t": "O'Donnell Heights, Baltimore", "u": "https://charmcityentertainment.com/locations/angle-inn", "on": [["wed", "19:30", "Trivia"]]},
    {"n": "Ashland Café", "t": "Cockeysville", "u": "https://charmcityentertainment.com/locations/ashland-cafe", "on": [["mon", "19:00", "Trivia"]]},
-   {"n": "The Brass Tap", "t": "Towson", "u": "https://teamtriviabaltimore.com/locations/the-brass-tap-belcamp-belcamp-md/", "on": [["sat", "20:00", "Music bingo"]]},
+   {"n": "The Brass Tap", "t": "Towson", "u": "https://teamtriviabaltimore.com/locations/the-brass-tap-baltimore-md-2/", "on": [["sat", "20:00", "Music bingo"]]},
    {"n": "Casa Mia's", "t": "White Marsh", "u": "https://charmcityentertainment.com/locations/casa-mias-white-marsh", "on": [["wed", "19:00", "Trivia"], ["thu", "19:00", "Music bingo"]]},
    {"n": "Caton Tavern", "t": "Catonsville", "u": "https://teamtriviabaltimore.com/locations/caton-tavern-catonsville-md/", "on": [["mon", "19:00", "Trivia"]]},
    {"n": "Conrad's Seafood", "t": "Perry Hall", "u": "https://charmcityentertainment.com/locations/conrads-seafood-perry-hall", "on": [["mon", "19:30", "Trivia"], ["wed", "19:30", "Music bingo"]]},

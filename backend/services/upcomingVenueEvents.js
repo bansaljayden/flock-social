@@ -1,5 +1,6 @@
-// A verified venue's upcoming events, as people see them: on its card (routes/venueDashboard.js) and
-// on its /plan/ page, which someone with no account opens (routes/venueSearch.js).
+// A verified venue's upcoming events, as people see them: on its card (routes/venueDashboard.js), on
+// its /plan/ page, which someone with no account opens (routes/venueSearch.js), and near them on the
+// Nest (services/nightsNear.js).
 const pool = require('../config/database');
 const { dayOfEvent, eventTimeMinutes, firstUpcomingDay, soonestFirst } = require('../utils/venueEventDate');
 
@@ -10,14 +11,14 @@ const two = (n) => String(n).padStart(2, '0');
 // - One this viewer reported is gone for them at once, and for everyone once a moderator takes it
 //   down. Someone with no account has no viewerId.
 // - One that repeats carries its next date. starts_at is there when the typed time can be read.
-async function upcomingVenueEvents(placeId, { viewerId = null, now = new Date() } = {}) {
+async function upcomingEventsAt(placeIds, { viewerId = null, now = new Date() } = {}) {
   const { rows } = await pool.query(
-    `SELECT e.id, e.title, e.event_date, e.event_time, e.repeats_weekly FROM venue_events e
+    `SELECT e.id, e.google_place_id, e.title, e.event_date, e.event_time, e.repeats_weekly FROM venue_events e
      JOIN venue_profiles vp ON vp.user_id = e.venue_user_id
        AND vp.google_place_id = e.google_place_id
        AND vp.verified = true
      JOIN users ou ON ou.id = vp.user_id AND ou.is_banned IS NOT TRUE
-     WHERE e.google_place_id = $1
+     WHERE e.google_place_id = ANY($1::text[])
        AND COALESCE(e.is_hidden, false) = false
        AND e.owner_deleted_at IS NULL
        AND btrim(e.event_date) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
@@ -27,14 +28,15 @@ async function upcomingVenueEvents(placeId, { viewerId = null, now = new Date() 
          WHERE cr.content_type = 'venue_event' AND cr.content_id = e.id AND cr.reporter_id = $3::int
        )
      ORDER BY btrim(e.event_date) ASC, e.created_at ASC, e.id ASC
-     LIMIT 50`,
-    [placeId, firstUpcomingDay(now), viewerId]
+     LIMIT 50 * cardinality($1::text[])`,
+    [placeIds, firstUpcomingDay(now), viewerId]
   );
   return soonestFirst(rows.flatMap((e) => {
     const day = dayOfEvent(e, now);
     if (day === null) return [];
     const mins = eventTimeMinutes(e.event_time);
     return [{
+      place_id: e.google_place_id,
       id: e.id,
       title: e.title,
       event_date: day,
@@ -45,4 +47,10 @@ async function upcomingVenueEvents(placeId, { viewerId = null, now = new Date() 
   }));
 }
 
-module.exports = { upcomingVenueEvents };
+// One place's, without its id.
+async function upcomingVenueEvents(placeId, options) {
+  const events = await upcomingEventsAt([placeId], options);
+  return events.map(({ place_id: _, ...event }) => event);
+}
+
+module.exports = { upcomingEventsAt, upcomingVenueEvents };
