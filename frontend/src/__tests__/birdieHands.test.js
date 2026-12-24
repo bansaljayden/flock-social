@@ -22,6 +22,7 @@ describe('the draft card creates only on tap, through the normal create call', (
     expect(fn).toContain('invited_user_ids: [],');
   });
 
+  const STARTED_PLAN = APP.slice(APP.indexOf('const startedPlan = '), APP.indexOf('\n});', APP.indexOf('const startedPlan = ')) + 4);
   const lift = (over = {}) => {
     const noop = () => {};
     const apiCreateFlock = jest.fn(async () => ({ flock: { id: 5, name: 'Tacos' } }));
@@ -31,7 +32,7 @@ describe('the draft card creates only on tap, through the normal create call', (
       userMessage: String, showToast: noop, setBirdieActionBusy: noop, setFlocks: noop, setAiMessages: noop,
       setSelectedFlockId: noop, setCurrentScreen: noop, setAiChatMode: noop, hereRef: { current: 'nest' }, ...over,
     };
-    const confirm = new Function(...Object.keys(scope), `${fn}\nreturn confirmBirdieDraft;`)(...Object.values(scope));
+    const confirm = new Function(...Object.keys(scope), `${STARTED_PLAN}\n${fn}\nreturn confirmBirdieDraft;`)(...Object.values(scope));
     return { confirm, apiCreateFlock };
   };
 

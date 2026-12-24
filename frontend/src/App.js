@@ -1901,6 +1901,38 @@ const colorsDark = {
 // eslint-disable-next-line no-unused-vars
 const colors = colorsLight;
 
+// A plan this person just started, from the server's answer and what was asked for.
+const startedPlan = (f, name, eventTime, host, venue) => ({
+  id: f.id,
+  name: f.name || name,
+  host: host?.name || 'You',
+  creatorId: f.creator_id,
+  hostId: f.creator_id,
+  memberStatus: 'accepted',
+  members: [],
+  memberPreviews: [],
+  memberCount: f.going_count ?? f.member_count ?? 1,
+  billableCount: f.billable_count ?? f.member_count ?? null,
+  time: formatEventTime(f.event_time || eventTime),
+  eventTime: f.event_time || eventTime,
+  status: f.status === 'planning' || !f.status ? 'voting' : f.status,
+  venue: f.venue_name || venue?.name || 'TBD',
+  venueAddress: f.venue_address || venue?.address || null,
+  venueId: f.venue_id || venue?.place_id || null,
+  venueLat: f.venue_latitude || null,
+  venueLng: f.venue_longitude || null,
+  venuePhoto: resolveVenuePhoto(f.venue_photo_url),
+  venueRating: f.venue_rating || null,
+  cashPool: null,
+  budgetEnabled: f.budget_enabled || false,
+  budgetContext: f.budget_context || null,
+  budgetLocked: false,
+  budgetCeiling: null,
+  ghostModeEnabled: f.ghost_mode_enabled || false,
+  votes: [],
+  messages: [],
+});
+
 const servedReason = (err) => (
   err && err.status && typeof err.message === 'string' && err.message.trim()
     ? err.message
@@ -5606,37 +5638,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         return;
       }
       const f = data.flock || data;
-      const newFlock = {
-        id: f.id,
-        name: f.name || pf.name,
-        host: authUser?.name || 'You',
-        creatorId: f.creator_id,
-        hostId: f.creator_id,
-        memberStatus: 'accepted',
-        members: [],
-        memberPreviews: [],
-        memberCount: f.going_count ?? f.member_count ?? 1,
-        invitesOut: rerunInvited,
-        billableCount: f.billable_count ?? f.member_count ?? null,
-        time: formatEventTime(f.event_time || eventTime),
-        eventTime: f.event_time || eventTime,
-        status: f.status === 'planning' || !f.status ? 'voting' : f.status,
-        venue: f.venue_name || 'TBD',
-        venueAddress: f.venue_address || null,
-        venueId: f.venue_id || null,
-        venueLat: f.venue_latitude || null,
-        venueLng: f.venue_longitude || null,
-        venuePhoto: resolveVenuePhoto(f.venue_photo_url),
-        venueRating: f.venue_rating || null,
-        cashPool: null,
-        budgetEnabled: f.budget_enabled || false,
-        budgetContext: f.budget_context || null,
-        budgetLocked: false,
-        budgetCeiling: null,
-        ghostModeEnabled: f.ghost_mode_enabled || false,
-        votes: [],
-        messages: [],
-      };
+      const newFlock = { ...startedPlan(f, pf.name, eventTime, authUser), invitesOut: rerunInvited };
       hapticSuccess();
       newlyCreatedFlockRef.current = f.id;
       setFlocks(prev => [...prev, newFlock]);
@@ -7404,36 +7406,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         invited_user_ids: [],
       });
       const f = data.flock || data;
-      const newFlock = {
-        id: f.id,
-        name: f.name || draft.name,
-        host: authUser?.name || 'You',
-        creatorId: f.creator_id,
-        hostId: f.creator_id,
-        memberStatus: 'accepted',
-        members: [],
-        memberPreviews: [],
-        memberCount: f.going_count ?? f.member_count ?? 1,
-        billableCount: f.billable_count ?? f.member_count ?? null,
-        time: formatEventTime(f.event_time || draft.event_time || null),
-        eventTime: f.event_time || draft.event_time || null,
-        status: f.status === 'planning' || !f.status ? 'voting' : f.status,
-        venue: f.venue_name || draft.venue?.name || 'TBD',
-        venueAddress: f.venue_address || draft.venue?.address || null,
-        venueId: f.venue_id || draft.venue?.place_id || null,
-        venueLat: f.venue_latitude || null,
-        venueLng: f.venue_longitude || null,
-        venuePhoto: resolveVenuePhoto(f.venue_photo_url),
-        venueRating: f.venue_rating || null,
-        cashPool: null,
-        budgetEnabled: f.budget_enabled || false,
-        budgetContext: f.budget_context || null,
-        budgetLocked: false,
-        budgetCeiling: null,
-        ghostModeEnabled: f.ghost_mode_enabled || false,
-        votes: [],
-        messages: [],
-      };
+      const newFlock = startedPlan(f, draft.name, draft.event_time || null, authUser, draft.venue);
       hapticSuccess();
       newlyCreatedFlockRef.current = f.id;
       setFlocks(prev => [...prev, newFlock]);

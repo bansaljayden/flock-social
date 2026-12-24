@@ -172,6 +172,7 @@ describe('past flocks screen', () => {
   const OPEN = 'const handleRerunFlock = useCallback(async (pf) => {';
   const CLOSE = '\n  }, [rerunningFlockId, authUser, needsEmailVerification, showToast]);';
   const RERUN_BODY = APP.slice(APP.indexOf(OPEN) + OPEN.length, APP.indexOf(CLOSE, APP.indexOf(OPEN)));
+  const STARTED_PLAN = APP.slice(APP.indexOf('const startedPlan = '), APP.indexOf('\n});', APP.indexOf('const startedPlan = ')) + 4);
   const runRerun = async (answer, movedTo = 'past') => {
     const hereRef = { current: 'past' };
     const scope = {
@@ -191,7 +192,7 @@ describe('past flocks screen', () => {
       needsEmailVerification: () => false,
     };
     const names = Object.keys(scope);
-    const run = new Function(...names, 'pf', `return (async () => {${RERUN_BODY}})();`);
+    const run = new Function(...names, 'pf', `${STARTED_PLAN}\nreturn (async () => {${RERUN_BODY}})();`);
     await run(...names.map((n) => scope[n]), { id: 10, name: 'Friday', event_time: null });
     return scope;
   };

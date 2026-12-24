@@ -78,7 +78,7 @@ describe('what the Nest asks for, and in what order', () => {
     const read = (...p) => require('fs').readFileSync(require('path').join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
     const app = read('App.js');
     expect(app).toContain('invitesOut: f.invites_out === true,');
-    expect(app).toContain('invitesOut: rerunInvited,');
+    expect(app).toContain('invitesOut: rerunInvited }');
     expect(app).toContain('if (sent > 0) setFlocks((prev) => prev.map((f) => (f.id === selectedFlockId ? { ...f, invitesOut: true } : f)));');
     expect(read('screens', 'CreateScreen.js')).toContain('memberCount: 1, invitesOut: acceptedInvites > 0,');
   });
