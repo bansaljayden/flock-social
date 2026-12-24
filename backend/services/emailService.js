@@ -1,5 +1,4 @@
 const { randomUUID } = require('node:crypto');
-// See baseWebUrl below — this is the half that matters.
 const { upstreamSignal } = require('../utils/upstream');
 const suppression = require('./emailSuppression');
 // Read from the suppression module rather than spelled again here, so the two files
@@ -9,7 +8,6 @@ const EMERGENCY_CATEGORY = suppression.EMERGENCY_CATEGORY;
 // somebody owns. See the header of that file for why the waitlist needed one.
 const { mintUnsubscribeToken } = require('./emailUnsubscribe');
 
-// The hosts we are willing to put in an email.
 const PROD_WEB_URL = 'https://www.flockcorp.com';
 // The custom domain is the address the app itself uses (frontend/src/services/api.js).
 const PROD_API_URL = 'https://api.flockcorp.com';
@@ -128,7 +126,6 @@ function resendClient() {
   return client;
 }
 
-// Reset point for tests that swap the `resend` module.
 function resetClient() {
   client = null;
   clientKey = null;
@@ -146,7 +143,6 @@ function safeHeaders(headers) {
   return Object.keys(out).length ? out : null;
 }
 
-// The email alarm, and why this module needed one of its own.
 const CONSECUTIVE_FAILURES_BEFORE_ALARM = 5;
 
 function utcDay(now = Date.now()) {
@@ -237,7 +233,6 @@ const EMAIL_ALARM_PUSH = {
   }),
 };
 
-// condition class -> { day, nextTryAt }.
 const alarmPaged = new Map();
 const PAGE_RETRY_MS = 10 * 60 * 1000;
 
@@ -335,7 +330,6 @@ const EMERGENCY_RETRY_WAIT_MS = 1000;
 const RECIPIENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const recipientCounts = new Map(); // `${category}\n${address}` -> { count, resetAt }
 
-// Returns { allowed, count, cap }.
 function claimRecipientBudget(recipient, category) {
   const key = `${category}\n${recipient.toLowerCase()}`;
   const now = Date.now();
@@ -556,7 +550,6 @@ function verificationLink(token, { venue = false } = {}) {
   return `${baseWebUrl()}/verify-email#token=${encodeURIComponent(token)}${venue === true ? '&venue=1' : ''}`;
 }
 
-// Where a reset link points.
 function passwordResetLink(token) {
   return `${baseWebUrl()}/reset-password#token=${encodeURIComponent(token)}`;
 }
@@ -752,7 +745,6 @@ async function sendWaitlistConfirmation({ to }) {
   });
 }
 
-// The other half of the waitlist promise.
 const APP_STORE_LISTING_URL = 'https://apps.apple.com/app/id6781442127';
 function waitlistLaunchUrl() {
   return process.env.APP_STORE_URL || APP_STORE_LISTING_URL;
