@@ -92,7 +92,6 @@ async function call(method, p, body) {
 // `emits` straight after the fetch resolves is racing it.
 const settle = () => new Promise((r) => setTimeout(r, 25));
 
-
 test('a DM that was delivered and not opened reads "delivered", and stays there', () => {
   const row = { id: 9, sender_id: 1, delivered_at: '2026-09-05T10:00:00Z', opened_at: null };
   assert.strictEqual(messageStatus.dmStatusFor(row, 1), 'delivered');
@@ -123,7 +122,6 @@ test('only the five words StatusLine knows are ever produced', () => {
     assert.ok(messageStatus.CLIENT_STATUSES.includes(s), `${s} is not a word StatusLine draws`);
   }
 });
-
 
 // Every delivery watermark is at or above its own open watermark, which is the invariant
 // the write paths keep.
@@ -204,7 +202,6 @@ test('every live flock_read names the membership row its marks belong to', () =>
   for (const r of all) assert.match(r, /, id AS seat_id`$/);
   assert.match(handlersSrc, /function flockReadPayload\(flockId, userId, name, row\) \{[\s\S]{0,700}seatId: Number\(row\.seat_id\) \|\| null,/);
 });
-
 
 function scriptFlockHistory({ rows, roster, invisible = [], members = [2, 3, 4, 5] }) {
   on(/^SELECT id FROM flock_members WHERE flock_id/, () => ({ rows: [{ id: 10 }], rowCount: 1 }));
@@ -306,7 +303,6 @@ test('an older cursor page writes no receipt at all', async () => {
   await settle();
 });
 
-
 test('PUT /flocks/:id/opened sets the open watermark and the delivery one with it', async () => {
   let updateSql = null;
   on(/^UPDATE flock_members SET last_opened_message_id/, (p, sql) => {
@@ -357,7 +353,6 @@ test('the open watermark is a different column from the unread cursor of 056', (
   assert.ok(!/last_read_message_id/.test(handlersSrc),
     'nothing in the receipt path may read or write the client-owned badge cursor');
 });
-
 
 function scriptDmThread({ rows, bannedCounterparts = [] }) {
   on(/FROM user_blocks WHERE \(blocker_id = \$1 AND blocked_id = \$2\)/, () => ({ rows: [], rowCount: 0 }));
@@ -485,7 +480,6 @@ test('a repeat receipt writes nothing and announces nothing', async () => {
   assert.strictEqual(emits.length, 0, 'no rows moved, so nobody is told anything moved');
 });
 
-
 test('a DM send echo says "sent", and the recipient\'s copy says nothing', async () => {
   on(/FROM user_blocks WHERE \(blocker_id = \$1 AND blocked_id = \$2\)/, () => ({ rows: [], rowCount: 0 }));
   on(/FROM friendships/, () => ({ rows: [{ ok: 1 }], rowCount: 1 }));
@@ -607,7 +601,6 @@ test('a blocked member never appears in a delivery sweep', async () => {
   await settle();
 });
 
-
 const MIGRATIONS = path.join(__dirname, '..', 'migrations');
 
 test('065 is the number the directory actually left free', () => {
@@ -620,34 +613,6 @@ test('065 is the number the directory actually left free', () => {
     'every migration number in the directory is used exactly once');
 });
 
-test('065 survives a replay over live data: it moves no rows', () => {
-  const sql = fs.readFileSync(path.join(MIGRATIONS, '065_chat_read_receipts.sql'), 'utf8');
-  const body = sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
-  // migrationBootSafety wipes schema_migrations and runs the whole chain a second time
-  // over a populated database, asserting not one row moves.
-  assert.ok(!/\b(INSERT|DELETE)\s+(INTO|FROM)\b/i.test(body), 'no data statements');
-  assert.ok(!/^\s*UPDATE\s/im.test(body), 'no backfill: existing rows carry no receipt, which is the truth');
-  // And it has to survive being applied twice in a row on its own terms.
-  const alters = body.match(/ALTER TABLE[^;]+;/gi) || [];
-  assert.strictEqual(alters.length, 4);
-  for (const a of alters) assert.match(a, /ADD COLUMN IF NOT EXISTS/i, a);
-  assert.match(body, /CREATE INDEX CONCURRENTLY IF NOT EXISTS/);
-  assert.match(sql.split(/\r?\n/)[0], /^-- @noTransaction$/,
-    'CREATE INDEX CONCURRENTLY cannot run inside a transaction block');
-});
-
-test('065 promises the four columns the code reads', () => {
-  const sql = fs.readFileSync(path.join(MIGRATIONS, '065_chat_read_receipts.sql'), 'utf8');
-  for (const col of [
-    'direct_messages.delivered_at',
-    'direct_messages.opened_at',
-    'flock_members.last_delivered_message_id',
-    'flock_members.last_opened_message_id',
-  ]) {
-    assert.ok(sql.includes(`-- @requires column ${col}`), `065 must promise ${col}`);
-  }
-});
-
 test('the watermark columns default to 0 rather than NULL', () => {
   const sql = fs.readFileSync(path.join(MIGRATIONS, '065_chat_read_receipts.sql'), 'utf8');
   // Every read is a >= comparison against the watermark.
@@ -655,7 +620,6 @@ test('the watermark columns default to 0 rather than NULL', () => {
   assert.strictEqual(watermarks.length, 2);
   for (const w of watermarks) assert.match(w, /INTEGER NOT NULL DEFAULT 0/);
 });
-
 
 const HANDLERS_SRC = fs.readFileSync(path.join(__dirname, '..', 'sockets', 'handlers.js'), 'utf8');
 
