@@ -18,8 +18,8 @@ www.flockcorp.com is a client-rendered React application. Five of the pages
 listed below serve a full static HTML rendering of their content to AI and
 answer-engine user agents, generated from the same copy human visitors see:
 the home page, /about, /support, /privacy and /terms. /how-it-works, /ai, /flux,
-/research, /papers/owl and the /tonight pages are served to everyone as an HTML
-snapshot of the rendered page.
+/research, /papers/owl and the /tonight and /new-years-eve pages are served to
+everyone as an HTML snapshot of the rendered page.
 /start, /guidelines and /delete-account need JavaScript to read.
 This file is the summary and the index.
 
@@ -40,6 +40,10 @@ Updated: December 24, 2026.
   restaurants in Pennsylvania, New York, New Jersey, Maryland, Delaware and
   Connecticut, by area and by day. Each night links the page that lists it and
   opens the planner with the place, the day and the hour filled in.
+- [New Year's Eve near you](https://www.flockcorp.com/new-years-eve): Parties,
+  concerts, dinners, midnight drops and early countdowns for kids on December 31,
+  2026, in the same six states, by area. Each lists its start hour and links the
+  page that announces it. Pick up to four and friends vote on one link.
 - [How it works](https://www.flockcorp.com/how-it-works): Each step of a plan,
   the four AIs inside Flock, and a three-minute video of the app, which is also
   on YouTube at https://www.youtube.com/@flock-social2026.

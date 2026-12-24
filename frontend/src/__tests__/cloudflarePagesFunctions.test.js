@@ -22,7 +22,7 @@ const demoRelayFunction = require('../../functions/api/demo-relay.js');
 const appSiteAssociationFunction = require('../../functions/api/apple-app-site-association.js');
 const inviteOgFunction = require('../../functions/api/invite-og.js');
 const { withByteRanges } = require('../../functions/_lib/range.js');
-const { forTonight } = require('../../functions/_lib/tonight.js');
+const { forTonight, newYearsEvePage } = require('../../functions/_lib/tonight.js');
 const { edgeCached } = require('../../functions/_lib/edge-cache.js');
 const { runNodeHandler } = require('../../functions/_lib/node-adapter.js');
 const { cardSignature, sameSignature, MIN_SECRET } = require('../../functions/_lib/card-signature.js');
@@ -619,6 +619,43 @@ describe('the weekly nights pages (functions/_lib/tonight.js)', () => {
   });
 });
 
+describe("New Year's Eve's pages (functions/_lib/tonight.js)", () => {
+  const LAST = new Date('2027-01-01T04:59:00Z');
+  const OVER = new Date('2027-01-01T05:00:00Z');
+  const FILES = ['/new-years-eve', '/new-years-eve/poconos'];
+  const file = async (req) => (FILES.includes(new URL(req.url).pathname)
+    ? new Response('page', { headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"abc"' } }) : new Response(SHELL, { status: 404 }));
+  const asked = async (address, now, fetch = file, headers = {}) => {
+    const context = pagesContext(SITE + address, { headers, env: { ASSETS: { fetch } } });
+    return newYearsEvePage(context, context.request, new URL(context.request.url), now);
+  };
+
+  test('until the night is over each is its file as it was made', async () => {
+    const assets = jest.fn(file);
+    const res = await asked('/new-years-eve/poconos', LAST, assets, { 'If-None-Match': '"abc"' });
+    expect([res.status, res.headers.get('ETag'), await res.text()]).toEqual([200, '"abc"', 'page']);
+    expect(assets.mock.calls[0][0].headers.get('If-None-Match')).toBe('"abc"');
+    const to = async (address) => { const moved = await asked(address, LAST); return [moved.status, moved.headers.get('Location')]; };
+    expect(await to('/new-years-eve/Poconos')).toEqual([301, '/new-years-eve/poconos']);
+    expect(await to('/new-years-eve/atlantis')).toEqual([302, '/new-years-eve']);
+  });
+
+  test.each([
+    ['/new-years-eve', '/tonight'], ['/new-years-eve/', '/tonight'], ['/new-years-eve/atlantis', '/tonight'],
+    ['/new-years-eve/poconos', '/tonight/poconos'], ['/New-Years-Eve/Poconos/', '/tonight/poconos'],
+  ])('after it, %s leads to %s', async (address, to) => {
+    const assets = jest.fn(file);
+    const res = await asked(address, OVER, assets);
+    expect([res.status, res.headers.get('Location'), res.headers.get('Cache-Control')]).toEqual([302, to, 'no-store']);
+    expect(assets).not.toHaveBeenCalled();
+  });
+
+  test('only these paths: a longer word is not one of them', async () => {
+    const { context, res } = await run(SITE + '/new-years-event');
+    expect(res === context.staticAnswer).toBe(true);
+  });
+});
+
 describe('every route the app answers is a 200, and any other path a 404', () => {
   const ROUTES = JSON.parse(read('cloudflare/_routes.json'));
   const REWRITES = build.parseRedirects(read('cloudflare/_redirects'));
@@ -707,6 +744,9 @@ describe('every route the app answers is a 200, and any other path a 404', () =>
 
   let out;
   let files;
+  // A day New Year's Eve's pages are up on.
+  beforeEach(() => { jest.useFakeTimers('modern').setSystemTime(new Date('2026-12-24T17:00:00Z')); });
+  afterEach(() => { jest.useRealTimers(); });
   beforeAll(() => {
     out = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-cf-status-'));
     for (const file of build.servedFiles(path.join(ROOT, 'public'))) {
@@ -792,7 +832,7 @@ describe('every route the app answers is a 200, and any other path a 404', () =>
     expect(samples).toEqual(expect.arrayContaining([
       '/', '/landing', '/index.html', '/about', '/research', '/how-it-works', '/flux', '/ai', '/support', '/privacy',
       '/terms', '/guidelines', '/delete-account', '/pro', '/tap', '/admin/moderation', '/reset-password', '/verify-email',
-      '/i', '/i/' + GOOD_TOKEN, '/tonight', '/tonight/' + GOOD_TOKEN, '/signup', '/app', '/app/anything', '/checkin/ChIJabc-123_x', '/f/12', '/flock/12', '/dm/9',
+      '/i', '/i/' + GOOD_TOKEN, '/tonight', '/tonight/' + GOOD_TOKEN, '/new-years-eve', '/new-years-eve/' + GOOD_TOKEN, '/signup', '/app', '/app/anything', '/checkin/ChIJabc-123_x', '/f/12', '/flock/12', '/dm/9',
     ]));
   });
 

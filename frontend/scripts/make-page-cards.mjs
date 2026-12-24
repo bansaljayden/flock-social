@@ -106,6 +106,19 @@ const CARDS = [
     .map(([at, what]) => `<div class="night"><span>${at}</span>${what}</div>`).join('')}
     </div>`,
   },
+  {
+    // Its area pages share it too.
+    route: '/new-years-eve',
+    name: 'new-years-eve',
+    title: "New Year's Eve near&nbsp;you",
+    line: 'What is on and when it starts. Pick up to four and your friends vote.',
+    alt: "New Year's Eve near you. A list of the night: dinner at 6, a live band at 8, a DJ party at 9 and fireworks at midnight.",
+    panel: `<div class="panel navy nights">
+      <b>New Year's Eve</b>
+      ${[['6 PM', 'Dinner'], ['8 PM', 'Live band'], ['9 PM', 'DJ party'], ['Midnight', 'Fireworks']]
+    .map(([at, what]) => `<div class="night"><span>${at}</span>${what}</div>`).join('')}
+    </div>`,
+  },
 ];
 
 const page = (card) => `<!doctype html>

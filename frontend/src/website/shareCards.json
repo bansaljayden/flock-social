@@ -26,5 +26,9 @@
   "/tonight": {
     "image": "https://www.flockcorp.com/cards/tonight.png?v=138aaf8a",
     "alt": "Trivia nights near you. A list of tonight: trivia at 7, music bingo at 7:30, karaoke at 8 and live music at 9."
+  },
+  "/new-years-eve": {
+    "image": "https://www.flockcorp.com/cards/new-years-eve.png?v=81f586ad",
+    "alt": "New Year's Eve near you. A list of the night: dinner at 6, a live band at 8, a DJ party at 9 and fireworks at midnight."
   }
 }

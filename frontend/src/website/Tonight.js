@@ -2,14 +2,12 @@
 // Every night opens the start form with the place, the day and the hour filled in.
 import React, { useEffect, useMemo, useState } from 'react';
 import DATA from './tonight.json';
-import START from './startPlanHead.json';
-import { shareThisPage } from './shareCard';
-import { nightNow } from './tonightNow';
+import EVE_AREAS from './newYearsEveAreas.json';
+import NightsPage, { AreaLinks, AreasByState } from './NightsPage';
+import { eveAhead, nightNow } from './tonightNow';
 import { headOf, hourText, inTown, kindsIn, kindsOf, nightsByDay, startHref } from './tonightList';
-import './Tonight.css';
 
-const EMAIL = 'social@flockcorp.com';
-const DOT = String.fromCharCode(0xb7);
+const FIX = { label: 'Add or fix a night', subject: 'A night for flockcorp.com/tonight' };
 
 const areaAt = (pathname) => DATA.areas.find((a) => pathname.toLowerCase().replace(/\/+$/, '') === `/tonight/${a.id}`) || null;
 
@@ -77,68 +75,24 @@ function AreaNights({ area }) {
   );
 }
 
-const PARTS = [
-  ['pa', 'Pennsylvania', ['PA']],
-  ['ny', 'New York and Connecticut', ['NY', 'CT']],
-  ['nj', 'New Jersey and Delaware', ['NJ', 'DE']],
-  ['md', 'Maryland', ['MD']],
-];
-
-const Areas = ({ id, title, areas, all }) => (
-  <section className="tn-more" aria-labelledby={id}>
-    <h2 id={id}>{title}</h2>
-    <ul className="tn-areas">
-      {areas.map((a) => (
-        <li key={a.id}>
-          <a className="tn-area" href={`/tonight/${a.id}`}>
-            <span className="tn-area-name">{a.name}</span>
-            <span className="tn-what">{a.towns}</span>
-          </a>
-        </li>
-      ))}
-      {all && <li><a className="tn-area" href="/tonight"><span className="tn-area-name">All areas</span></a></li>}
-    </ul>
-  </section>
-);
+// The way to New Year's Eve's own page until the night is over. The served file has it whatever
+// the day, and functions/_lib/tonight.js takes it out afterwards.
+function EveLink({ area }) {
+  if (!eveAhead() || (area && !EVE_AREAS.includes(area.id))) return null;
+  return (
+    <p className="tn-eve">
+      <a href={area ? `/new-years-eve/${area.id}` : '/new-years-eve'}>{`New Year's Eve ${area ? `in ${area.short || area.in || area.name}` : 'near you'}`}</a>
+    </p>
+  );
+}
 
 export default function Tonight() {
   const area = useMemo(() => areaAt(window.location.pathname), []);
-  const { title, description, heading } = headOf(area);
-
-  useEffect(() => {
-    document.title = title;
-    const meta = document.querySelector('meta[name="description"]');
-    const before = meta && meta.getAttribute('content');
-    if (meta) meta.setAttribute('content', description);
-    const putBack = shareThisPage(area ? `/tonight/${area.id}` : '/tonight', '/tonight');
-    return () => {
-      if (meta) meta.setAttribute('content', before);
-      putBack();
-    };
-  }, [area, title, description]);
-
   return (
-    <main className="tn">
-      <div className="tn-wrap">
-        <p className="tn-brand">
-          <a className="tn-mark hit44" href="/">
-            <img src="/marks/logo-64.png?v=2" width="24" height="24" alt="" aria-hidden="true" />
-            Flock
-          </a>
-          <span className="tn-brand-line">{START.line}</span>
-        </p>
-        <h1>{heading}</h1>
-        {area ? <AreaNights area={area} />
-          : PARTS.map(([id, title, states]) => <Areas key={id} id={`tn-${id}`} title={title} areas={DATA.areas.filter((a) => states.includes(a.state))} />)}
-        {area && <Areas id="tn-more" title="Nearby" areas={area.near.map((id) => DATA.areas.find((a) => a.id === id))} all />}
-        <div className="tn-foot">
-          <a className="tn-btn" href={`mailto:${EMAIL}?subject=${encodeURIComponent('A night for flockcorp.com/tonight')}`}>Add or fix a night</a>
-          <a className="tn-btn" href="/app?venue=true">Own one of these places?</a>
-        </div>
-        <footer className="tn-footer">
-          Flock {DOT} <a href="/">flockcorp.com</a> {DOT} <a href="/privacy">Privacy</a> {DOT} <a href="/terms">Terms</a>
-        </footer>
-      </div>
-    </main>
+    <NightsPage head={headOf(area)} path={area ? `/tonight/${area.id}` : '/tonight'} card="/tonight" fix={FIX}>
+      <EveLink area={area} />
+      {area ? <AreaNights area={area} /> : <AreasByState base="/tonight" areas={DATA.areas} />}
+      {area && <AreaLinks id="tn-more" title="Nearby" base="/tonight" areas={area.near.map((id) => DATA.areas.find((a) => a.id === id))} all />}
+    </NightsPage>
   );
 }

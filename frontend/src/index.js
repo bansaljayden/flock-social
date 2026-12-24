@@ -873,6 +873,19 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
+    // New Year's Eve out near a town, on the same pattern (website/NewYearsEve.js).
+    id: 'new-years-eve',
+    test: (p) => p === '/new-years-eve' && !isNativeShell,
+    load: () => import(/* webpackChunkName: "newyearseve" */ './website/NewYearsEve'),
+    Loading: PaperLoading,
+  },
+  {
+    id: 'new-years-eve',
+    test: (p) => p.startsWith('/new-years-eve/') && !isNativeShell,
+    load: () => import(/* webpackChunkName: "newyearseve" */ './website/NewYearsEve'),
+    Loading: PaperLoading,
+  },
+  {
     // A venue's own link, /claim#<token> (components/auth/ClaimVenuePage.js). Never in the native
     // shell, like /plan/.
     id: 'claim-venue',

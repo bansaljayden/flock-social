@@ -186,6 +186,8 @@ const PRERENDER = [
   { route: '/ai', file: 'ai.html' },
   { route: '/tonight', file: 'tonight.html' },
   ...require('../src/website/tonight.json').areas.map(({ id }) => ({ route: '/tonight/' + id, file: 'tonight/' + id + '.html' })),
+  { route: '/new-years-eve', file: 'new-years-eve.html' },
+  ...require('../src/website/newYearsEveAreas.json').map((id) => ({ route: '/new-years-eve/' + id, file: 'new-years-eve/' + id + '.html' })),
 ];
 
 // Scripts: the HTML is already the page, so nothing has to run before the first paint,

@@ -1,0 +1,36 @@
+/* New Year's Eve's pages, on Tonight.css. */
+.ny .tn-row { padding: 4px 0; }
+.ny-price { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; color: var(--tn-ink-2); }
+
+.tn a.ny-add { justify-content: center; align-self: center; min-width: 84px; min-height: 44px; border-radius: 10px; }
+.tn a.ny-add[aria-disabled] { color: var(--tn-ink-3); text-decoration: none; cursor: default; }
+.tn a.ny-added { background: var(--tn-fill); color: var(--tn-fill-ink); text-decoration: none; }
+
+/* The plan so far, over the foot of the page. */
+.ny:has(.ny-bar) { padding-bottom: 188px; }
+.ny:has(.ny-bar) .tn-wrap a { scroll-margin-bottom: 128px; }
+.ny-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  padding: 10px max(20px, calc((100vw - 40rem) / 2)) calc(14px + env(safe-area-inset-bottom, 0px));
+  background: var(--tn-paper);
+  border-top: 1px solid var(--tn-edge);
+}
+.ny-bar-line { display: flex; gap: 12px; margin: 0 0 8px; font-size: 14px; color: var(--tn-ink); }
+.ny-bar-names { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ny-bar-count { flex: none; font-variant-numeric: tabular-nums; color: var(--tn-ink-2); }
+.tn a.ny-bar-go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  border-radius: 12px;
+  background: var(--tn-fill);
+  color: var(--tn-fill-ink);
+  font-size: 17px;
+  font-weight: 700;
+  text-decoration: none;
+}

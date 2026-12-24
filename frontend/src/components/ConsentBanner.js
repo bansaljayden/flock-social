@@ -132,8 +132,8 @@ export default function ConsentBanner({ onAnswer }) {
 // scroll-margin, not scroll-padding on the root: LandingPage.css says why (root padding
 // makes Chrome re-centre the sticky header's own controls on every focus).
 const CSS = `
-#root:has(.lp, .pp, .gi, .tap, .rs) { padding-bottom: var(--cb-height, 0px); }
-.lp main *, .lp footer *, .pp *, .gi *, .tap *, .rs * {
+#root:has(.lp, .pp, .gi, .tap, .rs, .tn) { padding-bottom: var(--cb-height, 0px); }
+.lp main *, .lp footer *, .pp *, .gi *, .tap *, .rs *, .tn * {
   scroll-margin-bottom: calc(var(--cb-height, 0px) + 8px);
 }
 @media (min-width: 960px) {

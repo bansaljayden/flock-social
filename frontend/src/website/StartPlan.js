@@ -10,6 +10,7 @@ import { samePlace } from '../lib/venuePick';
 import useRestoredPage from '../hooks/useRestoredPage';
 import { ask, failureText, mintGuestToken, writeStore } from './GuestInvite';
 import { publicVenue } from '../lib/publicVenue';
+import { NEW_YEARS_EVE } from './tonightNow';
 import HEAD from './startPlanHead.json';
 import './GuestInvite.css';
 
@@ -75,10 +76,10 @@ const settleWhen = (picked, hour, hours, now = new Date()) => {
 };
 
 // What the link here filled in: /start?plan=New Year's Eve&on=2026-12-31, or a weekly night as
-// /start?plan=Trivia&on=tue&at=19:00&where=The Copper Finch. A day a plan cannot be on any more
-// fills in nothing, so an old link opens the empty form.
+// /start?plan=Trivia&on=tue&at=19:00&where=The Copper Finch. More than one `where` goes to a vote.
+// A day a plan cannot be on any more fills in nothing, so an old link opens the empty form.
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-const NOTHING_FILLED = { title: '', day: '', hour: '', where: '' };
+const NOTHING_FILLED = { title: '', day: '', hour: '', places: [] };
 // The next such day: today until the night's own hour has gone.
 const nextWeekday = (n, hour, now) => {
   const ahead = (n - now.getDay() + 7) % 7;
@@ -87,15 +88,17 @@ const nextWeekday = (n, hour, now) => {
 const filledIn = (now = new Date()) => {
   try {
     const q = new URLSearchParams(window.location.search);
-    const text = (key, max) => (q.get(key) || '').trim().slice(0, max);
-    const filled = { title: text('plan', TITLE_MAX), day: '', hour: choiceOfClock(q.get('at')) || '', where: text('where', PLACE_MAX) };
+    const places = q.getAll('where').map((place) => place.trim().slice(0, PLACE_MAX)).filter(Boolean).slice(0, PLACES_MAX);
+    const filled = { title: (q.get('plan') || '').trim().slice(0, TITLE_MAX), day: '', hour: choiceOfClock(q.get('at')) || '', places };
     const on = (q.get('on') || '').toLowerCase();
     if (!on) return filled;
     const weekday = on.length >= 3 ? WEEKDAYS.findIndex((d) => d.startsWith(on)) : -1;
     if (weekday >= 0) return { ...filled, day: nextWeekday(weekday, filled.hour, now) };
     const m = DATE_KEY_RE.exec(on);
     const real = m && dateKeyOf(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) === on;
-    return real && on >= dateKeyOf(now) && on <= dateKeyOf(daysOn(now, START_DAYS_AHEAD)) ? { ...filled, day: on } : NOTHING_FILLED;
+    if (!real || on < dateKeyOf(now) || on > dateKeyOf(daysOn(now, START_DAYS_AHEAD))) return NOTHING_FILLED;
+    // On the day itself an hour already gone gives way to the next one, never to tomorrow.
+    return { ...filled, day: on, hour: on === dateKeyOf(now) && filled.hour && hourGoneAt(filled.hour, now) ? '' : filled.hour };
   } catch {
     return NOTHING_FILLED;
   }
@@ -151,9 +154,9 @@ export default function StartPlan() {
   // A day or an hour the person picked, or an hour the link did, is never moved by the venue's answer.
   const pickedWhen = useRef(Boolean(filled.hour));
   const [dayProblem, setDayProblem] = useState('');
-  const [where, setWhere] = useState(filled.where);
+  const [where, setWhere] = useState(filled.places[0] || '');
   // The boxes added under Where, for a plan whose place goes to a vote: { id, value }.
-  const [others, setOthers] = useState([]);
+  const [others, setOthers] = useState(() => filled.places.slice(1).map((value, i) => ({ id: i + 1, value })));
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -175,7 +178,7 @@ export default function StartPlan() {
   const titleRef = useRef(null);
   const whereRef = useRef(null);
   const otherRefs = useRef({});
-  const nextOtherId = useRef(1);
+  const nextOtherId = useRef(Math.max(1, filled.places.length));
   const addPlaceRef = useRef(null);
   // What takes the focus once a box has been added or removed: a box's id, or 'add'.
   const focusNext = useRef(null);
@@ -492,7 +495,9 @@ export default function StartPlan() {
             <span className="gi-field">
               <span className="gi-label gi-when-head">
                 <label htmlFor="sp-where">Where</label>
-                {where ? null : <a className="hit44" href="/tonight">Trivia nights near you</a>}
+                {where ? null : dateKeyOf(at) === NEW_YEARS_EVE
+                  ? <a className="hit44" href="/new-years-eve">New Year&apos;s Eve near you</a>
+                  : <a className="hit44" href="/tonight">Trivia nights near you</a>}
               </span>
               <input
                 id="sp-where"

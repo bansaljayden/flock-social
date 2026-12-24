@@ -67,6 +67,9 @@
   text-wrap: balance;
 }
 
+.tn-eve { margin: -8px 0 20px; }
+.tn-eve a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+
 .tn-kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 28px; }
 .tn a.tn-kind {
   display: inline-flex;
@@ -197,6 +200,8 @@
   .tn a.tn-place:hover, .tn a.tn-area:hover .tn-area-name { text-decoration: underline; text-underline-offset: 3px; }
   .tn a.tn-btn:hover, .tn a.tn-kind:hover { border-color: var(--tn-ink); }
 }
+/* Clear of the day's heading, which stays at the top. */
+.tn-row a { scroll-margin-top: 64px; }
 .tn a:focus-visible { outline: 2px solid var(--tn-ink); outline-offset: 2px; border-radius: 6px; }
 @media (max-width: 359px) {
   .tn-row { gap: 8px; }
