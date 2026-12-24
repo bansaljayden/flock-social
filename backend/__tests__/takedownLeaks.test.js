@@ -156,19 +156,12 @@ test('taken-down content is not reactable on either surface', async () => {
   assert.match(sqlOf(/SELECT sender_id, receiver_id FROM direct_messages/), /COALESCE\(is_hidden, false\) = false/);
 });
 
+
 test('the flock list never builds a member preview out of a blocked user', async () => {
   on(/FROM flocks f/, () => ({ rows: [] }));
   await call('GET', '/api/flocks');
   const sql = sqlOf(/member_previews/);
   assert.match(sql.replace(/\s+/g, ' '), /NOT EXISTS \( SELECT 1 FROM user_blocks b/);
-});
-
-test('the activity feed narrates neither a blocked creator nor a blocked member', async () => {
-  on(/happened_at/, () => ({ rows: [] }));
-  await call('GET', '/api/flocks/activity');
-  const sql = sqlOf(/happened_at/).replace(/\s+/g, ' ');
-  const occurrences = sql.split('NOT EXISTS ( SELECT 1 FROM user_blocks b').length - 1;
-  assert.strictEqual(occurrences, 2, 'both halves of the UNION name a person');
 });
 
 const ROSTER = [
@@ -199,19 +192,6 @@ test('the flock roster withholds a blocked member without shrinking the head cou
   assert.strictEqual(res.body.momentum.accepted, 3);
 });
 
-test('the members list applies the same rule', async () => {
-  on(/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, () => ({ rows: [{ id: 1 }] }));
-  // Matches the SHAPE, not the spelling.
-  on(/SELECT u\.id, u\.name,[\s\S]*?profile_image_url[\s\S]*?fm\.status/, () => ({ rows: ROSTER }));
-  on(/FROM guest_rsvps/, () => ({ rows: [] }));
-  on(INVISIBLE_IDS, () => ({ rows: [{ id: 3 }] }));
-
-  const res = await call('GET', '/api/flocks/9/members');
-
-  assert.strictEqual(res.status, 200);
-  assert.deepStrictEqual(res.body.members.map((m) => m.name), ['Ava', 'Ben']);
-  assert.strictEqual(res.body.going_count, 3);
-});
 
 test('flock_updated reaches members personally and skips the one who blocked the editor', async () => {
   on(/SELECT creator_id FROM flocks/, () => ({ rows: [{ creator_id: 1 }] }));

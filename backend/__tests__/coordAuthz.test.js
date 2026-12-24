@@ -79,7 +79,6 @@ const CASES = [
   ['POST',   `/api/flocks/${OVERSIZED}/invite`, { user_ids: [2] }],
   ['POST',   `/api/flocks/${OVERSIZED}/decline`],
   ['POST',   `/api/flocks/${OVERSIZED}/leave`],
-  ['GET',    `/api/flocks/${OVERSIZED}/members`],
   ['POST',   `/api/flocks/${OVERSIZED}/attendance`, { attendance: [{ userId: 2, attended: true }] }],
   // messages.js (mounted /api)
   ['GET',    `/api/flocks/${OVERSIZED}/messages`],

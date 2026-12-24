@@ -203,21 +203,6 @@ async function dispatch(text, params = []) {
     return { rows, rowCount: rows.length };
   }
 
-  // ── GET /activity ──
-  if (has("SELECT 'created' AS action")) {
-    const me = Number(params[0]);
-    const rows = [];
-    for (const [fid, f] of flocks) {
-      const m = memberOf(fid, me);
-      if (!m || m.status !== 'accepted') continue;
-      rows.push({
-        action: 'created', user_id: f.creator_id, user_name: USERS[f.creator_id].name,
-        flock_name: f.name, flock_id: fid, happened_at: f.created_at,
-      });
-    }
-    return { rows, rowCount: rows.length };
-  }
-
   // ── flock row lookups (PUT, DELETE, leave, invite, attendance, join push) ──
   if (/^SELECT [\w, ]+ FROM flocks WHERE id = \$1$/.test(sql)) {
     const f = flocks.get(Number(params[0]));
@@ -316,14 +301,14 @@ async function dispatch(text, params = []) {
     return { rows: [{ n: acceptedCount(params[0]), guests: 0 }], rowCount: 1 };
   }
 
-  // ── rosters: two different projections, same FROM clause ──
+  // ── roster ──
   if (has('FROM flock_members fm JOIN users u ON u.id = fm.user_id')) {
-    const detail = has('reliability_score'); // GET /:id carries more than GET /:id/members
     const rows = rowsOf(params[0]).map((m) => ({
       id: m.user_id,
       name: USERS[m.user_id].name,
       profile_image_url: null,
-      ...(detail ? { reliability_score: '91.00', attendance: m.attendance } : {}),
+      reliability_score: '91.00',
+      attendance: m.attendance,
       status: m.status,
       joined_at: '2026-08-13T00:00:00.000Z',
     }));
@@ -653,7 +638,9 @@ test('create: invited_user_ids buys an invite, never a membership', async () => 
   }
   // And the people named cannot be read out of the flock they were named into
   // until they accept it themselves.
-  assert.strictEqual((await call('GET', `/api/flocks/${flock.id}/members`, 'alice')).status, 404);
+  const seen = await (await call('GET', `/api/flocks/${flock.id}`, 'alice')).json();
+  assert.strictEqual(seen.invitePreview, true);
+  assert.deepStrictEqual(seen.members, []);
   assertQueriesUnderstood();
 });
 
@@ -689,15 +676,7 @@ test('create and update: a rating off the 0 to 5 scale is a 400, never a 500', a
   assertQueriesUnderstood();
 });
 
-test('activity: an invitee and a declined member get nothing from a flock they never joined', async () => {
-  for (const who of ['carol', 'dave', 'mallory']) {
-    const res = await call('GET', '/api/flocks/activity', who);
-    assert.strictEqual(res.status, 200);
-    const { activity } = await res.json();
-    assert.ok(!activity.some((a) => a.flock_id === 10), `${who} read flock 10's activity`);
-  }
-  assertQueriesUnderstood();
-});
+
 
 test('detail: an outsider gets the same 404 as a flock id that was never issued', async () => {
   const real = await call('GET', '/api/flocks/10', 'mallory');
@@ -1582,39 +1561,7 @@ test('reconfirm: an invitee who never said yes cannot say still yes', async () =
   assertQueriesUnderstood();
 });
 
-test('roster: closed to outsiders, invitees and declined members alike', async () => {
-  for (const who of ['mallory', 'carol', 'dave']) {
-    const res = await call('GET', '/api/flocks/10/members', who);
-    assert.strictEqual(res.status, 404, `${who} read the roster`);
-    const body = await res.json();
-    assert.strictEqual(body.members, undefined);
-    assert.strictEqual(body.going_count, undefined);
-  }
-  assertQueriesUnderstood();
-});
 
-test('roster: the 404 an outsider gets is the 404 a fabricated id gets', async () => {
-  const real = await call('GET', '/api/flocks/10/members', 'mallory');
-  const fake = await call('GET', `/api/flocks/${MISSING_ID}/members`, 'mallory');
-  assert.deepStrictEqual(await real.json(), await fake.json());
-  assert.strictEqual(real.status, fake.status);
-});
-
-test('roster: an accepted member sees it, and no email is on any row', async () => {
-  const res = await call('GET', '/api/flocks/10/members', 'bob');
-  assert.strictEqual(res.status, 200);
-  const { members: got } = await res.json();
-  assert.strictEqual(got.length, 5);
-  for (const m of got) assert.strictEqual(m.email, undefined, 'the roster carried an email address');
-  assertQueriesUnderstood();
-});
-
-test('roster: a departed member loses it on the next request', async () => {
-  assert.strictEqual((await call('GET', '/api/flocks/10/members', 'erin')).status, 200);
-  await call('POST', '/api/flocks/10/leave', 'erin');
-  assert.strictEqual((await call('GET', '/api/flocks/10/members', 'erin')).status, 404);
-  assertQueriesUnderstood();
-});
 
 test('attendance: an outsider is refused without confirming the flock exists', async () => {
   flocks.get(10).status = 'completed';
@@ -1771,12 +1718,6 @@ test('ordering: on every read route the membership question is asked before any 
   const gate = queries.findIndex((q) => q.sql.startsWith('SELECT status FROM flock_members'));
   const data = queries.findIndex((q) => /FROM flocks f\b/.test(q.sql));
   assert.ok(gate >= 0 && data > gate, 'GET /:id read flock data before deciding membership');
-
-  queries.length = 0;
-  await call('GET', '/api/flocks/10/members', 'bob');
-  const rosterGate = queries.findIndex((q) => q.sql.includes("AND status = 'accepted'") && q.sql.includes('user_id = $2'));
-  const roster = queries.findIndex((q) => q.sql.includes('FROM flock_members fm JOIN users u'));
-  assert.ok(rosterGate >= 0 && roster > rosterGate, 'the roster was read before membership was decided');
   assertQueriesUnderstood();
 });
 
@@ -1784,13 +1725,11 @@ test('ordering: on every read route the membership question is asked before any 
 // /:id/leave.
 test('revocation: a row removed out of band closes every read on the next request', async () => {
   assert.strictEqual((await call('GET', '/api/flocks/10', 'bob')).status, 200);
-  assert.strictEqual((await call('GET', '/api/flocks/10/members', 'bob')).status, 200);
 
   const list = rowsOf(10);
   list.splice(list.findIndex((m) => m.user_id === 2), 1); // kicked, out of band
 
   assert.strictEqual((await call('GET', '/api/flocks/10', 'bob')).status, 404);
-  assert.strictEqual((await call('GET', '/api/flocks/10/members', 'bob')).status, 404);
   assert.strictEqual((await call('POST', '/api/flocks/10/invite-link', 'bob')).status, 403);
   assert.strictEqual((await call('POST', '/api/flocks/10/invite', 'bob', { user_ids: [4] })).status, 403);
   assert.strictEqual((await call('POST', '/api/flocks/10/join', 'bob')).status, 404);
@@ -1806,7 +1745,6 @@ test('revocation: a demotion to `invited` downgrades the very next read to the c
   const body = await (await call('GET', '/api/flocks/10', 'bob')).json();
   assert.strictEqual(body.invitePreview, true);
   assert.deepStrictEqual(Object.keys(body.flock).sort(), [...INVITE_CARD_KEYS].sort());
-  assert.strictEqual((await call('GET', '/api/flocks/10/members', 'bob')).status, 404);
   assertQueriesUnderstood();
 });
 
@@ -1895,7 +1833,6 @@ test('blocks: blocking the creator withholds faces, not the plan or the gate', a
 test('blocks: a block cannot be used to reach a flock you are not in', async () => {
   blocks = [[4, 1]]; // Mallory blocked Alice
   assert.strictEqual((await call('GET', '/api/flocks/10', 'mallory')).status, 404);
-  assert.strictEqual((await call('GET', '/api/flocks/10/members', 'mallory')).status, 404);
   assert.strictEqual((await call('DELETE', '/api/flocks/10', 'mallory')).status, 404);
   assertQueriesUnderstood();
 });
@@ -1945,7 +1882,8 @@ test('history: a blocked member\'s name and face are withheld from the roster', 
   const body = await (await call('GET', '/api/flocks/history', 'bob')).json();
   assert.deepStrictEqual(body.flocks.map((f) => f.id), [10], 'cancelled counts as history too');
   assert.deepStrictEqual(body.flocks[0].members.map((m) => m.id).sort(), [1, 2],
-    'the blocked member must be filtered the way GET /:id/members filters them');
+    'the blocked member must be filtered the way GET /:id filters them');
+
   assertQueriesUnderstood();
 });
 
@@ -2037,9 +1975,9 @@ test('inventory: every route in flocks.js is one this sweep actually covers', as
   const found = [...src.matchAll(/router\.(get|post|put|delete|patch|all)\(\s*'([^']+)'/g)]
     .map(([, method, p]) => `${method.toUpperCase()} ${p}`).sort();
   const audited = [
-    'GET /', 'POST /', 'GET /activity', 'GET /history', 'GET /:id', 'PUT /:id',
+    'GET /', 'POST /', 'GET /history', 'GET /:id', 'PUT /:id',
     'DELETE /:id', 'POST /:id/invite-link', 'POST /:id/join', 'POST /:id/invite',
-    'POST /:id/rerun', 'POST /:id/decline', 'POST /:id/leave', 'GET /:id/members',
+    'POST /:id/rerun', 'POST /:id/decline', 'POST /:id/leave',
     'POST /:id/attendance', 'POST /:id/reconfirm',
   ].sort();
   assert.deepStrictEqual(found, audited,
@@ -2055,7 +1993,6 @@ test('id confusion: a bounded-integer id is settled on every route before any qu
     ['GET', '/api/flocks/%s'],
     ['PUT', '/api/flocks/%s'],
     ['DELETE', '/api/flocks/%s'],
-    ['GET', '/api/flocks/%s/members'],
     ['POST', '/api/flocks/%s/join'],
     ['POST', '/api/flocks/%s/decline'],
     ['POST', '/api/flocks/%s/leave'],
