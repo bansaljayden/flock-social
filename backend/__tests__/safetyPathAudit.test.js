@@ -1,127 +1,20 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
-const express = require('express');
-const jwt = require('jsonwebtoken');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
 
+const { ME, call, stubPool } = require('./helpers/toSafety');
+const { withEnv, captureConsole, stubResend } = require('./helpers/toCapture');
 const pool = require('../config/database');
 
-const ME = { id: 7, email: 'me@example.com', name: 'Me', role: 'user', is_banned: false, token_version: 0 };
-
-async function call(router, method, urlPath, body) {
-  const app = express();
-  app.use(express.json());
-  app.use('/api', router);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const { port } = server.address();
-  const token = jwt.sign({ userId: ME.id, tv: 0 }, process.env.JWT_SECRET);
-  try {
-    const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, {
-      method,
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    return { status: res.status, body: await res.json().catch(() => null) };
-  } finally {
-    await new Promise((r) => server.close(r));
-  }
-}
-
-function stubPool(handler) {
-  const realQuery = pool.query;
-  const realConnect = pool.connect;
-  const calls = [];
-  pool.query = async (text, params) => {
-    const sql = String(text);
-    calls.push({ text: sql, params });
-    if (sql.includes('FROM users WHERE id = $1') && sql.includes('token_version')) return { rows: [ME] };
-    return (await handler(sql, params)) || { rows: [], rowCount: 0 };
-  };
-  pool.connect = async () => ({
-    query: async (text, params) => {
-      const sql = String(text);
-      calls.push({ text: sql, params });
-      if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql) || sql.includes('pg_advisory_xact_lock')) {
-        return { rows: [], rowCount: 0 };
-      }
-      return (await handler(sql, params)) || { rows: [], rowCount: 0 };
-    },
-    release: () => {},
-  });
-  return { calls, restore: () => { pool.query = realQuery; pool.connect = realConnect; } };
-}
-
 // Replace the `resend` package itself.
-const RESEND_PATH = require.resolve('resend');
-function stubResend({ error = null, throws = null } = {}) {
-  const realEntry = require.cache[RESEND_PATH];
-  const sends = [];
-  class FakeResend {
-    constructor(key) {
-      this.key = key;
-      this.emails = {
-        send: async (payload, options) => {
-          sends.push({ payload, options, key });
-          if (throws) throw new Error(throws);
-          if (error) return { data: null, error };
-          return { data: { id: `msg_${sends.length}` }, error: null };
-        },
-      };
-    }
-  }
-  require.cache[RESEND_PATH] = {
-    id: RESEND_PATH, filename: RESEND_PATH, loaded: true, exports: { Resend: FakeResend },
-  };
-  return {
-    sends,
-    restore() {
-      if (realEntry) require.cache[RESEND_PATH] = realEntry;
-      else delete require.cache[RESEND_PATH];
-    },
-  };
-}
-
-// Everything written to the console during a block of work, as one string.
-function captureConsole() {
-  const real = { log: console.log, warn: console.warn, error: console.error };
-  const lines = [];
-  const push = (...a) => lines.push(a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
-  console.log = push; console.warn = push; console.error = push;
-  return {
-    text: () => lines.join('\n'),
-    restore() { console.log = real.log; console.warn = real.warn; console.error = real.error; },
-  };
-}
-
-function withEnv(vars, fn) {
-  const saved = {};
-  for (const [k, v] of Object.entries(vars)) {
-    saved[k] = process.env[k];
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-  }
-  const restore = () => {
-    for (const [k, v] of Object.entries(saved)) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
-  };
-  const out = fn();
-  if (out && typeof out.then === 'function') return out.finally(restore);
-  restore();
-  return out;
-}
 
 const safetyRoutes = require('../routes/safety');
 const S = safetyRoutes.__test;
 const emailService = require('../services/emailService');
 const blocks = require('../utils/blocks');
 const moderationAlerts = require('../services/moderationAlerts');
-
 
 test('blocks: an id that cannot be parsed is never answered "not blocked"', async () => {
   // routes/messages.js calls `isBlockedBetween(req.user.id,
@@ -194,7 +87,6 @@ test('blocks: the cache key is the same string whatever the ids look like', asyn
   assert.strictEqual(pairKey(9, 10), pairKey('10', '9'), 'the case safetyFlow pins, kept');
 });
 
-
 test('contacts: an address that can never receive mail is refused when it is saved', async () => {
   // It enforced that with `EMAIL_RE`, which is a shape test and nothing more.
   for (const bad of [
@@ -246,7 +138,6 @@ test('sos: an existing contact row that cannot be mailed counts as unreachable',
       'an alert that could never be delivered must not burn the retry window');
   } finally { restore(); }
 });
-
 
 test('sos: an alert still goes out when the API key arrived after this module loaded', async () => {
   // const resend = process.env.RESEND_API_KEY ?
@@ -356,7 +247,6 @@ test('sos: a delivery failure is still reported to the user, in full', async () 
   }
 });
 
-
 test('email: a recipient that is not one deliverable address is refused, not sent', async () => {
   // This module is the single outbound mail path, so it is the right and only place to be
   // certain about what `to` means.
@@ -445,7 +335,6 @@ test('email: one definition of "can this address receive mail", not three', () =
       `${f} must import the shared sender rather than reimplementing it`);
   }
 });
-
 
 function alertHarness({ admins = [], resendKey = 'k', alertEnv = undefined } = {}) {
   const realQuery = pool.query;
@@ -567,7 +456,6 @@ test('alerting: nothing it is handed can make it throw', async () => {
   } finally { h.restore(); }
 });
 
-
 test('contacts: the recipient list cannot be rewritten fast enough to be a mail relay', async () => {
   // A trusted contact is an address the user types, and it is never verified — nobody
   // asks Mum whether she agreed to this.
@@ -640,7 +528,6 @@ test('contacts: DELETE is not throttled, because removing a recipient cannot sen
     assert.strictEqual(res.status, 200, 'taking somebody off your emergency list is always allowed');
   } finally { restore(); S2.resetContactWrites(); }
 });
-
 
 test('sos: a bookkeeping failure after a successful send is not reported as a failed alert', async () => {
   // After the emails settle, the route writes the confirmed count back to the claim row.
@@ -760,7 +647,6 @@ test('copy: no em dash reaches anything routes/safety.js sends or says', () => {
   }
 });
 
-
 test('blocks: a value that COERCES to a user id is not a user id', async () => {
   // Both are silently WRONG ANSWERS rather than refusals, and on this control a wrong
   // answer is indistinguishable from a correct one at every call site.
@@ -801,7 +687,6 @@ test('email: the From header cannot be broken either', async () => {
     });
   } finally { r.restore(); emailService.resetClient(); }
 });
-
 
 test('contacts: a fumbled form does not spend the anti-relay budget', async () => {
   // A flaw in the FIX, found by re-reading it rather than by a failure.
