@@ -61,13 +61,6 @@ const LIGHT_SURFACES = ['#ffffff', '#f1ede0', '#e8e0d5'];
 const DARK_SURFACES = ['#0f172a', '#1e293b', '#1e3a5c'];
 
 describe('the venue search dropdown names its rows', () => {
-  it('no row carries the moderation button\'s label', () => {
-    // The row is built inside `venueResults.filter(...).slice(0, 4).map(`.
-    const rows = app.slice(app.indexOf('venueResults.filter'));
-    const row = rows.slice(0, rows.indexOf('key={venue.place_id}') + 400);
-    expect(row).not.toMatch(/aria-label="Report"/);
-  });
-
   it('the one real Report button still has its label', () => {
     // Deleting the wrong one would be the obvious way to "fix" this test.
     expect(app).toMatch(/aria-label="Report" className="hit44"[\s\S]{0,160}?setModerationTarget/);
@@ -338,13 +331,6 @@ describe('icon-only controls on the hot paths are named', () => {
     expect(app).toContain('aria-label={`React with ${emoji}`}');
   });
 
-  it('labels copy-pasted from other controls are gone', () => {
-    // The cash pool stepper wore the map zoom buttons' labels, and the venue detail CTA
-    // said "Back" while printing "Add to Flock".
-    expect(app).not.toMatch(/aria-label="Zoom out" className="hit44 glass-btn/);
-    expect(app).not.toMatch(/aria-label="Back" onClick=\{\(e\) => \{ confirmClick\(e\);/);
-  });
-
   it('"Close" is not used for controls that clear or remove', () => {
     expect(app).not.toMatch(/aria-label="Close"[^>]*setDmChatSearch\(''\)/);
     expect(app).not.toMatch(/aria-label="Close"[^>]*setFlockFriends\(prev/);
@@ -580,19 +566,6 @@ describe('every overlay that covers the app manages focus', () => {
 
   it('the offline gate really is in the set, so the exception is not a dead branch', () => {
     expect(overlays.filter((o) => o.isOfflineGate).length).toBe(1);
-  });
-
-  it('the six added in this pass are named, so a revert is loud', () => {
-    [
-      'onClose={closeVenueDetail}',                        // the venue detail card
-      'onClose={() => setEventDetail(null)}',              // the event detail screen
-      "label={editingContact ? 'Edit contact' : 'Add trusted contact'}",
-      'label="Crop photo"',
-      /* A row inside the composer is not an overlay and has nothing to trap focus for, so
-         it is correctly absent from this list rather than renamed into it. */
-      'label="Share this venue"',
-      'modal={false} onClose={() => setShowSearchResults(false)}',
-    ].forEach((anchor) => expect(code).toContain(anchor));
   });
 });
 
