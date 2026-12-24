@@ -1,10 +1,10 @@
 const express = require('express');
-const { body, validationResult } = require('express-validator');
+const { body } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 const { rejectIfProfane } = require('../utils/moderation');
 // Shape before content — see validators/shape.js.
-const { scalarOnly, freeText } = require('../validators/shape');
+const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 const { pushIfOffline, isPushConfigured } = require('../services/pushHelper');
 const { ownAvatar } = require('../utils/ownAvatar');
 
@@ -63,10 +63,7 @@ router.post('/',
   scalarOnly(body('expires_at').optional({ nullable: true }), 'expiry').isISO8601().withMessage('Invalid expiry time'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const { status, note, expires_at } = req.body;
 
