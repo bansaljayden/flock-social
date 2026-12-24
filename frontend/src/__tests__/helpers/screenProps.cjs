@@ -419,4 +419,31 @@ function flockDetailProps(flock, over) {
   }, over);
 }
 
-module.exports = { chatDefaults, dmDefaults, birdiePanelDefaults, exploreProps, createProps, flockDetailProps };
+const COMPONENTS = new Set(['DialogBehavior', 'ListSkeleton', 'SearchInputLocal', 'Toggle', 'BottomNav', 'SafetyButton']);
+const ARRAYS = new Set(['blockedUsers', 'flocks', 'pendingRequests', 'trustedContacts', 'userInterests', 'suggestedInterests']);
+
+function profileProps(over) {
+  const props = {};
+  for (const name of signature('ProfileSettings')) {
+    if (COMPONENTS.has(name)) props[name] = () => null;
+    else if (ARRAYS.has(name)) props[name] = [];
+    else if (/^(showToast$|set|handle|load|on[A-Z]|toggle|switch|confirm|open|needs|session|answer)/.test(name)) props[name] = jest.fn();
+    else props[name] = undefined;
+  }
+  return {
+    ...props,
+    colors: {},
+    styles: { card: {}, input: {}, gradientButton: {} },
+    entitlements: {},
+    PROFILE_SUBSCREEN_TITLES: {},
+    deleteAlertRef: { current: null },
+    newContact: {},
+    profileScreen: 'main',
+    authUser: { id: 42, name: 'Ren' },
+    sessionEndCopy: (reason) => `ended: ${reason}`,
+    needsEmailVerification: () => false,
+    ...over,
+  };
+}
+
+module.exports = { chatDefaults, dmDefaults, birdiePanelDefaults, exploreProps, createProps, flockDetailProps, profileProps };

@@ -1,7 +1,5 @@
 /** Both routes want proof beyond the 24-hour token (backend/routes/users.js). */
 const React = require('react');
-const fs = require('fs');
-const path = require('path');
 const { render, screen, fireEvent, waitFor } = require('@testing-library/react');
 
 jest.mock('../services/api', () => ({
@@ -64,40 +62,7 @@ jest.mock('../components/ui/BirdieBird', () => {
 process.env.REACT_APP_GOOGLE_CLIENT_ID = process.env.REACT_APP_GOOGLE_CLIENT_ID || 'web-client.apps.googleusercontent.com';
 const api = require('../services/api');
 const ProfileSettings = require('../screens/ProfileSettings').default;
-
-const SRC = path.join(__dirname, '..');
-const PROFILE_SRC = fs.readFileSync(path.join(SRC, 'screens', 'ProfileSettings.js'), 'utf8');
-
-// Every parameter ProfileSettings takes, read off its own signature, so this harness
-// cannot fall behind the screen's props.
-const PARAMS = (() => {
-  const start = PROFILE_SRC.indexOf('export default function ProfileSettings({');
-  const block = PROFILE_SRC.slice(start, PROFILE_SRC.indexOf('}) {', start));
-  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
-})();
-const COMPONENTS = new Set(['DialogBehavior', 'ListSkeleton', 'SearchInputLocal', 'Toggle', 'BottomNav', 'SafetyButton']);
-const ARRAYS = new Set(['blockedUsers', 'flocks', 'pendingRequests', 'trustedContacts', 'userInterests', 'suggestedInterests']);
-function neutralProps() {
-  const props = {};
-  for (const name of PARAMS) {
-    if (COMPONENTS.has(name)) props[name] = () => null;
-    else if (ARRAYS.has(name)) props[name] = [];
-    else if (name === 'showToast' || /^(set|handle|load|on[A-Z]|toggle|switch|confirm|open|needs|session|answer)/.test(name)) props[name] = jest.fn();
-    else props[name] = undefined;
-  }
-  return {
-    ...props,
-    colors: {},
-    styles: { card: {}, input: {}, gradientButton: {} },
-    entitlements: {},
-    PROFILE_SUBSCREEN_TITLES: {},
-    deleteAlertRef: React.createRef(),
-    newContact: {},
-    profileScreen: 'main',
-    sessionEndCopy: (reason) => `ended: ${reason}`,
-    needsEmailVerification: () => false,
-  };
-}
+const { profileProps } = require('./helpers/screenProps.cjs');
 
 // The dialog state lives in FlockAppInner; this holds it the same way, so the
 // setters the screen calls are real ones.
@@ -111,7 +76,7 @@ function Harness({ authUser, onLogout, startWith = {} }) {
   const [exportError, setExportError] = React.useState('');
   const [showExportData, setShowExportData] = React.useState(startWith.showExportData ?? false);
   const props = {
-    ...neutralProps(),
+    ...profileProps(),
     authUser,
     onLogout,
     deleteNeedsReauth, setDeleteNeedsReauth,
