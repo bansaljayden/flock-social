@@ -501,6 +501,7 @@ module.exports.collectVoteRows = collectVoteRows;
 module.exports.tailorVotes = tailorVotes;
 // For the socket vote.
 module.exports.voteDealsFor = voteDealsFor;
+module.exports.verifyFlockMember = verifyFlockMember;
 module.exports.votingClosedReason = votingClosedReason;
 module.exports.votingClosedFor = votingClosedFor;
 module.exports.VOTE_PLAN_LOCK_SQL = VOTE_PLAN_LOCK_SQL;

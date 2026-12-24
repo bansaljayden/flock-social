@@ -10,7 +10,7 @@ const VENUE_REJECTED_MESSAGE = "That venue card couldn't be shared.";
 const {
   isBlockedBetween, isBlockedOrBannedBetween, isBlockedBetweenCached, getInvisibleUserIds,
 } = require('../utils/blocks');
-const { voteDealsFor } = require('../routes/venues');
+const { voteDealsFor, verifyFlockMember: verifyMembership } = require('../routes/venues');
 const { isPlaceIdShaped, isKnownVenue } = require('../utils/places');
 const {
   hasDmRelationship,
@@ -486,15 +486,6 @@ function toLiveImageShape(row) {
   if (row && row.thumb_url) row.image_url = null;
   if (row) delete row.client_id;
   return row;
-}
-
-// Reusable membership check for socket handlers
-async function verifyMembership(flockId, userId) {
-  const result = await pool.query(
-    "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
-    [flockId, userId]
-  );
-  return result.rows.length > 0;
 }
 
 // opts.db is the client of a caller holding the plan's row FOR UPDATE.
