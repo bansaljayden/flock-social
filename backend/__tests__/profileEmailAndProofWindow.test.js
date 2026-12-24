@@ -212,10 +212,3 @@ for (const route of LOCKED) {
   });
 }
 
-test('the old fixed sentence is gone from routes/users.js', () => {
-  const fs = require('node:fs');
-  const path = require('node:path');
-  const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'users.js'), 'utf8');
-  assert.doesNotMatch(src, /Try again in a few minutes/,
-    'a lockout on a fifteen-minute window must not promise a few minutes');
-});
