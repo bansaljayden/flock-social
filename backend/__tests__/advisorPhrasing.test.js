@@ -6,6 +6,7 @@ const express = require('express');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'advisor-phrasing-test-secret';
 
@@ -56,18 +57,8 @@ test.before(() => new Promise((resolve) => {
 }));
 test.after(() => new Promise((resolve) => server.close(resolve)));
 
-async function post(pathname, body) {
-  const res = await fetch(base + pathname, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  return { status: res.status, body: await res.json() };
-}
-async function get(pathname) {
-  const res = await fetch(base + pathname);
-  return { status: res.status, body: await res.json() };
-}
+const post = (pathname, body) => jsonRequest('POST', base + pathname, body);
+const get = (pathname) => jsonRequest('GET', base + pathname);
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 

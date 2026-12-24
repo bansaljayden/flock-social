@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const express = require('express');
 const http = require('node:http');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'advisor-offline-test-secret';
 
@@ -41,14 +42,7 @@ test.before(() => new Promise((resolve) => {
 }));
 test.after(() => new Promise((resolve) => server.close(resolve)));
 
-async function post(path, body) {
-  const res = await fetch(`${base}/api/venue/advisor/${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  return { status: res.status, body: await res.json() };
-}
+const post = (path, body) => jsonRequest('POST', `${base}/api/venue/advisor/${path}`, body);
 const ask = (question) => post('question', { question });
 const chip = (intentId) => post('ask', { intentId });
 

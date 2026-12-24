@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'advisor-cards-test-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -86,13 +87,7 @@ test.before(() => new Promise((resolve) => {
 }));
 test.after(() => new Promise((resolve) => { global.fetch = realFetch; server.close(() => resolve()); }));
 
-async function getCards() {
-  const res = await fetch(`${base}/api/venue/advisor/cards`);
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json };
-}
+const getCards = () => jsonRequest('GET', `${base}/api/venue/advisor/cards`);
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 const PLACE_ID = 'ChIJadvisortest0000000000000';

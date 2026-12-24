@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const express = require('express');
 const http = require('node:http');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'advisor-freetext-test-secret';
 
@@ -50,24 +51,10 @@ test.before(() => new Promise((resolve) => {
 }));
 test.after(() => new Promise((resolve) => server.close(resolve)));
 
-async function ask(question) {
-  const res = await fetch(`${base}/api/venue/advisor/question`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(typeof question === 'object' && question !== null && !Array.isArray(question)
-      ? question
-      : { question }),
-  });
-  return { status: res.status, body: await res.json() };
-}
-async function raw(body) {
-  const res = await fetch(`${base}/api/venue/advisor/question`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  return { status: res.status, body: await res.json() };
-}
+const raw = (body) => jsonRequest('POST', `${base}/api/venue/advisor/question`, body);
+const ask = (question) => raw(
+  typeof question === 'object' && question !== null && !Array.isArray(question) ? question : { question }
+);
 
 // The queue makes that visible in every test rather than hiding it behind a stub that
 // always replies.
