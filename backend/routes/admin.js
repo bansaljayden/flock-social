@@ -1,21 +1,14 @@
 const express = require('express');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
-// The venue half of the same idea. Both room names are defined in
-// sockets/handlers.js and neither is built by string interpolation here — a
-// route that spells a room name itself is how the two halves drift.
+// Room names are defined in sockets/handlers.js, never spelled here.
 const { emitToFlockMembers, emitToVenueContentViewers } = require('../sockets/handlers');
-// One definition of "this report has a federal reporting duty behind it",
-// shared with the alert path. See the note on the export in that file.
 const { isChildSafetyReason } = require('../services/moderationAlerts');
 const emailService = require('../services/emailService');
-// The age gate's own arithmetic, so "is this person a minor" means the same
-// thing on the moderation queue as it does at signup.
+// The same arithmetic signup uses.
 const { ageFromDob } = require('../utils/age');
-// The content types a plan delete keeps a copy of (migration 110): where the
-// evidence readers look once the live row is gone.
+// What a plan delete keeps a copy of (migration 110).
 const { PRESERVED_CONTENT_TYPES } = require('../utils/reportEvidence');
-// This is where it becomes visible.
 const { pushDeliveryStats, isPushConfigured } = require('../services/pushHelper');
 
 const router = express.Router();
@@ -31,9 +24,8 @@ function serialId(raw) {
   return n >= 1 && n <= INT4_MAX ? n : null;
 }
 
-// Digits only, and refused rather than coerced, because these two numbers are interpolated into
-// LIMIT and OFFSET: __tests__/adminEvidence.test.js wants a literal LIMIT on every admin list. What
-// reaches the template is a Number from this range check, never the request string.
+// Digits only, because these two go into LIMIT and OFFSET. What reaches the template is a Number
+// from this check, never the request's string.
 function pageParam(raw, { dflt, min, max }) {
   if (raw === undefined) return dflt;
   const s = String(raw);
@@ -58,13 +50,9 @@ function requireAdmin(req, res, next) {
 }
 router.use(requireAdmin);
 
-//   GET    /whoami     who is asking, and for a key, when it expires
-//   POST   /keys       mints a key: a signed-in session only, never a key. The
-//                      key is in this answer and in no other. From a session
-//                      that signed in within ADMIN_KEY_MINT_FRESH_SECONDS it
-//                      works at once (201); from an older one it is pending
-//                      (202) until the owner taps Approve in the email this
-//                      sends (routes/keyApproval.js).
+// POST /keys is for a signed-in session, never a key, and shows the key once. From a fresh sign-in
+// it works at once (201); otherwise it waits (202) for the owner to approve it by email
+// (routes/keyApproval.js).
 const adminKeys = require('../middleware/adminKeys');
 const adminKeyMail = require('../services/adminKeyMail');
 
@@ -114,8 +102,7 @@ router.post('/keys', async (req, res) => {
     const meta = adminKeys.keyMetadata(out.row);
     const mail = { to: req.user.email, name: req.user.name, keyName: meta.name, expiresAt: meta.expiresAt, ip: req.ip, at: meta.createdAt };
     if (!fresh) {
-      // The approval email is the only way this key ever works, so a key whose
-      // email did not go out is undone rather than handed out dead.
+      // Without that email the key can never work, so it is undone.
       const sent = await adminKeyMail.notify(
         adminKeyMail.sendKeyApproval,
         { ...mail, token: out.approvalToken, minutes: adminKeys.ADMIN_KEY_APPROVAL_MINUTES },
@@ -190,8 +177,7 @@ router.delete('/keys/:id', async (req, res) => {
 
 // POST /api/admin/waitlist/announce  { dry_run?: true }
 const WAITLIST_ANNOUNCE_BATCH = 100;
-// The row that tipped it keeps its stamp like the others: it is exactly as likely to have
-// been accepted as they are.
+// The row that tipped it keeps its stamp: it may have been accepted too.
 const WAITLIST_ANNOUNCE_UNKNOWN_LIMIT = 3;
 router.post('/waitlist/announce', async (req, res) => {
   try {
@@ -211,8 +197,7 @@ router.post('/waitlist/announce', async (req, res) => {
       return res.json({ dry_run: true, ...summary });
     }
 
-    // A launch mail whose button opens anything but the App Store listing is the wrong
-    // mail for an iOS launch.
+    // The button has to open the App Store listing.
     const launchUrl = emailService.waitlistLaunchUrl();
     if (!/^https:\/\/apps\.apple\.com\//.test(launchUrl)) {
       return res.status(409).json({
@@ -226,8 +211,8 @@ router.post('/waitlist/announce', async (req, res) => {
     let failed = 0;
     let unknown = 0;
     const unknownIds = [];
-    // A refusal or a suppressed address does not reset it, because neither shows that the
-    // provider is taking mail.
+    // A refusal or a suppressed address does not reset it: neither shows the provider is taking
+    // mail.
     let unknownSinceSent = 0;
     let stoppedEarly = false;
     let after = 0;
@@ -288,11 +273,9 @@ router.post('/waitlist/announce', async (req, res) => {
   }
 });
 
-// flock_message / dm A venue card carries its name, address and category in `venue_data`
-// (JSONB).
+// A venue card's text is in `venue_data` (JSONB).
 function venueCardSql(t) {
-  // NULLIF collapses a card with no usable strings to NULL, and `'…' || NULL`
-  // is NULL, so an empty venue_data adds no label rather than a bare prefix.
+  // NULL for a card with nothing to say, so there is never a bare prefix.
   return `('Venue card: ' || NULLIF(CONCAT_WS(' · ', ${t}.venue_data->>'name', ${t}.venue_data->>'addr', ${t}.venue_data->>'category'), ''))`;
 }
 
@@ -301,28 +284,20 @@ const CONTENT_TEXT_SQL = {
   dm: (t) => `NULLIF(CONCAT_WS(chr(10), NULLIF(${t}.message_text, ''), ${venueCardSql(t)}), '')`,
   story: (t) => `NULLIF(${t}.caption, '')`,
   venue_review: (t) => `NULLIF(CONCAT_WS(chr(10), NULLIF(${t}.text, ''), ('Owner reply: ' || NULLIF(${t}.venue_reply, ''))), '')`,
-  // The reply reported on its own (migration 114): the owner's words first,
-  // since they are what the report is about, then the review they answer.
+  // The owner's words first, then the review they answer (migration 114).
   venue_reply: (t) => `NULLIF(CONCAT_WS(chr(10), ('Owner reply: ' || NULLIF(${t}.venue_reply, '')), ('In answer to: ' || NULLIF(${t}.text, ''))), '')`,
-  // GET /public-promotions serves all
-  // FOUR of these columns to every user who opens the venue card, and a wordlist screen is not a substitute for a
-  // moderator being able to READ the field, because it catches slurs and not
-  // "text me at 555-0100".
+  // All four are public, and the wordlist does not catch "text me at 555-0100".
   venue_promotion: (t) => `NULLIF(CONCAT_WS(chr(10), NULLIF(CONCAT_WS(': ', ${t}.title, ${t}.description), ''), NULLIF(CONCAT_WS(' · ', ${t}.time_slot, ${t}.days), '')), '')`,
-  // All three are text the owner typed, so the queue shows all three: the wordlist
-  // catches slurs, not "text me at 555-0100".
+  // All three are typed by the owner.
   venue_event: (t) => `NULLIF(CONCAT_WS(chr(10), NULLIF(${t}.title, ''), NULLIF(CONCAT_WS(' · ', ${t}.event_date, ${t}.event_time), '')), '')`,
   // A guest has no account: the reported content IS the self-chosen name.
   guest_rsvp: (t) => `NULLIF(${t}.name, '')`,
-  // Every field a stranger can see: name, interests, bio, and the avatar (served by
-  // /reports/:id/image).
+  // Every field a stranger can see. The avatar is /reports/:id/image.
   profile: (t) => `NULLIF(CONCAT_WS(' / ', ${t}.name, NULLIF(ARRAY_TO_STRING(${t}.interests, ', '), ''), NULLIF(${t}.bio, '')), '')`,
 };
 
-// GET /api/admin/venues/tag-url?placeId=... is the URL to program onto a venue's NFC tag. A query
-// parameter, because every path id on this router is a serial (serialId).
-// Admin-only: the signature never changes, so a venue holding its own could vouch for its own
-// reviews.
+// The URL to program onto a venue's NFC tag. Admin only: the signature never changes, so a venue
+// holding its own could vouch for its own reviews.
 router.get('/venues/tag-url', async (req, res) => {
   try {
     const placeId = typeof req.query.placeId === 'string' ? req.query.placeId : '';
@@ -338,8 +313,7 @@ router.get('/venues/tag-url', async (req, res) => {
   }
 });
 
-// The fewest confirmed plans the Research tab's time to confirm is shown from.
-// Under it the server sends the count and no median.
+// Below this the server sends the count and no median.
 const TIME_TO_CONFIRM_MIN_PLANS = 10;
 
 router.get('/analytics', async (req, res) => {
@@ -355,8 +329,7 @@ router.get('/analytics', async (req, res) => {
       userStats,
       reliabilityDistribution,
     ] = await Promise.all([
-      // A plan started on the website is counted with the rest once an account has kept it,
-      // which routes/guest.js marks by writing 'kept' in web_ip_hash.
+      // A website plan counts once an account keeps it ('kept' in web_ip_hash).
       pool.query(
         `SELECT COUNT(*) FILTER (WHERE creator_id IS NOT NULL OR web_ip_hash IS NULL) AS count,
         COUNT(*) FILTER (WHERE web_ip_hash IS NOT NULL) AS web_started,
@@ -364,8 +337,7 @@ router.get('/analytics', async (req, res) => {
        FROM flocks`
       ),
 
-      // A plan confirmed before migration 102 and then cancelled has no stamp, so it
-      // still reads as unconfirmed.
+      // One confirmed before migration 102 and then cancelled has no stamp.
       pool.query(
         `SELECT
         COUNT(*) FILTER (WHERE status = 'completed' OR (status = 'cancelled' AND confirmed_at IS NOT NULL)) AS confirmed,
@@ -396,11 +368,7 @@ router.get('/analytics', async (req, res) => {
          AND confirmed_at >= (created_at AT TIME ZONE 'UTC')`
       ),
 
-      // stall_point is server-chosen today (routes/flocks.js picks one of five
-      // words), so this returns five rows — but that is a property of ANOTHER
-      // file, and "a route widened the set of values it writes and the thing
-      // reading them back did not hear about it" is the exact drift this codebase
-      // has now hit four times (003, 016, 017, and the guest_rsvp console gap).
+      // Bounded, though routes/flocks.js writes only five values today.
       pool.query(
         `SELECT stall_point, COUNT(*) AS count
        FROM research_analytics
@@ -421,9 +389,7 @@ router.get('/analytics', async (req, res) => {
        ORDER BY week DESC`
       ),
 
-      // People accounts only, here and in the reliability split below: role 'user' and
-      // not banned, the definition the Overview's People card uses
-      // (services/moneyHub.js).
+      // Role 'user' and not banned, as on the Overview's People card (services/moneyHub.js).
       pool.query(
         `SELECT COUNT(*) AS total_users,
         COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '7 days') AS new_this_week
@@ -464,8 +430,7 @@ router.get('/analytics', async (req, res) => {
       endedPlans: terminal,
       avgGroupSize: avgGroupSize.rows[0].avg_size ? parseFloat(avgGroupSize.rows[0].avg_size) : 0,
       budgetAdoptionRate: baTotal > 0 ? Math.round((parseInt(ba.with_budget) / baTotal) * 100) : 0,
-      // Withheld under the floor, here where the rule lives: a median of a
-      // handful of plans says more about those plans than about confirming.
+      // A median of a handful says more about those plans than about confirming.
       timeToConfirm: {
         medianHours: confirmedPlans >= TIME_TO_CONFIRM_MIN_PLANS && Number.isFinite(medianHours)
           ? Math.round(medianHours * 10) / 10 : null,
@@ -486,9 +451,8 @@ router.get('/analytics', async (req, res) => {
 
 // Moderation queue (A6) — Apple 1.2 / Google UGC.
 
-// GET /api/admin/reports?status=open&limit=200&offset=0 - moderation queue. Unhandled work (open +
-// under_review) oldest first, so the longest wait never falls off the window, then handled work
-// newest first. r.id breaks ties so paging is stable.
+// Unhandled work oldest first, so the longest wait never falls off, then handled work newest first.
+// r.id breaks ties so paging is stable.
 router.get('/reports', async (req, res) => {
   try {
     const { status } = req.query;
@@ -506,12 +470,7 @@ router.get('/reports', async (req, res) => {
       params.push(status);
       where = 'WHERE r.status = $1';
     }
-    // The queue returned the report row and two names, never the
-    // content being reported, so moderators were asked to hide or ban with no
-    // evidence in front of them. The lateral pulls the ONE reported item per
-    // report (nothing else from the thread) and the excerpt is capped so a
-    // 200-row queue stays a small response. Additive columns only — the
-    // existing dashboard keeps rendering unchanged.
+    // The one reported item, with a capped excerpt, so nobody has to act without seeing it.
     const result = await pool.query(
       `SELECT r.*, ru.name AS reporter_name,
               tu.name AS reported_user_name, tu.is_banned AS reported_user_banned,
@@ -657,16 +616,11 @@ router.get('/reports', async (req, res) => {
     const reports = result.rows;
     const hasMore = reports.length > limit;
     if (hasMore) reports.length = limit;
-    // Which rows carry a reporting duty, decided by the same function that
-    // decides which alert email says CHILD SAFETY in its subject line. Derived
-    // here rather than in the console for the reason every other map on this
-    // router is: a second copy of the rule in a different build is a copy that
-    // drifts, and this one drifting means a report with a statutory clock on it
-    // renders as an ordinary row.
+    // The function that puts CHILD SAFETY in the alert's subject, so the two cannot disagree about
+    // which reports have a legal clock.
     for (const row of reports) {
       row.child_safety = isChildSafetyReason(row.reason);
-      // The floor is 13 and the target audience is 15 to 22, so most of the queue is
-      // minors and a flag on every row would say nothing.
+      // Most of the audience is under 18, so a flag on every minor would say nothing.
       const reportedAge = ageFromDob(row.reported_user_dob);
       const reporterAge = ageFromDob(row.reporter_dob);
       row.reported_user_is_minor = reportedAge === null ? null : reportedAge < 18;
@@ -675,7 +629,6 @@ router.get('/reports', async (req, res) => {
       delete row.reported_user_dob;
       delete row.reporter_dob;
     }
-    // Counts for the queue header
     const counts = await pool.query(
       `SELECT status, COUNT(*)::int AS count FROM content_reports GROUP BY status`
     );
@@ -691,18 +644,14 @@ const REPORT_IMAGE_SOURCES = {
   flock_message: { table: 'messages', column: 'image_url' },
   dm: { table: 'direct_messages', column: 'image_url' },
   story: { table: 'stories', column: 'image_url' },
-  // A profile report carries no content_id; the reported content is the
-  // account, and the part of it that gets reported is the avatar.
+  // A profile report has no content_id. The avatar is what gets reported.
   profile: { table: 'users', column: 'profile_image_url', keyedOn: 'reported_user_id' },
 };
 
 const NO_IMAGE = 'That report has no image attached.';
 
-// Where both evidence readers look once the live row is gone: the copy a plan
-// delete keeps of a reported message or guest answer (migration 110,
-// utils/reportEvidence.js). It carries the original's own column names, so the
-// caller's select list, aliased `t`, reads it unchanged. Any other type has no
-// copy and answers as not found.
+// The copy a plan delete keeps (migration 110, utils/reportEvidence.js) has the original's column
+// names, so the caller's select list works on it unchanged.
 async function readPreservedCopy(report, rowId, selectList) {
   if (!PRESERVED_CONTENT_TYPES.includes(report.content_type)) return { rows: [] };
   return pool.query(
@@ -713,8 +662,7 @@ async function readPreservedCopy(report, rowId, selectList) {
 
 router.get('/reports/:id/image', async (req, res) => {
   try {
-    // Same id rule as PUT /reports/:id: a non-numeric id names no row, and a 500 here
-    // reads as "the console is broken" on the one screen a moderator needs to trust.
+    // An id that is not a number names no row.
     const reportId = serialId(req.params.id);
     if (reportId === null) return res.status(404).json({ error: 'Report not found' });
 
@@ -744,16 +692,14 @@ router.get('/reports/:id/image', async (req, res) => {
     const imageUrl = found.rows[0].image_url;
     if (!imageUrl) return res.status(404).json({ error: NO_IMAGE });
 
-    // Until now nothing distinguished a moderator who opened one report from one who
-    // enumerated the queue.
+    // So opening one report can be told from walking the queue.
     await pool.query(
       `INSERT INTO moderation_actions (report_id, moderator_id, action, content_type, content_id, reason)
        VALUES ($1, $2, 'evidence_viewed', $3, $4, 'image')`,
       [reportId, req.user.id, report.content_type, report.content_id]
     );
 
-    // Reported UGC, served to a moderator, sometimes from a minor's camera
-    // roll. It must not sit in a proxy or a browser cache.
+    // Reported content, sometimes a minor's photo: no proxy or browser cache.
     res.set('Cache-Control', 'no-store, private');
     res.json({
       reportId,
@@ -773,8 +719,7 @@ const REPORT_TEXT_SOURCES = {
   dm: { table: 'direct_messages' },
   story: { table: 'stories' },
   venue_review: { table: 'venue_reviews' },
-  // sameAuthor: read only while the reply's author is still the one the
-  // report named, the same binding the queue and the takedown use.
+  // sameAuthor: only while the reply is still the reported author's.
   venue_reply: { table: 'venue_reviews', sameAuthor: 'venue_reply_user_id' },
   venue_promotion: { table: 'venue_promotions' },
   venue_event: { table: 'venue_events' },
@@ -817,8 +762,6 @@ router.get('/reports/:id/content', async (req, res) => {
     );
     if (found.rows.length === 0) found = await readPreservedCopy(report, rowId, textOf);
     if (found.rows.length === 0) {
-      // Distinct from "no text": the row is gone, which is also the answer to
-      // why the card looked empty, and it names the action still available.
       return res.status(404).json({ error: 'That content no longer exists. Dismiss the report instead.' });
     }
     const { body, clipped, total_length: totalLength } = found.rows[0];
@@ -830,8 +773,7 @@ router.get('/reports/:id/content', async (req, res) => {
       [reportId, req.user.id, report.content_type, report.content_id]
     );
 
-    // Reported UGC, sometimes written by a minor, served to a moderator. It must
-    // not sit in a proxy or a browser cache — same rule as the image endpoint.
+    // No proxy or browser cache, as for the image.
     res.set('Cache-Control', 'no-store, private');
     res.json({
       reportId,
@@ -847,37 +789,26 @@ router.get('/reports/:id/content', async (req, res) => {
   }
 });
 
-// Who is told when content is taken down. Reviews and promotions go to the venue_content room,
-// which is joined with the card that shows them; the crowd room misses cards opened from a chat
-// or a search. Stories tell nobody, because the app has no story screen.
+// Reviews and promotions go to the venue_content room, which is joined with the card that shows
+// them. Stories tell nobody: the app has no story screen.
 const TAKEDOWN_TARGETS = {
   // Flock chat: the audience is the flock, not the author.
   flock_message: { table: 'messages', audience: 'flock_id, NULL::int AS notify_a, NULL::int AS notify_b, NULL::text AS place_id' },
-  // A DM has exactly two people who can see it, and both need to be told: the
-  // recipient so it leaves their thread, the author so a takedown is not silent.
+  // The recipient, so it leaves their thread, and the author, so a takedown is not silent.
   dm: { table: 'direct_messages', audience: 'NULL::int AS flock_id, sender_id AS notify_a, receiver_id AS notify_b, NULL::text AS place_id' },
   story: { table: 'stories', audience: 'NULL::int AS flock_id, user_id AS notify_a, NULL::int AS notify_b, NULL::text AS place_id' },
-  // The two public venue types. `google_place_id` is what addresses the room,
-  // and it is read out of the row being hidden rather than off the report, so
-  // it names the venue the content is actually attached to.
+  // `google_place_id` comes from the row being hidden, so it names the venue the content is on.
   venue_review: { table: 'venue_reviews', audience: 'NULL::int AS flock_id, user_id AS notify_a, NULL::int AS notify_b, google_place_id AS place_id' },
-  // `sameAuthor` binds the takedown to the reply the report named: a reply a
-  // later owner wrote over it is somebody else's words, and reads as gone.
+  // `sameAuthor`: a reply a later owner wrote over it is somebody else's words.
   venue_reply: { table: 'venue_reviews', audience: 'NULL::int AS flock_id, venue_reply_user_id AS notify_a, NULL::int AS notify_b, google_place_id AS place_id', column: 'venue_reply_hidden', sameAuthor: 'venue_reply_user_id' },
   venue_promotion: { table: 'venue_promotions', audience: 'NULL::int AS flock_id, venue_user_id AS notify_a, NULL::int AS notify_b, google_place_id AS place_id' },
   // venue_event: is_hidden added by migration 019.
   venue_event: { table: 'venue_events', audience: 'NULL::int AS flock_id, venue_user_id AS notify_a, NULL::int AS notify_b, google_place_id AS place_id' },
-  // A guest RSVP has no account behind it, so there is nobody personal to tell; the flock
-  // members watching the roster are the whole audience.
+  // A guest has no account to tell; the members watching the roster are the audience.
   guest_rsvp: { table: 'guest_rsvps', audience: 'flock_id, NULL::int AS notify_a, NULL::int AS notify_b, NULL::text AS place_id', alsoSet: 'retired_at = NULL, retired_user_id = NULL', alsoDue: 'retired_at IS NOT NULL', notRestorable: 'retired_at IS NOT NULL' },
 };
 
-// Deliberately NOT a push notification: services/pushHelper.js is a no-op
-// without FIREBASE_SERVICE_ACCOUNT and delivers nothing to a user with no
-// registered device, so a "warning" that rides only on push is a warning that
-// silently reaches nobody. Deliberately NOT an in-app notice either: there is
-// no notifications table and no screen that would render one, and inventing one
-// here would be claiming a surface that does not exist.
+// By email: push reaches nobody without a registered device, and the app has no notices screen.
 const WARN_SUBJECT = 'About your recent activity on Flock';
 
 const BAN_SUBJECT = 'Your Flock account has been banned';
@@ -964,13 +895,8 @@ function warnEmailHtml(name) {
   </div>`;
 }
 
-// An account deletion locks every report naming the account in id order and
-// only then the account row (routes/users.js, ACCOUNT_REPORT_LOCKS_SQL). A ban
-// took the account row first and the report second, so a ban racing the
-// reported account's own deletion could end up holding one each, and Postgres
-// broke the cycle with 40P01: a 500 for one of the two, for nothing either
-// could see. A takedown's sibling sweep had the same shape, holding this
-// report and then reaching, in scan order, reports the deletion already held.
+// The order an account deletion takes its locks in (routes/users.js ACCOUNT_REPORT_LOCKS_SQL). The
+// other order deadlocks.
 const MODERATION_REPORT_LOCKS_SQL = `SELECT id, reported_user_id FROM content_reports
    WHERE id = $1
       OR ($2::boolean AND content_type = $3 AND content_id = $4
@@ -978,15 +904,12 @@ const MODERATION_REPORT_LOCKS_SQL = `SELECT id, reported_user_id FROM content_re
    ORDER BY id
    FOR UPDATE`;
 
-// PUT /api/admin/reports/:id — take a moderation action:
-//   action ∈ 'hide' (take content down) | 'unhide' (put it back) | 'warn' |
-//            'ban' | 'unban' | 'dismiss'
+// 'hide' | 'unhide' | 'warn' | 'ban' | 'unban' | 'dismiss'
 router.put('/reports/:id', async (req, res) => {
   try {
     const reportId = serialId(req.params.id);
     if (reportId === null) return res.status(404).json({ error: 'Report not found' });
 
-    // Do not read it as a tested guard.
     const { action, reason } = req.body || {};
     if (!['hide', 'unhide', 'warn', 'ban', 'unban', 'dismiss'].includes(action)) {
       return res.status(400).json({ error: 'Invalid action' });
@@ -1038,10 +961,7 @@ router.put('/reports/:id', async (req, res) => {
       }
     }
 
-    // The mutation, the report resolution and the audit row were
-    // three independent pool.query calls. A failure between them could ban a
-    // user or hide content with NO audit record, or resolve a report that was
-    // never acted on. All three commit together or none of them do.
+    // The action, the resolution and the audit row commit together or not at all.
     const client = await pool.connect();
     let actionType;
     let banTargetId = null;
@@ -1062,25 +982,17 @@ router.put('/reports/:id', async (req, res) => {
 
       if (action === 'hide' || action === 'unhide') {
         const hiding = action === 'hide';
-        // hasOwnProperty for the same reason the image route uses it: a bare
-        // lookup answers 'constructor' and '__proto__' from the prototype chain
-        // with a truthy object, and `UPDATE undefined SET is_hidden` is a 500
-        // the moderator reads as "the takedown failed" instead of the honest
-        // refusal below. The content_reports CHECK makes it unreachable today.
+        // hasOwnProperty, or 'constructor' would find something on the prototype.
         const target = Object.prototype.hasOwnProperty.call(TAKEDOWN_TARGETS, report.content_type)
           ? TAKEDOWN_TARGETS[report.content_type]
           : null;
 
-        // A 'profile' report has no content to hide, so the action is refused rather than logged as
-        // done.
+        // Refused rather than logged as done.
         if (!target || !report.content_id) {
           refusal = {
             status: 400,
             error: report.content_type === 'profile'
-              // "or dismiss the report" on both halves because it is the one
-              // alternative that is always available: an un-hide can be reached
-              // on a report whose user was never banned, so offering only
-              // "unban" would name an action that does nothing.
+              // Dismissing is the one alternative that always works.
               ? `A profile report has no content to ${hiding ? 'hide' : 'restore'}. ${hiding ? 'Ban' : 'Unban'} the user or dismiss the report.`
               : `There is nothing to ${hiding ? 'hide' : 'restore'} on this report.`,
           };
@@ -1090,8 +1002,7 @@ router.put('/reports/:id', async (req, res) => {
             `UPDATE ${target.table} SET ${target.column || 'is_hidden'} = $1${target.alsoSet ? `, ${target.alsoSet}` : ''} WHERE id = $2 AND (COALESCE(${target.column || 'is_hidden'}, false) IS DISTINCT FROM $1${target.alsoDue ? ` OR ${target.alsoDue}` : ''})${!hiding && target.notRestorable ? ` AND NOT (${target.notRestorable})` : ''}${target.sameAuthor ? ` AND ${target.sameAuthor} IS NOT DISTINCT FROM $3::int` : ''} RETURNING ${target.audience}`,
             target.sameAuthor ? [hiding, report.content_id, report.reported_user_id] : [hiding, report.content_id]
           );
-          // Why nothing changed, when nothing did: gone, already in that state,
-          // or (an un-hide only) a row that may not be restored.
+          // Gone, already in that state, or (an un-hide only) not restorable.
           const unrestorableAsked = !hiding && Boolean(target.notRestorable);
           const stillRow = changed.rowCount === 0
             ? (await client.query(
@@ -1109,35 +1020,28 @@ router.put('/reports/:id', async (req, res) => {
           } else if (changed.rowCount === 0) {
             refusal = hiding
               ? { status: 404, error: 'That content no longer exists. Dismiss the report instead.' }
-              // Every refusal on this route leaves the moderator an action they can
-              // actually take.
+              // Every refusal names something the moderator can do.
               : { status: 404, error: 'That content no longer exists, so there is nothing to restore. Dismiss the report instead.' };
           } else {
             actionType = hiding ? 'content_hidden' : 'content_restored';
-            // Hiding the content closes every other open report about it in the same transaction,
-            // each with handled_by and resolved_at. The one content_hidden action row covers them
-            // all, so a takedown with two hundred reports does not bury the log.
+            // Closes every other open report about it in the same transaction. The one audit row
+            // covers them all.
             sweepSiblingReports = hiding;
             const row = changed.rows[0];
             audience = {
               flockId: row.flock_id ?? null,
-              // Nullable on purpose: messages.sender_id is ON DELETE SET NULL,
-              // and a guest RSVP has no account behind it at all.
+              // Nullable: a deleted sender, or a guest with no account.
               userIds: [row.notify_a, row.notify_b].filter((id) => id != null),
-              // `typeof` keeps audience.placeId `string | null` for anything that reads this object
-              // later. emitToVenueContentViewers refuses any other value as well.
               placeId: typeof row.place_id === 'string' ? row.place_id : null,
             };
           }
         }
       } else if (action === 'ban' || action === 'unban') {
-        // Same lie, same fix: without a reported user there is nobody to ban.
         if (!report.reported_user_id) {
           refusal = { status: 400, error: 'This report names no user, so there is nobody to ban or unban.' };
         } else {
           const banned = action === 'ban';
-          // Un-ban is deliberately NOT guarded: it is the recovery direction and it
-          // cannot lock anybody out.
+          // Un-ban is not guarded: it cannot lock anybody out.
           const changed = await client.query(
             banned
               ? `UPDATE users SET is_banned = true, banned_at = NOW()
@@ -1191,8 +1095,7 @@ router.put('/reports/:id', async (req, res) => {
             [req.user.id, report.content_type, report.content_id, reportId]
           );
           alsoResolved = swept.rowCount || 0;
-          // The follow-up names no outcome and no person, so it is safe to send to all of
-          // them, which is the case brigading makes.
+          // Names no outcome and no person, so it is safe to send to all of them.
           sweptReporterIds = [...new Set((swept.rows || []).map(r => r.reporter_id).filter(Boolean))].slice(0, 200);
         }
         await client.query(
@@ -1214,21 +1117,18 @@ router.put('/reports/:id', async (req, res) => {
       return res.status(refusal.status).json({ error: refusal.error });
     }
 
-    // Ban must bite NOW: the socket handshake checks is_banned once, so an established
-    // connection would otherwise keep working indefinitely.
+    // The handshake checks is_banned once, so an open connection has to be cut.
     if (banTargetId) {
       const io = req.app.get('io');
       if (io) io.in(`user:${banTargetId}`).disconnectSockets(true);
     }
 
-    // Told. Both after the commit, both best-effort, neither able to change
-    // the answer above. See BAN_SUBJECT and REPORT_FOLLOWUP_SUBJECT.
+    // Best effort, after the commit.
     if (banTargetId) {
       pool.query('SELECT name, email FROM users WHERE id = $1', [banTargetId])
         .then(async (r) => {
           const t = r.rows[0];
-          // An Apple account that hid its address has none to mail. Say in the log that the
-          // notice did not go.
+          // An Apple account that hid its address has none to mail.
           if (!t) return console.warn(`[MODERATION] ban notice for user ${banTargetId} not sent: the account is gone`);
           if (!emailService.isMailableAddress(t.email)) {
             return console.warn(`[MODERATION] ban notice for user ${banTargetId} not sent: no mailable address on the account`);
@@ -1241,8 +1141,7 @@ router.put('/reports/:id', async (req, res) => {
         .catch((e) => console.error(`[MODERATION] ban notice for user ${banTargetId} not sent: ${e.message}`));
     }
     if (newStatus === 'resolved') {
-      // Every reporter of this content, not only the one whose report the
-      // moderator happened to open.
+      // Every reporter, not only the one whose report was opened.
       const followUpIds = [reportId, ...sweptReporterIds.map(() => null)].filter(Boolean);
       pool.query(
         `SELECT u.name, u.email FROM content_reports r JOIN users u ON u.id = r.reporter_id WHERE r.id = ANY($1::int[])
@@ -1262,25 +1161,19 @@ router.put('/reports/:id', async (req, res) => {
         .catch((e) => console.error(`[MODERATION] reporter follow-up for report ${reportId} not sent: ${e.message}`));
     }
 
-    // How far this reaches depends entirely on the TAKEDOWN_TARGETS entry, and
-    // for story it reaches the author and nobody else. The table up there lists
-    // which is which and why that one stays narrow; do not read the paragraph
-    // above as a promise that every viewer is told.
+    // Who hears is in TAKEDOWN_TARGETS above.
     if (audience) {
       try {
         const io = req.app.get('io');
         if (io) {
           const event = actionType === 'content_hidden' ? 'content_removed' : 'content_restored';
-          // No moderator id, no reason, no reporter: the reason is free text a
-          // moderator wrote for other moderators, and the reporter's identity
-          // is the one thing a report must never hand to the reported.
+          // No moderator, reason or reporter: a report must never hand its author to the reported.
           const payload = {
             contentType: report.content_type,
             contentId: report.content_id,
             flockId: audience.flockId,
           };
-          // Membership is re-read at emit time by emitToFlockMembers, so this cannot
-          // reach someone whose membership has already ended.
+          // Membership is read again as it is sent.
           const already = new Set();
           if (audience.flockId != null) {
             for (const id of await emitToFlockMembers(io, audience.flockId, event, payload)) {
@@ -1291,25 +1184,19 @@ router.put('/reports/:id', async (req, res) => {
             if (already.has(uid)) continue;
             io.to(`user:${uid}`).emit(event, payload);
           }
-          // The venue card viewers, LAST — the author is owed the notice whatever happens
-          // to the room emit, and this one is addressed to a room rather than to a list
-          // of ids.
+          // Last, so the author is told whatever happens to the room.
           if (audience.placeId) {
             emitToVenueContentViewers(io, audience.placeId, event, payload);
           }
         }
       } catch (emitErr) {
-        // A socket failure must not turn that into a 500 that tells the moderator to try
-        // the takedown again.
+        // A socket failure must not tell the moderator to try again.
         console.error('Takedown notify failed (the action itself committed):', emitErr);
       }
     }
 
-    // A takedown retires the pin too (migration 068). Every pin read drops a
-    // hidden message, so its pin row stayed where nobody could see it to
-    // unpin it, holding one of the flock's three seats, and the members'
-    // pinned bar was never told it had changed. The row goes and the list is
-    // sent again, filtered per member by routes/messages.js broadcastPins.
+    // The pin goes too (migration 068), or it holds one of three seats where nobody can see it to
+    // unpin it.
     if (audience && action === 'hide' && report.content_type === 'flock_message' && report.content_id) {
       try {
         const unpinned = await pool.query(
@@ -1333,11 +1220,9 @@ router.put('/reports/:id', async (req, res) => {
   }
 });
 
-// POST /api/admin/web-plans/:ref/takedown — take down a plan started on the website that no
-// account has kept. :ref is the plan's id or the token in its link. The link stops working and
-// the plan is cancelled; services/flockSweep.js deletes it 30 days after its time. Nobody is told:
-// the plan has no members, and its page answers 404 from here on.
-// A token carries a letter, so a number too large to be an id is never looked up as one.
+// For a website plan no account has kept. :ref is its id or its link's token, which always has a
+// letter. The link stops working and services/flockSweep.js deletes the plan 30 days after its
+// time.
 const WEB_PLAN_LINK_TOKEN = /^(?=.*[A-Za-z])[A-Za-z0-9]{8,64}$/;
 const NO_WEB_PLAN = 'Web plan not found';
 
@@ -1412,9 +1297,8 @@ router.post('/web-plans/:ref/takedown', async (req, res) => {
   }
 });
 
-// GET /api/admin/web-plans — the plans started on the website that no account has kept, newest
-// first, each with the path of its page. A plan taken down stays listed, cancelled and with no link,
-// until the sweep deletes it.
+// Website plans no account has kept, newest first. One taken down stays listed until the sweep
+// deletes it.
 const WEB_PLAN_LIST_LIMIT = 100;
 
 router.get('/web-plans', async (req, res) => {
@@ -1457,9 +1341,8 @@ router.get('/web-plans', async (req, res) => {
 router.get('/venues/unverified', async (req, res) => {
   try {
     const result = await pool.query(
-      // Claims whose owner pressed "Request verification" come first, oldest request
-      // first, so whoever has waited longest cannot fall off the window. The rest, junk
-      // included, follow newest first.
+      // Requested ones first, oldest request first, so nobody who has waited falls off. Then the
+      // rest, newest first.
       `SELECT vp.id, vp.user_id, vp.business_name, vp.location, vp.google_place_id,
               vp.created_at, vp.verification_requested_at, u.email
        FROM venue_profiles vp JOIN users u ON u.id = vp.user_id
@@ -1484,8 +1367,6 @@ const { decideVenueClaim, notifyVerificationDecided } = require('../services/ven
 
 router.put('/venues/:profileId/verify', async (req, res) => {
   try {
-    // venue_profiles.id is a SERIAL integer, so anything that is not all digits names no
-    // row.
     const profileId = serialId(req.params.profileId);
     if (profileId === null) return res.status(404).json({ error: 'Venue profile not found' });
     const payload = req.body || {};
@@ -1493,8 +1374,7 @@ router.put('/venues/:profileId/verify', async (req, res) => {
       return res.status(400).json({ error: 'verified must be true or false' });
     }
     const verified = payload.verified !== false;
-    // A verify names the listing that was checked, because an owner can point their claim at
-    // another place at any time. Without it, approving place A could verify them for place B.
+    // The listing that was checked, because the owner can point the claim elsewhere at any time.
     let reviewedPlaceId = null;
     if (verified) {
       if (!('googlePlaceId' in payload)) {
@@ -1543,9 +1423,7 @@ router.put('/venues/:profileId/verify', async (req, res) => {
       });
     }
 
-    // Expired and cancelled now, immediately rather than at the period end
-    // (services/venueBilling.js stopRoostForRevokedClaim says why that is the fairer of
-    // the two).
+    // At once, not at the period's end (stopRoostForRevokedClaim in services/venueBilling.js).
     let roost = null;
     if (!verified && row.owner_user_id != null) {
       try {
@@ -1575,8 +1453,7 @@ router.put('/venues/:profileId/verify', async (req, res) => {
       + 'The decision itself is committed and recorded in moderation_actions.'
     ));
   } catch (err) {
-    // Two admins verifying rival claims on the same place at the same instant both see an
-    // empty `blocked`, and the unique index decides.
+    // Two rival claims verified at once both see an empty `blocked`; the unique index decides.
     if (err && err.code === '23505') {
       return res.status(409).json({
         error: 'Another account is already the verified owner of that Google place. Un-verify that claim first.',
@@ -1596,17 +1473,15 @@ const GRANT_REASONS = ['founding_comp', 'paid', 'admin', 'demo'];
 
 const MAX_GRANT_DAYS = 1095; // three years. Longer than that, say null and mean it.
 
-// Calendar months, not 30-day blocks: "free until February" is the promise the venue
-// heard, and 183 days is not that sentence.
+// Calendar months: venues are told "free until February".
 function monthsFromNow(months) {
   const d = new Date();
   d.setUTCMonth(d.getUTCMonth() + months);
   return d;
 }
 
-// POST /api/admin/venues/:userId/tier - comp or change a venue's tier. One statement writes the
-// cache (venue_profiles.tier), the grant the gate reads (venue_subscriptions, migration 040) and
-// the moderation_actions row, so they cannot half-fail.
+// One statement writes the cached tier, the grant the gate reads (venue_subscriptions) and the
+// audit row.
 router.post('/venues/:userId/tier', async (req, res) => {
   try {
     const { tier, reason, grantReason, expiresAt, durationDays } = req.body || {};
@@ -1616,8 +1491,7 @@ router.post('/venues/:userId/tier', async (req, res) => {
     if (grantReason !== undefined && grantReason !== null && !GRANT_REASONS.includes(grantReason)) {
       return res.status(400).json({ error: 'grantReason must be one of ' + GRANT_REASONS.join(', ') });
     }
-    // Two ways to say the same thing, so saying both is a mistake worth
-    // refusing rather than quietly resolving in one of their favours.
+    // Two ways to say the same thing, so both at once is refused.
     if (expiresAt !== undefined && durationDays !== undefined) {
       return res.status(400).json({ error: 'send expiresAt or durationDays, not both' });
     }
@@ -1637,16 +1511,14 @@ router.post('/venues/:userId/tier', async (req, res) => {
       if (Number.isNaN(parsed.getTime())) {
         return res.status(400).json({ error: 'expiresAt must be an ISO date string or null' });
       }
-      // A grant that has already expired is not a grant, it is a downgrade
-      // written the confusing way. Say tier free instead.
+      // Already expired is a downgrade; say tier free.
       if (parsed.getTime() <= Date.now()) {
         return res.status(400).json({ error: 'expiresAt is in the past. To remove a tier, set tier to free.' });
       }
       endsAt = parsed;
     }
 
-    // The founding default, applied ONLY when nobody named a date, and only to a grant
-    // that does not already have one (the COALESCE in the upsert).
+    // Only when nobody named a date and the grant has none (the COALESCE in the upsert).
     const foundingDefault = !expirySpecified && grantReason === 'founding_comp' && tier !== 'free';
     if (foundingDefault) endsAt = monthsFromNow(FOUNDING_COMP_MONTHS);
     if (reason !== undefined && reason !== null) {
@@ -1657,12 +1529,10 @@ router.post('/venues/:userId/tier', async (req, res) => {
         return res.status(400).json({ error: 'reason is too long (max 1000 characters)' });
       }
     }
-    // A non-numeric :userId reached Postgres as NaN and came back a 500; users.id
-    // is an integer key, so a non-digit id names no venue owner — 404, not 500.
+    // An id that is not a number names nobody.
     const targetUserId = serialId(req.params.userId);
     if (targetUserId === null) return res.status(404).json({ error: 'Venue profile not found' });
-    // The tri-state above preserves the stored date when nobody named one, which is right
-    // while the grant is live.
+    // Keeping the stored date is right only while the grant is live.
     const needsLiveGrant = !expirySpecified && !foundingDefault && tier !== 'free';
     const result = await pool.query(
       `WITH old AS (
@@ -1745,8 +1615,7 @@ router.post('/venues/:userId/tier', async (req, res) => {
     );
     // No `old` row at all: this user has no venue profile.
     if (result.rows.length === 0) return res.status(404).json({ error: 'Venue profile not found' });
-    // The grant on file has ended and nobody said when the new one does: the
-    // `lapsed` CTE stopped the write. Say when it ended and what to send.
+    // The `lapsed` CTE stopped the write: say when the grant ended and what to send.
     const { lapsed_at: lapsedAt, has_live: hasLive, ...row } = result.rows[0];
     if ((row.id === null || row.id === undefined) && needsLiveGrant && lapsedAt) {
       return res.status(400).json({
@@ -1773,7 +1642,6 @@ router.post('/venues/:userId/tier', async (req, res) => {
   }
 });
 
-// GET /api/admin/moderation-actions — audit log
 router.get('/moderation-actions', async (req, res) => {
   try {
     // A bound boolean, not string-built SQL.
@@ -1794,19 +1662,11 @@ router.get('/moderation-actions', async (req, res) => {
   }
 });
 
-// GET /api/admin/costs — what Flock costs, in three clearly separated kinds
-//
-// What the numbers are worth, said here as well as in the payload, because
-// somebody will read this route before they read the panel:
-//   * The Postgres ledgers (advisor_spend, advisor_venue_spend,
-//     venue_digest_sends) are durable. They survive deploys and replicas and
-//     they add up over a month.
+// The Postgres ledgers survive a deploy and add up over a month; the in-memory meters start again
+// with the process.
 const costModel = require('../services/costModel');
-// The owner's money hub: revenue, costs, prices and the expense list. See the
-// routes at the bottom of this file and services/moneyHub.js.
 const moneyHub = require('../services/moneyHub');
-// boolFlag is the one reader of PAYWALL_ENABLED and VENUE_BILLING_ENABLED, so the
-// plans block below reports the same truth the entitlement gates enforce.
+// The reader the entitlement gates use.
 const { boolFlag } = require('../services/entitlements');
 const birdieUsage = require('../services/birdieUsage');
 const { placesBudgetStatus } = require('../utils/placesBudget');
@@ -1816,12 +1676,10 @@ const advisorPhrasing = require('../services/advisorPhrasing');
 const advisorPrompt = require('../services/advisorPrompt');
 const advisorFreeText = require('../services/advisorFreeText');
 
-// A constant rather than a query because nothing has ever been charged, so there is no
-// row anywhere that knows it.
+// Nothing has been charged, so no row knows it.
 const VENUE_PRICE_USD = 99;
 
-// The per-venue spend table is one row per venue per day. Bounded like every
-// other list on this router.
+// One row per venue per day.
 const COST_VENUE_LIMIT = 25;
 
 // The estimator convention shared by birdieUsage and advisorPhrasing.
@@ -1837,8 +1695,6 @@ function meterOrNull(read) {
   }
 }
 
-// The same guard for a meter that reads a block rather than one count, and it exists
-// because meterOrNull silently ate one.
 function meterBlockOrNull(read) {
   try {
     const v = read();
@@ -1848,8 +1704,6 @@ function meterBlockOrNull(read) {
   }
 }
 
-// Validation is by hand, like the tier route above; the expense routes at the bottom of
-// this file use express-validator.
 router.post('/costs/reconciled', async (req, res) => {
   try {
     const { id, usdPerMonth, asOf, note } = req.body || {};
@@ -1857,8 +1711,7 @@ router.post('/costs/reconciled', async (req, res) => {
     if (typeof id !== 'string' || !known.includes(id)) {
       return res.status(400).json({ error: 'id must be one of ' + known.join(', ') });
     }
-    // A missing amount is a refusal, and a bill of nothing has to be typed as 0 on
-    // purpose.
+    // A bill of nothing has to be typed as 0.
     if (usdPerMonth === null || usdPerMonth === undefined || usdPerMonth === '' || typeof usdPerMonth === 'boolean') {
       return res.status(400).json({ error: 'usdPerMonth is required' });
     }
@@ -1897,12 +1750,10 @@ router.get('/costs', async (req, res) => {
   const today = businessToday();
   const reconciledBlock = await costModel.readReconciled(pool);
 
-  // -- In-memory meters, turned into plain counts -----------------------------
   const birdieTokensToday = meterOrNull(() => birdieUsage.geminiSpendStatus(null).globalUsed);
   const placesCallsToday = meterOrNull(() => placesBudgetStatus(null).globalUsed);
-  // The photo proxy's share of that same in-memory count. The durable photo
-  // count below is the whole UTC day, so it cannot be subtracted from a ledger
-  // that started again at the last deploy; this one can.
+  // From the same in-memory count, so it can be subtracted from it. The durable photo count covers
+  // the whole UTC day.
   const placesPhotoCallsThisProcess = meterOrNull(() => placesBudgetStatus(null).photoUsed);
   // The photo meter is with the durable ledgers below (places_photo_spend).
   const visionCallsToday = meterOrNull(() => visionBudgetStatus(null).globalUsed);
@@ -1915,13 +1766,10 @@ router.get('/costs', async (req, res) => {
     () => require('../services/mlPredictor').eventBudgetStatus().globalUsed
   );
 
-  // Display only, never a gate, same rule as every meter above it.
   const predictionCoverage = meterBlockOrNull(
     () => require('../services/mlPredictor').predictionCoverage()
   );
 
-  // Durable ledgers Each read is independent: one unavailable table leaves that line
-  // unmeasured rather than emptying the panel.
   const safe = async (fn) => {
     try {
       return await fn();
@@ -1989,8 +1837,7 @@ router.get('/costs', async (req, res) => {
     return Number(r.rows[0] && r.rows[0].n) || 0;
   });
 
-  // A zero on any of these rows is ambiguous on its own and the flags are what
-  // disambiguate it.
+  // A zero here means nothing without the flags.
   const venueTierCounts = await safe(async () => {
     const r = await pool.query(
       `SELECT tier, COUNT(*)::int AS n FROM venue_profiles GROUP BY tier`
@@ -2021,7 +1868,6 @@ router.get('/costs', async (req, res) => {
   const advisorModel = advisorPhrasing.advisorModel();
   const birdieModel = process.env.BIRDIE_MODEL || 'gemini-3.5-flash-lite';
 
-  // -- COUNTS go to the observed builder. No limit is in this object. ---------
   const observed = costModel.buildObserved({
     onDate: today,
     birdieTokensToday,
@@ -2044,7 +1890,6 @@ router.get('/costs', async (req, res) => {
     digestEmailsMonth,
   });
 
-  // -- LIMITS go to the worst-case builder. No count is in this object. -------
   const worstCase = costModel.buildWorstCase({
     onDate: today,
     birdieGlobalDailyTokens: birdieUsage.GLOBAL_DAILY_TOKENS,
@@ -2068,8 +1913,7 @@ router.get('/costs', async (req, res) => {
     ),
   });
 
-  // The busiest venue this month is the one worth pricing, because it is the only one
-  // whose number is not zero.
+  // The only one whose number is not zero.
   const topVenue = venueSpend && venueSpend.length > 0 ? venueSpend[0] : null;
 
   const venueUnitEconomics = costModel.buildVenueUnitEconomics({
@@ -2079,8 +1923,7 @@ router.get('/costs', async (req, res) => {
     advisorModel,
     advisorPromptTokens,
     advisorMaxOutputTokens,
-    // The free-text half of the same surface: the highest output fraction of
-    // any advisor call, and what sets the top of the per-venue cost band.
+    // Sets the top of the per-venue cost band.
     advisorAdvicePromptTokens,
     advisorAdviceMaxOutputTokens,
     observedTokensMonth: topVenue ? topVenue.tokens : null,
@@ -2117,11 +1960,9 @@ router.get('/costs', async (req, res) => {
         Object.entries(costModel.RATES).map(([k, v]) => [k, v.source])
       ),
     },
-    // The photo budget, whole, because it is the one ceiling in this panel that a person
-    // is expected to RAISE rather than merely watch.
+    // Whole, because this ceiling is one to raise and not only to watch.
     photoBudget: photoSpend,
-    // How often the trained model actually answers, at the top level, because it is not a
-    // cost.
+    // At the top level, because it is not a cost.
     predictionCoverage,
     // Every outside thing Flock depends on, including the ones that cost nothing.
     dependencies: costModel.buildDependencies({
@@ -2129,8 +1970,7 @@ router.get('/costs', async (req, res) => {
       birdieModel,
       advisorModel,
     }),
-    // The photo brake is passed as a LIMIT, read from the constant rather than from the
-    // ledger status, so it still arrives when Postgres is down.
+    // From the constant, so it arrives when Postgres is down.
     googleQuotas: costModel.buildGoogleQuotas({
       photoBurstPerDay: require('../services/photoStore').PHOTO_FETCH_BURST_PER_DAY,
     }),
@@ -2149,8 +1989,6 @@ router.get('/costs', async (req, res) => {
       venueTiers: venueTierCounts,
       venuePriceUsd: VENUE_PRICE_USD,
       venueBillingEnforced: boolFlag('VENUE_BILLING_ENABLED'),
-      // What Roost actually gates today, named by route rather than by
-      // brochure. These are the only requirePro call sites in the codebase.
       proGates: [
         'GET /api/venue/advisor/cards',
         'GET /api/venue/advisor/questions',
@@ -2160,25 +1998,17 @@ router.get('/costs', async (req, res) => {
         'GET /api/venue-dashboard/strip',
         'GET /api/venue-dashboard/this-week',
       ],
-      // The consumer side. One writer, routes/revenuecat.js, which refuses every event
-      // while its webhook secret is unset, blank or too short.
+      // Written only by routes/revenuecat.js, which refuses everything without its webhook secret.
       consumerPremium,
       consumerPaywallEnabled: boolFlag('PAYWALL_ENABLED'),
       revenuecatConfigured: Boolean(require('./revenuecat').configuredSecret()),
     },
-    // Said in the payload, not only in the panel, so an API reader cannot miss
-    // it either.
     disclaimer:
       'observed is priced from meters and is an estimate of a bill, not a bill. worstCase is what ceilings permit and nothing has ever reached one. reconciled holds the only figures a human has read off a vendor bill.',
   });
 });
 
-// GET /api/admin/money: every dollar in and out, and the steps only the operator can take.
-// services/moneyHub.js owns it; this route passes the one price only this file can read
-// (VENUE_PRICE_USD) and the refresh request.
-// External reads are cached for a few minutes and the served-forecast check for an hour. The
-// payload is counts and sums: never a customer, and never a variable's value, only whether it is
-// set.
+// services/moneyHub.js owns it. Counts and sums only: never a customer, never a variable's value.
 router.get('/money', async (req, res) => {
   try {
     const hub = await moneyHub.buildMoneyHub({
@@ -2193,12 +2023,8 @@ router.get('/money', async (req, res) => {
   }
 });
 
-// One row per bill the company pays that costModel.js does not carry: the
-// tools the app is built with, legal and company costs, and anything else the
-// owner pastes in from his own invoices. Amounts arrive here and nowhere in
-// code. Validated with express-validator; the shape checks come first because
-// validators coerce, and `["Railway"]` would otherwise pass as a vendor name
-// and reach Postgres as an array (the same trap routes/flocks.js documents).
+// Bills costModel.js does not carry. Shape is checked first: validators read `["Railway"]` as a
+// name.
 const { body, validationResult } = require('express-validator');
 const { stripHtml } = require('../utils/sanitize');
 
@@ -2217,12 +2043,10 @@ function normalizeExpenseBody(req, res, next) {
   next();
 }
 
-// The same rules for one bill (prefix '') and for each bill in an import
-// (prefix 'expenses.*.').
+// For one bill (prefix '') and for each in an import ('expenses.*.').
 function expenseRules(prefix) {
   const f = (name) => body(`${prefix}${name}`);
-  // A new chain on every call: an express-validator chain is a builder, and
-  // two rules added to one instance would both run twice.
+  // A new chain each call: a chain is a builder, and shared rules would run twice.
   const whole = () => (prefix ? body(prefix.replace(/\.$/, '')) : body());
   const optionalText = (name, max) => f(name)
     .optional({ values: 'null' })
@@ -2261,28 +2085,24 @@ function expenseRules(prefix) {
     f('renewsOn')
       .optional({ values: 'null' })
       .custom(moneyHub.isYmd).withMessage('renewsOn must be a date, YYYY-MM-DD'),
-    // The day a bill set to end stops (migration 117). Any date: a bill that
-    // already ended is recorded as one.
+    // Migration 117. May be in the past.
     f('endsOn')
       .optional({ values: 'null' })
       .custom(moneyHub.isYmd).withMessage('endsOn must be a date, YYYY-MM-DD'),
     f('active').optional({ values: 'null' }).custom((v) => typeof v === 'boolean').withMessage('active must be true or false'),
     f('verified').optional({ values: 'null' }).custom((v) => typeof v === 'boolean').withMessage('verified must be true or false'),
-    // Money back rather than a charge (migration 096). The amount stays a
-    // positive figure; the flag is what turns it into a subtraction.
+    // The amount stays positive; the flag makes it a subtraction (migration 096).
     f('isCredit').optional({ values: 'null' }).custom((v) => typeof v === 'boolean').withMessage('isCredit must be true or false'),
     optionalText('note', 500),
     f('replacesLine')
       .optional({ values: 'null' })
       .custom((v) => isText(v) && EXPENSE_CODE_LINES.includes(v))
       .withMessage(`replacesLine must be one of ${EXPENSE_CODE_LINES.join(', ')}`),
-    // A refund has no code figure to stand in for, and the table refuses the
-    // pair too (business_expenses_credit_line_check), so say it here as a 400.
+    // The table refuses the pair too (business_expenses_credit_line_check).
     whole()
       .custom((item) => !(isPlainObject(item) && item.isCredit === true && item.replacesLine))
       .withMessage('a credit cannot count instead of a code line; leave replacesLine empty'),
-    // A one-time charge was paid once and has nothing to end; the table
-    // refuses the pair too (business_expenses_ends_on_check).
+    // The table refuses the pair too (business_expenses_ends_on_check).
     whole()
       .custom((item) => !(isPlainObject(item) && item.cadence === 'one_time' && item.endsOn))
       .withMessage('a one-time charge has nothing to end; leave endsOn empty'),
@@ -2303,8 +2123,6 @@ function expenseValidationFailure(req, res) {
   return true;
 }
 
-// The list, newest decisions first within each kind. Bounded like every list
-// on this router.
 router.get('/expenses', async (req, res) => {
   try {
     const expenses = await moneyHub.readExpenses(pool);
@@ -2332,8 +2150,7 @@ router.get('/expenses/export', async (req, res) => {
   }
 });
 
-// The same vendor, product and cadence, and the same side (charge or credit), is the same
-// bill (business_expenses_bill_key, migrations 080 and 096).
+// The same vendor, product, cadence and side is the same bill (business_expenses_bill_key).
 const DUPLICATE_BILL = 'That bill is already on the list: same vendor, product, how often, and charge or credit. Edit that row, or give this one a different product name.';
 const isDuplicateBill = (err) => !!err && err.code === '23505' && err.constraint === 'business_expenses_bill_key';
 
@@ -2350,8 +2167,7 @@ router.post('/expenses', normalizeExpenseBody, expenseRules(''), async (req, res
   }
 });
 
-// The dashboard always holds the full row, so an edit and a deactivate are the same write
-// with different fields, and one static statement serves both.
+// The dashboard sends the whole row, so an edit and a deactivate are one write.
 router.put('/expenses/:id', normalizeExpenseBody, expenseRules(''), async (req, res) => {
   try {
     const id = serialId(req.params.id);
@@ -2368,8 +2184,7 @@ router.put('/expenses/:id', normalizeExpenseBody, expenseRules(''), async (req, 
   }
 });
 
-// For a row entered by mistake. A bill that stopped is deactivated instead,
-// which keeps it on the list.
+// For a mistake. A bill that stopped is deactivated instead.
 router.delete('/expenses/:id', async (req, res) => {
   try {
     const id = serialId(req.params.id);
@@ -2410,8 +2225,7 @@ router.post(
   }
 );
 
-// "Add to the list" writes it as a bill of the kind chosen; "Not a Flock bill" sets it aside, and
-// so do later receipts for the same product from the same sender.
+// "Not a Flock bill" also sets aside later receipts for the same product from the same sender.
 const receiptInbox = require('../services/receiptInbox');
 
 router.post(
@@ -2452,11 +2266,6 @@ router.post('/email-receipts/:id/dismiss', async (req, res) => {
 });
 
 module.exports = router;
-// Exposed for __tests__/adminEvidence.test.js, which diffs CONTENT_TEXT_SQL and
-// REPORT_TEXT_SOURCES against routes/moderation.js's VALID_CONTENT_TYPES — the
-// same drift guard safetyFlow.test.js runs against the migration and
-// moderationConsoleContract.test.js runs against the console. A property on the
-// router changes nothing about the mount in server.js.
 module.exports.__test = {
   CONTENT_TEXT_SQL,
   VENUE_PRICE_USD,
@@ -2468,7 +2277,5 @@ module.exports.__test = {
   QUEUE_LIMIT_DEFAULT,
   QUEUE_LIMIT_MAX,
   QUEUE_OFFSET_MAX,
-  // For __tests__/flockTransactionIntegrity.test.js, which checks a moderation
-  // action racing an account deletion waits on this statement.
   MODERATION_REPORT_LOCKS_SQL,
 };
