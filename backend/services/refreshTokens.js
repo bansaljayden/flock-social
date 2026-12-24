@@ -41,7 +41,6 @@ const INSERT_REFRESH_SQL =
   `INSERT INTO refresh_tokens (user_id, family_id, parent_id, token_hash, token_version, auth_time, expires_at)
    VALUES ($1, $2, $3, $4, $5, to_timestamp($6::double precision), NOW() + make_interval(days => $7::int))`;
 
-// Write one credential and return it.
 async function insertRefreshToken(db, { userId, familyId, parentId, tokenVersion, authTime }) {
   const raw = mintRefreshToken();
   await db.query(INSERT_REFRESH_SQL, [
@@ -70,7 +69,6 @@ async function issueSession(user, { authTime } = {}) {
   return refreshToken ? { token, refreshToken } : { token };
 }
 
-// Trade a refresh credential for a new access token and its successor.
 async function exchangeRefreshToken(raw) {
   if (!isRefreshTokenShape(raw)) return { ok: false, status: 401, reason: 'invalid' };
   const tokenHash = hashRefreshToken(raw);
@@ -145,7 +143,6 @@ async function exchangeRefreshToken(raw) {
       }
     } else {
       if (row.parent_id !== null) {
-        // The first use of this credential.
         const forked = await client.query(
           `SELECT 1 FROM refresh_tokens
             WHERE parent_id = $1 AND id <> $2 AND rotated_at IS NOT NULL
@@ -204,7 +201,6 @@ async function revokeRefreshFamily(raw, userId) {
   return result.rowCount || 0;
 }
 
-// Delete credentials that can never be presented successfully again, for every account.
 async function pruneExpiredRefreshTokens(batch = REFRESH_PRUNE_BATCH) {
   let total = 0;
   for (;;) {

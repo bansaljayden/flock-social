@@ -189,7 +189,6 @@ async function readWaiting(db, want) {
   return found && Array.isArray(found.rows) && found.rows[0] ? found.rows[0] : null;
 }
 
-// Why this row is not mailed, or null when it is.
 function refusal(row) {
   if (!row) return 'not_eligible';
   if (!emailService.isMailableAddress(row.to_email)) return 'unmailable';
@@ -236,7 +235,6 @@ function linkFor(kind, row, flockId) {
   return `${web}/app?tab=requests`;
 }
 
-// What the caller asked for, as ids, or null.
 function wanted(userId, data) {
   const kind = data && data.type ? String(data.type) : '';
   if (!KINDS.has(kind)) return { skipped: 'kind' };

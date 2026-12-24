@@ -28,7 +28,6 @@ const WEB_PLAN_START_KEEP_HOURS = 48;
 const SWEEP_BATCH_SIZE = 500;
 const SWEEP_MAX_BATCHES = 20;
 
-/** Hours after `event_time` a confirmed flock is considered finished. */
 function graceHours() {
   const raw = process.env.FLOCK_COMPLETE_AFTER_HOURS;
   if (raw === undefined || raw === null || String(raw).trim() === '') return DEFAULT_GRACE_HOURS;
@@ -49,7 +48,6 @@ function flockSweepEnabled() {
 // The guest names an open report points at are copied first, as a plan delete does.
 const PRESERVE_PURGED_PLAN_CONTENT_SQL = reportedPlanContentInsert((col) => `${col} = ANY($1::int[])`);
 
-/** Delete the web plans nobody kept. Resolves to how many went. */
 async function purgeUnclaimedWebPlans() {
   let gone = 0;
   for (let batch = 0; batch < SWEEP_MAX_BATCHES; batch++) {
@@ -93,7 +91,6 @@ async function purgeUnclaimedWebPlans() {
   return gone;
 }
 
-/** Delete the counted starts no limit reads any more. Resolves to how many went. */
 async function purgeOldWebPlanStarts() {
   const client = await pool.connect();
   try {
@@ -120,7 +117,6 @@ const HOLD_WEEKLY_PLAN_SQL = `SELECT web_weekly_zone AS zone, (event_time AT TIM
      AND event_time < (NOW() AT TIME ZONE 'UTC') - make_interval(hours => $2::int)
    FOR UPDATE SKIP LOCKED`;
 
-/** One weekly web plan to its next date. Resolves to whether it moved. */
 async function moveWeeklyPlan(client, flockId) {
   try {
     await client.query('BEGIN');
@@ -143,7 +139,6 @@ async function moveWeeklyPlan(client, flockId) {
   }
 }
 
-/** Every weekly web plan whose date has passed. One that fails does not hold up the rest. */
 async function moveWeeklyPlans() {
   const client = await pool.connect();
   let moved = 0;
@@ -214,7 +209,6 @@ async function runFlockCompletionSweep(io) {
         movedIds.push(row.id);
         if (row.status) endedAs.set(row.id, row.status);
       }
-      // A short batch means the backlog is drained.
       if (n < SWEEP_BATCH_SIZE) break;
     }
     if (moved > 0) {

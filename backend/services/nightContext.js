@@ -153,7 +153,6 @@ async function upsertEvents(events, cityKey) {
     const localDate = e.dates?.start?.localDate || null;
     if (!localDate) continue;
     const localTime = e.dates?.start?.localTime || '19:00:00';
-    // Two failures in one expression.
     const parsedHour = parseInt(localTime.split(':')[0], 10);
     const startHour = Number.isInteger(parsedHour) && parsedHour >= 0 && parsedHour <= 23
       ? parsedHour
@@ -254,7 +253,6 @@ async function snapshotEvents(cityKey, clock) {
   }
 }
 
-// Registered by server.js on NIGHT_CONTEXT_INTERVAL_MS.
 let sweepInFlight = false;
 let warnedNoTmKey = false;
 

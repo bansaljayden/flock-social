@@ -1,5 +1,4 @@
 'use strict';
-// The homepage demo's slow cold builds come from one read.
 
 const pool = require('../config/database');
 const { NEIGHBOR_BOX_SQL, NEIGHBOR_BOX_DEG } = require('./mlPredictor');
@@ -23,7 +22,6 @@ function probeEnabled() {
 
 const MB = (blocks) => ((blocks || 0) * 8192 / 1e6).toFixed(1);
 
-// One line from EXPLAIN's JSON.
 function describeProbe(top) {
   const steps = [];
   let curveRows = 0;
