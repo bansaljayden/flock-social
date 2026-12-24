@@ -218,7 +218,6 @@ module.exports = {
   overageCents,
   parseTimeline,
   summarize,
-  TIMELINE_URL,
   READ_TTL_MS,
   FAIL_TTL_MS,
   MIN_DAYS_FOR_PACE,
