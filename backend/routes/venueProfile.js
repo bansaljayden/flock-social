@@ -174,6 +174,33 @@ function screenIntakeText(req, res) {
   return false;
 }
 
+// The claim's first listing, written onto its unbound Stripe plans. Follows the `saved` and
+// `before` steps of the statement that saves the profile.
+const FIRST_LISTING_SQL = `
+  first_listing AS (
+    SELECT s.user_id, s.google_place_id FROM saved s
+     WHERE s.google_place_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM before b WHERE b.google_place_id IS NOT NULL)
+  ),
+  bound_grant AS (
+    UPDATE venue_subscriptions vs SET google_place_id = f.google_place_id, updated_at = NOW()
+      FROM first_listing f
+     WHERE vs.user_id = f.user_id AND vs.source = 'stripe' AND vs.google_place_id IS NULL
+    RETURNING vs.user_id
+  ),
+  bound_plans AS (
+    UPDATE venue_stripe_subscriptions vss SET google_place_id = f.google_place_id
+      FROM first_listing f
+     WHERE vss.user_id = f.user_id AND vss.google_place_id IS NULL
+    RETURNING vss.stripe_subscription_id
+  ),
+  trial_listing AS (
+    INSERT INTO roost_trial_listings (google_place_id)
+    SELECT f.google_place_id FROM first_listing f
+     WHERE EXISTS (SELECT 1 FROM bound_plans) OR EXISTS (SELECT 1 FROM bound_grant)
+    ON CONFLICT (google_place_id) DO NOTHING
+  )`;
+
 router.post('/', requireVerified, [
   freeText(body('businessName'), 'business name')
     .isLength({ min: 1 }).withMessage('Business name is required')
@@ -235,32 +262,7 @@ router.post('/', requireVerified, [
                                  AND COALESCE(vs.google_place_id, venue_profiles.google_place_id) IS DISTINCT FROM EXCLUDED.google_place_id))
        RETURNING *
        ),
-       -- The claim's first listing, written onto its unbound Stripe plans (FIRST LISTING above).
-       -- The update route has the same block and the two must not drift. A new profile has no row
-       -- in before.
-       first_listing AS (
-         SELECT s.user_id, s.google_place_id FROM saved s
-          WHERE s.google_place_id IS NOT NULL
-            AND NOT EXISTS (SELECT 1 FROM before b WHERE b.google_place_id IS NOT NULL)
-       ),
-       bound_grant AS (
-         UPDATE venue_subscriptions vs SET google_place_id = f.google_place_id, updated_at = NOW()
-           FROM first_listing f
-          WHERE vs.user_id = f.user_id AND vs.source = 'stripe' AND vs.google_place_id IS NULL
-         RETURNING vs.user_id
-       ),
-       bound_plans AS (
-         UPDATE venue_stripe_subscriptions vss SET google_place_id = f.google_place_id
-           FROM first_listing f
-          WHERE vss.user_id = f.user_id AND vss.google_place_id IS NULL
-         RETURNING vss.stripe_subscription_id
-       ),
-       trial_listing AS (
-         INSERT INTO roost_trial_listings (google_place_id)
-         SELECT f.google_place_id FROM first_listing f
-          WHERE EXISTS (SELECT 1 FROM bound_plans) OR EXISTS (SELECT 1 FROM bound_grant)
-         ON CONFLICT (google_place_id) DO NOTHING
-       )
+       ${FIRST_LISTING_SQL}
        SELECT * FROM saved`,
       [req.user.id, businessName, category || null, location || null, description || null, goals || [], googlePlaceId || null,
        venueBillingEnabled()]
@@ -515,31 +517,7 @@ router.put('/', [
                                 AND COALESCE(vs.google_place_id, venue_profiles.google_place_id) IS DISTINCT FROM $9::varchar))
       RETURNING *
       ),
-      -- The claim's first listing, written onto its unbound Stripe plans (FIRST LISTING above). The
-      -- create route has the same block and the two must not drift.
-      first_listing AS (
-        SELECT s.user_id, s.google_place_id FROM saved s
-         WHERE s.google_place_id IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM before b WHERE b.google_place_id IS NOT NULL)
-      ),
-      bound_grant AS (
-        UPDATE venue_subscriptions vs SET google_place_id = f.google_place_id, updated_at = NOW()
-          FROM first_listing f
-         WHERE vs.user_id = f.user_id AND vs.source = 'stripe' AND vs.google_place_id IS NULL
-        RETURNING vs.user_id
-      ),
-      bound_plans AS (
-        UPDATE venue_stripe_subscriptions vss SET google_place_id = f.google_place_id
-          FROM first_listing f
-         WHERE vss.user_id = f.user_id AND vss.google_place_id IS NULL
-        RETURNING vss.stripe_subscription_id
-      ),
-      trial_listing AS (
-        INSERT INTO roost_trial_listings (google_place_id)
-        SELECT f.google_place_id FROM first_listing f
-         WHERE EXISTS (SELECT 1 FROM bound_plans) OR EXISTS (SELECT 1 FROM bound_grant)
-        ON CONFLICT (google_place_id) DO NOTHING
-      )
+      ${FIRST_LISTING_SQL}
       SELECT * FROM saved`,
       [businessName || null, category || null, location || null, description || null, goals || null,
        phone || null, operatingHours ? JSON.stringify(operatingHours) : null,
