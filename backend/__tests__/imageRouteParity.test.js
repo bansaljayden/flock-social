@@ -7,6 +7,7 @@ const path = require('node:path');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen } = require('./helpers/testServer');
+const answerSql = require('./helpers/answerSql');
 
 process.env.JWT_SECRET = 'image-route-parity-test-secret';
 // Before anything reads them at module load.
@@ -19,16 +20,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(sql)) {
-      const out = fn(params || [], String(sql));
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).replace(/\s+/g, ' ').slice(0, 140)}`));
-}
+const dispatch = (sql, params) => answerSql(handlers, log, sql, params);
 pool.query = (sql, params) => dispatch(sql, params);
 
 // Auth is replaced BEFORE the routers are required: both routers destructure

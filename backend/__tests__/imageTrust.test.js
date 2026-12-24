@@ -5,6 +5,7 @@ const http = require('node:http');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen, close } = require('./helpers/testServer');
+const answerSql = require('./helpers/answerSql');
 
 process.env.JWT_SECRET = 'image-trust-test-secret';
 process.env.VISION_API_KEY = '';
@@ -16,16 +17,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(sql)) {
-      const out = fn(params || [], String(sql));
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).replace(/\s+/g, ' ').slice(0, 140)}`));
-}
+const dispatch = (sql, params) => answerSql(handlers, log, sql, params);
 pool.query = (sql, params) => dispatch(sql, params);
 pool.connect = async () => ({ query: (sql, params) => dispatch(sql, params), release: () => {} });
 
