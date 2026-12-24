@@ -1,11 +1,10 @@
-/** The stream asks for 1280 by 720 for the same reason. */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icons from './ui/Icons';
 import { friendCodeFrom } from '../lib/friendCode';
 import { cameraErrorName } from '../lib/cameraErrorCopy';
 
-// The element html5-qrcode draws into. It empties it before every start, so
-// nothing React renders may live inside it.
+// html5-qrcode empties this element before every start, so nothing React renders may live inside
+// it.
 export const QR_READER_ID = 'flock-qr-reader';
 
 // clear() empties the element, so it is only for the scanner still named here.
@@ -20,13 +19,11 @@ const DECODE_SCALE = 2;
 // Of the viewfinder's shorter side.
 const BOX_SHARE = 0.7;
 const FPS = 12;
-// How long a passing line (a wrong code, your own code) stays before the
-// camera's own line comes back, and how long the answer stays before closing.
+// How long a passing line and the answer stay.
 const PASSING_MS = 2500;
 const DONE_MS = 1200;
 
-// The chunk the scanner needs, asked for before anybody taps Scan. Fire and
-// forget: a warm that fails just means the tap fetches it.
+// Asked for before anybody taps Scan; a warm that fails just means the tap fetches it.
 export const warmQrDecoder = () => import('html5-qrcode').catch(() => {});
 
 const VIDEO = { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } };
@@ -66,12 +63,10 @@ export default function QrScanner({
   // 'starting' | 'live' | 'wrong' | 'own' | 'adding' | 'done' | 'refused'
   // | 'denied' | 'noCamera' | 'failed' | 'loadFailed' | 'paused'
   const [phase, setPhase] = useState('starting');
-  // For the return from Settings below, which reads it from a listener.
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const [answer, setAnswer] = useState('');
-  // The decode box's side as drawn, once the library has measured the
-  // viewfinder; the guide square follows it so the two always agree.
+  // The guide square follows the decode box as the library measured it.
   const [guideSide, setGuideSide] = useState(null);
 
   const sessionRef = useRef(0);
@@ -80,18 +75,16 @@ export default function QrScanner({
   const busyRef = useRef(false);
   const passingTimerRef = useRef(null);
   const doneTimerRef = useRef(null);
-  // Whether the camera ought to be running, and whether a hidden page took it
-  // away, so coming back turns it on again only when it was on.
+  // A hidden page takes the camera away; coming back turns it on only when it was on.
   const wantCameraRef = useRef(false);
   const resumeOnVisibleRef = useRef(false);
 
-  // The latest props, for the decode callback, which the library holds from
-  // the start that registered it.
+  // The library holds the decode callback from the start that registered it.
   const latest = useRef({});
   latest.current = { myFriendCode, onAdd, onClose, onTypeCode };
 
   const stopCamera = useCallback(async () => {
-    // Moving the number on is what reaches a start still in flight.
+    // This is what reaches a start still in flight.
     sessionRef.current += 1;
     wantCameraRef.current = false;
     const scanner = scannerRef.current;
@@ -151,8 +144,7 @@ export default function QrScanner({
     setAnswer('');
     setPhase('starting');
 
-    // No camera API at all (an old browser, an insecure page): the code field
-    // is the way in, so that is where this goes.
+    // No camera API at all: the code field is the way in.
     if (typeof navigator === 'undefined' || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
       wantCameraRef.current = false;
       latest.current.onTypeCode('unsupported');
@@ -165,7 +157,6 @@ export default function QrScanner({
     } catch (err) {
       if (!stillOpen()) return;
       wantCameraRef.current = false;
-      // A chunk that fails to load is a network problem, not a camera one.
       setPhase(isChunkError(err) ? 'loadFailed' : 'failed');
       return;
     }
@@ -177,7 +168,6 @@ export default function QrScanner({
       scanner = new Html5Qrcode(QR_READER_ID, {
         verbose: false,
         formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
-        // The system decoder where the browser has one; ZXing otherwise.
         useBarCodeDetectorIfSupported: true,
       });
     } catch {
@@ -205,8 +195,8 @@ export default function QrScanner({
     } catch (err) {
       failure = err;
     }
-    // A sharper stream is a nicety. A camera that refused it is asked once
-    // more for whatever it has, unless the refusal was the person's.
+    // A camera that refused the sharper stream is asked once more, unless the refusal was the
+    // person's.
     if (failure && stillOpen() && !DENIED.has(cameraErrorName(failure)) && !NO_CAMERA.has(cameraErrorName(failure))) {
       failure = null;
       try {
@@ -258,8 +248,7 @@ export default function QrScanner({
         startCamera();
         return;
       }
-      // Back from Settings (Open Settings, on the refused screen): asked again, so a
-      // camera allowed there starts without closing the scanner.
+      // Back from Settings: a camera allowed there starts without closing the scanner.
       if (phaseRef.current === 'denied' && mountedRef.current) startCamera();
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -289,7 +278,6 @@ export default function QrScanner({
     }
   })();
 
-  // One action beside Type the code instead, by state.
   let action = null;
   if (phase === 'denied' && native && onOpenSettings) {
     action = <button type="button" className="hit44" onClick={onOpenSettings} style={solidButton}>Open Settings</button>;
@@ -305,8 +293,7 @@ export default function QrScanner({
       style={{ position: 'fixed', inset: 0, zIndex: 9999, backgroundColor: '#000', display: 'flex', flexDirection: 'column', boxSizing: 'border-box', paddingBottom: 'var(--cb-height, 0px)', color: '#ffffff' }}
     >
       <DialogBehavior onClose={close} label="Scan a Flock code" />
-      {/* The library's own shading and corner marks are drawn over by the
-          guide square below, so they are hidden rather than doubled. */}
+      {/* The library's own shading and corners would double the guide square below. */}
       <style>{`
         #${QR_READER_ID} #qr-shaded-region { display: none !important; }
         #${QR_READER_ID} video { display: block; }
@@ -320,8 +307,7 @@ export default function QrScanner({
       </div>
 
       <div style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
-        {/* Laid out at DECODE_SCALE times the stage's width and drawn back at the stage's
-            width, centred. */}
+        {/* Laid out at DECODE_SCALE times the width and drawn back at the stage's width. */}
         <div
           aria-hidden="true"
           style={{
