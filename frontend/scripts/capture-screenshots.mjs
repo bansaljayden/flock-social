@@ -2473,7 +2473,6 @@ const SITE_DRIVERS = {
 };
 
 /* What a site frame may carry, checked on the page as it is shot. */
-const SITE_BADGE_WORDS = /^(LIVE|Live|LIVE NOW|ESTIMATED|Estimated|FORECAST)$/;
 const SITE_REAL_NAMES = /Sonny|Pizzeria Stella|Oh Brother|Silk City|Franklin Fountain|Race Street|European Republic|\bFork\b|IL GUSTO/;
 async function auditSiteFrame(page, shot) {
   const seen = await page.evaluate(() => {
