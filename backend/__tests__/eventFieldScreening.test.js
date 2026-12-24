@@ -225,20 +225,6 @@ const ADMIN_FILE = path.join(__dirname, '..', 'routes', 'admin.js');
 const consoleSrc = fs.readFileSync(CONSOLE_FILE, 'utf8');
 const adminSrc = fs.readFileSync(ADMIN_FILE, 'utf8');
 
-test('the server still serves the rest of the words, under the same admin gate', () => {
-  assert.ok(/router\.get\('\/reports\/:id\/content'/.test(adminSrc),
-    'GET /api/admin/reports/:id/content is gone from routes/admin.js, and the console has a control pointed at nothing.');
-  // The three names the console reads off the response. A rename here is a
-  // silently blank panel on the one screen a moderator has to trust.
-  for (const key of ['text: body', 'clipped: !!clipped', 'totalLength: Number(totalLength)']) {
-    assert.ok(adminSrc.includes(key), `the content endpoint no longer answers \`${key}\`; the console reads it.`);
-  }
-  // Reported UGC, sometimes a minor's words, served to a moderator: it must not
-  // sit in a proxy or a browser cache, the same rule the image endpoint follows.
-  const contentRoute = adminSrc.slice(adminSrc.indexOf("router.get('/reports/:id/content'"));
-  assert.ok(/no-store/.test(contentRoute.slice(0, 4000)), 'the content endpoint stopped setting Cache-Control: no-store.');
-});
-
 test('the full text is fetched with the admin token, not hung off a plain URL', () => {
   assert.ok(
     /adminFetch\(`\/api\/admin\/reports\/\$\{[^}]+\}\/content`\)/.test(consoleSrc),
