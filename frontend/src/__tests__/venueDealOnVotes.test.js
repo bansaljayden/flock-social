@@ -43,6 +43,7 @@ jest.mock('../components/ui/BirdieBird', () => {
 
 const VenueDealLine = require('../components/venue/VenueDealLine').default;
 const { dealOf, dealWhen, dealLineText, dealSpokenText } = require('../components/venue/VenueDealLine');
+const { liftFrom } = require('./helpers/tools.cjs');
 const PollCard = require('../components/chat/cards/PollCard').default;
 const ChatDetail = require('../screens/ChatDetail').default;
 const FlockDetail = require('../screens/FlockDetail').default;
@@ -52,41 +53,6 @@ const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8')
 const APP = read('App.js');
 const SCREEN = read('screens', 'ChatDetail.js');
 
-/* normalizeVotes and voteTotal, lifted out of App.js and run as written, with
-   nothing else in scope (the same scan guestVoteWeight.test.js uses). */
-function liftFrom(source, start) {
-  let i = source.indexOf('=', start) + 1;
-  let depth = 0;
-  while (i < source.length) {
-    const ch = source[i];
-    const next = source[i + 1];
-    if (ch === '/' && next === '/') {
-      i = source.indexOf('\n', i);
-      if (i === -1) break;
-      continue;
-    }
-    if (ch === '/' && next === '*') {
-      const end = source.indexOf('*/', i + 2);
-      i = end === -1 ? source.length : end + 2;
-      continue;
-    }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const quote = ch;
-      i += 1;
-      while (i < source.length) {
-        if (source[i] === '\\') { i += 2; continue; }
-        if (source[i] === quote) { i += 1; break; }
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === '(' || ch === '[' || ch === '{') depth += 1;
-    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
-    else if (ch === ';' && depth === 0) return source.slice(start, i + 1);
-    i += 1;
-  }
-  throw new Error('liftFrom: unterminated declaration');
-}
 const liftModuleConst = (name) => {
   const at = APP.indexOf(`\nconst ${name} = `);
   if (at === -1) throw new Error(`no module-scope const ${name}`);
