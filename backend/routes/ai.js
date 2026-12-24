@@ -1,9 +1,9 @@
 const express = require('express');
-const { body, validationResult } = require('express-validator');
+const { body } = require('express-validator');
 // Shape before content. express-validator coerces before it tests, so
 // `{ lat: ["40.7"] }` satisfies isFloat and stays an array in req.body. One
 // definition of that rule for the whole codebase; see validators/shape.js.
-const { scalarOnly } = require('../validators/shape');
+const { scalarOnly, rejectInvalid } = require('../validators/shape');
 const { authenticate } = require('../middleware/auth');
 const { GoogleGenAI } = require('@google/genai');
 const { PostHog } = require('posthog-node');
@@ -1973,8 +1973,7 @@ router.post('/consent',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
       const copy = req.body?.copy ?? null;
       const result = await pool.query(
         `UPDATE users
@@ -2131,10 +2130,7 @@ router.post('/chat',
         });
       }
 
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       // No recorded consent, nothing leaves, for a client that asks.
       const asksConsent = req.body.consentFlow === BIRDIE_CONSENT_FLOW;
