@@ -1,6 +1,4 @@
 const React = require('react');
-const fs = require('fs');
-const path = require('path');
 const { render, screen, act } = require('@testing-library/react');
 
 jest.mock('../services/api', () => ({
@@ -40,45 +38,15 @@ jest.mock('../components/ui/BirdieBird', () => {
 
 const api = require('../services/api');
 const ProfileSettings = require('../screens/ProfileSettings').default;
+const { profileProps } = require('./helpers/screenProps.cjs');
 
-const SRC = path.join(__dirname, '..');
-const PROFILE_SRC = fs.readFileSync(path.join(SRC, 'screens', 'ProfileSettings.js'), 'utf8');
-
-const PARAMS = (() => {
-  const start = PROFILE_SRC.indexOf('export default function ProfileSettings({');
-  const block = PROFILE_SRC.slice(start, PROFILE_SRC.indexOf('}) {', start));
-  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
-})();
-const COMPONENTS = new Set(['DialogBehavior', 'ListSkeleton', 'SearchInputLocal', 'Toggle', 'BottomNav', 'SafetyButton']);
-const ARRAYS = new Set(['blockedUsers', 'flocks', 'pendingRequests', 'trustedContacts', 'userInterests', 'suggestedInterests']);
-
-function sheet({ entitlements, isPro, entitlementsUnknown }) {
-  const props = {};
-  for (const name of PARAMS) {
-    if (COMPONENTS.has(name)) props[name] = () => null;
-    else if (ARRAYS.has(name)) props[name] = [];
-    else if (name === 'showToast' || /^(set|handle|load|on[A-Z]|toggle|switch|confirm|open|needs|session|answer)/.test(name)) props[name] = jest.fn();
-    else props[name] = undefined;
-  }
-  return render(React.createElement(ProfileSettings, {
-    ...props,
-    colors: {},
-    styles: { card: {}, input: {}, gradientButton: {} },
-    PROFILE_SUBSCREEN_TITLES: {},
-    deleteAlertRef: React.createRef(),
-    newContact: {},
-    profileScreen: 'main',
-    sessionEndCopy: (reason) => `ended: ${reason}`,
-    needsEmailVerification: () => false,
-    authUser: { id: 42, sign_in_method: 'password' },
-    showDeleteAccount: true,
-    deleteConfirmText: '',
-    deletePassword: '',
-    entitlements,
-    isPro,
-    entitlementsUnknown,
-  }));
-}
+const sheet = (over) => render(React.createElement(ProfileSettings, profileProps({
+  authUser: { id: 42, sign_in_method: 'password' },
+  showDeleteAccount: true,
+  deleteConfirmText: '',
+  deletePassword: '',
+  ...over,
+})));
 
 // The sheet's own words, so nothing else on the You tab can answer for it.
 const sheetText = () => screen.getByText('Delete your account?').parentElement.textContent;
