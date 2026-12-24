@@ -7,6 +7,7 @@ const jsonRequest = require('./helpers/jsonRequest');
 const { listen } = require('./helpers/testServer');
 
 const realDb = require('./helpers/realDb');
+const stubModule = require('./helpers/stubModule');
 
 const db = realDb('checkThenActRaces');
 process.env.JWT_SECRET = 'test-secret-for-check-then-act-races';
@@ -28,27 +29,23 @@ global.fetch = async (url, init) => {
 let mailFails = false;
 let mailGate = null;
 let mailsAsked = 0;
-const resendPath = require.resolve('resend');
-require.cache[resendPath] = {
-  id: resendPath, filename: resendPath, loaded: true,
-  exports: {
-    Resend: class {
-      constructor() {
-        this.emails = {
-          send: async () => {
-            mailsAsked += 1;
-            const n = mailsAsked;
-            const fails = mailFails;
-            if (mailGate) await mailGate;
-            return fails
-              ? { data: null, error: { statusCode: 503, name: 'application_error', message: 'provider down' } }
-              : { data: { id: `mail-${n}` }, error: null };
-          },
-        };
-      }
-    },
+stubModule(require.resolve('resend'), {
+  Resend: class {
+    constructor() {
+      this.emails = {
+        send: async () => {
+          mailsAsked += 1;
+          const n = mailsAsked;
+          const fails = mailFails;
+          if (mailGate) await mailGate;
+          return fails
+            ? { data: null, error: { statusCode: 503, name: 'application_error', message: 'provider down' } }
+            : { data: { id: `mail-${n}` }, error: null };
+        },
+      };
+    }
   },
-};
+});
 async function withMailer(fn) {
   process.env.RESEND_API_KEY = 'test-resend-key';
   try {
