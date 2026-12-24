@@ -4,22 +4,12 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-event-collec
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { rng } = require('./helpers/toPython');
 
 const eventService = require('../scripts/ml/eventService');
 const { eventFeatureColumns } = require('../scripts/ml/collectRealtime');
 const mlPredictor = require('../services/mlPredictor');
 const I = mlPredictor._internals;
-
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6D2B79F5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const SEGMENTS = ['Music', 'Sports', 'Arts & Theatre', 'Family', 'Film', 'Miscellaneous'];
 const VENUE_NAMES = ['Wells Fargo Center', 'Citizens Bank Park', 'The Fillmore', 'Merriam Theater', 'Kimmel Hall', 'PPL Center', 'Musikfest Cafe', 'Madison Square Garden', 'Lincoln Financial Field', 'Corner Pub'];

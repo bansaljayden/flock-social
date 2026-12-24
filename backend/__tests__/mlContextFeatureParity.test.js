@@ -7,35 +7,12 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-context-pari
 const { test } = require('node:test');
 if (require('./helpers/trainedModel').noModel()) return;
 const assert = require('node:assert/strict');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { spawnSync } = require('child_process');
+const { PANDAS, skipWithout, runDriver, rng } = require('./helpers/toPython');
 
 const mlPredictor = require('../services/mlPredictor');
 const I = mlPredictor._internals;
 const { CITIES, isHoliday, isSchoolBreak } = require('../scripts/ml/config');
 const HOLIDAYS = require('../scripts/ml/holidays.json');
-
-const TRAIN_DIR = path.join(__dirname, '..', 'scripts', 'ml', 'train');
-const PY_PANDAS = (() => {
-  for (const bin of ['python', 'python3']) {
-    const probe = spawnSync(bin, ['-c', 'import pandas, numpy'], { encoding: 'utf8' });
-    if (probe.status === 0) return bin;
-  }
-  return null;
-})();
-
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6D2B79F5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const CODES = [200, 211, 300, 500, 501, 502, 522, 600, 622, 701, 741, 800, 801, 802, 803, 804, 900];
 const TYPES = ['music', 'sports', 'arts', 'family', 'other'];
@@ -138,21 +115,9 @@ out['temp_norms'] = {f"{int(r.lat_band)}_{int(r.month)}": round(float(r.temp_nor
 print('RESULT ' + json.dumps(out))
 `;
 
-test('the calendar, weather and event families agree between training and serving on every row', { skip: PY_PANDAS ? false : 'python with pandas not available' }, async (t) => {
+test('the calendar, weather and event families agree between training and serving on every row', { skip: skipWithout(PANDAS) }, async (t) => {
   const rows = buildGrid();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-context-'));
-  const data = path.join(dir, 'rows.json');
-  const driver = path.join(dir, 'drive.py');
-  fs.writeFileSync(data, JSON.stringify(rows));
-  fs.writeFileSync(driver, DRIVER);
-  let r;
-  try {
-    r = spawnSync(PY_PANDAS, [driver, TRAIN_DIR, data, JSON.stringify(COMPARED)], { encoding: 'utf8', maxBuffer: 1 << 27 });
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-  assert.equal(r.status, 0, r.stderr);
-  const py = JSON.parse(r.stdout.split('\n').find((l) => l.startsWith('RESULT ')).slice(7));
+  const py = runDriver(DRIVER, rows, JSON.stringify(COMPARED));
 
   const log = console.log;
   console.log = () => {};
