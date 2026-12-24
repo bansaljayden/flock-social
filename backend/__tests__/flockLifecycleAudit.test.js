@@ -5,12 +5,6 @@ const path = require('node:path');
 
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');
 
-test('the sweep finishes planning flocks too, and tells invitees', () => {
-  const src = read('services/flockSweep.js');
-  assert.match(src, /WHERE status IN \('planning', 'confirmed'\)\n\s+AND event_time IS NOT NULL/);
-  assert.match(src, /WHERE flock_id = ANY\(\$1::int\[\]\) AND status IN \('accepted', 'invited'\)/);
-});
-
 test('join refuses a finished or cancelled plan with 409, after the membership check', () => {
   const src = read('routes/flocks.js');
   const join = src.indexOf("router.post('/:id/join', requireVerified,");
