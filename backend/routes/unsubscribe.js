@@ -147,3 +147,6 @@ router.get('/activity', tokenValidator, showPage(ACTIVITY));
 router.post('/activity', tokenValidator, recordOptOut(ACTIVITY));
 
 module.exports = router;
+module.exports.page = page;
+module.exports.confirmForm = confirmForm;
+module.exports.tokenValidator = tokenValidator;

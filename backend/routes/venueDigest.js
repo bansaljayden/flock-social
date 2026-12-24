@@ -4,33 +4,9 @@
 // the next time the owner opens it.
 const express = require('express');
 const router = express.Router();
-const { query, validationResult } = require('express-validator');
+const { validationResult } = require('express-validator');
 const { applyOptOut, readOptOutState } = require('../services/venueDigest');
-const { escapeHtml } = require('../services/emailService');
-
-function page(title, body, action = '') {
-  return `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title></head>
-<body style="font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; background: #faf7f2; margin: 0; padding: 48px 24px;">
-  <div style="max-width: 480px; margin: 0 auto;">
-    <h1 style="font-size: 20px; color: #1a2b4a;">${title}</h1>
-    <p style="font-size: 15px; color: #4a5568; line-height: 1.6;">${body}</p>${action}
-  </div>
-</body>
-</html>`;
-}
-
-function confirmForm(formAction) {
-  return `
-    <form method="post" action="${escapeHtml(formAction)}" style="margin-top: 24px;">
-      <button type="submit" style="font: inherit; font-size: 15px; background: #1a2b4a; color: #ffffff; border: 0; border-radius: 8px; padding: 12px 20px; cursor: pointer;">Turn off the Monday email</button>
-    </form>`;
-}
-
-const tokenValidator = [
-  query('token').isString().notEmpty().withMessage('Token is required').isLength({ max: 2048 }),
-];
+const { page, confirmForm, tokenValidator } = require('./unsubscribe');
 
 // Every page here calls the send "the Monday email", which is also the name of the switch
 // in the venue dashboard.
@@ -66,7 +42,7 @@ router.get('/opt-out', tokenValidator, async (req, res) => {
     return res.status(200).type('html').send(page(
       'Turn off the Monday email?',
       'This stops the Monday email for your venue. Nothing else about your account changes, and your dashboard keeps working the same way.',
-      confirmForm(action)
+      confirmForm(action, 'Turn off the Monday email')
     ));
   } catch (err) {
     console.error('Digest opt-out page error:', err);
