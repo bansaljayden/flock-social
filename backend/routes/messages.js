@@ -11,25 +11,20 @@ const VENUE_REJECTED_MESSAGE = "That venue card couldn't be shared.";
 const { isBlockedBetween, isBlockedOrBannedBetween, getInvisibleUserIds } = require('../utils/blocks');
 const { hasDmRelationship, invalidateDmRelationshipCache, NOT_CONNECTED_MESSAGE } = require('../utils/relationships');
 const { attachDmStatus, attachFlockStatus, flockRoster } = require('../utils/messageStatus');
-// CHAT_IMAGE_MAX_BYTES is the one ceiling on a chat photo, defined in sockets/handlers.js:
-// server.js sizes the JSON body limit from it, and the socket and both send routes below enforce
-// it. The refusal sentences come from there too, so both transports say the same thing.
+// One photo limit and one set of refusals for both transports.
 const {
   emitToFlockExcludingBlocked,
   // Who may see a reply's quote, the rule the socket send_message fan-out applies.
   replyCopies,
-  // A copy with its quote cut out: what the sender is answered with when the
-  // quote's audience could not be decided.
+  // For the sender, when the quote's audience could not be decided.
   quoteWithheld,
-  // The sender's own name for a send, validated the way the socket twin
-  // validates it and echoed only on the sender's copies. See readClientId.
+  // Echoed only on the sender's copies.
   readClientId,
   ownEcho,
   // A retry of a send that was already stored is answered with its row.
   earlierSend,
   earlierCopy,
-  // The live copy of a photo is its thumbnail, as in history. Shared with the
-  // socket send paths so the two transports ship the same row.
+  // The live copy of a photo is its thumbnail, as in history.
   toLiveImageShape,
   CHAT_IMAGE_MAX_BYTES,
   sanitizeStoredImage,
@@ -40,48 +35,37 @@ const {
   markDmDelivered,
   markDmOpened,
   flockReadPayload,
-  // — the one signal the DELIVERY half of a receipt is allowed to assert on a send, and
-  // never the OPENED half.
+  // Says delivered, never opened.
   deliveredToLiveSocket,
-  // A DM's vote tally as one person is sent it: each option carries the deal that
-  // person's venue page leads with, a drink deal only for a person known to be 21.
+  // Each option with the deal that person's venue page shows; a drinks deal only for somebody known
+  // to be 21.
   dmVotesFor,
-  // The tally itself, the socket vote's own statement: each option's voters by
-  // name and by account id, in the same order.
+  // The socket vote's own statement.
   DM_VOTE_TALLY_SQL,
   // A reaction is one emoji. A length check let a word through.
   normalizeEmoji,
 } = require('../sockets/handlers');
 const { pushIfOfflineDebounced, pushBadgeSync } = require('../services/pushHelper');
-// Shape before content — see validators/shape.js.
 const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 
 const router = express.Router();
 
 router.use(authenticate);
 
-// Every :id/:userId/:messageId param and the int cursors below are bounded to it so a
-// too-large id is rejected before any query runs.
+// Ids are INT4: an unbounded isInt() turns a long number into a 500.
 const INT4_MAX = 2147483647;
 
-// Several routes below declared param()/body() chains and then never read the
-// result, which made those chains decorative: `/api/dm/messages/abc/react`
-// reached Postgres as NaN and came back a 500, and an unvalidated `emoji`
-// (VARCHAR(10) in the schema) turned any long string into a 500 as well. This
-// is the single gate they all call now.
 const IMAGE_DATA_URL_PREFIX = /^data:image\/(png|jpe?g|gif|webp);base64,/;
 const isChatImageUrl = (value) => value === '' || IMAGE_DATA_URL_PREFIX.test(value);
 
-// An image alone is a message, as on the socket. These routes are what the client falls back to
-// when the socket is down, so they must accept what it accepts.
+// An image alone is a message, as on the socket.
 function messageBody(req) {
   const text = typeof req.body.message_text === 'string' ? req.body.message_text : '';
   const image = typeof req.body.image_url === 'string' ? req.body.image_url : null;
   return {
     text,
     image,
-    // The optional small twin of `image`, meaningful only alongside one, and read here so
-    // both transports and both message tables share one rule.
+    // Means nothing without an image.
     thumb: image ? readImageThumb(req.body.thumb_url) : null,
     empty: !text && !image,
     tooLarge: image !== null && Buffer.byteLength(image, 'utf8') > CHAT_IMAGE_MAX_BYTES,
@@ -99,7 +83,6 @@ function readImageThumb(value) {
 const EMPTY_MESSAGE = 'Message is required';
 
 
-// Helper: check if user is a member of the flock
 async function verifyFlockMember(flockId, userId) {
   const result = await pool.query(
     prepared('flock-member-gate', "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'"),
@@ -108,7 +91,6 @@ async function verifyFlockMember(flockId, userId) {
   return result.rows.length > 0;
 }
 
-// — a pair question, asked as a pair.
 async function counterpartyIsBanned(viewerId, otherUserId) {
   if (otherUserId === viewerId) return false;
   const result = await pool.query(
@@ -119,15 +101,10 @@ async function counterpartyIsBanned(viewerId, otherUserId) {
 }
 
 
-/* SHARED pins, not the reference app's private save: anyone in the thread can pin, up to
-   three, and everyone sees them. */
+// Shared: anyone in the thread can pin, up to three.
 const MAX_PINS = 3;
 
-/**
- * This flock's pins, in the order the bar pages through them. A pin is another path to a message's
- * words, so it gets the reply quote's filters: this flock only, no hidden or unsent message, no
- * blocked sender. The CASCADE in migration 068 covers a deleted one.
- */
+// A pin is another path to a message's words, so it gets the reply quote's filters.
 async function readFlockPinRows(flockId, invisibleArr) {
   const result = await pool.query(prepared('flock-pins',
     `SELECT p.id, p.message_id, p.pinned_by, p.created_at,
@@ -164,11 +141,7 @@ async function readFlockPins(flockId, invisibleArr) {
   return (await readFlockPinRows(flockId, invisibleArr)).map(pinPayload);
 }
 
-/**
- * Tell the room its pin list changed. Four statements whatever the size of the flock: the
- * roster, the pins, the block edges and the banned set are each read once, and every
- * member's copy is worked out in memory.
- */
+// Four statements whatever the size of the flock.
 async function broadcastPins(req, flockId) {
   try {
     const io = req.app.get('io');
@@ -183,21 +156,18 @@ async function broadcastPins(req, flockId) {
     const [rows, blocks, banned] = await Promise.all([
       // Unfiltered on purpose: every member's copy is cut from these rows.
       readFlockPinRows(flockId, []),
-      // Both directions at once — the two block legs of getInvisibleUserIds,
-      // asked once for the whole roster instead of once per member.
+      // Both directions at once, for the whole roster.
       pool.query(
         'SELECT blocker_id, blocked_id FROM user_blocks WHERE blocker_id = ANY($1::int[]) OR blocked_id = ANY($1::int[])',
         [memberIds]
       ),
-      // The leg that was identical for all fifty of them, served by the
-      // idx_users_banned index migration 069 added for exactly this leg.
+      // Uses idx_users_banned (migration 069).
       pool.query('SELECT id FROM users WHERE is_banned IS TRUE'),
     ]);
 
     const invisibleBy = new Map(memberIds.map((id) => [id, new Set()]));
     for (const b of blocks.rows) {
-      // An edge comes back when EITHER end is on the roster, so each end is
-      // recorded only for the members this flock has to answer for.
+      // An edge comes back when either end is on the roster.
       if (invisibleBy.has(b.blocker_id)) invisibleBy.get(b.blocker_id).add(b.blocked_id);
       if (invisibleBy.has(b.blocked_id)) invisibleBy.get(b.blocked_id).add(b.blocker_id);
     }
@@ -254,7 +224,6 @@ async function pinLimitMessage(flockId, userId) {
   }
 }
 
-// POST /api/flocks/:id/pins - pin a message
 router.post('/flocks/:id/pins',
   authenticate,
   [
@@ -283,20 +252,14 @@ router.post('/flocks/:id/pins',
         return res.status(404).json({ error: 'That message is no longer there to pin' });
       }
 
-      /* THE COUNT AND THE INSERT ARE ONE TRANSACTION, UNDER THE FLOCK ROW
-         LOCK, which is the same lock and the same reason DELETE /api/flocks/:id
-         and POST /:id/leave take: "a guard in one autocommit statement and a
-         write in another leaves a gap".
-      */
-      // Set when the bar is full.
+      // One transaction under the flock lock, as in DELETE /api/flocks/:id. Set when the bar is
+      // full.
       let full = false;
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
         await client.query('SELECT id FROM flocks WHERE id = $1 FOR UPDATE', [flockId]);
-        // Live pins only. Every read (readFlockPinRows) drops a pin whose message was unsent or
-        // taken down, or whose sender is banned, so nobody could see it to unpin it, and counted
-        // here it would hold one of the three seats for good.
+        // Live pins only: one nobody can see would hold a seat for good.
         const existing = await client.query(
           `SELECT COUNT(*)::int AS n FROM pinned_messages
             WHERE flock_id = $1
@@ -345,7 +308,6 @@ router.post('/flocks/:id/pins',
   }
 );
 
-// DELETE /api/flocks/:id/pins/:messageId - unpin
 router.delete('/flocks/:id/pins/:messageId',
   authenticate,
   [
@@ -380,7 +342,6 @@ router.delete('/flocks/:id/pins/:messageId',
   }
 );
 
-// GET /api/flocks/:id/messages - Get messages for a flock (paginated)
 router.get('/flocks/:id/messages',
   [
     param('id').isInt({ min: 1, max: INT4_MAX }),
@@ -427,8 +388,7 @@ router.get('/flocks/:id/messages',
           LIMIT $3`;
       const params = [flockId, before, limit, invisibleArr, req.user.id];
 
-      // Reactions, reply quotes, the receipt roster and the pins are four independent
-      // reads, so they run at the same time instead of one after another.
+      // Four independent reads, so together.
       const messagesResult = await pool.query(messagesQuery, params);
       const messages = messagesResult.rows;
 
@@ -463,8 +423,6 @@ router.get('/flocks/:id/messages',
             [messages.map((m) => m.id)]
           ).then((r) => r.rows)
           : null,
-        // The quoted parent for any reply on this page; see the note above
-        // the loop that attaches it below.
         replyIds.length > 0
           ? pool.query(
             prepared('flock-history-quotes',
@@ -475,8 +433,7 @@ router.get('/flocks/:id/messages',
                 AND m.is_hidden IS NOT TRUE AND m.sender_deleted_at IS NULL`),
             [replyIds, flockId]
           ).then((r) => r.rows, (quoteErr) => {
-            // Same rule as the receipts block below: a decoration failing must
-            // never cost the history read that is already owed.
+            // A quote failing must not cost the history.
             console.error('Flock reply hydrate error:', quoteErr.message);
             return null;
           })
@@ -486,8 +443,7 @@ router.get('/flocks/:id/messages',
       ]);
 
       if (reactionRows) {
-        // Group reactions by message ID — a blocked user's reaction on a third
-        // member's message would otherwise still expose their name/activity.
+        // A blocked person's reaction would still show their name.
         const reactionsByMessage = {};
         for (const r of reactionRows) {
           if (invisible.has(r.user_id)) continue;
@@ -522,8 +478,7 @@ router.get('/flocks/:id/messages',
         }
       }
 
-      // The roster is every OTHER accepted member with their two watermarks, filtered by
-      // the same invisible set the history query above already used.
+      // Every other accepted member, filtered as the history is.
       let readers = [];
       if (rosterRows) {
         try {
@@ -534,14 +489,9 @@ router.get('/flocks/:id/messages',
         }
       }
 
-      /* The pins ride with the history read rather than costing the client a second
-         request, the same way the receipt roster above does. */
-
-      // Return in chronological order
       res.json({ messages: messages.reverse(), readers, pins });
 
-      // These rows just reached this person's device, which is what "Delivered" claims
-      // and the whole of what it claims.
+      // They just reached this person's device, which is all "Delivered" claims.
       if (!before && messages.length > 0) {
         try {
           const newest = Math.max(...messages.map((m) => Number(m.id) || 0));
@@ -557,28 +507,21 @@ router.get('/flocks/:id/messages',
   }
 );
 
-// POST /api/flocks/:id/messages - Send a message to a flock
 router.post('/flocks/:id/messages',
   [
-    // Every check on this route and on its DM twin names its message: one that does not
-    // answers express-validator's "Invalid value", which the app prints as it is.
+    // Each check names its message, or the app prints "Invalid value".
     param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'),
-    // Optional here, and "must carry something" is enforced in the handler — see
-    // messageBody above.
+    // The handler requires that something is sent (messageBody).
     freeText(body('message_text').optional({ values: 'null' }), 'message')
       .isLength({ max: 5000 }).withMessage('Message is too long (max 5000 characters)'),
     scalarOnly(body('message_type').optional({ values: 'null' }), 'message type').isIn(['text', 'venue_card', 'image']).withMessage('Invalid message type'),
-    // venue_data is LEGITIMATELY an object, so it gets isObject() (which already
-    // rejects an array) plus sanitizeVenueData, never a scalar guard.
+    // An object, so isObject() and sanitizeVenueData, not a scalar check.
     body('venue_data').optional({ values: 'null' }).isObject().withMessage('Invalid venue card'),
     scalarOnly(body('image_url').optional({ values: 'null' }), 'image')
       .custom(isChatImageUrl).withMessage(IMAGE_FORMAT_MESSAGE),
-    // No format rejection for the thumb: readImageThumb drops anything
-    // mis-shaped, because a bad thumbnail must never cost the message.
+    // readImageThumb drops a bad one: it must never cost the message.
     scalarOnly(body('thumb_url').optional({ values: 'null' }), 'thumbnail'),
-    // messages.reply_to_id is int4 (migration 066), and the DM twin's warning
-    // further down this file applies here word for word: `[5]` passes isInt
-    // and then reaches the query as an array. scalarOnly is what stops that.
+    // `[5]` passes isInt and would reach the query as an array.
     scalarOnly(body('reply_to_id').optional({ values: 'null' }), 'reply target').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid reply target'),
   ],
   async (req, res) => {
@@ -588,8 +531,7 @@ router.post('/flocks/:id/messages',
       const { text: message_text, image: image_url, thumb, empty, tooLarge } = messageBody(req);
       if (empty) return res.status(400).json({ error: EMPTY_MESSAGE });
       if (tooLarge) return res.status(400).json({ error: IMAGE_TOO_LARGE_MESSAGE });
-      // Echo matching only, dropped rather than refused when it is not a
-      // short safe token, exactly as the socket twin reads it.
+      // Dropped, not refused, when it is not a short safe token.
       const clientId = readClientId(req.body.client_id);
 
       const flockId = req.params.id;
@@ -600,10 +542,8 @@ router.post('/flocks/:id/messages',
 
       const { message_type, venue_data, reply_to_id } = req.body;
 
-      // ALREADY STORED? A retry of a send whose answer was lost (earlierSend
-      // in sockets/handlers.js). Answered with the row it stored, and nothing
-      // below runs: no screening, no second row, no second delivery. 200, not
-      // 201, because nothing was created.
+      // A retry of a send whose answer was lost gets the row it stored (earlierSend in
+      // sockets/handlers.js). 200, because nothing was created.
       const earlier = await earlierSend('flock', req.user.id, clientId, flockId);
       if (earlier && earlier.row) {
         return res.status(200).json({ message: earlierCopy(earlier.row, req.user.name, clientId), repeat: true });
@@ -613,23 +553,21 @@ router.post('/flocks/:id/messages',
       // UGC text filter (Apple 1.2) — reject objectionable content before storing.
       if (rejectIfProfaneChat(res, message_text)) return;
 
-      // venue_data was stored verbatim — nested name/photo_url dodged
-      // the text screen and rendered sender-controlled <img> URLs (tracking).
+      // Otherwise a nested name or photo_url would dodge the text screen and render a sender's own
+      // image URL.
       const venueCheck = sanitizeVenueData(venue_data);
       if (!venueCheck.ok) {
         return res.status(400).json({ error: VENUE_REJECTED_MESSAGE });
       }
 
-      // moderateImage inspects the actual bytes and refuses multi-frame files there, for
-      // every upload path at once.
+      // Reads the actual bytes and refuses multi-frame files.
       if (image_url) {
         const verdict = await moderateImage(image_url, { userId: req.user.id });
         if (!verdict.allowed) {
           return res.status(400).json({ error: imageRejectionMessage(verdict), moderation: verdict.reason });
         }
       }
-      // The thumb is client-derived, so it is moderated like the image it
-      // claims to shrink; one that fails anything is dropped, never fatal.
+      // Moderated like the image it shrinks; dropped on any failure, never fatal.
       let safeThumb = null;
       if (thumb) {
         try {
@@ -672,18 +610,15 @@ router.post('/flocks/:id/messages',
           message_text,
           message_type || 'text',
           venueCheck.data,
-          // Stored with its MIME re-typed from the sniffed bytes and its EXIF
-          // removed (see sanitizeStoredImage in sockets/handlers.js). The
-          // declared prefix is a client claim, and the phone's GPS block is a
-          // home address nobody meant to send.
+          // Re-typed from its own bytes with the EXIF removed: a phone's GPS block is a home
+          // address.
           image_url ? sanitizeStoredImage(image_url) : null,
           safeThumb,
           safeReplyId,
           storedClientId,
         ]
       );
-      // Nothing written: the same send arrived twice at once and its other copy stored
-      // the row first (send_message says more).
+      // The same send arrived twice at once and the other copy stored the row.
       if (result.rows.length === 0) {
         const twin = await earlierSend('flock', req.user.id, clientId, flockId);
         if (twin && twin.row) {
@@ -692,14 +627,12 @@ router.post('/flocks/:id/messages',
         return res.status(500).json({ error: 'Failed to send message' });
       }
 
-      // The thumbnail, not the photo, on the answer and on every live copy
-      // below (toLiveImageShape in sockets/handlers.js has the reasoning).
+      // The thumbnail, not the photo, on the answer and every live copy.
       const message = toLiveImageShape(result.rows[0]);
       message.sender_name = req.user.name;
       message.reactions = [];
 
-      // The quoted row every other member's bubble reads, same shape the history read
-      // builds below.
+      // What every other member's bubble reads.
       let quotedRow = null;
       if (safeReplyId) {
         try {
@@ -727,8 +660,7 @@ router.post('/flocks/:id/messages',
         }
       }
 
-      // Who may see the quote, decided BEFORE the answer, because the sender is one of
-      // the people it is decided for.
+      // Before the answer, because the sender is one of the people it is decided for.
       let copyFor = null;
       try {
         copyFor = await replyCopies(message, quotedRow);
@@ -740,13 +672,8 @@ router.post('/flocks/:id/messages',
       const senderCopy = ownEcho(copyFor ? copyFor(req.user.id) : quoteWithheld(message), clientId, { status: 'sent' });
       res.status(201).json({ message: senderCopy });
 
-      // Offline push, mirroring the socket send_message path in
-      // sockets/handlers.js. The socket client falls back to THIS endpoint when
-      // its connection is down — which is exactly when the recipient is likely
-      // offline and a push matters most — so a REST send has to notify offline
-      // members just like the socket send does. Same debounce key shape
-      // ({ type: 'flock_message', flockId }) so a message that happens to go out
-      // on both transports collapses into one notification rather than two.
+      // Clients fall back to this route when their socket is down, so it pushes as the socket send
+      // does, under the same debounce key.
       try {
         const io = req.app.get('io');
         // Delivering it blind would be the leak copyFor exists to close.
@@ -761,22 +688,16 @@ router.post('/flocks/:id/messages',
             verifyFlockMember(flockId, req.user.id),
           ]);
           const invisible = new Set(await getInvisibleUserIds(req.user.id));
-          // `invisible` is the SENDER's set: it decides who receives this row at all and
-          // says nothing about the person a reply quotes.
+          // `invisible` is the sender's set and says nothing about the person quoted.
           if (stillMember) io.to(`user:${req.user.id}`).emit('new_message', senderCopy);
-          // An image-only message makes this the empty string, which is correct and
-          // deliberate rather than an oversight.
+          // Empty for a message that is only an image.
           const preview = (message_text || '').substring(0, 100);
           await Promise.allSettled(
             members.rows
               .filter((m) => !invisible.has(m.user_id))
               .map((m) => {
-                // Same room and same event name as sockets/handlers.js
-                // send_message (`user:{id}`, never the flock room, so a member
-                // who has not opened this chat still receives it), the same
-                // per-member block filter, and the same row shape. The client
-                // dedupes on message id, so a sender whose socket comes back
-                // mid-request cannot end up with two bubbles.
+                // To each member's own room, so somebody without this chat open still gets it. The
+                // client dedupes on message id.
                 io.to(`user:${m.user_id}`).emit('new_message', copyFor(m.user_id));
                 // senderId and messageId: see the socket twin.
                 return pushIfOfflineDebounced(io, m.user_id,
@@ -861,8 +782,7 @@ router.get('/dm/messages/:id/image',
         // 404, not 403: a stranger must not learn the message id exists.
         return res.status(404).json({ error: 'Photo not found' });
       }
-      // The pair rules every other DM read applies: after a block either way, or a ban, the photos
-      // in the thread are refused too, with the 404 a stranger gets.
+      // After a block or a ban the thread's photos answer 404 too.
       const counterpart = dm.rows[0].sender_id === req.user.id ? dm.rows[0].receiver_id : dm.rows[0].sender_id;
       if (await isBlockedOrBannedBetween(req.user.id, counterpart)) {
         return res.status(404).json({ error: 'Photo not found' });
@@ -937,8 +857,7 @@ router.delete('/dm/messages/:id',
       if (io) {
         const payload = { messageId: result.rows[0].id, senderId: req.user.id };
         const receiverId = result.rows[0].receiver_id;
-        // A block does not take a sender's words back out of their hands, so the UPDATE
-        // above runs whatever the pair's state.
+        // A block does not stop somebody unsending their own words.
         let counterpartHears = false;
         try {
           counterpartHears = !(await isBlockedBetween(req.user.id, receiverId))
@@ -1025,8 +944,6 @@ router.put('/dm/:userId/opened',
       if (await isBlockedBetween(req.user.id, otherUserId)) {
         return res.status(403).json({ error: 'You can no longer interact with this user.' });
       }
-      // One pair query rather than the product's whole ban list — see
-      // counterpartyIsBanned.
       if (await counterpartyIsBanned(req.user.id, otherUserId)) {
         return res.status(403).json({ error: 'You can no longer interact with this user.' });
       }
@@ -1034,8 +951,7 @@ router.put('/dm/:userId/opened',
       const opened = await markDmOpened(
         req.app.get('io'), req.user.id, otherUserId, upTo, { blockChecked: true }
       );
-      // Idempotent: a repeat opens nothing and says so with an empty list rather than an
-      // error.
+      // A repeat opens nothing and answers an empty list.
       res.json({ success: true, openedMessageIds: opened });
     } catch (err) {
       console.error('Mark DM opened error:', err);
@@ -1056,7 +972,6 @@ router.post('/messages/:id/react',
       const messageId = req.params.id;
       const { emoji } = req.body;
 
-      // Verify the message exists and user is in that flock.
       const msgResult = await pool.query(
         'SELECT flock_id FROM messages WHERE id = $1 AND is_hidden IS NOT TRUE AND sender_deleted_at IS NULL',
         [messageId]
@@ -1082,8 +997,7 @@ router.post('/messages/:id/react',
         return res.status(400).json({ error: 'Already reacted with this emoji', code: 'ALREADY_REACTED' });
       }
 
-      // Notify flock members in real-time — block-aware fan-out, a room
-      // broadcast would hand the reactor's identity to blocked members.
+      // Block-aware: a room broadcast would name the reactor to people they blocked.
       const io = req.app.get('io');
       if (io) {
         emitToFlockExcludingBlocked(io, flockId, req.user.id, 'flock_reaction_added', {
@@ -1108,18 +1022,15 @@ router.post('/messages/:id/react',
   }
 );
 
-// DELETE /api/messages/:id/react/:emoji - Remove emoji reaction
 router.delete('/messages/:id/react/:emoji',
   [param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid message ID')],
   async (req, res) => {
     try {
       if (rejectInvalid(req, res)) return;
       const messageId = req.params.id;
-      // Bounded before it reaches a VARCHAR(10) column (schema 000_bootstrap), in code
-      // points as the column counts them.
+      // The column is VARCHAR(10), counted in code points.
       const emoji = Array.from(req.params.emoji).slice(0, 10).join('');
 
-      // Get flock_id for socket notification
       const msgResult = await pool.query('SELECT flock_id FROM messages WHERE id = $1', [messageId]);
       const flockId = msgResult.rows[0]?.flock_id;
 
@@ -1132,7 +1043,6 @@ router.delete('/messages/:id/react/:emoji',
         return res.status(404).json({ error: 'Reaction not found' });
       }
 
-      // Notify flock members — block-aware fan-out (see the add path).
       if (flockId) {
         const io = req.app.get('io');
         if (io) {
@@ -1157,21 +1067,15 @@ router.delete('/messages/:id/react/:emoji',
   }
 );
 
-// --- Direct Messages ---
-
-// The DM list is the inbox: newest conversations first, and nobody scrolls to the
-// four-hundredth one.
+// Newest first.
 const DM_CONVERSATION_LIMIT = 200;
 
-// GET /api/dm - List all DM conversations (latest message per user)
 router.get('/dm', async (req, res) => {
   try {
-    // A user with 10,000 messages and a 12KB avatar on the other side made Postgres sort
-    // ~120MB to return twenty rows.
+    // Avatars are joined last, or Postgres sorts every message with one attached.
     const invisible = await getInvisibleUserIds(req.user.id);
 
-    // A declined request is listed with the pending ones, as on GET
-    // /api/friends/outgoing, and for its reason.
+    // A declined request is listed as pending, as on GET /api/friends/outgoing.
     let waiting;
     let waitingMore = false;
     try {
@@ -1193,8 +1097,7 @@ router.get('/dm', async (req, res) => {
           LIMIT $3`,
         [req.user.id, invisible, DM_CONVERSATION_LIMIT + 1]
       );
-      // Finished here, whoever of the two looks first, and before the conversations are
-      // read, so this answer has it.
+      // Before the conversations are read, so this answer has it.
       const left = held.rows.filter((w) => w.friends);
       for (const w of left) await deliverFirstMessage(req.app.get('io'), req.user.id, w.user_id);
       // Not every one is named below: the app must not read a missing one as gone.
@@ -1212,8 +1115,7 @@ router.get('/dm', async (req, res) => {
     }
 
     const result = await pool.query(
-      // Plain subqueries are never fenced on any version, and this query has to be right
-      // on whatever Railway is running.
+      // Plain subqueries, never a CTE, so no version fences them.
       `SELECT l.*, u.name AS other_name,
               CASE WHEN LENGTH(u.profile_image_url) > 12000 THEN NULL ELSE u.profile_image_url END AS other_image
        FROM (
@@ -1239,7 +1141,6 @@ router.get('/dm', async (req, res) => {
 
     const partnerIds = result.rows.map((r) => r.other_id);
 
-    // Get unread counts per conversation.
     let unreadMap = {};
     if (partnerIds.length > 0) {
       const unreadResult = await pool.query(
@@ -1254,7 +1155,6 @@ router.get('/dm', async (req, res) => {
       unreadResult.rows.forEach(r => { unreadMap[r.sender_id] = parseInt(r.unread_count); });
     }
 
-    // Already ordered newest-first by the query.
     const conversations = result.rows.map(r => ({
       userId: r.other_id,
       name: r.other_name,
@@ -1275,7 +1175,6 @@ router.get('/dm', async (req, res) => {
   }
 });
 
-// GET /api/dm/:userId - Get DM conversation with a user (paginated)
 router.get('/dm/:userId',
   [
     param('userId').isInt({ min: 1, max: INT4_MAX }),
@@ -1289,11 +1188,8 @@ router.get('/dm/:userId',
       const limit = Math.min(parseInt(req.query.limit) || 50, 100);
       const before = req.query.before ? parseInt(req.query.before) : null;
 
-      // A refusal outranks an error. Asked one after the other, a blocked pair
-      // was answered by the block check and the ban read never ran, so a ban
-      // read that fails must not turn that pair's answer into a 500. The
-      // thread is hidden if EITHER gate that answered says so, and a failed
-      // read fails the request only when no gate refused.
+      // A refusal outranks an error: a blocked pair must not get a 500 because the ban read failed.
+      // A failed read fails the request only when no gate refused.
       const gates = await Promise.allSettled([
         isBlockedBetween(req.user.id, otherUserId),
         counterpartyIsBanned(req.user.id, otherUserId),
@@ -1347,7 +1243,6 @@ router.get('/dm/:userId',
       const params = [req.user.id, otherUserId, before, limit];
 
       const result = await pool.query(dmQuery, params);
-      // Exclude moderator-hidden DMs (A6 takedown).
       const messages = result.rows.filter((m) => !m.is_hidden);
 
       // Reactions and reply quotes both need only this page, so they go out together.
@@ -1385,7 +1280,6 @@ router.get('/dm/:userId',
         }
       }
 
-      // Attach the quoted parent to each reply on this page.
       if (replyResult) {
         const replyMap = {};
         replyResult.rows.forEach(r => { replyMap[r.id] = r; });
@@ -1399,7 +1293,6 @@ router.get('/dm/:userId',
       // A receipt belongs to the person who sent the message.
       attachDmStatus(messages, req.user.id);
 
-      // Mark unread messages from the other user as read
       await pool.query(
         `UPDATE direct_messages SET read_status = TRUE
          WHERE sender_id = $1 AND receiver_id = $2 AND read_status = FALSE`,
@@ -1410,12 +1303,8 @@ router.get('/dm/:userId',
       // Best effort, after the response, never fails a read.
       pushBadgeSync(req.user.id).catch(() => {});
 
-      // DELIVERY, and deliberately not opening. This client just pulled the
-      // thread, so the bytes reached a device and "Delivered" is true. Whether
-      // anyone LOOKED is a different fact with a different door
-      // (PUT /dm/:userId/opened): a history read fires on reconnect, on a
-      // background catch-up and on a scroll to the top, and calling any of
-      // those "Opened" is the lie StatusLine refuses to draw.
+      // Delivered, never opened: this also runs on a reconnect or a catch-up. Opening is PUT
+      // /dm/:userId/opened.
       markDmDelivered(req.app.get('io'), req.user.id, otherUserId, null, { blockChecked: true })
         .catch((e) => console.error('DM delivery receipt error:', e.message));
     } catch (err) {
@@ -1425,17 +1314,14 @@ router.get('/dm/:userId',
   }
 );
 
-// POST /api/dm/:userId - Send a DM (supports text, venue_card, image)
 router.post('/dm/:userId',
   [
     param('userId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid user ID'),
-    // Same shape rules as the flock-message twin above, for the same reasons.
     freeText(body('message_text').optional({ values: 'null' }), 'message')
       .isLength({ max: 5000 }).withMessage('Message is too long (max 5000 characters)'),
     scalarOnly(body('message_type').optional({ values: 'null' }), 'message type').isIn(['text', 'venue_card', 'image']).withMessage('Invalid message type'),
     body('venue_data').optional({ values: 'null' }).isObject().withMessage('Invalid venue card'),
-    // data: URLs only — a sender-controlled https image is a tracking pixel
-    // aimed at every recipient; the socket path already refuses them.
+    // data: URLs only: a sender's https image would be a tracking pixel.
     scalarOnly(body('image_url').optional({ values: 'null' }), 'image')
       .custom(isChatImageUrl).withMessage(IMAGE_FORMAT_MESSAGE),
     scalarOnly(body('thumb_url').optional({ values: 'null' }), 'thumbnail'),
@@ -1445,12 +1331,8 @@ router.post('/dm/:userId',
     try {
       if (rejectInvalid(req, res)) return;
 
-      // Same "text or an image" rule as the flock-message twin, and in the same place —
-      // before any query.
       const { text: message_text, image: image_url, thumb, empty, tooLarge } = messageBody(req);
       if (empty) return res.status(400).json({ error: EMPTY_MESSAGE });
-      // Same free-before-billed ordering as the flock twin above, and the same
-      // ceiling the socket's send_dm enforces.
       if (tooLarge) return res.status(400).json({ error: IMAGE_TOO_LARGE_MESSAGE });
       // Echo matching only; see the flock twin above and readClientId.
       const clientId = readClientId(req.body.client_id);
@@ -1471,8 +1353,7 @@ router.post('/dm/:userId',
 
       const { message_type, venue_data, reply_to_id } = req.body;
 
-      // ALREADY STORED? As the flock twin above asks, after the block and
-      // relationship checks so a closed thread still answers as closed.
+      // After the block checks, so a closed thread still answers as closed.
       const earlier = await earlierSend('dm', req.user.id, clientId, receiverId);
       if (earlier && earlier.row) {
         return res.status(200).json({ message: earlierCopy(earlier.row, req.user.name, clientId), repeat: true });
@@ -1488,8 +1369,7 @@ router.post('/dm/:userId',
         return res.status(400).json({ error: VENUE_REJECTED_MESSAGE });
       }
 
-      // SECURITY: a reply may only reference a message from THIS conversation
-      // (same invariant as the socket path — see sockets/handlers.js).
+      // A reply may only quote a message from this conversation.
       let safeReplyId = null;
       if (reply_to_id) {
         const replyCheck = await pool.query(
@@ -1505,17 +1385,14 @@ router.post('/dm/:userId',
         safeReplyId = reply_to_id;
       }
 
-      // Image moderation on the REST transport too (same as flock messages),
-      // including the byte-level multi-frame gate — and metered by the same
-      // per-account billed-image limiter in server.js. See the note there.
+      // As for flock messages. The billed-image limiter in server.js meters it.
       if (image_url) {
         const verdict = await moderateImage(image_url, { userId: req.user.id });
         if (!verdict.allowed) {
           return res.status(400).json({ error: imageRejectionMessage(verdict), moderation: verdict.reason });
         }
       }
-      // Same thumb rule as the flock twin: moderated like the image, dropped
-      // on any failure, never fatal to the send.
+      // Dropped on any failure, never fatal.
       let safeThumb = null;
       if (thumb) {
         try {
@@ -1534,7 +1411,6 @@ router.post('/dm/:userId',
          ON CONFLICT (sender_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
          RETURNING *`,
         [req.user.id, receiverId, message_text, message_type || 'text', venueCheck.data,
-          // Same re-typing as the flock twin above and both socket paths.
           image_url ? sanitizeStoredImage(image_url) : null,
           safeReplyId,
           safeThumb,
@@ -1549,13 +1425,11 @@ router.post('/dm/:userId',
         return res.status(500).json({ error: 'Failed to send message' });
       }
 
-      // The thumbnail, not the photo, on the answer and on both live copies
-      // below, as on the flock twin above.
+      // The thumbnail, not the photo.
       const message = toLiveImageShape(result.rows[0]);
       message.sender_name = req.user.name;
       message.reactions = [];
-      // The quoted row the recipient's bubble reads, same shape as the socket twin's
-      // `msg.reply_to`.
+      // What the recipient's bubble reads.
       if (safeReplyId) {
         try {
           const quoted = await pool.query(
@@ -1570,12 +1444,11 @@ router.post('/dm/:userId',
         }
       }
 
-      // This row IS the relationship (utils/relationships.js counts one stored DM), so
-      // the cached "not connected" from a moment ago is now wrong.
+      // One stored DM is a relationship (utils/relationships.js), so a cached "not connected" is
+      // now wrong.
       invalidateDmRelationshipCache(req.user.id, receiverId);
 
-      // Same rule as the flock twin: the send echo carries 'sent', the recipient's copy
-      // carries no status at all.
+      // Only the sender's copy has a status.
       const senderCopy = ownEcho(message, clientId, { status: 'sent' });
       res.status(201).json({ message: senderCopy });
 
@@ -1583,14 +1456,11 @@ router.post('/dm/:userId',
       try {
         const io = req.app.get('io');
         if (io) {
-          // Same room and event name as sockets/handlers.js send_dm; the client
-          // dedupes on message id.
+          // The client dedupes on message id.
           io.to(`user:${receiverId}`).emit('new_dm', message);
           // The client dedupes on id.
           io.to(`user:${req.user.id}`).emit('new_dm', senderCopy);
-          // The dm_delivered receipt that follows lands on the sender's room AFTER their
-          // own new_dm echo, which is the order the client needs to have a row to attach
-          // it to.
+          // After the sender's own echo, so the client has a row to attach the receipt to.
           if (deliveredToLiveSocket(io, receiverId)) {
             await markDmDelivered(io, receiverId, req.user.id, message.id, { blockChecked: true })
               .catch((e) => console.error('DM delivery receipt error:', e.message));
@@ -1612,12 +1482,10 @@ router.post('/dm/:userId',
   }
 );
 
-// Helper: canonical DM pair key (always smaller ID first)
 function dmPairKey(a, b) {
   return a < b ? { user1: a, user2: b } : { user1: b, user2: a };
 }
 
-// POST /api/dm/messages/:id/react - Add reaction to a DM
 router.post('/dm/messages/:id/react',
   [
     param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid message ID'),
@@ -1630,10 +1498,7 @@ router.post('/dm/messages/:id/react',
       const dmId = parseInt(req.params.id);
       const { emoji } = req.body;
 
-      // Verify DM exists and user is sender or receiver. Hidden DMs are not
-      // reactable, for the same reason as flock messages above: a takedown ends
-      // the message, and reacting is the one interaction left that could still
-      // reach across it.
+      // A hidden DM takes no reactions: a takedown ends the message.
       const dm = await pool.query(
         `SELECT sender_id, receiver_id FROM direct_messages
          WHERE id = $1 AND COALESCE(is_hidden, false) = false AND sender_deleted_at IS NULL`,
@@ -1641,8 +1506,7 @@ router.post('/dm/messages/:id/react',
       );
       if (dm.rows.length === 0) return res.status(404).json({ error: 'Message not found' });
       if (dm.rows[0].sender_id !== req.user.id && dm.rows[0].receiver_id !== req.user.id) {
-        // DM ids are serial, and a 403 here confirmed "message 91824 exists, between two
-        // other people" for every id an outsider cared to try.
+        // A 403 would confirm the message exists to anybody trying ids.
         return res.status(404).json({ error: 'Message not found' });
       }
       const counterpart = dm.rows[0].sender_id === req.user.id ? dm.rows[0].receiver_id : dm.rows[0].sender_id;
@@ -1672,7 +1536,6 @@ router.post('/dm/messages/:id/react',
   }
 );
 
-// DELETE /api/dm/messages/:id/react/:emoji - Remove DM reaction
 router.delete('/dm/messages/:id/react/:emoji', [param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid message ID')], async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
@@ -1693,7 +1556,6 @@ router.delete('/dm/messages/:id/react/:emoji', [param('id').isInt({ min: 1, max:
       [dmId, req.user.id, emoji]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'Reaction not found' });
-    // Mirror of the add route above: the removal reaches both sides live.
     const io = req.app.get('io');
     if (io) {
       let counterpartHears = false;
@@ -1713,7 +1575,6 @@ router.delete('/dm/messages/:id/react/:emoji', [param('id').isInt({ min: 1, max:
   }
 });
 
-// GET /api/dm/:userId/venue-votes - Get venue votes for a DM conversation
 router.get('/dm/:userId/venue-votes', [param('userId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid user ID')], async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
@@ -1727,10 +1588,8 @@ router.get('/dm/:userId/venue-votes', [param('userId').isInt({ min: 1, max: INT4
     }
     const { user1, user2 } = dmPairKey(req.user.id, otherUserId);
     const result = await pool.query(DM_VOTE_TALLY_SQL, [user1, user2]);
-    // The reader's own view of each option's deal (sockets/handlers.js
-    // dmVotesFor): a drink deal only when we know the reader is 21, whatever
-    // the other person may see. A failed deals read answers the tally without
-    // its deals.
+    // Drinks deals only when we know the reader is 21. A failed deals read answers the tally
+    // without them.
     const votesOf = await dmVotesFor(result.rows, [req.user.id]);
     res.json({ votes: votesOf(req.user.id) });
   } catch (err) {
@@ -1739,12 +1598,9 @@ router.get('/dm/:userId/venue-votes', [param('userId').isInt({ min: 1, max: INT4
   }
 });
 
-// POST /api/dm/:userId/venue-votes - Vote for a venue in a DM conversation
 router.post('/dm/:userId/venue-votes',
   [
     param('userId').isInt({ min: 1, max: INT4_MAX }),
-    // (venue_id below is safe already: isString() is itself a shape check, and the
-    // handler re-tests `typeof === 'string'` before slicing.)
     scalarOnly(body('venue_name'), 'venue name').trim().isLength({ min: 1, max: 255 }),
     body('venue_id').optional({ values: 'null' }).isString(),
   ],
@@ -1763,16 +1619,9 @@ router.post('/dm/:userId/venue-votes',
       const venue_name = stripHtml(req.body.venue_name);
       // Clamped, exactly as the socket twin does.
       const venue_id = typeof req.body.venue_id === 'string' ? req.body.venue_id.slice(0, 255) : null;
-      // Google's text is screened as Google's text, as dm_vote_venue screens it; see
-      // moderateVenueText.
+      // Google's text gets Google's screen (moderateVenueText).
       if (rejectIfProfaneVenue(res, venue_name, venue_id)) return;
-      // This was read, DELETE, INSERT as three separate autocommit statements —
-      // the exact race sockets/handlers.js fixed in dm_vote_venue. Two taps in
-      // flight both saw "no existing vote", both deleted, and both inserted:
-      // the UNIQUE key is (pair, user, venue_name), so two DIFFERENT venue names
-      // both survive and one person holds two live votes in a two-person
-      // conversation, while two taps on the SAME venue race the unique
-      // constraint into a swallowed 500.
+      // One transaction, or two taps at once could leave one person with two votes.
       const voteClient = await pool.connect();
       try {
         await voteClient.query('BEGIN');
@@ -1801,8 +1650,7 @@ router.post('/dm/:userId/venue-votes',
       } finally {
         voteClient.release();
       }
-      // Return updated tallies, as the voter's own view of each option's deal
-      // (dmVotesFor, the read dm_vote_venue makes).
+      // As this voter sees the deals.
       const result = await pool.query(DM_VOTE_TALLY_SQL, [user1, user2]);
       const votesOf = await dmVotesFor(result.rows, [req.user.id]);
       res.json({ votes: votesOf(req.user.id) });
@@ -1813,17 +1661,13 @@ router.post('/dm/:userId/venue-votes',
   }
 );
 
-// PUT /api/dm/:messageId/read - Mark a DM as read
 router.put('/dm/:messageId/read', param('messageId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid message ID'), async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
     const messageId = parseInt(req.params.messageId);
 
-    // Everything from that person up to this id, not this one row: the app marks at most once every
-    // 1.5 s per thread, with the newest id it saw, so a burst needs the earlier ones marked too.
-    // Bounded by the named row's sender and id, so a mark never reads another thread or a message
-    // that had not arrived. Hidden older rows are swept as well, as GET /dm/:userId does; the 404
-    // below is decided by the named row alone.
+    // Everything from that person up to this id: the app marks at most every 1.5 s, with the newest
+    // id it saw. The 404 below is about the named row alone.
     const result = await pool.query(
       `UPDATE direct_messages SET read_status = TRUE
        WHERE receiver_id = $2
@@ -1841,8 +1685,7 @@ router.put('/dm/:messageId/read', param('messageId').isInt({ min: 1, max: INT4_M
 
     const named = result.rows.find((r) => Number(r.id) === messageId);
     if (!named) {
-      // Same answer for "no such message", "not yours" and "taken down" — the
-      // status code must not tell a holder of the id which one it was.
+      // One answer for no such message, not yours, and taken down.
       return res.status(404).json({ error: 'Message not found' });
     }
 
@@ -1854,7 +1697,6 @@ router.put('/dm/:messageId/read', param('messageId').isInt({ min: 1, max: INT4_M
   }
 });
 
-// GET /api/dm/:userId/pinned-venue - Get pinned venue for a DM conversation
 router.get('/dm/:userId/pinned-venue', [param('userId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid user ID')], async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
@@ -1863,8 +1705,7 @@ router.get('/dm/:userId/pinned-venue', [param('userId').isInt({ min: 1, max: INT
     if (await isBlockedBetween(req.user.id, otherUserId)) {
       return res.status(403).json({ error: 'You can no longer interact with this user.' });
     }
-    // A pin set by an account that has since been banned is not served under its name. The pin and
-    // unpin writes refuse one through hasDmRelationship.
+    // A banned account's pin is not served under its name.
     if (await counterpartyIsBanned(req.user.id, otherUserId)) {
       return res.status(403).json({ error: 'You can no longer interact with this user.' });
     }
@@ -1882,7 +1723,6 @@ router.get('/dm/:userId/pinned-venue', [param('userId').isInt({ min: 1, max: INT
   }
 });
 
-// PUT /api/dm/:userId/pinned-venue - Pin or update a venue for a DM conversation
 router.put('/dm/:userId/pinned-venue',
   [
     param('userId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid user ID'),
@@ -1896,9 +1736,7 @@ router.put('/dm/:userId/pinned-venue',
       if (await isBlockedBetween(req.user.id, otherUserId)) {
         return res.status(403).json({ error: 'You can no longer interact with this user.' });
       }
-      // Same gate as the venue-vote route. dm_pinned_venues is an UPSERT on the
-      // ordered pair, so an outsider writing here overwrites what those two
-      // people pinned — the exact case sockets/handlers.js closed on its side.
+      // This is an upsert on the pair, so an outsider would overwrite what two people pinned.
       if (!(await hasDmRelationship(req.user.id, otherUserId))) {
         return res.status(403).json({ error: NOT_CONNECTED_MESSAGE });
       }
@@ -1906,8 +1744,7 @@ router.put('/dm/:userId/pinned-venue',
       const venue_name = stripHtml(req.body.venue_name).slice(0, 255);
       const venue_address = req.body.venue_address ? stripHtml(String(req.body.venue_address)).slice(0, 512) : null;
       const venue_id = typeof req.body.venue_id === 'string' ? req.body.venue_id.slice(0, 256) : null;
-      // Google's text is screened as Google's text, as dm_pin_venue screens it; see
-      // moderateVenueText.
+      // Google's text gets Google's screen (moderateVenueText).
       if (rejectIfProfaneVenue(res, venue_name, venue_id)) return;
       if (venue_address && rejectIfProfaneVenue(res, venue_address, venue_id)) return;
       // NUMERIC(2,1) and a five-star scale; see the socket twin.
@@ -1926,8 +1763,7 @@ router.put('/dm/:userId/pinned-venue',
       );
 
       const venue = { venue_name, venue_address, venue_id, venue_rating, venue_photo_url, pinned_by: req.user.id };
-      /* The flat shape sockets/handlers.js sends: App.js reads data.withUserId and then
-         data.venue_name, and drops anything nested. */
+      // Flat: App.js reads data.withUserId and data.venue_name and drops anything nested.
       const io = req.app.get('io');
       if (io) {
         io.to(`user:${otherUserId}`).emit('dm_venue_pinned', { ...venue, withUserId: req.user.id });
@@ -1941,8 +1777,7 @@ router.put('/dm/:userId/pinned-venue',
   }
 );
 
-/* DELETE /api/dm/:userId/pinned-venue: take the pin down. dm_pinned_venues holds one row per pair
-   and is upserted, so without this a pin could be replaced and never cleared. */
+// One upserted row per pair, so without this a pin could never be cleared.
 router.delete('/dm/:userId/pinned-venue',
   [param('userId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid user ID')],
   async (req, res) => {
@@ -1962,8 +1797,7 @@ router.delete('/dm/:userId/pinned-venue',
         [user1, user2]
       );
 
-      /* The event a pin sends, with a null venue_name, which is also what the history read returns
-         for a pair with no pin. */
+      // The pin's own event, with a null venue_name.
       const io = req.app.get('io');
       if (io) {
         io.to(`user:${otherUserId}`).emit('dm_venue_pinned', { venue_name: null, withUserId: req.user.id });
