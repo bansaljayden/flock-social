@@ -43,6 +43,7 @@ const {
 // A glyph tapped on the Discover map, turned into a place id with one free
 // IDs-only Text Search. The cost note and the match rule live in that file.
 const { lookupPoiPlace, normalizePoiName } = require('../services/poiPlaceResolver');
+const { placesOnFlockNear } = require('../services/venuesOnFlock');
 // The photo cache and the photo money, both durable, both in Postgres.
 const {
   PHOTO_CACHE_TTL_MS, photoCacheKey, readStoredPhoto, writeStoredPhoto,
@@ -960,7 +961,7 @@ router.get('/search',
       const cacheKey = `search:${searchQuery}|${coarse ? `${coarse.lat.toFixed(2)},${coarse.lng.toFixed(2)}` : ''}`;
       const cached = getCached(cacheKey);
       if (cached) {
-        return res.json(cached);
+        return res.json(await withPlacesOnFlock(cached, searchQuery, coarse));
       }
 
       let flight = inflight.get(cacheKey);
@@ -981,7 +982,7 @@ router.get('/search',
       }
       const out = await flight;
       if (out.status !== 200) return res.status(out.status).json({ error: out.error });
-      res.json(out.result);
+      res.json(await withPlacesOnFlock(out.result, searchQuery, coarse));
     } catch (err) {
       // Reached only when THIS handler throws.
       console.error('Venue search error:', err);
@@ -992,6 +993,54 @@ router.get('/search',
 
 const SHORT_QUERY_CHARACTERS = 5;
 const isShortQuery = (q) => typeof q === 'string' && Array.from(q).length < SHORT_QUERY_CHARACTERS;
+
+// One of Google's places as the row the app reads.
+function searchRow(place) {
+  let photo = null;
+  let credit = null;
+  if (place.photos && place.photos.length > 0) {
+    photo = photoUrl(place.photos[0].name);
+    credit = photoCredit(place.photos[0]);
+  }
+
+  return {
+    place_id: place.id,
+    name: place.displayName?.text || '',
+    formatted_address: place.formattedAddress || '',
+    rating: place.rating || null,
+    user_ratings_total: place.userRatingCount || 0,
+    price_level: priceLevelToNum(place.priceLevel),
+    photo_url: photo,
+    // Who took photo_url, for the credit Google requires beside it.
+    photo_attribution: credit,
+    types: place.types || [],
+    opening_hours: place.currentOpeningHours || null,
+    location: place.location || null,
+    // camelCase on purpose: this is the exact key POST /api/crowd/batch
+    // whitelists off each body item, so the client forwards it untouched.
+    utcOffsetMinutes: place.utcOffsetMinutes != null ? place.utcOffsetMinutes : null,
+    // The venue's IANA zone as a plain name ("America/New_York"), under the key the
+    // batch whitelists, or null when Google sends none.
+    timeZone: placeTimeZone(place),
+  };
+}
+
+// The app's own two searches for what is around a person. Typed words get Google's answer alone.
+const AROUND_ME_SEARCHES = new Set(['popular restaurants cafes bars fast food', 'fun activities for groups']);
+// Verified venues near the point join after Google's first ten, so they never lead the list, and it
+// stays at the twenty the app asks for crowd levels on.
+const ON_FLOCK_AFTER = 10;
+const LIST_LENGTH = 20;
+async function withPlacesOnFlock(result, searchQuery, at) {
+  if (!at || !AROUND_ME_SEARCHES.has(searchQuery)) return result;
+  const rows = result.venues;
+  const joining = await placesOnFlockNear(at, new Set(rows.map((v) => v.place_id)));
+  if (joining.length === 0) return result;
+  const venues = dedupeSearchRows([
+    ...rows.slice(0, ON_FLOCK_AFTER), ...joining.map(searchRow), ...rows.slice(ON_FLOCK_AFTER),
+  ]).slice(0, LIST_LENGTH);
+  return { venues, total: venues.length };
+}
 
 // The worker behind GET /search.
 async function runTextSearch(searchQuery, coarse, cacheKey) {
@@ -1043,36 +1092,7 @@ async function runTextSearch(searchQuery, coarse, cacheKey) {
       return { status: 502, error: UPSTREAM_SICK };
     }
 
-    // Map results to clean venue objects
-    const venues = (data.places || []).map(place => {
-      let photo = null;
-      let credit = null;
-      if (place.photos && place.photos.length > 0) {
-        photo = photoUrl(place.photos[0].name);
-        credit = photoCredit(place.photos[0]);
-      }
-
-      return {
-        place_id: place.id,
-        name: place.displayName?.text || '',
-        formatted_address: place.formattedAddress || '',
-        rating: place.rating || null,
-        user_ratings_total: place.userRatingCount || 0,
-        price_level: priceLevelToNum(place.priceLevel),
-        photo_url: photo,
-        // Who took photo_url, for the credit Google requires beside it.
-        photo_attribution: credit,
-        types: place.types || [],
-        opening_hours: place.currentOpeningHours || null,
-        location: place.location || null,
-        // camelCase on purpose: this is the exact key POST /api/crowd/batch
-        // whitelists off each body item, so the client forwards it untouched.
-        utcOffsetMinutes: place.utcOffsetMinutes != null ? place.utcOffsetMinutes : null,
-        // The venue's IANA zone as a plain name ("America/New_York"), under the key the
-        // batch whitelists, or null when Google sends none.
-        timeZone: placeTimeZone(place),
-      };
-    });
+    const venues = (data.places || []).map(searchRow);
 
     recordPlacesResult(true);
     // One row per place, before the answer is cached (utils/searchRowDedupe.js):

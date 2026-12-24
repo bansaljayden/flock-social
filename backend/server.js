@@ -1230,6 +1230,8 @@ let venueClaimSweepKickoff = null;
 let venueClaimAskInterval = null;
 let venueClaimAskKickoff = null;
 let venueClaimGrantKickoff = null;
+let venueLocateInterval = null;
+let venueLocateKickoff = null;
 
 async function boot() {
   try {
@@ -1401,6 +1403,11 @@ async function boot() {
   // The claims VENUE_APPROVED_CLAIMS names. Changing a setting restarts the server, so once is enough.
   venueClaimGrantKickoff = setTimeout(require('./services/venueClaimDecision').grantApprovedClaims, CLAIM_SWEEP_KICKOFF_MS + 20 * 1000);
 
+  // Where the verified venues are, so the ones near a person join their map. Never rejects.
+  const { locateVerifiedVenues, LOCATE_INTERVAL_MS } = require('./services/venuesOnFlock');
+  venueLocateInterval = setInterval(locateVerifiedVenues, LOCATE_INTERVAL_MS);
+  venueLocateKickoff = setTimeout(locateVerifiedVenues, CLAIM_SWEEP_KICKOFF_MS + 30 * 1000);
+
   // The money watch. Registered LAST because it reads what the others spend,
   // and every read is non-consuming. See its block above for why it exists.
   const moneyWatch = () => runMoneyWatch().catch((e) => console.error('[moneyWatch] sweep failed:', e && e.message));
@@ -1467,6 +1474,8 @@ function shutdown(signal) {
   if (venueClaimAskInterval) clearInterval(venueClaimAskInterval);
   if (venueClaimAskKickoff) clearTimeout(venueClaimAskKickoff);
   if (venueClaimGrantKickoff) clearTimeout(venueClaimGrantKickoff);
+  if (venueLocateInterval) clearInterval(venueLocateInterval);
+  if (venueLocateKickoff) clearTimeout(venueLocateKickoff);
   if (moneyWatchInterval) clearInterval(moneyWatchInterval);
   if (moneyWatchKickoff) clearTimeout(moneyWatchKickoff);
 
