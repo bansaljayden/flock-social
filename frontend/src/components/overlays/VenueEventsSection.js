@@ -1,21 +1,17 @@
-// A venue's own upcoming events, on its card.
 import React from 'react';
 import Icons from '../ui/Icons';
 import { PhotoCredit, creditAt } from '../ui/GoogleCredit';
 import { eventPlanWhen, eventWhenLine } from '../../lib/venueEvents';
 
-// Cards before "Show all". Three fill a phone screen without burying the deals
-// and reviews below them.
+// Cards before "Show all".
 export const FIRST_SHOWN = 3;
 
-// Where the bulbs hang on the two loops of wire in the drawing, worked out from
-// the path below at quarter steps so they sit on it.
+// Worked out from the path below at quarter steps, so the bulbs sit on the wire.
 const BULBS = [
   [42.5, 37.9], [95, 45.5], [147.5, 40.9], [200, 24], [252.5, 40.9], [305, 45.5], [357.5, 37.9],
 ];
 
-// The fallback: a string of lights over a warm glow, drawn in the app's own
-// navy and amber. Decorative, so hidden from screen readers.
+// The fallback drawing. Decorative.
 export const EventArt = ({ colors }) => {
   const bulb = colors.amber || '#F5B942';
   return (
@@ -41,8 +37,7 @@ export const EventArt = ({ colors }) => {
   );
 };
 
-// Event i's photo, as its index in `photos`: the one after the photo the top of the card
-// shows, going round the list again when it runs out.
+// The one after the photo at the top of the card, going round the list again.
 export const eventPhotoIndex = (photos, i) => {
   const valid = Array.isArray(photos)
     ? photos.map((u, k) => (typeof u === 'string' && u !== '' ? k : -1)).filter((k) => k >= 0)
@@ -50,11 +45,9 @@ export const eventPhotoIndex = (photos, i) => {
   return valid.length ? valid[(i + 1) % valid.length] : -1;
 };
 
-// `credits` is Google's credit for each photo, index for index with `photos`
-// (components/ui/GoogleCredit.js). `onPlan` gets the event and the day and hour its plan starts
-// with; without it the cards offer no plan.
+// `credits` lines up with `photos` index for index. `onPlan` gets the event and the day and hour
+// its plan starts with.
 const VenueEventsSection = ({ events, photos, credits, colors, onReport, onPlan }) => {
-  // The URLs that failed to load.
   const [failed, setFailed] = React.useState(() => new Set());
   const [showAll, setShowAll] = React.useState(false);
 
@@ -86,10 +79,9 @@ const VenueEventsSection = ({ events, photos, credits, colors, onReport, onPlan 
               ) : (
                 <EventArt colors={colors} />
               )}
-              {/* A plain black scrim, darker at the foot where the words sit,
-                  so white text reads on any photo. */}
+              {/* Darker at the foot where the words sit, so white text reads on any photo. */}
               <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0.12) 0%, rgba(0,0,0,0.32) 45%, rgba(0,0,0,0.78) 100%)' }} />
-              {/* Top left, clear of the Report flag and the words. */}
+              {/* Clear of the Report flag and the words. */}
               <PhotoCredit credit={credit} style={{ position: 'absolute', top: '8px', left: '8px', maxWidth: 'calc(100% - 56px)' }} />
               <button
                 aria-label={`Report ${e.title}`}
@@ -100,7 +92,7 @@ const VenueEventsSection = ({ events, photos, credits, colors, onReport, onPlan 
               >
                 {Icons.flag('white', 13)}
               </button>
-              {/* In the flow, so a long title makes its card taller, below the credit and the flag. */}
+              {/* In the flow, so a long title makes its card taller. */}
               <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex', alignItems: 'flex-end', gap: '10px', padding: '44px 12px 10px' }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   {when && <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: 'rgba(255,255,255,0.9)', margin: 0, textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>{when}</p>}
