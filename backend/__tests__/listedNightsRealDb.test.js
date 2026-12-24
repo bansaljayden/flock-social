@@ -38,6 +38,7 @@ const LISTED = {
   harbor: ['ChIJlistedHarbor00001', 'Harbor Bar', 'Baltimore', ...BALTIMORE, [[weekdayAhead(2), '19:00', 'Trivia night']]],
   holiday: ['ChIJlistedHoliday0001', 'Holiday Inn Lounge', 'Easton', ...spot(3), [[weekdayAhead(4), '19:00', 'Live music']]],
   later: ['ChIJlistedLater000001', 'Later Lounge', 'Easton', ...spot(3), [[weekdayAhead(5), '19:00', 'Quizzo', dayAhead(12)]]],
+  season: ['ChIJlistedSeason00001', 'Season Rink', 'Dover', 39.158, -75.524, [[weekdayAhead(2), '19:00', 'Ice skating', '', dayAhead(9)], [weekdayAhead(4), '19:00', 'Student night', '', dayAhead(4)]]],
   joiner: ['ChIJlistedJoiner00001', 'Joiner Tap Room', 'Easton', ...spot(1), [[weekdayAhead(2), '19:00', 'Trivia night'], [weekdayAhead(5), '21:00', 'Karaoke night']]],
   busy: ['ChIJlistedBusy0000001', 'Busy Tap Room', 'Easton', ...spot(1), [[weekdayAhead(2), '18:00', 'Trivia night']]],
 };
@@ -182,6 +183,11 @@ test('a night skips a holiday, waits for its first date, and goes when the list 
   assert.deepStrictEqual(listedNightsAt(LISTED.corner[0], new Date(Date.now() + (GOOD_FOR_DAYS + 1) * DAY_MS)), []);
 });
 
+test('a night of a season is over after its last date, and when its last date is a holiday', () => {
+  const on = (n) => listedNightsAt(LISTED.season[0], new Date(Date.parse(dayAhead(n)) + 15 * 60 * 60 * 1000)).map((e) => [e.title, e.event_date]);
+  assert.deepStrictEqual([0, 3, 9, 10].map(on), [[['Ice skating', dayAhead(2)]], [['Ice skating', dayAhead(9)]], [['Ice skating', dayAhead(9)]], []]);
+});
+
 test('what is on for one date shows until that date has gone, a holiday or not', async () => {
   const viewer = await user('Viewer');
   assert.deepStrictEqual((await card(viewer, ONCE.both[0])).map((e) => [e.id, e.title, e.event_date, e.event_time, e.repeats_weekly]), [
@@ -302,6 +308,40 @@ test('what is on for one date is given once, and does not repeat', async () => {
   assert.deepStrictEqual((await eventsOf(owner)).map((e) => [e.title, e.event_date, e.event_time, e.repeats_weekly]), [
     ['Trivia night', dayAhead(2), '7 PM', true], ["New Year's Eve party", dayAhead(4), '9 PM', false],
   ]);
+});
+
+test('the website hears what an owner has changed on a listed place, signed out', async () => {
+  const placeId = ONCE.only[0];
+  const party = dayAhead(4);
+  const heard = async () => {
+    const r = await call('GET', '/api/venues/public-nights', null);
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    return r.body.places.find((p) => p.name === 'Once Hall');
+  };
+  const owner = await venue('Once Hall Inc', placeId, { verified: false });
+  assert.strictEqual(await heard(), undefined);
+  await verify(owner, placeId);
+  // As listed, one for people of 21 and over included, under the names the lists use.
+  assert.deepStrictEqual(await heard(), { name: 'Once Hall', town: 'Dover, NJ', same: [[party, '17:00'], [party, '21:00']], nights: [] });
+
+  const [dinner, ball] = await eventsOf(owner);
+  const change = async (id, body) => assert.strictEqual((await call('PUT', `/api/venue-dashboard/events/${id}`, owner, body)).status, 200);
+  await change(dinner.id, { eventTime: '6:30 PM' });
+  await change(ball.id, { title: 'Champagne party' });
+  await event(owner, placeId, 'Open mic', dayAhead(9), { time: '7:30 PM', weekly: true });
+  await event(owner, placeId, 'Bourbon tasting', dayAhead(2));
+  await event(owner, placeId, 'Doors when we feel like it', dayAhead(2), { time: 'late' });
+  assert.deepStrictEqual(await heard(), {
+    name: 'Once Hall',
+    town: 'Dover, NJ',
+    same: [[party, '21:00']],
+    nights: [[weekdayAhead(4), '18:30', "New Year's Eve dinner", party, party], [weekdayAhead(9), '19:30', 'Open mic', dayAhead(9)]],
+  });
+
+  assert.strictEqual((await call('DELETE', `/api/venue-dashboard/events/${dinner.id}`, owner)).status, 200);
+  assert.deepStrictEqual((await heard()).nights.map(([, , name]) => name), ['Open mic']);
+  await pool.query('UPDATE users SET is_banned = true WHERE id = $1', [owner.id]);
+  assert.strictEqual(await heard(), undefined);
 });
 
 test('a venue that has written events keeps only those', async () => {

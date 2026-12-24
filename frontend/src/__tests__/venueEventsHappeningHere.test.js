@@ -97,8 +97,9 @@ describe('the dates read on the reader\'s own calendar', () => {
     expect(line('2026-10-27')).toBe('Every Tuesday · 7 PM');
     // Still served the morning after its night.
     expect(line('2026-10-20')).toBe('Every Tuesday · 7 PM');
-    // One that has not begun says when it does.
-    expect(line('2026-11-03')).toBe('Tue, Nov 3 · 7 PM');
+    // One that has not begun, or misses a holiday, says when it is on.
+    expect(line('2026-10-28')).toBe('Every Wednesday from Oct 28 · 7 PM');
+    expect(line('2026-11-03')).toBe('Every Tuesday from Nov 3 · 7 PM');
   });
 
   test('the owner\'s list says which day a weekly event is on, and from when while that is far off', () => {

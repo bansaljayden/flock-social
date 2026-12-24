@@ -1,6 +1,7 @@
 'use strict';
 // Which plans are coming to a venue, as counts.
 const pool = require('../config/database');
+const { PLACES_UP } = require('../utils/venueOptions');
 
 const INCOMING_PAST_HOURS = 12;   // = the tail of the routes/checkin.js window
 const INCOMING_AHEAD_HOURS = 168; // = 7 days
@@ -19,9 +20,10 @@ const INCOMING_FLOCKS_SQL = `SELECT f.id, f.event_time, f.status,
                    JOIN flock_members vm ON vm.flock_id = vv.flock_id AND vm.user_id = vv.user_id
                      AND vm.status = 'accepted'
                   WHERE vv.flock_id = f.id AND vv.venue_id = $1))
+               -- A plan started on the website has its places put up together, and its guests vote by name.
+               OR (f.web_ip_hash IS NOT NULL AND f.status = 'planning' AND EXISTS (
+                 SELECT 1 FROM ${PLACES_UP} WHERE vo.flock_id = f.id AND vo.venue_id = $1))
              )
-         -- A plan started on the website counts once an account has kept it.
-         AND f.creator_id IS NOT NULL
          AND f.event_time IS NOT NULL
          AND f.event_time > (NOW() AT TIME ZONE 'UTC') - INTERVAL '12 hours'
          AND f.event_time < (NOW() AT TIME ZONE 'UTC') + INTERVAL '7 days'

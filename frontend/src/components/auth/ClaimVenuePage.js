@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { openVenueInvite, signup, userMessage } from '../../services/api';
 import { rememberVenueIntent } from '../../services/venueIntent';
-import { eventWhenLine } from '../../lib/venueEvents';
+import { eventWhenLine, weeklyWhenLine } from '../../lib/venueEvents';
 import AuthOpening from './AuthOpening';
 import AuthShell, { ageFromDob, AUTH, AuthError, AuthLabelRow, PasswordEye, returnGoesOn } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
@@ -32,7 +32,7 @@ const StartsWith = ({ nights }) => (
       {nights.slice(0, NIGHTS_SHOWN).map((night) => (
         <li key={`${night.title} ${night.event_date} ${night.starts_at}`} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: '16px', fontSize: 'var(--t-body)' }}>
           <span style={{ color: AUTH.cream, fontWeight: '600' }}>{night.title}</span>
-          <span style={{ color: AUTH.cream2 }}>{eventWhenLine(night.event_date, night.event_time, new Date(), { weekly: night.repeats_weekly === true })}</span>
+          <span style={{ color: AUTH.cream2 }}>{(night.repeats_weekly === true ? weeklyWhenLine : eventWhenLine)(night.event_date, night.event_time)}</span>
         </li>
       ))}
       {nights.length > NIGHTS_SHOWN && <li style={{ fontSize: 'var(--t-body)', color: AUTH.cream2 }}>{`and ${nights.length - NIGHTS_SHOWN} more`}</li>}

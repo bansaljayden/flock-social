@@ -4,6 +4,8 @@
 // card, and a venue that joins starts with them as its own events.
 const pool = require('../config/database');
 const { isUpcoming, nextWeeklyDay } = require('../utils/venueEventDate');
+const { venueEventIsOver21 } = require('../utils/over21');
+const { upcomingEventsAt } = require('./upcomingVenueEvents');
 const list = require('../data/weeklyNights.json');
 const { days } = require('../data/listedDays.json');
 
@@ -16,7 +18,7 @@ const DAY_NAMES = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thurs
 const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
 const readOn = Date.parse(list.read);
 const monday = readOn - ((new Date(readOn).getUTCDay() + 6) % 7) * DAY_MS;
-// A night is [weekday, hour, name, first date], and what is on once is [date, hour, name].
+// A night is [weekday, hour, name, first date, last date], and what is on once is [date, hour, name].
 const isWeekly = ([on]) => WEEK.includes(on);
 const byId = Object.fromEntries(list.places.map(([id, name, town, lat, lng, nights]) => [id, { id, name, town, lat, lng, nights }]));
 for (const { date, places } of days) {
@@ -38,8 +40,15 @@ const nightId = (placeId, [on, at]) => `listed:${placeId}:${on}:${at}`;
 
 const listedPlace = (placeId) => (Object.hasOwn(byId, placeId) ? byId[placeId] : null);
 const listedPlaces = () => Object.values(byId);
+
+// A plan started from one of those pages names the place "Corner Pub, Bethlehem, PA".
+const spoken = (text) => text.trim().toLowerCase().replace(/, [a-z]{2}$/, '');
+const idBySpoken = Object.fromEntries(listedPlaces().map(({ id, name, town }) => [spoken(`${name}, ${town}`), id]));
+/** The Google id of the listed place a plan names that way, or null. */
+const listedIdFor = (text) => (Object.hasOwn(idBySpoken, spoken(text)) ? idBySpoken[spoken(text)] : null);
+const isOver = (night, now) => Boolean(night[4]) && nextDay(night, now) > night[4];
 const nightsAt = (placeId, now) => (listedPlace(placeId)?.nights || [])
-  .filter((night) => (isWeekly(night) ? stillGood(now) : isUpcoming(night[0], now)));
+  .filter((night) => (isWeekly(night) ? stillGood(now) && !isOver(night, now) : isUpcoming(night[0], now)));
 
 // A night's next date, from the first one it gives or its weekday in the week the list was read.
 // On a holiday (list.off) it is most likely not on.
@@ -85,6 +94,31 @@ async function venuesRunHere(placeId = null) {
   return rows;
 }
 
+/**
+ * What the owners of listed places say now, for those pages, which hold what was read when the site
+ * was last built. same: the listed nights an account still has, [weekday or date, hour]. nights: what
+ * else is on, [weekday, hour, name, first date, last date]. Anybody can read it, so a night renamed
+ * for its drinks keeps the name on the list, and any other night about drinks is left out.
+ */
+async function nightsOfOwners(now = new Date()) {
+  const ids = [...new Set((await venuesRunHere()).map((v) => v.place_id))].filter(listedPlace);
+  const events = ids.length > 0 ? await upcomingEventsAt(ids, { now }) : [];
+  return ids.map((id) => {
+    const { name, town, nights: listed } = listedPlace(id);
+    const same = [];
+    const nights = [];
+    for (const e of events) {
+      if (e.place_id !== id || !e.starts_at) continue;
+      const weekday = WEEK[(new Date(e.event_date).getUTCDay() + 6) % 7];
+      const on = e.repeats_weekly ? weekday : e.event_date;
+      const drinks = venueEventIsOver21(e);
+      if (listed.some((n) => n[0] === on && n[1] === e.starts_at && (n[2] === e.title || drinks))) same.push([on, e.starts_at]);
+      else if (!drinks) nights.push([weekday, e.starts_at, e.title, e.event_date, ...(e.repeats_weekly ? [] : [e.event_date])]);
+    }
+    return { name, town, same, nights };
+  });
+}
+
 /** What a place's card shows from the list: nothing once a verified owner writes its events. */
 async function listedNightsFor(placeId, now = new Date()) {
   const nights = listedNightsAt(placeId, now);
@@ -116,4 +150,4 @@ async function giveListedNights(ownerId, placeId, now = new Date()) {
   }
 }
 
-module.exports = { listedNightsAt, listedNightsFor, listedNightNamed, listedPlace, listedPlaces, venuesRunHere, giveListedNights, GOOD_FOR_DAYS };
+module.exports = { listedNightsAt, listedNightsFor, listedNightNamed, listedPlace, listedPlaces, listedIdFor, venuesRunHere, nightsOfOwners, giveListedNights, GOOD_FOR_DAYS };

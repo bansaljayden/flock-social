@@ -207,7 +207,9 @@ test('signed-out name lookups have their own rate limit, and leave the searches\
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8').replace(/\r\n/g, '\n');
   const own = server.indexOf("app.use('/api/venues/public-name', venueNameLimiter);");
   const venues = server.indexOf("app.use('/api/venues', venueSearchLimiter, venueSearchRoutes);");
+  const nights = server.indexOf("app.use('/api/venues/public-nights', venueNameLimiter);");
   assert.ok(own > 0 && own < venues);
+  assert.ok(nights > 0 && nights < venues);
   const limiter = server.slice(server.indexOf('const venueSearchLimiter = '), server.indexOf('const venueNameLimiter = '));
   assert.match(limiter, /skip: \(req\) => VENUE_NAME_ROUTE\.test\(req\.originalUrl \|\| ''\),/);
   const [, source, flags] = server.match(/const VENUE_NAME_ROUTE = \/(.+)\/([a-z]*);/);
@@ -218,7 +220,8 @@ test('signed-out name lookups have their own rate limit, and leave the searches\
   // Express routes these whatever their case, so the search bucket skips them the same way.
   assert.ok(VENUE_NAME_ROUTE.test('/api/venues/Public-Name/ChIJN1t_tDeuEmsRUsoyG83frY4'));
   assert.ok(VENUE_NAME_ROUTE.test('/API/VENUES/PUBLIC-NAME/ChIJN1t_tDeuEmsRUsoyG83frY4'));
-  for (const other of ['/api/venues/search?query=bar', '/api/venues/photo/abc', '/api/venues/public-names']) {
+  for (const nightly of ['/api/venues/public-nights', '/api/venues/public-nights/', '/api/venues/Public-Nights?x=1']) assert.ok(VENUE_NAME_ROUTE.test(nightly), nightly);
+  for (const other of ['/api/venues/search?query=bar', '/api/venues/photo/abc', '/api/venues/public-names', '/api/venues/public-nightsky']) {
     assert.ok(!VENUE_NAME_ROUTE.test(other), other);
   }
 });

@@ -4,7 +4,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import DATA from './newYearsEve.json';
 import NightsPage, { AreaLinks, AreasByState } from './NightsPage';
 import { hourText, inTown } from './tonightList';
-import { PICKS_MAX, groupsOf, headOf, planHref } from './newYearsEveList';
+import { useOwners } from './ownersNights';
+import { PICKS_MAX, asOwnersSay, groupsOf, headOf, planHref } from './newYearsEveList';
 import { holdConsentBar } from '../lib/consentBarHold';
 import './NewYearsEve.css';
 
@@ -55,8 +56,11 @@ function Row({ area, place, added, full, onToggle }) {
 }
 
 function AreaPlaces({ area }) {
-  const groups = useMemo(() => groupsOf(area), [area]);
-  const [picks, setPicks] = useState(() => keptPicks(area));
+  const owners = useOwners();
+  const now = useMemo(() => asOwnersSay(area, owners), [area, owners]);
+  const groups = useMemo(() => groupsOf(now), [now]);
+  const [picked, setPicks] = useState(() => keptPicks(area));
+  const picks = useMemo(() => picked.filter((place) => now.places.includes(place)), [picked, now]);
   const picking = picks.length > 0;
 
   useEffect(() => {
@@ -76,7 +80,7 @@ function AreaPlaces({ area }) {
     return () => holdConsentBar(false);
   }, [picking]);
 
-  const toggle = (place) => setPicks((list) => (list.includes(place) ? list.filter((p) => p !== place) : [...list, place].slice(0, PICKS_MAX)));
+  const toggle = (place) => setPicks(picks.includes(place) ? picks.filter((p) => p !== place) : [...picks, place].slice(0, PICKS_MAX));
 
   return (
     <>

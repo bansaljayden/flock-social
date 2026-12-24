@@ -1,5 +1,6 @@
 // The words and links of /tonight (Tonight.js), from the nights in tonight.json.
 import { DAYS } from './tonightNow';
+import { ownerOf } from './ownersNights';
 
 // id, its chip, its word in a sentence, the names it goes by. A night can be two of them:
 // "Trivia or music bingo".
@@ -9,6 +10,9 @@ const KIND_OF = [
   ['karaoke', 'Karaoke', 'karaoke', /karaoke/i],
   ['open-mic', 'Open mic', 'open mics', /open mic|\bjam\b/i],
   ['bingo', 'Bingo', 'bingo', /bingo/i],
+  ['bowling', 'Bowling', 'bowling', /bowl/i],
+  ['skating', 'Skating', 'skating', /skat/i],
+  ['games', 'Games', 'game nights', /\bgames?\b(?! show)|pinball|laser tag|arcade/i],
 ];
 const OTHER = ['other', 'Other'];
 
@@ -49,6 +53,17 @@ export const startHref = (area, place, [day, at, what]) => `/start#${new URLSear
   where: `${place.n}, ${place.t}${place.t.includes(',') ? '' : `, ${area.state}`}`,
 })}`;
 
+/** An area with the nights that owners have changed since the site was built (ownersNights.js). */
+export const asOwnersSay = (area, owners) => (owners.size === 0 ? area : {
+  ...area,
+  places: area.places.map((place) => {
+    const own = ownerOf(owners, place);
+    if (!own) return place;
+    const still = place.on.filter(([day, at]) => own.same.some((night) => night[0] === day && night[1] === at));
+    return { ...place, on: [...still, ...own.nights] };
+  }),
+});
+
 /** An area's nights, one list a day, in clock order. */
 export const nightsByDay = (area) => DAYS.map(([id, name]) => ({
   id,
@@ -66,7 +81,7 @@ export const headOf = (area) => {
   if (!area) {
     return {
       title: `${LEADS.music} near you | Flock`,
-      description: `Weekly trivia, karaoke and live music from New York to Baltimore. ${SEND}`,
+      description: `Weekly trivia, live music, bowling and skating from New York to Baltimore. ${SEND}`,
       heading: `${LEADS.music} near you`,
     };
   }

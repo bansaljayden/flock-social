@@ -411,12 +411,14 @@ test('a time is required, in the future, and at most 60 days ahead', async () =>
   assert.strictEqual(edge.status, 201);
 });
 
-test('five plans an hour from one address', async () => {
+const tooManyThisHour = () => new RegExp(`^${guest.WEB_PLANS_PER_ADDRESS_PER_HOUR} plans .* last hour`);
+
+test('a limit of plans an hour from one address', async () => {
   const hash = await ownAddressHash();
-  await seedStarts(4, hash, 10);
+  await seedStarts(guest.WEB_PLANS_PER_ADDRESS_PER_HOUR - 1, hash, 10);
   const res = await start();
   assert.strictEqual(res.status, 429, JSON.stringify(res.body));
-  assert.match(res.body.error, /5 plans .* last hour/);
+  assert.match(res.body.error, tooManyThisHour());
   assert.ok(res.body.retryAfterSeconds > 0 && res.body.retryAfterSeconds <= 3600);
   assert.ok(res.body.resetsAt);
   assert.ok(Number(res.headers['retry-after']) > 0);
@@ -428,15 +430,15 @@ test('five plans an hour from one address', async () => {
   assert.strictEqual((await start()).status, 201);
 });
 
-test('fifteen plans a day from one address', async () => {
+test('a limit of plans a day from one address', async () => {
   const hash = await ownAddressHash();
   await pool.query("UPDATE web_plan_starts SET created_at = NOW() - INTERVAL '3 hours' WHERE address_hash = $1", [hash]);
-  await seedStarts(13, hash, 120);
-  assert.strictEqual((await start()).status, 201, 'the fifteenth');
+  await seedStarts(guest.WEB_PLANS_PER_ADDRESS_PER_DAY - 2, hash, 120);
+  assert.strictEqual((await start()).status, 201, 'the last one');
   await pool.query("UPDATE web_plan_starts SET created_at = NOW() - INTERVAL '2 hours' WHERE address_hash = $1", [hash]);
   const res = await start();
   assert.strictEqual(res.status, 429, JSON.stringify(res.body));
-  assert.match(res.body.error, /15 plans .* last day/);
+  assert.match(res.body.error, new RegExp(`^${guest.WEB_PLANS_PER_ADDRESS_PER_DAY} plans .* last day`));
   // A start older than a day no longer counts.
   await pool.query(
     `UPDATE web_plan_starts SET created_at = NOW() - INTERVAL '25 hours'
@@ -445,10 +447,11 @@ test('fifteen plans a day from one address', async () => {
   assert.strictEqual((await start()).status, 201);
 });
 
-test('three hundred web plans a day in all', async () => {
+test('a limit of web plans a day in all', async () => {
   await pool.query(
     `INSERT INTO web_plan_starts (address_hash, created_at)
-     SELECT md5(g::text), NOW() - INTERVAL '5 hours' FROM generate_series(1, 300) g`
+     SELECT md5(g::text), NOW() - INTERVAL '5 hours' FROM generate_series(1, $1::int) g`,
+    [guest.WEB_PLANS_PER_DAY]
   );
   const res = await start();
   assert.strictEqual(res.status, 429, JSON.stringify(res.body));
@@ -482,27 +485,29 @@ test('an address is counted whole for IPv4 and by its /64 for IPv6', () => {
 test('each address has its own count, and an address the caller wrote in front of the real one does not move it', async () => {
   const A = '203.0.113.9';
   const B = '203.0.113.10';
-  for (let i = 0; i < 5; i++) assert.strictEqual((await start({}, A)).status, 201);
+  const most = guest.WEB_PLANS_PER_ADDRESS_PER_HOUR;
+  for (let i = 0; i < most; i++) assert.strictEqual((await start({}, A)).status, 201);
   assert.strictEqual((await start({}, A)).status, 429);
   // The proxy appends the address it saw; everything before that is the caller's own text.
   for (const forged of [`198.51.100.7, ${A}`, `${B}, ${A}`, `2001:db8::1, 10.0.0.1, ${A}`, `::ffff:${A}`]) {
     const res = await start({}, forged);
     assert.strictEqual(res.status, 429, forged);
-    assert.match(res.body.error, /5 plans .* last hour/);
+    assert.match(res.body.error, tooManyThisHour());
   }
   assert.strictEqual((await start({}, B)).status, 201);
   assert.strictEqual((await start({}, `${A}, ${B}`)).status, 201, 'counted under the last address');
-  assert.deepStrictEqual(await startsByAddress(), [2, 5]);
+  assert.deepStrictEqual(await startsByAddress(), [2, most]);
 });
 
 test('IPv6 callers in one /64 share a count, and the next /64 has its own', async () => {
   const block = '2001:db8:12:34';
-  for (let i = 0; i < 5; i++) {
+  const most = guest.WEB_PLANS_PER_ADDRESS_PER_HOUR;
+  for (let i = 0; i < most; i++) {
     assert.strictEqual((await start({}, `${block}::${(i + 1).toString(16)}`)).status, 201);
   }
   assert.strictEqual((await start({}, `${block}:aaaa:bbbb:cccc:dddd`)).status, 429);
   assert.strictEqual((await start({}, '2001:db8:12:35::1')).status, 201);
-  assert.deepStrictEqual(await startsByAddress(), [1, 5]);
+  assert.deepStrictEqual(await startsByAddress(), [1, most]);
 });
 
 test('keeping each plan does not give the address its count back', async () => {
@@ -515,7 +520,7 @@ test('keeping each plan does not give the address its count back', async () => {
   }
   const res = await start();
   assert.strictEqual(res.status, 429, JSON.stringify(res.body));
-  assert.match(res.body.error, /5 plans .* last hour/);
+  assert.match(res.body.error, tooManyThisHour());
   assert.strictEqual(await countedStarts(), guest.WEB_PLANS_PER_ADDRESS_PER_HOUR);
   const open = await one("SELECT COUNT(*)::int AS n FROM flocks WHERE web_ip_hash = 'web'");
   assert.strictEqual(open.n, 0);
@@ -867,10 +872,42 @@ test('an admin takes an unclaimed plan down, by link token or by id, with an aud
   assert.strictEqual((await call('POST', '/api/admin/web-plans/nope/takedown', { token: admin.token, body: {} })).status, 404);
 });
 
-test('the venue feed and the admin totals leave an unclaimed plan out', async () => {
+const seenAt = async (placeId) => (await require('../services/incomingFlocks').listIncomingFlocks(placeId))
+  .map((f) => [f.id, f.status, Number(f.member_count) + f.guest_count]);
+
+test('a venue sees a plan with it in the vote, whether or not an account has kept it', async () => {
+  const other = { name: 'Kome', placeId: 'ChIJkomeForTheVote001' };
+  const plan = await started({ eventTime: inDays(2), otherPlaces: [other] });
+  await guestIn(plan, 'Theo');
+  for (const place of [VENUE, other]) assert.deepStrictEqual(await seenAt(place.placeId), [[plan.flockId, 'planning', 2]]);
+  assert.deepStrictEqual(await seenAt('ChIJnobodyVotesHere01'), []);
+
+  const keeper = await mkUser('Vote Keeper');
+  assert.strictEqual((await join(keeper, plan.token, plan.guestToken)).body.claimed, true);
+  assert.strictEqual((await seenAt(other.placeId)).length, 1);
+
+  // Locked in at one of them, it is coming there and nowhere else.
+  await pool.query("UPDATE flocks SET status = 'confirmed', venue_name = $2, venue_id = $3 WHERE id = $1", [plan.flockId, other.name, other.placeId]);
+  assert.deepStrictEqual((await seenAt(other.placeId)).map(([, status]) => status), ['confirmed']);
+  assert.deepStrictEqual(await seenAt(VENUE.placeId), []);
+  await pool.query("UPDATE flocks SET status = 'cancelled' WHERE id = $1", [plan.flockId]);
+  assert.deepStrictEqual(await seenAt(other.placeId), []);
+});
+
+test('a place typed the way the lists on the website name it brings its place id', async () => {
+  const { listedPlaces } = require('../services/listedNights');
+  const [first, second] = listedPlaces().filter((p) => !p.town.includes(','));
+  const asListed = ({ name, town }) => ({ name: `${name}, ${town}, PA` });
+  const plan = await started({ venue: asListed(first), eventTime: inDays(2) });
+  assert.strictEqual((await planRow(plan.flockId)).venue_id, first.id);
+  assert.strictEqual((await seenAt(first.id)).length, 1);
+
+  const two = await started({ venue: asListed(first), otherPlaces: [asListed(second), { name: `${second.name} on Main` }] });
+  assert.deepStrictEqual((await stored(two.flockId)).map((o) => o.venue_id), [first.id, second.id, null]);
+});
+
+test('the admin totals leave an unclaimed plan out', async () => {
   const plan = await started();
-  const { listIncomingFlocks } = require('../services/incomingFlocks');
-  assert.deepStrictEqual(await listIncomingFlocks(VENUE.placeId), []);
   const admin = await mkUser('Counting Admin', { role: 'admin' });
   const before = await call('GET', '/api/admin/analytics', { token: admin.token });
   assert.strictEqual(before.status, 200, JSON.stringify(before.body));
@@ -878,7 +915,6 @@ test('the venue feed and the admin totals leave an unclaimed plan out', async ()
 
   const keeper = await mkUser('Feed Keeper');
   assert.strictEqual((await join(keeper, plan.token, plan.guestToken)).body.claimed, true);
-  assert.deepStrictEqual((await listIncomingFlocks(VENUE.placeId)).map((f) => f.id), [plan.flockId]);
   const after = await call('GET', '/api/admin/analytics', { token: admin.token });
   assert.deepStrictEqual(after.body.webPlans, { started: 1, kept: 1 });
   assert.strictEqual(after.body.totalFlocks, before.body.totalFlocks + 1);
