@@ -10,6 +10,9 @@ const REPO = path.resolve(__dirname, '..', '..', '..');
 // written with \n would pass on one checkout convention and fail on the other.
 const readSource = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = readSource('frontend', 'src', 'App.js');
+// The intent that sets highlightedInviteId is still App.js's; the card that reads it and
+// calls itself out is in the list, so the pin on the card reads this file.
+const CHAT_LIST = readSource('frontend', 'src', 'screens', 'ChatListScreen.js');
 const FIREBASE_SERVICE = readSource('backend', 'services', 'firebaseService.js');
 
 describe('a tapped invite lands on the invite', () => {
@@ -28,6 +31,24 @@ describe('a tapped invite lands on the invite', () => {
       expect(intentFromData({ type: 'flock_invite', ...bad })).toBeNull();
     }
     expect(intentFromUrl('/?invite=0')).toBeNull();
+  });
+
+  test('App.js routes the invite intent to the plans list, not to a chat', () => {
+    // The pending-invite card is on the plans list and already carries Accept, Decline,
+    // the plan name and the host name, so it IS the decision.
+    expect(APP).toMatch(/intent\.screen === 'flockInvite'/);
+    expect(APP).toMatch(/setPushInviteFlockId\(intent\.flockId\)/);
+  });
+
+  test('resolution waits for the lists, because a cold start has neither yet', () => {
+    // A tap that LAUNCHES the app delivers its intent before GET /api/flocks
+    // has answered, so the invite is in neither list at the moment it arrives.
+    expect(APP).toMatch(/if \(!pushInviteFlockId \|\| flocksLoading\) return;/);
+    // Three outcomes, and none of them is the "this plan isn't open anymore"
+    // panel: still invited, already joined, or genuinely gone.
+    expect(APP).toMatch(/pendingFlockInvites\.some\(f => f\.id === pushInviteFlockId\)/);
+    expect(APP).toMatch(/flocks\.some\(f => f\.id === pushInviteFlockId\)/);
+    expect(APP).toMatch(/That invite is no longer open\./);
   });
 
   test('a failed list read holds the tap, rather than calling a live invite closed', () => {
@@ -56,9 +77,23 @@ describe('a tapped invite lands on the invite', () => {
     expect(answered.showToast).not.toHaveBeenCalled();
     expect(answered.setPushInviteFlockId).toHaveBeenCalledWith(null);
   });
+
+  test('the card the tap meant is called out on the list', () => {
+    expect(CHAT_LIST).toMatch(/const tapped = highlightedInviteId === f\.id;/);
+    expect(APP).toMatch(/setHighlightedInviteId/);
+  });
 });
 
 describe('a chat screen opened for a flock we do not have is honest about it', () => {
+  test('getSelectedFlock no longer falls back to somebody else\'s plan', () => {
+    const line = APP.split('\n').find((l) => l.includes('const getSelectedFlock ='));
+    expect(line).toBeTruthy();
+    // `|| flocks[0]` silently rendered a DIFFERENT plan: its venue, its roster, its
+    // messages, with every control on the screen wired to it.
+    expect(line).not.toMatch(/\|\|\s*flocks\[0\]/);
+    expect(line).toMatch(/flocks\.find\(f => f\.id === selectedFlockId\)/);
+  });
+
   test('the selectedFlock the read cursor and Opened receipt use has no fallback either', () => {
     // The receipts take their message id from this memo.
     const start = APP.indexOf('const selectedFlock = useMemo(');
@@ -69,6 +104,14 @@ describe('a chat screen opened for a flock we do not have is honest about it', (
     // And no other line in App.js reintroduces the fallback in code.
     const code = APP.split('\n').filter((l) => !l.trim().startsWith('//'));
     expect(code.filter((l) => /\|\|\s*flocks\[0\]/.test(l))).toEqual([]);
+  });
+
+  test('the empty state does not call a plan deleted while the list is still loading', () => {
+    const start = APP.indexOf('const MissingFlockPanel = useCallback(() => (flocksLoading ? (');
+    expect(start).toBeGreaterThan(-1);
+    const panel = APP.slice(start, APP.indexOf('[flocksLoading, currentScreen, colors]);', start));
+    expect(panel).toMatch(/flocksLoading \? \(\s*<OpeningScreenSkeleton[\s\S]*?label="Opening your plan"/);
+    expect(panel.indexOf("This flock isn't open anymore")).toBeGreaterThan(panel.indexOf('label="Opening your plan"'));
   });
 });
 
@@ -114,6 +157,11 @@ describe('a notification opens the surface it names', () => {
   test('the score lands on the score, which is on the profile', () => {
     expect(intentFromData({ type: 'attendance_marked', flockId: '12', fromUserId: '3' }))
       .toEqual({ screen: 'friends', tab: 'profile', type: 'attendance_marked' });
+  });
+
+  // The votes and money sheets over the chat are run in chatThreadSwitch.test.js.
+  test('App.js opens the plan screen for the plan', () => {
+    expect(APP).toMatch(/if \(intent\.view === 'plan'\) \{\s*\n\s*setCurrentScreen\('detail'\);/);
   });
 
   test('the client map and the server map name the same surfaces', () => {
@@ -199,6 +247,17 @@ describe('every type the app declares has somewhere to go', () => {
       .toEqual({ screen: 'friends', tab: 'profile', type: 'attendance_marked' });
   });
 
+  test("the new friend's chat is opened by the one opener that names it, and only for a friend", () => {
+    // The browser suite (tools/e2e/chat.spec.js) drives the tap itself.
+    const start = APP.indexOf('if (!pushNewFriendId || !authUser?.id) return undefined;');
+    expect(start).toBeGreaterThan(-1);
+    const effect = APP.slice(start, APP.indexOf('}, [pushNewFriendId, authUser?.id, onYouPage]);', start));
+    expect(effect.length).toBeLessThan(1200);
+    expect(effect).toContain('getFriends()');
+    expect(effect).toMatch(/if \(!friend\) return;[\s\S]*startNewDmWithUserRef\.current\(friend\);/);
+    expect(effect).toContain('if (!onYouPage) { setPushNewFriendId(null); return undefined; }');
+  });
+
   test('a friend request opens Add Friends on the request itself', () => {
     // It used to stop at the You page, two taps short of the request.
     expect(intentFromData({ type: 'friend_request', fromUserId: '4' }))
@@ -252,7 +311,21 @@ describe('every type the app declares has somewhere to go', () => {
     expect(SW).toContain("table_alert: '/?venue=tables',");
   });
 
+  test('App.js finishes the table alert once the dashboard is open and the tab is in its bar', () => {
+    expect(APP).toContain("} else if (intent.screen === 'venueTables') {");
+    expect(APP).toMatch(/setPushTablesIntent\(true\);/);
+    // The role check the dashboard's own redirect makes, then the dashboard's
+    // own door, then the tab, and never a second pull once the owner has left.
+    expect(APP).toMatch(/if \(!pushTablesIntent \|\| !authUser\) return;\s*if \(authUser\.role !== 'venue_owner' && authUser\.role !== 'admin'\) \{\s*setPushTablesIntent\(false\);\s*return;\s*\}/);
+    expect(APP).toMatch(/if \(currentScreen !== 'venueDashboard'\) \{\s*if \(pushTablesReachedRef\.current\) \{\s*pushTablesReachedRef\.current = false;\s*setPushTablesIntent\(false\);\s*return;\s*\}\s*openVenueDashboard\(\);\s*return;\s*\}/);
+    expect(APP).toMatch(/if \(ownerTablesSeen\) \{\s*setVenueTab\('tables'\);\s*\} else if \(ownerTables === undefined\) \{/);
+    // The boot routing is left to the dashboard's own door for this tap.
+    expect(APP).toContain("if (intent.screen !== 'safety' && intent.screen !== 'admin' && intent.screen !== 'venueTables') launchChoseScreenRef.current = true;");
+  });
+
   describe('a tap while something is open over the app', () => {
+    const start = APP.indexOf('useEffect(() => onPushNavigate((intent) => {');
+    const handler = APP.slice(start, APP.indexOf('}), [showToast, loadFlocks, authUser?.id]);', start));
     const at = APP.indexOf('  clearTopRef.current = (asked) => {');
     const closer = APP.slice(at, APP.indexOf('\n  };\n', at) + 5);
 
@@ -268,6 +341,14 @@ describe('every type the app declares has somewhere to go', () => {
       new Function(...Object.keys(scope), `${closer}\nclearTopRef.current(${JSON.stringify(asked)});`)(...Object.values(scope));
       return calls;
     };
+
+    test('what is on top closes before the screen is chosen, for every tap that asks for one', () => {
+      const closes = handler.indexOf("if (intent.screen !== 'safety' && intent.screen !== 'admin') clearTopRef.current(intent.screen);");
+      expect(closes).toBeGreaterThan(-1);
+      expect(closes).toBeLessThan(handler.indexOf('setCurrentScreen('));
+      // A votes or money tap opens its sheet after that.
+      expect(closes).toBeLessThan(handler.indexOf('openSheet(true)'));
+    });
 
     test('everything the app can draw over a screen is closed', () => {
       const calls = run();
@@ -317,6 +398,12 @@ describe('every type the app declares has somewhere to go', () => {
       expect(run(up, 'addFriend')).not.toHaveProperty('closeFriendLink');
     });
 
+    test('an invite link tapped again may ask for the confirmed email again', () => {
+      const branch = handler.slice(handler.indexOf("intent.screen === 'invite' && intent.token"), handler.indexOf("intent.screen === 'checkin'"));
+      expect(branch).toContain('inviteVerifyAskedRef.current = false;');
+      expect(branch.indexOf('inviteVerifyAskedRef.current = false;')).toBeLessThan(branch.indexOf('loadFlocks();'));
+    });
+
     test('the sheets of Settings are not left waiting for the next visit', () => {
       expect(run()).toMatchObject({ setShowDeleteAccount: false, setShowExportData: false, setUnblockTarget: null, setShowTimeEditor: false });
     });
@@ -333,6 +420,11 @@ describe('every type the app declares has somewhere to go', () => {
       }
       expect(APP).toMatch(/const chatDetailProps = \{\n\s+tapSeq,/);
       expect(APP).toMatch(/const dmDetailProps = \{\n\s+tapSeq,/);
+    });
+
+    test('a tap about you lands on You itself, not on the settings page left open there', () => {
+      const branch = handler.slice(handler.indexOf("intent.screen === 'friends'"), handler.indexOf("intent.screen === 'addFriends'"));
+      expect(branch).toContain("setProfileScreen('main');");
     });
   });
 
