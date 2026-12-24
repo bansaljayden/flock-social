@@ -274,11 +274,7 @@ module.exports = {
   isGonePlace,
   PLACE_DETAILS_FIELD_MASK,
   PLACE_PHOTOS_FIELD_MASK,
-  PLACE_DETAILS_TTL,
-  PLACE_DETAILS_CACHE_MAX,
-  PLACE_DETAILS_CACHE_LOW_WATER,
   GONE_PLACE_TTL,
-  GONE_PLACE_MAX,
 };
 
 // Tests only. Production code must never clear a cache that stands in front of
