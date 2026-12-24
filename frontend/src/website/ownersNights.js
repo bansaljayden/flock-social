@@ -18,13 +18,16 @@ async function ownedPlaces(signal) {
 export const ownerOf = (owners, place) => owners.get(`${place.n}|${place.t}`);
 
 /** Each listed place somebody runs on Flock: { same: [[day, hour]], nights: [[weekday, hour, name, first date, last date]] }. */
+export async function ownersNow(signal) {
+  const places = await ownedPlaces(signal);
+  return places.length > 0 ? new Map(places.map((place) => [`${place.name}|${place.town}`, place])) : NOBODY;
+}
+
 export function useOwners() {
   const [owners, setOwners] = useState(NOBODY);
   useEffect(() => {
     const controller = new AbortController();
-    ownedPlaces(controller.signal).then((places) => {
-      if (places.length > 0) setOwners(new Map(places.map((place) => [`${place.name}|${place.town}`, place])));
-    });
+    ownersNow(controller.signal).then(setOwners);
     return () => controller.abort();
   }, []);
   return owners;

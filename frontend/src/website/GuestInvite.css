@@ -197,6 +197,21 @@
 
 .gi-fact-link { font-size: 14.5px; }
 
+/* What is on at the place, or what there is to do. */
+.gi-fact-what,
+.gi-venue-what {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--gi-ink-2);
+}
+.gi-fact-v,
+.gi-venue-name,
+.gi-venue-what { text-wrap: pretty; }
+.gi-fact-what { margin-top: 2px; }
+.gi-venue-what { margin-top: 9px; }
+
 /* The host's, beside the calendar's link and drawn like it (.gi a). */
 .gi button.gi-fact-link {
   padding: 0;
@@ -695,7 +710,10 @@
   border-top: 1px solid var(--gi-rule-soft);
 }
 
-.gi-venues li { margin: 0; }
+.gi-venues li {
+  margin: 0;
+  border-bottom: 1px solid var(--gi-rule-soft);
+}
 
 /* Ruled rows, not a stack of filled cards. The one row that gets a fill is a
    row that has a state worth filling: your vote, or the group's pick. */
@@ -705,7 +723,6 @@
   text-align: left;
   padding: 12px 12px 13px;
   border: 0;
-  border-bottom: 1px solid var(--gi-rule-soft);
   background: transparent;
   color: var(--gi-ink-2);
   font: inherit;
@@ -718,12 +735,28 @@
 
 /* The section already ends in a rule; a second one right above it reads as a
    mistake. */
-.gi-venues li:last-child .gi-venue { border-bottom: 0; }
+.gi-venues li:last-child { border-bottom: 0; }
 
-.gi-venue[aria-pressed='true'] {
+.gi-venues li.gi-mine {
   background: var(--gi-panel);
   border-radius: 10px;
 }
+
+/* The place's own site, a target of its own under the row that votes for it. */
+.gi a.gi-venue-site {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-bottom: 0;
+  font-size: 14.5px;
+  text-decoration: underline 1px color-mix(in srgb, var(--gi-accent) 40%, transparent);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.gi-venue:not(:last-child) { padding-bottom: 0; }
 
 .gi-venue-btn[aria-disabled='true'] { opacity: 0.6; cursor: progress; }
 

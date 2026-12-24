@@ -8,6 +8,7 @@ import { guestKeyFor, guestLinkAt, startedPlanHere } from '../lib/guestLink';
 import { inAppBrowser } from '../lib/inAppBrowser';
 import { choiceOfClock, nightOf } from '../lib/planTime';
 import { wasCalledOff } from '../lib/planNight';
+import { mapsChoices } from '../lib/mapsLinks';
 import { holdConsentBar } from '../lib/consentBarHold';
 import useRestoredPage from '../hooks/useRestoredPage';
 import PlanChanges from './PlanChanges';
@@ -177,6 +178,19 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const placeOf = (flock) => (
   flock && ['confirmed', 'locked', 'completed'].includes(flock.status) && flock.chosenVenue ? flock.chosenVenue : null
 );
+// "Kome, Center Valley, PA": a place as the site's own lists put it into a plan.
+const IN_FULL = /, [A-Z]{2}$/;
+const mapsOf = (place) => {
+  if (!place || !IN_FULL.test(place)) return [];
+  try {
+    return mapsChoices({
+      place: { name: place },
+      googleUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`,
+    });
+  } catch {
+    return [];
+  }
+};
 const weeklyOf = (flock) => {
   const w = flock && flock.weekly;
   return w && typeof w === 'object' && WEEKDAYS[w.day] && choiceOfClock(w.time) ? w : null;
@@ -589,6 +603,20 @@ export default function GuestInvite() {
     return holdOrder ? [...venues].sort((a, b) => at(a) - at(b)) : venues;
   }, [venues, holdOrder]);
   useEffect(() => { orderShown.current = shownVenues.map((v) => v.venue_name); }, [shownVenues]);
+
+  // What the lists say of the places up that are named their way.
+  const [there, setThere] = useState({});
+  const inFull = venues.map((v) => v.venue_name).filter((name) => IN_FULL.test(name)).sort().join('\n');
+  const startsAt = flock && flock.when;
+  useEffect(() => {
+    if (!inFull) return undefined;
+    let gone = false;
+    import('./whatsThere')
+      .then(({ whatsThere }) => whatsThere(inFull.split('\n'), parseWhen(startsAt)))
+      .then((found) => { if (!gone) setThere(found); })
+      .catch(() => { /* their names alone will do */ });
+    return () => { gone = true; };
+  }, [inFull, startsAt]);
 
   // Whether a vote row is the host's pick, under whichever spelling it was voted for.
   const isThePick = (v) => !!flock && samePlace(v.venue_name, flock.chosenVenue);
@@ -1557,6 +1585,8 @@ export default function GuestInvite() {
   // While nobody has voted, only a place that is up alone.
   const inTheLead = topVotes > 0 || venues.length === 1 ? venues.filter((v) => v.votes === topVotes) : [];
   const toLock = inTheLead.find((v) => v.venue_name === myVote) || inTheLead.find(isThePick) || inTheLead[0];
+  const thePick = flock.chosenVenue ? there[flock.chosenVenue] : null;
+  const pickMaps = closed ? [] : mapsOf(flock.chosenVenue);
   // The same plan for its next such day, filled in on /start.
   const again = finished && !calledOff && !inApp && eventDate ? `/start?${new URLSearchParams({
     plan: flockName,
@@ -1637,6 +1667,15 @@ export default function GuestInvite() {
                   : venues.length > 0
                     ? `Up for a vote, ${venues.length} ${venues.length === 1 ? 'place' : 'places'}`
                     : 'Not decided yet'}
+            {thePick && <span className="gi-fact-what">{thePick.line}</span>}
+            {pickMaps.length > 0 && (
+              <span className="gi-fact-links">
+                {pickMaps.map(({ app, label, url }) => (
+                  <a key={app} className="gi-fact-link hit44" target="_blank" rel="noreferrer" href={url}>{label}</a>
+                ))}
+                {thePick && <a className="gi-fact-link hit44" target="_blank" rel="noreferrer" href={thePick.href}>{thePick.site}</a>}
+              </span>
+            )}
           </Fact>
         </div>
         {canChange && changing && (
@@ -2135,6 +2174,13 @@ export default function GuestInvite() {
                 // not say it is theirs.
                 const mine = rsvpStatus === 'in' && myVote === v.venue_name;
                 const chosen = settled && isThePick(v);
+                // The pick's own is up in the Where line.
+                const what = isThePick(v) ? null : there[v.venue_name];
+                const site = what && (
+                  <a className="gi-venue-site" target="_blank" rel="noreferrer" href={what.href} aria-label={`${v.venue_name} on ${what.site}`}>
+                    {what.site}
+                  </a>
+                );
                 const inner = (
                   <>
                     <span className="gi-venue-top">
@@ -2152,16 +2198,17 @@ export default function GuestInvite() {
                         {mine && <span className="gi-tag">Your vote</span>}
                       </span>
                     )}
+                    {what && <span className="gi-venue-what">{what.line}</span>}
                   </>
                 );
 
                 // Not answered yet, answered out, or the plan is closed: a row, not a
                 // button.
                 if (!canVote) {
-                  return <li key={v.venue_name}><div className="gi-venue">{inner}</div></li>;
+                  return <li key={v.venue_name} className={mine ? 'gi-mine' : undefined}><div className="gi-venue">{inner}</div>{site}</li>;
                 }
                 return (
-                  <li key={v.venue_name}>
+                  <li key={v.venue_name} className={mine ? 'gi-mine' : undefined}>
                     <button
                       type="button"
                       className="gi-venue gi-venue-btn"
@@ -2171,6 +2218,7 @@ export default function GuestInvite() {
                     >
                       {inner}
                     </button>
+                    {site}
                   </li>
                 );
               })}
