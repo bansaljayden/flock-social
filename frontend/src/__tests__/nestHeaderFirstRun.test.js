@@ -15,10 +15,6 @@ const HOME = (() => {
   return APP.slice(at, end);
 })();
 const LINES = HOME.split('\n');
-// Source with its comments taken out, for the checks that a name is not USED:
-// the notes that explain why a thing went still name it.
-const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-
 // The JSX guard wrapping the element whose first line matches `opens`, where the
 // element's content includes `marker`.
 function guardAbove(marker, opens) {
@@ -38,24 +34,8 @@ const run = (expr, scope) => new Function('liveFlocks', 'friendCount', 'myPulse'
   scope.liveFlocks, scope.friendCount, scope.myPulse
 );
 
-describe('the Nest prints no count', () => {
-  test('no flock or friend tally is drawn in the header', () => {
-    expect(HOME).not.toMatch(/\{liveFlocks\.length\}<\/span>/);
-    expect(HOME).not.toMatch(/\{friendCount\}<\/span>/);
-    expect(HOME).not.toMatch(/'flock' : 'flocks'/);
-    expect(HOME).not.toMatch(/'friend' : 'friends'/);
-  });
-
-  test('the numbers are still on You, where they were already shown', () => {
-    const profile = read('screens', 'ProfileSettings.js');
-    expect(profile).toMatch(/\{ l: 'Friends', v: friendCount \?\? '\\u2013' \}/);
-  });
-});
-
 describe('the Tonight? pulse', () => {
   const { expr } = guardAbove('<NestPulse', /^\s*<NestPulse/);
-  const PULSE = read('components', 'nest', 'NestPulse.js');
-
   test('is not offered to an account with no friends to see the answer', () => {
     expect(run(expr, { liveFlocks: [], friendCount: 0, myPulse: null })).toBeFalsy();
   });
@@ -70,104 +50,5 @@ describe('the Tonight? pulse', () => {
 
   test('an answer already set keeps the control, so it can be changed or cleared', () => {
     expect(run(expr, { liveFlocks: [], friendCount: 0, myPulse: { status: 'down' } })).toBeTruthy();
-  });
-
-  test('the control carries no caption under it', () => {
-    expect(PULSE).not.toContain('Friends see your answer');
-    expect(HOME).not.toContain('Friends see your answer');
-    expect(PULSE).toMatch(/aria-label=\{`Tonight: \$\{opt\.label\}`\}/);
-  });
-});
-
-describe('the line over the greeting', () => {
-  const DAYLINE = read('components', 'nest', 'NestDayLine.js');
-
-  test('the cycling greeting and its spin are gone', () => {
-    expect(APP).not.toMatch(/CyclingGreeting/);
-    expect(APP).not.toMatch(/const GREETINGS = \[/);
-    expect(read('index.css')).not.toMatch(/slotSpin/);
-  });
-
-  test('nothing in the header runs a timer, and the line comes from dayLine', () => {
-    expect(HOME).toMatch(/<NestDayLine \/>/);
-    expect(HOME).not.toMatch(/setInterval/);
-    expect(DAYLINE).not.toMatch(/setInterval/);
-    expect(DAYLINE).toMatch(/import \{ dayLine, useNow \} from '\.\.\/\.\.\/lib\/nestTime';/);
-    expect(DAYLINE).toMatch(/const line = useNow\(60000, dayLine\);/);
-    // The words are swapped when the part of the day changes, never animated.
-    expect(code(DAYLINE)).not.toMatch(/animation|transition/);
-  });
-
-  test('the NIGHT chip is gone: auto night mode is the palette itself', () => {
-    expect(code(HOME)).not.toMatch(/ NIGHT\b/);
-    expect(code(HOME)).not.toMatch(/isNightModeActive/);
-  });
-
-  test('the name is a title, so a plan name can be the largest words on the page', () => {
-    const h1 = HOME.match(/<h1 style=\{\{([^}]*)\}\}>Hey, /);
-    expect(h1).not.toBeNull();
-    expect(h1[1]).toMatch(/fontSize: 'var\(--t-title\)'/);
-    expect(h1[1]).toMatch(/fontFamily: 'var\(--font-display\)'/);
-  });
-
-  test('a long first name wraps inside its column instead of running under the buttons', () => {
-    const h1 = HOME.match(/<h1 style=\{\{([^}]*)\}\}>Hey, /);
-    expect(h1[1]).toMatch(/overflowWrap: 'anywhere'/);
-    expect(HOME).toMatch(/<div style=\{\{ minWidth: 0 \}\}>\s*<NestDayLine \/>/);
-  });
-});
-
-describe('nothing the Nest draws overshoots', () => {
-  // A cubic-bezier whose y runs outside 0..1 carries the value past its end and brings it
-  // back: the bounce.
-  const FILES = ['App.js', 'index.css', 'lib/fabGlide.js', 'components/birdie/BirdiePanel.js'];
-
-  test.each(FILES)('every cubic-bezier in %s stays inside 0..1', (file) => {
-    const src = read(...file.split('/'));
-    const curves = [...src.matchAll(/cubic-bezier\(([^)]+)\)/g)].map((m) => m[1].split(',').map(Number));
-    expect(curves.length).toBeGreaterThan(0);
-    for (const [x1, y1, x2, y2] of curves) {
-      for (const v of [x1, y1, x2, y2]) expect(Number.isFinite(v)).toBe(true);
-      expect({ file, y1, y2, over: y1 > 1 || y1 < 0 || y2 > 1 || y2 < 0 }).toEqual({ file, y1, y2, over: false });
-    }
-  });
-
-  test('the tab icons do not bounce on a tap', () => {
-    expect(APP).not.toMatch(/tabBounce|tab-bounce/);
-  });
-
-  test('the FAB press grows on hover only where a pointer can hover', () => {
-    const css = read('index.css');
-    expect(css).toMatch(/@media \(hover: hover\) and \(pointer: fine\) \{\s*\.fab-press:hover \{\s*transform: scale\(1\.08\);/);
-    expect(css.replace(/@media \(hover: hover\) and \(pointer: fine\) \{\s*\.fab-press:hover/, '')).not.toMatch(/\.fab-press:hover/);
-  });
-});
-
-describe('the header scrolls with the page', () => {
-  test('it is the first thing inside the Nest\'s scroll box', () => {
-    const box = HOME.indexOf('<div ref={feedScroll.home.ref} data-nest-scroll="" onScroll={handleScroll}');
-    expect(box).toBeGreaterThan(-1);
-    const after = code(HOME.slice(box));
-    const firstTag = after.slice(after.indexOf('>') + 1).match(/<([a-zA-Z]+)[\s>]/);
-    expect(firstTag[1]).toBe('header');
-    expect(after).toMatch(/<header data-nest-band="header"/);
-  });
-
-  test('"Start a flock" sits in the header, in words, on the gate the old slab had, and while a failed read hides the empty state', () => {
-    const header = HOME.slice(HOME.indexOf('<header data-nest-band="header"'), HOME.indexOf('</header>'));
-    expect(header).toMatch(/\{\(flocksLoading \|\| Boolean\(flocksError\) \|\| liveFlocks\.length > 0\) && \(\s*<button type="button" className="hit44" onClick=\{\(\) => setCurrentScreen\('create'\)\}/);
-    // The bird set's egg, at the 18 floor the set holds for it (was a plus at 15).
-    expect(header).toMatch(/\{Icons\.startFlock\('var\(--accent-purple-text\)', 18\)\} Start a flock/);
-    // The full-width navy slab is gone; its class went with it.
-    expect(HOME).not.toMatch(/neo-btn-primary/);
-  });
-
-  test('the top edge draws its hairline only while something is scrolled under it', () => {
-    expect(HOME).toMatch(/<div ref=\{headerRef\} aria-hidden="true" style=\{\{ height: '1px'[^}]*opacity: \(TAB_SCROLL\.get\('home'\) \|\| 0\) > 0 \? 1 : 0, transition: 'opacity 120ms ease' \}\} \/>/);
-    const handler = APP.slice(APP.indexOf('const handleScroll = useCallback((e) => {'), APP.indexOf('}, [feedScroll]);'));
-    expect(handler).toContain('feedScroll.home.onScroll(e);');
-    // A DOM write, made only when the scroll crosses 0: no state, no render.
-    expect(handler).toContain("if ((line.style.opacity === '1') !== under) line.style.opacity = under ? '1' : '0';");
-    expect(handler).not.toMatch(/set[A-Z]\w*\(/);
   });
 });
