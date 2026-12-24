@@ -624,19 +624,6 @@ export function onFlockPinsChanged(callback) {
 }
 
 // DM reactions
-// Each answers whether the emit happened, so the screen can fall back to REST.
-export function dmReact(dmId, emoji, receiverId) {
-  if (!socket?.connected) return false;
-  socket.emit('dm_react', { dmId, emoji, receiverId });
-  return true;
-}
-
-export function dmRemoveReact(dmId, emoji, receiverId) {
-  if (!socket?.connected) return false;
-  socket.emit('dm_remove_react', { dmId, emoji, receiverId });
-  return true;
-}
-
 export function onDmReactionAdded(callback) {
   return register('dm_reaction_added', callback);
 }
@@ -657,7 +644,7 @@ export function onDmNewVote(callback) {
 }
 
 // DM pinned venue
-// Same contract as dmReact: false means nothing left the device, and the
+// False means nothing left the device, and the
 // caller persists over REST instead of letting the pin revert on the next load.
 export function dmPinVenue(receiverId, venueData) {
   if (!socket?.connected) return false;

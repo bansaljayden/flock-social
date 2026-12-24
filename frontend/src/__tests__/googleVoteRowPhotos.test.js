@@ -28,8 +28,6 @@ jest.mock('../services/api', () => ({
 jest.mock('../services/socket', () => ({
   __esModule: true,
   leaveFlock: jest.fn(),
-  dmReact: jest.fn(),
-  dmRemoveReact: jest.fn(),
   dmStopSharingLocation: jest.fn(),
   dmVoteVenue: jest.fn(() => true),
   getSocket: jest.fn(() => ({ connected: true })),

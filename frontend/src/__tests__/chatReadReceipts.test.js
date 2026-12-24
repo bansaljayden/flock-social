@@ -33,8 +33,6 @@ jest.mock('../services/socket', () => ({
   __esModule: true,
   leaveFlock: jest.fn(),
   getSocket: jest.fn(() => ({ connected: true })),
-  dmReact: jest.fn(),
-  dmRemoveReact: jest.fn(),
   dmStopSharingLocation: jest.fn(),
   dmVoteVenue: jest.fn(),
 }));
