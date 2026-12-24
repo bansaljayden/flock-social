@@ -1,7 +1,7 @@
 // Crowd reports from people at a venue. They calibrate the live score and become
 // training data, so a fabricated one does real damage.
 const express = require('express');
-const { body, validationResult } = require('express-validator');
+const { body } = require('express-validator');
 const { authenticate } = require('../middleware/auth');
 const pool = require('../config/database');
 const { isPlaceIdShaped } = require('../utils/places');
@@ -26,7 +26,7 @@ const MAX_REPORTS_PER_HOUR = 10;
 class Rollback extends Error {}
 
 // Scalar guard — runs BEFORE the express-validator chain.
-const { requireScalarBody: requireScalarFields } = require('../validators/shape');
+const { requireScalarBody: requireScalarFields, rejectInvalid } = require('../validators/shape');
 
 // day_of_week / hour are BUCKET KEYS, not timestamps: routes/crowd.js looks
 // feedback up with `day_of_week = $localDay AND hour BETWEEN $localHour-1 AND
@@ -149,10 +149,7 @@ router.post('/',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const {
         venue_place_id,
