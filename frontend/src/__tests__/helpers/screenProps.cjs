@@ -1,3 +1,12 @@
+const fs = require('fs');
+const path = require('path');
+
+function signature(screen) {
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'screens', `${screen}.js`), 'utf8').replace(/\r\n/g, '\n');
+  const start = src.indexOf(`export default function ${screen}({`);
+  return [...src.slice(start, src.indexOf('}) {', start)).matchAll(/^\s+(\w+)(?:\s*=.*)?,/gm)].map((m) => m[1]);
+}
+
 function chatDefaults() {
   return {
     ChatSkeleton: () => null,
@@ -321,4 +330,93 @@ function birdiePanelDefaults() {
   };
 }
 
-module.exports = { chatDefaults, dmDefaults, birdiePanelDefaults };
+function exploreProps(over) {
+  const none = () => null;
+  const p = {};
+  for (const name of signature('ExploreScreen')) p[name] = jest.fn();
+  return Object.assign(p, {
+    DialogBehavior: none, EmptyMark: none, MapLibreMapView: none, BottomNav: none, SafetyButton: none, SearchInputLocal: none,
+    renderConsumerVenueCard: none, REVIEW_HIDE_LOCATION_BANNER: false, fmtMoney: String, ListSkeleton: none,
+    activeVenue: null, allVenues: [], budgetFilteredVenues: [], budgetStatus: null, category: 'All', categoryExpanded: false,
+    colors: {}, connectResults: [], connectSearch: '', connectSearchError: '', connectSearching: false, discoverNavOpen: false,
+    eventsSearchQuery: '', eventsSearchTimerRef: { current: null }, featuredEvents: null, featuredEventsError: '', featuredEventsLoading: false,
+    flockMemberLocations: {}, friendStatuses: {}, isDark: false, isExploreVisible: true, locationEnabled: true, locationError: '',
+    locationLoading: false, mapVenuesLoaded: true, pickingVenueForCreate: false, pickingVenueForDm: false, pickingVenueForFlockId: null,
+    sharingLocationForFlock: null, showConnectPanel: false, showEventsView: false, showSearchDropdown: false, tableParty: 2,
+    userLocation: null, venueLoadError: '', venueQuery: '', venueResults: [], venueResultsFor: '', venueSearching: false,
+  }, over);
+}
+
+function createProps(over) {
+  const none = () => null;
+  const out = {};
+  for (const name of signature('CreateScreen')) {
+    out[name] = /^(set|handle|show|start|persist|send|on[A-Z])/.test(name) ? jest.fn() : undefined;
+  }
+  return {
+    ...out,
+    DialogBehavior: none,
+    ListSkeleton: none,
+    SearchInputLocal: none,
+    Toggle: none,
+    formatEventTime: () => 'Fri 8:00 PM',
+    isServerId: () => true,
+    resolveVenuePhoto: () => null,
+    authUser: { id: 1, name: 'Ren' },
+    colors: {},
+    styles: {},
+    emailConfirmLine: null,
+    flockBudgetContext: 'dinner',
+    flockCashPool: false,
+    flockGhostMode: true,
+    flockNameError: '',
+    inviteResults: [],
+    inviteSearch: '',
+    inviteSearchError: '',
+    inviteSearching: false,
+    isLoading: false,
+    nameFromEventRef: { current: '' },
+    needsEmailVerification: () => false,
+    newlyCreatedFlockRef: { current: null },
+    selectedVenueForCreate: null,
+    suggestedUsers: [],
+    waitingDmIds: new Set(),
+    ...over,
+  };
+}
+
+function flockDetailProps(flock, over) {
+  const props = {};
+  for (const name of signature('FlockDetail')) props[name] = jest.fn();
+  return Object.assign(props, {
+    DialogBehavior: () => null,
+    MissingFlockPanel: () => null,
+    MOMENTUM_STAGES: [],
+    checkinSaving: false,
+    colors: {},
+    confirmingPlan: false,
+    crowdPredictions: {},
+    feedbackState: { crowdLevel: null, priceWorth: null, rating: null },
+    feedbackSubmitting: false,
+    getSelectedFlock: () => flock,
+    recapSharing: false,
+    rerunningFlockId: null,
+    rosterError: null,
+    savingEventTime: false,
+    selectedFlockId: flock.id,
+    showTimeEditor: false,
+    slideFillRef: { current: null },
+    slidePctRef: { current: 0 },
+    slideRef: { current: null },
+    slideStage: 'idle',
+    slideThumbRef: { current: null },
+    slidingRef: { current: false },
+    styles: { card: {} },
+    submittedFeedback: new Set(),
+    timeEditDay: 'Tonight',
+    timeEditHour: '9 PM',
+    voteTotal: () => 0,
+  }, over);
+}
+
+module.exports = { chatDefaults, dmDefaults, birdiePanelDefaults, exploreProps, createProps, flockDetailProps };
