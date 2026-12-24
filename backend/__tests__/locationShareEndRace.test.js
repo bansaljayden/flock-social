@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const { fakeSocket, fakeIo } = require('./helpers/fakeChatSocket');
 
 process.env.JWT_SECRET = 'location-share-end-race-secret';
 
@@ -33,41 +34,11 @@ pool.connect = async () => ({ query: (sql, params) => dispatch(sql, params), rel
 
 test.after(() => { pool.end?.().catch(() => {}); });
 
-function fakeSocket(user) {
-  const handlers = new Map();
-  const socket = {
-    id: 's1',
-    user,
-    rooms: new Set(),
-    handshake: null,
-    on(event, handler) { handlers.set(event, handler); },
-    join(room) { socket.rooms.add(room); },
-    leave(room) { socket.rooms.delete(room); },
-    emit() {},
-    to() { return { except() { return this; }, emit() {} }; },
-    disconnect() { socket.disconnected = true; },
-    handlers,
-  };
-  return socket;
-}
-
-function fakeIo() {
-  const emitted = [];
-  return {
-    emitted,
-    sockets: { sockets: new Map(), adapter: { rooms: new Map() } },
-    to(room) {
-      const op = { except() { return op; }, emit(event, payload) { emitted.push({ room, event, payload }); } };
-      return op;
-    },
-  };
-}
-
 function connect() {
   __resetRateLimiters();
   routes = [];
   const io = fakeIo();
-  const socket = fakeSocket({ id: 1, name: 'Ava' });
+  const socket = fakeSocket('s1', { id: 1, name: 'Ava' });
   registerHandlers(io, socket);
   return { io, socket };
 }
