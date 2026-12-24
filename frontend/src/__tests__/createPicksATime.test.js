@@ -280,6 +280,18 @@ describe('the hours follow the kind of place picked', () => {
     expect(read('..', 'App.js')).toMatch(/openVenueDetail,\n\s+planAutoWhenRef,\n\s+selectedVenueForCreate,/);
   });
 
+  test("one of the place's own events keeps its night and hour, until another place is picked", () => {
+    const EVENT = { ...LANES, event_name: "New Year's Eve party", event_hour: '9 PM' };
+    for (const [hour, minute] of [[17, 0], [19, 30]]) {
+      jest.setSystemTime(new Date(2026, 11, 31, hour, minute));
+      expect(live(undefined, { selectedVenueForCreate: EVENT }).current).toEqual({ flockDate: 'Tonight', flockTime: '9 PM' });
+      expect(screen.getByText('Thursday, Dec 31, 9:00 PM')).toBeTruthy();
+      cleanup();
+    }
+    jest.setSystemTime(new Date(2026, 11, 31, 17, 0));
+    expect(live(undefined, { selectedVenueForCreate: { ...CAFE, event_hour: null } }).current).toEqual({ flockDate: 'Tomorrow', flockTime: '11 AM' });
+  });
+
   test('a time the person picked stays, 9 PM from the clock included', () => {
     expect(live({ flockDate: 'Tomorrow', flockTime: '8 PM' }, { selectedVenueForCreate: CAFE }).current).toEqual({ flockDate: 'Tomorrow', flockTime: '8 PM' });
     cleanup();

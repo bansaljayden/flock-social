@@ -181,9 +181,11 @@ export default function CreateScreen({
       if (d === 'Tonight' && ownTime && hourGone(flockTime) && tonightLeft.length > 0) pickChipTime(tonightLeft[0]);
       setFlockDate(d);
     };
-    // Did the person pick the day or the hour?
-    const whenChosen = !(flockDate === 'Tonight' && flockTime === '9 PM')
-      && !(autoWhenRef.current && autoWhenRef.current.date === flockDate && autoWhenRef.current.time === flockTime);
+    // Did the person pick the day or the hour, or one of the place's own events bring the hour?
+    const whenChosen = selectedVenueForCreate?.event_hour === flockTime || (
+      !(flockDate === 'Tonight' && flockTime === '9 PM')
+      && !(autoWhenRef.current && autoWhenRef.current.date === flockDate && autoWhenRef.current.time === flockTime)
+    );
     const todayKey = dateKeyOf(nowAt);
     const tomorrowKey = dateKeyOf(new Date(nowAt.getFullYear(), nowAt.getMonth(), nowAt.getDate() + 1));
     const yearOutKey = dateKeyOf(new Date(nowAt.getFullYear() + 1, nowAt.getMonth(), nowAt.getDate()));

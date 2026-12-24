@@ -241,7 +241,7 @@ describe('Start a flock with exactly one person picked', () => {
     // by value, so the two have to say the same thing.
     expect(APP).toMatch(/const \[flockDate, setFlockDate\] = useState\(planDraft\.date \|\| 'Tonight'\);/);
     expect(APP).toMatch(/const \[flockTime, setFlockTime\] = useState\(planDraft\.time \|\| '9 PM'\);/);
-    expect(CREATE_SRC).toMatch(/const whenChosen = !\(flockDate === 'Tonight' && flockTime === '9 PM'\)\r?\n\s+&& !\(autoWhenRef\.current && autoWhenRef\.current\.date === flockDate && autoWhenRef\.current\.time === flockTime\);/);
+    expect(CREATE_SRC).toMatch(/!\(flockDate === 'Tonight' && flockTime === '9 PM'\)\r?\n\s+&& !\(autoWhenRef\.current && autoWhenRef\.current\.date === flockDate && autoWhenRef\.current\.time === flockTime\)/);
   });
 
   test('a "name your flock" line from an earlier tap goes when one person is picked', () => {

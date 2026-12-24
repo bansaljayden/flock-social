@@ -13473,7 +13473,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // the person's to change; an event with no hour that can be read starts on the place's usual one.
   const planVenueEvent = useCallback((venue, when) => {
     planAutoWhenRef.current = null;
-    setSelectedVenueForCreate(venue);
+    setSelectedVenueForCreate({ ...venue, event_hour: when.time });
     setFlockDate(planDayChoice(when.day));
     setFlockTime(when.time || hoursForVenue(venue).first);
   }, []);
