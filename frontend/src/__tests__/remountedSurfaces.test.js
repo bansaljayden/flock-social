@@ -400,4 +400,26 @@ describe('nothing still declared in the render owns anything a remount destroys'
 
 /* ── 5. the two mechanisms that made the remount visible ─────────────────── */
 
+describe('the helpers whose correct behaviour the remount weaponised', () => {
+  it('SearchInputLocal still drops its pending debounce on unmount', () => {
+    // This is right, and it is why a remounting parent lost the search. Pinned
+    // so a future reader does not "fix" the wrong end of it.
+    const at = APP_SOURCE.indexOf('const SearchInputLocal = React.memo(');
+    expect(at).toBeGreaterThan(-1);
+    const body = APP_SOURCE.slice(at, at + 1600);
+    expect(body.length).toBe(1600);
+    expect(body).toContain('React.useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);');
+  });
+
+  it('DialogBehavior still moves focus into the sheet on mount, and never onto a text field', () => {
+    // Also right, and also why a remounting sheet stole the caret.
+    const at = APP_SOURCE.indexOf('const DialogBehavior = ({ onClose, label, modal = true }) => {');
+    expect(at).toBeGreaterThan(-1);
+    const body = APP_SOURCE.slice(at, at + 3200);
+    expect(body).toContain('((first && !isTextField) ? first : node).focus({ preventScroll: true });');
+    expect(body).toMatch(/first\.tagName === 'TEXTAREA'/);
+    expect(body).toMatch(/first\.tagName === 'INPUT'/);
+  });
+});
+
 /* ── 6. Edit Profile can now finish a save ───────────────────────────────── */
