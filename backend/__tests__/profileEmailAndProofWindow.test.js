@@ -2,10 +2,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
+const { serve } = require('./helpers/toServe');
 
 process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
@@ -61,12 +61,7 @@ const app = express();
 app.use(express.json());
 app.use('/api/users', usersRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => server.close(resolve)));
+const api = serve(app);
 test.after(() => {
   pool.query = realQuery;
   pool.connect = realConnect;
@@ -78,21 +73,8 @@ function token() {
 }
 
 async function req(method, url, { body, headers = {} } = {}) {
-  const res = await fetch(`${base}${url}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token()}`,
-      'Content-Type': 'application/json',
-      ...headers,
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, body: json, headers: res.headers };
+  return api.call(method, url, body, { Authorization: `Bearer ${token()}`, ...headers });
 }
-
 
 const DISPOSABLE = 'throwaway@mailinator.com';
 
@@ -129,7 +111,6 @@ test('an address that is not disposable is not caught by the new rule', async ()
   });
   assert.notStrictEqual(res.status, 400, JSON.stringify(res.body));
 });
-
 
 const OAUTH_ADDRESSES = [
   ['google', 'ivan@yandex.com'],
@@ -170,7 +151,6 @@ test('a real change on a Google or Apple account is still refused', async () => 
   assert.match(res.body.error, /managed by that provider/);
   assert.strictEqual(lastUpdate, null);
 });
-
 
 const LOCKED = [
   {
