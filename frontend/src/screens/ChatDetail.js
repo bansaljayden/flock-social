@@ -2034,7 +2034,6 @@ export default function ChatDetail({
           /* Without a name the flock branch of the placeholder can never fire,
              and the field announces itself as the bare word "Message". */
           threadName={flock.name}
-          ownColor="var(--chat-accent)"
           /* The thread opens on its messages now and the keyboard comes up on a tap in
              the box, by which time the dock is listening for it. */
           /* The two nodes the dock moves. */
@@ -2060,7 +2059,6 @@ export default function ChatDetail({
           pendingImage={showImagePreview ? pendingImage : null}
           onRemoveImage={() => { setPendingImage(null); setShowImagePreview(false); }}
           sharingLocation={sharingLocationForFlock === flock.id}
-          locationLabel="Sharing your location"
           onStopSharingLocation={stopLocationSharing}
         />
         <input ref={chatGalleryInputRef} type="file" accept="image/*" onChange={handleChatImageSelect} style={{ display: 'none' }} />

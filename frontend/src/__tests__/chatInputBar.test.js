@@ -295,9 +295,6 @@ describe('every icon-only control is labelled and finger sized', () => {
     replyTo: { id: 4, sender: 'Maya', preview: 'is anyone driving' },
     pendingImage: 'data:image/png;base64,iVBORw0KGgo=',
     sharingLocation: true,
-    locationLabel: 'Sharing for 42 min',
-    imageError: 'The upload timed out.',
-    onRetryImage: jest.fn(),
   };
 
   test('no button reaches the screen without a name', () => {
@@ -405,22 +402,10 @@ describe('sending is one path, and the haptic is on it', () => {
 
 /* ── 8. the caret ───────────────────────────────────────────────────────── */
 
-describe('the caret colour is a custom property, not an inline caret-color', () => {
-  // An inline `caret-color` would outrank that class and the hiding would silently do
-  // nothing.
-  test('the viewer colour arrives as --chat-caret', () => {
-    mount({ value: 'hi', ownColor: 'rgb(224, 76, 90)' });
-    expect(field().style.getPropertyValue('--chat-caret')).toBe('rgb(224, 76, 90)');
-  });
-
-  test('and nothing writes caret-color inline, with a colour or without one', () => {
-    const coloured = mount({ value: 'hi', ownColor: 'rgb(224, 76, 90)' })
-      .view.container.querySelector('textarea');
-    expect(coloured.getAttribute('style')).not.toMatch(/caret-color/);
-
-    const plain = mount({ value: 'hi' }).view.container.querySelector('textarea');
-    expect(plain.getAttribute('style')).not.toMatch(/caret-color/);
-    expect(plain.style.getPropertyValue('--chat-caret')).toBe('');
+describe('the caret colour is not inline', () => {
+  test('nothing writes caret-color inline', () => {
+    mount({ value: 'hi' });
+    expect(field().getAttribute('style')).not.toMatch(/caret-color/);
   });
 });
 

@@ -33,14 +33,8 @@
 }
 
 [data-theme="dark"] {
-  --chat-input-fill: var(--bg-tertiary);
-  --chat-camera-fill: var(--bg-hover);
-  --chat-composer-icon: var(--text-secondary);
-  --chat-input-placeholder: var(--text-tertiary);
-  --chat-composer-hairline: var(--divider);
   --chat-send-fill: #f1ede0;
   --chat-send-glyph: #0f172a;
-  --chat-composer-notice: var(--text-secondary);
 }
 
 /* This app has no global box-sizing reset. */
@@ -56,8 +50,7 @@
   line-height: 20px;
   font-weight: 500;
   color: var(--text-primary);
-  /* The viewer's own colour arrives as --chat-caret, set on the element by ChatInputBar. */
-  caret-color: var(--chat-caret, var(--text-primary));
+  caret-color: var(--chat-accent);
   border: none;
   outline: none;
   resize: none;

@@ -20,17 +20,12 @@ export default function ChatInputBar({
   variant = 'dm',
   threadName = '',
 
-  /* The viewer's own colour, from the palette the app gives every member. Only the caret uses it. */
-  ownColor,
-
   /* `value` stays for callers with no store. */
   value: valueProp = '',
   draftStore = null,
   onChange = noop,
   onSend = noop,
-  onTyping,
   maxLength,
-  autoFocus = false,
 
   /* the controls */
   onCamera = noop,
@@ -44,14 +39,10 @@ export default function ChatInputBar({
 
   /* image preview bar */
   pendingImage = null,
-  pendingImageLabel = 'Ready to send',
-  imageError = '',
-  onRetryImage = null,
   onRemoveImage = noop,
 
   /* location chip, drawn only while actually sharing */
   sharingLocation = false,
-  locationLabel = '',
   onStopSharingLocation = noop,
 
   /* Two independent facts. */
@@ -61,9 +52,6 @@ export default function ChatInputBar({
   /* wiring from useKeyboardComposer */
   registerBar,
   registerInput,
-
-  onFocus = noop,
-  onBlur = noop,
 }) {
   const fieldRef = useRef(null);
   const frameRef = useRef(0);
@@ -148,7 +136,6 @@ export default function ChatInputBar({
         // The first report is measured too: a composer mounted hidden gets
         // its first report only when it is shown, at its real width.
         lastWidth = width;
-        lastWidth = width;
         remeasure();
       });
       observer.observe(el);
@@ -158,11 +145,6 @@ export default function ChatInputBar({
       if (observer) observer.disconnect();
     };
   }, [measure]);
-
-  const handleChange = useCallback((event) => {
-    onChange(event.target.value);
-    if (typeof onTyping === 'function') onTyping(event.target.value);
-  }, [onChange, onTyping]);
 
   /* A light tap on send, and no sound in an open thread. */
   const handleSend = useCallback(() => {
@@ -249,26 +231,9 @@ export default function ChatInputBar({
             alt=""
             style={{ width: '44px', height: '44px', objectFit: 'cover', borderRadius: 'var(--r-sm)', flexShrink: 0 }}
           />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <p style={{ margin: 0, fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-primary)' }}>
-              {imageError ? 'That photo did not send' : pendingImageLabel}
-            </p>
-            {imageError ? (
-              <p style={{ margin: '2px 0 0', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {imageError}
-              </p>
-            ) : null}
-          </div>
-          {imageError && typeof onRetryImage === 'function' ? (
-            <button
-              type="button"
-              className="hit44"
-              onClick={onRetryImage}
-              style={{ border: '1px solid var(--border-default)', background: 'none', borderRadius: 'var(--r-md)', padding: '5px 11px', fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-primary)', cursor: 'pointer', flexShrink: 0 }}
-            >
-              Try again
-            </button>
-          ) : null}
+          <p style={{ flex: 1, minWidth: 0, margin: 0, fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-primary)' }}>
+            Ready to send
+          </p>
           <button type="button" aria-label="Remove photo" className="hit44" onClick={onRemoveImage} style={{ ...roundButton, cursor: 'pointer', width: '28px', height: '28px' }}>
             {Icons.x(iconColor, 14)}
           </button>
@@ -295,7 +260,7 @@ export default function ChatInputBar({
             }}
           >
             {Icons.mapPin('currentColor', 12)}
-            {locationLabel || 'Sharing your location'}
+            Sharing your location
           </span>
           <button
             type="button"
@@ -359,15 +324,12 @@ export default function ChatInputBar({
             aria-label={threadName ? `Message ${threadName}` : 'Message'}
             rows={1}
             value={value}
-            onChange={handleChange}
+            onChange={(event) => onChange(event.target.value)}
             onKeyDown={handleKeyDown}
-            onFocus={onFocus}
-            onBlur={onBlur}
             placeholder={placeholder}
             disabled={disabled}
             maxLength={maxLength}
             enterKeyHint="send"
-            autoFocus={autoFocus}
             /* On, and spelled out so it stays on. */
             autoCorrect="on"
             autoCapitalize="sentences"
@@ -377,8 +339,6 @@ export default function ChatInputBar({
               height: `${MIN_FIELD_H}px`,
               maxHeight: 'var(--chat-composer-pill-max-h)',
               padding: '10px 0 10px 14px',
-              /* The colour, not the property. */
-              ...(ownColor ? { '--chat-caret': ownColor } : null),
             }}
           />
           {/* The library icon lives inside the pill's right edge and steps aside when

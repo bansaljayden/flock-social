@@ -1097,7 +1097,6 @@ export default function DmDetail({
           disabled={dmWaiting}
           disabledReason={dmWaiting ? `You can write more once ${selectedDm.name} accepts your friend request.` : ''}
           threadName={selectedDm.name}
-          ownColor="var(--chat-accent)"
           /* The keyboard comes up on a tap in the box. */
           registerBar={keyboard.registerBar}
           registerInput={keyboard.registerInput}
@@ -1137,7 +1136,6 @@ export default function DmDetail({
             replyTo={dmReplyingTo && { ...dmReplyingTo, preview: messagePreview(dmReplyingTo) }}
           onCancelReply={() => setDmReplyingTo(null)}
           sharingLocation={!!dmSharingLocation}
-          locationLabel="Sharing your location"
           onStopSharingLocation={() => {
             dmStopSharingLocation(dmSharingLocation);
             setDmSharingLocation(null);
