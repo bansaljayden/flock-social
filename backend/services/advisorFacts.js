@@ -1556,22 +1556,18 @@ function buildTableFacts(ctx, opts) {
 }
 
 module.exports = {
-  // constructors and guards
   makeFact,
   makeRefusal,
   isRefusal,
   corpusGate,
-  // context + cards
   getVenueContext,
   venueTimeZone,
   buildWeekAhead,
   isShutDay,
   venueToday,
-  // a weekend or a today with nothing open, and next weekend
   WEEKEND_CLOSED_ID,
   TODAY_CLOSED_ID,
   PAST_FORECAST_ID,
-  NEXT_WEEKEND_NOTE,
   nextWeekendDay,
   isNextWeekendDay,
   besideAnswer,
@@ -1584,22 +1580,18 @@ module.exports = {
   comingWeekendDay,
   isComingWeekendDay,
   dayPastForecastRefusal,
-  // a venue with no crowd history: the dashboard's Week Ahead, as facts
   buildWeekProjection,
   buildTodayProjection,
   buildCardProjection,
   projectionFacts,
   todayProjectionFacts,
-  kindForecastPeakLabel,
   buildAroundYou,
   buildListingReadBack,
   buildReadingsVsServed,
   buildCohortStanding,
   buildCohortSameNight,
   buildTableFacts,
-  // constants + helpers, exported for the standing test
   FACT_SOURCES,
-  OWNER_SOURCES,
   CORPUS_AS_OF,
   EVENT_RADIUS_KM,
   tzOffsetMinutes,
@@ -1607,20 +1599,11 @@ module.exports = {
   assertCleanCopy,
   externalText,
   EXTERNAL_TEXT_MAX,
-  // owner prose: the fence plus the screen, and the copy the enum reads as
   ownerText,
-  ownerProse,
   OWNER_TEXT_MAX,
   ANCHOR_WORDS,
-  TICKETED_ANCHORS,
-  anchorWords,
-  strongestPeak,
-  // curve helpers (full-operating-hours scanning; Roost serves any venue type)
   fetchBaselineCurve,
   openHoursByDay,
-  busiestHourByDay,
-  dayMeans,
-  // a night that runs past midnight is one night
   NIGHT_TAIL_LAST_HOUR,
   nightTailHours,
   weekAheadPeakLabel,
