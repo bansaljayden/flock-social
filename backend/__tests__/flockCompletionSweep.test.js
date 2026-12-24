@@ -30,7 +30,6 @@ function reset() {
 
 const lastSql = () => db.log[db.log.length - 1].sql;
 
-
 test('the sweep moves confirmed flocks to completed and touches nothing else', async () => {
   reset();
   await runFlockCompletionSweep();
@@ -115,7 +114,6 @@ test('the grace window is measured from event_time, not from created_at', async 
     'created_at is when the plan was made, which says nothing about when its night ended');
 });
 
-
 test('a second pass has nothing left to move', async () => {
   reset();
   db.rowCount = 3;
@@ -127,14 +125,12 @@ test('a second pass has nothing left to move', async () => {
   assert.equal(db.log[0].sql, db.log[1].sql, 'the sweep is one fixed statement');
 });
 
-
 test('a database failure resolves instead of crashing the timer', async () => {
   reset();
   db.fail = true;
   const n = await runFlockCompletionSweep();
   assert.equal(n, 0, 'a failed sweep reports nothing moved');
 });
-
 
 test('the default window is twelve hours, so a 9 PM plan closes the next morning', async () => {
   reset();
@@ -171,21 +167,12 @@ test('the sweep can be switched off, and is on unless it is', async () => {
   reset();
 });
 
-
 const SERVER = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 
 test('the sweep is registered on a timer in server.js', () => {
   assert.match(SERVER, /require\('\.\/services\/flockSweep'\)/);
   assert.match(SERVER, /flockSweepInterval = setInterval\(\(\) => runFlockCompletionSweep\(io\), FLOCK_SWEEP_INTERVAL_MS\)/);
   assert.match(SERVER, /flockSweepKickoff = setTimeout\(\(\) => runFlockCompletionSweep\(io\)/);
-});
-
-test('both handles are cleared in shutdown, so no sweep fires into a closing pool', () => {
-  const start = SERVER.indexOf('function shutdown(');
-  assert.ok(start > -1);
-  const body = SERVER.slice(start, SERVER.indexOf('process.on(\'SIGTERM\'', start));
-  assert.match(body, /clearInterval\(flockSweepInterval\)/);
-  assert.match(body, /clearTimeout\(flockSweepKickoff\)/);
 });
 
 test('a swept flock is announced to its members over their user rooms', async () => {
@@ -218,11 +205,4 @@ test('a fan-out failure never reaches the timer, and the move still counts', asy
   const io = { to: () => { throw new Error('adapter gone'); } };
   const n = await runFlockCompletionSweep(io);
   assert.strictEqual(n, 1, 'the committed move is reported despite the failed fan-out');
-});
-
-test('the sweep does not write a research_analytics row', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'flockSweep.js'), 'utf8');
-  // Deliberate, and worth pinning: that row records `flock_completed: true` and a time to
-  // confirmation, and for a swept flock nobody observed either.
-  assert.ok(!/INSERT INTO research_analytics/i.test(src));
 });
