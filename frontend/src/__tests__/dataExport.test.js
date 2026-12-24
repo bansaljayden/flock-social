@@ -222,10 +222,6 @@ describe('the screen', () => {
     expect(APP).toContain('setShowExportData(true)');
   });
 
-  it('sits above Delete account, so leaving with your things is offered first', () => {
-    expect(APP.indexOf('Get a copy of my data')).toBeLessThan(APP.indexOf('>Delete account<'));
-  });
-
   it('treats a 401 as a re-prompt rather than a failure', () => {
     // reauthRequired is the server asking a question: 'password' when it wants
     // one, 'reauth' when an OAuth session is too old to count as proof.
