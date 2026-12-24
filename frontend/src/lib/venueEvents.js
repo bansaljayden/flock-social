@@ -1,8 +1,9 @@
 // A venue's own events, as the venue card and the owner's dashboard print them.
-import { choiceOfClock, hourGoneAt } from './planTime';
+import { choiceOfClock, hourGoneAt, nextHourChoice } from './planTime';
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 // Local midnight of a 'YYYY-MM-DD' that names a real day, otherwise null.
 export const parseEventDay = (text) => {
@@ -78,8 +79,9 @@ export const weeklyWhenLine = (firstDate, time, now = new Date()) => {
 };
 
 // The day and hour a plan made from an event on a card starts with: { day: 'YYYY-MM-DD', time: '7 PM'
-// or null }, or null once a single event has passed. A weekly one that has started today is next
-// week's. The server keeps an event until the morning after it, so its date can be yesterday here.
+// or null }, or null once there is none left to go to. A single one that began under two hours ago is
+// planned for the next full hour, and a weekly one that has begun for its next date. The server keeps
+// an event until the morning after it, so its date can be yesterday here.
 export const eventPlanWhen = (e, now = new Date()) => {
   const day = parseEventDay(e && e.event_date);
   if (!day) return null;
@@ -89,11 +91,16 @@ export const eventPlanWhen = (e, now = new Date()) => {
   const key = localDayString(day);
   if (e.repeats_weekly !== true) {
     if (key < today) return null;
-    return { day: key, time: started(key) ? null : time };
+    if (!started(key)) return { day: key, time };
+    return hourGoneAt(time, new Date(now.getTime() - 2 * HOUR_MS)) ? null : { day: key, time: nextHourChoice(now) };
   }
   let next = day;
   while (localDayString(next) < today || started(localDayString(next))) {
-    next = new Date(next.getFullYear(), next.getMonth(), next.getDate() + 7);
+    // A listed night says its following date where that is not simply a week later.
+    next = next === day && e.next_date !== undefined
+      ? parseEventDay(e.next_date)
+      : new Date(next.getFullYear(), next.getMonth(), next.getDate() + 7);
+    if (!next) return null;
   }
   return { day: localDayString(next), time };
 };
