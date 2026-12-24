@@ -3,19 +3,12 @@
 // period back at boot.
 const test = require('node:test');
 const assert = require('node:assert');
-const os = require('node:os');
-const path = require('node:path');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('usageMeters');
-let pg;
+const db = realDb('usageMeters');
 let testPool;
-let dataDir;
 const appPool = require('../config/database');
 const realQuery = appPool.query;
 
@@ -44,11 +37,8 @@ function restart() {
 
 test.before(async () => {
   for (const [k, v] of Object.entries(ENV)) { savedEnv[k] = process.env[k]; process.env[k] = v; }
-  dataDir = path.join(os.tmpdir(), `flock-usagemeters-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'usageMeters', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_usagemeters_test');
-  testPool = new Pool({ connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_usagemeters_test` });
+  await db.open();
+  testPool = new Pool({ connectionString: db.url });
   const { migrate } = require('../db/migrate');
   await migrate(testPool);
   appPool.query = (text, params) => testPool.query(text, params);
@@ -58,9 +48,7 @@ test.after(async () => {
   if (current) current.store.__reset();
   appPool.query = realQuery;
   for (const [k, v] of Object.entries(savedEnv)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-  await testPool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'usageMeters');
+  await db.stop(testPool);
 });
 
 let n = 0;
@@ -193,7 +181,6 @@ test('deleting the account deletes its meters', async () => {
   await store.flushNow();
   assert.deepStrictEqual(await rowsFor(uid), []);
 });
-
 
 test('an account made today is in its unmetered week, ending seven days after it was made', async () => {
   const { getPremiumState, NEW_ACCOUNT_GRACE_DAYS } = require('../services/entitlements');
