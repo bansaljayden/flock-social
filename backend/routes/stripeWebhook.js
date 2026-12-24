@@ -1,6 +1,5 @@
 'use strict';
-// Stripe's webhook: finished checkouts and subscription changes. RevenueCat stays the
-// record of who has Flock Pro.
+// RevenueCat stays the record of who has Flock Pro.
 const express = require('express');
 const pool = require('../config/database');
 const billing = require('../services/proBilling');
@@ -33,8 +32,7 @@ const REFUND_EVENTS = new Set([
   'refund.failed',
 ]);
 
-// Roost also needs `created`: a subscription can exist (a trial that starts
-// with no charge) before anything else about it changes.
+// Also `created`: a trial starts with no charge.
 const VENUE_HANDLED = new Set([
   'checkout.session.completed',
   'customer.subscription.created',
@@ -42,17 +40,14 @@ const VENUE_HANDLED = new Set([
   'customer.subscription.deleted',
 ]);
 
-// Roost renewals, cancellations and chargebacks have no other way in, and Stripe stops
-// retrying an event after three days.
+// Stripe stops retrying after three days, so a refusal has to be seen.
 const REFUSAL_LINE_EVERY_MS = 10 * 60 * 1000;
-// constructEvent's own tolerance (stripe-node's DEFAULT_TOLERANCE). Stripe
-// signs each delivery as it sends it, so a live one is never older than this.
+// stripe-node's own tolerance.
 const SIGNED_WITHIN_SECONDS = 300;
 const V1_SIGNATURE = /^[0-9a-f]{64}$/; // a hex HMAC-SHA256
 const UNIX_SECONDS = /^[0-9]{1,12}$/;
 
-// Each kind of refusal, and whether its line is an error (somebody has to act)
-// or a warning (traffic that is not Stripe's).
+// An error needs somebody to act; a warning is not Stripe's traffic.
 const REFUSAL_LEVELS = {
   not_configured: 'error', // 503: a Stripe variable is missing
   no_raw_body: 'error', // 500: server.js lost this route's raw-bytes parser
@@ -77,10 +72,7 @@ function resetRefusals(now = Date.now()) {
 }
 resetRefusals();
 
-// Whether a Stripe-Signature header is shaped like a live delivery's: a t=
-// timestamp within five minutes of now and at least one v1= signature, split
-// the way stripe-node splits it. It tells "could be Stripe" from a scanner's
-// junk, and proves nothing.
+// Tells "could be Stripe" from a scanner's junk, and proves nothing.
 function looksLikeStripe(header, now = Date.now()) {
   let t = null;
   let signed = false;
@@ -124,8 +116,7 @@ function refusalLine(reason, n, since) {
   return `${head} ${history}${problem ? ` STRIPE_WEBHOOK_SECRET ${problem}.` : ''} Compare STRIPE_WEBHOOK_SECRET with the signing secret of the endpoint for /api/stripe-webhook (Webhooks in the Stripe dashboard), and read that endpoint's failed deliveries: Stripe retries each refused event for up to three days. Anyone can send this shape, so this is a lead, not proof.`;
 }
 
-// Counts one refusal, and says so when this kind has been quiet for ten
-// minutes. Returns whether a line was written.
+// Once per kind every ten minutes. True when a line was written.
 function noteRefusal(reason, now = Date.now()) {
   const tally = tallies[reason];
   tally.total += 1;
@@ -183,12 +174,10 @@ router.post('/', async (req, res) => {
   }
   noteVerified();
 
-  // A session or subscription created by services/venueBilling.js carries kind='venue'
-  // and no app_user_id, and goes to that file's writer instead of RevenueCat.
+  // services/venueBilling.js marks its own with kind='venue'.
   const eventObject = event.data && event.data.object ? event.data.object : null;
 
-  // A CHARGEBACK names a charge, not an account, so it is handled before the metadata
-  // lookups below.
+  // Names a charge and not an account, so before the lookups below.
   if (event.type === 'charge.dispute.created') {
     try {
       const result = await billing.cancelDisputedSubscriptions(eventObject);
@@ -199,8 +188,7 @@ router.post('/', async (req, res) => {
     }
   }
 
-  // A Pro refund comes back ignored from there, because RevenueCat reads Stripe's refunds
-  // itself.
+  // Ignored for Pro: RevenueCat reads Stripe's refunds itself.
   if (REFUND_EVENTS.has(event.type)) {
     try {
       const result = await venueBilling.revokeRefundedSubscription(eventObject);
@@ -228,8 +216,7 @@ router.post('/', async (req, res) => {
     const obj = event.data && event.data.object ? event.data.object : {};
     const userId = accountFrom(obj.metadata);
     if (!userId) return res.json({ received: true, ignored: 'no_account' });
-    // Deleting an account deletes its Stripe customer, which fires this with the departed
-    // id.
+    // Deleting an account deletes its Stripe customer, which fires this.
     const exists = await pool.query('SELECT 1 FROM users WHERE id = $1', [userId]);
     if (!exists.rows || exists.rows.length === 0) return res.json({ received: true, ignored: 'no_such_account' });
 
@@ -241,11 +228,10 @@ router.post('/', async (req, res) => {
       const posted = await billing.postStripeReceipt(userId, subscriptionId);
       if (!posted) throw new Error('RevenueCat did not accept the receipt');
     } else if (event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') {
-      // RevenueCat checks Stripe on its own schedule, so right after a renewal, a
-      // cancellation or a refund its answer can still describe the last period.
+      // RevenueCat checks Stripe on its own schedule, so it is told to look now.
       const subscriptionId = typeof obj.id === 'string' && obj.id.startsWith('sub_') ? obj.id : null;
-      // Refused or unreachable, the re-read below still runs and writes what RevenueCat
-      // has, and only then does this answer 500 so Stripe sends the event again.
+      // The re-read still runs and writes what RevenueCat has; then a 500, so Stripe sends it
+      // again.
       if (subscriptionId) {
         const posted = await billing.postStripeReceipt(userId, subscriptionId).catch(() => false);
         refreshRefused = !posted;
@@ -266,10 +252,7 @@ router.post('/', async (req, res) => {
   }
 });
 
-// A refusal line needs a delivery to refuse. A production process whose Stripe
-// variables can only ever refuse says so once when it starts, the way
-// routes/emailWebhook.js names a missing Resend secret. A process with neither
-// variable is the dormant state and says nothing.
+// Said once at boot when the settings can only ever refuse. With neither variable set, nothing.
 function setupProblems() {
   return billing.stripeWebhookSetupProblems();
 }
