@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.flockcorp.com/about"><img alt="AwardX International 2026: finalist, one of 10 from 482 applications" src="https://img.shields.io/badge/AwardX_International_2026-Finalist%2C_10_of_482-F4C6CF?style=flat-square&labelColor=1e293b"></a>
+  <a href="https://www.flockcorp.com/about"><img alt="AwardX International 2026: finalist, one of 9 from 1,613 applicants" src="https://img.shields.io/badge/AwardX_International_2026-Finalist%2C_9_of_1%2C613-F4C6CF?style=flat-square&labelColor=1e293b"></a>
   <a href="https://www.flockcorp.com/about"><img alt="LionCage Pitch Competition: 2nd place, Technology" src="https://img.shields.io/badge/LionCage-2nd_place%2C_Technology-F4C6CF?style=flat-square&labelColor=1e293b"></a>
   <a href="https://www.flockcorp.com/about"><img alt="LionCage Pitch Competition: Rising Entrepreneur Award" src="https://img.shields.io/badge/LionCage-Rising_Entrepreneur_Award-F4C6CF?style=flat-square&labelColor=1e293b"></a>
   <a href="https://www.flockcorp.com/about"><img alt="Pennsylvania DECA States: 1st place, Innovation Plan" src="https://img.shields.io/badge/PA_DECA_States-1st_place%2C_Innovation_Plan-F4C6CF?style=flat-square&labelColor=1e293b"></a>

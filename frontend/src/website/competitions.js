@@ -116,7 +116,7 @@ export const COMPETITIONS = [
 // Newest first; see "How to add an honor" above.
 export const HONORS = [
   { when: 'December 16, 2026', date: '2026-12-16', what: '3rd place and $500 in seed money in the Fall 2026 Innovator Competition, run by the Jacobson Institute at the University of Iowa.' },
-  { when: 'November 25, 2026', date: '2026-11-25', what: 'One of 10 finalists, out of 482 applications from more than 60 countries, in the 2026 AwardX International Entrepreneurship Competition, run by LaunchX.' },
+  { when: 'November 25, 2026', date: '2026-11-25', what: 'One of 9 finalists, out of 1,613 applicants from 98 countries, in the 2026 AwardX International Entrepreneurship Competition, run by LaunchX.' },
   { when: 'November 6, 2026', date: '2026-11-06', what: '2nd place in the Technology category and the Rising Entrepreneur Award at the LionCage Pitch Competition, Penn State Great Valley.' },
   { when: '2026', what: '1st place in Innovation Plan at Pennsylvania DECA States.' },
 ];
