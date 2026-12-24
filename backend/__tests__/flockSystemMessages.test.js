@@ -110,7 +110,6 @@ function scriptSelectVenue({ currentVenue = null, blocks = [] } = {}) {
   ];
 }
 
-
 test('confirming a venue writes a system row naming the actor and the venue', async () => {
   const { io, socket } = connect();
   scriptSelectVenue({ currentVenue: null });
@@ -147,7 +146,6 @@ test('re-confirming the SAME venue narrates nothing', async () => {
     'a creator double-tapping, or a client retrying, must not stack identical lines');
 });
 
-
 test('a member who blocked the actor is not handed the row', async () => {
   const { io, socket } = connect();
   scriptSelectVenue({ currentVenue: 'Old Bar', blocks: [3] });
@@ -172,7 +170,6 @@ test('the row is fanned out per member, never to the flock room', async () => {
     assert.match(e.room, /^user:\d+$/, `system rows must not go to ${e.room}`);
   }
 });
-
 
 test('a failed system write does not fail the venue confirmation', async () => {
   const { io, socket } = connect();
@@ -199,7 +196,6 @@ test('writeSystemMessage refuses an empty value and an unknown kind', async () =
   assert.strictEqual(await writeSystemMessage(3, 1, 'not_a_kind', 'Kome'), null);
   assert.strictEqual(calls.length, 0, 'neither may reach the database');
 });
-
 
 const HANDLERS_SRC = fs.readFileSync(path.join(__dirname, '..', 'sockets', 'handlers.js'), 'utf8').replace(/\r\n/g, '\n');
 const ROUTES_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'messages.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -234,7 +230,6 @@ test('writeSystemMessage is the only writer, and nothing on the wire reaches it'
     'the write must sit behind the creator check');
 });
 
-
 test('the migration widens the CHECK rather than leaving it to drift again', () => {
   assert.match(MIGRATION, /DROP CONSTRAINT IF EXISTS messages_message_type_check/);
   assert.match(MIGRATION, /CHECK \(message_type IN \('text', 'venue_card', 'image', 'system'\)\)/);
@@ -246,9 +241,4 @@ test('system_kind carries NO check constraint, deliberately', () => {
      instead of fatal. */
   assert.ok(!/system_kind[^;]*CHECK/i.test(MIGRATION),
     'a CHECK here recreates the drift that made system rows unstorable for months');
-});
-
-test('the migration is Latin-1 clean, which the boot-safety test requires', () => {
-  const offending = [...MIGRATION].filter((ch) => ch.charCodeAt(0) > 255);
-  assert.deepStrictEqual(offending, [], `non-Latin-1 characters: ${offending.join(' ')}`);
 });
