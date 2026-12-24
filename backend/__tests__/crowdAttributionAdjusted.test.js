@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'crowd-attribution-adjusted-secret';
 // Captured at module load by the routers below.
@@ -170,13 +171,7 @@ test.beforeEach(() => {
   crowdRouter.__test.clearCache();
 });
 
-async function call(method, path) {
-  const res = await realFetch(base + path, { method, headers: { 'Content-Type': 'application/json' } });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, path) => jsonRequest(method, base + path, undefined, { via: realFetch });
 
 let seq = 0;
 const freshId = (tag) => `ChIJattr${tag}${String(++seq).padStart(5, '0')}`;

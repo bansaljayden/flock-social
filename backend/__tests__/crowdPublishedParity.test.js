@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'crowd-published-parity-secret';
 // Captured at module load by routes/crowd.js and routes/ai.js.
@@ -163,17 +164,7 @@ test.beforeEach(() => {
   crowdRouter.__test.clearCache();
 });
 
-async function call(method, path, body) {
-  const res = await realFetch(base + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, path, body) => jsonRequest(method, base + path, body, { via: realFetch });
 
 let seq = 0;
 const freshId = (tag) => `ChIJparity${tag}${String(++seq).padStart(5, '0')}`;

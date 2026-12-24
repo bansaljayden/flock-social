@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'calibration-queries-test-secret';
 // Captured at module load by routes/crowd.js.
@@ -140,17 +141,7 @@ test.beforeEach(() => {
   crowdRouter.__test.clearCache();
 });
 
-async function call(method, path, body) {
-  const res = await fetch(base + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, path, body) => jsonRequest(method, base + path, body);
 
 function scriptFeedback(rows) {
   handlers = [

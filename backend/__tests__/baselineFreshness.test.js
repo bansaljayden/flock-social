@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'baseline-freshness-test-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -337,8 +338,7 @@ test.after(() => new Promise((resolve) => {
 let nextUser = 900001;
 async function card(placeId) {
   CURRENT_USER = { id: ++nextUser, name: 'Ava', role: 'user' };
-  const res = await realFetch(`${base}/api/crowd/${placeId}?localHour=20&localDay=3`);
-  return { status: res.status, body: await res.json() };
+  return jsonRequest('GET', `${base}/api/crowd/${placeId}?localHour=20&localDay=3`, undefined, { via: realFetch });
 }
 
 test('the venue card publishes how old its baseline is', async () => {

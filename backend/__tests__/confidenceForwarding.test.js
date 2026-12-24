@@ -6,6 +6,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'confidence-forwarding-test-secret';
 // Captured at module load by crowd / publicCrowd / ai.
@@ -178,17 +179,7 @@ test.beforeEach(() => {
   freshUser();
 });
 
-async function call(method, path_, body) {
-  const res = await realFetch(base + path_, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, path_, body) => jsonRequest(method, base + path_, body, { via: realFetch });
 
 // Every surface caches by place id, so each read gets its own id. A cached
 // payload would let a later state's assertion pass on an earlier state's block.

@@ -6,6 +6,7 @@ const http = require('node:http');
 const express = require('express');
 const path = require('node:path');
 const { NO_MODEL } = require('./helpers/trainedModel');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.TZ = 'UTC'; // Railway. The whole point of the venue-clock work.
 process.env.JWT_SECRET = 'dinner-peak-accuracy-secret';
@@ -169,10 +170,8 @@ test.afterEach(() => { global.Date = RealDate; });
 let idSeq = 0;
 const freshId = (tag) => `ChIJkome${tag}${idSeq++}`;
 
-async function card(query = 'localHour=18&localDay=5', tag = 'card') {
-  const res = await realFetch(`${base}/api/crowd/${freshId(tag)}${query ? `?${query}` : ''}`);
-  return { status: res.status, body: await res.json() };
-}
+const card = (query = 'localHour=18&localDay=5', tag = 'card') =>
+  jsonRequest('GET', `${base}/api/crowd/${freshId(tag)}${query ? `?${query}` : ''}`, undefined, { via: realFetch });
 
 function batchVenue(extra = {}) {
   return {
@@ -187,14 +186,8 @@ function batchVenue(extra = {}) {
   };
 }
 
-async function batch(venues, body = {}) {
-  const res = await realFetch(`${base}/api/crowd/batch`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ venues, ...body }),
-  });
-  return { status: res.status, body: await res.json() };
-}
+const batch = (venues, body = {}) =>
+  jsonRequest('POST', `${base}/api/crowd/batch`, { venues, ...body }, { via: realFetch });
 
 test('6 PM in Atlanta is scored as hour 18 on the card, on a UTC server', () => {
   return card('localHour=18&localDay=5').then(({ body }) => {
