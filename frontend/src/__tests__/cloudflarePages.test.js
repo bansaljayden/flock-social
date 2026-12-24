@@ -138,7 +138,7 @@ describe('cloudflare/ is vercel.json, value for value', () => {
     expect(routes.exclude).toEqual([]);
     expect(new Set(routes.include)).toEqual(new Set([
       '/', '/landing', '/about', '/support', '/privacy', '/terms',
-      '/i/*', '/w/*', '/plan/*', '/relay/public/*', '/api/*', '/bg-city.mp4', '/404', '/404.html',
+      '/i/*', '/w/*', '/plan/*', '/tonight/*', '/relay/public/*', '/api/*', '/bg-city.mp4', '/404', '/404.html',
     ]));
     // Every function file is under a routed path, and every api/ handler a
     // function wraps has one at its own /api/<name> URL, as on Vercel.
@@ -358,7 +358,10 @@ describe('finishing an output directory', () => {
   test('a prerendered snapshot hands its scripts to the loader, inlines its CSS, and marks #root', () => {
     // The four marketing routes are written as real HTML; index.html stays
     // the shell, so "/" is landing.html and nothing claims index.html.
-    expect(build.PRERENDER.map((p) => p.file)).toEqual(['landing.html', 'how-it-works.html', 'about.html', 'research.html', 'papers/owl.html', 'flux.html', 'ai.html']);
+    expect(build.PRERENDER.map((p) => p.file)).toEqual([
+      'landing.html', 'how-it-works.html', 'about.html', 'research.html', 'papers/owl.html', 'flux.html', 'ai.html',
+      'tonight.html', ...require('../website/tonight.json').areas.map((a) => `tonight/${a.id}.html`),
+    ]);
     expect(build.PRERENDER.find((p) => p.route === '/').file).toBe('landing.html');
 
     const snapshot = '<!DOCTYPE html><html><head>'

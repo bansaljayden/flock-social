@@ -294,7 +294,10 @@ describe('the prerendered pages carry their own link card', () => {
     { route: '/papers/owl', file: 'OwlPaperPage.js' },
     { route: '/flux', file: 'FluxPage.js' },
     { route: '/ai', file: 'AiPage.js' },
+    { route: '/tonight', file: 'Tonight.js' },
   ];
+  // Its area pages are the same component, with the same picture (tonightPage.test.js).
+  const AREA_PAGES = require('../website/tonight.json').areas.map((a) => `/tonight/${a.id}`);
 
   const card = () => {
     const read = (selector) => {
@@ -323,7 +326,7 @@ describe('the prerendered pages carry their own link card', () => {
   test('every route the build prerenders, besides "/", is listed here', () => {
     const { PRERENDER } = require('../../scripts/build-cloudflare.js');
     const routes = PRERENDER.map((p) => p.route).filter((route) => route !== '/');
-    expect([...routes].sort()).toEqual(PRERENDERED.map((p) => p.route).sort());
+    expect([...routes].sort()).toEqual([...PRERENDERED.map((p) => p.route), ...AREA_PAGES].sort());
   });
 
   test("the card a page puts back is index.html's", () => {

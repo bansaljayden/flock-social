@@ -859,6 +859,20 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
+    // The weekly nights out near a town: the areas, then /tonight/<area> (website/Tonight.js).
+    // Never in the native shell, like /start, which every night on it opens.
+    id: 'tonight',
+    test: (p) => p === '/tonight' && !isNativeShell,
+    load: () => import(/* webpackChunkName: "tonight" */ './website/Tonight'),
+    Loading: PaperLoading,
+  },
+  {
+    id: 'tonight',
+    test: (p) => p.startsWith('/tonight/') && !isNativeShell,
+    load: () => import(/* webpackChunkName: "tonight" */ './website/Tonight'),
+    Loading: PaperLoading,
+  },
+  {
     // A venue's own link, /claim#<token> (components/auth/ClaimVenuePage.js). Never in the native
     // shell, like /plan/.
     id: 'claim-venue',

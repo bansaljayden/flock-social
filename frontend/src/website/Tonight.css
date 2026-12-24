@@ -1,0 +1,202 @@
+.tn {
+  --tn-paper: #f1ede0;
+  --tn-ink: #16283d;
+  --tn-ink-2: #33475e;
+  --tn-ink-3: #55637a;
+  --tn-rule: rgba(22, 40, 61, 0.16);
+  --tn-edge: #78838f;
+  --tn-fill: #1e293b;
+  --tn-fill-ink: #ffffff;
+  font-family: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--tn-paper);
+  color: var(--tn-ink-2);
+  -webkit-font-smoothing: antialiased;
+  line-height: 1.5;
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: clamp(20px, 5vw, 44px) clamp(16px, 5vw, 40px) 72px;
+}
+@supports (min-height: 100dvh) { .tn { min-height: 100dvh; } }
+@media (prefers-color-scheme: dark) {
+  .tn {
+    --tn-paper: #0f172a;
+    --tn-ink: #f4efe3;
+    --tn-ink-2: #c8c3b2;
+    --tn-ink-3: #9aa4b2;
+    --tn-rule: rgba(244, 239, 227, 0.18);
+    --tn-edge: #697891;
+    --tn-fill: #f1ede0;
+    --tn-fill-ink: #1e293b;
+    color-scheme: dark;
+  }
+}
+.tn *, .tn *::before, .tn *::after { box-sizing: border-box; }
+.tn-wrap { max-width: 40rem; margin: 0 auto; }
+.tn a { color: var(--tn-ink); }
+.tn ul { list-style: none; margin: 0; padding: 0; }
+
+.tn-brand {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0 0 clamp(26px, 7vw, 40px);
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--tn-rule);
+}
+.tn a.tn-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+.tn-mark img { border-radius: 50%; display: block; }
+.tn-brand-line { font-size: 13.5px; color: var(--tn-ink-3); }
+
+.tn h1 {
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(28px, 7vw, 40px);
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  color: var(--tn-ink);
+  margin: 0 0 22px;
+  text-wrap: balance;
+}
+
+.tn-kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 28px; }
+.tn a.tn-kind {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--tn-edge);
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* Tonight's day goes first. The file holds the week from Monday, and the server or the page
+   says which day it is on .tn-list, so nothing moves when the scripts arrive. */
+.tn-week { display: flex; flex-direction: column; reading-flow: flex-visual; }
+.tn-day { scroll-margin-top: 8px; margin: 0 0 36px; }
+.tn-list[data-day="tue"] .tn-day[data-day="mon"],
+.tn-list[data-day="wed"] .tn-day:is([data-day="mon"], [data-day="tue"]),
+.tn-list[data-day="thu"] .tn-day:is([data-day="mon"], [data-day="tue"], [data-day="wed"]),
+.tn-list[data-day="fri"] .tn-day:not([data-day="fri"], [data-day="sat"], [data-day="sun"]),
+.tn-list[data-day="sat"] .tn-day:not([data-day="sat"], [data-day="sun"]),
+.tn-list[data-day="sun"] .tn-day:not([data-day="sun"]) { order: 1; }
+
+.tn-day h2, .tn-more h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--tn-ink);
+}
+.tn-day h2 { position: sticky; top: 0; z-index: 1; background: var(--tn-paper); border-bottom: 1px solid var(--tn-rule); }
+.tn-now {
+  display: none;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: var(--tn-fill);
+  color: var(--tn-fill-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+.tn-list[data-day="mon"] .tn-day[data-day="mon"] .tn-now,
+.tn-list[data-day="tue"] .tn-day[data-day="tue"] .tn-now,
+.tn-list[data-day="wed"] .tn-day[data-day="wed"] .tn-now,
+.tn-list[data-day="thu"] .tn-day[data-day="thu"] .tn-now,
+.tn-list[data-day="fri"] .tn-day[data-day="fri"] .tn-now,
+.tn-list[data-day="sat"] .tn-day[data-day="sat"] .tn-now,
+.tn-list[data-day="sun"] .tn-day[data-day="sun"] .tn-now { display: inline-block; }
+.tn-note { margin: 12px 0; font-size: 16px; font-weight: 600; color: var(--tn-ink); }
+.tn-note:empty { display: none; }
+
+.tn-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  border-bottom: 1px solid var(--tn-rule);
+}
+.tn-hour { flex: 0 0 64px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--tn-ink); }
+.tn-words { flex: 1; min-width: 0; padding: 10px 0; }
+.tn a.tn-place { display: inline-block; margin: -6px 0; padding: 6px 0; font-size: 16px; font-weight: 600; line-height: 1.3; text-decoration: none; overflow-wrap: anywhere; }
+.tn-what { display: block; margin-top: 2px; font-size: 14px; line-height: 1.4; color: var(--tn-ink-2); }
+.tn a.tn-go {
+  flex: none;
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The kind picked, on .tn-list like the day. */
+.tn-list[data-show=""] a.tn-kind[data-kind=""],
+.tn-list[data-show="trivia"] a.tn-kind[data-kind="trivia"],
+.tn-list[data-show="music"] a.tn-kind[data-kind="music"],
+.tn-list[data-show="karaoke"] a.tn-kind[data-kind="karaoke"],
+.tn-list[data-show="open-mic"] a.tn-kind[data-kind="open-mic"],
+.tn-list[data-show="bingo"] a.tn-kind[data-kind="bingo"],
+.tn-list[data-show="other"] a.tn-kind[data-kind="other"] {
+  background: var(--tn-fill);
+  border-color: var(--tn-fill);
+  color: var(--tn-fill-ink);
+}
+.tn-list[data-show="trivia"] .tn-row:not([data-kind~="trivia"]),
+.tn-list[data-show="music"] .tn-row:not([data-kind~="music"]),
+.tn-list[data-show="karaoke"] .tn-row:not([data-kind~="karaoke"]),
+.tn-list[data-show="open-mic"] .tn-row:not([data-kind~="open-mic"]),
+.tn-list[data-show="bingo"] .tn-row:not([data-kind~="bingo"]),
+.tn-list[data-show="other"] .tn-row:not([data-kind~="other"]) { display: none; }
+/* A rule of its own: a browser without :has() drops the whole list it is in. */
+.tn-list[data-show="trivia"] .tn-day:not(:has([data-kind~="trivia"])),
+.tn-list[data-show="music"] .tn-day:not(:has([data-kind~="music"])),
+.tn-list[data-show="karaoke"] .tn-day:not(:has([data-kind~="karaoke"])),
+.tn-list[data-show="open-mic"] .tn-day:not(:has([data-kind~="open-mic"])),
+.tn-list[data-show="bingo"] .tn-day:not(:has([data-kind~="bingo"])),
+.tn-list[data-show="other"] .tn-day:not(:has([data-kind~="other"])) { display: none; }
+
+.tn-areas { border-top: 1px solid var(--tn-rule); }
+.tn a.tn-area { display: block; padding: 13px 0; border-bottom: 1px solid var(--tn-rule); text-decoration: none; }
+.tn-area-name { display: block; font-size: 17px; font-weight: 600; line-height: 1.3; }
+
+.tn-foot { display: flex; flex-wrap: wrap; gap: 10px; margin: 32px 0 0; }
+.tn a.tn-btn {
+  flex: 1 1 14rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 1px solid var(--tn-edge);
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.tn-footer { margin-top: 44px; font-size: 13px; color: var(--tn-ink-3); }
+.tn-footer a { color: var(--tn-ink-3); }
+
+@media (hover: hover) {
+  .tn a.tn-place:hover, .tn a.tn-area:hover .tn-area-name { text-decoration: underline; text-underline-offset: 3px; }
+  .tn a.tn-btn:hover, .tn a.tn-kind:hover { border-color: var(--tn-ink); }
+}
+.tn a:focus-visible { outline: 2px solid var(--tn-ink); outline-offset: 2px; border-radius: 6px; }
+@media (max-width: 359px) {
+  .tn-row { gap: 8px; }
+  .tn-hour { flex-basis: 56px; font-size: 14px; }
+}

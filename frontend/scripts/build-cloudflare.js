@@ -184,6 +184,8 @@ const PRERENDER = [
   { route: '/papers/owl', file: 'papers/owl.html' },
   { route: '/flux', file: 'flux.html' },
   { route: '/ai', file: 'ai.html' },
+  { route: '/tonight', file: 'tonight.html' },
+  ...require('../src/website/tonight.json').areas.map(({ id }) => ({ route: '/tonight/' + id, file: 'tonight/' + id + '.html' })),
 ];
 
 // Scripts: the HTML is already the page, so nothing has to run before the first paint,
@@ -454,7 +456,10 @@ async function prerender(out) {
   }
   // Written only now, so no snapshot was taken from another one.
   if (snapshots.length) fs.writeFileSync(path.join(out, loader.file), loader.source);
-  for (const { file, html } of snapshots) fs.writeFileSync(path.join(out, file), html);
+  for (const { file, html } of snapshots) {
+    fs.mkdirSync(path.dirname(path.join(out, file)), { recursive: true });
+    fs.writeFileSync(path.join(out, file), html);
+  }
   return snapshots.map((s) => s.file);
 }
 

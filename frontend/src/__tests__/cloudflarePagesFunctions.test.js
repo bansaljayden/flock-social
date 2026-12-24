@@ -22,6 +22,7 @@ const demoRelayFunction = require('../../functions/api/demo-relay.js');
 const appSiteAssociationFunction = require('../../functions/api/apple-app-site-association.js');
 const inviteOgFunction = require('../../functions/api/invite-og.js');
 const { withByteRanges } = require('../../functions/_lib/range.js');
+const { forTonight } = require('../../functions/_lib/tonight.js');
 const { edgeCached } = require('../../functions/_lib/edge-cache.js');
 const { runNodeHandler } = require('../../functions/_lib/node-adapter.js');
 const { cardSignature, sameSignature, MIN_SECRET } = require('../../functions/_lib/card-signature.js');
@@ -576,6 +577,43 @@ describe('who gets what', () => {
   });
 });
 
+describe('the weekly nights pages (functions/_lib/tonight.js)', () => {
+  const PAGE = '<!DOCTYPE html><div id="root" data-prerendered=""><main class="tn"><div class="tn-list" data-day="" data-show="">'
+    + '<a class="tn-kind" data-kind="trivia" href="/tonight/poconos?show=trivia">Trivia</a></div></main></div>';
+  const LINK = '<https://www.flockcorp.com/tonight/poconos>; rel="canonical"';
+  const file = () => new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"abc"', 'Content-Length': String(PAGE.length), Link: LINK } });
+
+  test('everybody gets the file for today, asked for whole, with nothing left to match a stale copy by', async () => {
+    for (const ua of [UA.person, UA.safari, UA.twitterbot, UA.gptbot, UA.googlebot]) {
+      const assets = jest.fn(async () => file());
+      const { context, res } = await run(SITE + '/tonight/poconos?show=trivia', {
+        headers: { 'User-Agent': ua, 'If-None-Match': '"abc"' }, env: { ASSETS: { fetch: assets } },
+      });
+      expect(context.next).not.toHaveBeenCalled();
+      const asked = assets.mock.calls[0][0];
+      expect([ua, new URL(asked.url).pathname, asked.headers.get('If-None-Match'), asked.headers.get('User-Agent')]).toEqual([ua, '/tonight/poconos', null, ua]);
+      const body = await res.text();
+      expect(body).toBe(forTonight(PAGE, 'trivia'));
+      expect(body).toMatch(/data-day="(mon|tue|wed|thu|fri|sat|sun)" data-show="trivia"/);
+      expect([res.status, res.headers.get('ETag'), res.headers.get('Content-Length'), res.headers.get('Link')]).toEqual([200, null, null, LINK]);
+    }
+  });
+
+  test('a move, a HEAD and a file that is not a page go out as they are, and an area that is not one leads to the list', async () => {
+    const moved = new Response(null, { status: 308, headers: { Location: '/tonight/poconos' } });
+    let { res } = await run(SITE + '/tonight/poconos/', { env: { ASSETS: { fetch: async () => moved } } });
+    expect(res === moved).toBe(true);
+    const head = new Response(null, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    ({ res } = await run(SITE + '/tonight/poconos', { method: 'HEAD', env: { ASSETS: { fetch: async () => head } } }));
+    expect(res === head).toBe(true);
+    ({ res } = await run(SITE + '/tonight/atlantis', { env: { ASSETS: { fetch: async () => new Response(SHELL, { status: 404 }) } } }));
+    expect([res.status, res.headers.get('Location')]).toEqual([302, '/tonight']);
+    // Only these paths: a longer word is not one of them.
+    const { context, res: other } = await run(SITE + '/tonightly');
+    expect(other === context.staticAnswer).toBe(true);
+  });
+});
+
 describe('every route the app answers is a 200, and any other path a 404', () => {
   const ROUTES = JSON.parse(read('cloudflare/_routes.json'));
   const REWRITES = build.parseRedirects(read('cloudflare/_redirects'));
@@ -749,7 +787,7 @@ describe('every route the app answers is a 200, and any other path a 404', () =>
     expect(samples).toEqual(expect.arrayContaining([
       '/', '/landing', '/index.html', '/about', '/research', '/how-it-works', '/flux', '/ai', '/support', '/privacy',
       '/terms', '/guidelines', '/delete-account', '/pro', '/tap', '/admin/moderation', '/reset-password', '/verify-email',
-      '/i', '/i/' + GOOD_TOKEN, '/signup', '/app', '/app/anything', '/checkin/ChIJabc-123_x', '/f/12', '/flock/12', '/dm/9',
+      '/i', '/i/' + GOOD_TOKEN, '/tonight', '/tonight/' + GOOD_TOKEN, '/signup', '/app', '/app/anything', '/checkin/ChIJabc-123_x', '/f/12', '/flock/12', '/dm/9',
     ]));
   });
 

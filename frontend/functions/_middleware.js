@@ -4,6 +4,7 @@ import SECURITY from '../cloudflare/security-headers.json';
 import USER_AGENTS from '../cloudflare/user-agents.json';
 import { marketingPage, invitePreview, venuePreview, demoRelay } from './_lib/handlers.js';
 import { withByteRanges } from './_lib/range.js';
+import { tonightPage } from './_lib/tonight.js';
 
 const PREVIEW_BOT_UA = new RegExp('(?:' + USER_AGENTS.previewBots + ')');
 // Snapchat's and Pinterest's own browsers carry the app's name, which is also in the list of
@@ -119,6 +120,8 @@ export async function onRequest(context) {
     return finish(await venuePreview(request, venue[1]), url);
   }
   if (path.startsWith('/plan/')) return venueShell(context, request);
+
+  if (path === '/tonight' || path.startsWith('/tonight/')) return tonightPage(context, request, url);
 
   // vercel.json:304-325
   if (Object.prototype.hasOwnProperty.call(MARKETING, path)) {
