@@ -35,4 +35,15 @@ describe('the ask lives where its reason is on screen', () => {
       expect(context).toMatch(/onClick=\{/);
     });
   });
+
+  it('it is not offered to a device that has already answered', () => {
+    const start = APP.indexOf("{((flock.memberCount || 1) > 1 || (isCreator && !planClosed)) && notifStatus !== 'granted'");
+    expect(start).toBeGreaterThan(-1);
+    const guard = APP.slice(start, APP.indexOf('Know when they answer'));
+    expect(guard).toMatch(/notifStatus !== 'denied'/);
+    expect(guard).toMatch(/!notifAskDismissed/);
+    // Inside the iOS shell there is no window.Notification, so the synchronous initial
+    // value of notifStatus is 'default' for every native user whatever the OS thinks.
+    expect(APP).toMatch(/readNotificationPermission\(\)\s*\n\s*\.then/);
+  });
 });

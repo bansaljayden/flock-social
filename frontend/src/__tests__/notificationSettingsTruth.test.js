@@ -16,3 +16,8 @@ test('every session start pulls the account settings, not only a cold boot', () 
   const fn = app.slice(i, i + 1400);
   expect(fn).toMatch(/pullSettings\(\)\.catch\(\(\) => \{\}\);/);
 });
+
+test('the notification row re-reads the OS answer on resume', () => {
+  expect(app).toMatch(/document\.addEventListener\('visibilitychange', onVisible\);\s*window\.addEventListener\('focus', read\);/);
+  expect(app).toMatch(/window\.removeEventListener\('focus', read\);/);
+});
