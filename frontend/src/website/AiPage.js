@@ -3,6 +3,7 @@ import './LandingPage.css';
 import './AiPage.css';
 import SiteFooter from './SiteFooter';
 import SiteNav, { useSiteMenu } from './SiteNav';
+import SitePicture from './SitePicture';
 import StarlingGraphic from './StarlingGraphic';
 import OwlGraphic from './OwlGraphic';
 import { shareThisPage } from './shareCard';
@@ -47,20 +48,10 @@ export const MODEL_LINKS = [
 ];
 
 function Figure({ img, sizes, alt, links = null, eager = false, className = '' }) {
-  const set = (ext) => `${img.base}.${ext} ${img.one}w, ${img.base}@2x.${ext} ${img.two}w`;
   return (
     <figure className={`ai-figure ${className}`.trim()}>
       <div className={links ? 'ai-plate has-links' : 'ai-plate'}>
-        <picture>
-          <source type="image/avif" srcSet={set('avif')} sizes={sizes} />
-          <source type="image/webp" srcSet={set('webp')} sizes={sizes} />
-          <img
-            src={`${img.base}.webp`}
-            width={img.one} height={img.height}
-            alt={alt}
-            {...(eager ? { fetchPriority: 'high' } : { loading: 'lazy', decoding: 'async' })}
-          />
-        </picture>
+        <SitePicture img={img} sizes={sizes} alt={alt} eager={eager} />
         {links ? links.map((l) => (
           <a
             key={l.href}
