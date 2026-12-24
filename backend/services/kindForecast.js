@@ -137,7 +137,6 @@ module.exports = {
   BESIDE_WEEK_NOTE,
   besideWeek,
   isBesideWeek,
-  BESIDE_NIGHT_NOTE,
   besideNight,
   isBesideNight,
   ranksToday,
