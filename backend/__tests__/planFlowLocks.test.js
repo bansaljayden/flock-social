@@ -17,7 +17,6 @@ delete process.env.RESEND_API_KEY;
 let pool;
 let signUserToken;
 let guestRsvp;
-let registerHandlers;
 let seq = 0;
 
 const { emits, io } = recordingIo();
@@ -27,7 +26,6 @@ test.before(async () => {
 
   ({ signUserToken } = require('../middleware/auth'));
   guestRsvp = require('../utils/guestRsvp');
-  ({ registerHandlers } = require('../sockets/handlers'));
 
   const app = express();
   app.use(express.json());
@@ -174,26 +172,6 @@ async function cancelWhileWaiting(label, match) {
   return waiter;
 }
 
-// A connected socket for `user`, driven through the real handlers.
-function socketFor(user) {
-  seq += 1;
-  const errors = [];
-  const handlers = new Map();
-  const socket = {
-    id: `plan-flow-socket-${seq}`,
-    user: { id: user.id, name: user.name },
-    rooms: new Set(),
-    handshake: null,
-    disconnected: false,
-    on(event, handler) { handlers.set(event, handler); },
-    join(room) { socket.rooms.add(room); },
-    leave(room) { socket.rooms.delete(room); },
-    emit(event, payload) { if (event === 'error') errors.push(payload && payload.message); },
-    to() { const op = { except() { return op; }, emit() {} }; return op; },
-  };
-  registerHandlers(io, socket);
-  return { fire: (event, data) => handlers.get(event)(data), errors };
-}
 
 // The two statements, run directly: one plan, one account, one guest row per
 // case, rolled back after. `retires` is whether the statement took the row.
@@ -634,46 +612,32 @@ test('already in: a plan deleted while a re-tap carries a vote: both finish, and
   assert.equal(await plansLeft(flockId), 0);
 });
 
-// Both member vote writers, each answering what it told the voter.
-const VOTE_DOORS = [
-  ['the REST vote', async (flockId, voter, venue) => {
-    const res = await call('POST', `/api/flocks/${flockId}/vote`, { token: voter.token, body: { venue_name: venue } });
-    return `${res.status} ${res.body && res.body.error}`;
-  }, '404 Flock not found'],
-  ['the socket vote', async (flockId, voter, venue) => {
-    const s = socketFor(voter);
-    await s.fire('vote_venue', { flockId, venue_name: venue });
-    return `socket ${s.errors.join(' | ')}`;
-  }, 'socket Flock not found'],
-];
+test('a member switching their vote while the plan is deleted: both finish, and the delete is no deadlock victim', async () => {
+  const host = await mkUser('Host Switch');
+  const ava = await mkUser('Ava Switch');
+  const flockId = await mkFlock(host);
+  await addMember(flockId, ava, 'accepted');
+  await memberVote(flockId, ava, 'Old Pick');
 
-for (const [door, castVote, gone] of VOTE_DOORS) {
-  test(`${door}: a member switching their vote while the plan is deleted: both finish, and the delete is no deadlock victim`, async () => {
-    const host = await mkUser('Host Switch');
-    const ava = await mkUser('Ava Switch');
-    const flockId = await mkFlock(host);
-    await addMember(flockId, ava, 'accepted');
-    await memberVote(flockId, ava, 'Old Pick');
-
-    const del = await planDeleteHolding(flockId);
-    let outcome;
-    try {
-      const voting = castVote(flockId, ava, 'New Pick');
-      const queued = await waitForWaiter('the vote', (w) => /FOR SHARE|INSERT INTO venue_votes/.test(w.query));
-      const failed = await del.finish();
-      assert.equal(failed, null, failedDelete(failed));
-      await del.end('COMMIT');
-      outcome = await voting;
-      // It waits on the plan before it deletes its old vote, the row the
-      // delete's cascade needs.
-      assert.match(flat(queued.query), /^SELECT id FROM flocks WHERE id = \$1 FOR SHARE$/);
-    } finally {
-      await del.end();
-    }
-    assert.equal(outcome, gone, 'the vote finds the plan gone and says so');
-    assert.equal(await plansLeft(flockId), 0);
-  });
-}
+  const del = await planDeleteHolding(flockId);
+  let outcome;
+  try {
+    const voting = call('POST', `/api/flocks/${flockId}/vote`, { token: ava.token, body: { venue_name: 'New Pick' } });
+    const queued = await waitForWaiter('the vote', (w) => /FOR SHARE|INSERT INTO venue_votes/.test(w.query));
+    const failed = await del.finish();
+    assert.equal(failed, null, failedDelete(failed));
+    await del.end('COMMIT');
+    outcome = await voting;
+    // It waits on the plan before it deletes its old vote, the row the
+    // delete's cascade needs.
+    assert.match(flat(queued.query), /^SELECT id FROM flocks WHERE id = \$1 FOR SHARE$/);
+  } finally {
+    await del.end();
+  }
+  assert.equal(outcome.status, 404, 'the vote finds the plan gone and says so');
+  assert.equal(outcome.body.error, 'Flock not found');
+  assert.equal(await plansLeft(flockId), 0);
+});
 
 test('two members switching their votes at once do not wait on each other for the plan\'s row', async () => {
   // A share, not FOR UPDATE: shares never wait on each other, so taking one

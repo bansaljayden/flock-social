@@ -13,10 +13,7 @@ const VENUE_REJECTED_MESSAGE = "That venue card couldn't be shared.";
 const {
   isBlockedBetween, isBlockedOrBannedBetween, isBlockedBetweenCached, getInvisibleUserIds,
 } = require('../utils/blocks');
-// The vote tally is routes/venues.js's, not a copy of it. See the note at
-// vote_venue below.
-const { collectVoteRows, tailorVotes, voteDealsFor, votingClosedReason, VOTE_WRITE_LOCK_SQL, notifyHostVotesIn } = require('../routes/venues');
-const { recordVenueOption } = require('../utils/venueOptions');
+const { voteDealsFor } = require('../routes/venues');
 const { isPlaceIdShaped, isKnownVenue } = require('../utils/places');
 const {
   hasDmRelationship,
@@ -1472,153 +1469,6 @@ function registerHandlers(io, socket) {
     });
   });
 
-  // --- Venue voting ---
-
-  socket.on('vote_venue', async (data) => {
-    // Set once the vote has committed: from there on a failure is the tally's,
-    // not the vote's (see the catch below).
-    let committed = false;
-    try {
-      if (!allowEvent(socket, 'vote_venue', 30, 10_000)) return;
-      // `new_vote` has two producers — this handler and
-      // routes/venues.js — and they disagreed on the shape of `flockId`. The
-      // REST route sends `parseInt(flockId, 10)`; this one echoed whatever came
-      // off the wire. App.js matches with `f.id !== data.flockId`, a strict
-      // comparison against the integer id the API gave it, so a socket vote
-      // carrying "42" produced an event every client silently discarded. Same
-      // reasoning applies to select_venue and flock_invite_response below.
-      const flockId = asId(data?.flockId);
-      const venue_name = stripHtml(typeof data.venue_name === 'string' ? data.venue_name.trim() : '');
-      const venue_id = typeof data.venue_id === 'string' ? data.venue_id.slice(0, 255) : null;
-
-      // Validate inputs
-      if (!flockId || !venue_name) {
-        socket.emit('error', { message: 'Venue name is required' });
-        return;
-      }
-      if (venue_name.length > 255) {
-        socket.emit('error', { message: 'Venue name too long' });
-        return;
-      }
-      // Google's text is screened as Google's text; see moderateVenueText.
-      if (!moderateVenueText(venue_name, venue_id).allowed) {
-        socket.emit('error', { message: VENUE_TEXT_REJECTED_MESSAGE });
-        return;
-      }
-
-      if (!(await verifyMembership(flockId, user.id))) {
-        socket.emit('error', { message: "You're no longer in this plan." });
-        return;
-      }
-
-      const closed = await votingClosedReason(flockId);
-      if (closed) {
-        socket.emit('error', { message: closed });
-        return;
-      }
-
-      // One vote per user per flock.
-      const voteClient = await pool.connect();
-      try {
-        await voteClient.query('BEGIN');
-        await voteClient.query(
-          "SELECT pg_advisory_xact_lock(hashtext('flockvote:' || $1::text || ':' || $2::text))",
-          [String(flockId), String(user.id)]
-        );
-        // Then the plan's row, before the old vote row goes, so a plan delete
-        // and this switch queue rather than deadlock (routes/venues.js
-        // VOTE_WRITE_LOCK_SQL, the same statement the REST vote takes).
-        await voteClient.query(VOTE_WRITE_LOCK_SQL, [flockId]);
-        await voteClient.query(
-          'DELETE FROM venue_votes WHERE flock_id = $1 AND user_id = $2 AND venue_name <> $3',
-          [flockId, user.id, venue_name]
-        );
-        const voted = await voteClient.query(
-          // The write reads the plan's status in the same statement, so it decides for
-          // itself; an empty write is read back below.
-          `INSERT INTO venue_votes (flock_id, user_id, venue_name, venue_id)
-           SELECT $1::int, $2::int, $3::text, $4::text
-            WHERE EXISTS (SELECT 1 FROM flocks WHERE id = $1::int AND status NOT IN ('completed', 'cancelled', 'confirmed', 'locked'))
-           ON CONFLICT (flock_id, user_id, venue_name)
-           DO UPDATE SET venue_id = COALESCE(EXCLUDED.venue_id, venue_votes.venue_id)`,
-          [flockId, user.id, venue_name, venue_id]
-        );
-        if (voted.rowCount === 0) {
-          // Nothing written means the plan closed or vanished under the
-          // vote, or its status could not be read as open. Whatever the
-          // reason, a transaction whose write did not land is not
-          // committed: the DELETE above goes back with it, so the vote the
-          // caller had stays. The reason is read on this client rather than
-          // the pool, so a burst of refused votes cannot hold every
-          // connection while each waits for one more.
-          await voteClient.query('ROLLBACK');
-          const closedNow = await votingClosedReason(flockId, voteClient);
-          socket.emit('error', {
-            message: closedNow || 'The plan changed while your vote was being saved. Try again.',
-          });
-          return;
-        }
-        await recordVenueOption((q, p) => voteClient.query(q, p), flockId, user.id, venue_name, venue_id);
-        await voteClient.query('COMMIT');
-        committed = true;
-      } catch (txErr) {
-        await voteClient.query('ROLLBACK').catch(() => {});
-        throw txErr;
-      } finally {
-        voteClient.release();
-      }
-
-      // Read through collectVoteRows (routes/venues.js), like every other tally, so the socket and
-      // the REST answers agree. It groups by the name alone, which is what venue_votes is unique
-      // on.
-      const rows = await collectVoteRows(flockId);
-
-      const members = await pool.query(
-        "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'accepted'",
-        [flockId]
-      );
-      const memberIds = members.rows.map(r => r.user_id);
-      const blockRows = memberIds.length
-        ? await pool.query(
-            'SELECT blocker_id, blocked_id FROM user_blocks WHERE blocker_id = ANY($1::int[]) OR blocked_id = ANY($1::int[])',
-            [memberIds]
-          )
-        : { rows: [] };
-      const invisibleOf = (uid) => {
-        const s = new Set();
-        for (const b of blockRows.rows) {
-          if (b.blocker_id === uid) s.add(b.blocked_id);
-          if (b.blocked_id === uid) s.add(b.blocker_id);
-        }
-        return s;
-      };
-      // Per recipient, `mine` included: which row holds that recipient's own
-      // vote, which a names array cannot say (routes/venues.js tailorVotes).
-      const dealsOf = await voteDealsFor(rows, [...memberIds, user.id]);
-      const tailor = (invisible, viewerId) => tailorVotes(rows, invisible, { viewerId, deals: dealsOf(viewerId) });
-
-      socket.emit('new_vote', { flockId, voter: { userId: user.id, name: user.name }, venue_name, votes: tailor(invisibleOf(user.id), user.id) });
-      for (const uid of memberIds) {
-        if (uid === user.id) continue;
-        const invisible = invisibleOf(uid);
-        if (invisible.has(user.id)) continue;
-        io.to(`user:${uid}`).emit('new_vote', { flockId, voter: { userId: user.id, name: user.name }, venue_name, votes: tailor(invisible, uid) });
-      }
-
-      // This path writes the same venue_votes rows as POST /:id/vote, so it can
-      // be the vote that finishes the group's, and the host hears it the same
-      // way (routes/venues.js notifyHostVotesIn: once per plan, never throws,
-      // no database work when push is not configured).
-      await notifyHostVotesIn(io, flockId, user.id, rows);
-    } catch (err) {
-      console.error('vote_venue error:', err);
-      // A vote that committed is saved, whatever the tally read after it did;
-      // telling the voter it failed is the lie routes/venues.js
-      // tallyAfterCommit stopped telling on the REST path.
-      if (!committed) socket.emit('error', { message: 'Failed to vote' });
-    }
-  });
-
   // --- Location sharing ---
 
   // The flocks this socket has sent a position into, so the disconnect can end those
@@ -1629,7 +1479,7 @@ function registerHandlers(io, socket) {
     try {
       if (!allowEvent(socket, 'update_location', 30, 10_000)) return;
       const { lat, lng } = data || {};
-      const flockId = asId(data?.flockId); // see vote_venue
+      const flockId = asId(data?.flockId);
 
       // See isLatLng: `typeof NaN === 'number'`, and NaN or Infinity would reach every member's map
       // as a JSON `null`.
@@ -1690,7 +1540,7 @@ function registerHandlers(io, socket) {
 
   socket.on('stop_sharing_location', async (data) => {
     if (!allowEvent(socket, 'stop_sharing_location', 30, 10_000)) return;
-    const flockId = asId(data?.flockId); // see vote_venue
+    const flockId = asId(data?.flockId);
     if (flockId === null) return;
     flocksSharedHere.delete(flockId);
     // Marked before the membership check below is awaited, so a tick already
@@ -1763,7 +1613,7 @@ function registerHandlers(io, socket) {
     try {
       if (!allowEvent(socket, 'flock_invite', 10, 10_000)) return;
       const { invitedUserIds } = data || {};
-      const flockId = asId(data?.flockId); // see vote_venue
+      const flockId = asId(data?.flockId);
       if (flockId === null || !Array.isArray(invitedUserIds) || invitedUserIds.length === 0 || invitedUserIds.length > 25) return;
 
       if (!(await verifyMembership(flockId, user.id))) {
@@ -1831,7 +1681,7 @@ function registerHandlers(io, socket) {
     try {
       if (!allowEvent(socket, 'invite_response', 10, 10_000)) return;
       const { action } = data;
-      const flockId = asId(data?.flockId); // see vote_venue
+      const flockId = asId(data?.flockId);
       if (flockId === null || !['accepted', 'declined'].includes(action)) return;
       const mem = await pool.query(
         'SELECT status FROM flock_members WHERE flock_id = $1 AND user_id = $2',
@@ -2168,7 +2018,7 @@ function registerHandlers(io, socket) {
       const u1 = Math.min(user.id, receiverId);
       const u2 = Math.max(user.id, receiverId);
 
-      // Same fix as vote_venue: one transaction, serialized on the pair+voter
+      // One transaction, serialized on the pair+voter
       // with an advisory lock.
       const dmVoteClient = await pool.connect();
       try {

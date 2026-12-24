@@ -504,7 +504,6 @@ test('handlers survive null, wrong-typed and missing payloads', async () => {
       await fire(s, 'join_flock', payload);
       await fire(s, 'leave_flock', payload);
       await fire(s, 'send_message', payload);
-      await fire(s, 'vote_venue', payload);
       await fire(s, 'typing', payload);
       await fire(s, 'update_location', payload);
       await fire(s, 'stop_sharing_location', payload);

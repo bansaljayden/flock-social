@@ -835,37 +835,6 @@ test('a flood is refused before it costs a database query', async () => {
 
 
 
-test('vote_venue tallies group by venue_name alone, so one venue is one row', async () => {
-  const { socket } = connect({ id: 1, name: 'Ava' });
-  routes = [
-    [/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ id: 1 }]],
-    [/SELECT status FROM flocks WHERE id = \$1/, [{ status: 'planning' }]],
-    [/pg_advisory_xact_lock/, []],
-    // The plan's row, locked after flockvote: and before any vote row
-    // (routes/venues.js VOTE_WRITE_LOCK_SQL).
-    [/^SELECT id FROM flocks WHERE id = \$1 FOR SHARE$/, [{ id: 42 }]],
-    [/flock_venue_options/, []],
-    [/DELETE FROM venue_votes/, []],
-    [/INSERT INTO venue_votes/, []],
-    [/FROM venue_votes vv/, []],
-    [/FROM guest_votes gv/, []],
-    [/FROM flock_members WHERE flock_id = \$1 AND status/, []],
-  ];
-
-  await fire(socket, 'vote_venue', { flockId: 42, venue_name: "Joe's Bar", venue_id: 'abc' });
-
-  const tally = calls.find((c) => /FROM venue_votes vv/.test(c.sql));
-  assert.ok(tally, 'the tally still runs');
-  assert.ok(
-    /GROUP BY venue_name(?!\s*,)/.test(tally.sql),
-    `grouping by (name, id) splits one venue into several rows: ${tally.sql}`
-  );
-
-  // And a re-vote that arrives without a place id must not erase the one the
-  // row already has — that is how the mixed-id rows appeared to begin with.
-  const upsert = calls.find((c) => /INSERT INTO venue_votes/.test(c.sql));
-  assert.ok(/COALESCE\(EXCLUDED\.venue_id/.test(upsert.sql), upsert.sql);
-});
 
 test('a socket that disconnects while dm_share_location is still authorizing registers nothing', async () => {
   // The handler awaits the block and relationship checks, then adds the peer and moves
