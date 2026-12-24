@@ -1,6 +1,5 @@
-// A time box's value as "HH:MM" (what <input type="time"> reports), '' for empty, or null when
-// it cannot be read. Phones show a picker, but a browser that treats the box as plain text
-// passes what was typed ("9pm") straight through, and the server only takes "HH:MM".
+// "HH:MM", '' for empty, or null when it cannot be read. A browser that treats the time box as
+// plain text passes "9pm" straight through, and the server only takes "HH:MM".
 export function normalizeVenueTime(raw) {
   if (raw === null || raw === undefined) return '';
   if (typeof raw !== 'string') return null;
@@ -18,8 +17,7 @@ export function normalizeVenueTime(raw) {
     if (ampm[3][0] === 'a' && h === 12) h = 0;
     return `${pad(h)}:${pad(m)}`;
   }
-  // Without AM or PM it is read as the 24-hour clock the box itself uses; a bare "9" could
-  // be either, so it is not guessed.
+  // Without AM or PM it is the 24-hour clock; a bare "9" is not guessed.
   const clock = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/) || s.match(/^(\d{2})(\d{2})$/);
   if (clock) {
     const h = Number(clock[1]);
@@ -39,16 +37,14 @@ const googleTime = (hhmm) => {
   return `${((h + 11) % 12) + 1}:${hhmm.slice(3)} ${h < 12 ? 'AM' : 'PM'}`;
 };
 
-// The hours editor's rows with every time written the way Google writes one ("4:00 PM"), and the
-// first box that holds something else. `known` is what the boxes held when the editor opened:
-// Google's own text ("5:00", "2:00 PM, 5:00") stays as it is.
+// Every time as Google writes one ("4:00 PM"), and the first box that holds something else. What a
+// box held when the editor opened (`known`) stays as it is.
 export function readHoursRows(rows, known = []) {
   const kept = new Set(known.flatMap((row) => [row.open, row.close]).filter(Boolean));
   const read = [];
   let wrong = null;
   rows.forEach((row, index) => {
     const typed = { days: String(row.days || '').trim(), open: String(row.open || '').trim(), close: String(row.close || '').trim() };
-    // A row added and never filled in is not hours.
     if (!typed.days && !typed.open && !typed.close) return;
     read.push(typed);
     const miss = (field) => { if (!wrong) wrong = { index, field }; };
@@ -68,12 +64,11 @@ export function readHoursRows(rows, known = []) {
   return { rows: read, wrong };
 }
 
-// Closing times only where they fit the venue type: kitchen and last call where food and a
-// bar are likely, the kitchen alone at a cafe. A box that already holds an answer stays.
+// Both where food and a bar are likely, the kitchen alone at a cafe. A box that already holds an
+// answer stays.
 const KITCHEN_AND_BAR = new Set(['Bar / Nightclub', 'Restaurant', 'Lounge', 'Rooftop', 'Brewery / Winery']);
 
-// The same types run on their evenings, so words about their week say nights. Any other
-// type, or none, reads by the day.
+// These types run on their evenings, so words about their week say nights.
 export const venueKeepsNights = (category) => KITCHEN_AND_BAR.has(category);
 
 const filled = (data, key) => !!(data && typeof data[key] === 'string' && data[key].trim());
@@ -92,15 +87,14 @@ export function venueClosingAsks(data) {
 
 const VENUE_TIME_FIELDS = ['kitchenLastOrder', 'lastCall', 'ageRestrictedAfter'];
 
-// Every time box on screen reads as a time (an empty box counts).
 export function venueTimesReadable(data) {
   const asks = venueClosingAsks(data);
   const shown = [asks.kitchen && 'kitchenLastOrder', asks.lastCall && 'lastCall', asks.ageTime && 'ageRestrictedAfter'].filter(Boolean);
   return shown.every((k) => normalizeVenueTime(data[k]) !== null);
 }
 
-// The answers with every time as "HH:MM". One that cannot be read goes as '', which the
-// server takes as "leave it alone", so it cannot fail the whole save.
+// One that cannot be read goes as '', which the server leaves alone, so it cannot fail the whole
+// save.
 export function withReadableTimes(data) {
   const out = { ...data };
   for (const k of VENUE_TIME_FIELDS) {
