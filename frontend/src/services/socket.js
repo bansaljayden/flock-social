@@ -8,16 +8,15 @@ import { dropGooglePhotoLinks } from '../lib/avatarImage';
 let socket = null;
 let socketToken = null;
 
-/** The fix needs the server to be able to tell WHICH device a connection speaks for. */
+// Which device this connection speaks for.
 let devicePushToken = null;
 
 export function setDevicePushToken(token) {
   const next = typeof token === 'string' && token ? token : null;
   if (next === devicePushToken) return;
   devicePushToken = next;
-  // The handshake is fixed at connect time, so a token that arrives or rotates
-  // mid-session only reaches the server on the next one. Rebuild rather than
-  // leave the connection claiming a device it no longer is.
+  // The handshake is fixed at connect time, so a new token only reaches the server on a new
+  // connection.
   if (socket && socketToken) {
     const stale = socket;
     socket = null;
@@ -26,10 +25,8 @@ export function setDevicePushToken(token) {
   }
 }
 
-/**
- * SUBSCRIPTION REGISTRY. Every onX(callback) below is kept here and attached to each new socket,
- * because App.js subscribes once and the socket instance is replaced under it.
- */
+// Every onX(callback) is kept here and attached to each new socket: App.js subscribes once, and the
+// socket instance is replaced under it.
 const listeners = new Map(); // event -> Set<callback>
 
 function register(event, callback) {
@@ -41,7 +38,6 @@ function register(event, callback) {
   }
   if (!bucket.has(callback)) {
     bucket.add(callback);
-    // Attaching to the live socket is an optimisation, not the source of truth.
     if (socket) socket.on(event, callback);
   }
   return () => {
@@ -54,7 +50,7 @@ function register(event, callback) {
   };
 }
 
-// The lists a live event changes: one being read at that moment is read again (readList, api.js).
+// A list being read while one of these arrives is read again (readList, api.js).
 [
   'new_message', 'flock_message_unsent', 'flock_invite_received', 'flock_invite_responded', 'flock_member_left',
   'flock_deleted', 'flock_updated', 'venue_selected', 'guest_rsvp',
@@ -75,36 +71,33 @@ function applyRegistry(instance) {
   });
 }
 
-/** Room registry — the same idea as the subscription registry, for membership. */
+// The same for membership.
 const joinedFlocks = new Map(); // String(flockId) -> the id as the caller gave it
-// The two venue registries count HOLDERS rather than simply record that this client wants
-// the room, because two screens can hold the same venue room at once.
+// Counts of holders, because two screens can hold the same venue room at once.
 const joinedVenues = new Map(); // place id -> how many screens want the live sensor and check-in feed
 const joinedVenueContent = new Map(); // place id -> how many open cards want its reviews and promotions
 
 function replayRooms(instance) {
   joinedFlocks.forEach((flockId) => instance.emit('join_flock', flockId));
-  // A Map hands its forEach the VALUE first, and the value in both of these is a
-  // reference count, so the place id is the SECOND argument.
+  // A Map's forEach gives the value, here the count, FIRST.
   joinedVenues.forEach((_holders, placeId) => instance.emit('join_venue', { placeId }));
   joinedVenueContent.forEach((_holders, placeId) => instance.emit('join_venue_content', { placeId }));
 }
 
-// Rooms are per-identity, unlike subscriptions.
+// Rooms belong to one signed-in identity, unlike subscriptions.
 function clearRooms() {
   joinedFlocks.clear();
   joinedVenues.clear();
   joinedVenueContent.clear();
 }
 
-// Fully dispose an instance so it can never keep reconnecting in the background.
 function dispose(instance) {
   if (!instance) return;
   try { instance.removeAllListeners(); } catch { /* already torn down */ }
   try { instance.disconnect(); } catch { /* already torn down */ }
 }
 
-/** These are the exact strings middleware/auth.js's authenticateSocket puts on the error. */
+// The exact strings middleware/auth.js's authenticateSocket puts on the error.
 const FATAL_AUTH_ERRORS = [
   'no token provided',
   'user not found',
@@ -113,10 +106,8 @@ const FATAL_AUTH_ERRORS = [
   'authentication failed',
 ];
 
-// A server still running code from before SOCKET_RETRYABLE_MESSAGE existed
-// answers a database blip with 'Authentication failed' too, so a few in a row,
-// not one, ends the retry loop, and an explicit reconnect (online / tab-visible
-// / reconnectSocket) always gets another chance.
+// An older server answers a database blip with 'Authentication failed' too, so a few in a row end
+// the retry loop, not one.
 const FATAL_AUTH_STRIKES = 3;
 let fatalAuthStrikes = 0;
 
@@ -125,7 +116,7 @@ function isFatalAuthError(message) {
   return FATAL_AUTH_ERRORS.some((known) => m.includes(known));
 }
 
-/** A refusal from the server's middleware is different. */
+// For a refusal by the server's middleware, which socket.io does not retry itself.
 const RETRY_BASE_MS = 1000;
 const RETRY_MAX_MS = 30000;
 let retryTimer = null;
@@ -151,7 +142,6 @@ function scheduleRetry(instance) {
 }
 
 function createSocket(token) {
-  // A fresh instance starts with a clean slate.
   fatalAuthStrikes = 0;
   retryAttempt = 0;
   cancelRetry();
@@ -160,8 +150,7 @@ function createSocket(token) {
     auth: devicePushToken ? { token, pushToken: devicePushToken } : { token },
     transports: ['websocket', 'polling'],
     reconnection: true,
-    // Retry forever instead, but cap the delay at 30s so a backend outage does not turn
-    // every open client into a load generator.
+    // Forever, but capped so an outage does not turn every open client into a load generator.
     reconnectionAttempts: Infinity,
     reconnectionDelay: 1000,
     reconnectionDelayMax: 30000,
@@ -172,7 +161,6 @@ function createSocket(token) {
     fatalAuthStrikes = 0;
     retryAttempt = 0;
     cancelRetry();
-    // Re-enter every room this client believes it is in.
     replayRooms(instance);
   });
   instance.on('connect_error', (err) => {
@@ -180,8 +168,7 @@ function createSocket(token) {
     if (isFatalAuthError(err?.message) && !err?.data?.retryable) {
       fatalAuthStrikes += 1;
       if (fatalAuthStrikes >= FATAL_AUTH_STRIKES) {
-        // Stop the loop. Clearing socketToken means the next connectSocket(),
-        // after a fresh sign-in say, rebuilds instead of reusing this instance.
+        // Clearing socketToken makes the next connectSocket() rebuild.
         socketToken = null;
         cancelRetry();
         try { instance.disconnect(); } catch { /* already torn down */ }
@@ -190,15 +177,14 @@ function createSocket(token) {
     } else {
       fatalAuthStrikes = 0;
     }
-    // Still `active` means the manager's own loop has this (a transport failure).
+    // Still `active`: the manager's own loop has this.
     if (!instance.active) scheduleRetry(instance);
   });
   instance.on('error', (data) => {
     console.warn('Socket error:', data?.message);
   });
 
-  // socket.io runs onAny listeners first, with the same payload objects the named
-  // listeners then get.
+  // Runs before the named listeners, with the same payload objects.
   if (typeof instance.onAny === 'function') {
     instance.onAny((_event, ...payload) => {
       for (const part of payload) {
@@ -214,21 +200,16 @@ function createSocket(token) {
 export function connectSocket() {
   const token = getToken();
   if (!token) return null;
-  // A token another tab stored for a different account is never dialled from
-  // this one. The rebuild below is for this tab's own sign-in as somebody
-  // else; from a tab still showing the first account it streamed the second
-  // account's messages into the first one's screen (services/api.js). That tab reloads instead.
+  // A token another tab stored for a different account would stream that account's messages into
+  // this screen. That tab reloads instead.
   if (!storedSessionIsThisTabs(token)) return null;
 
   if (socket) {
-    // Reuse the existing instance whatever its state.
     if (socketToken === token) {
-      // Only nudge a socket that has genuinely given up.
       if (!socket.connected && !socket.active) socket.connect();
       return socket;
     }
-    // Different token (account switch): the old connection is authenticated
-    // as the previous user and must go, not linger.
+    // An account switch: the old connection is authenticated as the previous user.
     const stale = socket;
     socket = null;
     clearRooms();
@@ -244,18 +225,15 @@ export function getSocket() {
   return socket;
 }
 
-/** Force a fresh connection attempt. */
 export function reconnectSocket() {
   if (!socket) return connectSocket();
   if (socket.connected) return socket;
   const token = getToken();
   if (!token) return null;
   if (token !== socketToken) return connectSocket(); // rebuilds with new auth
-  // Tear the stalled attempt down first, then dial now.
   if (socket.active) {
     try { socket.disconnect(); } catch { /* mid-teardown */ }
   }
-  // This dial replaces any retry the connect_error handler had scheduled.
   cancelRetry();
   socket.connect();
   return socket;
@@ -266,8 +244,7 @@ export function disconnectSocket() {
   socket = null;
   socketToken = null;
   cancelRetry();
-  // Rooms do NOT survive, for the opposite reason subscriptions do: a room is a fact
-  // about one authenticated connection, not a standing request by a component.
+  // A room belongs to one authenticated connection, so rooms do not survive this.
   clearRooms();
   dispose(stale);
 }
@@ -281,8 +258,6 @@ function isHidden() {
 
 function nudge() {
   if (!socket || socket.connected) return;
-  // 'online' fires whenever the device regains a network, and it fires whether or not
-  // anybody is looking at this app.
   if (isHidden()) return;
   const now = Date.now();
   if (now - lastNudge < NUDGE_INTERVAL_MS) return;
@@ -290,10 +265,7 @@ function nudge() {
   reconnectSocket();
 }
 
-/**
- * Nobody would ever have diagnosed that: the app is open, the messages are there when you
- * look, and the phone is simply silent forever.
- */
+// The server stays silent to a phone whose socket looks connected, so a hidden app lets go of it.
 const HIDDEN_GRACE_MS = 15000;
 let hiddenTimer = null;
 
@@ -308,7 +280,7 @@ function cancelHiddenTimer() {
   }
 }
 
-// Give the connection up without forgetting anything.
+// Gives the connection up without forgetting anything.
 function releaseWhileHidden(force = false) {
   hiddenTimer = null;
   if (!force && typeof document !== 'undefined' && document.visibilityState !== 'hidden') return;
@@ -316,8 +288,7 @@ function releaseWhileHidden(force = false) {
   try { socket.disconnect(); } catch { /* already torn down */ }
 }
 
-// The throttle on nudge() exists to stop a flapping connection from becoming a retry
-// storm.
+// Past nudge()'s throttle.
 function nudgeNow() {
   lastNudge = Date.now();
   if (!socket || socket.connected) return;
@@ -339,26 +310,23 @@ if (typeof window !== 'undefined') {
     }
     hiddenTimer = setTimeout(releaseWhileHidden, HIDDEN_GRACE_MS);
   });
-  // This is best effort by definition and costs nothing when it does not run.
+  // Best effort.
   window.addEventListener('pagehide', () => {
     cancelHiddenTimer();
     releaseWhileHidden(true);
   });
-  // api.js fires this after a 401 proves the token dead and clears it.
+  // From api.js, after a 401 proves the token dead.
   window.addEventListener('flock-session-expired', () => {
     disconnectSocket();
   });
-  // api.js fires this when it has renewed the session. See adoptRefreshedToken.
+  // From api.js, when it has renewed the session.
   window.addEventListener('flock-token-refreshed', () => {
     adoptRefreshedToken();
   });
 }
 
-/**
- * services/api.js renews the session before its access token runs out. The server cuts a connection
- * the minute the token it was opened with runs out (backend/sockets/handlers.js revalidateSession),
- * so the connection re-dials with the new token now.
- */
+// The server cuts a connection the minute the token it was opened with runs out
+// (backend/sockets/handlers.js revalidateSession), so it re-dials with the new one now.
 function adoptRefreshedToken() {
   const token = getToken();
   if (!socket || !token || token === socketToken) return;
@@ -447,7 +415,6 @@ export function onVenueSensorUpdate(callback) {
 export function onVenueCheckin(callback) {
   return register('venue_checkin', callback);
 }
-
 
 // A message carries text, an image, or both.
 export function sendMessage(flockId, messageText, opts = {}) {
