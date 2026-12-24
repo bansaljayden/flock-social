@@ -1,5 +1,4 @@
-// The lookup is own-property only: an owner-typed category of "constructor" draws the
-// place mark, never anything off Object.prototype.
+// Own-property only: an owner-typed "constructor" draws the place mark.
 
 import Icons, { iconMarkup } from '../components/ui/Icons';
 
@@ -10,7 +9,6 @@ const GLYPHS = {
 const keyFor = (category) => (
   (typeof category === 'string' && Object.prototype.hasOwnProperty.call(GLYPHS, category) && GLYPHS[category]) || GLYPHS.Place
 );
-// The drawing as markup, one string per category, made once.
 const MARKUP = {};
 export const glyphPaths = (category) => {
   const key = keyFor(category);
@@ -18,8 +16,7 @@ export const glyphPaths = (category) => {
   return MARKUP[key];
 };
 
-// The glyph as an SVG <g>, for a pin built as markup: scaled from the 24 grid to `size`
-// units and centred on (cx, cy) of the host SVG's own viewBox.
+// An SVG <g> scaled from the 24 grid to `size` units and centred on (cx, cy).
 export const glyphSvgGroup = (category, { cx, cy, size, color, strokeWidth = 2.4 }) => {
   const k = size / 24;
   const x = cx - size / 2;
@@ -28,14 +25,12 @@ export const glyphSvgGroup = (category, { cx, cy, size, color, strokeWidth = 2.4
   return `<g transform="translate(${x} ${y}) scale(${k})" fill="none" stroke="${color}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
 };
 
-// The same glyph as a React element, for a list row's empty thumbnail: the
-// Icons.js key itself, at the set's one stroke.
+// For a list row's empty thumbnail.
 export function CategoryGlyph({ category, color = 'currentColor', size = 20 }) {
   return Icons[keyFor(category)](color, size);
 }
 
-// Never the letters "bar" inside another word (barber_shop, barbecue_restaurant), and not
-// a juice bar, which is food.
+// Never the letters "bar" inside another word, and not a juice bar.
 const NIGHTLIFE_TYPE = /^(?:bar|bar_and_grill|pub|lounge|night_club|nightclub|brewpub|brewery|beer_garden|beer_hall|liquor_store|[a-z_]+_(?:bar|pub|lounge))$/;
 const NOT_NIGHTLIFE_TYPE = /^(?:juice|smoothie|snack|salad|coffee|tea|dessert|ice_cream)_bar$/;
 const typeTokens = (types) => (Array.isArray(types) ? types : [])
@@ -43,8 +38,7 @@ const typeTokens = (types) => (Array.isArray(types) ? types : [])
   .map((x) => x.trim().toLowerCase());
 const isNightlifeType = (x) => NIGHTLIFE_TYPE.test(x) && !NOT_NIGHTLIFE_TYPE.test(x);
 
-// The app's category for a Google listing's types: the closed set the map and its filters
-// share.
+// The closed set the map and its filters share.
 export const categorizeVenueTypes = (types) => {
   if (!types || types.length === 0) return 'Food';
   const t = types.join(' ').toLowerCase();
@@ -55,10 +49,8 @@ export const categorizeVenueTypes = (types) => {
   return 'Food'; // default for libraries, parks, museums, etc.
 };
 
-// The kind of place a pin or a row draws: Nightlife, Live Music, Sports or
-// Food when the listing's types say so, by the rule above, and Place, the
-// place mark, for everything else (a shop, a park, a museum, a listing with
-// no types at all), where the filters' category falls back to Food.
+// Place, the place mark, for a shop, a park or a museum, where the filters' category falls back to
+// Food.
 const WINE_TYPE = /^(?:wine_bar|winery|wine_lounge)$/;
 const BEER_TYPE = /^(?:pub|[a-z_]+_pub|brewery|brewpub|beer_garden|beer_hall|taproom)$/;
 const CAFE_TYPE = /^(?:cafe|coffee_shop|tea_house|cafeteria_coffee|coffee)$/;
