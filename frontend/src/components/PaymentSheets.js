@@ -1,27 +1,22 @@
-/** Moved out of App.js to get them off the boot path. */
 import React from 'react';
 import Icons from './ui/Icons';
-// The still mascot, not the animated one: the empty state is a photograph and
-// a sentence, never a rAF loop.
+// The still bird: no rAF loop.
 import { BirdieStill } from './ui/BirdieBird';
 
 const PaymentSheets = ({
-  // Picker state.
   showPaymentPicker,
   setShowPaymentPicker,
   paymentOptions,
-  // Fallback sheet state. Shape: { method, routes, reason, payTo, amount }.
+  // { method, routes, reason, payTo, amount }
   paymentFallback,
   setPaymentFallback,
-  // The one entry point for tapping a payment method. It arms the handoff race
-  // and is what raises the fallback sheet. It stays in App.js.
+  // Arms the handoff race and raises the fallback sheet.
   startPaymentHandoff,
   showToast,
-  // The memoized light/dark pair from App.js, not the module-scope defaults of the same
-  // names, so these must be passed or both sheets go light in dark mode.
+  // The memoized light/dark pair, not App.js's module-scope defaults, or both sheets go light in
+  // dark mode.
   colors,
   styles,
-  // Module-scope helpers in App.js, which exports none of them.
   DialogBehavior,
   paymentRoutes,
   paymentWebHost,
@@ -31,8 +26,7 @@ const PaymentSheets = ({
       {/* The pay surface. One sheet, whatever the payee has saved.
       */}
       {showPaymentPicker && paymentOptions && (() => {
-        // Nothing is written into them meanwhile: the no-handle sentence below would be a
-        // claim about a payee this sheet has not heard about yet.
+        // No claim about a payee this sheet has not heard about yet.
         const loading = paymentOptions.loading === true;
         const methods = paymentOptions.methods || [];
         const payee = typeof paymentOptions.payTo === 'string' && paymentOptions.payTo.trim()
@@ -52,8 +46,7 @@ const PaymentSheets = ({
           <DialogBehavior onClose={close} label={`Pay ${payee || 'them'}`} />
           <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg) var(--r-lg) 0 0', padding: '20px', width: '100%', maxWidth: '420px', boxSizing: 'border-box', paddingBottom: 'calc(20px + var(--safe-bottom))' }} onClick={e => e.stopPropagation()}>
             {loading ? (
-              /* The sentence beside the busy shapes, not inside them
-                 (components/ui/Skeleton.js SkeletonStatus says why). */
+              /* Beside the busy shapes, not inside them. */
               <>
                 <p className="sr-only" role="status">Loading the ways to pay.</p>
                 <div aria-busy="true">
@@ -66,13 +59,11 @@ const PaymentSheets = ({
             ) : (
               <>
                 <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>Pay {payee || 'them'}</h3>
-                {/* The money is the same whether or not there is a link to open. */}
                 <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 14px' }}>${Number(paymentOptions.amount || 0).toFixed(2)} · {paymentOptions.note}</p>
               </>
             )}
             {loading ? null : methods.length > 0 ? methods.map((m, i) => {
               const r = paymentRoutes(m);
-              // The first saved handle leads.
               const lead = i === 0;
               const handle = readableHandle(m.handle);
               const rowStyle = {
@@ -104,7 +95,7 @@ const PaymentSheets = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={(e) => {
-                    // The href is the honest destination and the fallback of last resort.
+                    // The href is the fallback of last resort.
                     e.preventDefault();
                     startPaymentHandoff(m, paymentOptions);
                     close();
@@ -161,8 +152,7 @@ const PaymentSheets = ({
               )}
               {fr?.webUrl && (
                 <button className="hit44 glass-btn glass-primary" onClick={() => {
-                  // A fresh tap, so this window.open is inside a user gesture and
-                  // WKWebView will hand it to the system.
+                  // A fresh tap, so WKWebView hands this window.open to the system.
                   openExternal(fr.webUrl);
                   close();
                   showToast('After paying, tap "Mark as paid"');
