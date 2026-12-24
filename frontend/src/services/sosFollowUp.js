@@ -1,5 +1,4 @@
-/* Pressed indoors, an SOS goes out after a few seconds with no position, and the app
-   keeps asking the phone for one for up to 45 seconds more. */
+// An SOS pressed indoors goes out with no position; this sends the fix when the phone finds one.
 export function createSosFollowUp(getPosition, send) {
   let generation = 0;
   let inFlight = null;
@@ -12,7 +11,7 @@ export function createSosFollowUp(getPosition, send) {
     generation += 1;
     const mine = generation;
     const current = () => mine === generation;
-    // The phone is asked straight away, in this tick, as it always was.
+    // In this tick.
     let position;
     try {
       position = Promise.resolve(getPosition());
@@ -44,8 +43,8 @@ export function createSosFollowUp(getPosition, send) {
               }
             },
           )
-          // A handler that throws must not leave settled() rejecting, or the
-          // stand-down waiting on it would report its own failure instead.
+          // settled() must not reject, or the stand-down waiting on it would report its own
+          // failure.
           .catch(() => {});
         inFlight = run;
         return run.then(() => {
