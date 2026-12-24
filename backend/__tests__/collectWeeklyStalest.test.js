@@ -3,26 +3,15 @@
 // the refresh windows run it, with BestTime stubbed.
 const test = require('node:test');
 const assert = require('node:assert');
-const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const stubModule = require('./helpers/stubModule');
 
-const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
-
-const PG_PORT = pickEmbeddedPgPort('collectWeeklyStalest');
-const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_stalest_test`;
+const realDb = require('./helpers/realDb');
 
 // scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE Railway
 // database, and dotenv never overwrites an already-set variable.
-process.env.DATABASE_URL = CONN;
-process.env.PGSSLMODE = 'disable';
+const db = realDb('collectWeeklyStalest');
 process.env.BESTTIME_API_KEY = 'not-a-real-key';
 
 // What the collector did, in order: ['call', venue name] for each BestTime
@@ -68,26 +57,13 @@ stubModule(require.resolve('../scripts/ml/config'), {
 
 const { migrate } = require('../db/migrate');
 
-let pg;
 let pool;
-let dataDir;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), 'flock-stalest-pg-' + Date.now());
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'collectWeeklyStalest', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_stalest_test');
-  pool = new Pool({ connectionString: CONN });
-  await migrate(pool);
+  pool = await db.start();
 });
 
-test.after(async () => {
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'collectWeeklyStalest');
-});
+test.after(() => db.stop());
 
 // One piece: a fresh copy of the collector (run() ends its pool) run with
 // these flags. Returns the venue names it asked BestTime about, in order.
@@ -561,7 +537,7 @@ function runRepair() {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [REPAIR_SCRIPT, '--commit'], {
       cwd: path.join(__dirname, '..'),
-      env: { ...process.env, DATABASE_URL: CONN, PGSSLMODE: 'disable' },
+      env: process.env,
     });
     let stdout = '';
     let stderr = '';
