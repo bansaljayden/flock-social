@@ -318,8 +318,8 @@ test('every address this router takes is measured on BOTH sides of normalizeEmai
   assert.equal(chains.length, 3,
     `expected the three address-taking routes (signup, login, forgot-password), found ${chains.length}`);
   for (const chain of chains) {
-    const before = chain.indexOf('normalizeEmail()');
-    assert.ok(before > 0, `an email chain lost normalizeEmail(): ${chain.slice(0, 80)}`);
+    const before = chain.indexOf('normalizeEmail(EMAIL_FORM)');
+    assert.ok(before > 0, `an email chain lost normalizeEmail(EMAIL_FORM): ${chain.slice(0, 80)}`);
     assert.ok(/isLength\(\{ max: MAX_EMAIL \}\)/.test(chain.slice(0, before)),
       'an email chain does not measure the raw address, so a 64KB string reaches isEmail\'s regex');
     assert.ok(/isLength\(\{ max: MAX_EMAIL \}\)/.test(chain.slice(before)),

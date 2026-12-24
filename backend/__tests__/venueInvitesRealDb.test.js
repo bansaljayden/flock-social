@@ -226,6 +226,14 @@ test('the link signs up its own address and no other', async () => {
   assert.deepEqual(await account(invite.email), []);
 });
 
+test('a hyphen is part of a Yahoo address: it signs up, confirms and signs in as it is written', async () => {
+  const { form, invite } = link({ email: 'Main-Street.Lanes@yahoo.com' });
+  assert.deepEqual([(await post('/api/auth/signup', form)).status, await account('main@yahoo.com')], [201, []]);
+  const [row] = await account('main-street.lanes@yahoo.com');
+  assert.deepEqual([row.email_verified, row.business_name], [true, invite.name]);
+  assert.equal((await post('/api/auth/login', { email: invite.email, password: form.password })).status, 200);
+});
+
 test('a link used once opens on the sign-in, and signs nobody up again', async () => {
   const { form, token, invite } = link();
   assert.equal((await post('/api/auth/signup', form)).status, 201);

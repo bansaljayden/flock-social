@@ -38,7 +38,7 @@ const { readInvite, placeHolder, openInvitedVenue } = require('../services/venue
 const { listedNightsAt } = require('../services/listedNights');
 // Shape before content — see validators/shape.js. Used ONLY where a sanitizer
 // runs ahead of rejectNonStringFields below; see the note there.
-const { freeText } = require('../validators/shape');
+const { freeText, EMAIL_FORM } = require('../validators/shape');
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
@@ -1336,7 +1336,7 @@ const signupValidation = [
   body('email')
     .isLength({ max: MAX_EMAIL }).withMessage('Email address is too long')
     .isEmail().withMessage('Valid email required')
-    .normalizeEmail()
+    .normalizeEmail(EMAIL_FORM)
     .isLength({ max: MAX_EMAIL }).withMessage('Email address is too long')
     .custom((v) => !isDisposableEmail(v)).withMessage('Temporary email addresses cannot be used. Use an address you keep.'),
   body('password')
@@ -1364,7 +1364,7 @@ const loginValidation = [
   body('email')
     .isLength({ max: MAX_EMAIL }).withMessage('Valid email required')
     .isEmail().withMessage('Valid email required')
-    .normalizeEmail()
+    .normalizeEmail(EMAIL_FORM)
     .isLength({ max: MAX_EMAIL }).withMessage('Valid email required'),
   // This route only compares the password, and the compare reads at most 72 bytes, so a ceiling of
   // 1024 changes nothing for a real sign-in. It keeps an unauthenticated caller from handing bcrypt
@@ -1666,7 +1666,7 @@ router.post('/forgot-password', [
   body('email')
     .isLength({ max: MAX_EMAIL }).withMessage('Enter the email you sign in with')
     .isEmail().withMessage('Enter the email you sign in with')
-    .normalizeEmail()
+    .normalizeEmail(EMAIL_FORM)
     .isLength({ max: MAX_EMAIL }).withMessage('Enter the email you sign in with'),
 ], async (req, res) => {
   try {

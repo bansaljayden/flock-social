@@ -513,7 +513,7 @@ test('an address that GROWS when it is normalized cannot overflow the column eit
   const to = src.indexOf("body('phone')", from);
   assert.ok(from > 0 && to > from, 'the email chain is not where this expected it');
   const chain = src.slice(from, to);
-  const afterSanitizer = chain.slice(chain.indexOf('.normalizeEmail()'));
+  const afterSanitizer = chain.slice(chain.indexOf('.normalizeEmail(EMAIL_FORM)'));
   assert.match(afterSanitizer, /isLength\(\{ max: MAX_EMAIL \}\)/,
     'the width must be re-checked after normalizeEmail, which is the sanitizer that can lengthen it');
 });

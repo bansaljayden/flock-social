@@ -26,7 +26,7 @@ const { sanitizeArray } = require('../utils/sanitize');
 const { rejectIfProfane, moderateImage, imageRejectionMessage } = require('../utils/moderation');
 const { revokeAppleToken, isConfigured: appleAuthConfigured } = require('../services/appleAuth');
 // Shape before content — see validators/shape.js.
-const { scalarOnly, freeText } = require('../validators/shape');
+const { scalarOnly, freeText, EMAIL_FORM } = require('../validators/shape');
 const { isBlockedBetween, getInvisibleUserIds } = require('../utils/blocks');
 // Deleting an account CASCADEs away every flock the account created, which is
 // somebody else's plan for tonight. DELETE /api/flocks/:id has always told the
@@ -258,7 +258,7 @@ const validator = require('validator');
 function sanitizedAddress(addr) {
   if (typeof addr !== 'string') return '';
   const trimmed = addr.trim();
-  const out = trimmed ? validator.normalizeEmail(trimmed) : false;
+  const out = trimmed ? validator.normalizeEmail(trimmed, EMAIL_FORM) : false;
   return typeof out === 'string' ? out : trimmed.toLowerCase();
 }
 
@@ -655,7 +655,7 @@ router.put('/profile',
     body('email').optional({ nullable: true })
       .isLength({ max: MAX_EMAIL }).withMessage('Email address is too long')
       .isEmail().withMessage('Valid email required')
-      .normalizeEmail()
+      .normalizeEmail(EMAIL_FORM)
       .isLength({ max: MAX_EMAIL }).withMessage('Email address is too long'),
       // The disposable-domain rule is applied in the handler, once the stored address is
       // known: it is a rule about MOVING to such an address, not about naming one.
