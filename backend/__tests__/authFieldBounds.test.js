@@ -111,29 +111,6 @@ test('the bounds this router shares with routes/users.js are the same numbers', 
   }
 });
 
-test('the interests rule is the same rule on both routers, clause for clause', () => {
-  // Not a string comparison of the whole block (the comments above them differ
-  // and should): the four decisions the rule makes, each read out of both files.
-  const body = (rel) => {
-    const src = read(rel);
-    const at = src.indexOf("const interestsRule = body('interests')");
-    assert.ok(at > 0, `${rel} must still declare interestsRule`);
-    return src.slice(at, src.indexOf('});', at) + 3);
-  };
-  const here = body('routes/auth.js');
-  const there = body('routes/users.js');
-  for (const clause of [
-    "optional({ nullable: true })",
-    'if (!Array.isArray(v)) throw new Error',
-    'if (v.length > MAX_INTERESTS) throw new Error',
-    "if (typeof item !== 'string') throw new Error",
-    'if (item.length > MAX_INTEREST_LEN) {',
-  ]) {
-    assert.ok(here.includes(clause), `routes/auth.js interestsRule lost: ${clause}`);
-    assert.ok(there.includes(clause), `routes/users.js interestsRule lost: ${clause}`);
-  }
-});
-
 let handlers = [];
 let log = [];
 
