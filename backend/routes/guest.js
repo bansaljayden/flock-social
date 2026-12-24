@@ -54,7 +54,9 @@ const { isPlaceIdShaped } = require('../utils/places');
 const { inviteBase } = require('../utils/inviteBase');
 const { validTimeZone } = require('../utils/venueZone');
 const { weeklyClock, nextWeeklyTime, OTHER_WEEK_MS } = require('../utils/webPlanWeekly');
-const { voteForOwnPlace, lockPlace, unlockPlace, moveTime, toOtherWeek } = require('../utils/webPlanChange');
+const {
+  voteForOwnPlace, lockPlace, moveToPlace, dropPlace, unlockPlace, moveTime, toOtherWeek,
+} = require('../utils/webPlanChange');
 const { planCalendar } = require('../utils/planCalendar');
 
 const router = express.Router();
@@ -1271,7 +1273,7 @@ router.post('/:token/vote',
           // waits leaves no row, and the insert below writes nothing.
           await client.query(VOTE_WRITE_LOCK_SQL, [link.flock_id]);
           if (place) {
-            venueName = await putUpGuestPlace((q, p) => client.query(q, p), link.flock_id, guestId, place);
+            venueName = await putUpGuestPlace((q, p) => client.query(q, p), link.flock_id, guestId, place, listedIdFor(place));
             noRoom = !venueName;
           }
           await client.query(
@@ -1537,6 +1539,7 @@ router.post('/:token/me',
       res.json({
         name: g.name,
         status: g.status,
+        vote: await guestVoteOf(g.id),
         // The person who started this plan on the website, on the device that started it.
         isHost: link.unclaimed === true && link.host_guest_id != null && g.id === link.host_guest_id,
         reconfirmed: windowOpen && answeredWindow(g.reconfirmed_at, link.reconfirm_opened_at),
@@ -1549,6 +1552,11 @@ router.post('/:token/me',
     }
   }
 );
+
+async function guestVoteOf(guestId) {
+  const own = await pool.query('SELECT venue_name FROM guest_votes WHERE guest_rsvp_id = $1 ORDER BY id DESC LIMIT 1', [guestId]);
+  return own.rows.length > 0 ? own.rows[0].venue_name : null;
+}
 
 // The guest row of whoever started a plan on the website, when this token is theirs, or null. Once
 // an account keeps the plan its creator changes it in the app, through PUT /api/flocks/:id.
@@ -1573,8 +1581,13 @@ function hostMayChange(res, hostId) {
   return false;
 }
 
+const NOT_REMOVED = {
+  gone: [400, { error: 'That place is not up on this plan' }],
+  locked: [409, { error: 'That place is locked in. Open the vote again first.' }],
+};
+
 // One change to a plan whose row this transaction holds. Resolves to the refusal, or null.
-async function changeWebPlan(run, flockId, held, { eventTime, place, change }) {
+async function changeWebPlan(run, flockId, hostId, held, { eventTime, place, newPlace, remove, change }) {
   if (change === 'off') {
     await run("UPDATE flocks SET status = 'cancelled', web_weekly_zone = NULL, updated_at = NOW() WHERE id = $1", [flockId]);
     return null;
@@ -1588,10 +1601,16 @@ async function changeWebPlan(run, flockId, held, { eventTime, place, change }) {
   if (badTime) return [400, { error: badTime }];
 
   const otherWeek = !!at && !!held.web_weekly_zone && Math.abs(at - held.event_at) >= OTHER_WEEK_MS;
-  if (place && !skip) {
-    if (!(await lockPlace(run, flockId, place))) return [400, { error: 'That place is not up on this plan' }];
-  } else if (place === null || otherWeek) {
-    await unlockPlace(run, flockId);
+  if (newPlace && !skip) {
+    if (!(await moveToPlace(run, flockId, hostId, newPlace, listedIdFor(newPlace)))) {
+      return [409, { error: 'There is no room for another place on this plan. Remove one first.' }];
+    }
+  } else if (place && !skip) {
+    if (!(await lockPlace(run, flockId, place))) return NOT_REMOVED.gone;
+  } else {
+    const kept = remove && !skip ? await dropPlace(run, flockId, hostId, remove) : null;
+    if (kept) return NOT_REMOVED[kept];
+    if (place === null || otherWeek) await unlockPlace(run, flockId);
   }
   if (otherWeek) await toOtherWeek(run, flockId, at);
   else if (at) await moveTime(run, flockId, at.toISOString());
@@ -1599,8 +1618,9 @@ async function changeWebPlan(run, flockId, held, { eventTime, place, change }) {
 }
 
 // The host of a plan started on the website changes it from its link: { eventTime }, { place } to
-// lock one of its places in or { place: null } to open the vote again, { change: 'skip' } for a
-// weekly plan that is not on this week, or { change: 'off' }.
+// lock one of its places in or { place: null } to open the vote again, { newPlace } for one in the
+// host's own words, { remove } to take one off, { change: 'skip' } for a weekly plan that is not on
+// this week, or { change: 'off' }.
 router.post('/:token/plan',
   [
     param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
@@ -1608,22 +1628,31 @@ router.post('/:token/plan',
     eventTimeField(body('eventTime').optional()),
     scalarOnly(body('place').optional({ values: 'null' }), 'place')
       .trim().isLength({ min: 1, max: 255 }).withMessage('Pick a place'),
+    freeText(body('newPlace').optional(), 'place name').isLength({ min: 1 }).withMessage('Type a place first')
+      .isLength({ max: WEB_PLAN_PLACE_MAX }).withMessage(`Place name is too long (${WEB_PLAN_PLACE_MAX} characters max)`),
+    scalarOnly(body('remove').optional(), 'place').trim().isLength({ min: 1, max: 255 }).withMessage('Pick a place'),
     scalarOnly(body('change').optional(), 'change').isIn(['skip', 'off']),
   ],
   async (req, res) => {
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
-      const { guestToken, eventTime, place, change } = req.body;
-      if (eventTime === undefined && place === undefined && !change) {
+      const { guestToken, eventTime, place, newPlace, remove, change } = req.body;
+      const places = [place, newPlace, remove].filter((p) => p !== undefined).length;
+      if (eventTime === undefined && places === 0 && !change) {
         return res.status(400).json({ error: 'Pick what to change first' });
       }
+      if (places > 1) return res.status(400).json({ error: 'Change one place at a time' });
 
       const link = await resolveLink(req.params.token);
       if (!link) return res.status(404).json({ error: 'This invite link is no longer active' });
       if (flockIsOver(link)) return res.status(409).json(PLAN_OVER);
       const hostId = await hostRowId(link, guestToken);
       if (hostId === null) return res.status(403).json(NOT_HOST);
+      if (newPlace) {
+        if (rejectIfProfaneVenue(res, newPlace)) return;
+        if (placeReadsLikeContact(newPlace)) return res.status(400).json({ error: PLACE_CONTACT_MSG });
+      }
       if (!hostMayChange(res, hostId)) return;
 
       const client = await pool.connect();
@@ -1640,7 +1669,9 @@ router.post('/:token/plan',
             FOR UPDATE`,
           [link.flock_id]
         )).rows[0];
-        refused = held ? await changeWebPlan(run, link.flock_id, held, { eventTime, place, change }) : [409, PLAN_OVER];
+        refused = held
+          ? await changeWebPlan(run, link.flock_id, hostId, held, { eventTime, place, newPlace, remove, change })
+          : [409, PLAN_OVER];
         if (refused) {
           await run('ROLLBACK');
         } else {
@@ -1650,7 +1681,7 @@ router.post('/:token/plan',
             [hostId]
           );
           plan = (await run(
-            `SELECT status, venue_name, web_weekly_zone, (event_time AT TIME ZONE 'UTC') AS event_at
+            `SELECT status, venue_name, venue_id, web_weekly_zone, (event_time AT TIME ZONE 'UTC') AS event_at
                FROM flocks WHERE id = $1`,
             [link.flock_id]
           )).rows[0];
@@ -1665,15 +1696,26 @@ router.post('/:token/plan',
       if (refused) return res.status(refused[0]).json(refused[1]);
 
       console.log(`[Web plan] plan ${link.flock_id} changed by its host: ${change || [
-        eventTime !== undefined ? 'time' : '', place ? 'place' : place === null ? 'vote open' : '',
+        eventTime !== undefined ? 'time' : '',
+        newPlace ? 'new place' : remove ? 'place removed' : place ? 'place' : place === null ? 'vote open' : '',
       ].filter(Boolean).join(', ')}`);
+      // It is saved, so a read that fails here only leaves the page to read the plan again.
+      const now = await Promise.all([
+        guestTalliesWeighted(link.flock_id).then((tallies) => withDeals(tallies, plan.venue_id)),
+        guestVoteOf(hostId),
+      ]).catch((err) => {
+        console.error('Web plan read after a change failed:', err.message);
+        return null;
+      });
       res.json({
         flock: {
           when: plan.event_at || null,
           chosenVenue: plan.venue_name || null,
           status: plan.status,
           weekly: weeklyClock(plan.event_at, plan.web_weekly_zone),
+          ...(now && now[0].pick),
         },
+        ...(now && { venues: now[0].venues, vote: now[1] }),
       });
     } catch (err) {
       console.error('Web plan change error:', err);

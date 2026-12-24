@@ -12,7 +12,7 @@ import { wasCalledOff } from '../lib/planNight';
 import { mapsChoices } from '../lib/mapsLinks';
 import { holdConsentBar } from '../lib/consentBarHold';
 import useRestoredPage from '../hooks/useRestoredPage';
-import PlanChanges from './PlanChanges';
+import PlanChanges, { PLACE_MAX, RemovePlace } from './PlanChanges';
 import './GuestInvite.css';
 
 const API = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
@@ -39,8 +39,6 @@ const ROSTER_SHOWN = 14;
 // The most vote rows the server sends: guestTalliesWeighted in backend/routes/guest.js keeps the
 // twelve places with the most votes.
 const VENUES_SENT_MAX = 12;
-// The longest place a guest can put up (WEB_PLAN_PLACE_MAX there).
-const PLACE_MAX = 80;
 
 // Escaped rather than literal so the source file stays pure ASCII and cannot
 // pick up mojibake from a tool that guesses the encoding wrong.
@@ -179,8 +177,12 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const placeOf = (flock) => (
   flock && ['confirmed', 'locked', 'completed'].includes(flock.status) && flock.chosenVenue ? flock.chosenVenue : null
 );
-// The place the host of a plan on the website put it at has their vote, until one is locked in.
-const hostsOwnVote = (flock) => (flock && flock.status === 'planning' && flock.chosenVenue ? { vote: flock.chosenVenue } : {});
+// What this browser keeps, with the vote the server says is theirs. One from before it said leaves it as it was.
+const votedAs = (entry, vote) => {
+  if (vote === undefined) return entry;
+  const { vote: was, ...rest } = entry;
+  return vote ? { ...rest, vote } : rest;
+};
 // "Kome, Center Valley, PA": a place as the site's own lists put it into a plan.
 const IN_FULL = /, [A-Z]{2}$/;
 const mapsOf = (place) => {
@@ -411,9 +413,11 @@ export default function GuestInvite() {
   const [joinedAs, setJoinedAs] = useState(() => joinedEntry(storageKey));
   const [joinedInApp, setJoinedInApp] = useState(!!joinedAs);
   const appNoteRef = useRef(null);
-  // The host's form for the plan itself: whether it is open, and what focus goes back to.
-  const [changing, setChanging] = useState(false);
-  const changeRef = useRef(null);
+  // The host's form for the plan itself: 'when' or 'where' while it is open, for the button that
+  // opened it, which focus goes back to.
+  const [changing, setChanging] = useState(null);
+  const changeRefs = { when: useRef(null), where: useRef(null) };
+  const voteHeadRef = useRef(null);
   const closedRef = useRef(null);
   const cancelling = useRef(false);
   // The identity a host link brought to this browser, until its person has said whose it is.
@@ -607,7 +611,6 @@ export default function GuestInvite() {
   const settled = flock
     ? ['confirmed', 'locked', 'completed'].includes(flock.status)
     : false;
-  const settledPlace = placeOf(flock);
 
   // The venue the group locked in may have zero votes, in which case the tally query
   // never returns it.
@@ -664,6 +667,8 @@ export default function GuestInvite() {
   // The one place its host started it with on the website, and no other up yet: nothing to vote
   // between. A plan of the app's says of its pick what the app says.
   const onePlace = !!data && data.unclaimed === true && !settled && venues.length === 1 && isThePick(venues[0]);
+  // Where it is, once that is not up to a vote.
+  const settledPlace = placeOf(flock) || (onePlace ? flock.chosenVenue : null);
 
   // An answer's line is read off the plan as it is now, so a place locked in later ends its ask to say where.
   const rsvpFeedback = !feedback.answer ? feedback : {
@@ -851,10 +856,7 @@ export default function GuestInvite() {
     if (status) next.status = status;
     if (body.status === 'none') delete next.status;
     // Last week's vote went with last week's answer.
-    if (body.status === 'none' || askedAgain) {
-      delete next.vote;
-      if (body.isHost === true) Object.assign(next, hostsOwnVote(flock));
-    }
+    if (body.status === 'none' || askedAgain) delete next.vote;
     // The server's word is about the date the plan is on now. A guest whose plan was moved a little
     // keeps the time they answered to, and is told the new one.
     if (body.isHost === true || otherWeek || body.status === 'none') {
@@ -875,8 +877,9 @@ export default function GuestInvite() {
         delete next.budget;
       }
     }
-    setGuest(next);
-    writeStore(storageKey, next);
+    const merged = votedAs(next, body.vote);
+    setGuest(merged);
+    writeStore(storageKey, merged);
     if (me) {
       // The band, or null. Null here IS the answer (not in, not settled, or
       // fewer than three sharers), so it replaces rather than being ignored.
@@ -920,11 +923,11 @@ export default function GuestInvite() {
     });
     setBusy(null);
     if (r.status === 200 && !r.torn && r.body.isHost === true) {
-      const { name: hostName, status } = r.body;
-      const next = {
+      const { name: hostName, status, vote } = r.body;
+      const next = votedAs({
         guestToken: brought, name: hostName, host: true, when: (flock && flock.when) || null, place: settledPlace,
         ...(status === 'in' || status === 'out' ? { status } : {}),
-      };
+      }, vote);
       clearStore(pendingKey);
       writeStore(storageKey, next);
       setGuest(next);
@@ -1461,35 +1464,38 @@ export default function GuestInvite() {
     }
     if (r.status < 200 || r.status >= 300 || r.torn || !r.body.flock) {
       complain(where, failureText(r, 'That did not save. Try again.'));
+      // A place it was refused may have gone from the list since.
+      if (r.status === 400) load({ quiet: true });
       return null;
     }
 
     claim();
-    const plan = r.body.flock;
+    const { flock: plan, venues: places, vote } = r.body;
     const from = eventDate ? eventDate.getTime() : 0;
     const to = (parseWhen(plan.when) || 0).valueOf();
     // Their own answer goes with the plan, and to another week as the server took it there.
     const next = { ...guest, when: plan.when || null, place: placeOf(plan) };
     meAsked(guest.guestToken, next.when);
     if (to !== from) delete next.reconfirmed;
-    if (weekly && Math.abs(to - from) >= OTHER_WEEK_MS) {
-      delete next.vote;
-      Object.assign(next, hostsOwnVote(plan));
-      if (next.status === 'out') delete next.status;
-    }
-    setGuest(next);
-    writeStore(storageKey, next);
+    if (weekly && Math.abs(to - from) >= OTHER_WEEK_MS && next.status === 'out') delete next.status;
+    const mine = votedAs(next, vote);
+    setGuest(mine);
+    writeStore(storageKey, mine);
     setData((d) => (d && d.flock ? {
       ...d,
-      flock: { ...d.flock, when: plan.when, chosenVenue: plan.chosenVenue, status: plan.status, weekly: weeklyOf(plan) },
+      ...(Array.isArray(places) ? { venues: places } : {}),
+      flock: {
+        ...d.flock, when: plan.when, chosenVenue: plan.chosenVenue, status: plan.status, weekly: weeklyOf(plan), deal: plan.deal,
+      },
     } : d));
     load({ quiet: true });
     return plan;
   };
 
   const closeChanges = () => {
-    setChanging(false);
-    if (changeRef.current) changeRef.current.focus();
+    const from = changing && changeRefs[changing].current;
+    setChanging(null);
+    if (from) from.focus();
   };
   const saveChanges = async (change) => {
     if (Object.keys(change).length === 0) { closeChanges(); return; }
@@ -1507,6 +1513,12 @@ export default function GuestInvite() {
   const cancelPlan = async () => {
     cancelling.current = true;
     if (!await changePlan({ change: 'off' }, 'change')) cancelling.current = false;
+  };
+  const removePlace = async (name) => {
+    if (!await changePlan({ remove: name }, 'vote')) return;
+    say('vote', `${name} is off the list.`);
+    // Its row went with the button, so focus moves to the heading over the list.
+    if (voteHeadRef.current) voteHeadRef.current.focus();
   };
   const lockIn = async (place) => {
     if (await changePlan({ place }, 'vote')) {
@@ -1662,6 +1674,15 @@ export default function GuestInvite() {
   const showCalendar = hasWeekly && !closed && (hosting || rsvpStatus === 'in')
     && (!!weekly || eventDate.getTime() > Date.now()) && !inAppBrowser();
   const canChange = hosting && answered && !!eventDate;
+  const changeButton = (what, name) => canChange && (
+    <button
+      type="button" ref={changeRefs[what]} className="gi-fact-link hit44" aria-label={name}
+      aria-expanded={changing === what} aria-controls="gi-change"
+      onClick={() => { hush('change'); setChanging(changing === what ? null : what); }}
+    >
+      {changing === what ? 'Close' : 'Change'}
+    </button>
+  );
   // What the host is offered to lock in: the place in the lead, their own vote first among equals.
   // While nobody has voted, only a place that is up alone.
   const inTheLead = topVotes > 0 || venues.length === 1 ? venues.filter((v) => v.votes === topVotes) : [];
@@ -1733,15 +1754,7 @@ export default function GuestInvite() {
                     Add to calendar
                   </a>
                 )}
-                {canChange && (
-                  <button
-                    type="button" ref={changeRef} className="gi-fact-link hit44"
-                    aria-expanded={changing} aria-controls="gi-change"
-                    onClick={() => { hush('change'); setChanging(!changing); }}
-                  >
-                    {changing ? 'Close' : 'Change'}
-                  </button>
-                )}
+                {changeButton('when')}
               </span>
             )}
           </Fact>
@@ -1759,12 +1772,13 @@ export default function GuestInvite() {
                     : 'Not decided yet'}
             {thePick && <span className="gi-fact-what">{thePick.line}</span>}
             {pickDeal && <span className="gi-fact-what"><Deal deal={pickDeal} /></span>}
-            {pickMaps.length > 0 && (
+            {(pickMaps.length > 0 || canChange) && (
               <span className="gi-fact-links">
                 {pickMaps.map(({ app, label, url }) => (
                   <a key={app} className="gi-fact-link hit44" target="_blank" rel="noreferrer" href={url}>{label}</a>
                 ))}
                 {thePick && <a className="gi-fact-link hit44" target="_blank" rel="noreferrer" href={thePick.href}>{thePick.site}</a>}
+                {changeButton('where', changing === 'where' ? 'Close' : 'Change the place')}
               </span>
             )}
           </Fact>
@@ -1774,7 +1788,10 @@ export default function GuestInvite() {
             id="gi-change"
             eventDate={eventDate}
             day={dayLabel(eventDate)}
-            places={onePlace ? [] : venues.map((v) => v.venue_name)}
+            about={changing}
+            typed={venues.length === 0 || (venues.length === 1 && isThePick(venues[0]))}
+            at={flock.chosenVenue || ''}
+            places={venues.map((v) => v.venue_name)}
             pick={(settled && (venues.find(isThePick) || {}).venue_name) || ''}
             weekly={!!weekly}
             busy={busy !== null}
@@ -2256,7 +2273,7 @@ export default function GuestInvite() {
       {/* One place is in the Where line already. Whoever is in can put another up beside it. */}
       {(!onePlace || (!closed && (canVote || canChange))) && (
       <section className="gi-sec" aria-labelledby="gi-vote-h">
-        <h2 id="gi-vote-h">{onePlace ? 'Somewhere else?' : 'Where should it be?'}</h2>
+        <h2 id="gi-vote-h" ref={voteHeadRef} tabIndex={-1}>{onePlace ? 'Somewhere else?' : 'Where should it be?'}</h2>
 
         {!onePlace && (venues.length === 0 ? (
           <p className="gi-sub">
@@ -2293,6 +2310,14 @@ export default function GuestInvite() {
                     {what.site}
                   </a>
                 );
+                const under = (site || (canChange && !settled)) && (
+                  <div className="gi-venue-under">
+                    {site}
+                    {canChange && !settled && (
+                      <RemovePlace name={v.venue_name} votes={v.votes} busy={busy !== null} onRemove={removePlace} />
+                    )}
+                  </div>
+                );
                 const inner = (
                   <>
                     <span className="gi-venue-top">
@@ -2318,7 +2343,7 @@ export default function GuestInvite() {
                 // Not answered yet, answered out, or the plan is closed: a row, not a
                 // button.
                 if (!canVote) {
-                  return <li key={v.venue_name} className={mine ? 'gi-mine' : undefined}><div className="gi-venue">{inner}</div>{site}</li>;
+                  return <li key={v.venue_name} className={mine ? 'gi-mine' : undefined}><div className="gi-venue">{inner}</div>{under}</li>;
                 }
                 return (
                   <li key={v.venue_name} className={mine ? 'gi-mine' : undefined}>
@@ -2331,7 +2356,7 @@ export default function GuestInvite() {
                     >
                       {inner}
                     </button>
-                    {site}
+                    {under}
                   </li>
                 );
               })}

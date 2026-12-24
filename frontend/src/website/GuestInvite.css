@@ -743,7 +743,13 @@
   border-radius: 10px;
 }
 
-/* The place's own site, a target of its own under the row that votes for it. */
+/* Under the row that votes for a place, each a target of its own: its site, and for the host the
+   way to take it off, which asks across the whole row. */
+.gi-venue-under { display: flex; flex-wrap: wrap; justify-content: space-between; }
+.gi-venue-under > [role='group'] { flex: 1 1 100%; padding: 6px 12px 0; }
+.gi-venue-under > [role='group'] p { margin-bottom: 12px; }
+.gi .gi-remove { margin-left: auto; padding: 8px 12px; font-weight: 500; }
+
 .gi a.gi-venue-site {
   display: flex;
   align-items: center;

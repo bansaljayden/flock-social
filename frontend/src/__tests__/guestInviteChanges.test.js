@@ -53,6 +53,7 @@ let calls;
 
 const GuestInvite = require('../website/GuestInvite').default;
 
+const stored = () => JSON.parse(window.localStorage.getItem(KEY));
 const mount = (routes) => {
   calls = [];
   global.fetch = jest.fn((url, opts = {}) => {
@@ -62,21 +63,23 @@ const mount = (routes) => {
   });
   return render(React.createElement(GuestInvite));
 };
-// A server that keeps what it is told, so a read after a change is the plan as changed.
+// A server that keeps what it is told, so a read after a change is the plan as changed. `change` gives
+// what differs of the plan, and of the places up and the host's vote.
 const served = (first, over = {}, change = (flock) => flock) => {
-  let flock = page(first).flock;
+  let { flock, venues } = page(first, over);
+  let vote = stored().vote || null;
   return {
-    '': () => reply(200, page(flock, over)),
-    '/me': () => reply(200, me(true, 'Sam')),
+    '': () => reply(200, page(flock, { ...over, venues })),
+    '/me': () => reply(200, { ...me(true, 'Sam'), vote }),
     '/plan': () => {
-      flock = { ...flock, ...change(flock, calls[calls.length - 1].body) };
+      const { venues: up = venues, vote: mine = vote, ...plan } = change(flock, calls[calls.length - 1].body);
+      [flock, venues, vote] = [{ ...flock, ...plan }, up, mine];
       const { when, chosenVenue, status, weekly } = flock;
-      return reply(200, { flock: { when, chosenVenue, status, weekly } });
+      return reply(200, { flock: { when, chosenVenue, status, weekly }, venues, vote });
     },
   };
 };
 const sent = () => calls.filter((c) => c.route === '/plan').map((c) => c.body);
-const stored = () => JSON.parse(window.localStorage.getItem(KEY));
 const keep = (entry) => window.localStorage.setItem(KEY, JSON.stringify(entry));
 const asHost = (over = {}) => keep({ guestToken: HOST, name: 'Sam', status: 'in', host: true, when: COMING.toISOString(), ...over });
 const asRiley = (over = {}) => keep({ guestToken: RILEY, name: 'Riley', status: 'in', when: COMING.toISOString(), ...over });
@@ -103,7 +106,8 @@ describe('the host changes the plan', () => {
     expect(screen.getByLabelText('Day')).toHaveValue(dayOf(COMING));
     expect(screen.getByLabelText('Time')).toHaveValue('19:00');
     expect(screen.getByLabelText('Where')).toHaveValue('');
-    expect([...screen.getByLabelText('Where').options].map((o) => o.textContent)).toEqual(['Still voting', 'Bolete', 'Kome', 'Tulum']);
+    expect([...screen.getByLabelText('Where').options].map((o) => o.textContent))
+      .toEqual(['Still voting', 'Bolete', 'Kome', 'Tulum', 'Somewhere else']);
 
     fireEvent.change(screen.getByLabelText('Day'), { target: { value: dayOf(to) } });
     fireEvent.change(screen.getByLabelText('Time'), { target: { value: '20:00' } });
@@ -160,6 +164,47 @@ describe('the host changes the plan', () => {
     expect(sent()).toEqual([{ guestToken: HOST, place: 'Tulum' }, { guestToken: HOST, place: null }]);
   });
 
+  test('somewhere that is not on the list is typed, and locked in with the votes as they were', async () => {
+    asHost({ vote: 'Bolete' });
+    mount(served({}, {}, (flock, body) => ({
+      chosenVenue: body.newPlace, status: 'confirmed', vote: body.newPlace, venues: [...THREE, { venue_name: body.newPlace, votes: 1 }],
+    })));
+    const box = await open();
+    expect(screen.queryByLabelText('Name of the place')).toBeNull();
+    screen.getByLabelText('Where').focus();
+    fireEvent.change(screen.getByLabelText('Where'), { target: { value: ' ' } });
+    expect(screen.getByLabelText('Where')).toHaveFocus();
+    fireEvent.click(within(box).getByRole('button', { name: 'Save' }));
+    expect(box.querySelector('[role="alert"]').textContent).toBe('Type the place, or pick another.');
+    expect(screen.getByLabelText('Name of the place')).toHaveFocus();
+    expect(sent()).toEqual([]);
+
+    fireEvent.change(screen.getByLabelText('Name of the place'), { target: { value: ' Bonn Place ' } });
+    fireEvent.click(button('Save'));
+    await screen.findByText(`Saved. ${SEND_AGAIN}`);
+    expect(sent()).toEqual([{ guestToken: HOST, newPlace: 'Bonn Place' }]);
+    expect(facts()).toMatch(/WhereBonn PlaceChange$/);
+    expect(document.querySelectorAll('.gi-venues li')).toHaveLength(4);
+    expect(stored().vote).toBe('Bonn Place');
+  });
+
+  test('a place refused because it is gone from the list is not offered again', async () => {
+    asHost();
+    let venues = THREE;
+    const plan = served();
+    mount({
+      ...plan,
+      '': () => reply(200, page({}, { venues })),
+      '/plan': () => { venues = THREE.slice(0, 2); return reply(400, { error: 'That place is not up on this plan' }); },
+    });
+    const box = await open();
+    fireEvent.change(screen.getByLabelText('Where'), { target: { value: 'Tulum' } });
+    fireEvent.click(button('Save'));
+    await within(box).findByText('That place is not up on this plan');
+    await waitFor(() => expect(within(box).queryByRole('option', { name: 'Tulum' })).toBeNull());
+    expect(screen.getByLabelText('Where')).toHaveValue('');
+  });
+
   test('a save that failed keeps the form as it was typed, and says so', async () => {
     asHost();
     mount({ ...served(), '/plan': () => reply(500, {}) });
@@ -199,6 +244,57 @@ describe('the host changes the plan', () => {
     mount({ ...served(), '': () => reply(200, page({}, { unclaimed: false })) });
     await loaded();
     expect(button('Change')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Remove|Change)/ })).toBeNull();
+  });
+});
+
+describe('the host takes a place off the vote', () => {
+  const remove = (flock, { remove: gone }) => ({ venues: THREE.filter((v) => v.venue_name !== gone) });
+
+  test('after being asked once, with the votes for it', async () => {
+    asHost();
+    mount(served({}, {}, remove));
+    await loaded();
+    expect(screen.getAllByRole('button', { name: /^Remove/ }).map((b) => [b.textContent, b.getAttribute('aria-label')]))
+      .toEqual([['Remove', 'Remove Bolete'], ['Remove', 'Remove Kome'], ['Remove', 'Remove Tulum']]);
+
+    fireEvent.click(button('Remove Kome'));
+    const question = screen.getByRole('group', { name: 'Remove Kome? Its 2 votes go too.' });
+    expect(within(question).getByRole('button', { name: 'Keep it' })).toHaveFocus();
+    fireEvent.click(within(question).getByRole('button', { name: 'Keep it' }));
+    expect(button('Remove Kome')).toHaveFocus();
+    expect(sent()).toEqual([]);
+
+    fireEvent.click(button('Remove Kome'));
+    fireEvent.click(within(screen.getByRole('group', { name: /^Remove Kome/ })).getByRole('button', { name: 'Remove' }));
+    await screen.findByText('Kome is off the list.');
+    expect(sent()).toEqual([{ guestToken: HOST, remove: 'Kome' }]);
+    expect([...document.querySelectorAll('.gi-venue-name')].map((el) => el.textContent)).toEqual(['Bolete', 'Tulum']);
+    expect(screen.getByRole('heading', { level: 2, name: 'Where should it be?' })).toHaveFocus();
+    fireEvent.click(button('Remove Tulum'));
+    expect(screen.getByRole('group', { name: 'Remove Tulum?' })).toBeInTheDocument();
+  });
+
+  test('not once a place is locked in, and nobody else does', async () => {
+    asHost();
+    const { unmount } = mount(served({ status: 'confirmed', chosenVenue: 'Kome' }));
+    await loaded();
+    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+    unmount();
+    asRiley();
+    mount({ '': () => reply(200, page()), '/me': () => reply(200, me(false, 'Riley')) });
+    await loaded();
+    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+  });
+
+  test('one that did not go stays, and says so', async () => {
+    asHost();
+    mount({ ...served(), '/plan': () => reply(500, {}) });
+    await loaded();
+    fireEvent.click(button('Remove Kome'));
+    fireEvent.click(within(screen.getByRole('group', { name: /^Remove Kome/ })).getByRole('button', { name: 'Remove' }));
+    await screen.findByText('Flock is having a problem on our end. Try that again in a second.');
+    expect(document.querySelectorAll('.gi-venues li')).toHaveLength(3);
   });
 });
 
@@ -210,7 +306,7 @@ describe('the host locks a place in from the vote', () => {
     fireEvent.click(button('Lock in Kome'));
     await screen.findByText(`Locked in. ${SEND_AGAIN}`);
     expect(screen.getByText('Locked in')).toBeInTheDocument();
-    expect(facts()).toMatch(/WhereKome$/);
+    expect(facts()).toMatch(/WhereKomeChange$/);
     fireEvent.click(button('Open the vote again'));
     await screen.findByText(`The vote is open again. ${SEND_AGAIN}`);
     expect(button('Lock in Kome')).toBeInTheDocument();
@@ -276,11 +372,10 @@ describe('a plan with one place on it', () => {
     expect(await screen.findByText("You're in. Sam can see it.")).toBeInTheDocument();
   });
 
-  test('its host locks it in or puts another up, and changes the day alone from the form', async () => {
+  test('its host locks it in, or puts another up', async () => {
     asHost({ vote: 'Bolete' });
     mount(served({ chosenVenue: 'Bolete' }, { venues: ONE }, (flock, body) => ({ chosenVenue: body.place, status: 'confirmed' })));
     await open();
-    expect(screen.queryByLabelText('Where')).toBeNull();
     expect(screen.getByLabelText('Suggest a place')).toBeInTheDocument();
     button('Lock in Bolete').focus();
     fireEvent.click(button('Lock in Bolete'));
@@ -289,11 +384,67 @@ describe('a plan with one place on it', () => {
     expect(screen.getByLabelText('Where')).toHaveValue('Bolete');
   });
 
+  const typedOver = (flock, { newPlace }) => ({
+    chosenVenue: newPlace, vote: newPlace, venues: [{ venue_name: newPlace, votes: 1 }],
+  });
+
+  test('its host types the next one over it, from the place itself', async () => {
+    asHost({ vote: 'Bolete' });
+    mount(served({ chosenVenue: 'Bolete' }, { venues: ONE }, typedOver));
+    await loaded();
+    fireEvent.click(button('Change the place'));
+    expect(button('Close')).toHaveAttribute('aria-expanded', 'true');
+    const where = screen.getByLabelText('Where');
+    expect(where).toHaveFocus();
+    expect(where).toHaveValue('Bolete');
+    fireEvent.change(where, { target: { value: ' Kome ' } });
+    fireEvent.click(button('Save'));
+    await screen.findByText(`Saved. ${SEND_AGAIN}`);
+    expect(sent()).toEqual([{ guestToken: HOST, newPlace: 'Kome' }]);
+    expect(facts()).toMatch(/WhereKomeChange$/);
+    expect(form()).toBeNull();
+    expect(button('Change the place')).toHaveFocus();
+    expect(stored().vote).toBe('Kome');
+  });
+
+  test('the two buttons open one form, and each goes to its own part of it', async () => {
+    asHost();
+    mount(served({ chosenVenue: 'Bolete' }, { venues: ONE }));
+    const box = await open();
+    expect(button('Close')).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(button('Change the place'));
+    expect(form()).toBe(box);
+    expect(screen.getByLabelText('Where')).toHaveFocus();
+    expect(button('Change')).toBeInTheDocument();
+    fireEvent.click(button('Close'));
+    expect(form()).toBeNull();
+  });
+
+  test('its host empties the box, and it is nowhere yet; and types one into a plan that has none', async () => {
+    asHost({ vote: 'Bolete' });
+    mount(served({ chosenVenue: 'Bolete' }, { venues: ONE }, (flock, body) => (
+      body.remove ? { chosenVenue: null, vote: null, venues: [] } : typedOver(flock, body)
+    )));
+    await loaded();
+    fireEvent.click(button('Change the place'));
+    fireEvent.change(screen.getByLabelText('Where'), { target: { value: '  ' } });
+    fireEvent.click(button('Save'));
+    await waitFor(() => expect(facts()).toMatch(/WhereNot decided yetChange$/));
+    expect(stored()).not.toHaveProperty('vote');
+
+    fireEvent.click(button('Change the place'));
+    expect(screen.getByLabelText('Where')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Where'), { target: { value: 'Tulum' } });
+    fireEvent.click(button('Save'));
+    await waitFor(() => expect(facts()).toMatch(/WhereTulumChange$/));
+    expect(sent()).toEqual([{ guestToken: HOST, remove: 'Bolete' }, { guestToken: HOST, newPlace: 'Tulum' }]);
+  });
+
   test("its host's vote is on it again for the next week", async () => {
     asHost({ vote: 'Bolete' });
     const next = new Date(COMING);
     next.setDate(next.getDate() + 7);
-    mount(served({ chosenVenue: 'Bolete', weekly: everyWeek(COMING) }, { venues: ONE }, () => ({ when: next.toISOString() })));
+    mount(served({ chosenVenue: 'Bolete', weekly: everyWeek(COMING) }, { venues: ONE }, () => ({ when: next.toISOString(), vote: 'Bolete' })));
     await open();
     fireEvent.click(button('Skip this week'));
     fireEvent.click(button('Skip it'));
@@ -316,7 +467,7 @@ describe('a week that is off, and a plan that is', () => {
     asHost({ vote: 'Kome' });
     const next = new Date(COMING);
     next.setDate(next.getDate() + 7);
-    mount(served({ weekly: everyWeek(COMING) }, {}, () => ({ when: next.toISOString() })));
+    mount(served({ weekly: everyWeek(COMING) }, {}, () => ({ when: next.toISOString(), vote: null })));
     const box = await open();
     fireEvent.click(within(box).getByRole('button', { name: 'Skip this week' }));
     expect(within(box).getByText(`Skip ${label(COMING)}? Everybody answers again for the week after.`)).toBeInTheDocument();
@@ -433,6 +584,20 @@ describe('a guest on a plan whose place changed', () => {
     expect(stored()).toMatchObject({ status: 'in', place: 'Kome', vote: 'Kome' });
   });
 
+  test('the one place it is at, changed for another, is news', async () => {
+    const one = (name) => at(name, { status: 'planning' });
+    const up = (name) => ({ ...one(name), '': () => reply(200, page({ chosenVenue: name }, { venues: [{ venue_name: name, votes: 1 }] })) });
+    asRiley();
+    const { unmount } = mount(up('Bolete'));
+    await loaded();
+    await waitFor(() => expect(stored().place).toBe('Bolete'));
+    expect(notice()).toBeNull();
+    unmount();
+    mount(up('Kome'));
+    await loaded();
+    expect(notice().querySelector('strong').textContent).toBe("It's at Kome now.");
+  });
+
   test('a new time and a new place are said together', async () => {
     const to = daysAway(6, 20);
     asRiley({ place: 'Bolete' });
@@ -446,6 +611,45 @@ describe('a guest on a plan whose place changed', () => {
     mount(at('Kome', { status: 'planning' }));
     await loaded();
     expect(notice()).toBeNull();
+  });
+});
+
+describe('the change form while the plan changes under it', () => {
+  const PlanChanges = require('../website/PlanChanges').default;
+  const drawn = (over) => React.createElement(PlanChanges, {
+    id: 'x', eventDate: COMING, day: label(COMING), places: ['Bolete'], pick: '', at: 'Bolete', typed: true, about: 'when',
+    weekly: false, busy: false, onSave: jest.fn(), onSkip: jest.fn(), onCancel: jest.fn(), onProblem: jest.fn(), ...over,
+  });
+  const where = () => screen.getByLabelText('Where');
+
+  test('a place nobody has typed over follows it, and one being typed stays', () => {
+    const { rerender } = render(drawn());
+    rerender(drawn({ at: 'Kome' }));
+    expect(where()).toHaveValue('Kome');
+    fireEvent.change(where(), { target: { value: 'Tul' } });
+    rerender(drawn({ at: 'Bolete' }));
+    expect(where()).toHaveValue('Tul');
+    // Somebody put another up, which would be a list if it opened now.
+    rerender(drawn({ at: 'Bolete', typed: false, places: ['Bolete', 'Kome'] }));
+    expect(where()).toHaveValue('Tul');
+  });
+});
+
+describe('a vote this browser does not know of', () => {
+  test('is the one the server holds', async () => {
+    asRiley({ vote: 'Bolete' });
+    let vote = 'Kome';
+    const plan = { '': () => reply(200, page()), '/me': () => reply(200, { ...me(false, 'Riley'), vote }) };
+    const { unmount } = mount(plan);
+    await loaded();
+    await waitFor(() => expect(stored().vote).toBe('Kome'));
+    expect(document.querySelector('.gi-mine .gi-venue-name').textContent).toBe('Kome');
+    unmount();
+    // The place it was for has gone.
+    vote = null;
+    mount(plan);
+    await loaded();
+    await waitFor(() => expect(stored()).not.toHaveProperty('vote'));
   });
 });
 

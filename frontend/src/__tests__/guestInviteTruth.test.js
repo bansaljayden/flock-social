@@ -29,7 +29,7 @@ test('the guest page ranks by the same weighting members see', () => {
   expect(guest).toMatch(/async function guestTalliesWeighted\(flockId\) \{/);
   expect(guest).toMatch(/const cap = Math\.max\(membersCast\.rows\[0\]\?\.n \|\| 0, 1\);/);
   expect(guest).toMatch(/votes: v\.member_votes \+ Math\.min\(v\.guest_votes, cap\)/);
-  expect((guest.match(/guestTalliesWeighted\(link\.flock_id\)/g) || []).length).toBe(2);
+  expect((guest.match(/guestTalliesWeighted\(link\.flock_id\)/g) || []).length).toBe(3);
   expect(guest).not.toMatch(/[^d]guestTallies\(link\.flock_id\)/);
 });
 
