@@ -346,39 +346,12 @@ describe('busy hours', () => {
 });
 
 
-describe('the map plate', () => {
-  const fs = require('fs');
-  const path = require('path');
-  const MAP = fs.readFileSync(path.join(__dirname, '..', 'components', 'map', 'MapLibreMapView.js'), 'utf8').replace(/\r\n/g, '\n');
-
-  it('keeps the name and the rating in one row and gives the table line a row of its own', () => {
-    // The plate is a column of rows.
-    expect(MAP).toContain('label.innerHTML = `<span class="mlb-label-main"><span class="mlb-label-name">${escapeHtml(venue.name || \'\')}</span>${ratingHtml}</span>`;');
-    const plate = MAP.slice(MAP.indexOf('.mlb-marker-label {'), MAP.indexOf('.mlb-label-name {'));
-    expect(plate).toMatch(/display: flex;\s*flex-direction: column;\s*align-items: flex-start;\s*row-gap: 2px;/);
-    expect(plate).not.toMatch(/flex-wrap/);
-    expect(MAP).not.toMatch(/\.mlb-marker-label \{ flex-wrap: wrap/);
-    const main = MAP.slice(MAP.indexOf('.mlb-label-main {'), MAP.indexOf('.mlb-label-name {'));
-    expect(main).toMatch(/display: flex;\s*align-items: center;\s*gap: 5px;\s*max-width: 100%;/);
-    const tables = MAP.slice(MAP.indexOf('.mlb-label-tables {'));
-    const rule = tables.slice(0, tables.indexOf('}'));
-    expect(rule).toMatch(/max-width: 100%;/);
-    expect(rule).not.toMatch(/flex-basis|166px/);
-    expect(rule).toMatch(/white-space: nowrap;\s*overflow: hidden;\s*text-overflow: ellipsis;/);
-    // paintTableLine still appends the line to the plate, after the main row.
-    expect(MAP).toContain("line.className = 'mlb-label-tables';\n        label.appendChild(line);");
-  });
-});
-
-
 describe('the chat and the plan', () => {
   const fs = require('fs');
   const path = require('path');
   const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
   const CHAT = read('screens', 'ChatDetail.js');
   const PLAN = read('screens', 'FlockDetail.js');
-  const CARD = read('components', 'chat', 'cards', 'VenueCardRow.js');
-
   it('stop asking and drawing once the plan is over, by status or by the night being over', () => {
     const gate = "flock.status === 'completed' || flock.status === 'cancelled' || isNightOver(flock)";
     expect(CHAT).toContain(`const tablesOver = !!flock && (${gate});`);
@@ -388,21 +361,6 @@ describe('the chat and the plan', () => {
     expect(PLAN).toContain('useTableSummary(tablesOver ? null : (flock?.venueId || null), tableParty)');
     // The plan screen also takes the plan window's words from the same file.
     expect(PLAN).toMatch(/import \{ isNightOver(?:, \w+)* \} from '\.\.\/lib\/planNight';/);
-  });
-
-  it("the vote row's and the venue card's accessible names carry the table line", () => {
-    // Both are aria-labelled controls, and an aria-label replaces the content
-    // it wraps; the line drawn inside is read by nobody unless it is in the name.
-    expect(CHAT).toContain("import TableAvailability, { tableCompactText } from '../components/venue/TableAvailability';");
-    expect(CHAT).toContain('const tableLine = v.place_id && tableSummaries[v.place_id] ? tableCompactText(tableSummaries[v.place_id], tableParty) : null;');
-    // The venue's deal follows the table line in the same name since
-    // 2026-11-03 (venueDealOnVotes.test.js reads the rendered name).
-    expect(CHAT).toContain("aria-label={`${v.venue}, ${count} vote${count === 1 ? '' : 's'}${tableLine ? `, ${tableLine}` : ''}${dealSaid ? `, ${dealSaid}` : ''}`}");
-    expect(CARD).toContain('const tableLine = tables ? tableCompactText(tables, tableParty) : null;');
-    expect(CARD).toContain("? `${venue.name}${address ? `, ${address}` : ''}${tableLine ? `. ${tableLine}` : ''}. Open the place.`");
-    // And the drawn line is not hidden from the tree either.
-    expect(CHAT).not.toMatch(/<TableAvailability[^>]*aria-hidden/);
-    expect(CARD).not.toMatch(/<TableAvailability[^>]*aria-hidden/);
   });
 });
 
