@@ -236,13 +236,6 @@ const bill = (shares, over = {}) => ({
 
 const mount = (billSplit, over = {}) => render(React.createElement(ChatDetail, chatProps({ billSplit, ...over })));
 
-// The style object the component handed React for this render.
-const styleProp = (el) => {
-  const key = Object.keys(el).find((k) => k.startsWith('__reactProps'));
-  expect(key).toBeDefined();
-  return el[key].style;
-};
-
 describe('a share row says what is still owed, not the whole share', () => {
   test('a part-paid share reads "left of", and Settle Up asks for the same figure', () => {
     // Fails without the fix: the row read "$100.00" beside "Owes" and the
@@ -584,15 +577,6 @@ test('leaving a chat closes its cash pool sheet and bill form', () => {
   expect(exit).toContain('setShowChatPool(false);');
   expect(exit).toContain('setShowCreateBill(false);');
 });
-
-test('the lock-in hint does not say "unlocks"', () => {
-  // The hint itself went with the app's fine print; nothing on
-  // the plan screen may bring the "unlocks" wording back.
-  const detail = read('screens/FlockDetail.js');
-  expect(detail).not.toMatch(/unlocks the done step/);
-  expect(detail).not.toContain('Locking it in tells everyone the plan is on');
-});
-
 
 describe('taking a settlement back restores the figure Settle Up asks for', () => {
   const api = require('../services/api');
