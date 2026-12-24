@@ -1,9 +1,5 @@
-/**
- * With a MapTiler key the Discover map and the venue dashboard's Map tab run on
- * @maptiler/sdk.
- */
+/** With a MapTiler key the maps run on @maptiler/sdk, otherwise on MapLibre. */
 
-// The SDK's constructor options, merged over the view's own.
 export const SDK_MAP_OPTIONS = Object.freeze({
   navigationControl: false,
   geolocateControl: false,
@@ -11,8 +7,7 @@ export const SDK_MAP_OPTIONS = Object.freeze({
   scaleControl: false,
   fullscreenControl: false,
   projectionControl: false,
-  // The logo is not required on a paid plan. The text credit is, and the view
-  // adds its own compact attribution control for it.
+  // The logo is not required on a paid plan; the text credit is, and the view adds it.
   maptilerLogo: false,
   forceNoAttributionControl: true,
   // The globe's space backdrop and halo, both off: Discover is a flat city map.
@@ -25,21 +20,18 @@ export const SDK_MAP_OPTIONS = Object.freeze({
   logSDKVersion: false,
 });
 
-// The SDK's own fallback is `setStyle(MapStyle.STREETS)`, a catalogue style object rather
-// than a URL or a style document.
+// The SDK's own fallback is a catalogue style object, not a URL or a style document.
 function isCatalogueStyle(sdk, style) {
   return (sdk.MapStyleVariant && style instanceof sdk.MapStyleVariant)
     || (sdk.ReferenceMapStyle && style instanceof sdk.ReferenceMapStyle);
 }
 
 function flockMapClass(sdk) {
-  // MapLibre's own Map, the class the SDK's Map extends.
   const base = Object.getPrototypeOf(sdk.Map.prototype);
   return class FlockMap extends sdk.Map {
     setStyle(style, options) {
       if (isCatalogueStyle(sdk, style)) return this;
-      // remove() clears the style with setStyle(null) to release sources, cancel requests
-      // and free workers.
+      // remove() clears the style with setStyle(null).
       if (style === null && base && typeof base.setStyle === 'function') return base.setStyle.call(this, null, options);
       return super.setStyle(style, options);
     }
