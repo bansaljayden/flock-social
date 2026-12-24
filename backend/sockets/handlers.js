@@ -1,10 +1,7 @@
 const jwt = require('jsonwebtoken');
 const pool = require('../config/database');
 const { stripHtml } = require('../utils/sanitize');
-// imageRejectionMessage, NOT IMAGE_REJECTED_MESSAGE. utils/moderation.js
-// documents the function as the thing call sites are supposed to use, and it is
-// the only one that can tell the two refusals apart: an image refused for being
-// ANIMATED is a policy decision ("try a still photo"), not a safety verdict.
+// Tells an animated image's refusal apart from a safety refusal.
 const { moderateChatText, moderateVenueText, TEXT_REJECTED_MESSAGE, VENUE_REJECTED_MESSAGE: VENUE_TEXT_REJECTED_MESSAGE, moderateImage, imageRejectionMessage } = require('../utils/moderation');
 const { sanitizeVenueData, safeVenuePhotoUrl } = require('../utils/venuePayload');
 // EXIF/XMP/IPTC removal for the bytes that actually get stored.
@@ -21,12 +18,7 @@ const {
   invalidateDmRelationshipCache,
   NOT_CONNECTED_MESSAGE,
 } = require('../utils/relationships');
-// isUserOnline is the DELIVERY signal and nothing else: a socket sitting in
-// `user:{id}` means the emit went out over an open connection, which is what
-// "Delivered" claims. pushHelper's own comment above that function is the
-// reason it may not be borrowed for the OPENED half — presence is not
-// attention, and a laptop tab left open would otherwise report a person as
-// reading their messages for as long as the tab lived.
+// Means delivered to a device, never opened: a laptop tab left open is not somebody reading.
 const { pushIfOfflineDebounced, isUserOnline } = require('../services/pushHelper');
 // Single source of truth in middleware/auth.js.
 const { TOKEN_ALGORITHMS, tokenVersionOf } = require('../middleware/auth');
@@ -34,14 +26,9 @@ const { TOKEN_ALGORITHMS, tokenVersionOf } = require('../middleware/auth');
 // Which of an account's sockets are in which plan, for the location stop on disconnect.
 const roomUsers = new Map(); // String(flockId) -> Map(socketId -> { userId, flockId })
 
-// The limit on a chat photo, the same whichever way it is sent (routes/messages.js imports it). A
-// data URL is stored and then sent to every member with each page of history, and Socket.IO's own 8
-// MB limit is only a frame size.
+// Stored, and sent to every member with each page of history. routes/messages.js imports it.
 const CHAT_IMAGE_MAX_BYTES = 1024 * 1024;
-// The chat-photo thumbnail's own ceiling. See the block comment in
-// routes/messages.js (readImageThumb there is this rule's REST twin): the
-// thumb is client-derived, moderated like the image, and DROPPED on any
-// failure rather than ever costing the message.
+// As readImageThumb in routes/messages.js: a bad thumbnail is dropped, never the message.
 const THUMB_MAX_BYTES = 96 * 1024;
 function readImageThumb(value) {
   if (typeof value !== 'string') return null;
@@ -57,27 +44,20 @@ const IMAGE_FORMAT_MESSAGE = 'Unsupported image format';
 const EMPTY_MESSAGE = 'Message is required';
 const MESSAGE_TOO_LONG_MESSAGE = 'Message too long (max 5000 characters)';
 
-// `typeof image_url === 'string'` is load-bearing, not decoration: the regex
-// test coerces, so `['data:image/png;base64,AAAA']` passed the old check as a
-// string, then went to Buffer.byteLength (a TypeError) and to pg as an array
-// literal. Same shape class the REST twin closes with scalarOnly().
+// The typeof matters: a regex test coerces, so an array holding a data URL would pass it.
 function checkInboundImage(image_url) {
   if (image_url === undefined || image_url === null || image_url === '') return null;
   if (typeof image_url !== 'string'
       || !/^data:image\/(png|jpe?g|gif|webp);base64,/.test(image_url)) {
     return { ok: false, message: IMAGE_FORMAT_MESSAGE };
   }
-  // Byte length, not .length: the prefix and the base64 body are ASCII, so the
-  // two agree today, but what the body limit in server.js counts is bytes.
   if (Buffer.byteLength(image_url, 'utf8') > CHAT_IMAGE_MAX_BYTES) {
     return { ok: false, message: IMAGE_TOO_LARGE_MESSAGE };
   }
   return { ok: true };
 }
 
-// The type stored with a photo is the one its bytes say, not the one the sender declared, from the
-// full signatures routes/users.js uses for avatars. Safety does not rest on it: utils/moderation.js
-// checks the bytes themselves.
+// A stored photo's type is the one its bytes say, not the one the sender declared.
 const IMAGE_BYTE_SIGNATURES = {
   jpeg: [Buffer.from([0xff, 0xd8, 0xff])],
   png:  [Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
@@ -85,8 +65,7 @@ const IMAGE_BYTE_SIGNATURES = {
     Buffer.from([0x47, 0x49, 0x46, 0x38, 0x37, 0x61]),  // GIF, version 87a
     Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]),  // GIF, version 89a
   ],
-  // 'RIFF' alone is a container header, not an image one: WAV and AVI open the
-  // same four bytes. The 'WEBP' form type at offset 8 is what makes it an image.
+  // 'RIFF' alone also opens WAV and AVI; 'WEBP' at offset 8 makes it an image.
   webp: [Buffer.from([0x52, 0x49, 0x46, 0x46])],
 };
 
@@ -113,8 +92,7 @@ function restampImageMime(imageUrl) {
   if (typeof imageUrl !== 'string') return imageUrl;
   const comma = imageUrl.indexOf(',');
   if (comma < 0) return imageUrl;
-  // A browser's data: decoder ignores whitespace in the payload, so it is stripped before the first
-  // bytes are read; otherwise 64 leading spaces would hide what the image really is.
+  // Browsers ignore whitespace in the payload, so 64 leading spaces would hide the real type.
   const head = Buffer.from(
     imageUrl.slice(comma + 1).replace(/\s+/g, '').slice(0, 64),
     'base64'
@@ -125,13 +103,6 @@ function restampImageMime(imageUrl) {
   return `data:${mime};base64,${imageUrl.slice(comma + 1)}`;
 }
 
-// Why this is a separate function rather than more work inside restampImageMime:
-// that one is a pure re-typer, and its contract ("the payload is byte-for-byte
-// untouched, only the prefix moves") is asserted directly by
-// __tests__/imageTrust.test.js. That is the right contract for a byte-typer to
-// have. Removing metadata is a different job with a different failure mode, so
-// it gets its own function and the call sites compose them here, once, instead
-// of four times.
 function sanitizeStoredImage(imageUrl) {
   return stripDataUrlMetadata(restampImageMime(imageUrl));
 }
@@ -155,8 +126,7 @@ function revokeSession(socket, reason) {
 const socketBuckets = new Map(); // socket.id -> Map(event -> {count, resetAt})
 const userBuckets = new Map();   // userId    -> Map(event -> {count, resetAt})
 
-// A user's aggregate allowance is deliberately wider than one socket's, so a
-// phone plus an open laptop tab both behave normally — but twenty do not.
+// Wider than one socket's, so a phone and an open laptop tab both work.
 const USER_LIMIT_MULTIPLIER = 2;
 
 function takeToken(store, key, event, limit, windowMs) {
@@ -179,27 +149,22 @@ function allowEvent(socket, event, limit, windowMs) {
   return perSocket && perUser;
 }
 
-// A packet for an event nobody registered is not metered at all, because the meter lives
-// inside the handlers.
+// Events nobody registered are only metered here.
 const PACKETS_PER_WINDOW = 300;
 const PACKET_WINDOW_MS = 10_000;
 
-// A client that keeps pushing after everything is being dropped is a script, not a bug,
-// so the connection goes.
 const PACKET_FLOOD_DISCONNECT = PACKETS_PER_WINDOW * 3;
 
 function allowPacket(socket) {
   if (allowEvent(socket, '__packet', PACKETS_PER_WINDOW, PACKET_WINDOW_MS)) return true;
-  // Charged only for packets the ceiling above already refused, so this counts
-  // how hard the client is pushing AFTER being told no.
+  // Only packets already refused are charged here.
   if (!allowEvent(socket, '__packet_refused', PACKET_FLOOD_DISCONNECT, PACKET_WINDOW_MS)) {
     try { socket.disconnect(true); } catch (_) { /* already gone */ }
   }
   return false;
 }
 
-// Oldest sockets are evicted rather than refusing the new one, so a user's current device
-// always wins over stale tabs.
+// The oldest sockets go, so the current device always wins over stale tabs.
 const MAX_SOCKETS_PER_USER = 8;
 const userSockets = new Map(); // userId -> Set<socketId> (insertion ordered)
 
@@ -219,9 +184,8 @@ function trackUserSocket(io, socket) {
   return evicted;
 }
 
-// Every handler speaks from `socket.user`, which the session re-check refreshes once a minute. The
-// routes that change a name or a photo (routes/users.js) call this, so the next message goes out
-// under the new one.
+// Handlers speak from `socket.user`, so a changed name or photo reaches the next message through
+// this.
 function refreshLiveIdentity(io, userId, fields) {
   const patch = {};
   if (fields && typeof fields.name === 'string' && fields.name) patch.name = fields.name;
@@ -264,8 +228,7 @@ function clearBuckets(socket) {
   }
 }
 
-// dm_member_stopped_sharing is an ACCOUNT-level event: the recipient holds one pin per
-// user and clears it on the first stop they hear.
+// The recipient holds one pin per person and clears it on the first stop, so shares are counted.
 const dmShareCounts = new Map(); // "actorId:receiverId" -> sockets currently sharing
 
 function dmShareBegan(actorId, receiverId) {
@@ -273,8 +236,7 @@ function dmShareBegan(actorId, receiverId) {
   dmShareCounts.set(key, (dmShareCounts.get(key) || 0) + 1);
 }
 
-// True when this was the account's last sharing socket for the pair, which is
-// the moment the peer may be told the share is over.
+// True when this was the account's last socket sharing with the pair.
 function dmShareEnded(actorId, receiverId) {
   const key = `${actorId}:${receiverId}`;
   const left = (dmShareCounts.get(key) || 0) - 1;
@@ -289,8 +251,7 @@ function dmShareLive(actorId, receiverId) {
 
 const flockPinHolders = new Map(); // flockId -> Map(sharerId -> Set(memberId))
 
-// Record who this tick's pin went to, and return who held it before and has
-// now fallen out of its audience.
+// Records who this tick's pin went to; returns who has fallen out of its audience.
 function replacePinHolders(flockId, sharerId, audience) {
   let bySharer = flockPinHolders.get(flockId);
   const previous = bySharer ? bySharer.get(sharerId) : undefined;
@@ -305,8 +266,7 @@ function replacePinHolders(flockId, sharerId, audience) {
   return previous ? [...previous].filter((id) => !next.has(id)) : [];
 }
 
-// Everyone holding this sharer's pin in this flock, forgotten as it is read:
-// the caller is about to tell them the share is over.
+// Everyone holding this sharer's pin, forgotten as it is read.
 function takePinHolders(flockId, sharerId) {
   const bySharer = flockPinHolders.get(flockId);
   if (!bySharer) return [];
@@ -316,8 +276,7 @@ function takePinHolders(flockId, sharerId) {
   return held ? [...held] : [];
 }
 
-// So every way a share ends marks it, synchronously, before its own first await:
-// `f:<flock>` for the whole plan, `s:<flock>:<sharer>` for one person.
+// `f:<flock>` for a whole plan, `s:<flock>:<sharer>` for one person. Set before any await.
 const shareEndMarks = new Map(); // key -> { seq, at }
 let shareEndSeq = 0;
 const SHARE_END_MARKS_MAX = 5000;
@@ -354,8 +313,7 @@ function dmShareEndMark(sharerId, receiverId) {
   return own ? own.seq : 0;
 }
 
-// Test seam: rate limiting and the share count are process-global state, so
-// tests need a way back to a known-empty starting point.
+// Tests reset the process-wide state with this.
 function __resetRateLimiters() {
   socketBuckets.clear();
   userBuckets.clear();
@@ -365,13 +323,11 @@ function __resetRateLimiters() {
   shareEndMarks.clear();
 }
 
-// A socket is authenticated once, at the handshake, so it is checked again every minute. Without
-// that, a password change, a deleted account or an expired token would not close it.
+// Checked again every minute, so a password change or a deleted account closes the socket.
 const SESSION_RECHECK_MS = 60_000;
 
 
-// Pure: given the token's claims and the CURRENT user row, why (if at all) must this
-// connection die?
+// Why this connection must die, or null.
 function evaluateSession(decoded, row) {
   if (!row) return 'account_deleted';
   if (row.is_banned) return 'account_suspended';
@@ -379,8 +335,7 @@ function evaluateSession(decoded, row) {
   return null;
 }
 
-// One revalidation pass over a live connection. Returns the reason the socket
-// was cut (or null), which is what the tests assert on.
+// Returns the reason the socket was cut, or null.
 async function revalidateSession(socket) {
   try {
     let decoded;
@@ -392,16 +347,13 @@ async function revalidateSession(socket) {
       return 'session_expired';
     }
 
-    // The token was verified above and the row is looked up by socket.user.id. Both come from the
-    // same claim, and this refuses if they ever differ.
     if (Number(decoded?.userId) !== Number(socket.user?.id)) {
       revokeSession(socket, 'session_revoked');
       return 'session_revoked';
     }
 
-    // First, before anything that can throw: drop entries whose socket has left the room.
-    // routes/flocks.js removes people from rooms directly, which roomUsers cannot see, and a
-    // stale entry would announce a location stop in a plan they left.
+    // routes/flocks.js takes people out of rooms directly, which roomUsers cannot see. Before
+    // anything that can throw.
     for (const [key, users] of roomUsers) {
       if (users.has(socket.id) && !socket.rooms.has(`flock:${key}`)) {
         forgetPresence(key, socket.id);
@@ -419,13 +371,9 @@ async function revalidateSession(socket) {
       return reason;
     }
 
-    // Refresh the snapshot every handler broadcasts from, so a renamed or demoted account
-    // stops speaking under its old name and role.
     if (socket.user) Object.assign(socket.user, row);
 
-    // Flock room membership is checked at join_flock and then trusted for the
-    // life of the connection, while `flock:{id}` carries the budget ceiling
-    // (routes/budget.js) and per-person bill shares (routes/billing.js).
+    // Membership is checked at join and then trusted, and the room carries budgets and bill shares.
     const joined = [...socket.rooms].filter((r) => typeof r === 'string' && r.startsWith('flock:'));
     if (joined.length > 0) {
       const numericIds = joined
@@ -450,8 +398,7 @@ async function revalidateSession(socket) {
   }
 }
 
-// Anything that is not a plain integer id backed by an accepted membership is stale —
-// unparseable room names fail closed.
+// A room name that does not parse is stale.
 function staleFlockRooms(rooms, allowedFlockIds) {
   const allowed = new Set([...(allowedFlockIds || [])].map((id) => String(id)));
   return [...(rooms || [])]
@@ -459,8 +406,6 @@ function staleFlockRooms(rooms, allowedFlockIds) {
     .filter((r) => !allowed.has(r.slice('flock:'.length)));
 }
 
-// Same rule as an NFC tap, from utils/places.js: the id is shaped like a Google place id
-// and names a venue we already know.
 const MAX_VENUE_ROOMS_PER_SOCKET = 10;
 
 // Bounded to the SERIAL (int4) range these columns actually use.
@@ -479,36 +424,30 @@ function isLatLng(lat, lng) {
     && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
 }
 
-// routes/messages.js applies this to both add routes, so the three ways to add
-// a reaction take the same values.
+// Both add routes in routes/messages.js apply this.
 const ONE_EMOJI = /^(?:\p{Regional_Indicator}{2}|[0-9#*]\u{FE0F}?\u{20E3}|\p{Extended_Pictographic}(?:\u{FE0F}|\p{Emoji_Modifier})?(?:[\u{E0020}-\u{E007E}]+\u{E007F})?)(?:\u{200D}\p{Extended_Pictographic}(?:\u{FE0F}|\p{Emoji_Modifier})?)*$/u;
 const MAX_EMOJI_CODE_POINTS = 10;
 function normalizeEmoji(value) {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
-  // Two UTF-16 units per code point at most, so this refuses nothing the
-  // column could hold and keeps a long string away from the pattern.
   if (trimmed.length > MAX_EMOJI_CODE_POINTS * 2) return null;
   if (!ONE_EMOJI.test(trimmed)) return null;
   if ([...trimmed].length > MAX_EMOJI_CODE_POINTS) return null;
   return trimmed;
 }
 
-// The sender's own id for a message, echoed only to them. A malformed one is dropped, never
-// refused, so it cannot cost them the message.
+// A malformed one is dropped, never refused, so it cannot cost the message.
 const CLIENT_ID_SHAPE = /^[A-Za-z0-9_-]{1,64}$/;
 function readClientId(value) {
   return typeof value === 'string' && CLIENT_ID_SHAPE.test(value) ? value : null;
 }
 
-// The sender's copy of a row: the receipt's first rung, and the client id when
-// the send carried one. Only ever emitted to the sender's own account.
+// Only ever emitted to the sender's own account.
 function ownEcho(row, clientId, extra = {}) {
   return { ...row, ...extra, ...(clientId ? { client_id: clientId } : {}) };
 }
 
-// Hearing nothing is not the same as not stored: on a connection that drops between the
-// insert and the echo the row is there and everybody else has read it.
+// A connection can drop between the insert and the echo, with the row stored.
 const EARLIER_SEND_SQL = {
   flock: `SELECT m.id, m.flock_id, m.sender_id, m.message_text, m.message_type,
                  m.venue_data, m.created_at, m.thumb_url, m.reply_to_id,
@@ -542,10 +481,8 @@ function earlierCopy(row, senderName, clientId) {
   return ownEcho({ ...row, sender_name: senderName, reactions: [] }, clientId, { status: 'sent' });
 }
 
-// A photo goes out live as its thumbnail, as the history reads send it: the whole one is up to
-// about 700 KB of base64, and every live event behind it on the same socket would wait. The viewer
-// fetches the original on tap. A row with no thumbnail keeps its image, or the photo would arrive
-// as nothing.
+// Live photos go as thumbnails; the viewer fetches the original. With no thumbnail the image stays,
+// or the photo would arrive as nothing.
 function toLiveImageShape(row) {
   if (row && row.thumb_url) row.image_url = null;
   if (row) delete row.client_id;
@@ -561,8 +498,7 @@ async function verifyMembership(flockId, userId) {
   return result.rows.length > 0;
 }
 
-// opts.db is the client of a caller inside a transaction that holds the plan's
-// row FOR UPDATE (the leave and the two plan deletes in routes/flocks.js).
+// opts.db is the client of a caller holding the plan's row FOR UPDATE.
 async function readFlockAudience(flockId, actorId, opts = {}) {
   const db = opts.db || pool;
   const members = await db.query(
@@ -571,10 +507,7 @@ async function readFlockAudience(flockId, actorId, opts = {}) {
   );
   let invited = [];
   if (opts.includeInvited) {
-    // A person holding an invite card hears a time or venue change, and a
-    // deletion, the same as a member; until now every fan-out went to accepted
-    // rows only, so the card kept the old time and Accept on a deleted plan
-    // answered "Flock not found" with the card still there.
+    // Somebody holding an invite card hears a changed time or place, and a deletion, too.
     const rows = await db.query(
       "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'invited' AND user_id != $2",
       [flockId, actorId]
@@ -585,8 +518,7 @@ async function readFlockAudience(flockId, actorId, opts = {}) {
   return { members: members.rows.map((m) => m.user_id), invited, invisible };
 }
 
-// Block-aware alternative to a flock-room broadcast: emits to each accepted member
-// individually, skipping anyone blocked either way with the actor.
+// Reaches each accepted member, skipping anyone blocked either way with the actor.
 async function emitToFlockExcludingBlocked(io, flockId, actorId, event, payload, opts = {}) {
   const audience = opts.audience || await readFlockAudience(flockId, actorId, opts);
   const invisible = new Set(audience.invisible);
@@ -596,9 +528,7 @@ async function emitToFlockExcludingBlocked(io, flockId, actorId, event, payload,
   }
 }
 
-// A reply's quote has its own audience, answered once here for both flock send
-// paths: send_message below and its REST twin, POST /api/flocks/:id/messages in
-// routes/messages.js, which imports this rather than spelling the rule twice.
+// Who may see a reply's quote, for this file and POST /api/flocks/:id/messages.
 async function replyCopies(message, quoted) {
   const quotedSenderId = quoted ? quoted.sender_id : null;
   if (!message.reply_to || !quotedSenderId) return () => message;
@@ -620,8 +550,7 @@ function quoteWithheld(message) {
 async function announceFlockShareEnded(io, sharerId, rawFlockId, opts = {}) {
   const flockId = asId(rawFlockId);
   if (!io || flockId === null || sharerId === null || sharerId === undefined) return [];
-  // Before the first await, so a tick already reading its roster is dropped
-  // rather than posting the position after this stop (markShareEnded).
+  // Before the first await, so a tick already reading its roster is dropped.
   markShareEnded(flockId, sharerId);
   const told = new Set(takePinHolders(flockId, sharerId));
   if (opts.audience) {
@@ -657,16 +586,12 @@ async function announceFlockShareEnded(io, sharerId, rawFlockId, opts = {}) {
   return [...told];
 }
 
-// A deleted plan takes every pin shown in it off every map. The delete paths
-// in routes/flocks.js call this once the delete has committed, when the
-// roster is already gone, so it is the recorded holders alone: everyone this
-// process handed a position in that plan to. Synchronous and query-free, and
-// it never throws, because its callers have already committed the delete.
+// Called once a delete has committed, when the roster is gone, so it tells the recorded holders.
+// Never throws.
 function announceFlockSharesEnded(io, rawFlockId) {
   const flockId = asId(rawFlockId);
   if (!io || flockId === null) return;
-  // Every share in the plan, recorded or not: a first tick still reading its
-  // roster has no holders yet and must not post after the delete.
+  // Even with no holders recorded: a first tick may still be reading its roster.
   markShareEnded(flockId, null);
   const bySharer = flockPinHolders.get(flockId);
   if (!bySharer) return;
@@ -699,18 +624,10 @@ async function emitToFlockMembers(io, flockId, event, payload, recipients) {
   return ids;
 }
 
-// Migration 065. Four writers, and they are here rather than in
-// routes/messages.js for one reason: a receipt names a PERSON to other people,
-// so every one of them ends in a block-aware fan-out, and the block-aware
-// fan-out lives in this file. Both transports call these, so the REST door and
-// the socket door cannot answer the same question two different ways — the
-// rule the image constants at the top of this file already follow.
+// Receipts (migration 065). Both the REST and the socket paths go through these, and each ends in a
+// block-aware fan-out.
 
-/**
- * Whether an emit reached a device, the only way the server can ask. Answers false for anything it
- * cannot inspect: a false no costs a receipt that arrives a moment later from the recipient's own
- * client, and a false yes is a receipt that was never true.
- */
+// False for anything it cannot inspect: a false no costs a moment, a false yes is a false receipt.
 function deliveredToLiveSocket(io, userId) {
   try {
     return isUserOnline(io, userId);
@@ -719,10 +636,7 @@ function deliveredToLiveSocket(io, userId) {
   }
 }
 
-// The receipt event the flock side emits. One shape from every writer, so a
-// client can merge on userId: `name` rides when the caller has it (the roster
-// read has names, a send-time delivery sweep does not) and a client that
-// already holds the roster from GET /flocks/:id/messages never needs it.
+// One shape from every writer, so a client can merge on userId. `name` is optional.
 function flockReadPayload(flockId, userId, name, row) {
   return {
     flockId: Number(flockId),
@@ -734,13 +648,7 @@ function flockReadPayload(flockId, userId, name, row) {
   };
 }
 
-/**
- * The reader's own delivery watermark, moved forward only.
- *
- * Membership is the UPDATE's own predicate, the same shape as unsend and the
- * read cursor in routes/messages.js, so there is no check-then-act window and
- * a non-member simply moves nothing.
- */
+// Forward only. Membership is the UPDATE's own predicate, so a non-member moves nothing.
 async function markFlockDelivered(io, flockId, readerId, readerName, upToId) {
   const id = asId(flockId);
   const upTo = asId(upToId);
@@ -782,27 +690,19 @@ async function markFlockOpened(io, flockId, readerId, readerName, upToId) {
   return result.rows[0];
 }
 
-// The DM receipt predicates. A DM has one recipient, so the receipt is a
-// property of the row rather than a watermark — and the row's own visibility
-// rules ride with it: a taken-down or unsent message is gone from every read
-// path in routes/messages.js, so it must not generate a receipt either.
+// A taken-down or unsent message is gone from every read, so it makes no receipt either.
 const DM_RECEIPT_SCOPE = `
       receiver_id = $1 AND sender_id = $2
   AND COALESCE(is_hidden, false) = false AND sender_deleted_at IS NULL
   AND ($3::int IS NULL OR id <= $3)`;
 
-/**
- * Mark DMs from `senderId` to `receiverId` delivered, and tell the sender. The block check is
- * inside and fails closed, because four places call this. `opts.blockChecked` is for a caller that
- * has just run isBlockedBetween on this pair.
- */
+// The block check fails closed. opts.blockChecked is for a caller that has just run it on this
+// pair.
 async function markDmDelivered(io, receiverId, senderId, upToId, opts = {}) {
   if (!receiverId || !senderId || Number(receiverId) === Number(senderId)) return [];
   if (!opts.blockChecked && await isBlockedBetween(receiverId, senderId)) return [];
   const upTo = upToId == null ? null : asId(upToId);
   if (upToId != null && upTo === null) return [];
-  // `opened_at IS NULL` adds no filtering: markDmOpened is the only writer of opened_at
-  // and sets delivered_at with it, so an undelivered row is always unopened.
   const result = await pool.query(
     `UPDATE direct_messages SET delivered_at = NOW()
       WHERE ${DM_RECEIPT_SCOPE} AND delivered_at IS NULL AND opened_at IS NULL
@@ -811,8 +711,7 @@ async function markDmDelivered(io, receiverId, senderId, upToId, opts = {}) {
   );
   const ids = result.rows.map((r) => r.id);
   if (ids.length && io) {
-    // To the SENDER's room and nowhere else. The receipt is the sender's fact
-    // about their own message; the reader already knows they received it.
+    // To the sender's room only.
     io.to(`user:${senderId}`).emit('dm_delivered', {
       withUserId: Number(receiverId),
       messageIds: ids,
@@ -844,30 +743,24 @@ async function markDmOpened(io, receiverId, senderId, upToId, opts = {}) {
   return ids;
 }
 
-// The sockets with a venue's public reviews and promotions on screen, so a moderator's takedown
-// (routes/admin.js) can remove one from every open card. Not `venue:{placeId}`, the crowd room,
-// which holds different people.
+// The sockets with a venue's reviews and promotions on screen, so a takedown can clear them. Not
+// the crowd room.
 const VENUE_CONTENT_ROOM = (placeId) => `venue_content:${placeId}`;
 
-// Returns whether it emitted, so a caller (and a test) can tell "delivered to an empty
-// room" from "refused to build a room name".
+// Returns whether it emitted.
 function emitToVenueContentViewers(io, placeId, event, payload) {
   if (!io || !isPlaceIdShaped(placeId)) return false;
   io.to(VENUE_CONTENT_ROOM(placeId)).emit(event, payload);
   return true;
 }
 
-// Guest RSVPs come in over an UNAUTHENTICATED share link (routes/guest.js), so
-// there is no connected socket to broadcast from — the REST route calls this.
+// Guests have no socket, so routes/guest.js calls this.
 async function broadcastGuestRsvp(io, flockId, payload) {
   return emitToFlockMembers(io, flockId, 'guest_rsvp', payload);
 }
 
-// Each option in a DM vote carries the deal that person would see on the venue's page
-// (routes/venues.js voteDealsFor): a drink deal reaches only somebody known to be 21, whoever cast
-// the vote.
-// dm_vote_venue and the REST twins in routes/messages.js all use this, so the two transports agree.
-// Answers a function from a person's id to the tally as that person is sent it.
+// Answers a function from a person's id to the tally they are sent: a drink deal reaches only
+// somebody known to be 21.
 async function dmVotesFor(rows, viewerIds) {
   const dealsOf = await voteDealsFor(rows, viewerIds);
   return (viewerId) => {
@@ -879,10 +772,8 @@ async function dmVotesFor(rows, viewerIds) {
   };
 }
 
-// The DM vote tally, for the three doors that send it: GET and POST /api/dm/:userId/venue-votes and
-// dm_vote_venue below. One row a venue name, with who voted twice, in the same order: `voters`, the
-// names (all that a client from before 2026-11-17 reads), and `voter_ids`, which the DM screen
-// finds your own vote by, since two people can share a name.
+// `voters` holds names, all that older clients read; `voter_ids` finds your own vote when two
+// people share a name.
 const DM_VOTE_TALLY_SQL = `
   SELECT venue_name, MIN(venue_id) FILTER (WHERE venue_id IS NOT NULL) AS venue_id, COUNT(*)::int AS vote_count,
          ARRAY_AGG(u.name ORDER BY vv.id) AS voters, ARRAY_AGG(u.id ORDER BY vv.id) AS voter_ids
@@ -929,8 +820,6 @@ function registerHandlers(io, socket) {
     socket.on('disconnect', () => clearInterval(sessionTimer));
   }
 
-  // --- Flock room management ---
-
   socket.on('join_flock', async (rawFlockId) => {
     if (!allowEvent(socket, 'join_flock', 20, 10_000)) return;
     try {
@@ -975,12 +864,7 @@ function registerHandlers(io, socket) {
     forgetPresence(key, socket.id);
   });
 
-  // The subscription itself is now gated too, because "no authorization at all"
-  // is the wrong default even for public data:
-  //   - the id must LOOK like a Google place id, and
-  //   - it must name a venue this system actually knows about, so a socket
-  //     cannot mint arbitrary room names (Socket.io keeps a map entry per
-  //     room) or silently prepare to receive whatever a future event adds.
+  // Only a known venue, so a socket cannot mint arbitrary room names.
   const venueRooms = new Set(); // insertion ordered — oldest is evicted first
   socket.on('join_venue', async (data) => {
     if (!allowEvent(socket, 'join_venue', 30, 10_000)) return;
@@ -1005,12 +889,7 @@ function registerHandlers(io, socket) {
     socket.leave(`venue:${placeId}`);
   });
 
-  // Deliberately a SECOND subscription rather than a flag on join_venue: see
-  // the note above emitToVenueContentViewers for why the crowd room is the
-  // wrong set of people. A client joins this one when it opens a venue card
-  // that is holding reviews or promotions and leaves it when that card closes
-  // or changes venue, so the room's membership is the set of screens a takedown
-  // can actually retract from.
+  // Not a flag on join_venue: the crowd room holds different people.
   const venueContentRooms = new Set(); // insertion ordered — oldest evicted first
   socket.on('join_venue_content', async (data) => {
     if (!allowEvent(socket, 'join_venue_content', 30, 10_000)) return;
@@ -1028,17 +907,13 @@ function registerHandlers(io, socket) {
     socket.join(VENUE_CONTENT_ROOM(placeId));
   });
 
-  // No shape check on the way out, as in leave_venue: leaving a room you never joined does nothing,
-  // and refusing would strand a socket in a room it wanted to drop. The bare-string form is
-  // accepted because join accepts it.
+  // No shape check: refusing would strand a socket in a room it wants to leave.
   socket.on('leave_venue_content', (data) => {
     const placeId = typeof data === 'string' ? data : data?.placeId;
     if (!placeId) return;
     venueContentRooms.delete(placeId);
     socket.leave(VENUE_CONTENT_ROOM(placeId));
   });
-
-  // --- Real-time messaging ---
 
   socket.on('send_message', async (data) => {
     try {
@@ -1057,8 +932,7 @@ function registerHandlers(io, socket) {
         socket.emit('error', { message: 'That flock could not be found.' });
         return;
       }
-      // Text or an image, the rule routes/messages.js has. The message_type label decides nothing:
-      // a photo without it is still a photo, and the label with no image is an empty message.
+      // The message_type label decides nothing.
       const imageCheck = checkInboundImage(image_url);
       if (!message_text && !imageCheck) {
         socket.emit('error', { message: EMPTY_MESSAGE });
@@ -1076,15 +950,13 @@ function registerHandlers(io, socket) {
       const allowedTypes = ['text', 'venue_card', 'image'];
       const safeType = allowedTypes.includes(message_type) ? message_type : 'text';
 
-      // The FREE image refusals (format, size) stay ahead of the membership query below,
-      // matching the REST twin where the validator chain runs before any query.
+      // The free refusals (format, size) come before any query.
       if (imageCheck && !imageCheck.ok) {
         socket.emit('error', { message: imageCheck.message });
         return;
       }
 
-      // Before image moderation, as in routes/messages.js: somebody who cannot deliver the
-      // message must not be able to spend a paid Vision call on it.
+      // Before image moderation, so a non-member cannot spend a paid Vision call.
       const membership = await pool.query(
         "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
         [flockId, user.id]
@@ -1102,8 +974,8 @@ function registerHandlers(io, socket) {
       const storedClientId = earlier ? null : clientId;
 
       if (imageCheck) {
-        // The REST side is metered by imageSpendLimiter in server.js, and
-        // __tests__/imageSpendLimits.test.js fails if one number moves without the other.
+        // The same number as imageSpendLimiter in server.js, checked by
+        // __tests__/imageSpendLimits.test.js.
         if (!allowEvent(socket, 'send_image', 10, 60_000)) {
           socket.emit('error', { message: 'Slow down a moment.' });
           return;
@@ -1114,8 +986,7 @@ function registerHandlers(io, socket) {
           return;
         }
       }
-      // The thumbnail rides only when its full image passed; moderated like
-      // it, dropped on any failure. routes/messages.js documents the rule.
+      // Moderated like its image, and dropped on any failure.
       let safeThumb = null;
       if (imageCheck) {
         const rawThumb = readImageThumb(data && data.thumb_url);
@@ -1127,8 +998,6 @@ function registerHandlers(io, socket) {
         }
       }
 
-      // Venue cards carry sender-controlled text and photo URLs — same
-      // sanitizing as the REST path.
       const venueCheck = sanitizeVenueData(venue_data);
       if (!venueCheck.ok) {
         socket.emit('error', { message: VENUE_REJECTED_MESSAGE });
@@ -1144,8 +1013,7 @@ function registerHandlers(io, socket) {
         return;
       }
       if (replyToId) {
-        // sender_banned rides in the same statement for replyCopies below: a
-        // banned author's words are withheld from every live copy.
+        // A banned author's words are withheld from every live copy (replyCopies).
         const replyResult = await pool.query(
           `SELECT m.id, m.message_text, m.message_type, m.sender_id, u.name AS sender_name,
                   u.is_banned IS TRUE AS sender_banned
@@ -1163,8 +1031,7 @@ function registerHandlers(io, socket) {
         }
       }
 
-      // A ban disconnects the banned account's sockets, but a handler already running
-      // carries on.
+      // A ban drops the sockets, but a handler already running carries on.
       if (imageCheck) {
         const senderBan = await pool.query('SELECT 1 FROM users WHERE id = $1 AND is_banned IS TRUE', [user.id]);
         if (senderBan.rows.length > 0) {
@@ -1173,8 +1040,6 @@ function registerHandlers(io, socket) {
         }
       }
 
-      // Persist to database (membership was verified above, before the billed
-      // image screen)
       const result = await pool.query(
         `INSERT INTO messages (flock_id, sender_id, message_text, message_type, venue_data, image_url, thumb_url, reply_to_id, client_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -1186,8 +1051,6 @@ function registerHandlers(io, socket) {
           message_text,
           safeType,
           venueCheck.data ? JSON.stringify(venueCheck.data) : null,
-          // imageCheck is non-null exactly when a (validated, moderated) image is
-          // present.
           imageCheck ? sanitizeStoredImage(image_url) : null,
           safeThumb,
           replyToId,
@@ -1204,19 +1067,15 @@ function registerHandlers(io, socket) {
       // The thumbnail, not the photo, on every copy that follows.
       const message = toLiveImageShape(result.rows[0]);
       message.sender_name = user.name;
-      // Oversized base64 avatars fan out to every member on every message —
-      // drop them from the payload instead of amplifying them
+      // A large base64 avatar would go to every member with every message.
       message.sender_image =
         (user.profile_image_url && user.profile_image_url.length <= 12000)
           ? user.profile_image_url
           : null;
       message.reactions = [];
       if (replyRow) {
-        // sender_banned is not part of the quote's shape; sender_id is, on
-        // this path, the REST twin and the history read alike, so a live
-        // reply and a reloaded one are the same five fields. The client reads
-        // it to take a blocked person's words out of a quote of a message it
-        // never loaded (routes/messages.js, the history hydrate, says more).
+        // The same five fields as the REST twin and the history read. The client uses sender_id to
+        // hide a blocked person's words.
         message.reply_to = {
           id: replyRow.id,
           message_text: replyRow.message_text,
@@ -1236,27 +1095,21 @@ function registerHandlers(io, socket) {
           [flockId, user.id]
         );
         const invisible = new Set(await getInvisibleUserIds(user.id));
-        // A quote is a second path to a blocked or banned member's words, and it needs
-        // its own answer here because the fan-out below sends ONE payload object to
-        // everybody.
+        // A quote is a second path to a blocked or banned member's words.
         const [copyForSend, stillMember] = await Promise.all([
           replyCopies(message, replyRow),
           verifyMembership(flockId, user.id),
         ]);
         copyFor = copyForSend;
         const preview = (message_text || '').substring(0, 100);
-        // The echo carries 'sent' and only the echo does: the fan-out copies
-        // below reach people this message is not from, and a receipt on
-        // somebody else's row is a receipt about nothing. Same rule as the
-        // REST twin in routes/messages.js.
+        // Only the echo carries 'sent': a receipt on somebody else's row means nothing.
         const echo = ownEcho(copyFor(user.id), clientId, { status: 'sent' });
         if (stillMember) io.to(`user:${user.id}`).emit('new_message', echo);
         else socket.emit('new_message', echo);
         for (const m of members.rows) {
           if (invisible.has(m.user_id)) continue;
           io.to(`user:${m.user_id}`).emit('new_message', copyFor(m.user_id));
-          // Floating promise: a rejection here is an UNHANDLED rejection, which Node 18+
-          // turns into a process exit — the enclosing try only catches what it awaits.
+          // Not awaited, so an uncaught rejection here would end the process.
           pushIfOfflineDebounced(io, m.user_id,
             `${user.name} in ${flockName}`,
             preview,
@@ -1264,12 +1117,8 @@ function registerHandlers(io, socket) {
           ).catch(() => {});
         }
 
-        // DELIVERY, on the way out — the socket twin of the block in
-        // routes/messages.js, and the same three rules. A member with a live
-        // socket just took the emit, so the bytes reached a device. One UPDATE
-        // over the online members, not one per member. The receipt goes to the
-        // sender alone, because telling the rest of the room would need each
-        // reader's own block list and the sender's is already in hand.
+        // A member with a live socket has the bytes, so they count as delivered. One UPDATE for all
+        // of them, told to the sender alone.
         try {
           const online = members.rows
             .map((m) => m.user_id)
@@ -1294,9 +1143,7 @@ function registerHandlers(io, socket) {
       } catch (fanoutErr) {
         // The message is persisted; other members get it from history on refresh.
         console.error('Message fan-out error (flock msg):', fanoutErr.message);
-        // The sending socket only, as before: in this state every other device, the
-        // sender's own included, reads the row from history the way the rest of the flock
-        // does.
+        // Every other device reads the row from history.
         socket.emit('new_message', ownEcho(copyFor ? copyFor(user.id) : quoteWithheld(message), clientId));
         socket.emit('error', { message: 'Message saved, but live delivery is delayed.' });
       }
@@ -1306,10 +1153,7 @@ function registerHandlers(io, socket) {
     }
   });
 
-  // --- Typing indicators ---
-
-  // The flocks and DM peers this socket has said "typing" to and not yet "stopped", so
-  // the disconnect below can say it for them.
+  // So the disconnect can say "stopped typing" for this socket.
   const typingInFlocks = new Set();
   const typingToPeers = new Set();
 
@@ -1318,8 +1162,7 @@ function registerHandlers(io, socket) {
     const flockId = asId(rawFlockId);
     if (flockId === null) return;
     if (!(await verifyMembership(flockId, user.id))) return;
-    // A socket that went while the check was awaited has no disconnect left to
-    // take this back, so it announces nothing.
+    // A socket that went during the check has no disconnect left to take this back.
     if (socket.disconnected) return;
     typingInFlocks.add(flockId);
     await emitToFlockExcludingBlocked(io, flockId, user.id, 'user_typing', {
@@ -1341,10 +1184,7 @@ function registerHandlers(io, socket) {
     });
   });
 
-  // --- Location sharing ---
-
-  // The flocks this socket has sent a position into, so the disconnect can end those
-  // shares whether or not the socket still holds the flock's room.
+  // So the disconnect ends these shares even when the socket has left the room.
   const flocksSharedHere = new Set();
 
   socket.on('update_location', async (data) => {
@@ -1353,23 +1193,19 @@ function registerHandlers(io, socket) {
       const { lat, lng } = data || {};
       const flockId = asId(data?.flockId);
 
-      // See isLatLng: `typeof NaN === 'number'`, and NaN or Infinity would reach every member's map
-      // as a JSON `null`.
+      // NaN and Infinity are numbers, and would reach every map as null.
       if (flockId === null || !isLatLng(lat, lng)) return;
-      // Where this share stood when the tick arrived: a stop announced while the reads
-      // below are awaited moves it, and the tick is then dropped (markShareEnded has
-      // why).
+      // A stop announced during the reads below moves this, and the tick is dropped
+      // (markShareEnded).
       const endMark = shareEndMark(flockId, user.id);
       if (!(await verifyMembership(flockId, user.id))) {
-        // Whoever is still recorded as holding this pin is told now, from memory, so a
-        // stranger's position for a flock they never shared in costs nothing.
+        // Told from memory, so a non-member's tick costs no query.
         await announceFlockShareEnded(io, user.id, flockId, { roster: false });
         return;
       }
 
-      // No cache here on purpose. dm_share_location may keep its pair for 30 seconds because
-      // creating a block clears that cache; a map private to this file would keep sending exact
-      // coordinates to somebody just blocked, or to somebody who just left the plan.
+      // No cache on purpose: a stale one would send exact coordinates to somebody just blocked, or
+      // gone from the plan.
       const [members, invisibleIds] = await Promise.all([
         pool.query(
           "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'accepted' AND user_id != $2",
@@ -1380,20 +1216,16 @@ function registerHandlers(io, socket) {
       const invisible = new Set(invisibleIds);
       // The stop already carries it (member_stopped_sharing below).
       const payload = { userId: user.id, name: user.name, lat, lng, flockId, timestamp: Date.now() };
-      // A position may say what the person is doing with it: intent ('omw' or
-      // 'need_ride'), how they are travelling (walk / drive / transit) and, for a car,
-      // spare seats.
+      // Optional: intent, how they are travelling and, for a car, spare seats.
       const travel = data && typeof data === 'object' ? data : {};
       if (travel.intent === 'omw' || travel.intent === 'need_ride') payload.intent = travel.intent;
       if (travel.mode === 'walk' || travel.mode === 'drive' || travel.mode === 'transit') payload.mode = travel.mode;
       if (payload.mode === 'drive' && Number.isInteger(travel.seats) && travel.seats >= 0 && travel.seats <= 8) {
         payload.seats = travel.seats;
       }
-      // The socket may have gone while the reads above were awaited, the race
-      // dm_share_location guards against the same way.
+      // The socket may have gone during the reads above.
       if (socket.disconnected) return;
-      // And the same race with every other way a share ends: the sharer's own stop, their
-      // leaving the plan, the plan being deleted.
+      // So may the share: a stop, a leave or a deleted plan.
       if (shareEndMark(flockId, user.id) !== endMark) return;
       const audience = [];
       for (const m of members.rows) {
@@ -1415,8 +1247,7 @@ function registerHandlers(io, socket) {
     const flockId = asId(data?.flockId);
     if (flockId === null) return;
     flocksSharedHere.delete(flockId);
-    // Marked before the membership check below is awaited, so a tick already
-    // in flight is dropped from this moment, not from when the stop goes out.
+    // Before the await, so a tick already in flight is dropped now.
     markShareEnded(flockId, user.id);
     try {
       // A lookup that fails reads as "not a member", which still tells the holders.
@@ -1432,8 +1263,6 @@ function registerHandlers(io, socket) {
     }
   });
 
-  // --- Direct Messages (real-time) ---
-
   // Join a personal DM room so we can receive DMs
   socket.join(`user:${user.id}`);
 
@@ -1448,13 +1277,10 @@ function registerHandlers(io, socket) {
       // Echo matching only, and only on the sender's copy; see readClientId.
       const clientId = readClientId(data.client_id);
 
-      // The id has to be a whole number and somebody else's. The relationship check is the same one
-      // POST /api/dm/:userId makes; the socket is the path the app sends on.
+      // The same relationship check as POST /api/dm/:userId.
       const receiverId = asId(data?.receiverId);
       if (receiverId === null || receiverId === user.id) return;
 
-      // Same "text or an image" rule as the flock path above, for the same reasons — and
-      // these two refusals now SAY something.
       const dmImageCheck = checkInboundImage(image_url);
       if (!text && !dmImageCheck) {
         socket.emit('error', { message: EMPTY_MESSAGE });
@@ -1472,8 +1298,7 @@ function registerHandlers(io, socket) {
       }
       // An accepted friendship, or a conversation that already exists.
       if (!(await hasDmRelationship(user.id, receiverId))) {
-        // With the send's own id, so the app knows WHICH message to put on a
-        // friend request instead (POST /api/friends/request).
+        // The send's own id, so the app knows which message to put on a friend request.
         socket.emit('error', { message: NOT_CONNECTED_MESSAGE, ...(clientId ? { client_id: clientId } : {}) });
         return;
       }
@@ -1498,9 +1323,8 @@ function registerHandlers(io, socket) {
           socket.emit('error', { message: dmImageCheck.message });
           return;
         }
-        // POST /api/dm/:userId meters images too (imageSpendLimiter in server.js, keyed on the
-        // account and sized off the literals below). Keep this and the flock-chat send above the
-        // same: __tests__/imageSpendLimits.test.js checks.
+        // The same number as imageSpendLimiter in server.js, checked by
+        // __tests__/imageSpendLimits.test.js.
         if (!allowEvent(socket, 'send_image', 10, 60_000)) {
           socket.emit('error', { message: 'Slow down a moment.' });
           return;
@@ -1520,8 +1344,6 @@ function registerHandlers(io, socket) {
       let replyRow = null;
       if (reply_to_id !== undefined && reply_to_id !== null && replyToId === null) return;
       if (replyToId) {
-        // sender_id, the quoted author's, rides on the quote as it does on the
-        // REST twin and the history read (routes/messages.js says why).
         const replyResult = await pool.query(
           `SELECT dm.id, dm.message_text, dm.sender_id, u.name AS sender_name
            FROM direct_messages dm JOIN users u ON u.id = dm.sender_id
@@ -1546,8 +1368,7 @@ function registerHandlers(io, socket) {
         return;
       }
 
-      // The thumbnail, under the same rule as every other door: moderated
-      // like its image, dropped on any failure, never fatal.
+      // Moderated like its image, and dropped on any failure.
       let dmSafeThumb = null;
       if (dmImageCheck) {
         const rawThumb = readImageThumb(data && data.thumb_url);
@@ -1559,9 +1380,8 @@ function registerHandlers(io, socket) {
         }
       }
 
-      // Asked again after the image check, which can take seconds: the recipient may have
-      // blocked the sender, or either may have been banned, in that time. POST /api/dm/:userId
-      // does the same.
+      // Asked again: the image check can take seconds, and somebody may have blocked or been banned
+      // since.
       if (dmImageCheck && await isBlockedOrBannedBetween(user.id, receiverId)) {
         socket.emit('error', { message: 'You can no longer message this user.' });
         return;
@@ -1588,8 +1408,7 @@ function registerHandlers(io, socket) {
         return;
       }
 
-      // This row IS the relationship (hasDmRelationship counts an existing DM), so the
-      // cached "not connected" from a moment ago is now wrong.
+      // This row is the relationship, so the cached "not connected" is now wrong.
       invalidateDmRelationshipCache(user.id, receiverId);
 
       // The thumbnail, not the photo, on both copies below (toLiveImageShape).
@@ -1608,8 +1427,7 @@ function registerHandlers(io, socket) {
       // And to the whole SENDING ACCOUNT, not this socket alone.
       io.to(`user:${user.id}`).emit('new_dm', ownEcho(msg, clientId, { status: 'sent' }));
 
-      // The dm_delivered receipt lands on the sender's room after their own new_dm echo,
-      // which is the order the client needs to have a row to attach it to.
+      // After the sender's own new_dm echo, so the client has a row to attach it to.
       if (deliveredToLiveSocket(io, receiverId)) {
         markDmDelivered(io, receiverId, user.id, msg.id, { blockChecked: true })
           .catch((e) => console.error('DM delivery receipt error:', e.message));
@@ -1624,8 +1442,6 @@ function registerHandlers(io, socket) {
       ).catch(() => {});
     } catch (err) {
       console.error('send_dm error:', err);
-      // send_message says so; this one swallowed it, and the sender waited out
-      // the echo timer with no reason.
       socket.emit('error', { message: 'Failed to send message' });
     }
   });
@@ -1650,8 +1466,7 @@ function registerHandlers(io, socket) {
       const u1 = Math.min(user.id, receiverId);
       const u2 = Math.max(user.id, receiverId);
 
-      // One transaction, serialized on the pair+voter
-      // with an advisory lock.
+      // Serialized on the pair and the voter with an advisory lock.
       const dmVoteClient = await pool.connect();
       try {
         await dmVoteClient.query('BEGIN');
@@ -1683,21 +1498,17 @@ function registerHandlers(io, socket) {
 
       const votes = await pool.query(DM_VOTE_TALLY_SQL, [u1, u2]);
 
-      // `withUserId` names the OTHER side of the conversation this tally belongs to, and
-      // it is therefore different for each recipient.
+      // `withUserId` names the other side, so it differs for each recipient.
       const votesOf = await dmVotesFor(votes.rows, [receiverId, user.id]);
       const tally = { voter: { userId: user.id, name: user.name }, venue_name };
       socket.to(`user:${receiverId}`).emit('dm_new_vote', { ...tally, votes: votesOf(receiverId), withUserId: user.id });
-      // The account's room and not this socket: the voter's other devices
-      // hear it no other way. The two payloads differ, because each side is told who the other side
-      // is.
+      // The account's room, or the voter's other devices would not hear it.
       io.to(`user:${user.id}`).emit('dm_new_vote', { ...tally, votes: votesOf(user.id), withUserId: receiverId });
     } catch (err) {
       console.error('dm_vote_venue error:', err);
     }
   });
 
-  // DM pin venue (real-time sync)
   socket.on('dm_pin_venue', async (data) => {
     try {
       if (!allowEvent(socket, 'dm_pin_venue', 20, 10_000)) return;
@@ -1705,20 +1516,17 @@ function registerHandlers(io, socket) {
       const receiverId = asId(data?.receiverId); // not parseInt, which reads "7abc" as 7
       if (receiverId === null || receiverId === user.id || !venue_name) return;
       if (await isBlockedBetween(user.id, receiverId)) return;
-      // dm_pinned_venues upserts on the (user1, user2) pair, so
-      // without this a stranger could overwrite two other people's pinned venue.
+      // Without this a stranger could overwrite two other people's pinned venue.
       if (!(await hasDmRelationship(user.id, receiverId))) return;
       const u1 = Math.min(user.id, receiverId);
       const u2 = Math.max(user.id, receiverId);
       const safeName = stripHtml(typeof venue_name === 'string' ? venue_name.trim() : '').slice(0, 255);
       const safeVenueId = typeof venue_id === 'string' ? venue_id.slice(0, 256) : null;
-      // Same screen + photo-proxy-only rule as venue cards. Google's
-      // text is screened as Google's text; see moderateVenueText.
+      // Google's text is screened as Google's text (moderateVenueText).
       if (!moderateVenueText(safeName, safeVenueId).allowed) return;
       const safeAddress = typeof venue_address === 'string' ? stripHtml(venue_address.trim()).slice(0, 512) : null;
       if (safeAddress && !moderateVenueText(safeAddress, safeVenueId).allowed) return;
-      // venue_rating is NUMERIC(2,1): 9.9 is the column's ceiling and Google's scale ends
-      // at 5.
+      // venue_rating is NUMERIC(2,1).
       const safeRating = Number.isFinite(venue_rating) && venue_rating >= 0 && venue_rating <= 5 ? venue_rating : null;
       const safePhoto = safeVenuePhotoUrl(venue_photo_url);
 
@@ -1755,8 +1563,7 @@ function registerHandlers(io, socket) {
     if (!(await hasDmRelationshipCached(user.id, receiverId))) return;
     // A dead socket registers nothing.
     if (socket.disconnected) return;
-    // The flock tick's race and the flock tick's answer (markShareEnded): the stop marks
-    // the pair, and a position that sees the mark move while it read is not sent.
+    // A stop that arrived during the reads marks the pair, and this position is not sent.
     if (dmShareEndMark(user.id, receiverId) !== endMark) return;
     // Every position tick arrives as this event; the count moves on the first.
     if (!dmSharingWith.has(receiverId)) {
@@ -1776,14 +1583,12 @@ function registerHandlers(io, socket) {
     if (!(await hasDmRelationshipCached(user.id, receiverId))) return;
     // After the two checks, so a mark only ever names a pair that passed them.
     markDmShareEnded(user.id, receiverId);
-    // Withdraw only what this socket added, and stay quiet while another socket of this
-    // account is still feeding the pin.
+    // Quiet while another socket of this account is still sharing.
     if (dmSharingWith.delete(receiverId)) dmShareEnded(user.id, receiverId);
     if (dmShareLive(user.id, receiverId)) return;
     socket.to(`user:${receiverId}`).emit('dm_member_stopped_sharing', { userId: user.id });
   });
 
-  // DM typing indicators
   socket.on('dm_typing', async (data) => {
     if (!allowEvent(socket, 'dm_typing', 60, 10_000)) return;
     const receiverId = asId(data?.receiverId);
@@ -1811,13 +1616,7 @@ function registerHandlers(io, socket) {
     });
   });
 
-  // The `_open` pair is the only thing in the entire backend that may set an
-  // open receipt. Not a history fetch, not a push tap, not the unread cursor
-  // from migration 056, and not presence: a socket in `user:{id}` proves a
-  // connection, and the whole of services/pushHelper.js's presence comment is
-  // about why that is not a person looking. Only a client saying, of itself,
-  // "this thread is on screen" can make this claim, because it is the only
-  // party that knows.
+  // Only a client saying "this thread is on screen" may set an open receipt.
   const RECEIPT_LIMIT = 30;
   const RECEIPT_WINDOW_MS = 10_000;
 
@@ -1825,8 +1624,7 @@ function registerHandlers(io, socket) {
     if (!allowEvent(socket, 'receipt', RECEIPT_LIMIT, RECEIPT_WINDOW_MS)) return;
     const withUserId = asId(data?.withUserId);
     if (withUserId === null) return;
-    // `upToId` is optional and absent means "everything from this person", which is what
-    // a catch-up ack means.
+    // Absent means everything from this person.
     const upToId = data?.upToId == null ? null : asId(data.upToId);
     if (data?.upToId != null && upToId === null) return;
     await markDmDelivered(io, user.id, withUserId, upToId);
@@ -1845,8 +1643,7 @@ function registerHandlers(io, socket) {
     if (!allowEvent(socket, 'receipt', RECEIPT_LIMIT, RECEIPT_WINDOW_MS)) return;
     const flockId = asId(data?.flockId);
     const upToId = asId(data?.upToId);
-    // A flock watermark has no "everything" form: it is an id, so an absent or
-    // unreadable one is nothing to record rather than a sweep of the thread.
+    // A flock watermark is an id, so an unreadable one records nothing.
     if (flockId === null || upToId === null) return;
     await markFlockDelivered(io, flockId, user.id, user.name, upToId);
   });
@@ -1859,16 +1656,13 @@ function registerHandlers(io, socket) {
     await markFlockOpened(io, flockId, user.id, user.name, upToId);
   });
 
-  // --- Cleanup on disconnect ---
-
   socket.on('disconnect', async (reason) => {
     // First and synchronous, so the line is written even if the cleanup below throws.
     const endedAt = Date.now();
     console.log(`Socket disconnected: user ${user && user.id} reason=${String(reason || 'unknown').slice(0, 40)} life=${Math.round((endedAt - connectedAt) / 1000)}s quiet=${Math.round((endedAt - lastInboundAt) / 1000)}s transport=${(socket.conn && socket.conn.transport && socket.conn.transport.name) || '?'} device=${socket.handshake && socket.handshake.auth && socket.handshake.auth.pushToken ? 'yes' : 'no'}`);
     clearBuckets(socket);
 
-    // The presence bookkeeping is decided FIRST and synchronously, so nothing
-    // about it depends on the block lookup below succeeding.
+    // Decided before any await, so a failed block lookup cannot change it.
     const departures = [];
     for (const [key, users] of roomUsers.entries()) {
       const wasPresent = users.get(socket.id);
@@ -1926,79 +1720,35 @@ function registerHandlers(io, socket) {
 module.exports = {
   registerHandlers,
   emitToFlockExcludingBlocked,
-  // Who may see a reply's quote. routes/messages.js takes it for the REST send,
-  // which delivered the quote to people who could not see its author because
-  // it had its own copy of the fan-out and none of this rule.
   replyCopies,
-  // A row with its quote cut out, for a send whose quote audience could not be
-  // decided: the REST twin answers its sender with it, as this file does.
   quoteWithheld,
-  // routes/messages.js validates the REST body's copy through these rather
-  // than spelling the shape a second time.
   readClientId,
   ownEcho,
-  // A send already stored under its client id (migration 141), asked about by
-  // all four send paths before they store anything.
   earlierSend,
   earlierCopy,
   // A saved name or photo, handed to the account's open connections.
   refreshLiveIdentity,
   // What a reaction may be, for the two add routes in routes/messages.js.
   normalizeEmoji,
-  // The thumbnail-not-photo rule for a freshly stored row, so the REST send
-  // twins fan out the same shape as the socket paths and the history reads.
   toLiveImageShape,
-  // The end of a flock location share, for the ways a share ends outside this
-  // file: routes/flocks.js calls the first once a sharing member's leave has
-  // committed (from the audience it read before the membership row went), and
-  // the second once a plan is deleted. Both read the same record of who was
-  // handed each pin, which lives here with the fan-out that writes it.
   announceFlockShareEnded,
   announceFlockSharesEnded,
   markShareEnded,
-  // A block-aware audience read once, for the leave and the two plan deletes
-  // in routes/flocks.js, which read it under their row lock and announce from
-  // it after their COMMIT.
   readFlockAudience,
-  // For routes/admin.js and routes/billing.js. An event that names an actor goes through
-  // emitToFlockExcludingBlocked instead.
   emitToFlockMembers,
-  // routes/admin.js needs to reach the people holding a venue card,
-  // and the room name is defined here rather than spelled in the route.
   emitToVenueContentViewers,
   VENUE_CONTENT_ROOM,
   broadcastGuestRsvp,
-  // Read receipts (migration 065). The WRITE half lives here because every one
-  // of these ends in a block-aware fan-out and that lives here; routes/messages.js
-  // imports them rather than re-spelling the predicates, the same way it
-  // imports the image constants above. The READ half — which stored fact
-  // becomes which word — is utils/messageStatus.js.
   markFlockDelivered,
   markFlockOpened,
   markDmDelivered,
   markDmOpened,
-  // The delivery signal, wrapped so an uninspectable broadcaster can never
-  // become a claim. routes/messages.js takes it rather than reaching for
-  // isUserOnline itself, so both transports fail the same way.
   deliveredToLiveSocket,
-  // One shape for the flock receipt, from every writer. routes/messages.js
-  // builds one on its send path (where it already holds the moved rows and a
-  // second membership query would buy nothing), so it takes the builder rather
-  // than spelling the keys a second time and drifting.
   flockReadPayload,
-  // A DM's vote tally as each of the two is sent it, each option's deal by
-  // that person's venue page. routes/messages.js answers its GET and POST
-  // /api/dm/:userId/venue-votes through it, so the REST tally and the
-  // dm_new_vote above never tell one person two different things.
   dmVotesFor,
-  // And the tally they are built from, one statement for both transports:
-  // the voters' names for display and their ids, in the same order.
   DM_VOTE_TALLY_SQL,
-  // Exported for tests: the security-relevant decisions, isolated from timers
-  // and from Socket.io.
+  // Exported for tests.
   allowEvent,
-  // The global packet ceiling that sits in front of the per-event
-  // ones, exported so a test can drive it without a real Socket.io socket.
   allowPacket,
   PACKETS_PER_WINDOW,
   PACKET_FLOOD_DISCONNECT,
@@ -2010,13 +1760,9 @@ module.exports = {
   __resetRateLimiters,
   MAX_SOCKETS_PER_USER,
   USER_LIMIT_MULTIPLIER,
-  // server.js sizes the REST body limit from this, so the two transports cannot
-  // drift apart again without someone editing the number they share.
+  // server.js sizes the REST body limit from this.
   CHAT_IMAGE_MAX_BYTES,
   checkInboundImage,
-  // One byte-typer for every chat/story image write path — routes/messages.js
-  // and routes/stories.js import it (never re-implement it), the same way they
-  // import the constants above.
   restampImageMime,
   // What the write paths actually call: restamp, then strip EXIF/XMP/IPTC.
   sanitizeStoredImage,
