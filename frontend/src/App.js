@@ -15166,7 +15166,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   };
 
-  // Which screen the switch above is currently answering with.
   const screenLabel = showModeSelection ? 'modeSelection'
     : showVenueOnboarding ? 'venueOnboarding'
       : currentScreen === 'main' ? `main:${currentTab}`
@@ -15176,12 +15175,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     ? `${screenLabel}#${selectedFlockId}`
     : currentScreen === 'dmDetail' ? `${screenLabel}#${selectedDmId}` : screenLabel;
 
-  // The way out of a crashed screen.
   const leaveCrashedScreen = () => {
     // A remembered rejection outlives the screen.
     rearmLazyScreens();
-    // Only reachable from the fallback, i.e. only after that screen has already failed to
-    // render.
     setShowModeSelection(false);
     setShowVenueOnboarding(false);
     setCurrentTab('home');
@@ -15197,12 +15193,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         role="alert"
         style={{ flex: 1, minWidth: 0, overflowY: 'auto', backgroundColor: 'var(--bg-primary)', padding: '28px 20px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}
       >
-        {/* Centred with auto margins rather than justifyContent, which clips
-            the top of an overflowing child instead of scrolling to it. */}
+        {/* Centred with auto margins: justifyContent clips the top of an overflowing child
+            instead of scrolling to it. */}
         <div style={{ width: '100%', maxWidth: '340px', margin: 'auto' }}>
-          {/* Try again re-arms the chunk, with one exception the boundary reports as newerBuild:
-              the site has moved on and no longer has this file (lib/staleBuild.js), so the card
-              says so and the button reloads. */}
+          {/* newerBuild: the site no longer has this file (lib/staleBuild.js), so the button
+              reloads. */}
           <BirdieStill bird={isChunkLoadError(error) ? WARM_BIRD : undefined} size={96} eager style={{ margin: '0 0 12px' }} />
           <span aria-hidden="true" style={{ display: 'inline-flex', marginBottom: '10px' }}>
             {Icons.alertCircle('var(--text-tertiary)', 20)}
@@ -15268,8 +15263,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               Reference {eventId}
             </p>
           )}
-          {/* Something to do on a broken screen. Collapsed behind its own
-              button, so the failure and the two ways out are read first. */}
           <FloppyBird />
         </div>
       </div>
@@ -15277,8 +15270,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     </>
   );
 
-  // A fallback without that last line strands the user on Discover with no navigation at
-  // all.
+  // Without the navigation here the user is stranded on Discover.
   const exploreCrashFallback = ({ error, reload, reset, newerBuild, componentStack, label }) => (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-primary)' }}>
       <div
@@ -15298,8 +15290,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               ? NEWER_BUILD_NOTE
               : 'Nothing you saved is affected. You can try the map again, or pick another tab.'}
           </p>
-          {/* newerBuild, as on the screen card above: the site no longer has
-              the file Discover asked for, so the button reloads. */}
           {newerBuild ? (
             <button
               type="button"
@@ -15313,8 +15303,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             <button
               type="button"
               className="hit44"
-              /* A no-op for every other crash, because the helper only rebuilds a
-                 poisoned lazy. */
+              // Does nothing for a crash that is not a poisoned lazy.
               onClick={() => { rearmExploreScreen(); rearmMapLibreMapView(); reset(); }}
               style={{ padding: '13px 20px', borderRadius: 'var(--r-md)', border: 'none', backgroundColor: colors.navyBg, color: 'white', fontSize: 'var(--t-label)', fontWeight: '700', cursor: 'pointer' }}
             >
@@ -15335,7 +15324,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               </p>
             </>
           )}
-          {/* No error text here either: see the screen fallback above. */}
           <FloppyBird />
         </div>
       </div>
@@ -15411,7 +15399,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     userLocation,
   };
 
-  // The first six are module-level definitions in this file rather than state.
   const searchResultsOverlayProps = {
     SearchInputLocal,
     DialogBehavior,
@@ -15551,7 +15538,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   return (
     <div style={fullBleed
-      // Real device: the wrapper IS the screen.
+      // Real device: the wrapper is the screen.
       ? { height: '100dvh', backgroundColor: 'var(--bg-primary)', boxSizing: 'border-box', fontFamily: "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }
       : { minHeight: '100vh', backgroundColor: '#1a1a2e', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'calc(20px + var(--notice-h, 0px)) 20px 20px', boxSizing: 'border-box', fontFamily: "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}>
       <style>{`
@@ -15572,18 +15559,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         }
       `}</style>
       <div style={!fullBleed && currentScreen === 'adminRevenue' ? styles.consoleContainer : styles.phoneContainer}>
-        {/* On the device the spacer takes the colour of the header under it (topIsNavy
-            above). */}
+        {/* On the device the spacer takes the colour of the header under it. */}
         {(fullBleed || currentScreen !== 'adminRevenue') && (
           <div style={fullBleed && topIsNavy ? { ...styles.notch, backgroundColor: colors.navyBg } : styles.notch}>
             <div style={styles.notchInner} />
           </div>
         )}
         <div style={styles.content}>
-          {/* The Suspense is inside the layer, so the layer itself stays mounted. What is mounted
-              is the wrapper and not the lazy: "Try again" re-renders this element as it was handed
-              in, so only ExploreScreenView, which reads the binding when it renders, can pick up a
-              re-armed one. */}
+          {/* The Suspense is inside the layer, so the layer stays mounted. The wrapper is
+              mounted and not the lazy, so "Try again" can pick up a re-armed one. */}
           {exploreMounted && (
             <div style={{ position: 'absolute', inset: 0, zIndex: isExploreVisible ? 1 : -1, visibility: isExploreVisible ? 'visible' : 'hidden', pointerEvents: isExploreVisible ? 'auto' : 'none' }}>
               <ErrorBoundary label="screen:explore" resetKey={screenKey} fallback={exploreCrashFallback}>
@@ -15593,15 +15577,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               </ErrorBoundary>
             </div>
           )}
-          {/* Landmark, for "skip to content" and landmark navigation. */}
           <main style={{ display: 'contents' }}>
-            {/* One boundary, every screen the switch can answer with. */}
             <ErrorBoundary label={`screen:${screenLabel}`} resetKey={screenKey} fallback={screenCrashFallback}>
               <ScreenSlot render={renderScreen} />
             </ErrorBoundary>
           </main>
 
-          {/* UGC moderation sheet (report / block) — global so it works from chat + DMs. */}
           {moderationTarget && (
             <React.Suspense fallback={null}>
               <ModerationSheet
@@ -15616,15 +15597,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
                   if (ev.contentType === 'venue_review') setVenueDetailReviews(prev => dropContentById(prev, ev.contentId));
                   if (ev.contentType === 'venue_reply') setVenueDetailReviews(prev => dropReplyById(prev, ev.contentId));
                   if (ev.contentType === 'venue_promotion') setVenueDetailPromos(prev => dropContentById(prev, ev.contentId));
-                  // The server leaves a reported event out of this reader's
-                  // later reads too (GET /public-events), so it stays gone.
+                  // The server leaves a reported event out of this reader's later reads too.
                   if (ev.contentType === 'venue_event') setVenueDetailEvents(prev => dropContentById(prev, ev.contentId));
                 }}
               />
             </React.Suspense>
           )}
 
-          {/* Person card (report / block someone who has posted nothing) */}
           {userProfileTarget && (
             <div
               onClick={closeUserProfile}
@@ -15636,8 +15615,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
                 style={{ width: '100%', maxWidth: '440px', backgroundColor: 'var(--bg-card-solid)', borderTopLeftRadius: '20px', borderTopRightRadius: '20px', overflow: 'hidden', boxShadow: '0 -8px 30px rgba(0,0,0,0.25)', animation: 'sheetRise 280ms cubic-bezier(0.2, 0.8, 0.2, 1)', paddingBottom: 'var(--safe-bottom)' }}
               >
                 <DialogBehavior onClose={closeUserProfile} label={`About ${userProfileTarget.name}`} />
-                {/* The grabber, in a full-width strip a pull down closes the
-                    card from (personSheetDrag). */}
                 <div aria-hidden="true" className="sheet-grab" {...personSheetDrag.handleProps} style={{ padding: '10px 0' }}>
                   <div style={{ width: '38px', height: '4px', borderRadius: '2px', backgroundColor: 'var(--border-default)', margin: '0 auto' }} />
                 </div>
@@ -15730,8 +15707,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             </div>
           )}
 
-          {/* Flock Pro paywall — global sheet, opened by the Birdie meter or Settings.
-          */}
           {paywallTrigger && (process.env.REACT_APP_PURCHASES !== 'off') && (
             <React.Suspense fallback={null}>
               <PaywallSheet
@@ -15748,9 +15723,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             </React.Suspense>
           )}
 
-          {/* The full search results list (components/SearchResultsOverlay.js), fetched on the
-              first ask and warmed at idle. Its state stays here, so a list closed and reopened is
-              the same list. */}
+          {/* Its state stays here, so a list closed and reopened is the same list. */}
           {showSearchResults && (
             <React.Suspense fallback={<SearchResultsSkeleton />}>
               <SearchResultsOverlay {...searchResultsOverlayProps} />
@@ -15758,20 +15731,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           )}
         </div>
       </div>
-      {/* The event detail overlay is in the "overlays" chunk. The gate stays here, because a
-          component mounted unconditionally fetches its chunk on first paint. */}
+      {/* Mounted unconditionally, it would fetch its chunk on first paint. */}
       {eventDetail && (
         <React.Suspense fallback={null}>
           <EventDetailOverlay {...eventDetailOverlayProps} />
         </React.Suspense>
       )}
 
-      {/* aria-live is set per toast type because an error holds until the user dismisses
-          it and should interrupt, while a success is incidental and should wait for a
-          pause. */}
+      {/* aria-live is set per toast type: an error interrupts, a success waits for a pause. */}
       <ToastRegion colors={colors} apiRef={toastApiRef} earlyRef={toastEarlyRef} />
-      {/* A friend's /add/ link: who the code is for, before anything is sent
-          (openFriendLink). */}
+      {/* Who the code is for, before anything is sent. */}
       <FriendCodeSheet
         DialogBehavior={DialogBehavior}
         sheet={friendLinkSheet}
@@ -15790,8 +15759,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       />
       <VerifyEmailSheet {...verifyEmailSheetProps} />
 
-      {/* The friend-code scanner, a full screen of its own beside the chat camera below,
-          never inside the QR tab. */}
+      {/* A full screen of its own, never inside the QR tab. */}
       {qrScannerOpen && (
         <React.Suspense fallback={<QrScannerLoading onClose={closeQrScanner} />}>
           <QrScanner
@@ -15806,14 +15774,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         </React.Suspense>
       )}
 
-      {/* Camera Viewfinder */}
       {showCameraViewfinder && (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: '#000', zIndex: 9999, display: 'flex', flexDirection: 'column', paddingBottom: 'var(--cb-height, 0px)', boxSizing: 'border-box' }}>
           <DialogBehavior onClose={closeCameraViewfinder} label="Camera" />
           <div style={{ padding: 'calc(12px + var(--safe-top)) 16px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'absolute', top: 0, left: 0, right: 0, zIndex: 3 }}>
             <button aria-label="Close the camera" className="hit44" onClick={closeCameraViewfinder} style={{ width: '44px', height: '44px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(0,0,0,0.5)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.x('white', 20)}</button>
-            {/* Torch is drawn only when the track reports it. On iOS Safari and
-                every desktop browser it never appears, which is correct. */}
+            {/* Only when the track reports a torch, which iOS Safari and desktop browsers
+                never do. */}
             {cameraCaps.torch && !cameraReview ? (
               <button aria-label={cameraTorch ? 'Turn the flash off' : 'Turn the flash on'} aria-pressed={cameraTorch} className="hit44" onClick={toggleCameraTorch} style={{ width: '44px', height: '44px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: cameraTorch ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0.5)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 {Icons.zap(cameraTorch ? '#0f172a' : 'white', 20)}
@@ -15821,8 +15788,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             ) : <div style={{ width: '44px' }} />}
           </div>
 
-          {/* objectFit cover on a flex child with minHeight 0 is what keeps it from
-              letterboxing or stretching on a portrait sensor. */}
+          {/* cover with minHeight 0 keeps a portrait sensor from letterboxing or stretching. */}
           <div
             onPointerDown={cameraReview ? undefined : focusCameraAt}
             style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden', cursor: cameraCaps.focus && !cameraReview ? 'crosshair' : 'default' }}
@@ -15834,8 +15800,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               muted
               style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', transform: cameraFacing === 'user' ? 'scaleX(-1)' : 'none' }}
             />
-            {/* The shot under review, laid over the (now stopped) preview at
-                the same crop, so accepting it holds no surprises. */}
+            {/* At the same crop as the preview, so accepting it holds no surprises. */}
             {cameraReview && (
               <img
                 src={cameraReview.dataUrl}
@@ -15846,11 +15811,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             {cameraFocusPoint && (
               <div aria-hidden="true" style={{ position: 'absolute', left: cameraFocusPoint.x - 34, top: cameraFocusPoint.y - 34, width: '68px', height: '68px', borderRadius: 'var(--r-pill)', border: '2px solid rgba(255,255,255,0.9)', boxShadow: '0 0 0 1px rgba(0,0,0,0.35)', pointerEvents: 'none' }} />
             )}
-            {/* Shutter blink. Short, and it only ever runs on a tap. */}
             {cameraShutter && <div aria-hidden="true" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,255,255,0.85)', pointerEvents: 'none' }} />}
           </div>
 
-          {/* Zoom, again only where the track supports it. */}
           {cameraCaps.zoom && !cameraReview && (
             <div style={{ padding: '10px 24px 0', display: 'flex', alignItems: 'center', gap: '10px', backgroundColor: 'rgba(0,0,0,0.6)' }}>
               <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.7)', fontWeight: '500' }}>Zoom</span>
@@ -15886,8 +15849,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             </div>
           ) : (
           <div style={{ padding: '18px 24px calc(28px + var(--safe-bottom))', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)' }}>
-            {/* Straight to the camera roll from inside the camera, so the two
-                photo routes are one decision instead of two screens. */}
+            {/* Straight to the camera roll from inside the camera. */}
             <button aria-label="Choose a photo from your library" className="hit44" onClick={() => {
               const target = showCameraViewfinder;
               closeCameraViewfinder();
@@ -15896,8 +15858,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               {Icons.image('white', 20)}
             </button>
 
-            {/* Press feedback happens on the shutter itself: it shrinks under the finger
-                and springs back. */}
             <button
               aria-label="Take a photo"
               onClick={capturePhoto}
@@ -15917,7 +15877,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         </div>
       )}
 
-      {/* The two money sheets, in a chunk of their own. */}
       {((showPaymentPicker && paymentOptions) || paymentFallback) && (
         <React.Suspense fallback={<div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 9999 }} />}>
           <PaymentSheets
@@ -15938,9 +15897,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         </React.Suspense>
       )}
 
-      {/* The chunk is fetched on the first tap that needs it and warmed at idle. The fallback is
-          the sheet's own scrim, not null: the app already counts the sheet as open, so with nothing
-          painted the map would pan under it and a second tap would open another. */}
+      {/* The fallback is the sheet's own scrim, not null: the app already counts the sheet as
+          open, and a second tap would open another. */}
       {venueDetailModal && (
         <React.Suspense fallback={<div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.85)', zIndex: 9998 }} />}>
           <VenueDetailSheet
@@ -16004,12 +15962,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         </React.Suspense>
       )}
 
-      {/* Rendered above the SOS sheet and outside every screen, because it has to arrive
-          wherever the person happens to be standing in the app. */}
+      {/* Above the SOS sheet and outside every screen: it arrives wherever the person is. */}
       {safetyAlert && (
         <div style={{ position: 'absolute', inset: 0, zIndex: 10100, backgroundColor: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
-          {/* DialogBehavior moves focus in, traps Tab, handles Escape, and restores
-              focus, like every other overlay in the stack. */}
           <DialogBehavior onClose={() => setSafetyAlert(null)} label={`${safetyAlert.name} needs help`} />
           <div role="alertdialog" aria-modal="true" aria-label={`${safetyAlert.name} needs help`} style={{ width: '100%', maxWidth: '340px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', padding: '22px', boxShadow: '0 8px 24px rgba(0,0,0,0.2)', border: '2px solid #b91c1c' }}>
             <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: '0 0 8px' }}>{safetyAlert.name} needs help</h2>
@@ -16021,13 +15976,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
                   ? ' Their trusted contacts have already been emailed.'
                   : ''}
               {safetyAlert.lat === null ? ' They did not share their location.' : ''}
-              {/* The same words the alert email uses for a fix the phone put
-                  wider than a kilometre: an area to search, not a spot. */}
+              {/* As in the alert email: a fix wider than a kilometre is an area to search, not
+                  a spot. */}
               {safetyAlert.lat !== null && safetyAlert.accuracy > SOS_COARSE_FIX_METRES
                 ? ` Their location is approximate. The phone put it within ${sosAccuracyPhrase(safetyAlert.accuracy)}, so treat it as the area to search rather than the spot.`
                 : ''}
-              {/* An alarm sent again without the radius, which the server does
-                  not keep: said as an area too, without a number it lacks. */}
+              {/* Sent again without the radius: an area too, without a number. */}
               {safetyAlert.lat !== null && safetyAlert.approximate === true && !(safetyAlert.accuracy > 0)
                 ? ' Their location is approximate, so treat it as the area to search rather than the spot.'
                 : ''}
@@ -16037,10 +15991,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               <a className="hit44" href="tel:911" style={{ minHeight: '48px', borderRadius: 'var(--r-sm)', backgroundColor: '#b91c1c', color: '#ffffff', fontWeight: '700', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', textDecoration: 'none' }}>
                 {Icons.phone('currentColor', 18)} Call 911
               </a>
-              {/* Apple Maps or Google Maps (components/ui/MapsChooser.js),
-                  pinned at the alarm's position. The pin carries no name: the
-                  Google link never did, and the sender's name next to where
-                  they are in an emergency is not Apple's to receive either. */}
+              {/* The pin carries no name: the sender's name next to where they are in an
+                  emergency is not the map company's to receive. */}
               {safetyAlert.lat !== null && (
                 <button type="button" className="hit44" onClick={() => openMapsChooser({
                   place: { lat: safetyAlert.lat, lng: safetyAlert.lng },
@@ -16067,8 +16019,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       {aiAssistantModal}
       {adminPromptModal}
       <NewDmModal {...newDmModalProps} />
-      {/* spin drives every ring spinner in this file. .skeleton is in index.css, which also paints
-          the screens drawn before this block exists. */}
+      {/* .skeleton is in index.css, which also paints the screens drawn before this block
+          exists. */}
       <style>{`
         @keyframes bounce {
           0%, 100% { transform: translateY(0); }
@@ -16174,12 +16126,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   );
 };
 
-// Why a live session ended, in words.
 const SESSION_END_COPY = {
   session_expired: 'Your session expired. Sign in again to pick up where you left off.',
   session_revoked: 'Your sign-in details changed, so Flock signed you out everywhere. Sign in again.',
   signed_out_everywhere: 'Signed out on every device, this one included. Sign in again to pick up where you left off.',
-  // This is what it says instead when only this phone is out.
+  // When only this phone is out.
   signed_out_here_only: 'Signed out on this phone only. Flock could not be reached to sign out your other devices. Sign in and try Sign out everywhere again when you are back online.',
   account_deleted: 'This account was deleted. Sign in with another one, or make a new account.',
   account_suspended: 'This account is suspended. Email social@flockcorp.com if that looks wrong.',
@@ -16189,18 +16140,15 @@ function sessionEndCopy(reason) {
   return SESSION_END_COPY[reason] || SESSION_END_COPY.session_expired;
 }
 
-// FlockApp reads it from the address bar on the web and from the push router's queue in
-// the iOS shell, so one sentence serves both.
+// From the address bar on the web, and from the push router's queue in the iOS shell.
 const SIGNED_OUT_LINK_NOTES = {
   checkin: 'Sign in and this check-in is saved to your account.',
   invite: 'Sign in and you will be taken straight into the plan you were invited to.',
-  // A friend's /add/ link, from the universal link's queue or from the code
-  // the website's page kept. Shown in the invite note's place.
+  // A friend's /add/ link, shown in the invite note's place.
   addFriend: 'Sign in and you can add the friend who sent this.',
 };
 
-// The page then sends the browser to /?email_verified=<outcome>, one of 1, expired,
-// invalid or error.
+// /?email_verified=<outcome>: 1, expired, invalid or error.
 const EMAIL_VERIFIED_COPY = {
   1: 'Your email is confirmed.',
   expired: 'That confirmation link has expired. Sign in and Flock will send you a new one.',
@@ -16208,15 +16156,11 @@ const EMAIL_VERIFIED_COPY = {
   error: 'We could not confirm your email just now. Open the link again in a minute.',
 };
 
-// Safari holds no session, so the line above sat on a sign-in screen and read
-// as "now sign in here": an account made in the app on 2026-12-11 did exactly
-// that, signed in to the website a minute after confirming, was asked for a
-// date of birth the app never asks for, and spent its first five minutes on
-// the website while the app, already signed in, waited. The way on is back to
-// the app, and the website is still there for somebody who signed up on it.
+// Safari holds no session, so the line above would read as "now sign in here" to somebody already
+// signed in to the app.
 const EMAIL_VERIFIED_SIGNED_OUT_COPY = 'Your email is confirmed. Go back to the Flock app, or sign in here.';
 
-// Read once, at module evaluation, and taken off the address bar as it is read.
+// Read once, at module evaluation, and taken off the address bar.
 function readEmailVerifiedOutcome() {
   if (typeof window === 'undefined' || !window.location) return null;
   try {
@@ -16228,7 +16172,6 @@ function readEmailVerifiedOutcome() {
     if (window.history && typeof window.history.replaceState === 'function') {
       window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash || ''}`);
     }
-    // Fall through to the generic failure rather than to silence.
     return Object.prototype.hasOwnProperty.call(EMAIL_VERIFIED_COPY, outcome) ? outcome : 'error';
   } catch {
     return null;
@@ -16237,16 +16180,13 @@ function readEmailVerifiedOutcome() {
 
 const EMAIL_VERIFIED_OUTCOME = readEmailVerifiedOutcome();
 
-// Never read in a build without a web checkout to come back from: off, and the
-// App Store build (iap), which sells Pro through Apple only
-// (lib/purchasesBuild.js).
+// Never read in a build with no web checkout: off, and the App Store build (iap).
 let PRO_RETURN = (process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap') ? readProReturn() : null;
 
-// Back from Stripe after a venue bought Roost: ?venue_billing=success|manage|cancelled.
-// Same read-once rule, and the same builds; lib/venueBillingReturn.js has the rest.
+// ?venue_billing=success|manage|cancelled, read once and in the same builds
+// (lib/venueBillingReturn.js).
 let VENUE_BILLING_RETURN = (process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap') ? readVenueBillingReturn() : null;
 
-// A boot-time auth rejection, translated.
 function bootSessionCopy(err) {
   if (err?.status === 403 && !err?.data?.emailVerificationRequired) {
     return sessionEndCopy('account_suspended');
@@ -16255,41 +16195,37 @@ function bootSessionCopy(err) {
 }
 
 const FlockApp = () => {
-  // The keyboard's height as --kb-height on <html>, for every sheet and screen with a field.
+  // --kb-height on <html>, for every sheet and screen with a field.
   useKeyboardInset();
   const [authUser, setAuthUser] = useState(null);
-  // /signup deep-links straight to account creation (the marketing site's "Create
-  // account" CTA); every other path, native shell included, opens on sign-in.
+  // /signup opens account creation; every other path, native shell included, opens sign-in.
   const [authScreen, setAuthScreen] = useState(() => {
     if (typeof window === 'undefined') return 'login';
-    // The website's venue card links here; with no session that is the venue
-    // sign-in, not the consumer one with a small link at the bottom.
+    // The website's venue card links here.
     const first = firstAuthScreen(window.location.pathname, window.location.search);
     return first === 'venue' || first === 'setup' ? 'venue-login' : first;
   });
-  // The site's Set up your venue button asks for the register half of the venue sign-in.
+  // The site's Set up your venue button.
   const [venueSetupAsked, setVenueSetupAsked] = useState(() => (
     typeof window !== 'undefined' && new URLSearchParams(window.location.search || '').get('setup') === '1'
   ));
   // The venue that link named, kept once per load for the set-up's search.
   useState(() => keepVenueFind(typeof window !== 'undefined' ? window.location.search : ''));
-  // The address typed on one sign-in screen, for the screen opened in its place.
+  // Carried from one sign-in screen to the one opened in its place.
   const [authEmail, setAuthEmail] = useState('');
-  // Only a stored session is waited for. With none, the first thing drawn is the sign-in.
+  // Only a stored session is waited for.
   const [authChecking, setAuthChecking] = useState(isLoggedIn);
-  // A cold start that has a stored session but cannot reach the server.
+  // A stored session on a cold start that cannot reach the server.
   const [bootUnreachable, setBootUnreachable] = useState(false);
-  // True from the first render for a load that came to run a venue: the email link of a venue
-  // sign-up (services/venueIntent.js), or the site's venue link opened by somebody already signed
-  // in.
+  // A load that came to run a venue: a venue sign-up's email link (services/venueIntent.js) or the
+  // site's venue link.
   const [venueLoginFlag, setVenueLoginFlag] = useState(() => (
     hasVenueIntent()
     || (typeof window !== 'undefined' && new URLSearchParams(window.location.search || '').get('venue') === 'true')
   ));
-  // The line shown on the sign-in screen when the session ended without the
-  // user pressing Log out. Empty for a normal logout.
+  // Why the session ended without Log out. Empty for a normal logout.
   const [sessionNote, setSessionNote] = useState('');
-  // A tag tap from a phone with no session lands here.
+  // A tag tap from a phone with no session.
   const [checkinNote, setCheckinNote] = useState(() => (
     (typeof window !== 'undefined' && /^\/checkin\//.test(window.location?.pathname || ''))
       ? SIGNED_OUT_LINK_NOTES.checkin
@@ -16300,10 +16236,8 @@ const FlockApp = () => {
       ? SIGNED_OUT_LINK_NOTES.invite
       : (pendingFriendCode() ? SIGNED_OUT_LINK_NOTES.addFriend : '')
   ));
-  // The iOS app never has those paths: its WebView stays on capacitor://localhost/, and a universal
-  // link waits in services/pushNavigation.js until somebody signs in. So the notes follow that
-  // queue too, watched here and never taken from, and go once what they promised has been handed
-  // over, dropped or replaced.
+  // In the iOS app a universal link waits in services/pushNavigation.js until somebody signs in.
+  // The notes follow that queue too, and go once what they promised is handed over or dropped.
   useEffect(() => watchPendingNavigation((waiting) => {
     const screen = waiting ? waiting.screen : null;
     setCheckinNote(screen === 'checkin' ? SIGNED_OUT_LINK_NOTES.checkin : '');
@@ -16311,24 +16245,19 @@ const FlockApp = () => {
     if (screen === 'addFriend' && waiting.code) rememberFriendCode(waiting.code);
     if (screen !== 'invite' && (screen === 'addFriend' || pendingFriendCode())) setInviteNote(SIGNED_OUT_LINK_NOTES.addFriend);
   }), []);
-  // What the confirmation link in the signup email came back with, if this boot
-  // is the one that followed it. See EMAIL_VERIFIED_COPY.
+  // See EMAIL_VERIFIED_COPY.
   const [linkNote, setLinkNote] = useState(() => EMAIL_VERIFIED_COPY[EMAIL_VERIFIED_OUTCOME] || '');
-  // A dead link sends a live one. Once the session is known and the account is still unconfirmed,
-  // an expired or broken link asks for a new one itself, once per page load, and the note says
-  // where it went. The server's resend budget still applies, and a refusal leaves the original
-  // note.
+  // A dead link asks for a live one itself, once per page load. A refusal leaves the original note.
   const deadLinkResentRef = useRef(false);
   useEffect(() => {
     if (deadLinkResentRef.current) return;
     if (EMAIL_VERIFIED_OUTCOME !== 'expired' && EMAIL_VERIFIED_OUTCOME !== 'invalid') return;
     if (!authUser || authUser.email_verified !== false) return;
     deadLinkResentRef.current = true;
-    // A load that came to run a venue gets a venue link, on a device with no stored intent too.
+    // On a device with no stored intent too.
     resendVerificationEmail({ venue: venueLoginFlag || hasVenueIntent() })
       .then((data) => {
-        // A link that "did not work" because it had already been used: the
-        // address is confirmed, and no new link is coming.
+        // The link had already been used: the address is confirmed.
         if (data?.email_verified === true) {
           setAuthUser((prev) => (prev ? { ...prev, email_verified: true } : prev));
           setLinkNote(EMAIL_VERIFIED_COPY[1]);
@@ -16340,24 +16269,19 @@ const FlockApp = () => {
       })
       .catch(() => { /* the original note stays, and the banner's Send the link still works */ });
   }, [authUser, venueLoginFlag]);
-  // "Confirmed" is news once. With a session running it goes after a few seconds instead of
-  // riding along on every screen that follows.
+  // "Confirmed" is news once, so with a session running it goes after a few seconds.
   useEffect(() => {
     if (!authUser || linkNote !== EMAIL_VERIFIED_COPY[1]) return undefined;
     const timer = setTimeout(() => setLinkNote(''), 6000);
     return () => clearTimeout(timer);
   }, [authUser, linkNote]);
-  // Latched for the life of one session so the teardown runs exactly once.
   const sessionEndedRef = useRef(false);
-  // A stray revoke arriving after a deliberate sign-out must not put a message on a
-  // screen the user walked to on purpose.
+  // A stray revoke after a deliberate sign-out must not put a message on the screen.
   const sessionEndedByRevokeRef = useRef(false);
-  // Whether a session actually ran in this page load, as against a stored one
-  // the boot found already dead. See the notification clear in endSession.
+  // Whether a session ran in this page load, as against a stored one the boot found dead.
   const sessionLiveRef = useRef(false);
 
-  // One teardown, three callers: the Log out button, the socket's session_revoked event,
-  // and api.js's flock-session-expired window event.
+  // For Log out, the socket's session_revoked and api.js's flock-session-expired.
   const endSession = useCallback((note, opts) => {
     const specific = !!(opts && opts.specific);
     if (sessionEndedRef.current) {
@@ -16366,37 +16290,28 @@ const FlockApp = () => {
     }
     sessionEndedRef.current = true;
     sessionEndedByRevokeRef.current = !!note;
-    // Whether a session ran in this page load, read before it is cleared
-    // below. The notifications and the auth screen both turn on it.
     const ranHere = sessionLiveRef.current;
-    // Read before logout() wipes it: a venue owner goes back to the venue portal.
+    // Read before logout() wipes it.
     const wasVenue = lsGet('flockUserMode') === 'venue';
     unregisterPushToken().catch(() => {});
-    // A session that ran takes its notifications with it: the ones still in
-    // the tray and any tap still waiting to be routed. Left behind, the last
-    // account's alarm, messages and invites stayed one tap from opening in
-    // whoever signed in next. Not at a boot that finds a stored session already
-    // dead: nothing ran, and a tap waiting there is most often the same person
-    // coming back to sign in again. The safety branch in FlockAppInner refuses
-    // an alarm meant for another account either way (safetyIntentIsFor).
+    // A session that ran takes its notifications with it, or the last account's alarm and messages
+    // stay one tap from whoever signs in next. Not when nothing ran: a tap waiting there is most
+    // often the same person.
     if (sessionLiveRef.current) forgetDeliveredNotifications();
     sessionLiveRef.current = false;
     disconnectSocket();
-    // Nothing here may clear auth state itself: a second half-clearing path is how the
-    // leak survived.
+    // Nothing here clears auth state itself: a second half-clearing path is how a session leaks.
     logout().catch(() => {});
     // A boot that found the session already dead keeps both.
     setInviteNote((note) => (note === SIGNED_OUT_LINK_NOTES.addFriend && !pendingFriendCode() ? '' : note));
     setAuthUser(null);
-    // The expiry note still shows over it. The email link's note belonged to the session
-    // that just ended, and can name its address.
+    // The email link's note belonged to the session that ended, and can name its address.
     if (ranHere) { setAuthScreen(wasVenue ? 'venue-login' : 'login'); setLinkNote(''); }
     setVenueLoginFlag(false);
     setSessionNote(note || '');
   }, []);
 
-  // Every way a session starts, so the latch above is armed again and a stale
-  // note never survives into the new session.
+  // Every way a session starts.
   const beginSession = useCallback((user) => {
     sessionEndedRef.current = false;
     sessionEndedByRevokeRef.current = false;
@@ -16406,18 +16321,15 @@ const FlockApp = () => {
     setVenueSetupAsked(false);
     setAuthUser(user);
     leaveSignupAddress();
-    // A place this tab's /plan/ page kept is now this account's, for a confirm link opened in another tab.
+    // A place a /plan/ page kept, for a confirm link opened in another tab.
     bindPlanPlace(user && user.id);
-    // Pull the ACCOUNT's settings on every session start.
     pullSettings().catch(() => {});
-    // Sent here from /pro to sign in: go back there (lib/returnAfterSignIn.js holds the
-    // one allowed path, so nothing else can steer this).
+    // lib/returnAfterSignIn.js holds the one allowed path, so nothing else can steer this.
     const back = (process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap') ? takeReturnAfterSignIn() : null;
     if (back) window.location.assign(back);
   }, []);
 
-  // Plain "Flock" and not the headline: the headline is an ad, and this is the tab
-  // someone keeps open while the night is being planned.
+  // Plain "Flock": the headline is an ad, and this tab is kept open.
   useEffect(() => {
     document.title = 'Flock';
   }, []);
@@ -16426,12 +16338,11 @@ const FlockApp = () => {
     if (EMAIL_VERIFIED_OUTCOME) trackEmailVerified(EMAIL_VERIFIED_OUTCOME);
   }, []);
 
-  // The server can cut a live session mid-flight: a ban, an account deletion, a password
-  // change, an OAuth account claim.
+  // A ban, an account deletion, a password change, an OAuth account claim.
   useEffect(() => {
     const unsubscribe = onSessionRevoked((payload) => {
       const reason = payload && payload.reason;
-      // Every other reason is a real revocation and ends it as before.
+      // Every other reason is a real revocation.
       if (reason === 'session_expired' && hasRenewableSession()) {
         renewSession()
           .then((outcome) => {
@@ -16444,8 +16355,7 @@ const FlockApp = () => {
     });
     const onExpired = () => endSession(sessionEndCopy('session_expired'));
     window.addEventListener('flock-session-expired', onExpired);
-    // 'flock-account-switched' (another tab of this browser signed in as somebody else,
-    // or signed out) is not handled here.
+    // 'flock-account-switched' (another tab) is not handled here.
     return () => {
       unsubscribe();
       window.removeEventListener('flock-session-expired', onExpired);
@@ -16469,12 +16379,8 @@ const FlockApp = () => {
       retryTimer = null;
     };
 
-    // This was Promise.all([getCurrentUser(), pullSettings()]), so the
-    // "Loading..." screen was held for the SLOWER of the two — and nothing on
-    // the first screen reads settings. Worse, beginSession below calls
-    // pullSettings() itself (deliberately, so signing in mid-session picks up
-    // the account's switches), so a cold boot fetched the same endpoint twice
-    // and blocked on the first copy.
+    // Settings are not waited for: nothing on the first screen reads them, and beginSession pulls
+    // them.
     const me = getCurrentUser();
     primeBootReads();
     me
@@ -16487,17 +16393,14 @@ const FlockApp = () => {
         }
       })
       .catch((err) => {
-        // Only an actual auth rejection ends the session. With no network, keep the token and retry
-        // when it returns; OfflineGate covers the screen meanwhile.
+        // Only an auth rejection ends the session. With no network, keep the token and retry.
         if (err?.status === 401 || err?.status === 403) {
-          // api.js has already fired flock-session-expired for the 401 case,
-          // so this is usually a no-op that only matters for a 403.
+          // api.js has already fired flock-session-expired for a 401, so this matters for a 403.
           setBootUnreachable(false);
           endSession(bootSessionCopy(err));
           return;
         }
-        // Not an auth rejection: the wire is dead but the session is fine. Say
-        // so rather than show a sign-in form that cannot possibly work.
+        // The wire is dead but the session is fine.
         setBootUnreachable(true);
         retryHandler = () => {
           getCurrentUser()
@@ -16513,12 +16416,10 @@ const FlockApp = () => {
                 stopRetrying();
                 return;
               }
-              // Every other failure keeps the loop alive, and now says so.
               console.warn('[boot] still unreachable, retrying:', e?.status || 'network', e?.message || '');
             });
         };
-        // Fire the moment the tab is visible again instead of waiting out one more silent
-        // interval.
+        // At once when the tab is visible again.
         retryOnVisible = () => { if (document.visibilityState === 'visible') retryHandler(); };
         document.addEventListener('visibilitychange', retryOnVisible);
         window.addEventListener('online', retryHandler);
@@ -16529,7 +16430,6 @@ const FlockApp = () => {
     return stopRetrying;
   }, [beginSession, endSession]);
 
-  // The link is the newer fact when both exist, so it wins.
   const linkText = (linkNote === EMAIL_VERIFIED_COPY[1] && !authUser && !isNativeShell())
     ? EMAIL_VERIFIED_SIGNED_OUT_COPY
     : linkNote;
@@ -16551,7 +16451,6 @@ const FlockApp = () => {
     );
   }
 
-  // A stored session that cannot reach the server on boot.
   if (!authUser && bootUnreachable) {
     return (
       <>
@@ -16598,7 +16497,7 @@ const FlockApp = () => {
           {(VenueLoginScreen) => (
             <VenueLoginScreen
               onLoginSuccess={(user) => {
-                // This door is the dashboard's, not the way back to a place somebody meant to plan at.
+                // This door is the dashboard's, not the way back to a planned place.
                 forgetPlanPlace();
                 beginSession(user);
                 setVenueLoginFlag(true);
@@ -16618,9 +16517,7 @@ const FlockApp = () => {
       />
     );
 
-    /* GoogleOAuthProvider loads Google's sign-in script, so it lives here and not at the root: a
-       signed-in person never needs it, and the iPhone app signs in through
-       @capgo/capacitor-social-login. */
+    // It loads Google's sign-in script, so only signed-out screens on the web carry it.
     return (
       <>
         {notice}
@@ -16633,30 +16530,22 @@ const FlockApp = () => {
     );
   }
 
-  // A note says why the session ended, so it wins over the generic line. Deleting an account cuts
-  // its sessions before it answers, so a request still in flight raises "Your session expired"
-  // first, and without { specific: true } that is what the person who just deleted their account
-  // would read.
-  // Only a string is a note: `onClick={onLogout}` hands over the click event, which React cannot
-  // render.
+  // A note says why the session ended, so it wins over the generic line: a deleted account needs {
+  // specific: true }, or a request in flight says "Your session expired" first. Only a string is a
+  // note, because `onClick={onLogout}` hands over the click event.
   return (
     <>
-      {/* Only ever a linkNote here: sessionNote does not survive having a
-          session. See the notice block above. */}
       {notice}
       <FlockAppInner authUser={authUser} venueLoginFlag={venueLoginFlag} onLogout={(note) => endSession(typeof note === 'string' ? note : '', { specific: typeof note === 'string' && !!note })} onUserPatch={(patch) => setAuthUser(prev => (prev ? { ...prev, ...patch } : prev))} />
     </>
   );
 };
 
-// Wrap with Google OAuth provider (GoogleOAuthProvider is imported at the top)
 const GOOGLE_CLIENT_ID = process.env.REACT_APP_GOOGLE_CLIENT_ID || '';
 
-/* index.css already answers `prefers-reduced-motion: reduce` by collapsing every CSS
-   animation and transition in the app to about a millisecond. */
-/* A module-scope const, not an inline arrow. */
+// index.css collapses CSS motion for reduced motion; this does it for framer-motion. A module-scope
+// const, so it is one function for every render.
 const loadMotionFeatures = () => import('framer-motion').then((mod) => mod.domAnimation);
-/* The reasoning is written out at the new site, above the auth return in FlockApp. */
 const FlockAppWithProviders = () => (
   <LazyMotion features={loadMotionFeatures} strict>
     <MotionConfig reducedMotion="user">
