@@ -2,8 +2,6 @@
  * Phase 1 (venueTablesPanel.test.js) gave the venue dashboard a Tables tab with the live
  * board and tables in use by hour.
  */
-import fs from 'fs';
-import path from 'path';
 import React from 'react';
 import { render, screen, act, within, fireEvent, cleanup } from '@testing-library/react';
 
@@ -18,17 +16,13 @@ jest.mock('../services/api', () => ({
   // The real one: which sentence a failed save shows is part of the contract.
   userMessage: jest.requireActual('../services/api').userMessage,
 }));
-jest.mock('../components/ui/BirdieBird', () => {
-  const R = require('react');
-  const Stub = () => null;
-  const BirdNote = ({ body, action }) => R.createElement('div', null, body, action || null);
-  return { __esModule: true, default: Stub, BirdieStill: Stub, BirdNote, WARM_BIRD: {}, BIRDIE: {} };
-});
+jest.mock('../components/ui/BirdieBird', () => require('./helpers/tools.cjs').birdStub());
 jest.mock('../components/VenueInsightCards', () => ({ __esModule: true, default: () => null, clearAdvisorCards: () => {} }));
 jest.mock('../components/VenueAdvisorChat', () => ({ __esModule: true, default: () => null }));
 
 import VenueTablesTab from '../components/venue/tables/VenueTablesTab';
 import VenueDashboard from '../screens/VenueDashboard';
+import { dashboardStubs } from './helpers/tools.cjs';
 import {
   TABLE_STATS_DAYS,
   TURN_GRID_KEY,
@@ -72,9 +66,6 @@ import {
   tableSettingsFrom,
   tableStatsFrom,
 } from '../lib/venueTablesReading';
-
-const SRC = path.join(__dirname, '..');
-const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
 
 const EM_DASH = String.fromCharCode(0x2014);
 const SEC = 1000;
@@ -1044,15 +1035,6 @@ describe('the settings read', () => {
 
 // ── On the dashboard ───────────────────────────────────────────────────────
 
-const DASH = read('screens', 'VenueDashboard.js');
-const PARAMS = (() => {
-  const s = DASH.indexOf('export default function VenueDashboard({');
-  const block = DASH.slice(s, DASH.indexOf('}) {', s));
-  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
-})();
-const STUB_COMPONENTS = new Set(['DialogBehavior', 'EventModal', 'MapLibreMapView', 'ModerationHiddenNotice', 'PromoModal', 'SearchInputLocal']);
-const FUNCTIONS = /^(set|handle|load|open|render|retry|cancel|switch|calc|get|crowd|is|member)[A-Za-z]/;
-
 const ROOST = {
   colors: new Proxy({}, { get: () => '#2d5a87' }),
   HOUR_BAR_WELL_PX: 50,
@@ -1084,13 +1066,7 @@ const ROOST = {
 };
 
 function dashboard(overrides = {}) {
-  const props = {};
-  for (const name of PARAMS) {
-    if (STUB_COMPONENTS.has(name)) props[name] = () => null;
-    else if (FUNCTIONS.test(name)) props[name] = jest.fn();
-    else props[name] = undefined;
-  }
-  const all = { ...props, showToast: jest.fn(), onLogout: jest.fn(), ...ROOST, ...overrides };
+  const all = { ...dashboardStubs(), ...ROOST, ...overrides };
   return { ...render(<VenueDashboard {...all} />), props: all };
 }
 const settle = () => act(async () => {});

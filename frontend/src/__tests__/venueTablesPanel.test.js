@@ -52,12 +52,7 @@ jest.mock('../services/api', () => ({
   // The real one: which sentence a failed save shows is part of the contract.
   userMessage: jest.requireActual('../services/api').userMessage,
 }));
-jest.mock('../components/ui/BirdieBird', () => {
-  const R = require('react');
-  const Stub = () => null;
-  const BirdNote = ({ body, action }) => R.createElement('div', null, body, action || null);
-  return { __esModule: true, default: Stub, BirdieStill: Stub, BirdNote, WARM_BIRD: {}, BIRDIE: {} };
-});
+jest.mock('../components/ui/BirdieBird', () => require('./helpers/tools.cjs').birdStub());
 // Roost's cards and its questions fetch on mount. Neither is what this file is
 // about, and both sit in the Analytics body the tests below open.
 jest.mock('../components/VenueInsightCards', () => ({ __esModule: true, default: () => null, clearAdvisorCards: () => {} }));
@@ -65,6 +60,7 @@ jest.mock('../components/VenueAdvisorChat', () => ({ __esModule: true, default: 
 
 import VenueTablesTab from '../components/venue/tables/VenueTablesTab';
 import VenueDashboard from '../screens/VenueDashboard';
+import { dashboardStubs } from './helpers/tools.cjs';
 import {
   TABLE_STATE_WORDS,
   clockText,
@@ -1256,15 +1252,6 @@ describe('the place whose tables this device has seen', () => {
 // ── On the dashboard ───────────────────────────────────────────────────────
 
 const DASH = read('screens', 'VenueDashboard.js');
-// Every parameter the dashboard takes, read off its own signature, the way
-// roostNotSoldInApp.test.js renders it.
-const PARAMS = (() => {
-  const s = DASH.indexOf('export default function VenueDashboard({');
-  const block = DASH.slice(s, DASH.indexOf('}) {', s));
-  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
-})();
-const STUB_COMPONENTS = new Set(['DialogBehavior', 'EventModal', 'MapLibreMapView', 'ModerationHiddenNotice', 'PromoModal', 'SearchInputLocal']);
-const FUNCTIONS = /^(set|handle|load|open|render|retry|cancel|switch|calc|get|crowd|is|member)[A-Za-z]/;
 const TAB_NAMES = ['Analytics', 'Tables', 'Map', 'Promotions', 'Events', 'Reviews', 'Settings'];
 
 const ROOST = {
@@ -1301,13 +1288,7 @@ const SENSOR = {
 };
 
 function dashboard(overrides = {}) {
-  const props = {};
-  for (const name of PARAMS) {
-    if (STUB_COMPONENTS.has(name)) props[name] = () => null;
-    else if (FUNCTIONS.test(name)) props[name] = jest.fn();
-    else props[name] = undefined;
-  }
-  const all = { ...props, showToast: jest.fn(), onLogout: jest.fn(), ...ROOST, ...overrides };
+  const all = { ...dashboardStubs(), ...ROOST, ...overrides };
   return { ...render(<VenueDashboard {...all} />), props: all };
 }
 const settle = () => act(async () => {});
