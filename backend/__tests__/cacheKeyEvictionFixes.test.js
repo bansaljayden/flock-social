@@ -6,6 +6,7 @@ const http = require('node:http');
 const express = require('express');
 const fs = require('node:fs');
 const path = require('node:path');
+const { listen, close } = require('./helpers/testServer');
 
 process.env.JWT_SECRET = 'cache-key-eviction-fixes-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -208,13 +209,8 @@ const app = express();
 app.use('/api/badge', badgeRouter);
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+test.before(async () => { base = await listen(server); });
+test.after(() => close(server, pool));
 
 test.beforeEach(() => {
   queries = [];

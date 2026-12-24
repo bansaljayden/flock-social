@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen, close } = require('./helpers/testServer');
 
 process.env.JWT_SECRET = 'forecast-gate-parity-test-secret';
 // Captured at module load by crowd / publicCrowd / badge / ai / venueDashboard.
@@ -159,13 +160,8 @@ app.use('/api/venue-dashboard', venueDashboardRouter);
 
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+test.before(async () => { base = await listen(server); });
+test.after(() => close(server, pool));
 
 let nextUser = 500000;
 const freshUser = () => { CURRENT_USER = { id: ++nextUser, name: 'Ava', role: 'user' }; return CURRENT_USER.id; };

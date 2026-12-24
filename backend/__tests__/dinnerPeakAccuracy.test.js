@@ -7,6 +7,7 @@ const express = require('express');
 const path = require('node:path');
 const { NO_MODEL } = require('./helpers/trainedModel');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen } = require('./helpers/testServer');
 
 process.env.TZ = 'UTC'; // Railway. The whole point of the venue-clock work.
 process.env.JWT_SECRET = 'dinner-peak-accuracy-secret';
@@ -153,9 +154,7 @@ app.use('/api/crowd', crowdRouter);
 
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
+test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((resolve) => {
   global.fetch = realFetch;
   global.Date = RealDate;
