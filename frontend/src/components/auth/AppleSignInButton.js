@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { appleLogin, getAppleNonce, userMessage } from '../../services/api';
 
-// Sign in with Apple button, wired to backend POST /api/auth/apple (JWKS-verified).
+// Sign in with Apple, posted to /api/auth/apple.
 
 const isNativeIos = () =>
   typeof window !== 'undefined' &&
   window.Capacitor?.isNativePlatform?.() &&
   window.Capacitor?.getPlatform?.() === 'ios';
 
-// Apple opens the popup only for a return URL registered on that Services ID, and exactly
-// two are: /auth/apple/callback on the apex and on www.
+// Apple opens the popup only for the return URLs registered on this Services ID:
+// /auth/apple/callback on the apex and on www.
 export const APPLE_WEB_CLIENT_ID = 'com.flockcorp.flock.web';
 export const APPLE_JS_SRC = 'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js';
 export const APPLE_WEB_HOSTS = ['flockcorp.com', 'www.flockcorp.com'];
@@ -21,23 +21,19 @@ const appleWebHost = () => {
   return APPLE_WEB_HOSTS.includes(host) ? host : null;
 };
 
-// Whether this button draws anything.
 export const isAppleSignInAvailable = () => Boolean(isNativeIos() || appleWebHost());
 
-// What a failure on the website says. Each one names the fix.
+// Each one names the fix.
 const APPLE_WEB_LOAD_FAILED = "Apple sign-in didn't load. Check your connection, then tap Continue with Apple again.";
 const APPLE_WEB_DID_NOT_OPEN = "Apple's sign-in window didn't open. If your browser blocked it, allow pop-ups for this site, then tap Continue with Apple again.";
 const APPLE_WEB_NOT_FINISHED = "Apple sign-in didn't finish. Tap Continue with Apple again.";
 
-// Those three are written for people, so they are thrown marked as such and
-// userMessage (services/api.js) lets them through to the screen.
+// Marked so userMessage (services/api.js) lets them through to the screen.
 const webError = (message) => Object.assign(new Error(message), { userFacing: true });
 
-// What any other failure says.
 const APPLE_DID_NOT_FINISH = "Apple sign-in didn't finish. Try again, or use email.";
 const APPLE_RECONFIRM_DID_NOT_FINISH = "Apple sign-in didn't finish. Try again.";
 
-// This line names the fix instead.
 const APPLE_NO_ICLOUD = "Apple sign-in didn't finish. Make sure you're signed in to iCloud in Settings, or use email.";
 const APPLE_RECONFIRM_NO_ICLOUD = "Apple sign-in didn't finish. Make sure you're signed in to iCloud in Settings, then try again.";
 const isAppleError1000 = (err) => /error 1000\b/.test(String(err?.message || ''));
@@ -47,12 +43,10 @@ const didNotFinishLine = (err, reconfirm) => {
   return reconfirm ? APPLE_RECONFIRM_DID_NOT_FINISH : APPLE_DID_NOT_FINISH;
 };
 
-// Apple delivers the person's name exactly once per Apple ID, on the first sheet that
-// completes, and never again unless they revoke the app in Settings.
+// Apple delivers the name once per Apple ID, on the first sheet that completes, and never again.
 let lastDelivered = null;
 
-// The website's nonce is spent only by a sign-in that completes, so it comes back with
-// them.
+// The website's nonce is spent only by a sign-in that completes, so it comes back with them.
 export const APPLE_CODE_LIFETIME_MS = 5 * 60 * 1000;
 
 export class AppleResumeExpiredError extends Error {
@@ -73,18 +67,16 @@ const failureMessage = (err, fallback) => {
   return userMessage(err, fallback);
 };
 
-// The native sheet, and what it handed over.
 const openNativeSheet = async () => {
   const { SignInWithApple } = await import('@capacitor-community/apple-sign-in');
   const result = await SignInWithApple.authorize({
     clientId: 'com.flockcorp.flock',
-    // api.flockcorp.com, not the Railway-generated host.
     redirectURI: 'https://api.flockcorp.com/api/auth/apple',
     scopes: 'email name',
   });
   const r = result?.response;
   if (!r?.identityToken) throw new Error('Apple sign-in was cancelled');
-  // fullName only arrives on the first-ever authorization for the Apple ID.
+  // Only on the first-ever authorization for the Apple ID.
   const delivered = (r.givenName || r.familyName)
     ? { givenName: r.givenName || '', familyName: r.familyName || '' }
     : undefined;
@@ -95,8 +87,7 @@ const openNativeSheet = async () => {
   return { identityToken: r.identityToken, fullName: delivered || remembered, authorizationCode: r.authorizationCode };
 };
 
-// Apple's script, fetched once per page and only on the two hosts above, so nothing of
-// Apple's loads where the button is not drawn.
+// Fetched once per page and only on the two hosts above.
 let appleJsLoading = null;
 const loadAppleJs = () => {
   if (window.AppleID?.auth) return Promise.resolve(window.AppleID);
@@ -114,11 +105,9 @@ const loadAppleJs = () => {
   return appleJsLoading;
 };
 
-// Every popup carries a nonce the server issued (POST /apple/nonce), and a website token without
-// one is refused, so a token lifted from elsewhere cannot be used here. Fetched when the person
-// reaches for the button and not on page load: the route allows ten a minute per address, and a
-// school on one Wi-Fi must not spend that on page views. The server keeps one for ten minutes; this
-// keeps it for nine.
+// A website token without a server-issued nonce is refused, so a token lifted from elsewhere cannot
+// be used here. Fetched when the person reaches for the button, not on page load: the route allows
+// ten a minute per address, and a school shares one. The server keeps one ten minutes.
 const NONCE_FRESH_MS = 9 * 60 * 1000;
 let heldNonce = null; // { value, at }
 let nonceFetching = null;
@@ -138,7 +127,6 @@ const fetchNonce = () => {
   return nonceFetching;
 };
 
-// The warm-up: everything the popup needs, so that at the tap it can open at once.
 export const warmAppleWeb = () => {
   if (!appleWebHost()) return;
   loadAppleJs().catch(() => {});
@@ -152,8 +140,7 @@ const randomState = () => {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 };
 
-// The Apple user identifier, read off the identity token so the website keeps the app's
-// one-delivery name rule (lastDelivered above).
+// Read off the identity token, so the website keeps the app's one-delivery name rule.
 const appleSubOf = (idToken) => {
   try {
     const part = String(idToken).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -187,13 +174,12 @@ const openWebAppleSheet = async () => {
     });
     response = await AppleID.auth.signIn();
   } catch (err) {
-    // No token came back, so the nonce was never used: it stays for the next
-    // tap, unless a newer one is already waiting.
+    // The nonce was never used, so it stays for the next tap unless a newer one is waiting.
     if (!heldNonce) heldNonce = nonce;
     throw err;
   }
   const auth = response?.authorization || {};
-  // The state goes out with the popup and has to come back with its answer.
+  // The state has to come back with Apple's answer.
   if (!auth.id_token || auth.state !== state) throw webError(APPLE_WEB_NOT_FINISHED);
   const n = response.user?.name;
   const delivered = (n?.firstName || n?.lastName)
@@ -212,11 +198,9 @@ const openWebAppleSheet = async () => {
   };
 };
 
-// Apple's sheet, and what it handed over.
 const openAppleSheet = () => (isNativeIos() ? openNativeSheet() : openWebAppleSheet());
 
-// What goes with the credentials as appleLogin's options, and only when there is
-// something to send, so a plain native sign-in calls it exactly as it always has.
+// Only when there is something to send.
 const loginOpts = (held, extra) => {
   const opts = { ...extra, ...(held?.nonce ? { nonce: held.nonce } : {}) };
   return Object.keys(opts).length ? [opts] : [];
@@ -224,17 +208,14 @@ const loginOpts = (held, extra) => {
 
 const isYearAsk = (err) => Boolean(err?.data?.needsDob && err.data.dobGranularity === 'year');
 
-// The rules are the ones above, unchanged: one use, memory only, and past the code's few
-// minutes this opens Apple's sheet itself.
+// One use, memory only; past the code's few minutes this opens Apple's sheet itself.
 const makeResume = (first, intent, since = Date.now()) => {
   let held = first;
   let heldAt = since;
   let used = false;
   return async (dob, dobGranularity) => {
-    // One use. A second call, whatever happened to the first, is a stale
-    // handle, and the server would refuse a spent credential anyway.
+    // One use: the server would refuse a spent credential anyway.
     if (used) throw new AppleResumeExpiredError();
-    // Past the code's few minutes the held code is worth nothing.
     if (Date.now() - heldAt > APPLE_CODE_LIFETIME_MS) {
       try {
         held = await openAppleSheet();
@@ -254,26 +235,23 @@ const makeResume = (first, intent, since = Date.now()) => {
           ...(intent ? { intent } : {}),
         }));
     } catch (err) {
-      // Kept only when the request provably never reached Flock: offline, which api.js
-      // refuses before sending, or a captive portal answering in Flock's place.
+      // Kept only when the request provably never reached Flock.
       if (err?.isOffline || err?.isCaptivePortal) used = false;
       else if (isYearAsk(err)) err.resume = makeResume(held, intent, heldAt);
       throw err;
     }
-    // Accepted, so the same rule as a first-tap success: forget the name.
+    // Forget the name, as after a first-tap success.
     lastDelivered = null;
     return data;
   };
 };
 
-// `dob` (optional): passed through on account CREATION — the server requires a date of
-// birth for new accounts on every auth path (age gate).
+// `dob` is for account CREATION: the server requires a date of birth for new accounts.
 const AppleSignInButton = ({ onSuccess, onError, dob, dobGranularity, beforeAuthorize, className = 'auth-provider', style, reconfirm, intent }) => {
   const [busy, setBusy] = useState(false);
   const onWebsite = !isNativeIos() && Boolean(appleWebHost());
 
-  // Apple's script comes with the button. It is Apple's CDN, not a Flock
-  // route, so it costs the sign-in meter nothing; the nonce waits for intent.
+  // Apple's CDN, so it costs the sign-in meter nothing; the nonce waits for intent.
   useEffect(() => {
     if (onWebsite) loadAppleJs().catch(() => {});
   }, [onWebsite]);
@@ -284,11 +262,9 @@ const AppleSignInButton = ({ onSuccess, onError, dob, dobGranularity, beforeAuth
     if (busy) return;
     if (beforeAuthorize && beforeAuthorize() === false) return;
     setBusy(true);
-    // What this sheet handed over, kept only for the catch below.
     let held = null;
     try {
-      // Called before anything is awaited, so on the website the popup opens
-      // inside this tap when the warm-up has everything ready.
+      // Called before anything is awaited, so the popup opens inside this tap.
       held = await openAppleSheet();
       const data = await appleLogin(held.identityToken, held.fullName, held.authorizationCode, dob,
         ...loginOpts(held, {
@@ -296,20 +272,18 @@ const AppleSignInButton = ({ onSuccess, onError, dob, dobGranularity, beforeAuth
           ...(reconfirm ? { reconfirm: true } : {}),
           ...(intent ? { intent } : {}),
         }));
-      // Accepted: the account carries the name now, and nothing else on this
-      // device should ever receive it.
+      // The account carries the name now, and nothing else on this device should receive it.
       lastDelivered = null;
       onSuccess?.(data.user);
     } catch (err) {
-      // User-cancelled flows should stay quiet; real failures surface.
+      // User-cancelled flows stay quiet.
       let resume;
       if (held && isYearAsk(err)) resume = makeResume(held, intent);
       else if (held && intent === 'signin' && err?.data?.noAccount && err.data.canCreate) resume = makeResume(held, 'create');
       held = null;
       if (resume && onWebsite) fetchNonce().catch(() => {});
       if (isCancelled(err)) return;
-      // The message is worked out only for a real failure, so a dismissed
-      // sheet is not logged as one.
+      // Only for a real failure, so a dismissed sheet is not logged as one.
       onError?.(failureMessage(err, didNotFinishLine(err, reconfirm)), err, resume);
     } finally {
       setBusy(false);
@@ -338,7 +312,7 @@ const AppleSignInButton = ({ onSuccess, onError, dob, dobGranularity, beforeAuth
 
 export default AppleSignInButton;
 
-// Test seam: module state is per page in the browser, and per test file here.
+// Tests only: module state is per page in the browser.
 export const __resetAppleWebForTests = () => {
   lastDelivered = null;
   appleJsLoading = null;
