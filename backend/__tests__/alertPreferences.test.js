@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'alert-preferences-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -96,17 +97,7 @@ function reset() {
   flocksRouter.__resetBudgets?.();
 }
 
-async function call(method, pathname, body) {
-  const res = await fetch(base + pathname, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, pathname, body) => jsonRequest(method, base + pathname, body);
 
 // A request that must come back even though the push fan-out never settles.
 // Without the race a regression HANGS the suite instead of failing it.

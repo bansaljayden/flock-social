@@ -5,6 +5,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'event-field-screening-test-secret';
 // Billing off, so requireVenueTier is a no-op and nothing stops at a paywall
@@ -69,15 +70,7 @@ test.beforeEach(() => { handlers = []; log = []; });
 
 async function call(method, path_, body) {
   log = [];
-  const res = await fetch(base + path_, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, text, body: json };
+  return jsonRequest(method, base + path_, body);
 }
 
 const ran = (re) => log.filter((q) => re.test(q.sql));

@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'entitlement-gates-test-secret';
 delete process.env.PAYWALL_ENABLED;
@@ -114,17 +115,7 @@ test.beforeEach(() => {
   delete process.env.VENUE_BILLING_ENABLED;
 });
 
-async function call(method, p, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text, headers: res.headers };
-}
+const call = (method, p, body) => jsonRequest(method, base + p, body);
 
 const ran = (re) => log.filter((q) => re.test(q.sql));
 const premiumIs = (v) => handlers.push([/SELECT is_premium\b[\s\S]*?\bFROM users\b/, () => ({ rows: [{ is_premium: v }] })]);

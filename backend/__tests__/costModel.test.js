@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'cost-model-test-secret';
 
@@ -633,13 +634,7 @@ test.beforeEach(() => {
   CURRENT_USER = { id: 9, name: 'Mod', role: 'admin' };
 });
 
-async function get(p) {
-  const res = await fetch(base + p);
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
+const get = (p) => jsonRequest('GET', base + p);
 
 const EMPTY_LEDGERS = [
   [/FROM advisor_spend/, () => ({ rows: [{ today: '0', month: '0' }], rowCount: 1 })],
