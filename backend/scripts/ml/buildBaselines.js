@@ -1,6 +1,3 @@
-// collectRealtime.js now calls refreshCollectedBaselines() from here, so there is one
-// definition (FRESH_SQL's average) and it cannot drift again.
-
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
 const { corpusPool } = require('./corpusPool');
@@ -22,7 +19,6 @@ const CREATE_TABLE_SQL = `
   );
 `;
 
-// collectedBaselinesDue compares the corpus's stamps with it.
 const MARK_TABLE_SQL = `
   CREATE TABLE IF NOT EXISTS ml_baseline_marks (
     id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
@@ -105,14 +101,9 @@ const INSERT_NEW_SQL = `
    )
 `;
 
-// What it cannot see is what the corpus mark cannot see either: a weekly
-// row deleted, or a place id remapped, with no stamp moving
-// (repairBestTimeDiscoveredVenues.js). Those take the full rebuild, by hand
-// as before, and collectedBaselinesDue asks for the full one when the
-// newest stamp moves other than forward. So the hourly run's daily rebuild,
-// and a rebuild for a newer stamp, average only the targets, in chunks of
-// TARGET_CHUNK_PLACES places, each in its own short transaction under the
-// corpus lock, so a collector write waits seconds, not the whole rebuild.
+// The hourly run averages only these venues, in chunks of TARGET_CHUNK_PLACES, each in its own
+// short transaction so a collector's write waits seconds. A weekly row deleted or a place id
+// remapped moves no stamp and needs the full rebuild, by hand.
 const TARGETS_SQL = `
   SELECT v.google_place_id,
          v.besttime_status IS DISTINCT FROM 'harvested' AS stamped
@@ -310,19 +301,9 @@ async function refreshTargets(pool, { deadline, chunkPlaces, overrunMs, includeH
   return result({ deleted, upserted, places: done, left: targets.length - done, marked, timedOut });
 }
 
-// What the stamps cannot show is a weekly row DELETED or a venue's place id
-// REMAPPED with the newest stamp untouched (repairBestTimeDiscoveredVenues.js):
-// the baselines change and nothing marks it. Run this file after a repair, as
-// before. The hourly run also rebuilds once a day whatever the stamps say
-// (DAILY_REBUILD_UTC_HOUR); since 2026-11-19 that is the targeted rebuild,
-// which catches every venue whose stamp is newer than its own baseline
-// (harvested ones only when run by hand, since 2026-11-21: the collector
-// passes includeHarvested false), however late its write committed, but not a deletion or
-// a remap, so the run after a repair is still this file by hand. No mark yet
-// means due, and the caller treats a failure to read as due too. `full` says
-// which rebuild: the full one when there is no mark, or when the newest stamp
-// moved other than forward (a repair cleared it); the targeted one for a
-// newer stamp and for the daily hour.
+// Due when a stamp moved, once a day whatever the stamps say, or when there is no mark. `full`
+// when there is no mark or the newest stamp went back (a repair cleared it), else targeted. A
+// deleted row or a remapped place id moves no stamp: run this file by hand after a repair.
 const DAILY_REBUILD_UTC_HOUR = 9;
 // Compared in SQL, at the columns' microseconds: a JS Date keeps milliseconds.
 const DUE_SQL = `

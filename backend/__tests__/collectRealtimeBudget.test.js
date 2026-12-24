@@ -513,9 +513,6 @@ test("the repair strips a rival of the keeper's data and keeps only what is genu
   assert.ok(!/DELETE FROM ml_venues/.test(rivalLoop), 'a rival ml_venues row is deleted');
   assert.match(rivalLoop, /DROP_RIVAL_ROWS_SQL/);
   assert.match(rivalLoop, /DROP_RIVAL_BASELINES_SQL/);
-  // And the reasoning for deleting rather than moving the realtime rows is in
-  // the file, because it is a judgement and the next reader needs it.
-  assert.match(venueRepair, /realtime rows are deleted rather than moved onto the keeper/);
 });
 
 test('the repair exits 1 when the index is not in place, and drops an INVALID leftover before rebuilding', () => {

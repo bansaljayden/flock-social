@@ -1,20 +1,7 @@
-// What went wrong. BestTime's venue search answers with a BestTime venue id and
-// no Google place id, so scripts/ml/discoverBestTime.js built one —
-// `bt_${venue.venue_id}` — and upserted `ON CONFLICT (google_place_id)`.
-//
-// The realtime rows are deleted rather than moved onto the keeper, unlike an
-// orphan's, and the reason is the context columns. A realtime row carries
-// weather, the nearest event, the venue's category and rating, all resolved
-// from the rival's coordinates and record at collection time. Its busyness is
-// the keeper's reading but the rest of the row describes another place, and
-// two Google places sharing an id can be a chain's two addresses across a
-// city. A moved row would pair the keeper's label with another venue's
-// features. The keeper was in the same sweeps (same city, same active flag,
-// same id) and holds its own row for each observation, so nothing is lost
-// that the keeper does not already have.
-//
-//   node scripts/ml/repairBestTimeDiscoveredVenues.js            (report only)
-//   node scripts/ml/repairBestTimeDiscoveredVenues.js --commit   (write)
+// Merges ml_venues rows that share one besttime_venue_id: a real Google place and the `bt_` twins
+// discoverBestTime.js once stored beside it. An orphan's rows move to the keeper. A rival Google
+// place's rows are deleted: their weather, events, category and rating describe another address,
+// and the keeper has its own row for each observation. Reports only, unless given --commit.
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
@@ -26,8 +13,6 @@ const pool = corpusPool({ connectionTimeoutMillis: 20000 });
 
 const VENUE_ID_INDEX = 'ml_venues_besttime_venue_id_uniq';
 
-// Stated once and reused by every statement below, so the report and the writes cannot
-// disagree about what a pseudo row is.
 const IS_PSEUDO = `google_place_id LIKE 'bt\\_%' ESCAPE '\\'`;
 
 // Rows per phase-2 batch. ml_training_data is 3.9M rows on a database an hourly
@@ -42,11 +27,8 @@ const GROUPS_SQL = `
   HAVING COUNT(*) > 1
    ORDER BY besttime_venue_id`;
 
-// The keeper rule, in one ORDER BY so it is a total order and the report and
-// the write cannot pick different rows:
-//   1. a real Google place id beats a pseudo one, always. That is the whole
-//      point: the surviving row is the one that can be looked up, enriched,
-//      rated and served.
+// The keeper is the first row. A real Google place id always beats a pseudo one, because it can be
+// looked up, enriched, rated and served.
 const GROUP_ROWS_SQL = `
   SELECT v.id, v.google_place_id, v.name, v.city, v.is_active,
          v.venue_category, v.price_level, v.rating, v.review_count,
@@ -109,14 +91,9 @@ const MOVE_ROWS_SQL = `
     FROM ml_venues k
    WHERE k.id = $1 AND t.venue_id = $2`;
 
-// The keeper's last_collected_at, once the orphans' rows are its own. It is
-// a claim about the newest weekly row the venue holds, and collectWeekly
-// --order=stalest reads it instead of the rows: a keeper whose stamp predates
-// the week an orphan brought (discoverBestTime.js wrote those weeks and
-// stamped neither row) is put ahead of venues whose curves are older than the
-// one it now holds. GREATEST keeps a stamp that is already later. GROUP BY
-// because an ungrouped MAX(collected_at) can be planned as a backward walk of
-// idx_ml_training_collected, past every newer row in the corpus.
+// Without this a keeper stamped before the week an orphan brought is asked again too early by
+// --order=stalest. GROUP BY because an ungrouped MAX(collected_at) can walk the whole collected_at
+// index.
 const RESTAMP_KEEPER_SQL = `
   UPDATE ml_venues k
      SET last_collected_at = GREATEST(k.last_collected_at, w.newest)
