@@ -192,79 +192,41 @@ export function MemberAvatar({
 }
 
 
-// A piece renders when it has something real to say.
-const pieceText = (part) => {
-  if (!part || typeof part !== 'object') return null;
-  if (Object.prototype.hasOwnProperty.call(part, 'money')) return formatMoney(part.money);
-  if (typeof part.text === 'string' && part.text.length > 0) return part.text;
-  return null;
-};
-
-export default function SystemRow({ kind = 'event', parts, onTap, ariaLabel }) {
-  const list = Array.isArray(parts) ? parts : [];
-  const drawn = list
-    .map((part, i) => ({ key: i, text: pieceText(part), accent: !!part?.accent }))
-    .filter((p) => p.text !== null);
-
-  // Nothing to say, so nothing is drawn.
+/** One line of the plan's own history. An accented part is the value that changed. */
+export default function SystemRow({ kind, parts }) {
+  const drawn = parts.filter((part) => part.text);
   if (drawn.length === 0) return null;
 
-  // jsdom drops a var() colour off an inline style, so the only way a test can prove the
-  // changed value is the accented one is a marker in the DOM.
-  const body = drawn.map((p) => (
-    <span
-      key={p.key}
-      data-accent={p.accent ? 'true' : undefined}
-      style={p.accent
-        ? { color: 'var(--chat-accent)', fontWeight: 600 }
-        : undefined}
+  return (
+    <div
+      className="chat-system-row"
+      data-system-kind={kind}
+      style={{
+        display: 'block',
+        width: '100%',
+        textAlign: 'center',
+        padding: '6px 16px',
+        margin: 0,
+        fontSize: 'var(--chat-notice-size)',
+        lineHeight: 'var(--chat-notice-line)',
+        fontWeight: 600,
+        letterSpacing: '0.7px',
+        textTransform: 'uppercase',
+        color: 'var(--chat-notice)',
+        background: 'none',
+        border: 'none',
+        boxSizing: 'border-box',
+      }}
     >
-      {p.text}
-    </span>
-  ));
-
-  const shared = {
-    className: 'chat-system-row',
-    'data-system-kind': kind,
-    style: {
-      display: 'block',
-      width: '100%',
-      textAlign: 'center',
-      padding: '6px 16px',
-      margin: 0,
-      fontSize: 'var(--chat-notice-size)',
-      lineHeight: 'var(--chat-notice-line)',
-      fontWeight: 600,
-      letterSpacing: '0.7px',
-      textTransform: 'uppercase',
-      color: 'var(--chat-notice)',
-      background: 'none',
-      border: 'none',
-      boxSizing: 'border-box',
-    },
-  };
-
-  if (typeof onTap === 'function') {
-    // A REAL 44px box, not the .hit44 overlay.
-    return (
-      <button
-        type="button"
-        {...shared}
-        className={`${shared.className} hit44`}
-        aria-label={ariaLabel}
-        onClick={onTap}
-        style={{
-          ...shared.style,
-          cursor: 'pointer',
-          fontFamily: 'inherit',
-          padding: '12px 16px',
-          minHeight: '44px',
-        }}
-      >
-        {body}
-      </button>
-    );
-  }
-
-  return <div {...shared}>{body}</div>;
+      {drawn.map((part, i) => (
+        <span
+          key={i}
+          data-accent={part.accent ? 'true' : undefined}
+          style={part.accent ? { color: 'var(--chat-accent)', fontWeight: 600 } : undefined}
+        >
+          {part.text}
+        </span>
+      ))}
+    </div>
+  );
 }
