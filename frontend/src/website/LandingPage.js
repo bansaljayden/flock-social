@@ -34,23 +34,6 @@ const CONTACT_EMAIL = 'social@flockcorp.com';
 // Flock's code is public; the hero's code link opens it.
 const GITHUB_URL = 'https://github.com/bansaljayden/flock-social';
 
-
-/* The Flock mark: the actual logo, served from a 64px derivative. */
-const Mark = ({ size = 32, lazy = false }) => (
-  <img
-    src="/marks/logo-64.png?v=2"
-    width={size} height={size}
-    alt=""
-    aria-hidden="true"
-    {...(lazy ? { loading: 'lazy', fetchPriority: 'low' } : {})}
-    style={{ borderRadius: '50%', display: 'block' }}
-  />
-);
-
-/* AppStoreBadge.js holds the artwork, the link and Apple's rules. */
-
-/* No scroll-reveal animation on this page, deliberately. */
-
 /* Holds a below-the-fold thing's space and only mounts it once you are within a screen of
    it. */
 function WhenNear({ margin = '700px', settle = false, className, hold, id, children }) {
@@ -671,12 +654,7 @@ export default function LandingPage() {
       </main>
 
       {/* footer The shared SiteFooter, landing variant. */}
-      <SiteFooter
-        variant="landing"
-        className="lp-footer"
-        brand={<a className="lp-brand" href="/"><Mark size={24} lazy /> Flock</a>}
-        {...pageInert}
-      />
+      <SiteFooter variant="landing" className="lp-footer" {...pageInert} />
     </div>
   );
 }
