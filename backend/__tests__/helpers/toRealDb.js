@@ -1,4 +1,5 @@
 'use strict';
+const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
@@ -52,4 +53,27 @@ function realDb(suite) {
   return db;
 }
 
-module.exports = { realDb };
+// Runs a migration as db/migrate does in @noTransaction mode: each statement on its own,
+// on one connection.
+async function runStatements(pool, file) {
+  const { splitStatements } = require('../../db/migrate');
+  const client = await pool.connect();
+  try {
+    for (const stmt of splitStatements(fs.readFileSync(file, 'utf8'))) await client.query(stmt);
+  } finally {
+    client.release(true);
+  }
+}
+
+// What `fn` returns once it is truthy, or null after `timeoutMs`.
+async function pollUntil(fn, timeoutMs, everyMs = 100) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() > deadline) return null;
+    await new Promise((r) => setTimeout(r, everyMs));
+  }
+}
+
+module.exports = { realDb, runStatements, pollUntil };
