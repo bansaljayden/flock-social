@@ -12,10 +12,10 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
 const stubModule = require('./helpers/stubModule');
+const jsonRequest = require('./helpers/jsonRequest');
 
 // Module stubs, installed in the require cache BEFORE routes/auth.js loads.
 stubModule(require.resolve('jwks-rsa'), () => ({ getSigningKey: (_kid, cb) => cb(new Error('no apple in this file')) }));
@@ -182,21 +182,7 @@ test.after(() => {
   global.fetch = realFetch;
 });
 
-function post(pathname, body) {
-  return new Promise((resolve, reject) => {
-    const payload = JSON.stringify(body);
-    const req = http.request(`http://127.0.0.1:${server.address().port}${pathname}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
-    }, (res) => {
-      let data = '';
-      res.on('data', (d) => { data += d; });
-      res.on('end', () => resolve({ status: res.statusCode, text: data, json: () => (data ? JSON.parse(data) : {}) }));
-    });
-    req.on('error', reject);
-    req.end(payload);
-  });
-}
+const post = (path, body) => jsonRequest('POST', `http://127.0.0.1:${server.address().port}${path}`, body, { via: realFetch });
 
 function reset() {
   users = [];
@@ -250,7 +236,7 @@ for (const [branch, body] of Object.entries(BRANCHES)) {
     assert.strictEqual(users.length, 1, 'the sign-in should have created exactly one account');
     assert.strictEqual(users[0].profile_image_url, null,
       'the new row holds a Google photo link that was never screened');
-    assert.strictEqual(res.json().user.profile_image_url, null,
+    assert.strictEqual(res.body.user.profile_image_url, null,
       'the client was handed the Google photo as the avatar');
     assertPictureNeverStored(branch);
   });
@@ -287,7 +273,7 @@ for (const [branch, body] of Object.entries(BRANCHES)) {
       assert.strictEqual(row.oauth_provider, 'google', 'the claim never ran, so nothing here was tested');
       assert.strictEqual(row.profile_image_url, avatar,
         `the claimed row's avatar changed from ${JSON.stringify(avatar)} to ${JSON.stringify(row.profile_image_url)}`);
-      assert.strictEqual(res.json().user.profile_image_url, avatar);
+      assert.strictEqual(res.body.user.profile_image_url, avatar);
       assertPictureNeverStored(`${branch} claim`);
     });
   }
