@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-/* The site menu, for pages other than the landing page. */
-export const NAV_LINKS = [
+const NAV_LINKS = [
   { href: '/how-it-works', label: 'How it works' },
   { href: '/ai', label: 'How the AI works' },
   { href: '/flux', label: 'Flux' },
@@ -14,7 +13,7 @@ export const NAV_LINKS = [
 
 /* The menu panel opens on Home, then every section. The bar leaves Home out
    because the logo beside it already goes there. */
-export const MENU_LINKS = [{ href: '/', label: 'Home' }, ...NAV_LINKS];
+const MENU_LINKS = [{ href: '/', label: 'Home' }, ...NAV_LINKS];
 
 export function useSiteMenu() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -67,6 +66,7 @@ export function useSiteMenu() {
     };
   }, [menuOpen]);
 
+  // Closing hands focus back to the button that opened it.
   useEffect(() => {
     if (wasMenuOpen.current && !menuOpen && menuBtnRef.current) {
       menuBtnRef.current.focus();
@@ -77,12 +77,12 @@ export function useSiteMenu() {
   return { menuOpen, setMenuOpen, menuRef, menuBtnRef };
 }
 
-/* The bar and the panel. `current` is this page's path, so its own link is
-   marked aria-current and the landing sections become /#section links. */
+/* The bar and the panel. `current` is this page's path, so its own link is marked aria-current. Off
+   the landing page its sections become /#section links. */
 export default function SiteNav({ menu, current }) {
   const { menuOpen, setMenuOpen, menuRef, menuBtnRef } = menu;
   const close = () => setMenuOpen(false);
-  const offPage = (l) => ({ ...l, href: l.href.startsWith('#') ? `/${l.href}` : l.href });
+  const offPage = (l) => ({ ...l, href: current !== '/' && l.href.startsWith('#') ? `/${l.href}` : l.href });
   const links = NAV_LINKS.map(offPage);
   const menuLinks = MENU_LINKS.map(offPage);
 
