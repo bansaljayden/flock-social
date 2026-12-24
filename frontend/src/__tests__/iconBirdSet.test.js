@@ -428,7 +428,7 @@ describe('the second pass', () => {
       const end = rest.search(/\n  [a-zA-Z]+: /);
       // Code only: the comment above the next key may name a gull glyph.
       const body = (end < 0 ? rest : rest.slice(0, end)).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
-      return /gull\(/.test(body) || /PRO_ICON/.test(body);
+      return /gull\(/.test(body);
     });
     expect(keysWithGull.sort()).toEqual(['activity', 'image', 'pro']);
   });
