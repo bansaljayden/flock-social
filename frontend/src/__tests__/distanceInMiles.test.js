@@ -3,6 +3,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import ExploreScreen from '../screens/ExploreScreen';
 import { formatDistance, usesMiles, haversineKm } from '../lib/distance';
+import { exploreProps } from './helpers/screenProps.cjs';
 
 const fs = require('fs');
 const path = require('path');
@@ -81,22 +82,8 @@ describe('the unit follows the region', () => {
 test('the search dropdown prints miles on a US device', () => {
   // jsdom's navigator.language is en-US.
   expect(navigator.language).toBe('en-US');
-  const src = EXPLORE_SRC;
-  const start = src.indexOf('export default function ExploreScreen({');
-  const params = src.slice(start, src.indexOf('}) {', start)).split('\n').map((l) => l.trim())
-    .filter((l) => /^[A-Za-z_]\w*(\s*=.*)?,$/.test(l)).map((l) => l.replace(/\s*=.*$/, '').replace(/,$/, ''));
-  const props = {};
-  for (const name of params) props[name] = jest.fn();
-  const none = () => null;
-  Object.assign(props, {
-    DialogBehavior: none, EmptyMark: none, MapLibreMapView: none, BottomNav: none, SafetyButton: none, SearchInputLocal: none, ListSkeleton: none,
-    renderConsumerVenueCard: none, REVIEW_HIDE_LOCATION_BANNER: false, fmtMoney: String, activeVenue: null, allVenues: [], budgetFilteredVenues: [],
-    budgetStatus: null, category: 'All', categoryExpanded: false, colors: {}, connectResults: [], connectSearch: '', connectSearchError: '',
-    connectSearching: false, discoverNavOpen: false, eventsSearchQuery: '', eventsSearchTimerRef: { current: null }, featuredEvents: null,
-    featuredEventsError: '', featuredEventsLoading: false, flockMemberLocations: {}, friendStatuses: {}, isDark: false, isExploreVisible: true,
-    locationEnabled: true, locationError: '', locationLoading: false, mapVenuesLoaded: true, pickingVenueForCreate: false, pickingVenueForDm: false,
-    pickingVenueForFlockId: null, sharingLocationForFlock: null, showConnectPanel: false, showEventsView: false, showSearchDropdown: true, tableParty: 2,
-    userLocation: { lat: 40.6259, lng: -75.3705 }, venueLoadError: '', venueQuery: 'torre', venueResultsFor: 'torre', venueSearching: false,
+  const props = exploreProps({
+    showSearchDropdown: true, userLocation: { lat: 40.6259, lng: -75.3705 }, venueQuery: 'torre', venueResultsFor: 'torre',
     venueResults: [{ place_id: 'p_torre', name: 'Torre', formatted_address: '2960 Center Valley Pkwy', location: { latitude: 40.5512, longitude: -75.4072 } }],
   });
   render(<ExploreScreen {...props} />);
