@@ -103,7 +103,6 @@
   /* semantic crowd colours — sacred, never decorative. */
   --crowd-quiet: #2f8f5b;
   --crowd-mid: #b97a12;
-  --crowd-busy: #cf4a33;
 
   --plate: #fdfcf9;
 
@@ -111,11 +110,6 @@
      freestyles a ninth colour in a hover rule is how cohesion goes. */
   --cream-hi: #fffaf0;   /* the cream button, hovered */
   --ink-hover: #22394f;  /* the navy button, hovered */
-  --alarm: #e88f8f;      /* the SOS email's one link */
-  --alarm-ink: #b42318;  /* the same link on the paper-white document: 6.4 to 1 */
-  --hero-lift: #1b2a44;  /* lightest stop of the hero radial */
-  --cta-lift: #142238;   /* lightest stop of the CTA band */
-  --cta-deep: #0d1a2e;   /* its darkest */
   --pin-ground: #1e293b; /* a venue pin with no photograph behind it */
   /* The SOS email's own colours, as the template in routes/safety.js sets
      them, so the card beside the sheet is the email a contact opens. */
