@@ -651,6 +651,12 @@ describe('the tap, wired (App.js sendPlanToDm)', () => {
     expect(w.transmitDm).toHaveBeenCalledTimes(1);
     expect(w.clearPlanForm).toHaveBeenCalledTimes(1);
   });
+
+  test('transmitDm keeps a client id it is handed, which is what makes the rows findable', () => {
+    const transmit = hookCall('  const transmitDm = useCallback(');
+    expect(transmit).toMatch(/const clientId = payload\.client_id \|\| newClientId\(\);/);
+    expect(transmit).toMatch(/clientId,\n\s+pending: true,/);
+  });
 });
 
 
@@ -997,6 +1003,24 @@ describe('the rest, wired (App.js)', () => {
     expect(APP.indexOf(REOPENED)).toBeLessThan(APP.indexOf(ADVANCE));
     // And the screen it names is the one the form is drawn on.
     expect(APP).toMatch(/if \(currentScreen === 'create'\) \{/);
+  });
+});
+
+
+describe('a stored DM row carries its send\'s client id, however it got here', () => {
+  test('from the live echo', () => {
+    const listener = hookCall('    const unsub = onNewDm(');
+    const mapped = listener.slice(listener.indexOf('const mapped = withoutBlockedQuote({'), listener.indexOf('const previewText'));
+    expect(mapped).toMatch(/\.\.\.\(msg\.client_id \? \{ clientId: msg\.client_id \} : \{\}\),/);
+  });
+
+  test('from a history read', () => {
+    expect(moduleConst('mapDmRow')).toMatch(/\.\.\.\(m\.client_id \? \{ clientId: m\.client_id \} : \{\}\),/);
+  });
+
+  test('and from the REST answer, which settles the bubble in place and keeps what it had', () => {
+    const transmit = hookCall('  const transmitDm = useCallback(');
+    expect(transmit).toMatch(/d\.messages\.map\(m => \(m\.id === tempId \? \{ \.\.\.m, \.\.\.patch \} : m\)\)/);
   });
 });
 

@@ -203,3 +203,16 @@ describe('what the answer does', () => {
     expect(r.state.untouched).toBe(true);
   });
 });
+
+test('loadFlocks hands the list order over once the list is in state, after the invite step', () => {
+  const at = app.indexOf('const loadFlocks = useCallback(');
+  const body = statementFrom(app, at);
+  const hand = body.indexOf('prefetchUnreadRef.current?.(fresh.map((f) => f.id));');
+  expect(hand).toBeGreaterThan(-1);
+  expect(hand).toBeGreaterThan(body.indexOf('openJoinedFlock(invite)'));
+  expect(hand).toBeGreaterThan(body.indexOf('setFlocks('));
+  // The ref is declared before loadFlocks and assigned where the read-ahead is
+  // defined, beside the other history read.
+  expect(app.indexOf('const prefetchUnreadRef = useRef(null);')).toBeLessThan(at);
+  expect(app).toMatch(/prefetchUnreadRef\.current = prefetchUnreadThread;/);
+});
