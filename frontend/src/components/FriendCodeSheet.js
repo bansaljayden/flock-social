@@ -1,4 +1,5 @@
 import React from 'react';
+import LinkSheet, { LINK_SHEET_TITLE } from './LinkSheet';
 import { SkeletonBar, SkeletonCircle } from './ui/Skeleton';
 import { initialOf } from '../lib/initialOf';
 
@@ -55,65 +56,30 @@ export default function FriendCodeSheet({
   // Nothing closes the sheet while its one request is out, so the answer
   // always has somewhere to land.
   const close = busy ? () => {} : onNotNow;
-  // Done already is the way out; a second button saying the same is noise.
-  const offerNotNow = !primary || primary.run !== onDone;
 
   return (
-    <div
-      onClick={close}
-      style={{ position: 'fixed', inset: 0, zIndex: 250, backgroundColor: 'var(--modal-backdrop)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: 'var(--cb-height, 0px)', boxSizing: 'border-box' }}
-    >
-      <DialogBehavior onClose={close} label="Add a friend" />
-      <div
-        data-testid="friend-code-sheet"
-        onClick={(e) => e.stopPropagation()}
-        style={{ width: '100%', maxWidth: '440px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl) var(--r-xl) 0 0', padding: '22px 20px calc(22px + var(--safe-bottom))', boxSizing: 'border-box' }}
-      >
-        {phase === 'loading' ? (
-          <div role="status" aria-label="Finding your friend" style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '18px' }}>
-            <SkeletonCircle size={FACE} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <SkeletonBar width="60%" height={16} style={{ marginBottom: '8px' }} />
-              <SkeletonBar width="40%" height={12} />
+    <LinkSheet DialogBehavior={DialogBehavior} label="Add a friend" testId="friend-code-sheet" isDark={isDark} onClose={close} primary={primary} busy={Boolean(busy)}>
+      {phase === 'loading' ? (
+        <div role="status" aria-label="Finding your friend" style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '26px' }}>
+          <SkeletonCircle size={FACE} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <SkeletonBar width="60%" height={16} style={{ marginBottom: '8px' }} />
+            <SkeletonBar width="40%" height={12} />
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: body ? '8px' : '18px' }}>
+          {showFace && (
+            <div aria-hidden="true" data-testid="friend-code-face" style={{ width: `${FACE}px`, height: `${FACE}px`, borderRadius: 'var(--r-pill)', flexShrink: 0, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--face-bg)', color: 'var(--text-primary)', fontSize: 'var(--t-title)', fontWeight: '600' }}>
+              {user.profile_image_url
+                ? <img src={user.profile_image_url} alt="" style={{ width: `${FACE}px`, height: `${FACE}px`, objectFit: 'cover', display: 'block' }} />
+                : initialOf(user.name)}
             </div>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: body ? '8px' : '18px' }}>
-            {showFace && (
-              <div aria-hidden="true" data-testid="friend-code-face" style={{ width: `${FACE}px`, height: `${FACE}px`, borderRadius: 'var(--r-pill)', flexShrink: 0, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--face-bg)', color: 'var(--text-primary)', fontSize: 'var(--t-title)', fontWeight: '600' }}>
-                {user.profile_image_url
-                  ? <img src={user.profile_image_url} alt="" style={{ width: `${FACE}px`, height: `${FACE}px`, objectFit: 'cover', display: 'block' }} />
-                  : initialOf(user.name)}
-              </div>
-            )}
-            <h3 style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: 'var(--text-primary)', margin: 0, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{title}</h3>
-          </div>
-        )}
-        {body && <p style={{ fontSize: 'var(--t-body)', color: 'var(--text-secondary)', margin: '0 0 18px', lineHeight: 1.5 }}>{body}</p>}
-        {primary && (
-          <button
-            type="button"
-            className="hit44"
-            onClick={primary.run}
-            disabled={busy}
-            aria-busy={busy || undefined}
-            style={{ width: '100%', height: '48px', borderRadius: 'var(--r-md)', border: 'none', background: isDark ? '#f1ede0' : '#1e293b', color: isDark ? '#1e293b' : '#ffffff', fontSize: 'var(--t-body)', fontWeight: '600', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.7 : 1 }}
-          >
-            {primary.label}
-          </button>
-        )}
-        {offerNotNow && (
-          <button
-            type="button"
-            className="hit44"
-            onClick={close}
-            disabled={busy}
-            style={{ width: '100%', height: '44px', marginTop: '8px', borderRadius: 'var(--r-md)', border: 'none', background: 'none', color: 'var(--text-secondary)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: busy ? 'default' : 'pointer' }}
-          >
-            Not now
-          </button>
-        )}
-      </div>
-    </div>
+          )}
+          <h3 style={{ ...LINK_SHEET_TITLE, flex: 1, minWidth: 0, margin: 0 }}>{title}</h3>
+        </div>
+      )}
+      {body && <p style={{ fontSize: 'var(--t-body)', color: 'var(--text-secondary)', margin: '0 0 18px', lineHeight: 1.5 }}>{body}</p>}
+    </LinkSheet>
   );
 }
