@@ -223,8 +223,6 @@ describe('error announcement and focus management (3.3.1 / 4.1.3)', () => {
     });
   });
 
-  // The regression this file now exists to hold shut, alongside the 1.4.1 one in the
-  // header.
   it('every auth form disables native validation, so the button can never silently do nothing', () => {
     const forms = [
       ['signup', React.createElement(SignupScreen, { onSignupSuccess: () => {}, onSwitchToLogin: () => {} })],

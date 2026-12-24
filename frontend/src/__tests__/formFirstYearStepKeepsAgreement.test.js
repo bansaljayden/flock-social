@@ -139,7 +139,6 @@ describe('the venue portal, form first', () => {
     expect(utils.getByLabelText('Year of birth').id).toBe('venue-google-year');
     expect(utils.queryByLabelText('Email')).toBeNull();
     expect(utils.container.querySelector('form')).toBeNull();
-    // Fails without the fix: the agreement was inside the form.
     const p = expectAgreementOnScreen(utils);
     // Under the step, between the year and Continue (which is in the bar).
     expect(before(utils.getByLabelText('Year of birth'), p)).toBe(true);
@@ -180,8 +179,6 @@ describe('the venue portal, form first', () => {
     await openStepFromYearFirst(utils);
     expectAgreementOnScreen(utils);
     await toRetapWithEmptyYear(utils);
-    // Fails without the fix: the sentence went into the hidden form's box,
-    // and the Google button seemed to do nothing.
     await waitFor(() => expect(utils.getByRole('alert').textContent).toBe(YEAR_FIRST));
     expect(utils.getByRole('alert').closest('form')).toBeNull();
     expect(mockWebStart).toHaveBeenCalledTimes(1);
@@ -210,7 +207,6 @@ describe('the sign-up screen, form first', () => {
     await openStepFromYearFirst(utils);
     expect(utils.queryByLabelText('Name')).toBeNull();
     expect(utils.container.querySelector('form')).toBeNull();
-    // Fails without the fix: the agreement went with the form.
     const p = expectAgreementOnScreen(utils);
     expect(before(utils.getByLabelText('Year of birth'), p)).toBe(true);
     expect(before(p, utils.getByRole('button', { name: 'Sign up with email instead' }))).toBe(true);
@@ -221,8 +217,6 @@ describe('the sign-up screen, form first', () => {
     const utils = openSignup();
     await openStepFromYearFirst(utils);
     await toRetapWithEmptyYear(utils);
-    // Fails without the fix: showProviderError wrote into the hidden form's
-    // box with the form first.
     await waitFor(() => expect(utils.getByRole('alert').textContent).toBe(YEAR_FIRST));
     const box = utils.getByRole('alert');
     expect(box.closest('form')).toBeNull();
