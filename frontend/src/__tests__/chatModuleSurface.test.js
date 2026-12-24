@@ -26,7 +26,7 @@ test('the module imports as one thing, and the pieces the screens need are real'
   const needed = [
     'MessageList', 'MessageGroup', 'MessageRow', 'StatusLine', 'TypingRow', 'DayDivider',
     'ChatInputBar', 'BillCard', 'PollCard', 'VenueCardRow', 'WhoIsHereCard',
-    'SystemRow', 'NudgeRow', 'FlockProfileSheet', 'ComposerPlusSheet', 'PinStrip', 'PinnedMessageBar',
+    'SystemRow', 'NudgeRow', 'ComposerPlusSheet', 'PinStrip', 'PinnedMessageBar',
   ];
   const absent = needed.filter((n) => typeof mod[n] !== 'function' && typeof mod[n] !== 'object');
   expect(absent).toEqual([]);

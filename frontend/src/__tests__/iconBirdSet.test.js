@@ -486,8 +486,7 @@ describe('where the set is drawn', () => {
   });
 
   test('an egg glyph handed to a component clears the floor at the size the component draws it', () => {
-    // FlockProfileSheet's Row draws its glyph at 17 and ComposerPlusSheet's Tile at its
-    // default 22, sizes no call above names.
+    // ComposerPlusSheet's Tile draws its glyph at its default 22.
     const handed = [];
     for (const [file, text] of ALL) {
       for (const m of text.matchAll(/Icons\.(startFlock|nestEgg)\b(?!\()/g)) {
@@ -498,7 +497,6 @@ describe('where the set is drawn', () => {
     }
     expect(handed.sort()).toEqual([
       'components/chat/sheets/ComposerPlusSheet.js nestEgg',
-      'components/chat/sheets/FlockProfileSheet.js nestEgg',
     ]);
     /** The sizes component `name` in `text` draws its glyph at. */
     const drawnAt = (text, name) => {
@@ -507,14 +505,11 @@ describe('where the set is drawn', () => {
       const dflt = (body.match(/\bsize = (\d+)/) || [])[1];
       return [...body.matchAll(/glyph\('currentColor', (\d+|size)\)/g)].map((m) => Number(m[1] === 'size' ? dflt : m[1]));
     };
-    const profile = read('components', 'chat', 'sheets', 'FlockProfileSheet.js');
-    expect(profile).toMatch(/<Row\s+glyph=\{Icons\.nestEgg\}/);
-    expect(drawnAt(profile, 'Row')).toEqual([17]);
     const composer = read('components', 'chat', 'sheets', 'ComposerPlusSheet.js');
     const tile = composer.match(/\{ key: 'pool', glyph: Icons\.nestEgg[^}]*\}/)[0];
     const tileSize = /size: (\d+)/.test(tile) ? Number(tile.match(/size: (\d+)/)[1]) : drawnAt(composer, 'Tile')[0];
     expect(tileSize).toBe(22);
-    [17, tileSize].forEach((size) => expect(size).toBeGreaterThanOrEqual(EGG_FLOORS.nestEgg));
+    expect(tileSize).toBeGreaterThanOrEqual(EGG_FLOORS.nestEgg);
   });
 });
 
