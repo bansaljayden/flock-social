@@ -1109,10 +1109,6 @@ function __copyStrings() {
 
 module.exports = {
   TOPICS,
-  TOPIC_WORDS,
-  VENUE_KINDS,
-  MONEY_KINDS,
-  INTENT_TOPICS,
   PLAYBOOK_SOURCE,
   SPEND_NUDGE,
   tactics: BOOK.tactics,
@@ -1126,7 +1122,6 @@ module.exports = {
   spendOf,
   moneyLine,
   groundedLead,
-  mainGroundedLead,
   namedWeekday,
   mainNamedWeekday,
   askedDay,
@@ -1140,7 +1135,6 @@ module.exports = {
   followUpFor,
   restates,
   stem,
-  stems,
   trafficView,
   ruledOut,
   __copyStrings,
