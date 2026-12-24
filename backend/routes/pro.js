@@ -1,9 +1,6 @@
 'use strict';
-// /api/pro: Flock Pro bought on the web.
-//
-// Nothing here writes users.is_premium. See services/proBilling.js for why the
-// one record of who is Pro lives in RevenueCat, and routes/revenuecat.js for
-// the one writer.
+// Flock Pro bought on the web. Never writes users.is_premium: that is routes/revenuecat.js
+// (services/proBilling.js).
 const express = require('express');
 const { body } = require('express-validator');
 const { rejectInvalid } = require('../validators/shape');
@@ -54,12 +51,9 @@ router.get('/status', async (req, res) => {
     }
     const checkout = billing.webCheckout(req.user.id);
     const customerId = await billing.customerIdFor(req.user.id);
-    // WHETHER STRIPE ANSWERED. With no Stripe customer there is no web
-    // subscription, and that is known. With one, it is known only once Stripe
-    // has been asked and has answered; until then hasWebSubscription goes out
-    // as null below rather than false. The app reads false as "Pro is not
-    // billed on the web" and offers Apple's subscriptions screen, which can
-    // neither show nor cancel a Stripe subscription.
+    // Known at once with no Stripe customer, else only once Stripe answers. Until then
+    // hasWebSubscription is null: the app reads false as "not billed on the web" and opens Apple's
+    // screen, which cannot cancel this.
     let webKnown = !customerId;
     let canManageWeb = false;
     if (customerId && billing.stripeConfigured()) {
@@ -69,10 +63,7 @@ router.get('/status', async (req, res) => {
         return false;
       });
     }
-    // Whether the live web subscription is already set to end, and when, so
-    // the page offers Keep Pro instead of Cancel. A failed read shows neither
-    // state as certain: the fields stay null and the page falls back to the
-    // plain row.
+    // Already set to end, so the page offers Keep Pro. A failed read leaves these null.
     let subscription = null;
     if (canManageWeb) {
       subscription = await billing.webSubscriptionState(req.user.id).catch((err) => {
@@ -81,10 +72,7 @@ router.get('/status', async (req, res) => {
         return null;
       });
     }
-    // A price lookup that fails hides the offer rather than the page: this
-    // route is also how a subscriber finds Manage and how the checkout return
-    // learns the purchase landed, and neither should fail because Stripe could
-    // not describe a price for a minute.
+    // A failed price lookup hides the offer, not the page, which subscribers still need.
     let plans = [];
     let sellable = checkout.ready;
     if (sellable) {
@@ -99,17 +87,12 @@ router.get('/status', async (req, res) => {
       isPremium: state.premium,
       checkoutAvailable: sellable,
       plans,
-      // A trial is for somebody who has never subscribed, which is also the
-      // rule checkout enforces; a returning customer is not offered one.
+      // Only for somebody who has never subscribed, as checkout enforces.
       trialDays: sellable && !canManageWeb ? billing.trialDays() : 0,
       taxAdded: sellable ? billing.taxEnabled() : false,
-      // True once this account has ever been a Stripe customer, which is when
-      // the portal has something to show.
+      // Once a Stripe customer, the portal has something to show.
       canManageWeb,
-      // A live web subscription: true when there is one (set to end at
-      // periodEnd when cancelAtPeriodEnd), false when Stripe says there is
-      // none, and null when Stripe could not be asked (webKnown above). A
-      // reader that only tests it for truth reads null as it read false.
+      // Null when Stripe could not be asked.
       hasWebSubscription: subscription ? true : (webKnown ? false : null),
       cancelAtPeriodEnd: subscription ? subscription.cancelAtPeriodEnd : false,
       periodEnd: subscription ? subscription.periodEnd : null,
@@ -192,16 +175,14 @@ router.post('/confirm', [
     }
     const result = await billing.confirmCheckout(req.user.id, req.body.sessionId);
     if (!result.complete) return res.json({ complete: false, isPremium: false });
-    // Ask RevenueCat now rather than waiting for its webhook, so the buyer lands in the
-    // app already Pro.
+    // Now, so the buyer lands in the app already Pro.
     let isPremium = false;
     try {
       isPremium = await syncPremiumFromRevenueCat(req.user.id);
     } catch (err) {
       console.warn('[pro] confirm could not reach RevenueCat yet:', err?.message || err);
     }
-    // The second chance for the purchase acknowledgment, if the webhook's send
-    // did not go through. Not awaited: the buyer is waiting on this answer.
+    // If the webhook's send failed. Not awaited.
     if (result.session) {
       acknowledgePurchase(req.user.id, result.session).catch((err) => {
         console.warn('[pro] purchase acknowledgment failed:', err?.message || err);
@@ -213,9 +194,8 @@ router.post('/confirm', [
   }
 });
 
-// After an App Store purchase or restore in the app. A restore sends no new event, and a webhook
-// missed while the server was down stays missed, so this asks RevenueCat for the signed-in
-// account's whole state and writes it, as the webhook does. The client sends nothing.
+// A restore sends no event, and a missed webhook stays missed, so this asks for the account's whole
+// state.
 router.post('/sync', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
@@ -225,8 +205,7 @@ router.post('/sync', async (req, res) => {
     const isPremium = await syncFresh(req.user.id);
     res.json({ isPremium });
   } catch (err) {
-    // Nothing was written (the sync rolls back), and the webhook may still
-    // arrive, so this is a "not yet" the app rides out by polling.
+    // Nothing was written, and the app polls.
     console.warn('[pro] sync could not reach RevenueCat:', err?.message || err);
     res.set('Retry-After', '5');
     res.status(503).json({ error: 'Could not check your plan just now. Try again.', retryable: true });
