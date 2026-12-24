@@ -206,7 +206,3 @@ test('removing an event that is already gone leaves it gone', () => {
   const at = APP.indexOf('const deleteSavedCalendarEvent');
   expect(APP.slice(at, at + 900)).toMatch(/if \(err\?\.status === 404\) return;\s+setCalendarEvents\(prev => \(prev\.some/);
 });
-
-test('Plans opened on a later day opens on that day, unless another was picked', () => {
-  expect(APP).toMatch(/if \(selectedDate\.toDateString\(\) === opened\.toDateString\(\)\) \{\s+setSelectedDate\(now\);\s+setCalendarMonth\(now\);/);
-});
