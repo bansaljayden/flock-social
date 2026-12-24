@@ -8803,8 +8803,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [locationEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Sent every 10 seconds while sharing.
-  const userLocationRef = useRef(userLocation);
-  userLocationRef.current = userLocation;
   const myTravelRef = useRef(myTravel);
   myTravelRef.current = myTravel;
   const sharingAnywhere = !!sharingLocationForFlock || !!dmSharingLocation;
@@ -8813,7 +8811,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const id = watchPosition(
       (pos) => {
         const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        userLocationRef.current = next;
         deviceFixRef.current = stampFix(next.lat, next.lng);
         setUserLocation((prev) => (movedAtLeast(prev, next, 10) ? next : prev));
       },
