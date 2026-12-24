@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-// Back from Stripe can bring this page back exactly as it was left: the button still says it is
-// opening, and the plan shown is from before the visit. `onRestore` runs then.
+// Back from Stripe, the browser can show this page exactly as it was left. `onRestore` runs then.
 export default function useRestoredPage(onRestore) {
   const latest = useRef(onRestore);
   useEffect(() => { latest.current = onRestore; });

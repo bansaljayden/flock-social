@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-// A header menu: opening it moves focus to its first item, and Escape closes it and hands
-// focus back to the button that opened it. A tap outside stays the screen's backdrop's job.
+// Opening a header menu moves focus to its first item; Escape closes it and gives focus back.
 export default function useMenuKeys(open, close, menuRef, buttonRef) {
   const closeRef = useRef(close);
   closeRef.current = close;
