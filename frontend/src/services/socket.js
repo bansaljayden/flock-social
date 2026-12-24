@@ -403,17 +403,22 @@ export function onVenueCheckin(callback) {
   return register('venue_checkin', callback);
 }
 
+const messageFields = (messageText, opts) => ({
+  // NOT NULL.
+  message_text: messageText || '',
+  message_type: opts.message_type || 'text',
+  venue_data: opts.venue_data || null,
+  image_url: opts.image_url || null,
+  thumb_url: opts.thumb_url || null,
+  reply_to_id: opts.reply_to_id || null,
+  ...(opts.client_id ? { client_id: opts.client_id } : {}),
+});
+
 export function sendMessage(flockId, messageText, opts = {}) {
   if (!socket?.connected) return false;
   socket.emit('send_message', {
     flockId,
-    message_text: messageText || '',
-    message_type: opts.message_type || 'text',
-    venue_data: opts.venue_data || null,
-    image_url: opts.image_url || null,
-    thumb_url: opts.thumb_url || null,
-    reply_to_id: opts.reply_to_id || null,
-    ...(opts.client_id ? { client_id: opts.client_id } : {}),
+    ...messageFields(messageText, opts),
   });
   return true;
 }
@@ -456,14 +461,7 @@ export function socketSendDm(receiverId, messageText, opts = {}) {
   if (!socket?.connected) return false;
   socket.emit('send_dm', {
     receiverId,
-    // message_text is NOT NULL.
-    message_text: messageText || '',
-    message_type: opts.message_type || 'text',
-    venue_data: opts.venue_data || null,
-    image_url: opts.image_url || null,
-    thumb_url: opts.thumb_url || null,
-    reply_to_id: opts.reply_to_id || null,
-    ...(opts.client_id ? { client_id: opts.client_id } : {}),
+    ...messageFields(messageText, opts),
   });
   return true;
 }

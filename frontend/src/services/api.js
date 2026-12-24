@@ -1834,21 +1834,25 @@ export function trackDmSent(opts) {
   track('dm_sent', { kind: messageKind(opts), transport: 'socket' });
 }
 
+// A message with a photo is an upload: the image travels in the body.
+const messageRequest = (text, opts) => ({
+  timeout: opts.image_url ? UPLOAD_TIMEOUT_MS : undefined,
+  body: JSON.stringify({
+    message_text: text || '',
+    message_type: opts.message_type || 'text',
+    venue_data: opts.venue_data || undefined,
+    image_url: opts.image_url || undefined,
+    thumb_url: opts.thumb_url || undefined,
+    reply_to_id: opts.reply_to_id || undefined,
+    // The echo token: App.js settles the one bubble that sent it.
+    client_id: opts.client_id || undefined,
+  }),
+});
+
 export async function sendMessage(flockId, text, opts = {}) {
   const sent = await request(`/api/flocks/${flockId}/messages`, {
     method: 'POST',
-    // A message with a photo is an upload: the image travels in the body.
-    timeout: opts.image_url ? UPLOAD_TIMEOUT_MS : undefined,
-    body: JSON.stringify({
-      message_text: text || '',
-      message_type: opts.message_type || 'text',
-      venue_data: opts.venue_data || undefined,
-      image_url: opts.image_url || undefined,
-      thumb_url: opts.thumb_url || undefined,
-      reply_to_id: opts.reply_to_id || undefined,
-      // The echo token: App.js settles the one bubble that sent it.
-      client_id: opts.client_id || undefined,
-    }),
+    ...messageRequest(text, opts),
   });
   track('flock_message_sent', { kind: messageKind(opts), transport: 'http' });
   return sent;
@@ -1922,21 +1926,11 @@ export async function getDMs(userId, { before } = {}) {
   return request(`/api/dm/${userId}${q}`, { changes: ['dms'] });
 }
 
-// The body sendMessage sends.
 export async function sendDM(userId, text, opts = {}) {
   const sent = await request(`/api/dm/${userId}`, {
     method: 'POST',
     changes: ['dms'],
-    timeout: opts.image_url ? UPLOAD_TIMEOUT_MS : undefined,
-    body: JSON.stringify({
-      message_text: text || '',
-      message_type: opts.message_type || 'text',
-      venue_data: opts.venue_data || undefined,
-      image_url: opts.image_url || undefined,
-      thumb_url: opts.thumb_url || undefined,
-      reply_to_id: opts.reply_to_id || undefined,
-      client_id: opts.client_id || undefined,
-    }),
+    ...messageRequest(text, opts),
   });
   track('dm_sent', { kind: messageKind(opts), transport: 'http' });
   return sent;

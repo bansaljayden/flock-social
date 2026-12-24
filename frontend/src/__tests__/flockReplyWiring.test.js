@@ -24,14 +24,16 @@ function slice(src, anchor, chars = 3000, end = null) {
 
 describe('both transports carry the quote', () => {
   test('socket sendMessage emits reply_to_id', () => {
-    const body = slice(socketSrc, 'export function sendMessage(flockId, messageText', 900);
-    expect(body).toMatch(/reply_to_id: opts\.reply_to_id \|\| null,/);
+    const body = slice(socketSrc, 'export function sendMessage(flockId, messageText', 900, '\n}');
+    expect(body).toContain('...messageFields(messageText, opts),');
+    expect(slice(socketSrc, 'const messageFields = ', 900, '\n});')).toMatch(/reply_to_id: opts\.reply_to_id \|\| null,/);
   });
 
   test('the REST fallback sends it too, so a reply survives a dead socket', () => {
     // The whole point of the fallback is that the SAME message goes out.
-    const body = slice(apiSrc, 'export async function sendMessage(flockId, text', 1400);
-    expect(body).toMatch(/reply_to_id: opts\.reply_to_id \|\| undefined,/);
+    const body = slice(apiSrc, 'export async function sendMessage(flockId, text', 1400, '\n}');
+    expect(body).toContain('...messageRequest(text, opts),');
+    expect(slice(apiSrc, 'const messageRequest = ', 900, '\n});')).toMatch(/reply_to_id: opts\.reply_to_id \|\| undefined,/);
     expect(appSrc).toMatch(/apiSendMessage\(flockId, text, \{[^}]*reply_to_id: replyToId \|\| undefined \}\)/);
   });
 });
