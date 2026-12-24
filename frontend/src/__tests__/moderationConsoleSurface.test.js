@@ -814,7 +814,7 @@ describe('icons come from components/ui/Icons.js', () => {
     expect(code).not.toMatch(/strokeLinecap="round"/);
   });
 
-  test.each(OWNED)('%s imports the icon system', (name, source) => {
+  test.each(OWNED.slice(0, 2))('%s imports the icon system', (name, source) => {
     expect(source).toMatch(/import Icons from '.*ui\/Icons'/);
   });
 

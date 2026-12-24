@@ -4,19 +4,16 @@ import useGoogleAuth, { GOOGLE_BLOCKED_HINT, isGoogleSignInAvailable } from './u
 import { inAppBrowser } from '../../lib/inAppBrowser';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
-import AuthShell, { AUTH, AuthError, AuthRule, GoogleG, PasswordEye, returnGoesOn, StartWithoutAccount } from './AuthShell';
+import AuthShell, {
+  AuthConsent, AuthError, AuthRule, dobLooksReal, GoogleG, PasswordEye, passwordPasses, PasswordRules, returnGoesOn,
+  StartWithoutAccount,
+} from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
 import useConfirmWait from './useConfirmWait';
-import Icons from '../ui/Icons';
 import { asksForAge } from '../../lib/nativeShell';
 import { forgetGuestName, pendingGuestName, pendingInvite } from '../../services/inviteHandoff';
 // The support address in a sentence, as a link and text that copies.
 import { withSupportAddress } from '../ui/SupportAddress';
-
-// Same live pages the in-app Settings screen and the paywall sheet link to.
-const TERMS_URL = 'https://www.flockcorp.com/terms';
-const PRIVACY_URL = 'https://www.flockcorp.com/privacy';
-const GUIDELINES_URL = 'https://www.flockcorp.com/guidelines';
 
 const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup, initialEmail }) => {
   const [name, setName] = useState(pendingGuestName);
@@ -152,30 +149,6 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
 
   // Read this before putting either back.
 
-  // Shown from the start, every rule in its not-yet state, so the rule is read before it
-  // is broken (error prevention) instead of learned from a refusal.
-  const pwChecks = [
-    { label: '8 characters', ok: password.length >= 8 },
-    { label: 'One uppercase letter', ok: /[A-Z]/.test(password) },
-    { label: 'One number', ok: /[0-9]/.test(password) },
-  ];
-
-  const ageFromDob = (value) => {
-    if (!value) return null;
-    const b = new Date(value);
-    if (isNaN(b.getTime())) return null;
-    const now = new Date();
-    let age = now.getFullYear() - b.getFullYear();
-    const m = now.getMonth() - b.getMonth();
-    if (m < 0 || (m === 0 && now.getDate() < b.getDate())) age -= 1;
-    return age;
-  };
-  // Present, and a date a living person could have been born on.
-  const dobLooksReal = (value) => {
-    const years = ageFromDob(value);
-    return years !== null && years >= 0;
-  };
-
   const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   // The first thing wrong with the form, in the order the fields appear on screen, as
@@ -190,7 +163,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
       if (!dobLooksReal(dob)) return ['signup-dob', 'That year does not look right. Check it and try again.'];
     }
     if (!password) return ['signup-password', 'Choose a password.'];
-    if (!pwChecks.every((c) => c.ok)) return ['signup-password', 'Your password is missing a requirement listed below it.'];
+    if (!passwordPasses(password)) return ['signup-password', 'Your password is missing a requirement listed below it.'];
     return null;
   };
 
@@ -294,16 +267,6 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
     );
   }
 
-  // Guideline 1.2 / EULA consent.
-  const consent = (
-        <p className="auth-legal">
-          Creating an account means you agree to the{' '}
-          <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">Terms</a>,{' '}
-          <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Privacy Policy</a>, and{' '}
-          <a href={GUIDELINES_URL} target="_blank" rel="noopener noreferrer">Community Guidelines</a>, including the product analytics they describe.
-        </p>
-  );
-
   const form = (
     <>
       {/* noValidate, and this is the most load-bearing attribute on the screen. */}
@@ -378,35 +341,10 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
             />
             <PasswordEye shown={showPassword} onToggle={() => setShowPassword(!showPassword)} />
           </div>
-          {/* sr-only, because the checklist already shows the same rules. */}
-          <p className="sr-only" id="signup-pw-rules">
-            Password must be at least 8 characters, with one uppercase letter and one number.
-          </p>
-          <ul aria-label="Password requirements" style={{ listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'grid', gap: '7px' }}>
-            {pwChecks.map((c) => (
-              <li
-                key={c.label}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '8px',
-                  fontSize: 'var(--t-meta)', fontWeight: '500',
-                  color: c.ok ? AUTH.green : AUTH.cream2,
-                }}
-              >
-                {/* Decorative: the state is announced by the sr-only text below, and
-                    shown visually by glyph shape plus colour, so neither channel is
-                    colour-only (1.4.1). */}
-                <span aria-hidden="true" style={{ display: 'inline-flex', flexShrink: 0 }}>
-                  {(c.ok ? Icons.check : Icons.minus)('currentColor', 14)}
-                </span>
-                {c.label}
-                <span className="sr-only">{c.ok ? ', met' : ', not met yet'}</span>
-              </li>
-            ))}
-          </ul>
+          <PasswordRules id="signup-pw-rules" password={password} />
         </div>
 
-        {/* The consent paragraph, here on the web; see `consent` above. */}
-        {!providersFirst && consent}
+        {!providersFirst && <AuthConsent />}
       </form>
     </>
   );
@@ -581,7 +519,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
       <AuthShell hero={hero} actions={actions}>
         {/* The legal line's own margin is for sitting under a button; here
             it sits over one, so the gap goes below it instead. */}
-        <div style={{ marginBottom: '16px' }}>{consent}</div>
+        <div style={{ marginBottom: '16px' }}><AuthConsent /></div>
         <AuthError>{providerError}</AuthError>
         {appleBlock}
         {/* Wrapped for its gap: the stylesheet's .auth-provider + .auth-provider rule
@@ -615,7 +553,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
       {appleBlock}
       {googleHintLine}
 
-      {stepOpen && consent}
+      {stepOpen && <AuthConsent />}
       {stepOpen && emailInstead}
       {foot}
     </AuthShell>
