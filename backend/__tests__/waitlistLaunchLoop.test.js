@@ -359,7 +359,9 @@ test('the launch email is marketing-category, honest about place in line, and em
   const end = EMAIL_SRC.indexOf('module.exports', start);
   const fn = EMAIL_SRC.slice(start, end);
   assert.match(fn, /category: 'marketing'/, 'the do-not-mail list and unsubscribe apply');
-  assert.match(fn, /List-Unsubscribe/);
+  assert.match(fn, /const optOut = waitlistOptOut\(to\);/);
+  assert.match(fn, /headers: optOut\.headers/);
+  assert.match(EMAIL_SRC, /function waitlistOptOut\([\s\S]{0,600}'List-Unsubscribe': /);
   assert.match(fn, /waitlistLaunchUrl\(\)/, 'points at the App Store listing');
   assert.match(fn, /Thanks for signing up early/);
   assert.doesNotMatch(fn, /first in line|spot counts/);
