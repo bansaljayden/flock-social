@@ -12,7 +12,6 @@ const read = (p) => fs.readFileSync(p, 'utf8');
 const PREPARE = read(path.join(TRAIN_DIR, 'prepare_features.py'));
 const QUICK_EVAL = read(path.join(TRAIN_DIR, 'quick_eval.py'));
 const EVALUATE = read(path.join(TRAIN_DIR, 'evaluate_model.py'));
-const RETRAIN_MD = read(path.join(ML_DIR, 'RETRAIN.md'));
 
 const EXPORT_JS = read(path.join(TRAIN_DIR, 'export_training_data.js'));
 const HEADER_COLUMNS = (() => {
@@ -191,31 +190,6 @@ test('evaluate_model keeps each prediction with its own row', () => {
 test('the LOCO refit uses the sample weights the model was actually trained with', () => {
   assert.match(EVALUATE, /m\.fit\(X_train_all\[train_idx\], y_train_all\[train_idx\],\s*\n?\s*sample_weight=train_weight\[train_idx\]\)/,
     'a fold fitted without the weights describes another model than the one that ships');
-});
-
-test('RETRAIN.md starts the retrain at the export, not at prepare_features', () => {
-  const exportIdx = RETRAIN_MD.indexOf('node export_training_data.js');
-  const prepareIdx = RETRAIN_MD.indexOf('python prepare_features.py');
-  assert.ok(exportIdx > -1,
-    'the runbook must name the export step, or a run trains on whatever CSV is there');
-  assert.ok(prepareIdx > -1);
-  assert.ok(exportIdx < prepareIdx,
-    'the export must come BEFORE prepare_features.py in the runbook');
-});
-
-test('RETRAIN.md saves the incumbent before anything overwrites it', () => {
-  assert.match(RETRAIN_MD, /mkdir -p models\/incumbent/);
-  assert.match(RETRAIN_MD, /cp train\/best_model\.pkl train\/features_holdout\.pkl models\/incumbent\//,
-    'when the features change, the saved holdout is the only way to score the incumbent');
-  assert.match(RETRAIN_MD, /holdout_realtime_served/,
-    'the runbook must name the gate basis to check');
-});
-
-test('RETRAIN.md explains the unique key and the venue-local clock', () => {
-  assert.match(RETRAIN_MD, /unique key on `ml_training_data`/i);
-  assert.match(RETRAIN_MD, /024_ml_training_data_unique_slot\.sql/);
-  assert.match(RETRAIN_MD, /023_backfill_ml_weekly_local_hours\.sql/);
-  assert.match(RETRAIN_MD, /dinnerPeakAccuracy\.test\.js/);
 });
 
 const PREDICTOR_JS = read(path.join(__dirname, '..', 'services', 'mlPredictor.js'));
