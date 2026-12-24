@@ -47,7 +47,6 @@ async function upcomingEventsAt(placeIds, { viewerId = null, now = new Date() } 
   }));
 }
 
-// One place's, without its id.
 async function upcomingVenueEvents(placeId, options) {
   const events = await upcomingEventsAt([placeId], options);
   return events.map(({ place_id: _, ...event }) => event);

@@ -49,7 +49,6 @@ const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'frida
 const dayPlus = (day, n) => new Date(Date.parse(day) + n * DAY_MS).toISOString().slice(0, 10);
 const weekdayOf = (day) => new Date(day).getUTCDay();
 
-/** The first and last day of "tonight", "this weekend", "friday" or "2027-01-08", or null for anything else. */
 function daysOf(asked, today) {
   const text = String(asked || '').trim().toLowerCase()
     .replace(/^(?:this|on|the)\s+/, '').replace(/\s+(?:night|evening|afternoon|morning)$/, '');
@@ -66,7 +65,6 @@ function daysOf(asked, today) {
   return day && day >= today ? [day, day] : null;
 }
 
-/** "40.63,-75.37" as { lat, lng }, or null. */
 function spotOf(location) {
   const [lat, lng, more] = typeof location === 'string' ? location.split(',').map((n) => (n.trim() ? Number(n) : NaN)) : [];
   return more === undefined && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
@@ -74,7 +72,6 @@ function spotOf(location) {
 
 const wordsOf = (text) => (typeof text === 'string' ? text : '').toLowerCase()
   .replace(/['‘’]/g, '').replace(/\bnye\b/g, 'new years eve').match(/[a-z0-9]+/g) || [];
-/** Which nights are of the kind they asked for: one of the kinds by its name, or the nights with those words. */
 function askedFor(kind, nights) {
   const text = typeof kind === 'string' ? kind.trim().toLowerCase().replace(/\bquiz(?:zo)?\b/, 'trivia').replace(/\s+nights?$/, '') : '';
   if (!text) return () => true;
@@ -179,7 +176,6 @@ async function whatsOn({ near = null, location, kind, day, place: named, young =
   };
 }
 
-/** What a listed place has on, in the words an answer can use for it. */
 const wordsForNights = (placeId, now = new Date()) => listedNightsAt(placeId, now).map(({ title }) => `${title}, ${kindOf(title)} night`);
 
 module.exports = { whatsOn, wordsForNights, KINDS, kindOf };

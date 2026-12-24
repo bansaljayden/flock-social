@@ -39,7 +39,6 @@ async function nightsAround(at, { viewerId = null, now = new Date() } = {}) {
   return nights.sort((a, b) => a.e.event_date.localeCompare(b.e.event_date) || a.place.metres - b.place.metres || hour(a.e).localeCompare(hour(b.e)));
 }
 
-/** The first of them in the coming week. One about drinks is for somebody we know is 21. */
 async function nightsNear(at, { viewerId = null, over21 = false, now = new Date() } = {}) {
   const before = new Date(now.getTime() + WEEK_MS).toISOString().slice(0, 10);
   // Every listed place is on New York's clock. Another venue's is not on file, and the app leaves out
