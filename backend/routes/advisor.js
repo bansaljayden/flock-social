@@ -18,9 +18,6 @@ const {
   KIND_FORECAST, isKindForecast, besideCard, besideWeek, besideNight, isBesideNight,
 } = require('../services/kindForecast');
 
-// A phrased answer makes a money move a point when the facts point at one (advisorPrompt,
-// the venue's own numbers contract).
-
 async function venueContextFor(userId, ctx) {
   if (ctx) return ctx;
   if (!advisorFacts || typeof advisorFacts.getVenueContext !== 'function') return null;
@@ -31,8 +28,7 @@ async function venueContextFor(userId, ctx) {
   }
 }
 
-// The playbook move a chip answer ends on: the template twin appends it (withMove below)
-// and the phrasing model is handed it (advisorPhrasing.phrase).
+// The template appends it (withMove) and the phrasing model is handed it.
 function chipTactics(answer, intentId, block) {
   if (!answer || answer.mode === 'refusal') return [];
   const move = roostPlaybook.moveFor(intentId, block, block && block.venue ? block.venue : null);
@@ -59,8 +55,7 @@ async function withMove(answer, intentId, userId, ctx = null, block = null) {
   if (!answer || answer.mode !== 'template' || !roostPlaybook.MOVE_INTENTS.has(intentId)) return answer;
   const points = String(answer.text || '').split('\n').length - 1;
   if (points >= MAX_POINTS) return answer;
-  // The fact bridge hands over the venue and its spend; a block from
-  // anywhere else costs one lookup.
+  // The fact bridge hands over the venue; any other block costs one lookup.
   let venue = block && block.venue ? block.venue : null;
   let spend = block && block.venue ? block.spend : null;
   let spendAsOf = block && block.spendAsOf ? block.spendAsOf : 'owner-set';
@@ -74,8 +69,7 @@ async function withMove(answer, intentId, userId, ctx = null, block = null) {
   let lines;
   let sources;
   if (intentId === 'money_move') {
-    // The move and what it is worth, the same two lines the Monday email
-    // lists under the day (services/advisorMoneyMove.js).
+    // The two lines the Monday email has (services/advisorMoneyMove.js).
     ({ lines, sources } = advisorMoneyMove.extras({ block, venue, spend, spendAsOf }));
     if (!lines.length) return answer;
   } else {
@@ -96,14 +90,12 @@ const { HOUR_ORDERING_MIN_GAP } = require('../services/crowdEngine');
 
 const router = express.Router();
 
-// The feature's user-facing name. Backend
-// identifiers and the route path stay 'advisor'; owner-visible copy says Roost.
+// Owners see Roost; the code and the path say 'advisor'.
 const FEATURE_NAME = 'Roost';
 // Every route here, /cards included, needs Roost; 'pro' is its stored name.
 const requirePro = requireVenueTier('pro');
 
-// The contract consumed here: a fact block { intent, facts: [{ id, value, source, asOf
-// }], refusals: [] }, with refusing as a first-class output.
+// { intent, facts: [{ id, value, source, asOf }], refusals: [] }
 let advisorFacts = null;
 try {
   advisorFacts = require('../services/advisorFacts');
@@ -118,21 +110,17 @@ try {
   lastNightVerdict = null;
 }
 
-// The intent -> facts bridge for /ask If the fact engine ever grows a native
-// buildFactBlock(userId, intentId), it wins outright.
 function refusalText(r) {
   return [r.reason, r.whatWouldUnlock].filter(Boolean).join(' ');
 }
 
-// The trailing YYYY-MM-DD every dated builder id carries (peak_, refuse_peak_,
-// event_, weather_, owner_reading_, served_).
+// The date a dated fact's id ends in.
 const ID_DATE = /(\d{4}-\d{2}-\d{2})$/;
 function entryDate(entry) {
   const m = entry && typeof entry.id === 'string' ? entry.id.match(ID_DATE) : null;
   return m ? m[1] : null;
 }
-// On a Friday, Saturday or Sunday, today through Sunday; on Monday to Thursday, the
-// coming Friday to Sunday.
+// From a Friday to a Sunday, today through Sunday; otherwise the coming Friday to Sunday.
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const weekdayOf = (date) => new Date(`${date}T12:00:00Z`).getUTCDay();
 const addDaysTo = (date, n) => {
@@ -151,8 +139,7 @@ function inWeekend(date, today, scope = 'this') {
   return date >= from && date <= to;
 }
 
-// The venue's own week walks seven days from its own today (advisorFacts.buildWeekAhead),
-// so its first dated entry is today, the same contract tonight_outlook reads.
+// buildWeekAhead starts on the venue's own today, so its first dated entry is today.
 const gatedVenue = (b) => Boolean(b.ctx && b.ctx.profile && advisorFacts.corpusGate(b.ctx.profile));
 const fromCard = (card, week) => ({
   days: [...card.today, ...week],
@@ -190,8 +177,7 @@ async function daysFromToday(b) {
     }
   }
   if (week.some(isKindForecast)) {
-    // A builder handed the card's week with no venue on it (a plan driven directly):
-    // today and its date off the read it hands over.
+    // For a plan driven directly, with no venue on the week.
     return fromCard(typeof b.card === 'function' ? await b.card() : { today: [], date: null }, week);
   }
   const today = week.map(entryDate).find(Boolean) || null;
@@ -240,8 +226,7 @@ async function inSmallHours(b) {
   return Boolean(t) && Number.isInteger(t.hour) && t.hour < SMALL_HOURS_END;
 }
 
-// The shut day is said plainly, with the shut days straight after it ("Your Google
-// listing has you closed on Sunday and Monday."), then the next day the venue opens.
+// Every shut day, then the next day the venue opens.
 async function shutDayAnswer(b, target) {
   if (!target || !target.date) return null;
   const { days, closed } = await daysFromToday(b);
@@ -275,11 +260,9 @@ async function shutDayAnswer(b, target) {
 
 // One plan per chip: which builder outputs, filtered how.
 const INTENT_PLANS = {
-  // The week-ahead builder walks days in order from the venue's own today, so its first
-  // entry (fact or refusal) IS tonight.
+  // The first entry, fact or refusal, is tonight.
   tonight_outlook: async (b) => {
-    // In the small hours, tonight is the night still running
-    // (advisorFacts.buildWeekAhead, nightInProgress).
+    // In the small hours, tonight is the night still running.
     const week = await (b.tonight ? b.tonight() : b.week());
     const tonight = week.slice(0, 1);
     const shut = await shutToday(b, tonight);
@@ -305,20 +288,18 @@ const INTENT_PLANS = {
       if (d === null) return advisorFacts.isRefusal(e);
       return inWeekend(d, today, scope) && !said(d);
     };
-    // Around-you weather facts are Fridays to Sundays already; keep dated street entries
-    // that fall on the weekend asked about, plus the no-events line if present.
+    // Weather facts are weekends already. Dated street entries for the weekend asked about, plus
+    // the no-events line.
     const street = async (scope) => (await b.around()).filter((e) => {
       const d = entryDate(e);
       return (d !== null && inWeekend(d, today, scope) && !said(d)) || e.id === 'no_listed_events';
     });
     const open = (entries) => entries.filter((e) => !advisorFacts.isRefusal(e));
-    // Next weekend's dated entries, marked as next weekend's; an undated line
-    // ("no listed events") is about the whole week and keeps its words.
+    // An undated line is about the whole week and keeps its words.
     const asNext = (entries) => entries.map((e) => (advisorFacts.isRefusal(e) || entryDate(e) === null ? e : advisorFacts.nextWeekendDay(e)));
     // A card with no today to count from, or no card: its refusals, as before.
     if (!today) return days.filter(keep('this'));
-    // In the small hours of a Friday every venue counts the weekend from the Thursday the
-    // owner is still in.
+    // In the small hours of a Friday the owner is still in Thursday.
     const midweek = [1, 2, 3, 4].includes(weekdayOf(today))
       || (weekdayOf(today) === 5 && today === await todayOf(b) && await inSmallHours(b));
     const asked = b.weekendScope || 'this';
@@ -370,8 +351,7 @@ const INTENT_PLANS = {
     // A street line on a day the venue is shut says nothing about its weekend.
     const streetOpen = async (s) => (await street(s)).filter((e) => entryDate(e) === null || !shut(entryDate(e)));
     if (scope === 'after_next' || (scope === 'next' && !reach('next').length)) {
-      // From Monday to Thursday "the weekend after next" is the one after the coming
-      // weekend, whose Friday comes into the seven days this Saturday.
+      // From Monday to Thursday, "the weekend after next" follows the coming one.
       const soon = scope === 'next' || midweek;
       let refused = 'The weekend after next';
       if (scope === 'next') refused = asked === 'next' ? 'The following weekend' : 'Next weekend';
@@ -388,8 +368,7 @@ const INTENT_PLANS = {
     }
     let week = days.filter(keep('this'));
     if (scope === 'coming') {
-      // The coming weekend, asked about as next weekend: this weekend's days, each marked
-      // with the weekend's dates.
+      // The coming weekend, asked about as next weekend.
       const { from, to } = weekendWindow(today, 'this');
       const range = advisorFacts.weekendRangeWords(from, to);
       const asComing = (entries) => entries.map((e) => (advisorFacts.isRefusal(e) || entryDate(e) === null ? e : advisorFacts.comingWeekendDay(e, range)));
@@ -397,8 +376,7 @@ const INTENT_PLANS = {
       if (held('this').length && held('this').every(shut)) return [shutFact('coming', held('this'), range)];
     } else {
       if (open(week).length) return [...week, ...(await streetOpen('this'))];
-      // Every day left of this weekend is one the owner says the venue is
-      // shut on: the weekend that question is about is the next one.
+      // The venue is shut for the rest of this weekend, so the question is about the next one.
       if (reach('this').length && !held('this').length) {
         const next = days.filter(keep('next'));
         if (open(next).length) return [...asNext(next), ...pastNext(), ...asNext(await streetOpen('next'))];
@@ -408,13 +386,11 @@ const INTENT_PLANS = {
         return [shutFact('this', held('this')), ...(next.length ? [...asNext(next), ...pastNext(), ...asNext(await streetOpen('next'))] : [])];
       }
     }
-    // No day of this weekend to read for another reason: a card's says why
-    // through the venue's own week, as today's chip does (tonightFor).
+    // The venue's own week says why, as today's chip does (tonightFor).
     if (card && typeof b.ownWeek === 'function') week = (await b.ownWeek()).filter(keep('this'));
     return week;
   },
-  // The two quietest projected evenings: an ordering of existing peak facts, lowest
-  // first.
+  // The two lowest peaks, lowest first.
   quiet_nights: async (b) => {
     const week = await b.week();
     const scored = week
@@ -436,8 +412,8 @@ const INTENT_PLANS = {
       })];
     }
     const quietest = scored.slice(0, 2);
-    // Flock's forecast for places like this venue is the quiet end of that
-    // forecast's week, not of the venue's own (advisorFacts.buildWeekProjection).
+    // The quiet end of the forecast for places like this, not of the venue's own
+    // (buildWeekProjection).
     const whose = (e) => (isKindForecast(e) ? 'the week Flock forecasts for places like this one' : 'this venue\'s week');
     return quietest.map((e, i) => ({
       ...e,
@@ -449,15 +425,12 @@ const INTENT_PLANS = {
       ].filter(Boolean).join(' '),
     }));
   },
-  // The quiet end of the week is the room with the most seats to sell, so the plan hands
-  // over the lowest projected day and, for contrast, the highest.
+  // The lowest day, which has the most seats to sell, and the highest beside it.
   money_move: async (b) => advisorMoneyMove.pickFacts(await b.week(), advisorFacts.isRefusal),
-  // services/lastNightVerdict.js carries the threshold and the reason it is 15 points and
-  // not 3.
+  // The threshold is in services/lastNightVerdict.js.
   last_night_verdict: (b) => b.verdict(),
-  // The same-night builder always includes the venue's own reading, which does not answer a
-  // question about the street. So when the density floor refuses, the refusal is the whole answer.
-  // The card keeps both.
+  // The venue's own reading does not answer a question about the street, so when the floor refuses,
+  // the refusal is the whole answer.
   cohort_same_night: async (b) => {
     const entries = await b.cohortNight();
     const refusals = entries.filter((e) => advisorFacts.isRefusal(e));
@@ -475,8 +448,7 @@ const INTENT_PLANS = {
       Number(e.value.peakReading) < Number(lo.value.peakReading) ? e : lo
     ));
     const date = entryDate(slowest);
-    // Copied rather than mutated: the builders are memoised per request and
-    // the same reading fact is served to other plans in the same breath.
+    // Copied: the builders are memoised and other plans read the same fact.
     const slowDay = {
       ...slowest,
       note: [
@@ -491,16 +463,14 @@ const INTENT_PLANS = {
     });
     return [slowDay, ...sameDay, ...street];
   },
-  // Days where a reading and a served estimate can actually be set side by
-  // side; when none pair up, everything serves and the refusals speak.
+  // When none pair up, everything is served and the refusals speak.
   readings_vs_estimates: async (b) => {
     const entries = await b.readings();
     const facts = entries.filter((e) => !advisorFacts.isRefusal(e));
     const readingDates = new Set(facts.filter((e) => e.id.startsWith('owner_reading_')).map(entryDate));
     const servedDates = new Set(facts.filter((e) => e.id.startsWith('served_')).map(entryDate));
     const paired = [...readingDates].filter((d) => servedDates.has(d));
-    // No paired day means no comparison exists, and returning the readings on their own
-    // let the answer read like one.
+    // Readings alone would read like a comparison.
     if (!paired.length) {
       return [advisorFacts.makeRefusal({
         id: 'refuse_readings_vs_estimates',
@@ -523,8 +493,7 @@ const INTENT_PLANS = {
     const picked = entries.filter((e) => /^(tables_(rarely|usually)_free|refuse_table_free_forecast|refuse_no_table_history|refuse_table_read_failed)$/.test(e.id));
     return picked.length ? picked : entries;
   },
-  // The corpus explainer: the gate refusal IS the honest answer for the modal case, and
-  // it already names the unlock path.
+  // The refusal is the honest answer for most venues, and it names how to unlock.
   data_status: async (b) => {
     const gate = advisorFacts.corpusGate(b.ctx.profile);
     if (gate) return [gate];
@@ -539,8 +508,7 @@ const INTENT_PLANS = {
       ? new Date(checkedAt.getTime() + (offset === null ? 0 : offset) * 60000).toISOString().slice(0, 10) : null;
     return [advisorFacts.makeFact({
       id: 'corpus_status',
-      // advisorPhrasing's enum vocabulary now renders it, and the key is named so the
-      // date part renders as a date too.
+      // The key is named so the date is rendered as a date.
       value: { status: p.corpus_status, baselineRows: rows, checkedAt: checked },
       source: 'google_baseline',
       asOf: checked || advisorFacts.CORPUS_AS_OF,
@@ -551,8 +519,6 @@ const INTENT_PLANS = {
   },
 };
 
-// The plans for the peaks, the quiet days and the money move are main's already and are
-// shared.
 function isWeekendDate(date) {
   const dow = new Date(`${date}T12:00:00Z`).getUTCDay();
   return dow === 5 || dow === 6 || dow === 0;
@@ -609,12 +575,8 @@ async function weekFor(ctx, ownWeek, card) {
   return ownWeek();
 }
 
-// Today, for the same venue, off the same card. The card's week
-// starts tomorrow, and "How does today look?" refused under a dashboard that
-// draws today's peak. The card's own function reads today on today's hours
-// (venueIntelligence `today`), so where the corpus gate is the reason today
-// would refuse, today is that one entry, framed like the week's days
-// (advisorFacts.todayProjectionFacts), from the same read as the week.
+// The card's week starts tomorrow, so where the corpus gate would refuse today, today comes off the
+// same read (advisorFacts.todayProjectionFacts).
 async function tonightFor(ctx, ownTonight, card) {
   if (advisorFacts.corpusGate(ctx.profile)) {
     const { today } = await card();
@@ -623,8 +585,7 @@ async function tonightFor(ctx, ownTonight, card) {
   return ownTonight();
 }
 
-// Every reader in a block now shares this one: { week, today, date }
-// (advisorFacts.buildCardProjection).
+// One read of { week, today, date } for the whole block.
 function cardFor(ctx, opts, memo) {
   if (!memo.card) {
     memo.card = advisorFacts.buildCardProjection(ctx, opts).then((c) => {
@@ -638,22 +599,17 @@ function cardFor(ctx, opts, memo) {
 const NAMED_TODAY_INTENTS = new Set(['peak_hours', 'quiet_nights']);
 const isDayEntry = (e) => Boolean(e && e.value && typeof e.value.weekday === 'string' && 'peakScore' in e.value);
 
-// "Today", "tonight" and "this morning" set the day only for the questions about a day's
-// crowd: the peaks, the quiet days and today's own outlook.
+// Day words set the day only for questions about a day's crowd.
 const DAY_INTENTS = new Set(['money_move', 'tonight_outlook', 'peak_hours', 'quiet_nights', 'weekend_outlook']);
 const TODAY_WORD_INTENTS = new Set(['peak_hours', 'quiet_nights', 'tonight_outlook']);
-// The routes on which a day asked that the venue is shut on is said to be,
-// with the next day it opens (shutDayAnswer).
+// Where a shut day is said to be shut, with the next day it opens (shutDayAnswer).
 const SHUT_DAY_INTENTS = TODAY_WORD_INTENTS;
-// The words of a question about a day's crowd, which an advice question
-// needs before "today" or "tonight" in it sets the day (the advice path).
+// What an advice question needs before "today" or "tonight" sets the day.
 const CROWD_ASKED = /\b(?:busy|busier|busiest|slow|slower|slowest|quiet|quieter|quietest|dead|packed|full|empty|fill|filling|crowds?|crowded|covers?|guests?|people|customers?|traffic|turnout|rush|staff|staffed|staffing|expect|expecting|looks?|looking|peaks?|demand|walk[\s-]?ins?)\b/i;
-// A question about the quiet end of the days it asks about (the template's
-// QUIET_ASKED, advisorPhrasing).
+// As the template's QUIET_ASKED (advisorPhrasing).
 const QUIET_END = /\b(?:quiet|quieter|quietest|slow|slower|slowest|dead|deader|deadest|empty|emptier|emptiest)\b/i;
 const WEEKDAY_NAMES_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-// The venue's own today by the calendar ('YYYY-MM-DD'), or null: the card's,
-// or its own week's clock.
+// 'YYYY-MM-DD', or null.
 async function todayOf(b) {
   if (gatedVenue(b) && typeof b.card === 'function') {
     const card = await b.card();
@@ -662,8 +618,7 @@ async function todayOf(b) {
   const today = b.ctx ? advisorFacts.venueToday(b.ctx, { now: b.now }) : null;
   return today ? today.date : null;
 }
-// Tonight: in the small hours, the night still running, the night the today chip answers
-// (tonight_outlook reads b.tonight).
+// In the small hours, the night still running.
 async function tonightOf(b) {
   if (b.ctx && !gatedVenue(b) && typeof b.tonight === 'function') {
     const date = (await b.tonight()).map(entryDate).find(Boolean);
@@ -671,8 +626,7 @@ async function tonightOf(b) {
   }
   return todayOf(b);
 }
-// Whether tonight is the night still running: its date the day before the
-// calendar's today.
+// Its date is the day before the calendar's today.
 async function nightStillRunning(b) {
   const tonight = await tonightOf(b);
   const today = await todayOf(b);
@@ -717,8 +671,7 @@ async function targetsFor(b, question, intentId) {
       if (!TODAY_WORD_INTENTS.has(intentId)) continue;
       const tonight = await tonightOf(b);
       if (!tonight) continue;
-      // A morning or an afternoon is never the night still running: "this morning" and
-      // "this afternoon" are the day ahead, the calendar's.
+      // "This morning" and "this afternoon" are the calendar's day, never the night still running.
       if (w.kind === 'today' && w.part === 'day' && today && today !== tonight) {
         out.push({ kind: 'day', date: today, weekday: WEEKDAY_NAMES_LONG[weekdayOf(today)], word: w });
         continue;
@@ -872,8 +825,7 @@ async function bothAnswer(intentId, b, targets, todayCue = null) {
   }
   const days = targets.filter((t) => t.kind === 'day' && t.date);
   const isDay = (e) => Boolean(e) && !advisorFacts.isRefusal(e) && entryDate(e) !== null;
-  // Today's route keeps today first, then each other day the question names, then the
-  // rest of the week in date order (shapeToday says them in turn).
+  // Today, then each other day named, then the rest in date order.
   if (intentId === 'tonight_outlook') {
     const tonightDate = await tonightOf(b);
     const night = await (b.tonight ? b.tonight() : b.week());
@@ -884,19 +836,16 @@ async function bothAnswer(intentId, b, targets, todayCue = null) {
     const week = await b.week();
     const others = days.filter((t) => t.date !== tonightDate)
       .map((t) => week.find((e) => isDay(e) && entryDate(e) === t.date)).filter(Boolean);
-    // The days asked are said with the answer, as the peaks' route says them, so
-    // advice reads the days it names from this one block (the advice path).
+    // Advice reads the days it names from this block.
     const askedDays = days.map((t) => t.weekday);
     if (shut) return { entries: [shut, ...others, ...pasts], askedFor: undefined, askedDays };
     const rest = week.filter((e) => isDay(e) && !others.includes(e) && entryDate(e) !== tonightDate);
-    // A day asked of tonight's weekday, a week on (at 12:30 AM on a Saturday,
-    // "tonight or Friday"), is told apart from tonight (sayApart).
+    // "Tonight or Friday" at 12:30 AM on a Saturday: the Friday a week on is told apart (sayApart).
     const entries = [tonight, ...others, ...rest, ...pasts];
     const twinAsked = others.some((e) => e.value.weekday === tonight.value.weekday);
     return { entries: twinAsked ? sayApart(entries, tonightDate) : entries, askedFor: undefined, askedDays };
   }
-  // The venue's own week holds today already, and a question that leaves today out ranks
-  // it without today (roostDayReader.todayInRanking).
+  // The week holds today already; a question may leave it out (roostDayReader.todayInRanking).
   let week;
   let besideToday = [];
   const todayT = days.find((t) => t.word && t.word.kind === 'today');
@@ -927,8 +876,7 @@ async function bothAnswer(intentId, b, targets, todayCue = null) {
   const shut = intentId === 'money_move' ? null
     : await namedShut(b, [...new Set(asked.map((t) => t.date))].filter((d) => !held(d)));
   const entries = [...(shut ? [shut] : []), ...ranked, ...mentioned, ...besideToday, ...pasts];
-  // Tonight said beside the week holds the calendar's same weekday a week on:
-  // the days asked are found by date, and each is named apart (sayApart).
+  // The same weekday a week on is found by date and named apart (sayApart).
   const night = besideToday.find(isBesideNight);
   return {
     entries: night ? sayApart(entries, entryDate(night)) : entries,
@@ -983,8 +931,7 @@ async function nextWeekendDayAnswer(b, target) {
   const {
     days, today, card, closed, asOf, last,
   } = await daysFromToday(b);
-  // From Monday to Thursday next weekend's days say "next" of the coming
-  // weekend's, so the day's own refusal answers there, as before.
+  // Those days say "next" of the coming weekend's, so the day's own refusal answers.
   if (!today || !target.date || ![5, 6, 0].includes(weekdayOf(today))) return null;
   const shutOn = (d) => closed.includes(d) || days.some((e) => entryDate(e) === d && advisorFacts.isShutDay(e));
   const shutWeekly = (d) => {
@@ -999,16 +946,14 @@ async function nextWeekendDayAnswer(b, target) {
   const { from, to } = weekendWindow(today, 'next');
   const weekend = [];
   for (let d = from; d <= to; d = addDaysTo(d, 1)) if (!ownSaid.has(WEEKDAY_NAMES_LONG[weekdayOf(d)])) weekend.push(d);
-  // Every day of next weekend the venue is shut on, in the seven days or
-  // past them, in one line; the days past them it opens on, said to be past.
+  // In one line. Open days past the forecast are said to be past it.
   const shutDays = weekend.filter(shutWeekly);
   if (!shutDays.length) return held && target.weekendFirst ? plan : null;
   const pastDays = weekend.filter((d) => d > last && !shutWeekly(d));
   const stamp = asOf || (b.now || new Date()).toISOString();
   const named = (dates) => dates.map((d) => WEEKDAY_NAMES_LONG[weekdayOf(d)]);
   const span = (dates) => ({ weekdays: named(dates), from: dates[0], through: dates[dates.length - 1], asOf: stamp });
-  // Next weekend's days the forecast holds, then the days of it past the
-  // seven days that the venue opens on, then the street.
+  // The days the forecast holds, then open days past it, then the street.
   const kept = plan.filter((e) => ![advisorFacts.PAST_FORECAST_ID, advisorFacts.WEEKEND_CLOSED_ID].includes(e.id) && !advisorFacts.isRefusal(e));
   return [
     advisorFacts.weekendClosedFact({ listing: card, scope: 'next', ...span(shutDays) }),
@@ -1053,16 +998,15 @@ async function forQuestion(entries, intentId, b, question, reading = undefined) 
     }
     const holds = (list) => list.some((e) => entryDate(e) === target.date && !advisorFacts.isRefusal(e));
     let away = false;
-    // Today's route holds the night the today chip answers, so a day of the
-    // calendar's own in the small hours is away from it.
+    // Today's route holds the night the today chip answers, so a calendar day in the small hours is
+    // away from it.
     if (intentId === 'tonight_outlook') away = target.date !== await tonightOf(b) && !holds(entries);
     if (intentId === 'quiet_nights') {
       const card = typeof b.card === 'function' && gatedVenue(b) ? await b.card() : { today: [] };
       away = !holds(entries) && !holds(card.today || []);
     }
     if (away) {
-      // Answered from the peaks plan, so said with the peaks template: today's
-      // template would call the day asked about today.
+      // Today's template would call the day asked about today.
       const intent = intentId === 'tonight_outlook' ? { intent: 'peak_hours' } : {};
       return { entries: await withNamedToday(await INTENT_PLANS.peak_hours(b), 'peak_hours', b, askedFor), askedFor, ...intent };
     }
@@ -1073,8 +1017,7 @@ async function forQuestion(entries, intentId, b, question, reading = undefined) 
 
 const QUIET_END_INTENTS = new Set(['quiet_nights', 'peak_hours', 'money_move']);
 async function quietEnds(b, entries) {
-  // The week the plan read (memoised, so no second read), and today with the
-  // card's week.
+  // Memoised, so not read twice.
   let days = await b.week();
   if (gatedVenue(b) && typeof b.card === 'function') {
     const card = await b.card();
@@ -1093,8 +1036,7 @@ async function quietEnds(b, entries) {
   });
 }
 
-// The reader is sure only of a plain form (roostDayReader.dayConfidence), and the
-// catalogs, batteries and sweeps prove each form on the routes a router gives it.
+// The reader is sure only of plain forms (roostDayReader.dayConfidence).
 const TODAY_WORD_KINDS = new Set(['today', 'tomorrow', 'dayAfterTomorrow']);
 function formOnRoute(question, mode, intentId) {
   const form = roostDayReader.plainFormOf(question);
@@ -1105,8 +1047,6 @@ function formOnRoute(question, mode, intentId) {
   return !(intentId === 'weekend_outlook' && todayWord);
 }
 
-// Anything else is answered on main's path, exactly as main answers it (MAIN_PLANS
-// above).
 async function smallHoursTwoWays(b, question) {
   const words = roostDayReader.dayWords(question);
   const next = words.filter((w) => w.kind === 'weekday' && w.next);
@@ -1132,15 +1072,14 @@ async function dayGate(b, question, intentId) {
     const { today } = await daysFromToday(b);
     if (today && !inWeekend(reading.target.date, today, 'this')) return null;
   }
-  // While last night is still running, "today" could mean either day, so a question that counts
-  // today is left to the other reader.
+  // While last night is running "today" could be either day, so the other reader takes it.
   const form = reading.todayCue === 'in' ? roostDayReader.plainFormOf(question) : null;
   if (form && form.cue === 'in' && TODAY_WORD_INTENTS.has(intentId) && await nightStillRunning(b)) return null;
   return reading;
 }
 
-// A chip, with no question, is answered by the plans as they read the week now; a route
-// not about the week's days, and a question the reader is not sure of, by main's.
+// A chip has no question. Whatever the day reader is not sure of goes to the other plans
+// (MAIN_PLANS).
 async function answerFor(b, mb, intentId, question, force = null) {
   const reading = force === 'main' || !DAY_INTENTS.has(intentId) ? null
     : (question ? await dayGate(b, question, intentId) : {});
@@ -1159,8 +1098,7 @@ async function answerFor(b, mb, intentId, question, force = null) {
   return { ...answered, entries, dayReading: 'v2' };
 }
 
-// `question`, when there is one, is what the owner asked: a question that names today's
-// weekday is answered from today (withNamedToday above).
+// A question that names today's weekday is answered from today (withNamedToday).
 async function bridgeFactBlock(userId, intentId, { question = '', dayReading = null, mainFacts = false } = {}) {
   const ctx = await advisorFacts.getVenueContext(userId);
   if (!ctx || !ctx.profile.google_place_id) {
@@ -1180,16 +1118,12 @@ async function bridgeFactBlock(userId, intentId, { question = '', dayReading = n
   const built = {
     ctx,
     now: opts.now,
-    // The owner's typed question, for the plan that reads which weekend it
-    // asks about (weekend_outlook); empty for a chip.
+    // Empty for a chip.
     question: question || '',
-    // The venue's own week: its corpus forecast, or the corpus refusal, which
-    // is a field read and costs nothing.
+    // Or the corpus refusal, which costs nothing.
     ownWeek: () => (memo.ownWeek = memo.ownWeek || advisorFacts.buildWeekAhead(ctx, opts)),
-    // The same week, started from last night's evening while that night is
-    // still running: what "tonight" means at 12:30 AM.
+    // Starts from last night's evening while that night is running.
     ownTonight: () => (memo.ownTonight = memo.ownTonight || advisorFacts.buildWeekAhead(ctx, { ...opts, nightInProgress: true })),
-    // The card's week, today and today's date off one read (cardFor above).
     // Read only for a venue the corpus gate sends to the card.
     card: () => cardFor(ctx, opts, memo),
     around: () => (memo.around = memo.around || advisorFacts.buildAroundYou(ctx, opts)),
@@ -1209,15 +1143,12 @@ async function bridgeFactBlock(userId, intentId, { question = '', dayReading = n
   };
   const b = {
     ...built,
-    // The week a question about the week ahead reads (weekFor above), from
-    // the night in progress for a day counted from tonight (answerFor).
+    // From the night in progress when a day is counted from tonight.
     week: () => (memo.week = memo.week || (b.fromTonight ? b.tonight() : weekFor(ctx, b.ownWeek, b.card))),
-    // Tonight: for a venue with no crowd history, today off its dashboard
-    // card (tonightFor above).
+    // Off the dashboard card for a venue with no crowd history.
     tonight: () => (memo.tonight = memo.tonight || tonightFor(ctx, b.ownTonight, b.card)),
   };
-  // Main's path reads the same builders, and chooses its week and today as
-  // main did (mainWeekFor, mainTonightFor).
+  // The same builders, with their own week and today (mainWeekFor, mainTonightFor).
   const mainMemo = {};
   const mb = {
     ...built,
@@ -1225,8 +1156,7 @@ async function bridgeFactBlock(userId, intentId, { question = '', dayReading = n
     tonight: () => (mainMemo.tonight = mainMemo.tonight || mainTonightFor(ctx, built.ownTonight, built.card, mainMemo)),
   };
 
-  // The question's day words, read against the venue's own today before
-  // the plan runs, where the reader is sure of them (answerFor).
+  // Before the plan runs, where the reader is sure.
   const answered = await answerFor(b, mb, intentId, question, dayReading);
   const {
     askedFor, askedDays, askedDates, intent, entries,
@@ -1245,14 +1175,12 @@ async function bridgeFactBlock(userId, intentId, { question = '', dayReading = n
   const facts = entries.filter((e) => !advisorFacts.isRefusal(e));
   const refusals = entries.filter((e) => advisorFacts.isRefusal(e)).map(refusalText);
   return {
-    // The plan that answered: a day today's route does not hold is answered
-    // from the peaks plan, and said with its template (forQuestion).
+    // A day today's route does not hold comes from the peaks plan and its template.
     intent: intent || intentId,
     facts,
     refusals: facts.length > 0 ? [] : refusals,
     venue: roostPlaybook.venueOf(ctx),
-    // How the room serves, so the phrasing model speaks in the venue's own
-    // terms (advisorPhrasing.buildUserPayload, `room`).
+    // So the wording fits the venue (`room` in advisorPhrasing.buildUserPayload).
     serviceStyle: ctx.profile.service_style || null,
     spend: roostPlaybook.spendOf(ctx),
     spendAsOf: ctx.profile.updated_at ? `owner-set ${String(ctx.profile.updated_at).slice(0, 10)}` : 'owner-set',
@@ -1261,8 +1189,7 @@ async function bridgeFactBlock(userId, intentId, { question = '', dayReading = n
     ...(askedFor !== undefined ? { askedDay: askedFor } : {}),
     ...(askedDays ? { askedDays } : {}),
     ...(askedDates ? { askedDates } : {}),
-    // Which path answered (answerFor): 'main' is said with main's day reader and template
-    // (advisorPhrasing.renderTemplate).
+    // 'main' keeps its own day reader and template (advisorPhrasing.renderTemplate).
     dayReading: answered.dayReading,
     // What main's own plan holds (mainFacts above); never a fact.
     ...(mainSaid ? { mainSaid } : {}),
@@ -1279,8 +1206,7 @@ function factEngine() {
 
 // Verified claims only, same soft answer /intelligence and /strip use.
 
-// The same sentences /intelligence and /strip use for the same condition, from the one
-// module that owns them (utils/verificationCopy.js).
+// The same sentences /intelligence and /strip use.
 const { unverifiedReason } = require('../utils/verificationCopy');
 
 // The four MVP cards, in the order the product shape lists them.
@@ -1294,11 +1220,7 @@ const CARDS = [
   { id: 'cohort', title: 'You and venues like you', tier: 'pro' },
 ];
 
-// getVenueTier answers 'free' or 'pro' and nothing else (a stored 'premium'
-// resolves to 'pro', services/venueEntitlements.js planOf), and every card is
-// 'pro', the same floor as the route. So today a venue that reaches the
-// handler is covered for every card. The per-card tier stays so that a card
-// can one day sit on a different plan from the route without new plumbing.
+// Every card is 'pro' today, as the route is; this lets one differ.
 function tierCovers(tier, required) {
   return required === 'free' || tier === 'pro';
 }
@@ -1308,8 +1230,7 @@ function finishedCard(def, facts) {
     id: def.id,
     title: def.title,
     facts,
-    // 'ok' when at least one real fact rendered; 'refused' when the card is
-    // all refusals — the MODAL case for a venue outside the corpus.
+    // 'refused' when every line is a refusal, which is usual outside the corpus.
     status: facts.some((f) => !advisorFacts.isRefusal(f)) ? 'ok' : 'refused',
   };
 }
@@ -1320,8 +1241,7 @@ function lockedCard(def) {
     title: def.title,
     facts: [],
     status: 'locked',
-    // The same vocabulary the 403 contract uses, so the client's existing
-    // UPGRADE_REQUIRED handling renders this without new plumbing.
+    // The 403's own word, so the client renders it as an upgrade.
     requiredTier: def.tier,
     code: 'UPGRADE_REQUIRED',
   };
@@ -1352,8 +1272,7 @@ router.get('/cards', authenticate, requirePro, async (req, res) => {
     const weekFacts = tierCovers(tier, weekDef.tier)
       ? await advisorFacts.buildWeekAhead(ctx, { ...opts, nightInProgress: true })
       : null;
-    // The listing card below keeps the venue's own week, which is what it sets the
-    // owner's answers beside.
+    // The listing card compares the owner's answers with the venue's own week.
     let shownWeek = weekFacts;
     if (weekFacts && advisorFacts.corpusGate(ctx.profile) && typeof advisorFacts.buildWeekProjection === 'function') {
       const projected = await advisorFacts.buildWeekProjection(ctx, opts);
@@ -1393,14 +1312,11 @@ router.get('/cards', authenticate, requirePro, async (req, res) => {
   }
 });
 
-// Which ones. A venue outside the measured corpus cannot be given a forecast, and one that has
-// never posted a reading has no readings to ask about, so those chips are not offered.
+// A chip that could only refuse is not offered.
 const ALWAYS_AVAILABLE = new Set(['around_you', 'data_status', 'last_night_verdict']);
-// Five of these are also offered to a venue outside the corpus whose dashboard Week Ahead
-// card answers them (CARD_INTENTS below).
+// Five are also offered when the dashboard's Week Ahead card can answer them (CARD_INTENTS).
 const NEEDS_CORPUS = new Set(['money_move', 'tonight_outlook', 'peak_hours', 'weekend_outlook', 'quiet_nights', 'cohort_typical']);
-// Offered to venues that have their own readings, it always has one, and when the street
-// is too thin to publish it answers with the refusal that names the floor.
+// These need the venue's own readings.
 const NEEDS_HISTORY = new Set(['week_recap', 'slow_night', 'readings_vs_estimates', 'cohort_same_night']);
 // The listing read-back questions need the corpus AND the intake field each one reads.
 const NEEDS_CORPUS_AND_INTAKE = {
@@ -1409,8 +1325,7 @@ const NEEDS_CORPUS_AND_INTAKE = {
   busy_nights_check: 'owner_busy_nights',
 };
 
-// The table questions need table history: a closed seating at this place in the last 28
-// days.
+// These need a closed seating here in the last 28 days.
 const NEEDS_TABLES = new Set(['tables_service', 'tables_free']);
 
 async function hasTableHistory(placeId) {
@@ -1425,8 +1340,7 @@ async function hasTableHistory(placeId) {
     );
     return !!(rows[0] && rows[0].tables);
   } catch (err) {
-    // Same posture as hasRecentHistory: a failed check offers the chips, and
-    // the builder refuses honestly if there is nothing behind them.
+    // A failed check offers the chips, and the builder refuses if nothing is there.
     console.error('Advisor table availability check failed:', err.message);
     return true;
   }
@@ -1442,9 +1356,8 @@ async function hasRecentHistory(placeId) {
   if (!placeId) return false;
   try {
     const { rows } = await pool.query(
-      // `source = 'detail'`, like every other reader of this table: batch rows are scored from what
-      // the caller sent for any place id, so they could keep another venue's history chips lit. An
-      // allowlist, because rows from before migration 038 carry NULL.
+      // Batch rows are scored for any place id a caller sends. An allowlist, because rows from
+      // before migration 038 are NULL.
       `SELECT EXISTS (SELECT 1 FROM venue_owner_reports
                        WHERE google_place_id = $1 AND retracted = false
                          AND created_at >= NOW() - INTERVAL '7 days') AS readings,
@@ -1466,8 +1379,7 @@ const CARD_INTENTS = Object.freeze(['money_move', 'tonight_outlook', 'peak_hours
 
 async function cardAnswers(ctx, userId) {
   if (typeof advisorFacts.buildCardProjection !== 'function') return new Set();
-  // The week and today off one read of the card, so a lookup that fails is
-  // paid for once. The weekend reads today's entry and date off the same read.
+  // One read of the card, so a failed lookup is paid for once.
   const projection = await advisorFacts.buildCardProjection(ctx, { userId });
   const { week: card, today } = projection;
   if (!card.length && !today.length) return new Set();
@@ -1488,8 +1400,7 @@ async function availableIntents(ctx, userId) {
   const [history, tables, fromCard] = await Promise.all([
     hasRecentHistory(profile && profile.google_place_id),
     hasTableHistory(profile && profile.google_place_id),
-    // Read only for a venue the corpus cannot answer: a corpus venue's week is
-    // its own forecast, and its chips are offered as they always were.
+    // A corpus venue answers from its own forecast.
     inCorpus || !profile ? Promise.resolve(new Set()) : cardAnswers(ctx, userId).catch(() => new Set()),
   ]);
   return advisorPhrasing.CHIP_PRIORITY.filter((id) => {
@@ -1505,15 +1416,11 @@ async function availableIntents(ctx, userId) {
   });
 }
 
-// The number of chips shown before the disclosure. Four, because the chips are
-// sentences and a phone that shows five shows a wall.
+// A phone that shows five of these shows a wall.
 const LEAD_CHIP_COUNT = 4;
 
-// A typed question goes to Google's Gemini with the venue's name, its numbers and the details the
-// owner filled in, so the app asks first; the answer is users.roost_ai_consent_at (migration 127,
-// written by POST /api/ai/roost-consent). /question refuses without it before anything is metered
-// or sent. The chips are not gated: they send computed numbers and a question id, never typed
-// words.
+// Typed words go to Google's Gemini, so the app asks first (users.roost_ai_consent_at, migration
+// 127), and /question refuses before anything is metered or sent. Chips send no typed words.
 const ROOST_CONSENT_REQUIRED = 'ROOST_CONSENT_REQUIRED';
 const ROOST_CONSENT_MESSAGE = `${FEATURE_NAME} needs your OK before it sends a typed question to Google's Gemini.`;
 
@@ -1533,8 +1440,7 @@ router.get('/questions', authenticate, requirePro, async (req, res) => {
       if (ctx && ctx.profile && ctx.profile.google_place_id && ctx.profile.verified) {
         offered = await availableIntents(ctx, req.user.id);
       } else if (ctx && ctx.profile) {
-        // Unlinked or unverified: every chip would answer the same refusal (the route's
-        // own comment called that a menu of dead buttons).
+        // Every chip would answer the same refusal.
         return res.json({
           name: advisorPhrasing.ADVISOR_NAME,
           freeText: false,
@@ -1559,8 +1465,7 @@ router.get('/questions', authenticate, requirePro, async (req, res) => {
     return res.json({
       name: advisorPhrasing.ADVISOR_NAME,
       freeText,
-      // Whether the owner has said yes to typed questions going to Gemini
-      // (ROOST_CONSENT_REQUIRED above). Read only when the field exists.
+      // Read only when the field exists.
       aiConsent: freeText ? Boolean(await roostConsentAt(req.user.id)) : false,
       lead: lead.map(chip),
       groups,
@@ -1579,8 +1484,7 @@ router.post('/ask', authenticate, requirePro, [
   body('intentId').isString().withMessage(UNKNOWN_INTENT),
 ], async (req, res) => {
   try {
-    // Free text is rejected by SHAPE, before validation and before anything reads a
-    // value: the only key this endpoint has ever heard of is intentId.
+    // By shape, before anything reads a value: the only key here is intentId.
     const keys = Object.keys(req.body || {});
     if (keys.some((k) => k !== 'intentId')) {
       return res.status(400).json({ error: FREE_TEXT_REFUSAL });
@@ -1599,8 +1503,7 @@ router.post('/ask', authenticate, requirePro, [
     }
 
     const block = await buildFactBlock(req.user.id, intentId);
-    // The chip's own words ride with the facts, so the answer can lead with
-    // the thing the chip asks. They are ours, never the owner's.
+    // Ours, never the owner's.
     const answer = await withMove(await advisorPhrasing.phrase(block, {
       venueUserId: req.user.id,
       question: advisorPhrasing.ADVISOR_INTENTS[intentId].chip,
@@ -1622,14 +1525,11 @@ router.post('/ask', authenticate, requirePro, [
   }
 });
 
-// /ask keeps its shape refusal: one intentId key, prose answered 400 before a value is
-// read.
 const FREETEXT_OFF = advisorFreeText.UNAVAILABLE_TEXT;
 
 router.post('/question', authenticate, requirePro, async (req, res) => {
   try {
-    // Same shape refusal /ask uses: one question, and a non-string is rejected before
-    // anything reads it.
+    // By shape, as in /ask.
     const keys = Object.keys(req.body || {});
     if (!keys.includes('question') || keys.some((k) => k !== 'question' && k !== 'previous')) {
       return res.status(400).json({ error: 'Send one question, as text.' });
@@ -1643,14 +1543,12 @@ router.post('/question', authenticate, requirePro, async (req, res) => {
     });
     if (!prior.ok) return res.status(400).json({ error: 'Send one question, as text.' });
 
-    // The flag is checked AFTER the shape so a malformed body still gets the honest 400,
-    // and BEFORE any spend so a dark feature costs nothing.
+    // After the shape, so a bad body is a 400, and before any spend.
     if (!advisorFreeText.freeTextAvailable()) {
       return res.json({ mode: 'refusal', text: FREETEXT_OFF, sources: [], question: clean.text });
     }
 
-    // Read before the venue lookup, the meters and both model calls, so a refused
-    // question costs the owner none of their daily questions and sends Google nothing.
+    // Before the lookup, the meters and both model calls, so a refusal costs nothing.
     if (!(await roostConsentAt(req.user.id))) {
       return res.status(403).json({ error: ROOST_CONSENT_MESSAGE, code: ROOST_CONSENT_REQUIRED });
     }
@@ -1662,8 +1560,7 @@ router.post('/question', authenticate, requirePro, async (req, res) => {
 
     const userId = req.user.id;
 
-    // requirePro does not answer that, and cannot, in the posture this product actually
-    // deploys in.
+    // requirePro does not check this while the paywall is off.
     const canReadVenue = !!advisorFacts && typeof advisorFacts.getVenueContext === 'function';
     const ctx = canReadVenue ? await advisorFacts.getVenueContext(userId) : null;
     // And the same gate /questions APPLIES, before a single unit is charged.
@@ -1692,13 +1589,10 @@ router.post('/question', authenticate, requirePro, async (req, res) => {
     });
     const asked = follow.question;
     let route = await advisorFreeText.classify({ userId, question: asked });
-    // "What else" after a numbers answer asks for another move, not the same
-    // numbers again.
+    // "What else" after numbers asks for another move, not the numbers again.
     if (follow.kind === 'else' && route.mode === 'grounded') route = { ...route, mode: 'advice' };
 
-    // The chat draws a refusal in quieter ink, and a greeting drawn that way
-    // read as a decline. Nothing was read and nothing was spent,
-    // so there are no sources and no intent.
+    // The chat draws a refusal in quieter ink, and a greeting is not one.
     if (route.mode === 'small_talk') {
       return res.json({ mode: 'small_talk', text: route.text, sources: [], question: clean.text });
     }
@@ -1725,8 +1619,7 @@ router.post('/question', authenticate, requirePro, async (req, res) => {
       });
     }
 
-    // Trade knowledge, with any number it claims about this venue checked against the
-    // venue's facts.
+    // Any number it claims about this venue is checked against the facts.
     let groundedFacts = [];
     let block = null;
     const adviceSure = roostDayReader.dayConfidence(asked).sure && formOnRoute(asked, 'advice', route.intentId);
@@ -1746,8 +1639,7 @@ router.post('/question', authenticate, requirePro, async (req, res) => {
       unrouted: route.unrouted === true,
       ...day,
     });
-    // `read`, when the reading has just read that week on main's path already, is that
-    // block, never read again.
+    // `read` is the week when it was just read, so it is not read twice.
     const mainAdvice = async (read = null) => {
       let facts = groundedFacts;
       const named = roostPlaybook.mainNamedWeekday(asked);
@@ -1767,8 +1659,7 @@ router.post('/question', authenticate, requirePro, async (req, res) => {
       || Boolean(block && DAY_INTENTS.has(route.intentId) && block.dayReading === 'main');
     // THE READING, where the reader is sure of the question's day words.
     const readAdvice = async () => {
-      // Today's weekday comes off the card's today for a venue with no crowd history
-      // (withNamedToday).
+      // Off the card for a venue with no crowd history (withNamedToday).
       const reading = roostPlaybook.askedDay(asked);
       const todayWord = (r) => Boolean(r) && (r.today || r.tomorrow || r.dayAfterTomorrow);
       const words = reading && reading.several ? reading.several : [];
@@ -1781,13 +1672,11 @@ router.post('/question', authenticate, requirePro, async (req, res) => {
       let days = block && Array.isArray(block.askedDays) ? block.askedDays : null;
       let both = Boolean(days);
       const overWeek = words.some((w) => w.kind === 'week');
-      // The week is read a second time only where main reads it too: for the weekday
-      // main's reader names, when the route's facts lack it.
+      // Only for a weekday the route's facts lack.
       const wantsWeek = asksDay && !both && !(block && block.cardRead === false)
         && (named ? !groundedFacts.some((f) => f && f.value && f.value.weekday === named) : !readDay(block));
       const mainNamed = roostPlaybook.mainNamedWeekday(asked);
-      // On the reading's block, what main's own plan holds (bridgeFactBlock's
-      // `mainSaid`); else the block is main's own.
+      // What the other plan holds, when both were read (`mainSaid`).
       const mainSaid = block && block.mainSaid ? block.mainSaid : null;
       const mainReads = Boolean(mainNamed) && !((mainSaid ? mainSaid.cardRead : block && block.cardRead) === false)
         && !(mainSaid ? mainSaid.weekdays.includes(mainNamed) : groundedFacts.some((f) => f && f.value && f.value.weekday === mainNamed));
@@ -1795,8 +1684,7 @@ router.post('/question', authenticate, requirePro, async (req, res) => {
       if (wantsWeek && mainReads) {
         try {
           const week = await buildFactBlock(userId, 'peak_hours', { question: asked });
-          // The week read on main's path takes the whole answer there, from
-          // this one read.
+          // From this one read.
           if (week && week.dayReading === 'main') return mainAdvice(week);
           if (!readDay(block) && readDay(week)) named = week.askedDay;
           if (!readDay(block) && week && Array.isArray(week.askedDays)) { both = true; days = week.askedDays; }
@@ -1811,8 +1699,6 @@ router.post('/question', authenticate, requirePro, async (req, res) => {
         if (overWeek || !days.length) return undefined;
         return anyToday ? null : days;
       };
-      // The day as read above, when the question asks about one; the days,
-      // when it names two or more.
       return adviseOn(groundedFacts, asksDay ? { askedFor: leadFor() } : {});
     };
     const answer = onMain ? await mainAdvice() : await readAdvice();
@@ -1829,8 +1715,7 @@ router.post('/question', authenticate, requirePro, async (req, res) => {
           intentId: route.intentId || null,
           block,
           question: asked,
-          // A playbook-only answer offers "What else could we try?", which the
-          // playbook can answer; a move's own follow-up needs the model.
+          // Only a playbook answer can offer another without the model.
           followUp: answer.fromPlaybook ? ANOTHER_MOVE : (answer.followUp || null),
           topic: answer.topic || null,
         }),
@@ -1851,12 +1736,8 @@ module.exports = router;
 // The route plans, for tests.
 module.exports.__INTENT_PLANS = INTENT_PLANS;
 module.exports.__forQuestion = forQuestion;
-// The day words of a typed question read against the venue's own today,
-// which the eval's bridge reads before its plan, as bridgeFactBlock does.
 module.exports.__readingFor = readingFor;
 module.exports.__answerFor = answerFor;
-// Whether a plain form is read on the route it was given (formOnRoute), for
-// the same stand-in bridge's venues with crowd history.
 module.exports.__formOnRoute = formOnRoute;
 // Main's plans, kept whole for a question the reader is not sure of.
 module.exports.__MAIN_PLANS = MAIN_PLANS;
