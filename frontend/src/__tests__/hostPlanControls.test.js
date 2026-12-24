@@ -46,10 +46,6 @@ const APP = read('App.js');
 const HOST = 9;
 const MEMBER = 2;
 
-/**
- * A full props object for the screen, the same shape the other ChatDetail harnesses use,
- * with the flock overridable.
- */
 function chatProps(over = {}) {
   const flock = {
     id: 1,
@@ -202,7 +198,6 @@ describe('Cancel plan, in the overflow menu beside Leave', () => {
   });
 });
 
-
 describe('Make a new link, in the invite sheet', () => {
   const openSheet = (over = {}) => mount({ showFlockInviteModal: true, ...over });
 
@@ -337,7 +332,6 @@ describe('Make a new link, in the invite sheet', () => {
     }
   });
 });
-
 
 /* The share sheet and the clipboard open only inside the tap's own activation, and an
    await on the network spends it. */
@@ -625,7 +619,6 @@ describe('Share invite link, in the invite sheet', () => {
   });
 });
 
-
 /* Lifted out of App.js as source and executed against stand-ins, the move
    chatComposerAndInviteSheet makes for handleSendFlockInvites. */
 function lift(open, close) {
@@ -754,7 +747,6 @@ describe('saveFlockEventTime, lifted out of App.js and executed', () => {
     expect(after.members).toBe(ANSWERED.members);
   });
 });
-
 
 const LISTENER_BODY = lift(
   'const unsub = onFlockUpdated((data) => {',
@@ -945,7 +937,6 @@ describe('a new host from an account deletion, through the same listener', () =>
   });
 });
 
-
 describe('an ended plan stops offering what the server refuses', () => {
   const votes = [{ venue: 'Kome', place_id: 'p1', voters: ['Bo'] }];
 
@@ -1030,7 +1021,6 @@ describe('an ended plan stops offering what the server refuses', () => {
   });
 });
 
-
 describe('a cancelled plan is called cancelled where it is still listed', () => {
   test('the plan screen: Invite is gone once the plan has ended, like its neighbours', () => {
     const detail = read('screens', 'FlockDetail.js');
@@ -1039,7 +1029,6 @@ describe('a cancelled plan is called cancelled where it is still listed', () => 
     expect(detail.slice(Math.max(0, invite - 900), invite)).toContain('{!isCompleted && (');
   });
 });
-
 
 describe('locking in a venue voted from a shared card', () => {
   test('sends the coordinates the card carries in the shape the server stores', () => {
