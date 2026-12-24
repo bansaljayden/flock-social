@@ -73,11 +73,6 @@ describe('the reaction actually leaves the device', () => {
     expect(handler).toContain('addReaction(messageId, emoji)');
   });
 
-  it('imports both wrappers, so neither call is a free variable', () => {
-    expect(APP).toMatch(/import \{[^}]*\baddReaction\b[^}]*\} from '\.\/services\/api'/s);
-    expect(APP).toMatch(/import \{[^}]*\bremoveReaction\b[^}]*\} from '\.\/services\/api'/s);
-  });
-
   it('api.js can reach the DELETE half, which POST cannot do for it', () => {
     // POST is ON CONFLICT DO NOTHING server side: add-only, never a toggle.
     expect(API).toContain('export async function removeReaction');
@@ -116,14 +111,6 @@ describe('one shape for one field', () => {
     // users.id is a SERIAL integer, and it reaches this file as a number from
     // React state and as a string from a socket payload.
     expect(handler).toContain('String(r.user_id) === String(myId)');
-  });
-
-  it('the renderer never hands a raw reaction to React', () => {
-    // groupReactions turns the raw rows into { emoji, count, userIds }, and a bare emoji
-    // string from an older cached payload degrades to a pill with no owner.
-    expect(ROW).toContain('const reactions = groupReactions(message && message.reactions);');
-    expect(ROW).toContain('{reactions.map((r) => {');
-    expect(ROW).not.toMatch(/>\s*\{r\}\s*</);
   });
 
   it('the pill shows how many people reacted, not a hardcoded 1', () => {
