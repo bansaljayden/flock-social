@@ -1,37 +1,31 @@
 import React, { useEffect, useRef } from 'react';
 
-// The saving is not a web nicety here: this is a Capacitor app, so the photographs are
-// bytes in the download.
-
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
-// Ease-out only. A photographed bird that overshoots looks like a glitch.
 const easeOut = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -9 * t));
 const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
 
-// The pad is why this layer is bigger than its box and offset negatively: those four
-// numbers come straight from the alignment pass and must not be nudged by eye.
+// The pad is why this layer is bigger than its box: the numbers come from the alignment pass and
+// must not be nudged by eye.
 const FLAP = { width: '159.43%', height: '113.38%', left: '-19.02%', top: '-13.38%' };
 const FLAP_IN = 90;    // ms to open the wings
 const FLAP_HOLD = 190; // ms spread
 const FLAP_OUT = 190;  // ms to fold them back
 
 const MAX_TURN = 12;       // degrees of head turn. Past ~15 the neck breaks.
-// Head travel with the turn, as a fraction of his width.
+// As a fraction of his width.
 const HEAD_SLIDE = 0.014;
 const HOP_HEIGHT = 0.26;   // hop apex, fraction of his width
 const HOP_MS = 700;
 const PERK_MS = 1100;
 const IDLE_AFTER = 2600;   // ms of pointer silence before he entertains himself
 
-// Frame budget, in ms between rendered frames.
 const STEP_BUSY = 14;
 const STEP_CALM = 28;
 // How long a cached rect is trusted before it is re-read anyway.
 const REMEASURE_MS = 250;
 
-// Where the head meets the shoulders, in the head layer's own box. The head
-// sits right of centre on the canvas, so the pivot does too.
+// Where the head meets the shoulders, in the head layer's own box.
 const NECK = '66% 37%';
 
 export const BIRDIE = {
@@ -44,13 +38,11 @@ export const WARM_BIRD = {
   head: '/birdie/warm-bird-head',
 };
 
-// One set of window listeners for the whole page, however many birds are on it.
 const pointer = { x: 0, y: 0, seen: false, at: -Infinity };
 let pointerRefs = 0;
 
 const onWindowPointer = (e) => {
-  // A finger dragging the page is not a cursor to follow, and tracking it would turn
-  // every scroll into head motion.
+  // Tracking a finger would turn every scroll into head motion.
   if (e.pointerType === 'touch') return;
   pointer.x = e.clientX;
   pointer.y = e.clientY;
@@ -80,7 +72,6 @@ const releasePointer = () => {
   window.removeEventListener('blur', onWindowPointerGone);
 };
 
-// requestIdleCallback landed in Safari 16.4; older WebViews get a plain delay.
 const idleIn = (fn) =>
   window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 1500 }) : window.setTimeout(fn, 400);
 const idleCancel = (h) =>
@@ -98,12 +89,11 @@ const layer = {
   objectPosition: 'center bottom',
   userSelect: 'none',
   WebkitUserSelect: 'none',
-  // Promotion is applied by the loop and taken back when it stops, so an
-  // off-screen or reduced-motion bird holds no compositor texture.
+  // Promoted by the loop only while it runs, so a still bird holds no compositor texture.
   willChange: 'auto',
 };
 
-// One photograph. display:contents on the <picture> is deliberate.
+// display:contents on the <picture> is deliberate.
 const Layer = React.forwardRef(({ file, eager = false, origin }, ref) => (
   <picture style={PICTURE}>
     <source type="image/webp" srcSet={`${file}-400.webp 1x, ${file}.webp 2x`} />
@@ -120,9 +110,8 @@ const Layer = React.forwardRef(({ file, eager = false, origin }, ref) => (
   </picture>
 ));
 
-// BirdieStill: the same photographed bird, standing still, for the dashboards. No animation loop
-// and no listeners, two <img> layers at rest. It still draws body and head, because the body file's
-// own head is deliberately soft and looks blurry at any size without the other layer.
+// BirdieStill: no loop and no listeners. It draws body and head, because the body file's own
+// head is deliberately soft and looks blurry without the other layer.
 export function BirdieStill({ size = 96, bird = BIRDIE, style, eager = false }) {
   return (
     <div style={{ width: size, height: size, position: 'relative', ...style }} aria-hidden="true">
@@ -132,8 +121,6 @@ export function BirdieStill({ size = 96, bird = BIRDIE, style, eager = false }) 
   );
 }
 
-// `title`/`body` are plain strings styled off the app tokens; `action` is a
-// ready ReactNode (usually the Try again button the call site already had).
 export function BirdNote({
   bird = BIRDIE,
   size = 64,
@@ -179,8 +166,7 @@ export default function BirdieBird({ size = 200, style }) {
   const flapRef = useRef(null);
   const flapWebpRef = useRef(null);
 
-  // Read through a ref inside the loop rather than closed over, so resizing him (the AI
-  // panel does, on expand) does not tear the loop down and rebuild every listener.
+  // Read through a ref, so resizing him does not tear the loop down.
   const sizeRef = useRef(size);
   sizeRef.current = size;
 
@@ -196,29 +182,24 @@ export default function BirdieBird({ size = 200, style }) {
     const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     let reduced = !!(mq && mq.matches);
 
-    // --- pose state --------------------------------------------------------
     let curX = 0, curY = 0;   // smoothed aim, -1..1
     let prox = 0;             // smoothed proximity, 0..1
     let nearLatch = false;
 
-    // --- idle state machine ------------------------------------------------
     let idleReady = false, idleMoving = false;
     let idleFromX = 0, idleFromY = 0, idleToX = 0, idleToY = 0;
     let idleT0 = 0, idleDur = 700, idleNext = 0;
 
-    // --- one-shot impulses -------------------------------------------------
     let perkT0 = -Infinity;
     let hopT0 = -Infinity;
 
     let last = 0, raf = 0, running = false, inView = false, holding = false;
 
-    // Last pose actually written, quantised to what survives the trip to the screen.
     let qBY = NaN, qBX = NaN, qBSY = NaN;
     let qHX = NaN, qHY = NaN, qHR = NaN;
     let qFA = NaN;
 
-    // The bird's box, cached: reading getBoundingClientRect every frame, right after that frame
-    // wrote transforms, would force a layout each time.
+    // Cached: reading the rect right after writing transforms forces a layout every frame.
     let mx = 0, my = 0, mw = 0, mh = 0;
     let measuredAt = -Infinity;
     let stale = true;
@@ -237,8 +218,7 @@ export default function BirdieBird({ size = 200, style }) {
 
     const onHop = () => {
       const now = performance.now();
-      // Ignore a re-tap mid-hop so it can't stutter. No perk on top of it
-      // either: the hop is already the whole reaction.
+      // A re-tap mid-hop is ignored so it can't stutter.
       if (now - hopT0 < HOP_MS) return;
       hopT0 = now;
     };
@@ -246,7 +226,6 @@ export default function BirdieBird({ size = 200, style }) {
     const startIdleMove = (now, fromX, fromY) => {
       idleFromX = fromX;
       idleFromY = fromY;
-      // Mostly look the other way; a third of the time just resettle in place.
       const settle = Math.random() < 0.32;
       const dir = fromX > 0.12 ? -1 : fromX < -0.12 ? 1 : (Math.random() < 0.5 ? -1 : 1);
       const mag = settle ? 0.08 + Math.random() * 0.16 : 0.34 + Math.random() * 0.5;
@@ -262,15 +241,13 @@ export default function BirdieBird({ size = 200, style }) {
       raf = requestAnimationFrame(frame);
 
       const live = pointer.seen && now - pointer.at < IDLE_AFTER;
-      // Anything with a deadline runs at full rate. A bird that is only
-      // breathing does not.
+      // Anything with a deadline runs at full rate; breathing does not.
       const busy = live || idleMoving || prox > 0.002 ||
         now - hopT0 < HOP_MS || now - perkT0 < PERK_MS;
       const step = now - last;
       if (step < (busy ? STEP_BUSY : STEP_CALM)) return;
 
-      // Clamped at both ends: a negative dt would drive the smoothing backwards, a huge
-      // one would teleport him.
+      // A negative dt would drive the smoothing backwards, a huge one would teleport him.
       const dt = clamp(step, 0, 64);
       last = now;
 
@@ -281,18 +258,15 @@ export default function BirdieBird({ size = 200, style }) {
 
       if (live) {
         idleReady = false;
-        // Map most of the window onto his range so he keeps turning instead of
-        // pinning at full deflection the moment the cursor leaves his column.
+        // Most of the window maps onto his range, so he does not pin at full deflection.
         const reachX = Math.max(w * 2.5, window.innerWidth * 0.42);
         const reachY = Math.max(h * 2.0, window.innerHeight * 0.38);
         const nx = clamp((pointer.x - hx) / reachX, -1, 1);
         const ny = clamp((pointer.y - hy) / reachY, -1, 1);
-        // Slight expansion so small nearby moves are still legible.
         aimX = Math.sign(nx) * Math.pow(Math.abs(nx), 0.8);
         aimY = Math.sign(ny) * Math.pow(Math.abs(ny), 0.85);
         tau = 140;
       } else {
-        // Hold still, then one considered look, then hold again.
         if (!idleReady) {
           idleReady = true;
           idleMoving = false;
@@ -317,27 +291,22 @@ export default function BirdieBird({ size = 200, style }) {
           aimY = idleToY;
           if (now >= idleNext) startIdleMove(now, idleToX, idleToY);
         }
-        // The idle curve is already eased, so barely smooth it again.
         tau = 70;
       }
 
-      // Frame-rate independent smoothing.
       const k = 1 - Math.exp(-dt / tau);
       curX = lerp(curX, aimX, k);
       curY = lerp(curY, aimY, k);
 
-      // --- proximity -------------------------------------------------------
       let rawProx = 0;
       if (live) {
         const radius = Math.max(w * 2.6, 300);
-        // Not Math.hypot: it does overflow-safe scaling nobody needs for two
-        // screen coordinates, and it is several times slower for it.
+        // Not Math.hypot, which is several times slower.
         const dx = pointer.x - hx, dy = pointer.y - hy;
         rawProx = clamp(1 - Math.sqrt(dx * dx + dy * dy) / radius, 0, 1);
       }
       prox = lerp(prox, rawProx, 1 - Math.exp(-dt / 180));
 
-      // Perk up on approach, with hysteresis so it fires once per visit.
       if (rawProx > 0.55 && !nearLatch) {
         nearLatch = true;
         if (now - perkT0 > PERK_MS * 0.6) perkT0 = now;
@@ -345,7 +314,6 @@ export default function BirdieBird({ size = 200, style }) {
         nearLatch = false;
       }
 
-      // --- impulses --------------------------------------------------------
       let perk = 0;
       const pt = (now - perkT0) / PERK_MS;
       if (pt >= 0 && pt < 1) {
@@ -358,13 +326,11 @@ export default function BirdieBird({ size = 200, style }) {
       const ht = (now - hopT0) / HOP_MS;
       if (ht >= 0 && ht < 1) {
         if (ht < 0.14) {
-          // Crouch.
           const u = easeOutCubic(ht / 0.14);
           hopSY = 1 - 0.05 * u;
           hopSX = 1 + 0.05 * u;
         } else if (ht < 0.76) {
-          // Airborne: stretched off the ground and into the landing, neutral
-          // at the apex.
+          // Stretched off the ground and into the landing, neutral at the apex.
           const p = (ht - 0.14) / 0.62;
           const arc = 4 * p * (1 - p);
           const vel = Math.abs(1 - 2 * p);
@@ -372,15 +338,13 @@ export default function BirdieBird({ size = 200, style }) {
           hopSY = 1 + 0.04 * vel;
           hopSX = 1 - 0.04 * vel;
         } else {
-          // Land, absorb, recover.
           const u = 1 - easeOutCubic((ht - 0.76) / 0.24);
           hopSY = 1 - 0.06 * u;
           hopSX = 1 + 0.06 * u;
         }
       }
 
-      // wings: spread on the way up, folded by the landing Cross-faded rather than cut,
-      // so the swap reads as motion blur instead of a jump between two photographs.
+      // Cross-faded rather than cut, so the swap reads as motion blur.
       let flapA = 0;
       const fe = now - hopT0;
       if (fe >= 0 && fe < FLAP_IN + FLAP_HOLD + FLAP_OUT) {
@@ -391,7 +355,6 @@ export default function BirdieBird({ size = 200, style }) {
             : 1 - easeOutCubic((fe - FLAP_IN - FLAP_HOLD) / FLAP_OUT);
       }
 
-      // --- body: planted. Breath, rise, hop. No lean, no follow. -----------
       const breathPhase = (now / 4200) * Math.PI * 2;
       const breathe = 1 + Math.sin(breathPhase) * 0.008;
       const breathY = Math.sin(breathPhase) * h * -0.005;
@@ -404,12 +367,10 @@ export default function BirdieBird({ size = 200, style }) {
 
       const base = breathe * (1 + prox * 0.035) * (1 + perk * 0.015);
 
-      // --- head: the part that actually watches you ------------------------
       const turn = clamp(curX * MAX_TURN, -MAX_TURN, MAX_TURN);
       const headX = curX * w * HEAD_SLIDE;
       const headY = curY * h * 0.018 + perk * h * -0.012;
 
-      // --- write, and only what changed ------------------------------------
       const nBY = Math.round(bodyY * 10);
       const nBX = Math.round(base * hopSX * 1000);
       const nBSY = Math.round(base * hopSY * 1000);
@@ -418,8 +379,7 @@ export default function BirdieBird({ size = 200, style }) {
         const t = `translate(0px, ${nBY / 10}px) scale(${nBX / 1000}, ${nBSY / 1000})`;
         body.style.transform = t;
         carrier.style.transform = t;
-        // The flap frame is a whole bird, so it rides the same transform. It
-        // carries its own head, so the head layer hides while it is up.
+        // The flap frame is a whole bird, so the head layer hides while it is up.
         flap.style.transform = t;
       }
 
@@ -436,16 +396,14 @@ export default function BirdieBird({ size = 200, style }) {
       if (nFA !== qFA) {
         qFA = nFA;
         flap.style.opacity = nFA / 1000;
-        // Fade the perched body out underneath so folded wings do not show
-        // through the spread ones, and drop the turning head with it.
+        // So folded wings do not show through the spread ones.
         const under = (1000 - nFA) / 1000;
         body.style.opacity = under;
         carrier.style.opacity = under;
       }
     };
 
-    // will-change is what promotes here, which means dropping it genuinely hands the
-    // texture back for an off-screen, backgrounded or reduced-motion bird.
+    // will-change is what promotes, so dropping it hands the texture back.
     const promote = (on) => {
       const v = on ? 'transform' : 'auto';
       body.style.willChange = v;
@@ -454,8 +412,7 @@ export default function BirdieBird({ size = 200, style }) {
       flap.style.willChange = on ? 'transform, opacity' : 'auto';
     };
 
-    // Fold the wings back down and bring the perched bird back to full. Called
-    // whenever the loop stops, so he can never be parked mid-flap.
+    // Called whenever the loop stops, so he is never parked mid-flap.
     const clearFlap = () => {
       if (qFA === 0) return;
       qFA = 0;
@@ -464,20 +421,17 @@ export default function BirdieBird({ size = 200, style }) {
       carrier.style.opacity = '';
     };
 
-    // Back to the photographed rest pose: the two layers stack into the
-    // original bird, nothing half-faded, nothing promoted.
+    // The photographed rest pose: nothing half-faded, nothing promoted.
     const rest = () => {
       qBY = qBX = qBSY = qHX = qHY = qHR = NaN;
       body.style.transform = '';
       carrier.style.transform = '';
       head.style.transform = '';
-      // The flap rides the body transform, so it has to come home too.
       flap.style.transform = '';
       clearFlap();
     };
 
-    // React never sets src/srcSet on either element here, so it will not fight these
-    // writes on a re-render.
+    // React never sets src/srcSet here, so it will not fight these writes.
     let flapArmed = false;
     let idleHandle = 0;
     const armFlap = () => {
@@ -492,12 +446,10 @@ export default function BirdieBird({ size = 200, style }) {
       });
     };
 
-    // --- run control -------------------------------------------------------
     const start = () => {
       if (running || reduced || !inView || document.hidden) return;
       running = true;
-      // Behind the gate by a frame so the very first callback renders rather
-      // than being skipped.
+      // Behind the gate by a frame so the first callback renders.
       last = performance.now() - STEP_BUSY - 1;
       stale = true;
       promote(true);
@@ -518,7 +470,6 @@ export default function BirdieBird({ size = 200, style }) {
       window.removeEventListener('scroll', invalidate, true);
       window.removeEventListener('resize', invalidate);
       promote(false);
-      // Never leave him parked mid-flap with the perched body faded out.
       clearFlap();
     };
 
@@ -529,13 +480,11 @@ export default function BirdieBird({ size = 200, style }) {
     }, { threshold: 0.05 });
     io.observe(wrap);
 
-    // A rAF loop behind a hidden tab or a backgrounded Capacitor app is pure
-    // battery. Browsers throttle rAF there, they do not all stop it.
+    // A rAF loop behind a backgrounded app is pure battery, and not every browser stops it.
     const onVisibility = () => { if (document.hidden) stop(); else start(); };
     document.addEventListener('visibilitychange', onVisibility);
 
-    // Reduced motion is a live setting, not a mount-time one. Turning it on
-    // has to stop a bird that is already moving.
+    // Reduced motion is a live setting: turning it on stops a bird already moving.
     const onReduced = () => {
       reduced = !!(mq && mq.matches);
       if (reduced) { stop(); rest(); } else start();
@@ -545,8 +494,7 @@ export default function BirdieBird({ size = 200, style }) {
       else if (mq.addListener) mq.addListener(onReduced);
     }
 
-    // Catches him being resized by his own container (the AI panel expands),
-    // which no window event reports.
+    // His own container can resize him, which no window event reports.
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(invalidate) : null;
     if (ro) ro.observe(wrap);
 
@@ -570,16 +518,13 @@ export default function BirdieBird({ size = 200, style }) {
       aria-hidden="true"
     >
       <Layer ref={bodyRef} file={BIRDIE.body} origin="50% 88%" />
-      {/* Carries the body's transform so the head rides the hop and the
-          breath, then the head turns about the neck inside it. */}
       <div
         ref={carrierRef}
         style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', transformOrigin: '50% 88%', willChange: 'auto' }}
       >
         <Layer ref={headRef} file={BIRDIE.head} origin={NECK} />
       </div>
-      {/* A <source> carrying no srcset is skipped by the picture algorithm, so until then
-          this is exactly the empty <img> it has always been. */}
+      {/* A <source> with no srcset is skipped, so nothing loads until armed. */}
       <picture style={PICTURE}>
         <source ref={flapWebpRef} type="image/webp" />
         <img
