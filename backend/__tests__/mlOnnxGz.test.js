@@ -7,7 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
-const { spawnSync } = require('child_process');
+const { pythonSuite } = require('./helpers/toPython');
 
 delete process.env.TICKETMASTER_API_KEY;
 delete process.env.ML_SHIP_GATE_OVERRIDE;
@@ -220,20 +220,5 @@ test('a directory with neither file is refused by bandEval before anything loads
   await assert.rejects(() => B.loadArtifact(empty), /does not hold crowd_model\.onnx \(or crowd_model\.onnx\.gz\) and model_metadata\.json/);
 });
 
-const PY = (() => {
-  for (const bin of ['python', 'python3']) {
-    const probe = spawnSync(bin, ['-c', 'import gzip, zlib, hashlib'], { encoding: 'utf8' });
-    if (probe.status === 0) return bin;
-  }
-  return null;
-})();
-
 test('test_onnx_gz.py passes: the export\'s gzip is deterministic and round-trips, and the Python readers take a .gz',
-  { skip: PY ? false : 'python not available' }, () => {
-    const r = spawnSync(PY, ['test_onnx_gz.py'], { cwd: path.join(__dirname, '..', 'scripts', 'ml', 'train'), encoding: 'utf8', timeout: 120000 });
-    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-    const summary = r.stdout.match(/(\d+)\/(\d+) passed/);
-    assert.ok(summary, r.stdout);
-    assert.equal(summary[1], summary[2]);
-    assert.ok(Number(summary[2]) >= 6, `only ${summary[2]} checks ran`);
-  });
+  ...pythonSuite('test_onnx_gz.py', { modules: 'gzip, zlib, hashlib', atLeast: 6 }));

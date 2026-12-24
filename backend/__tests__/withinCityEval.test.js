@@ -6,9 +6,9 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const { TRAIN_DIR, TRAINER, pythonSuite } = require('./helpers/toPython');
 const { NO_MODEL } = require('./helpers/trainedModel');
 
-const TRAIN_DIR = path.join(__dirname, '..', 'scripts', 'ml', 'train');
 const EVAL_PATH = path.join(TRAIN_DIR, 'within_city_eval.py');
 const TRAIN_MODEL_PATH = path.join(TRAIN_DIR, 'train_model.py');
 const METADATA_PATH = path.join(__dirname, '..', 'scripts', 'ml', 'models',
@@ -118,26 +118,10 @@ test('within_city_eval proves its splits are disjoint before scoring them', () =
 });
 
 // The rebuild weighs rows as prepare_features DOES.
-const { spawnSync } = require('node:child_process');
-
-const PY = (() => {
-  for (const bin of ['python', 'python3']) {
-    const probe = spawnSync(bin, ['-c', 'import pandas, numpy, sklearn, xgboost'], { encoding: 'utf8' });
-    if (probe.status === 0) return bin;
-  }
-  return null;
-})();
 
 test('within_city_eval rebuilds sample weights with the run lengths and ladder prepare_features uses',
-  { skip: PY ? false : 'python with pandas, scikit-learn and xgboost not available' }, () => {
-    const env = { ...process.env };
-    delete env.FLOCK_RUN_LENGTH_WEIGHTS;
-    delete env.FLOCK_WEEKLY_ANCHOR_WEIGHT;
-    delete env.ML_ALLOW_UNKNOWN_PROVENANCE;
-    const r = spawnSync(PY, ['test_within_city_rebuild.py'], { cwd: TRAIN_DIR, encoding: 'utf8', env });
-    assert.strictEqual(r.status, 0, `${r.stdout}\n${r.stderr}`);
-    const summary = r.stdout.match(/(\d+)\/(\d+) passed/);
-    assert.ok(summary, r.stdout);
-    assert.strictEqual(summary[1], summary[2]);
-    assert.ok(Number(summary[2]) >= 4, `only ${summary[2]} checks ran`);
-  });
+  ...pythonSuite('test_within_city_rebuild.py', { modules: TRAINER, atLeast: 4, passed: [
+    'test_an_x_file_under_another_name_is_refused_before_the_rebuild',
+    'test_a_pickle_naming_a_missing_x_file_is_refused_before_the_rebuild',
+    'test_an_x_in_the_pickle_goes_on_to_the_rebuild_with_its_columns',
+  ] }));
