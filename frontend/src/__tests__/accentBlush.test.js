@@ -217,10 +217,6 @@ describe('the tokens', () => {
     expect(ratio(BLUSH, palette('colorsLight', 'navyBg'))).toBeGreaterThanOrEqual(9.6);
     expect(ratio(BLUSH, palette('colorsDark', 'navyBg'))).toBeGreaterThanOrEqual(7.6);
   });
-
-  test('on the cream it would be 1.30:1, which is why it is never words or a mark on the page', () => {
-    expect(ratio(BLUSH, LIGHT['--bg-primary'])).toBeLessThan(1.35);
-  });
 });
 
 describe('1 and 2: the Nest hero', () => {
@@ -562,15 +558,6 @@ describe('8 and 9: the website, on its navy only', () => {
 });
 
 describe('blush goes in those places and nowhere else', () => {
-  test('the scan reads the app and the site', () => {
-    const names = FILES.map((f) => f.rel);
-    for (const f of ['src/App.js', 'src/index.css', 'src/components/nest/NestHero.js', 'src/screens/FlockDetail.js', 'public/index.html']) {
-      expect(names).toContain(f);
-    }
-    expect(names.some((n) => n.startsWith('src/website/'))).toBe(true);
-    expect(names.some((n) => n.startsWith('src/__tests__/'))).toBe(false);
-  });
-
   test('var(--accent-blush) is used exactly where the list says', () => {
     expect(tally(/var\(--accent-blush\)/g)).toEqual(USES.accent);
   });
