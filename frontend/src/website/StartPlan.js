@@ -51,6 +51,7 @@ const holdGuestToken = (token, sentAs) => {
 
 // The hours offered when the plan starts from a cafe's page.
 const DAYTIME_HOUR_CHOICES = ['9 AM', '10 AM', '11 AM', '1 PM', '3 PM'];
+const AFTERNOON_HOUR_CHOICES = ['1 PM', '3 PM', '5 PM', '6 PM', '7 PM'];
 
 const TRY_AGAIN = 'That did not go through. Try again.';
 
@@ -116,6 +117,7 @@ export default function StartPlan() {
   const [{ day, hour }, setWhen] = useState(() => settleWhen('Tonight', '9 PM', FLOCK_HOUR_CHOICES));
   const [hours, setHours] = useState(FLOCK_HOUR_CHOICES);
   const daytime = hours === DAYTIME_HOUR_CHOICES;
+  const afternoon = hours === AFTERNOON_HOUR_CHOICES;
   // A day or an hour the person picked is never moved by the venue's answer.
   const pickedWhen = useRef(false);
   const [where, setWhere] = useState('');
@@ -167,9 +169,10 @@ export default function StartPlan() {
       if (!venue || controller.signal.aborted) return;
       setPlaceName(venue.name);
       setWhere((typed) => typed || venue.name);
-      if (!venue.daytime) return;
-      setHours(DAYTIME_HOUR_CHOICES);
-      if (!pickedWhen.current) setWhen(settleWhen('Tonight', '11 AM', DAYTIME_HOUR_CHOICES));
+      if (!venue.daytime && !venue.afternoon) return;
+      const choices = venue.daytime ? DAYTIME_HOUR_CHOICES : AFTERNOON_HOUR_CHOICES;
+      setHours(choices);
+      if (!pickedWhen.current) setWhen(settleWhen('Tonight', venue.daytime ? '11 AM' : '6 PM', choices));
     });
     return () => controller.abort();
   }, [kept]);
@@ -416,7 +419,7 @@ export default function StartPlan() {
                 value={title}
                 onChange={(e) => { setTitle(e.target.value); if (bad === 'title') setBad(''); }}
                 onKeyDown={onward(whereRef)}
-                placeholder={daytime ? 'Coffee Saturday' : 'Dinner Friday'}
+                placeholder={daytime ? 'Coffee Saturday' : afternoon ? 'Birthday Saturday' : 'Dinner Friday'}
                 autoComplete="off"
                 enterKeyHint="next"
                 maxLength={TITLE_MAX}
@@ -432,7 +435,7 @@ export default function StartPlan() {
               </div>
               <div className="gi-chips">
                 {FLOCK_DAY_CHOICES.map((d) => (
-                  <ChoiceChip key={d} selected={day === d} disabled={d === 'Tonight' && tonightLeft.length === 0 && hourGone(hour)} onClick={() => pickDay(d)}>{daytime && d === 'Tonight' ? 'Today' : d}</ChoiceChip>
+                  <ChoiceChip key={d} selected={day === d} disabled={d === 'Tonight' && tonightLeft.length === 0 && hourGone(hour)} onClick={() => pickDay(d)}>{(daytime || afternoon) && d === 'Tonight' ? 'Today' : d}</ChoiceChip>
                 ))}
                 <AnotherDay
                   value={day}

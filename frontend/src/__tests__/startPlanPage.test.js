@@ -234,6 +234,19 @@ describe('a good submit', () => {
     };
     const pressed = (name) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
 
+    test('a games place gets the afternoon and early evening, and the day reads Today', async () => {
+      jest.useFakeTimers('modern');
+      jest.setSystemTime(new Date(2026, 11, 23, 12, 0));
+      keepPlanPlace(PLACE);
+      serve([() => reply(201, made())], 'Lane Nine Axe Throwing', { afternoon: true });
+      render(React.createElement(StartPlan));
+      await waitFor(() => expect(pressed('6 PM')).toBe('true'));
+      expect(pressed('Today')).toBe('true');
+      for (const hour of ['1 PM', '3 PM', '5 PM', '7 PM']) expect(pressed(hour)).toBe('false');
+      for (const gone of ['Tonight', '9 AM', '9 PM', '11 PM']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
+      expect(screen.getByLabelText('What is the plan?').getAttribute('placeholder')).toBe('Birthday Saturday');
+    });
+
     test('the hours are a cafe\'s and the day reads Today', async () => {
       await openAt(8);
       await waitFor(() => expect(pressed('11 AM')).toBe('true'));
