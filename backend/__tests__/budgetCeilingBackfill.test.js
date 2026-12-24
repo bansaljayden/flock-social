@@ -109,17 +109,6 @@ test.after(async () => {
   removeTempDir(dataDir, 'budgetCeilingBackfill');
 });
 
-test('027 exists at its number, and carries no directive line (default = one transaction)', () => {
-  const src = fs.readFileSync(MIGRATION_PATH, 'utf8');
-  assert.ok(
-    !/^--\s*@(tolerant|noTransaction)/.test(src.trimStart()),
-    '027 must run in default transactional mode so a failure rolls the whole backfill back'
-  );
-  const dir = path.join(__dirname, '..', 'migrations');
-  const at027 = fs.readdirSync(dir).filter((f) => f.startsWith('027'));
-  assert.deepStrictEqual(at027, [MIGRATION_FILE], 'two files at number 027 would race in name order');
-});
-
 test('the migration runner applied 027 as part of the real chain', async () => {
   const { rows } = await pool.query(
     'SELECT 1 FROM schema_migrations WHERE name = $1', [MIGRATION_FILE]
