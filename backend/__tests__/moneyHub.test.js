@@ -2,11 +2,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
+const { capturingLogs } = require('./helpers/toCapture');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'money-hub-test-secret';
 
@@ -219,28 +221,7 @@ global.fetch = async (url, init) => {
 const pool = require('../config/database');
 let handlers = [];
 let log = [];
-function dispatch(sql, params) {
-  const text = String(sql).replace(/\s+/g, ' ').trim();
-  log.push({ sql: text, params });
-  for (const [re, fn] of handlers) {
-    if (re.test(text)) {
-      const out = fn(params || [], text);
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${text.slice(0, 160)}`));
-}
-pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({
-  query: (sql, params) => {
-    if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql)) {
-      log.push({ sql: String(sql).trim(), params: null });
-      return Promise.resolve({ rows: [] });
-    }
-    return dispatch(sql, params);
-  },
-  release: () => {},
-});
+scriptPool(pool, () => ({ handlers, log }));
 
 // The photo ledger is its own module with its own SQL. Stubbed on the module
 // object, which is how moneyHub reads it.
@@ -269,27 +250,7 @@ const placesBudget = require('../utils/placesBudget');
 const app = express();
 app.use(express.json());
 app.use('/api/admin', adminRouter);
-const server = http.createServer(app);
-let base;
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  global.fetch = realFetch;
-}));
-
-async function req(method, p, body) {
-  const res = await realFetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let parsed = null;
-  try { parsed = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, body: parsed, text };
-}
+const { call: req } = serve(app);
 
 const ENV_KEYS = [
   'STRIPE_SECRET_KEY', 'REVENUECAT_SECRET_API_KEY', 'STRIPE_PRICE_PRO_MONTHLY', 'STRIPE_PRICE_PRO_YEARLY',
@@ -497,7 +458,6 @@ function seedRevenueCat({ v2 = 'refuse' } = {}) {
   ];
 }
 
-
 test('every money and expense route refuses a non-admin before a query or a vendor call', async () => {
   seedStripe();
   seedRevenueCat({ v2: 'ok' });
@@ -526,7 +486,6 @@ test('every money and expense route refuses a non-admin before a query or a vend
     }
   }
 });
-
 
 test('with no keys, revenue says not connected and carries no numbers, and costs still stand', async () => {
   handlers = hubHandlers();
@@ -560,7 +519,6 @@ test('the database being down leaves the hub standing and says what could not be
   assert.strictEqual(r.body.revenue.database.proAccounts, null);
   assert.ok(r.body.costs.totals.perMonthCents > 0, 'the code figures stand in when the list cannot be read');
 });
-
 
 test('Stripe subscriptions: counts by plan, a 100% off code is free, MRR is what is actually paid', async () => {
   seedStripe();
@@ -770,7 +728,6 @@ test('a key that can read the metrics but not the products says the offering was
   assert.deepStrictEqual(r.body.pricing.offering.findings, [], 'no package is called wrong on a permission gap');
 });
 
-
 test('a refused Stripe key is a named error with no numbers and no key in it', async () => {
   seedStripe();
   const err = new Error(`Invalid API Key provided: ${STRIPE_KEY}`);
@@ -810,7 +767,6 @@ test('the payload carries counts and sums, never an email or an account id list'
   assert.ok(!/@/.test(r.text), 'no email address in the hub');
   assert.ok(!/app_user_id/.test(r.text), 'no subscriber account ids in the hub');
 });
-
 
 function writeHandlers() {
   const inserted = [];
@@ -980,7 +936,6 @@ test('import refuses an empty list and one longer than the ceiling', async () =>
   assert.match(r.body.error, /1 to 200/);
   assert.deepStrictEqual(log, []);
 });
-
 
 const expense = (over) => ({
   id: 1, vendor: 'X', product: null, category: null, kind: 'other', amountCents: 0, currency: 'USD', cadence: 'monthly',
@@ -1181,7 +1136,6 @@ test('with both stores read in full, paying Pro and recurring revenue add the Ap
   assert.strictEqual(n.netBurnCents, n.burnCents - n.recurringNetCents);
 });
 
-
 test('a RevenueCat read that answers for some Pro accounts and not others keeps its tally out of every total', async () => {
   seedStripe();
   seedRevenueCat({ v2: 'refuse' });
@@ -1250,7 +1204,6 @@ test('a Stripe balance read that ran out of pages withholds the headline instead
   assert.strictEqual(n.netThisMonthCents, null);
 });
 
-
 test('a new month is a new Stripe read, and last month\'s answer is dropped', async () => {
   seedStripe();
   handlers = hubHandlers();
@@ -1286,7 +1239,7 @@ test('two reads in flight for different Pro accounts do not share an answer', as
       const text = String(sql).replace(/\s+/g, ' ');
       if (/SELECT id FROM users WHERE is_premium = true/.test(text)) return Promise.resolve({ rows: ids.map((id) => ({ id })) });
       if (/COUNT\(\*\)::int AS n FROM users WHERE is_premium = true/.test(text)) return Promise.resolve({ rows: [{ n: ids.length }] });
-      return dispatch(sql);
+      return pool.query(sql);
     },
   });
   handlers = hubHandlers();
@@ -1297,7 +1250,6 @@ test('two reads in flight for different Pro accounts do not share an answer', as
   assert.strictEqual(a.revenue.revenuecat.subscribers.checked, 1);
   assert.strictEqual(b.revenue.revenuecat.subscribers.checked, 2);
 });
-
 
 test('a bill in another currency cannot take a code line out of the total', () => {
   const base = moneyHub.buildCostPicture({ expenses: [], month: MONTH });
@@ -1370,7 +1322,6 @@ test('the bill key is unique in the migration, so the database holds the rule an
   assert.match(sql096, /CREATE UNIQUE INDEX business_expenses_bill_key\s+ON business_expenses \(lower\(vendor\), lower\(COALESCE\(product, ''\)\), cadence, is_credit\)/);
   assert.match(moneyHub.EXPENSE_IMPORT_INSERT_SQL, /ON CONFLICT \(lower\(vendor\), lower\(COALESCE\(product, ''\)\), cadence, is_credit\)/);
 });
-
 
 test('the cadence list in the migration is the one the routes accept', () => {
   const sql = fs.readFileSync(path.join(__dirname, '..', 'migrations', '096_business_expense_quarterly_credits.sql'), 'utf8');
@@ -1717,7 +1668,6 @@ test('open disputes are read across every page, and only dollars are added', asy
   assert.strictEqual(d.truncated, false);
 });
 
-
 test('every price in services/statedPrices.js is in its file, at its amount', () => {
   const REPO = path.join(__dirname, '..', '..');
   assert.ok(STATED_PRICES.length >= 8);
@@ -1773,25 +1723,6 @@ test('the health block reads the collector from its own rows', async () => {
   assert.strictEqual(r.body.health.collector.state, 'stopped');
   assert.strictEqual(r.body.health.collector.latestAt, null);
 });
-
-
-// Every console line written while fn runs, so a test can prove none of them
-// carries the key.
-async function capturingLogs(fn) {
-  const saved = { error: console.error, warn: console.warn, log: console.log };
-  const lines = [];
-  const grab = (...args) => lines.push(args.map((a) => (a instanceof Error ? `${a.name}: ${a.message}` : String(a))).join(' '));
-  console.error = grab;
-  console.warn = grab;
-  console.log = grab;
-  try {
-    return { result: await fn(), lines: lines.join('\n') };
-  } finally {
-    console.error = saved.error;
-    console.warn = saved.warn;
-    console.log = saved.log;
-  }
-}
 
 function assertNoBestTimeKey(text, what) {
   assert.ok(!text.includes(BT_KEY), `the private key reached ${what}`);
@@ -2000,7 +1931,6 @@ test('the BestTime answer is held like the vendor reads: five minutes after a go
   assert.strictEqual(btCalls.length, 2, 'a minute on, a failure is asked about again');
   assert.ok(moneyHub.__test.cacheKeys().includes(moneyHub.__test.besttimeCacheKey()));
 });
-
 
 const MEASURED = { served: 1280, matched: 412, days: 26, within_one_band: 261, exact_band: 169, from_curve: 300, versions: ['2.6.0-starling', '2.6.0-starling+curve_offset'] };
 const servedChecks = () => log.filter((q) => /FROM served_predictions sp/.test(q.sql));
@@ -2326,7 +2256,6 @@ test('the coverage statement counts cards served, names nobody, and is static', 
   assert.ok(!/sp\b/.test(sql), 'the accuracy check\'s alias would make the two reads indistinguishable in a log');
   assert.ok(!moneyHub.MODEL_COVERAGE_SQL.includes('${'), 'static, so the sqlParameterTypes suite prepares it');
 });
-
 
 // Fake, and built at runtime like the keys at the top, so nothing here reads as a real
 // credential.
@@ -2771,7 +2700,6 @@ test('no variable\'s value reaches the payload or a log line: not a key, the hos
   }
 });
 
-
 // 10:05 in the morning in New York, a Sunday. The fortnight of bars runs from
 // Monday the 14th to today, and the 14th began at 04:00 UTC (EDT).
 const PEOPLE_NOW = new Date('2026-09-27T14:05:00Z');
@@ -2918,7 +2846,6 @@ test('people: on the hub, counts only, and a failed read is an error with no num
   assert.strictEqual(r.body.costs.status, 'ok');
   assert.ok(!r.text.includes('does not exist'), 'the database\'s own words stay in the log');
 });
-
 
 test('a bill stopped this month still counts what it cost this month, and nothing after', () => {
   const base = moneyHub.buildCostPicture({ expenses: [], month: MONTH });
