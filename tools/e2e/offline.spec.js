@@ -58,16 +58,6 @@ async function cutTheWire(page) {
   await page.route('**/api/**', (route) => route.abort('connectionrefused'));
 }
 
-/** What a person can actually SEE. toBeVisible does not know about occlusion. */
-function isOnTop(locator) {
-  return locator.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    if (!r.width || !r.height) return false;
-    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return !!hit && (hit === el || el.contains(hit));
-  });
-}
-
 /** Open the invite sheet and read the shareable link off the screen. */
 async function copyInviteLink(page) {
   const invite = page.getByRole('button', { name: /^invite friends$/i });

@@ -80,23 +80,6 @@ async function tabWalk(page, steps) {
 const CHAT_PLUS_UNIQUE = ['Vote on a venue', 'Search chat', 'Cash pool'];
 const DISCOVER_NAV = ['Recenter the map on me', 'Events', 'Friends'];
 
-/**
- * The collapsing container a given control sits in, and the visibility of every control
- * inside it.
- */
-async function collapsedGroupOf(page, anchorLabel) {
-  return page.evaluate(`(() => {
-    const anchor = document.querySelector('button[aria-label=' + JSON.stringify(${JSON.stringify(anchorLabel)}) + ']');
-    if (!anchor) return { found: false };
-    const group = anchor.parentElement;
-    const buttons = Array.from(group.querySelectorAll('button')).map((b) => ({
-      name: b.getAttribute('aria-label') || (b.textContent || '').trim().slice(0, 30),
-      vis: getComputedStyle(b).visibility,
-    }));
-    return { found: true, vis: getComputedStyle(group).visibility, buttons };
-  })()`);
-}
-
 /** The tiles inside the composer's plus sheet, and whether the sheet is there. */
 async function plusSheetTiles(page) {
   return page.evaluate(`(() => {
