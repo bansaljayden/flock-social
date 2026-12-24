@@ -2,30 +2,18 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
-const os = require('node:os');
-const path = require('node:path');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen } = require('./helpers/testServer');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const realDb = require('./helpers/realDb');
 
-const PG_PORT = pickEmbeddedPgPort('birdieConsentCopyRealDb');
-const DB_NAME = 'flock_birdie_consent_copy_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
-process.env.NODE_ENV = 'test';
+const db = realDb('birdieConsentCopyRealDb');
 process.env.JWT_SECRET = 'test-secret-for-birdie-consent-copy';
 process.env.GEMINI_API_KEY = 'test-gemini-key';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
 delete process.env.PAYWALL_ENABLED;
 delete process.env.POSTHOG_API_KEY;
-delete process.env.FIREBASE_SERVICE_ACCOUNT;
-delete process.env.RESEND_API_KEY;
 
 // Gemini, faked before the router is required. Every chat it is asked to open
 // is kept, because the system instruction is where the zone would show.
@@ -42,22 +30,14 @@ genaiMod.GoogleGenAI = function FakeGenAI() {
   };
 };
 
-let pg;
 let pool;
-let dataDir;
 let server;
 let base;
 let signUserToken;
 let seq = 0;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-birdie-consent-copy-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'birdieConsentCopyRealDb', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
   ({ signUserToken } = require('../middleware/auth'));
   const app = express();
   app.use(express.json());
@@ -66,12 +46,7 @@ test.before(async () => {
   base = await listen(server);
 });
 
-test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'birdieConsentCopyRealDb');
-});
+test.after(() => db.stop(server));
 
 test.beforeEach(() => { chatCreates = []; });
 
