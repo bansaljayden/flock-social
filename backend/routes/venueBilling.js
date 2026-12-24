@@ -62,11 +62,9 @@ router.get('/status', async (req, res) => {
         canManage = !!(latest && venueBilling.stillBilling(latest.subscription));
       }
     }
-    // The plan still running, with Stripe's dates for the card: the day a trial is
-    // charged, the day it renews, or the day a plan set to end ends.
+    // With Stripe's dates for the card.
     const running = canManage ? venueBilling.subscriptionDates(latest.subscription) : null;
-    // A price lookup that fails hides the offer, not the page, so a
-    // subscriber can still reach Manage while Stripe is slow.
+    // A failed price lookup hides the offer, not the page.
     let plans = [];
     let sellable = state.ready;
     if (sellable) {
@@ -77,12 +75,10 @@ router.get('/status', async (req, res) => {
         sellable = false;
       }
     }
-    // One trial per venue and per account, the same answer checkout acts on
-    // (venueBilling.venueTrialUsed).
+    // One trial per venue and per account, as checkout checks.
     const trialAvailable = sellable && !canManage && !latest
       && !(await venueBilling.venueTrialUsed(req.user.id, profile.google_place_id).catch(() => true));
-    // freeUntil is the earliest first charge a checkout started now would carry; with no
-    // notice sent yet the checkout sends it, so 30 days from now is the date.
+    // The earliest first charge if checkout started now: 30 days on, when no notice has gone yet.
     let freeUntil = null;
     if (ent.inNoticeWindow) {
       const floor = ent.noticeUntil ? Date.parse(ent.noticeUntil) : Date.now() + roostNotice.NOTICE_MS;
