@@ -70,7 +70,7 @@ describe('the week is drawn in the deep weight of the shared crowd bands', () =>
     expect(band[0]).toMatch(/score > 84/);
     expect(band[0]).toMatch(/score > 39/);
 
-    for (const name of ['crowdColorFor', 'crowdColorDeepFor']) {
+    for (const name of ['crowdColorFor', 'crowdInkFor']) {
       const fn = APP.match(new RegExp(`const ${name} = \\([^)]*\\) => \\{[\\s\\S]*?\\n\\};`));
       expect(fn).not.toBeNull();
       expect(fn[0]).toMatch(/crowdBandFor\(score\)/);
@@ -80,7 +80,8 @@ describe('the week is drawn in the deep weight of the shared crowd bands', () =>
 
   test('the deep end is theme tokens, not hardcoded hex', () => {
     // A literal hex here would be a light-mode-only decision.
-    const fn = APP.match(/const crowdColorDeepFor = \(score\) => \{[\s\S]*?\n\};/);
+    const fn = APP.match(/const crowdInkFor = \(score, c\) => \{[\s\S]*?\n\};/);
+    expect(APP).toContain('const crowdColorDeepFor = (score) => crowdInkFor(score);');
     expect(fn).not.toBeNull();
     expect(fn[0]).not.toMatch(/#[0-9a-fA-F]{3,8}/);
     for (const token of ['--accent-red-text', '--accent-amber-text', '--accent-green-text']) {
