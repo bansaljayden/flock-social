@@ -129,6 +129,7 @@
   min-height: 68px;
   border-bottom: 1px solid var(--tn-rule);
 }
+.tn-row[hidden] { display: none; }
 .tn-hour { flex: 0 0 64px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--tn-ink); }
 .tn-words { flex: 1; min-width: 0; padding: 10px 0; }
 .tn a.tn-place { display: inline-block; margin: -6px 0; padding: 6px 0; font-size: 16px; font-weight: 600; line-height: 1.3; text-decoration: none; overflow-wrap: anywhere; }
@@ -170,6 +171,7 @@
 .tn-list[data-show="bingo"] .tn-day:not(:has([data-kind~="bingo"])),
 .tn-list[data-show="other"] .tn-day:not(:has([data-kind~="other"])) { display: none; }
 
+.tn-more + .tn-more { margin-top: 28px; }
 .tn-areas { border-top: 1px solid var(--tn-rule); }
 .tn a.tn-area { display: block; padding: 13px 0; border-bottom: 1px solid var(--tn-rule); text-decoration: none; }
 .tn-area-name { display: block; font-size: 17px; font-weight: 600; line-height: 1.3; }

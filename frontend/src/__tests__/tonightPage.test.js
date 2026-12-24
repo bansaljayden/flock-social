@@ -5,7 +5,7 @@ const React = require('react');
 const { render, screen, fireEvent, cleanup, within } = require('@testing-library/react');
 const DATA = require('../website/tonight.json');
 const { DAYS, nightNow } = require('../website/tonightNow');
-const { headOf, hourText, kindsIn, kindsOf, nightsByDay, startHref } = require('../website/tonightList');
+const { headOf, hourText, inTown, kindsIn, kindsOf, nightsByDay, startHref } = require('../website/tonightList');
 const { forTonight } = require('../../functions/_lib/tonight.js');
 const Tonight = require('../website/Tonight').default;
 
@@ -24,6 +24,12 @@ const open = (address, now = NOON_THU) => {
   return render(React.createElement(Tonight));
 };
 const list = (container) => container.querySelector('.tn-list');
+const without = (kind) => DATA.areas.find((a) => !kindsIn(a).some(([id]) => id === kind));
+// One more night in an area for the length of a test.
+const withNight = (area, night, test) => {
+  area.places[0].on.push(night);
+  try { test(); } finally { area.places[0].on.pop(); }
+};
 
 beforeEach(() => {
   document.head.innerHTML = '<meta name="description" content="Before.">';
@@ -58,6 +64,10 @@ describe('what day it is where the places are', () => {
     expect(noteDays(NOON_THU)).toEqual({});
   });
 
+  test('the week goes through the sixth day ahead', () => {
+    expect(['2026-12-24T17:00:00Z', '2026-12-25T04:59:00Z', '2027-02-24T17:00:00Z'].map((iso) => nightNow(new Date(iso)).through)).toEqual(['2026-12-30', '2026-12-30', '2027-03-02']);
+  });
+
   test('Easter is the Sunday it is, each year the list goes to', () => {
     // The Gregorian computus.
     const easter = (y) => {
@@ -69,7 +79,8 @@ describe('what day it is where the places are', () => {
       return new Date(Date.UTC(y, Math.floor(n / 31) - 1, (n % 31) + 1, 17));
     };
     for (const year of [2027, 2028, 2029, 2030, 2031, 2032]) {
-      expect([year, nightNow(easter(year))]).toEqual([year, { day: 'sun', notes: { sun: 'Easter, so check with the place first.' } }]);
+      const { day, notes } = nightNow(easter(year));
+      expect([year, day, notes]).toEqual([year, 'sun', { sun: 'Easter, so check with the place first.' }]);
     }
   });
 });
@@ -79,13 +90,16 @@ describe('the nights themselves', () => {
     expect(new Set(DATA.areas.map((a) => a.id)).size).toBe(DATA.areas.length);
     expect(everyNight.length).toBeGreaterThan(300);
     for (const area of DATA.areas) {
-      expect([area.id, /^[a-z]+(-[a-z]+)*$/.test(area.id), /^(PA|NJ|DE)$/.test(area.state)]).toEqual([area.id, true, true]);
+      expect([area.id, /^[a-z]+(-[a-z]+)*$/.test(area.id), /^(PA|NJ|DE|NY|CT|MD)$/.test(area.state)]).toEqual([area.id, true, true]);
+      expect([area.id, area.near.length, new Set(area.near).size, area.near.every((id) => id !== area.id && areaOf(id))]).toEqual([area.id, 5, 5, true]);
     }
     const seen = new Set();
-    for (const { area, place, night: [day, at, what] } of everyNight) {
+    for (const { area, place, night: [day, at, what, from = ''] } of everyNight) {
       const key = [area.id, place.n, place.t, day, at, what].join('|');
       expect([key, seen.has(key)]).toEqual([key, false]);
       seen.add(key);
+      // A first date is one of that night's own days.
+      if (from) expect([key, new Date(`${from}T12:00:00Z`).getUTCDay()]).toEqual([key, (DAY_IDS.indexOf(day) + 1) % 7]);
       expect([key, DAY_IDS.includes(day), /^([01]\d|2[0-3]):[0-5]\d$/.test(at), /^https?:\/\/[^\s"<>]+$/.test(place.u), /[<>"—]/.test(place.n + place.t + what)])
         .toEqual([key, true, true, true, false]);
     }
@@ -101,18 +115,26 @@ describe('the nights themselves', () => {
     expect(kindsOf('Jazz jam')).toEqual(['music', 'open-mic']);
     expect(kindsOf('Quizzo')).toEqual(['trivia']);
     expect(kindsOf('DJ bingo')).toEqual(['bingo']);
-    expect(kindsIn(areaOf('south-jersey'))).toEqual([['trivia', 'Trivia'], ['open-mic', 'Open mic'], ['bingo', 'Bingo']]);
+    expect(kindsIn(areaOf('connecticut'))).toEqual([['trivia', 'Trivia']]);
   });
 
   test('hours read the way people say them', () => {
     expect(['12:00', '13:30', '19:00', '19:45', '22:00', '09:05'].map(hourText)).toEqual(['Noon', '1:30 PM', '7 PM', '7:45 PM', '10 PM', '9:05 AM']);
   });
 
+  test('a neighborhood has its article', () => {
+    expect(['Bethlehem', 'Upper East Side', 'Lower East Side', 'East Village', 'Financial District', 'Greenwich Village', 'the Bronx'].map(inTown)).toEqual([
+      'in Bethlehem', 'on the Upper East Side', 'on the Lower East Side', 'in the East Village', 'in the Financial District', 'in Greenwich Village', 'in the Bronx',
+    ]);
+    const plain = new Set(everyNight.map(({ place }) => place.t).filter((town) => / (Side|District|Village)$/.test(town) && inTown(town) === `in ${town}`));
+    expect([...plain]).toEqual(['Greenwich Village']);
+  });
+
   test("a night's Start a plan fits the start form, and fills it in", () => {
     for (const { area, place, night } of everyNight) {
       const q = new URL(startHref(area, place, night), 'https://flockcorp.com').searchParams;
       expect([place.n, q.get('plan').length <= 60, q.get('where').length <= 80, q.get('on'), q.get('at')]).toEqual([place.n, true, true, night[0], night[1]]);
-      expect(q.get('where')).toMatch(/, (PA|NJ|DE)$/);
+      expect(q.get('where')).toMatch(/, (PA|NJ|DE|NY|CT|MD|Baltimore)$/);
     }
     const lv = areaOf('lehigh-valley');
     const where = (n) => { const place = lv.places.find((p) => p.n === n); return new URL(startHref(lv, place, place.on[0]), 'https://flockcorp.com').searchParams.get('where'); };
@@ -136,10 +158,15 @@ describe('the nights themselves', () => {
 });
 
 describe('/tonight', () => {
-  test('lists the areas, each with a page of its own', () => {
+  test('lists the areas by state, each with a page of its own', () => {
     const { container } = open('/tonight');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Trivia nights and live music near you');
-    expect([...container.querySelectorAll('.tn-area')].map((a) => a.getAttribute('href'))).toEqual(DATA.areas.map((a) => `/tonight/${a.id}`));
+    expect([...container.querySelectorAll('.tn-area')].map((a) => a.getAttribute('href')).sort()).toEqual(DATA.areas.map((a) => `/tonight/${a.id}`).sort());
+    const under = (title) => within(screen.getByRole('region', { name: title })).getAllByRole('link').map((a) => areaOf(a.getAttribute('href').split('/').pop()).state);
+    expect(new Set(under('Pennsylvania'))).toEqual(new Set(['PA']));
+    expect(new Set(under('New York and Connecticut'))).toEqual(new Set(['NY', 'CT']));
+    expect(new Set(under('New Jersey and Delaware'))).toEqual(new Set(['NJ', 'DE']));
+    expect(new Set(under('Maryland'))).toEqual(new Set(['MD']));
     expect(list(container)).toBeNull();
   });
 
@@ -165,7 +192,7 @@ describe('/tonight/<area>', () => {
     expect(row.querySelector('.tn-hour').textContent).toBe('7 PM');
     expect(row.querySelector('.tn-what').textContent).toBe('Trivia in Bethlehem');
     expect(within(row).getByRole('link', { name: 'Start a plan for Trivia at Bethlehem Barrel & Drafthouse' }).textContent).toBe('Start a plan');
-    expect(container.querySelector('.tn-more').querySelectorAll('.tn-area')).toHaveLength(DATA.areas.length - 1);
+    expect(within(screen.getByRole('region', { name: 'Nearby' })).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([...area.near.map((id) => `/tonight/${id}`), '/tonight']);
   });
 
   test('a day with nothing on has no heading', () => {
@@ -175,6 +202,23 @@ describe('/tonight/<area>', () => {
       expect([area.id, [...container.querySelectorAll('.tn-day')].map((d) => d.id)]).toEqual([area.id, days]);
       unmount();
     }
+  });
+
+  test('a night with a first date shows from the week it begins in', () => {
+    const area = areaOf('lehigh-valley');
+    withNight(area, ['tue', '05:15', 'Trivia', '2027-01-05'], () => {
+      const row = (now) => {
+        const { container, unmount } = open('/tonight/lehigh-valley', now);
+        const found = [...container.querySelectorAll('.tn-row')].find((r) => r.textContent.startsWith('5:15 AM'));
+        unmount();
+        return [found.hidden, found.getAttribute('data-from')];
+      };
+      expect(row('2026-12-29T17:00:00Z')).toEqual([true, '2027-01-05']);
+      expect(row('2026-12-30T04:30:00Z')).toEqual([true, '2027-01-05']);
+      expect(row('2026-12-30T05:30:00Z')).toEqual([false, null]);
+      expect(row('2027-02-01T17:00:00Z')).toEqual([false, null]);
+    });
+    expect(CSS).toContain('.tn-row[hidden] { display: none; }');
   });
 
   test('Christmas Eve and Christmas Day say so', () => {
@@ -210,7 +254,7 @@ describe('/tonight/<area>', () => {
     expect(list(container).getAttribute('data-show')).toBe('karaoke');
     unmount();
     for (const asked of ['karaoke', 'nothing', '"><b>', '']) {
-      ({ container, unmount } = open(`/tonight/south-jersey?show=${encodeURIComponent(asked)}`));
+      ({ container, unmount } = open(`/tonight/${without('karaoke').id}?show=${encodeURIComponent(asked)}`));
       expect([asked, list(container).getAttribute('data-show')]).toEqual([asked, '']);
       unmount();
     }
@@ -241,6 +285,8 @@ describe('the title and description each page is found by', () => {
     expect(headOf(area('Trivia', 'Karaoke', 'Karaoke', 'Live music')).heading).toBe('Trivia and karaoke nights in Here');
     expect(headOf(area('Trivia', 'Bingo', 'Music bingo', 'Karaoke')).heading).toBe('Trivia and bingo nights in Here');
     expect(headOf(area('Trivia', 'Live music', 'Jazz', 'Bingo')).heading).toBe('Trivia nights and live music in Here');
+    expect(headOf(area('Trivia', 'Quizzo')).heading).toBe('Trivia nights in Here');
+    expect(headOf(area('Trivia', 'Quizzo')).description).toMatch(/^Weekly trivia around A and B\./);
   });
 
   test('the page writes them, with its own address and the picture the nights pages share', () => {
@@ -298,12 +344,22 @@ describe('the served file, opened on another day than the build', () => {
     }
   });
 
+  test('shows a night whose first date has come since', () => {
+    withNight(areaOf('lehigh-valley'), ['tue', '05:15', 'Trivia', '2027-01-05'], () => {
+      const built = made('2026-12-23T17:00:00Z');
+      expect(built).toContain(' data-from="2027-01-05" hidden=""');
+      for (const now of ['2026-12-29T17:00:00Z', '2026-12-30T17:00:00Z', '2027-01-05T17:00:00Z']) {
+        expect(forTonight(built, null, new Date(now))).toBe(made(now));
+      }
+    });
+  });
+
   test('is filtered by the kind the link names, when the area has it', () => {
     const built = made(NOON_THU);
     const shown = (show) => /data-show="([^"]*)"/.exec(forTonight(built, show, new Date(NOON_THU)))[1];
     expect(['trivia', 'open-mic', 'nothing', '"><b>', '', null].map(shown)).toEqual(['trivia', 'open-mic', '', '', '', '']);
-    const south = made(NOON_THU, '/tonight/south-jersey');
-    expect(forTonight(south, 'karaoke', new Date(NOON_THU))).toBe(south);
+    const plain = made(NOON_THU, `/tonight/${without('karaoke').id}`);
+    expect(forTonight(plain, 'karaoke', new Date(NOON_THU))).toBe(plain);
   });
 
   test('a page with no list, /tonight itself, is left as it is', () => {

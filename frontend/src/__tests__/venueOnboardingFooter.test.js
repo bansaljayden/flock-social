@@ -260,13 +260,14 @@ describe('a set-up link that names the venue', () => {
 });
 
 describe('the optional steps', () => {
-  it('Skip the rest saves and opens the dashboard, from every optional step but the two last', async () => {
+  it('Skip the rest saves and opens the dashboard, from every optional step but the last', async () => {
     for (let step = 0; step <= LAST_STEP; step += 1) {
       api.createVenueProfile.mockReset();
       api.createVenueProfile.mockResolvedValue({ role: 'owner' });
       const utils = open({ initialStep: step });
       const skipAll = utils.queryByRole('button', { name: 'Skip the rest' });
-      expect([step, Boolean(skipAll)]).toEqual([step, step >= 5 && step <= 9]);
+      expect([step, Boolean(skipAll)]).toEqual([step, step >= 5 && step <= 10]);
+      expect(utils.queryByRole('button', { name: 'Skip' })).toBeNull();
       if (skipAll) {
         act(() => { skipAll.click(); skipAll.click(); });
         expect(utils.getByRole('button', { name: 'Launching…' }).disabled).toBe(true);
@@ -275,6 +276,12 @@ describe('the optional steps', () => {
       }
       utils.unmount();
     }
+  });
+
+  it('Continue passes each of them with nothing filled in', () => {
+    const utils = open({ initialStep: 5 });
+    for (let step = 5; step < LAST_STEP; step += 1) fireEvent.click(utils.getByRole('button', { name: 'Continue' }));
+    expect(utils.getByRole('button', { name: 'Launch Dashboard' })).toBeTruthy();
   });
 
   it('a refused skip stays where it was, with the reason, and can be tried again', async () => {

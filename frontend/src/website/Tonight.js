@@ -5,7 +5,7 @@ import DATA from './tonight.json';
 import START from './startPlanHead.json';
 import { shareThisPage } from './shareCard';
 import { nightNow } from './tonightNow';
-import { headOf, hourText, kindsIn, kindsOf, nightsByDay, startHref } from './tonightList';
+import { headOf, hourText, inTown, kindsIn, kindsOf, nightsByDay, startHref } from './tonightList';
 import './Tonight.css';
 
 const EMAIL = 'social@flockcorp.com';
@@ -25,14 +25,17 @@ function useNight() {
   return night;
 }
 
-function Night({ area, place, night }) {
-  const [, at, what] = night;
+// A night can have a first date. It is in the file from the start and shows in the week it begins:
+// functions/_lib/tonight.js takes the two marks off when that week comes.
+function Night({ area, place, night, through }) {
+  const [, at, what, from] = night;
+  const later = from > through;
   return (
-    <li className="tn-row" data-kind={kindsOf(what).join(' ')}>
+    <li className="tn-row" data-kind={kindsOf(what).join(' ')} data-from={later ? from : undefined} hidden={later}>
       <span className="tn-hour">{hourText(at)}</span>
       <span className="tn-words">
         <a className="tn-place" href={place.u}>{place.n}</a>
-        <span className="tn-what">{`${what} in ${place.t}`}</span>
+        <span className="tn-what">{`${what} ${inTown(place.t)}`}</span>
       </span>
       <a className="tn-go" href={startHref(area, place, night)} aria-label={`Start a plan for ${what} at ${place.n}`}>Start a plan</a>
     </li>
@@ -40,7 +43,7 @@ function Night({ area, place, night }) {
 }
 
 function AreaNights({ area }) {
-  const { day, notes } = useNight();
+  const { day, through, notes } = useNight();
   const days = useMemo(() => nightsByDay(area), [area]);
   const kinds = useMemo(() => kindsIn(area), [area]);
   const [show, setShow] = useState(() => {
@@ -66,7 +69,7 @@ function AreaNights({ area }) {
           <section key={id} className="tn-day" id={id} data-day={id} aria-labelledby={`tn-${id}`}>
             <h2 id={`tn-${id}`}>{name} <span className="tn-now">Tonight</span></h2>
             <p className="tn-note" data-for={id}>{notes[id] || ''}</p>
-            <ul>{nights.map(({ place, night }) => <Night key={`${place.n} ${place.t} ${night.join(' ')}`} area={area} place={place} night={night} />)}</ul>
+            <ul>{nights.map(({ place, night }) => <Night key={`${place.n} ${place.t} ${night.join(' ')}`} area={area} place={place} night={night} through={through} />)}</ul>
           </section>
         ))}
       </div>
@@ -74,17 +77,28 @@ function AreaNights({ area }) {
   );
 }
 
-const Areas = ({ areas }) => (
-  <ul className="tn-areas">
-    {areas.map((a) => (
-      <li key={a.id}>
-        <a className="tn-area" href={`/tonight/${a.id}`}>
-          <span className="tn-area-name">{a.name}</span>
-          <span className="tn-what">{a.towns}</span>
-        </a>
-      </li>
-    ))}
-  </ul>
+const PARTS = [
+  ['pa', 'Pennsylvania', ['PA']],
+  ['ny', 'New York and Connecticut', ['NY', 'CT']],
+  ['nj', 'New Jersey and Delaware', ['NJ', 'DE']],
+  ['md', 'Maryland', ['MD']],
+];
+
+const Areas = ({ id, title, areas, all }) => (
+  <section className="tn-more" aria-labelledby={id}>
+    <h2 id={id}>{title}</h2>
+    <ul className="tn-areas">
+      {areas.map((a) => (
+        <li key={a.id}>
+          <a className="tn-area" href={`/tonight/${a.id}`}>
+            <span className="tn-area-name">{a.name}</span>
+            <span className="tn-what">{a.towns}</span>
+          </a>
+        </li>
+      ))}
+      {all && <li><a className="tn-area" href="/tonight"><span className="tn-area-name">All areas</span></a></li>}
+    </ul>
+  </section>
 );
 
 export default function Tonight() {
@@ -114,13 +128,9 @@ export default function Tonight() {
           <span className="tn-brand-line">{START.line}</span>
         </p>
         <h1>{heading}</h1>
-        {area ? <AreaNights area={area} /> : <Areas areas={DATA.areas} />}
-        {area && (
-          <section className="tn-more" aria-labelledby="tn-more">
-            <h2 id="tn-more">Other areas</h2>
-            <Areas areas={DATA.areas.filter((a) => a !== area)} />
-          </section>
-        )}
+        {area ? <AreaNights area={area} />
+          : PARTS.map(([id, title, states]) => <Areas key={id} id={`tn-${id}`} title={title} areas={DATA.areas.filter((a) => states.includes(a.state))} />)}
+        {area && <Areas id="tn-more" title="Nearby" areas={area.near.map((id) => DATA.areas.find((a) => a.id === id))} all />}
         <div className="tn-foot">
           <a className="tn-btn" href={`mailto:${EMAIL}?subject=${encodeURIComponent('A night for flockcorp.com/tonight')}`}>Add or fix a night</a>
           <a className="tn-btn" href="/app?venue=true">Own one of these places?</a>

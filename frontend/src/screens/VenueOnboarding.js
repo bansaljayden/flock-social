@@ -535,14 +535,9 @@ export default function VenueOnboarding({
             ) : (
               <button className="hit44" onClick={() => { forgetVenueIntent(); setShowVenueOnboarding(false); setUserMode('user'); try { localStorage.setItem('flockUserMode', 'user'); } catch { /* mode still flips for this session */ } queueSync({ userMode: 'user' }); setCurrentTab('home'); setCurrentScreen('main'); }} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Not a venue? Back to Flock</button>
             )}
-            {/* Visible skip on every optional step. */}
+            {/* Continue passes one optional step with nothing filled in; this passes them all. */}
             {skippableSteps.has(venueOnboardingStep) && venueOnboardingStep < steps.length - 1 && (
-              <div style={{ display: 'flex', gap: '20px' }}>
-                {venueOnboardingStep < steps.length - 2 && (
-                  <button className="hit44" onClick={() => handleNext(true)} disabled={launching} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Skip the rest</button>
-                )}
-                <button className="hit44" onClick={() => setVenueOnboardingStep(s => s + 1)} disabled={launching} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Skip</button>
-              </div>
+              <button className="hit44" onClick={() => handleNext(true)} disabled={launching} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Skip the rest</button>
             )}
           </div>
         </div>

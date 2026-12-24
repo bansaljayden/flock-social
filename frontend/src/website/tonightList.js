@@ -29,6 +29,12 @@ export const hourText = (at) => {
   return `${hour % 12 || 12}${minute ? `:${String(minute).padStart(2, '0')}` : ''} ${hour < 12 ? 'AM' : 'PM'}`;
 };
 
+/** "in Bethlehem", "on the Upper East Side". */
+export const inTown = (town) => {
+  if (/^(Upper|Lower) .+ Side$/.test(town)) return `on the ${town}`;
+  return /^(East Village|West Village|Financial District)$/.test(town) ? `in the ${town}` : `in ${town}`;
+};
+
 // "Trivia" as the name of a plan.
 const PLAN_NAMES = { Trivia: 'Trivia night', Karaoke: 'Karaoke night', Bingo: 'Bingo night', 'Open mic': 'Open mic night' };
 
@@ -57,7 +63,7 @@ export const headOf = (area) => {
   if (!area) {
     return {
       title: `${LEADS.music} near you | Flock`,
-      description: `Weekly trivia, karaoke, open mics and live music in Pennsylvania, New Jersey and Delaware. ${SEND}`,
+      description: `Weekly trivia, karaoke and live music from New York to Baltimore. ${SEND}`,
       heading: `${LEADS.music} near you`,
     };
   }
@@ -65,10 +71,12 @@ export const headOf = (area) => {
     .filter(({ count }) => count > 0)
     .sort((a, b) => b.count - a.count);
   const words = most.slice(0, 4).map(({ word }) => word);
-  const lead = LEADS[most.find(({ id }) => LEADS[id]).id];
+  const last = words.pop();
+  const next = most.find(({ id }) => LEADS[id]);
+  const lead = next ? LEADS[next.id] : 'Trivia nights';
   return {
     title: `${lead} in ${area.short || area.in || area.name} | Flock`,
-    description: `Weekly ${words.slice(0, -1).join(', ')} and ${words[words.length - 1]} around ${area.towns}. ${SEND}`,
+    description: `Weekly ${words.length ? `${words.join(', ')} and ` : ''}${last} around ${area.towns}. ${SEND}`,
     heading: `${lead} in ${area.in || area.name}`,
   };
 };
