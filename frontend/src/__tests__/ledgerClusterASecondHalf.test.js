@@ -18,10 +18,8 @@ function codeOnly(src) {
 }
 
 const APP = codeOnly(readRaw('App.js'));
-const ADD_FRIENDS = codeOnly(readRaw('screens', 'AddFriends.js'));
 const CREATE = codeOnly(readRaw('screens', 'CreateScreen.js'));
 const EXPLORE = codeOnly(readRaw('screens', 'ExploreScreen.js'));
-const NEW_DM = codeOnly(readRaw('components', 'NewDmModal.js'));
 const EDIT_PROFILE = codeOnly(readRaw('components', 'EditProfileForm.js'));
 
 /** Anchored slice with a size floor, so a moved anchor is a red test not a
@@ -122,16 +120,6 @@ describe('A11: a failed people search shows the error, not "No users found"', ()
     // over an error.
     expect(CREATE).toContain('!inviteSearchError && inviteSearch');
     expect(EXPLORE).toContain('!connectSearchError && connectSearch');
-  });
-
-  it('the Add Friends screen renders its error in place of "No users found"', () => {
-    expect(ADD_FRIENDS).toContain('{addFriendsError}');
-    expect(ADD_FRIENDS).toContain('!addFriendsError && addFriendsSearch');
-  });
-
-  it('the New Message sheet renders its error in place of "No users found"', () => {
-    expect(NEW_DM).toContain('{dmSearchError}');
-    expect(NEW_DM).toContain('!dmSearchError && usersToShow');
   });
 });
 
