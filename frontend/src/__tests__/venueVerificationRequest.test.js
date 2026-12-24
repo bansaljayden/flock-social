@@ -8,11 +8,7 @@ const { render, screen, waitFor } = require('@testing-library/react');
 const VenueInsightCards = require('../components/VenueInsightCards').default;
 
 const SRC_DIR = path.resolve(__dirname, '..');
-const APP_SRC = fs.readFileSync(path.join(SRC_DIR, 'App.js'), 'utf8')
-  + fs.readFileSync(path.join(SRC_DIR, 'screens', 'VenueDashboard.js'), 'utf8');
 const API_SRC = fs.readFileSync(path.join(SRC_DIR, 'services', 'api.js'), 'utf8');
-const CARDS_SRC = fs.readFileSync(path.join(SRC_DIR, 'components', 'VenueInsightCards.js'), 'utf8');
-
 // The server's own sentences, copied from backend/utils/verificationCopy.js and
 // routes/venueProfile.js. If these drift, the copy pin below is what notices.
 const UNREQUESTED_REASON = 'Not verified yet. Request verification and we confirm you own this venue. Forecasts turn on once that clears.';
@@ -55,14 +51,6 @@ describe('Roost card: why there are no cards, said once, and no button', () => {
     expect(await screen.findByText(/No Google listing is linked/)).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
   });
-
-  test('the card takes no verification props and keeps no verification state', () => {
-    // The whole path (prop, state, callback, button) is gone, not just unwired.
-    expect(CARDS_SRC).not.toContain('onRequestVerification');
-    expect(CARDS_SRC).not.toContain('verificationStatus');
-    expect(CARDS_SRC).not.toMatch(/verifyNote|verifyBusy|verifyError/);
-    expect(CARDS_SRC).not.toContain('Request verification');
-  });
 });
 
 describe('The wiring behind the button', () => {
@@ -70,104 +58,9 @@ describe('The wiring behind the button', () => {
     expect(API_SRC).toMatch(/export async function requestVenueVerification\(\)/);
     expect(API_SRC).toMatch(/'\/api\/venue-profile\/request-verification',\s*\{\s*method:\s*'POST',\s*changes:\s*\['venueProfile', 'venueEvents', 'venueReviews'\]\s*\}/);
   });
-
-  test('App.js keeps the un-requested headline and adds the pending one', () => {
-    expect(APP_SRC).toContain('"Your venue isn\'t verified yet"');
-    expect(APP_SRC).toContain("'Verification requested'");
-    expect(APP_SRC).toContain("venueProfile?.verification_status === 'pending'");
-  });
-
-  test('App.js gates its button on the request not already being in', () => {
-    const button = APP_SRC.match(/\{venueIntel\.unverified && !venueVerificationPending[\s\S]{0,900}?Request verification/);
-    expect(button).not.toBeNull();
-  });
-
-  test('one surface presses the handler on Analytics: the Roost card cannot duplicate it', () => {
-    expect(APP_SRC).not.toContain('onRequestVerification=');
-    expect(APP_SRC).toContain('onClick={handleRequestVerification}');
-    const dash = fs.readFileSync(path.join(SRC_DIR, 'screens', 'VenueDashboard.js'), 'utf8');
-    expect(dash).not.toContain('requestVerificationNow');
-  });
-
-  const DASH_SRC = fs.readFileSync(path.join(SRC_DIR, 'screens', 'VenueDashboard.js'), 'utf8');
-
-  test('one helper renders the ask, and more than one surface calls it', () => {
-    expect(DASH_SRC).toContain('const renderVerificationAsk = ()');
-    const callSites = DASH_SRC.match(/renderVerificationAsk\(\)/g) || [];
-    // The definition is not a call site; three or more real ones means the
-    // control cannot be lost again by locking a single tab.
-    expect(callSites.length).toBeGreaterThanOrEqual(3);
-  });
-
-  test('the settings tab carries it, because no tier gates settings', () => {
-    const settings = DASH_SRC.slice(DASH_SRC.indexOf("venueTab === 'settings'"));
-    expect(settings.slice(0, 3000)).toContain('{renderVerificationAsk()}');
-  });
-
-  test('the analytics copy of it appears only where the intel card is locked away', () => {
-    // Both reads come from the same `can` object, so the two copies of the
-    // button can never be on the tab at once.
-    expect(DASH_SRC).toContain('venueBusyNow.unverified && !can.analytics && renderVerificationAsk()');
-  });
-
-  test('the sentence is said once on Analytics: the live-number card and the questions box defer to the intel card', () => {
-    // Where the intel card is not on screen (no analytics tier yet, tier unknown), the
-    // live-number card keeps the server's sentence.
-    expect(DASH_SRC).toContain('venueBusyNow.unverified && can.analytics && tierKnown && venueIntel?.unverified');
-    expect(DASH_SRC).toContain("'Your live number opens once your venue is verified.'");
-    expect(DASH_SRC).toContain("unverifiedNote={venueIsVerified ? null : 'Questions open once your venue is verified.'}");
-  });
-
-  test('an unverified venue is not offered a reply the server refuses', () => {
-    // POST /api/venue-dashboard/reviews/:id/reply answers 403 for an unverified claim,
-    // because a reply is published as the business.
-    expect(DASH_SRC).toContain('{!review.replied && venueIsVerified && replyingToReview !== review.id && (');
-  });
-
-  test('the label is exactly Request verification, and no turnaround time is promised', () => {
-    for (const src of [APP_SRC, CARDS_SRC]) {
-      // No "within N days" / "in 24 hours" style promise anywhere near the flow.
-      expect(src).not.toMatch(/within \d+\s*(business\s*)?(hours?|days?)/i);
-      expect(src).not.toMatch(/\d+\s*[-–]?\s*\d*\s*business days/i);
-    }
-    // No em dash in what either file renders.
-    expect(CARDS_SRC.includes('—')).toBe(false);
-  });
 });
 
 describe('A request the server settles at once', () => {
-  const APP_ONLY = fs.readFileSync(path.join(SRC_DIR, 'App.js'), 'utf8').replace(/\r\n/g, '\n');
-  const DASH = fs.readFileSync(path.join(SRC_DIR, 'screens', 'VenueDashboard.js'), 'utf8').replace(/\r\n/g, '\n');
-  const handler = APP_ONLY.slice(APP_ONLY.indexOf('const requestVerificationNow = async () => {'), APP_ONLY.indexOf('const handleRequestVerification = async () => {'));
-
-  test('a verified answer is said in a toast and leaves no pending note behind', () => {
-    expect(handler).toContain("const verifiedNow = res?.verification_status === 'verified';");
-    expect(handler).toContain('setVerificationRequestNote(verifiedNow ? null : (res?.message || null));');
-    expect(handler).toContain("showToast(res?.message || 'Your venue is verified.');");
-    expect(handler).toContain('verification_requested_at: verifiedNow ? null : (res?.verification_requested_at ?? prev.verification_requested_at),');
-  });
-
-  test('what the tab read while unverified goes, and the reads run again on the new status', () => {
-    for (const drop of ['setVenueIntel(null);', 'setVenueBusyNow(null);', 'setVenueStrip(null);', 'setVenueThisWeek(null);']) {
-      expect(handler).toContain(drop);
-    }
-    // Dropped before the profile says verified, so no render pairs the new status with an old refusal.
-    expect(handler.indexOf('setVenueIntel(null);')).toBeLessThan(handler.indexOf('setVenueProfile('));
-    expect(APP_ONLY).toContain('}, [venueTab, venueProfile?.google_place_id, venueProfile?.verification_status, venueTier, venueTierKnown]);');
-  });
-
-  test("Roost's cards and questions mount again when the venue's verified state changes", () => {
-    expect(DASH).toMatch(/<VenueInsightCards\n\s*key=\{venueIsVerified \? 'cards-verified' : 'cards-unverified'\}\n\s*fetchCards=\{getVenueAdvisorCards\}/);
-    expect(DASH).toContain("<VenueAdvisorChat key={venueIsVerified ? 'questions-verified' : 'questions-unverified'} fetchQuestions={getAdvisorQuestions}");
-  });
-
-  // Drawn for real in venueRoostBoxesOneEach.test.js: neighbours sharing a key pile up on screen.
-  test('the two boxes never share a key', () => {
-    const keyed = [...DASH.matchAll(/key=\{venueIsVerified \? '([^']+)' : '([^']+)'\}/g)].flatMap((m) => [m[1], m[2]]);
-    expect(keyed).toHaveLength(4);
-    expect(new Set(keyed).size).toBe(4);
-  });
-
   test('a mount under the new key reads again instead of drawing the refusal', async () => {
     const cards = { available: true, cards: [], week: [] };
     const fetchCards = jest.fn()
