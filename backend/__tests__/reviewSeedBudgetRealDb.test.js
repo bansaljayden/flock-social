@@ -1,69 +1,35 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
-const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const express = require('express');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('reviewSeedBudgetRealDb');
-const DB_NAME = 'flock_review_seed_budget_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
+const db = realDb('reviewSeedBudgetRealDb');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret-for-review-seed-budget';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 delete process.env.RESEND_API_KEY;
 
-let pg;
 let pool;
-let dataDir;
-let server;
-let base;
 let signUserToken;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-review-seed-budget-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'reviewSeedBudgetRealDb', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
   ({ signUserToken } = require('../middleware/auth'));
   const app = express();
   app.use(express.json());
   app.set('io', null);
   app.use('/api/budget', require('../routes/budget'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  await db.serve(app);
 });
 
-test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'reviewSeedBudgetRealDb');
-});
+test.after(() => db.stop(pool));
 
 async function call(method, url, token, body) {
-  const res = await fetch(base + url, {
-    method,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  let json = null;
-  try { json = await res.json(); } catch (_) { /* empty body */ }
-  return { status: res.status, body: json };
+  return db.call(method, url, body, { Authorization: `Bearer ${token}` });
 }
 
 test('the seeded reviewer answers the budget and the group ceiling appears', async () => {
