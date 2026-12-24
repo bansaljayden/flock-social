@@ -4,14 +4,10 @@ import { hasVenueIntent, keepVenueClaim, rememberVenueIntent, venueClaim } from 
 import AuthShell, { AUTH, AuthError, AuthNotice, passwordChecks, PasswordEye, returnGoesOn } from './AuthShell';
 import Icons from '../ui/Icons';
 
-/* Password reset — the two screens either side of the email. */
-
-// The path the emailed link points at (services/emailService.js builds it from the pinned
-// production web URL).
+// The path services/emailService.js builds the emailed link from.
 export const RESET_PATH = '/reset-password';
 
-// Shape check, identical to parseVerificationToken on the server: a 32-char hex selector,
-// a dot, then the base64url verifier.
+// Identical to parseVerificationToken on the server.
 const TOKEN_RE = /^[0-9a-f]{32}\.[A-Za-z0-9_-]{20,128}$/;
 
 export function isPasswordResetRoute() {
@@ -25,8 +21,7 @@ export function readResetToken() {
   return String(fromHash || fromQuery || '').trim();
 }
 
-// The subline is optional: only "Check your email" carries one, the status
-// of what was sent.
+// Only "Check your email" carries a subline.
 const heroOf = (title, sub) => (
   <>
     <img className="auth-mark" src="/logo192.png" alt="" aria-hidden="true" />
@@ -34,8 +29,6 @@ const heroOf = (title, sub) => (
     {sub && <p className="auth-sub">{sub}</p>}
   </>
 );
-
-/* ── Screen 1: ask for the link ─────────────────────────────────── */
 
 export const ForgotPasswordScreen = ({ onBack, onSent, initialEmail = '' }) => {
   const [email, setEmail] = useState(initialEmail);
@@ -46,8 +39,7 @@ export const ForgotPasswordScreen = ({ onBack, onSent, initialEmail = '' }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    // noValidate is on the form, so the empty case is caught here rather than
-    // by a browser that draws nothing on iOS.
+    // noValidate is on the form, so the empty case is caught here.
     if (!email.trim()) {
       setError('Add the email address you signed up with.');
       document.getElementById('forgot-email')?.focus();
@@ -75,8 +67,7 @@ export const ForgotPasswordScreen = ({ onBack, onSent, initialEmail = '' }) => {
         actions={<button type="button" className="auth-primary" onClick={onBack}>Back to sign in</button>}
       >
         <AuthNotice>Sent to {email}, if that address has an account.</AuthNotice>
-        {/* The server never says whether an address has an account, so a person who typed
-            one that has none waits for an email that is not coming. */}
+        {/* The server never says whether an address has an account. */}
         <p className="auth-sub" style={{ margin: '0 0 20px', maxWidth: 'none' }}>
           No email after a few minutes? You may have signed up with a different email, or with Google or Apple.
         </p>
@@ -99,7 +90,7 @@ export const ForgotPasswordScreen = ({ onBack, onSent, initialEmail = '' }) => {
         </button>
       )}
     >
-      {/* noValidate: see the signup screen. handleSubmit is the only gate. */}
+      {/* noValidate: handleSubmit is the only gate. */}
       <form id="forgot-form" onSubmit={handleSubmit} noValidate>
         <AuthError>{error}</AuthError>
 
@@ -129,9 +120,6 @@ export const ForgotPasswordScreen = ({ onBack, onSent, initialEmail = '' }) => {
   );
 };
 
-/* ── Screen 2: the link lands here ──────────────────────────────── */
-
-// What each server reason means to a person.
 const DEAD_LINK_COPY = {
   expired: {
     title: 'That link expired',
@@ -148,9 +136,8 @@ const DEAD_LINK_COPY = {
 };
 
 export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
-  // Captured once, at mount, BEFORE the address bar is cleaned below.
+  // Captured at mount, BEFORE the address bar is cleaned below.
   const [token] = useState(readResetToken);
-  // 'checking' | 'ready' | 'saving' | 'done' | one of DEAD_LINK_COPY's keys
   const [phase, setPhase] = useState(() => (TOKEN_RE.test(readResetToken()) ? 'checking' : 'invalid'));
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -183,15 +170,13 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
         else setPhase(DEAD_LINK_COPY[data?.reason] ? data.reason : 'invalid');
       })
       .catch(() => {
-        // A network failure is not a dead link. Show the form and let the
-        // submit be the thing that reports the real answer.
+        // A network failure is not a dead link: the submit reports the real answer.
         if (!cancelled) setPhase('ready');
       });
     return () => { cancelled = true; };
   }, [phase, token]);
 
-  // Mirrors backend/routes/auth.js exactly (8 characters, one uppercase, one number),
-  // which is the same policy signup enforces.
+  // The same policy signup enforces.
   const checks = passwordChecks(password);
   const matches = confirm.length > 0 && confirm === password;
 
@@ -217,8 +202,7 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
       setHandlesCleared(Boolean(data && data.paymentHandlesCleared));
       setPhase('done');
     } catch (err) {
-      // The server names which of the three dead-link states it is, so the
-      // screen can stop pretending there is still a form to fill in.
+      // The server names which dead-link state it is.
       if (DEAD_LINK_COPY[err.data?.reason]) {
         setPhase(err.data.reason);
         return;
@@ -240,7 +224,6 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
     return (
       <AuthShell
         hero={heroOf('Password updated')}
-        /* The only caller that reports a change. */
         actions={<button type="button" className="auth-primary" onClick={() => onSignIn({ updated: true, email: account })}>Sign in</button>}
       >
         <AuthNotice>Your password is set.</AuthNotice>
@@ -279,7 +262,6 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
         </button>
       )}
     >
-      {/* noValidate: see the signup screen. handleSubmit is the only gate. */}
       <form
         id="reset-form"
         onSubmit={handleSubmit}
@@ -288,8 +270,7 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
       >
         <AuthError>{error}</AuthError>
 
-        {/* The username this password belongs to, so a manager has something to pair the
-            new one with. */}
+        {/* The username this password belongs to, for a password manager. */}
         <input
           type="text"
           name="username"
@@ -364,16 +345,13 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
   );
 };
 
-/* It does NOT cover a browser that still has a live session, because App.js renders the
-   app instead of the sign-in screen and LoginScreen never mounts. */
+/* Not for a browser with a live session: App.js renders the app instead. */
 
 export const PasswordResetPage = () => {
   const [view, setView] = useState('reset');
-  // On the web '/' is the marketing site (src/index.js), so "Sign in" after a successful
-  // reset dropped the person on landing copy with no sign-in form.
+  // On the web '/' is the marketing site, which has no sign-in form.
   const goHome = (arg) => {
     if (arg && arg.updated) {
-      // An owner who asked for the reset on the way to a venue is still on the way.
       const venue = hasVenueIntent();
       const claim = venueClaim();
       try { clearLocalSession(); } catch { /* private mode */ }
