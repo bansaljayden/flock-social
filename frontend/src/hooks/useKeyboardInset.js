@@ -1,10 +1,10 @@
-/** useKeyboardInset - tells every bottom sheet how tall the keyboard is. */
+// Tells every bottom sheet how tall the keyboard is.
 
 import { useEffect } from 'react';
 
 export const KB_HEIGHT_VAR = '--kb-height';
 
-/** The height carried by a plugin event, in whole CSS pixels, or 0. */
+// In whole CSS pixels, or 0.
 export const keyboardHeightFromEvent = (event) => {
   const raw = event && (event.keyboardHeight != null
     ? event.keyboardHeight
@@ -13,12 +13,11 @@ export const keyboardHeightFromEvent = (event) => {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
 };
 
-/* How long after a will-show a did-hide can still be the end of the fall that show interrupted.
-   iOS takes about 250ms to lower the keys. */
+// How long after a will-show a did-hide can still be the end of the fall that show interrupted.
 export const LATE_HIDE_MS = 600;
 
-/** Calls `show(height)` as the keys start to rise and `hide()` as they start to fall. Returns the
-    way to stop listening. */
+// `show(height)` as the keys start to rise, `hide()` as they start to fall. Returns the way to
+// stop.
 export const listenForKeyboard = (show, hide) => {
   let shownAt = 0;
   const onShow = (event) => { shownAt = Date.now(); show(keyboardHeightFromEvent(event)); };

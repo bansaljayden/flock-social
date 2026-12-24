@@ -1,28 +1,24 @@
-/** useKeyboardComposer - the dock that makes the composer ride the keyboard. */
+// The dock that makes the composer ride the keyboard.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { KEYBOARD_EASE, KEYBOARD_SHOW_MS, KEYBOARD_HIDE_MS } from '../lib/keyboardMotion';
 import { listenForKeyboard } from './useKeyboardInset';
 import { isTextField, keyboardHeightNow, prefersReducedMotion } from './useScrollBoxKeyboard';
 
-/* The curve and the two durations are Snapchat's, measured off a screen recording. */
 export { KEYBOARD_EASE, KEYBOARD_SHOW_MS, KEYBOARD_HIDE_MS };
 
-/* The list counts as "at the bottom" inside 2px. Anything looser and a thread
-   resting one subpixel short of the end refuses to dismiss. */
+// Looser, and a thread one subpixel short of the end refuses to dismiss.
 export const BOTTOM_EPSILON = 2;
 
-/* How far the finger has to travel down before a drag reads as "put the
-   keyboard away". 24px is roughly a thumb's idle wobble plus a margin. */
+// A thumb's idle wobble plus a margin.
 export const DRAG_DISMISS_PX = 24;
 
-/* Set by this hook on the focused field for the length of a slide. Defined in
-   chatInput.css. */
+// On the focused field for the length of a slide (chatInput.css).
 export const CARET_HIDDEN_CLASS = 'chat-composer-caret-hidden';
 
 const isBrowser = () => typeof window !== 'undefined' && typeof document !== 'undefined';
 
-/** The home indicator strip, in CSS pixels, resolved rather than guessed. */
+// The home indicator strip, in CSS pixels.
 const measureSafeBottom = () => {
   if (!isBrowser() || !document.body) return 0;
   const probe = document.createElement('div');
@@ -40,8 +36,7 @@ const measureSafeBottom = () => {
   return value;
 };
 
-/* The iPhone app, where the events on window are the only account of the
-   keyboard there is. */
+// In the iPhone app, the events on window are the only account of the keyboard there is.
 const isNative = () => {
   try {
     return isBrowser() && window.Capacitor?.isNativePlatform?.() === true;
@@ -50,12 +45,11 @@ const isNative = () => {
   }
 };
 
-/* Puts an element `px` above where the layout has it, over `ms`. */
+// Puts an element `px` above where the layout has it, over `ms`.
 const applyLift = (el, px, ms, clip = false) => {
   if (!el || !el.style) return;
   if (clip && !el.style.clipPath) {
-    /* A start for the clip to travel from. `none` to `inset()` does not
-       interpolate, so without it the cut would land whole on the first frame. */
+    // `none` to `inset()` does not interpolate, so the clip needs a start.
     el.style.transition = 'none';
     el.style.clipPath = 'inset(0px 0px 0px 0px)';
     void el.offsetHeight;
@@ -73,15 +67,13 @@ const clearLift = (el) => {
   el.style.transition = 'none';
   el.style.transform = '';
   el.style.clipPath = '';
-  /* Read a layout property so the browser commits the untransformed position before the
-     transition property is handed back. */
+  // Commits the untransformed position before the transition is handed back.
   void el.offsetHeight;
   el.style.transition = '';
   el.style.willChange = '';
 };
 
-/* How far the messages themselves will move when the box loses `delta` of its
-   height. */
+// How far the messages move when the box loses `delta` of its height.
 const threadShift = (list, delta) => {
   if (!list) return 0;
   if (list.scrollHeight > list.clientHeight) return delta;
@@ -94,11 +86,11 @@ const threadShift = (list, delta) => {
 export default function useKeyboardComposer(options = {}) {
   const { enabled = true } = options;
 
-  /* `bottomInset` below is state because the list's padding is drawn from it. */
+  // State, because the list's padding is drawn from it.
   const keyboardHeightRef = useRef(0);
   const transitioningRef = useRef(false);
   const [bottomInset, setBottomInset] = useState(0);
-  /* Bumped once per commit and nothing else. */
+  // Bumped once per commit.
   const [snapTick, setSnapTick] = useState(0);
 
   const listRef = useRef(null);
@@ -107,14 +99,12 @@ export default function useKeyboardComposer(options = {}) {
 
   const safeBottomRef = useRef(0);
   const insetRef = useRef(0);
-  /* Where the CURRENT slide is going, written the moment one is armed.
-     `insetRef` is where the last one ARRIVED. */
+  // Where the CURRENT slide is going; `insetRef` is where the last one ARRIVED.
   const targetRef = useRef(0);
   const distanceRef = useRef(0);
   const timerRef = useRef(null);
   const pendingSnapRef = useRef(false);
-  /* The fall waiting for its layout: how far the bar has to travel, how long it
-     takes, and where the thread was scrolled to before. */
+  // The fall waiting for its layout: how far, how long, and where the thread was scrolled to.
   const dropRef = useRef(null);
   const dragStartRef = useRef(null);
   const mountedRef = useRef(true);
@@ -135,7 +125,6 @@ export default function useKeyboardComposer(options = {}) {
     else el.classList.remove(CARET_HIDDEN_CLASS);
   }, []);
 
-  /** One move, start to finish. */
   const moveTo = useCallback((height, { hiding = false, instant = false } = {}) => {
     if (!mountedRef.current) return;
     const nextHeight = Math.max(0, Number(height) || 0);
@@ -143,7 +132,7 @@ export default function useKeyboardComposer(options = {}) {
 
     const target = Math.max(0, nextHeight - safeBottomRef.current);
 
-    /* In this order, so a repeat of the same target never cancels the slide already running. */
+    // First, so a repeat of the same target never cancels the slide already running.
     if (target === targetRef.current) return;
     if (timerRef.current) {
       clearTimeout(timerRef.current);
@@ -153,13 +142,12 @@ export default function useKeyboardComposer(options = {}) {
 
     const ms = instant || prefersReducedMotion() ? 0 : hiding ? KEYBOARD_HIDE_MS : KEYBOARD_SHOW_MS;
 
-    /* This is the number the restore puts back after the snap, and it is the whole reason
-       the bottom of the thread does not jump. */
+    // Put back after the snap, so the bottom of the thread does not jump.
     const list = listRef.current;
     distanceRef.current = list ? list.scrollHeight - list.scrollTop - list.clientHeight : 0;
 
-    /* Measured against the COMMITTED inset, not the cancelled target, because `applyLift`
-       overwrites the transform rather than adding to it. */
+    // From the COMMITTED inset, because `applyLift` overwrites the transform rather than adding to
+    // it.
     const delta = target - insetRef.current;
     const dropping = ms > 0 && delta < 0;
 
@@ -180,7 +168,7 @@ export default function useKeyboardComposer(options = {}) {
       pendingSnapRef.current = true;
       insetRef.current = target;
       setBottomInset(target);
-      /* The snap effect is keyed on this counter and not on `bottomInset`. */
+      // The snap effect is keyed on this counter, not on `bottomInset`.
       setSnapTick((t) => t + 1);
     };
 
@@ -204,8 +192,8 @@ export default function useKeyboardComposer(options = {}) {
     const drop = dropRef.current;
     dropRef.current = null;
     if (drop) {
-      /* The layout is already the one with no keyboard in it.
-         Both elements start from where they just were and travel down. */
+      // The layout has no keyboard in it by now, so both start from where they were and travel
+      // down.
       applyLift(barRef.current, drop.by, 0);
       applyLift(listRef.current, list ? drop.scrollTop - list.scrollTop : 0, 0, true);
       if (barRef.current) void barRef.current.offsetHeight;
@@ -226,8 +214,7 @@ export default function useKeyboardComposer(options = {}) {
     transitioningRef.current = false;
   }, [snapTick, setCaretHidden]);
 
-  /* One read of where the keyboard IS, in a browser. `moveTo` ignores a target
-     that is already committed or already in flight. */
+  // For a browser. `moveTo` ignores a target already committed or in flight.
   const readViewport = useCallback(() => {
     if (!isBrowser()) return;
     const vv = window.visualViewport;
@@ -236,7 +223,7 @@ export default function useKeyboardComposer(options = {}) {
     moveTo(height, { hiding: height === 0, instant: true });
   }, [moveTo]);
 
-  /* Device path: the native half's events on window. */
+  // On a device: the native half's events on window.
   const heardNativeRef = useRef(false);
   useEffect(() => {
     if (!enabled || !isBrowser()) return undefined;
@@ -247,8 +234,7 @@ export default function useKeyboardComposer(options = {}) {
       moveTo(height, { hiding: false });
     }, () => moveTo(0, { hiding: true }));
 
-    /* A keyboard that was up before this screen was. Its event is over, and
-       useKeyboardInset wrote the height down when it fired. */
+    // Up before this screen was; useKeyboardInset wrote the height down.
     const already = keyboardHeightNow();
     if (already > 0) {
       heardNativeRef.current = true;
@@ -258,7 +244,7 @@ export default function useKeyboardComposer(options = {}) {
     return stop;
   }, [enabled, moveTo]);
 
-  /* Web path: visualViewport, for anyone reading the app in a browser. */
+  // On the web: visualViewport.
   useEffect(() => {
     if (!enabled || !isBrowser()) return undefined;
     const vv = window.visualViewport;
@@ -267,8 +253,7 @@ export default function useKeyboardComposer(options = {}) {
     let frame = 0;
     const read = () => {
       frame = 0;
-      /* In the app this height does not move for the keyboard, so reading it
-         says "no keyboard" while one is up and drops the bar behind it. */
+      // In the app this height does not move for the keyboard, so reading it says "no keyboard".
       if (heardNativeRef.current) return;
       readViewport();
     };
@@ -326,10 +311,7 @@ export default function useKeyboardComposer(options = {}) {
     }
   }, [handleFocusOut]);
 
-  /**
-   * Spread onto the list's touch handlers: onTouchStart / onTouchMove / onTouchEnd (or
-   * the pointer equivalents).
-   */
+  // Spread onto the list's touch handlers.
   const dismissOnDrag = useCallback((event) => {
     if (!event) return false;
     const type = event.type;
@@ -364,7 +346,7 @@ export default function useKeyboardComposer(options = {}) {
   }, [hideKeyboard]);
 
   return {
-    /* Getters: same values, read on access, no render to publish them. */
+    // Read on access, so publishing them costs no render.
     get keyboardHeight() { return keyboardHeightRef.current; },
     get transitioning() { return transitioningRef.current; },
     bottomInset,
