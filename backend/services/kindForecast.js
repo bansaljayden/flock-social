@@ -1,16 +1,12 @@
-// A reader of wordings can be talked past.
-
 const KIND_FORECAST_SOURCE = 'category_pattern';
 
 // What the owner reads, in those words, wherever Roost answers from it.
 const KIND_FORECAST = "Flock's forecast for places like yours";
 
-/** True for a fact that is Flock's forecast for places like this venue. */
 function isKindForecast(fact) {
   return Boolean(fact) && fact.source === KIND_FORECAST_SOURCE;
 }
 
-/** True when a block's facts hold the card. */
 function holdsCard(facts) {
   return (Array.isArray(facts) ? facts : []).some(isKindForecast);
 }
@@ -28,7 +24,6 @@ function saysWhose(text) {
 
 const LIKE_YOURS = new RegExp(`\\b${KIND_NOUN}\\s+(?:like|similar\\s+to|such\\s+as)\\s+(?:yours|you|this\\s+one)\\b`, 'gi');
 const SECOND_PERSON = /\b(?:you|your|yours|you're|you've|you'll|youre)\b/i;
-// The words that rank a day against the week, or name a forecast.
 const RANKING = /\b(?:quiet(?:er|est)?|slow(?:er|est)?|dead(?:est)?|empt(?:y|ier|iest)|weak(?:er|est)|lowest|least\s+busy|busy|busi(?:er|est)|biggest|strong(?:er|est)|fullest|highest|peak(?:s|ed|ing)?|packed|lull|(?:best|worst|top|big)\s+(?:day|night|evening)s?|forecasts?|pattern|curve|history)\b/i;
 
 function ownsCard(sentence) {
@@ -53,7 +48,6 @@ function unownPlay(play, day) {
   return Object.fromEntries(Object.entries(play).map(([k, v]) => [k, typeof v === 'string' ? unownDays(v, day) : v]));
 }
 
-/** The weekday of the card's quietest day in `facts`, or null. */
 function cardQuietDay(facts) {
   let low = null;
   for (const f of Array.isArray(facts) ? facts : []) {
@@ -94,12 +88,10 @@ function besideNight(fact) {
   return { ...fact, note: [fact.note, BESIDE_NIGHT_NOTE].filter(Boolean).join(' ') };
 }
 
-/** True for the night still running handed over beside the calendar's week (besideNight). */
 function isBesideNight(fact) {
   return Boolean(fact) && typeof fact.note === 'string' && fact.note.includes(BESIDE_NIGHT_NOTE);
 }
 
-/** True for today's entry handed over beside the card's week (besideWeek), or tonight beside the calendar's (besideNight). */
 function isBesideWeek(fact) {
   return Boolean(fact) && typeof fact.note === 'string' && (fact.note.includes(BESIDE_WEEK_NOTE) || fact.note.includes(BESIDE_NIGHT_NOTE));
 }
@@ -117,7 +109,6 @@ const OVER_THE_WEEK = new RegExp(`\\b${SUPERLATIVE}\\b[^.!?]*?\\b(?:(?:of|in)\\s
 const THAN_OTHER_DAYS = new RegExp(`\\b${COMPARATIVE}\\s+than\\s+(?:[a-z']+\\s+){0,3}?(?:${WEEKDAY_NAME}|${DAY_NOUN}|usual|normal|average|typical|rest|others?|most|any|week|weekend|yesterday|tomorrow|today|tonight)\\b`, 'i');
 const STANDS_FOR_DAY = new RegExp(`\\bthe\\s+(?:[a-z']+\\s+)?${SUPERLATIVE}(?=\\s*(?:[.,;:!?)]|$))`, 'i');
 
-/** True when `sentence` ranks a day against other days (above). */
 function ranksToday(sentence) {
   const s = String(sentence === null || sentence === undefined ? '' : sentence);
   return [RANKED_DAY, WEEKS_RANK, OVER_THE_WEEK, THAN_OTHER_DAYS, STANDS_FOR_DAY].some((re) => re.test(s));

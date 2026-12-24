@@ -9,7 +9,6 @@ const HIGHEST_NOTE = 'This is the HIGHEST projected day in the week ahead, given
 
 const scored = (f) => Boolean(f && f.value && Number.isFinite(Number(f.value.peakScore)));
 
-/** The plan's selection from a week of entries (facts and refusals). */
 function pickFacts(entries, isRefusal) {
   const list = Array.isArray(entries) ? entries : [];
   const days = list
@@ -38,10 +37,6 @@ function moneyLine(block, spend) {
   return `At your ${roostPlaybook.dollars(spend)} a head, every 10 extra covers on ${low.value.weekday} is ${roostPlaybook.dollars(week)} a week, about ${roostPlaybook.dollars(week * 52)} a year.`;
 }
 
-/**
- * The move and the money, as lines with their sources: what the chip's template twin ends
- * on and what the email lists under the day.
- */
 function extras({ block, venue = null, spend = null, spendAsOf = 'owner-set' }) {
   const tactic = roostPlaybook.moveFor('money_move', block, venue);
   if (!tactic) return { lines: [], sources: [], tactic: null };
@@ -55,7 +50,6 @@ function extras({ block, venue = null, spend = null, spendAsOf = 'owner-set' }) 
 
 const DIGEST_TITLE = 'This week\'s money move';
 
-/** The Monday email's money move section, or null when the week has nothing to say. */
 function digestCard({ weekFacts, ctx, isRefusal, renderLead }) {
   const picked = pickFacts(weekFacts, isRefusal).filter((e) => !isRefusal(e));
   if (!picked.length) return null;

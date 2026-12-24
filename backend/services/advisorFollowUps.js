@@ -1,5 +1,3 @@
-// What to ask next, offered under an answer.
-
 const { ADVISOR_INTENTS, isKnownIntent } = require('./advisorPhrasing');
 const { restates } = require('./roostPlaybook');
 
@@ -47,7 +45,6 @@ const TOPIC_INTENT = Object.freeze({
 
 const WEEKDAY = /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$/;
 
-// The quiet-days answer names the day, so the question can too.
 function quietDayQuestion(block) {
   const facts = block && Array.isArray(block.facts) ? block.facts : [];
   const days = facts.filter((f) => f && f.value && typeof f.value.weekday === 'string' && WEEKDAY.test(f.value.weekday));
@@ -83,7 +80,6 @@ function same(a, b) {
   return norm(a) === norm(b);
 }
 
-/** Up to two suggestions, money question first. */
 function followUpsFor({ mode = 'grounded', intentId = null, block = null, question = '', followUp = null, topic = null } = {}) {
   const out = [];
   const advice = mode === 'advice';
@@ -110,7 +106,6 @@ function followUpsFor({ mode = 'grounded', intentId = null, block = null, questi
   return out;
 }
 
-// Every user-visible string this module can emit, for the standing copy walk.
 function __copyStrings() {
   const out = ['How do I fill a quiet day?', 'How do I fill Tuesdays?', LEVEL_WEEK_QUESTION, ANOTHER_MOVE];
   for (const n of Object.values(NEXT)) if (n.question) out.push(n.question);

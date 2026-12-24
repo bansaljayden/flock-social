@@ -1,5 +1,3 @@
-// A typed question that only makes sense after the last answer.
-
 const { normalizeOwnerText } = require('./ownerWords');
 const roostPlaybook = require('./roostPlaybook');
 
@@ -17,7 +15,6 @@ const DAY = new RegExp(`\\b${DAY_WORDS}\\b`);
 const PART = new RegExp(`\\b${PART_WORDS}\\b`);
 const SWAP = new RegExp(`^${LEAD_IN}(?:(?:and\\s+)?(?:what|how)\\s+about|and|same\\s+(?:for|with)|now|what\\s+if\\s+it'?s)\\s+(?:on\\s+|for\\s+|at\\s+|in\\s+the\\s+|the\\s+)?(${DAY_WORDS}|${PART_WORDS})[\\s?.!]*$`);
 
-/** Check the `previous` a client sent. */
 function readPrevious(raw, { sanitize, isIntent }) {
   if (raw === undefined) return { ok: true, previous: null };
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false };
@@ -25,7 +22,6 @@ function readPrevious(raw, { sanitize, isIntent }) {
   if (!keys.includes('question') || keys.some((k) => !PREVIOUS_KEYS.includes(k))) return { ok: false };
   const clean = sanitize(raw.question);
   if (!clean || !clean.ok) return { ok: false };
-  // The wrong TYPE is still a bad request.
   let intentId = null;
   if (raw.intentId !== undefined && raw.intentId !== null) {
     if (typeof raw.intentId !== 'string') return { ok: false };
@@ -56,7 +52,6 @@ function swapInto(question, word) {
   return `${text.replace(/[\s?.!]+$/, '')} ${joint ? `${joint} ` : ''}${word}`.replace(/\s+/g, ' ');
 }
 
-/** What the owner is asking, read with the turn before it. */
 function followOn(question, previous, { maxChars, sanitize }) {
   const asIs = { question, kind: null, exclude: [], previous: null };
   if (!previous) return asIs;

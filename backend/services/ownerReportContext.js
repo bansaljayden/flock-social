@@ -38,7 +38,6 @@ function localClock(date, timeZone) {
   }
 }
 
-// Lazy, tolerant resolution of the event lookup (see header).
 function resolveEvents() {
   try {
     const ml = require('./mlPredictor');
@@ -53,7 +52,6 @@ function quiet(what, err) {
   console.error(`[OwnerReportContext] ${what} unavailable, storing NULLs:`, err?.message || err);
 }
 
-// events.hasEvent === true : null total_nearby_events = events ?
 function readEvents(events) {
   if (!events || typeof events !== 'object') {
     return { observed: null, reason: null, data: null };
@@ -82,7 +80,6 @@ const INSERT_CONTEXT_SQL = `
             $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
   ON CONFLICT (report_id) DO NOTHING`;
 
-/** Capture the context for one just-inserted owner report. */
 async function captureOwnerReportContext(reportId, { placeId, userId, now, deps } = {}) {
   try {
     if (!Number.isFinite(Number(reportId)) || typeof placeId !== 'string' || placeId.length === 0) {
@@ -101,7 +98,6 @@ async function captureOwnerReportContext(reportId, { placeId, userId, now, deps 
     );
     if (existing.length > 0) return { captured: false, reason: 'already_captured' };
 
-    // The venue's identity: coordinates, clock, category.
     let venue = null;
     try {
       const { rows } = await pool.query(
@@ -118,7 +114,6 @@ async function captureOwnerReportContext(reportId, { placeId, userId, now, deps 
     const lon = venue ? Number(venue.longitude) : NaN;
     const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
 
-    // Weather and events in parallel, each failing alone.
     let weather = null;
     let events = null;
     if (hasCoords) {
@@ -141,7 +136,6 @@ async function captureOwnerReportContext(reportId, { placeId, userId, now, deps 
     // clock is both a stored column and the thing the serve now has to agree with.
     const clock = venue?.timezone ? localClock(at, venue.timezone) : null;
 
-    // The last number Flock actually published for this venue at this hour.
     let served = null;
     if (clock) {
       try {
@@ -152,7 +146,6 @@ async function captureOwnerReportContext(reportId, { placeId, userId, now, deps 
       }
     }
 
-    // Three-state read of the event lookup.
     const ev = readEvents(events);
 
     await pool.query(INSERT_CONTEXT_SQL, [

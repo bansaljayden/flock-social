@@ -1,6 +1,5 @@
 // Still the 12-hour clock: "9 PM", "2:30 PM", "12:30 AM".
 
-/** An hour of the day the way an owner says it. */
 function spokenClock(hour, minutes = 0) {
   const n = ((Math.trunc(Number(hour)) % 24) + 24) % 24;
   const mm = Number(minutes) || 0;

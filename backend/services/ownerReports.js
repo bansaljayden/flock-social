@@ -86,7 +86,6 @@ const LIVE_OWNER_REPORTS_SQL = `
      AND ${strikeCountSql('r.google_place_id')} < ${OWNER_DIVERGENCE_STRIKES}
    ORDER BY r.google_place_id, r.created_at DESC`;
 
-// Map of place id -> raw row.
 async function getLiveOwnerReports(placeIds) {
   const ids = (Array.isArray(placeIds) ? placeIds : [placeIds]).filter(
     (id) => typeof id === 'string' && id.length > 0
