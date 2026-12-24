@@ -5,6 +5,7 @@ import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
 import { START_DAYS_AHEAD, planFromPath, keepPlanPlace } from '../lib/planLink';
 import { publicVenue } from '../lib/publicVenue';
 import { dealWhen } from '../lib/venueDeal';
+import { clockOfChoice } from '../lib/planTime';
 import { eventPlanWhen, eventWhenLine, parseEventDay } from '../lib/venueEvents';
 import { lsGet } from '../lib/storage';
 import './PlanLink.css';
@@ -24,8 +25,8 @@ const pathPlace = () => {
 // The start form filled in from one of the venue's events: its name, and the day and hour it is on.
 const startFrom = (e, when) => {
   const q = new URLSearchParams({ plan: e.title.trim(), on: when.day });
-  if (when.time) q.set('at', e.starts_at);
-  return `/start?${q}`;
+  if (when.time) q.set('at', clockOfChoice(when.time));
+  return `/start#${q}`;
 };
 // Each thing there to start a plan for: its name, when it is, and the start form for it. A deal on
 // one weekday ("Tuesdays") is planned for the next one, and for any other the form asks.
@@ -38,7 +39,7 @@ const eventRow = ({ e, when }) => ({
 const dealRow = (deal) => {
   const q = new URLSearchParams({ plan: deal.title });
   if (ONE_WEEKDAY.test(deal.days || '')) q.set('on', deal.days.slice(0, 3).toLowerCase());
-  return { title: deal.title, when: dealWhen(deal), start: `/start?${q}` };
+  return { title: deal.title, when: dealWhen(deal), start: `/start#${q}` };
 };
 // The events a plan can still be made for.
 const plannable = (events, now = new Date()) => {

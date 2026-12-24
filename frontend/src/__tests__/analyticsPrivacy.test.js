@@ -53,6 +53,12 @@ describe('scrubUrlTokens', () => {
     expect(scrubUrlTokens(`opened ${link} twice`)).toBe('opened https://flockcorp.com/w/:token#host=redacted twice');
   });
 
+  test('a plan filled in on /start keeps neither its name nor its place', () => {
+    expect(scrubUrlTokens('https://www.flockcorp.com/start#plan=Sam%27s+30th&where=12+Elm+St')).toBe('https://www.flockcorp.com/start#:plan');
+    expect(scrubUrlTokens('left /start/?plan=Trivia&on=tue twice')).toBe('left /start/?:plan twice');
+    expect(scrubUrlTokens('https://www.flockcorp.com/start')).toBe('https://www.flockcorp.com/start');
+  });
+
   test('innocent strings and non-strings pass through unchanged', () => {
     expect(scrubUrlTokens('https://flockcorp.com/privacy?tab=1')).toBe('https://flockcorp.com/privacy?tab=1');
     expect(scrubUrlTokens('/invite and ?tokens=2 stay')).toBe('/invite and ?tokens=2 stay');
@@ -71,6 +77,7 @@ describe('POSTHOG_PRIVACY_CONFIG is pinned to minimum collection', () => {
     expect(c.capture_dead_clicks).toBe(false);
     expect(c.capture_exceptions).toBe(false);
     expect(c.disable_surveys).toBe(true);
+    expect(c.advanced_disable_flags).toBe(true);
     // PostHog's own web vitals and network timing: not in the policy's list.
     expect(c.capture_performance).toBe(false);
     expect(c.person_profiles).toBe('identified_only');
@@ -200,7 +207,6 @@ describe('the real SDK honors the shipped config', () => {
       'phc_analytics_privacy_test',
       {
         ...POSTHOG_PRIVACY_CONFIG,
-        advanced_disable_flags: true,
         disable_external_dependency_loading: true,
         disable_compression: true,
         before_send: [POSTHOG_PRIVACY_CONFIG.before_send, () => null],
@@ -228,7 +234,6 @@ describe('the real SDK honors the shipped config', () => {
       token,
       {
         ...POSTHOG_SIGNED_IN_CONFIG,
-        advanced_disable_flags: true,
         disable_external_dependency_loading: true,
         disable_compression: true,
         before_send: [POSTHOG_SIGNED_IN_CONFIG.before_send, (event) => { if (event) sent.push(event.event); return null; }],
@@ -271,7 +276,6 @@ describe('the real SDK honors the shipped config', () => {
       token,
       {
         ...POSTHOG_PRIVACY_CONFIG,
-        advanced_disable_flags: true,
         disable_external_dependency_loading: true,
         disable_compression: true,
         before_send: [POSTHOG_PRIVACY_CONFIG.before_send, (event) => { if (event) sent.push(event.event); return null; }],

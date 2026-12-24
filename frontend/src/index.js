@@ -130,6 +130,8 @@ export const POSTHOG_PRIVACY_CONFIG = {
   capture_exceptions: false,
   capture_performance: false,
   disable_surveys: true,
+  // Flock has no feature flags, and the request for them carries the page's address past before_send.
+  advanced_disable_flags: true,
   person_profiles: 'identified_only',
   // Device-local storage only: no analytics cookie rides on every request, nothing is
   // shared across subdomains, and clearing site data removes it.
