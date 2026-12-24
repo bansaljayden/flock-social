@@ -932,7 +932,6 @@ function round(n, dp = 2) {
   return Math.round(finite(n) * f) / f;
 }
 
-/** Price a mixed token count. */
 function priceTokens(tokens, outputShare, rate) {
   const total = Math.max(0, finite(tokens));
   const share = Math.min(1, Math.max(0, finite(outputShare)));
@@ -941,12 +940,10 @@ function priceTokens(tokens, outputShare, rate) {
   return (inp * finite(rate.inputPerMTok) + out * finite(rate.outputPerMTok)) / 1e6;
 }
 
-/** Price N calls of a per-1,000 SKU, ignoring the free allowance. */
 function priceCalls(calls, perThousand) {
   return (Math.max(0, finite(calls)) * finite(perThousand)) / 1000;
 }
 
-/** Price N calls of a per-1,000 SKU with its monthly free allowance applied. */
 function priceCallsAfterFree(calls, perThousand, freePerMonth, alreadyUsed = 0) {
   const used = Math.max(0, finite(alreadyUsed));
   const freeLeft = Math.max(0, finite(freePerMonth) - used);
@@ -999,9 +996,6 @@ function outputShareOf(promptTokens, maxOutputTokens) {
   return o / (p + o);
 }
 
-// OBSERVED — priced from counts, and ONLY from counts.
-
-/** Price what the meters actually counted. */
 function buildObserved(counts = {}) {
   const c = counts || {};
   const onDate = typeof c.onDate === 'string' ? c.onDate : new Date().toISOString().slice(0, 10);
@@ -1009,7 +1003,6 @@ function buildObserved(counts = {}) {
 
   const lines = [];
 
-  // ── Birdie (consumer Gemini) ──────────────────────────────────────────────
   {
     const tokens = num(c.birdieTokensToday);
     const rate = geminiRate(c.birdieModel, onDate);
@@ -1030,7 +1023,6 @@ function buildObserved(counts = {}) {
     });
   }
 
-  // ── Roost (venue Gemini) ──────────────────────────────────────────────────
   {
     const rate = geminiRate(c.advisorModel, onDate);
     const share = outputShareOf(c.advisorPromptTokens, c.advisorMaxOutputTokens);
@@ -1321,16 +1313,12 @@ function buildFixed() {
   const monthly = FIXED_MONTHLY.reduce((s, e) => s + e.usd, 0);
   const annual = FIXED_ANNUAL.reduce((s, e) => s + e.usd, 0);
   const oneTime = ONE_TIME.reduce((s, e) => s + e.usd, 0);
-  // ONE_TIME is scanned for the verified flag too.
   const all = [...FIXED_MONTHLY, ...FIXED_ANNUAL, ...ONE_TIME];
   const unverified = all.filter((e) => !e.verified).map((e) => e.id);
-  // How much of the total is unverified, not merely how many lines are.
   const unverifiedMonthly = FIXED_MONTHLY.filter((e) => !e.verified).reduce((s, e) => s + e.usd, 0);
   const unverifiedAnnual = FIXED_ANNUAL.filter((e) => !e.verified).reduce((s, e) => s + e.usd, 0);
-  // The oldest and newest dates a human last looked at any of these.
   const checked = all.map((e) => e.checked).filter((d) => typeof d === 'string').sort();
 
-  // Recurring money a user causes, against recurring money the developer causes.
   const perMonthOf = (list, months) => list.reduce((s, e) => s + e.usd / months, 0);
   const isTooling = (e) => e.kind === 'tooling';
   const infraMonthly =
@@ -1348,7 +1336,6 @@ function buildFixed() {
     monthlyUsd: round(monthly),
     annualUsd: round(annual),
     oneTimeUsd: round(oneTime),
-    // What leaves the account every month once the annual bills are spread.
     effectiveMonthlyUsd: round(monthly + annual / 12),
     // Infrastructure is the figure to quote as the cost of serving a venue; tooling is a
     // real bill that no user causes.
@@ -1366,7 +1353,6 @@ function buildFixed() {
 }
 
 
-/** What the Google-side quota caps permit, priced at the rate card. */
 function buildGoogleQuotas(limits = {}) {
   const repoPhotoBrake = Number.isFinite(limits.photoBurstPerDay) && limits.photoBurstPerDay > 0
     ? limits.photoBurstPerDay
@@ -1411,7 +1397,6 @@ function buildGoogleQuotas(limits = {}) {
 }
 
 
-/** The published free allowance of a rate-card group, in words. */
 function freeTierTextFor(groupName) {
   const g = groupName ? RATES[groupName] : null;
   if (!g) return null;
@@ -1442,7 +1427,6 @@ function freeTierTextFor(groupName) {
 
 const RATE_GROUP_OF_PRICING_TYPE = { gemini: 'gemini', places: 'places', vision: 'vision' };
 
-/** Resolve the dependency inventory against the rate card and the environment. */
 function buildDependencies(ctx = {}) {
   const onDate = typeof ctx.onDate === 'string' ? ctx.onDate : new Date().toISOString().slice(0, 10);
   const present = (name) => {
