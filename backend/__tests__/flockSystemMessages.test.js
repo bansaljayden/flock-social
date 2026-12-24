@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const { fakeSocket, fakeIo } = require('./helpers/fakeChatSocket');
+const answerSql = require('./helpers/answerSql');
 
 process.env.JWT_SECRET = 'flock-system-message-secret';
 
@@ -24,15 +25,7 @@ const { SYSTEM_KINDS, writeSystemMessage } = require('../utils/systemMessages');
 let calls = [];
 let routes = [];
 
-function dispatch(sql, params) {
-  calls.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, rows] of routes) {
-    if (re.test(sql)) {
-      return Promise.resolve({ rows: typeof rows === 'function' ? rows(params || []) : rows });
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).replace(/\s+/g, ' ').slice(0, 120)}`));
-}
+const dispatch = (sql, params) => answerSql(routes, calls, sql, params);
 
 pool.query = (sql, params) => dispatch(sql, params);
 pool.connect = async () => ({ query: (sql, params) => dispatch(sql, params), release: () => {} });

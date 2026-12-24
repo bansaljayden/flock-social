@@ -5,22 +5,14 @@ const http = require('node:http');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen, close } = require('./helpers/testServer');
+const answerSql = require('./helpers/answerSql');
 
 process.env.JWT_SECRET = 'rest-live-delivery-test-secret';
 
 const pool = require('../config/database');
 
 let handlers = [];
-async function dispatch(sql, params) {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  for (const [re, fn] of handlers) {
-    if (re.test(flat)) {
-      const out = await fn(params || [], flat);
-      return out === undefined ? { rows: [], rowCount: 0 } : out;
-    }
-  }
-  throw new Error(`unscripted query: ${flat.slice(0, 160)}`);
-}
+const dispatch = (sql, params) => answerSql(handlers, null, sql, params);
 pool.query = (sql, params) => dispatch(sql, params);
 function on(re, fn) { handlers.push([re, fn]); }
 
