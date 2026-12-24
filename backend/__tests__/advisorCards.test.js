@@ -8,6 +8,7 @@ const http = require('node:http');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen } = require('./helpers/testServer');
+const answerSql = require('./helpers/answerSql');
 
 process.env.JWT_SECRET = 'advisor-cards-test-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -28,17 +29,7 @@ global.fetch = (url, opts) => {
 const pool = require('../config/database');
 let handlers = [];
 let queryLog = [];
-pool.query = (sql, params) => {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  queryLog.push({ sql: flat, params: params || [] });
-  for (const [re, fn] of handlers) {
-    if (re.test(flat)) {
-      const out = fn(params || [], flat);
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${flat.slice(0, 160)}`));
-};
+pool.query = (sql, params) => answerSql(handlers, queryLog, sql, params);
 
 // ── auth stub, before any router is required ─────────────────────────────────
 const authMod = require('../middleware/auth');

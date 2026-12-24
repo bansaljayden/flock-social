@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const answerSql = require('./helpers/answerSql');
 
 process.env.JWT_SECRET = 'last-night-verdict-test-secret';
 
@@ -13,17 +14,7 @@ test.after(() => pinnedClock.restore());
 const pool = require('../config/database');
 let handlers = [];
 let queryLog = [];
-pool.query = (sql, params) => {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  queryLog.push({ sql: flat, params: params || [] });
-  for (const [re, fn] of handlers) {
-    if (re.test(flat)) {
-      const out = fn(params || [], flat);
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${flat.slice(0, 160)}`));
-};
+pool.query = (sql, params) => answerSql(handlers, queryLog, sql, params);
 
 const verdict = require('../services/lastNightVerdict');
 const advisorPhrasing = require('../services/advisorPhrasing');
