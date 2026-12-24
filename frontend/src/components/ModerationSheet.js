@@ -3,7 +3,7 @@ import { reportContent, blockUser, userMessage } from '../services/api';
 import Icons from './ui/Icons';
 import useSheetDrag from '../hooks/useSheetDrag';
 
-// UGC moderation sheet (Apple Guideline 1.2).
+// Apple Guideline 1.2.
 const REASONS = [
   { value: 'harassment', label: 'Harassment or bullying' },
   { value: 'spam', label: 'Spam' },
@@ -29,34 +29,30 @@ const NOUNS = {
 
 const FONT = "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif";
 
-// They then spent a while as hand-rolled SVG in this file: round caps, cubic curves, a
-// 20-unit-diameter circle.
 const ROW_ICON = 17;
 const RowIcon = ({ glyph, color }) => (
   <span aria-hidden="true" style={{ display: 'inline-flex', flexShrink: 0 }}>{glyph(color, ROW_ICON)}</span>
 );
 
 const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) => {
-  // 'menu' | 'report' | 'block' | 'reported' — 'reported' is the step after a
-  // successful report, which offers the block. See the note on submitReport.
+  // 'menu' | 'report' | 'block' | 'reported'. 'reported' follows a successful report and offers the
+  // block.
   const [mode, setMode] = useState('menu');
   const [reason, setReason] = useState('');
   const [details, setDetails] = useState('');
   const [busy, setBusy] = useState(false);
   const sheetRef = useRef(null);
-  // Held in refs so the dialog effect below can read the current values without listing
-  // them as dependencies.
+  // So the dialog effect reads the current values without depending on them.
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const busyRef = useRef(busy);
   busyRef.current = busy;
 
-  // Reset to the menu each time the sheet is (re)opened for a new target.
+  // Back to the menu for each new target.
   useEffect(() => {
     if (target) { setMode('menu'); setReason(''); setDetails(''); setBusy(false); }
   }, [target]);
 
-  // Escape closes, and the sheet announces itself as a dialog.
   useEffect(() => {
     if (!target) return undefined;
     const onKeyDown = (e) => {
@@ -69,7 +65,7 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
     const t = setTimeout(() => {
       const node = sheetRef.current;
       if (!node) return;
-      // Focus the first control only when focus is not already inside the sheet.
+      // Not when focus is already inside the sheet.
       if (node.contains(document.activeElement) && document.activeElement !== document.body) return;
       const first = node.querySelector('button');
       try { first?.focus({ preventScroll: true }); } catch { /* detached */ }
@@ -77,8 +73,7 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
     return () => { document.removeEventListener('keydown', onKeyDown, true); clearTimeout(t); };
   }, [target]);
 
-  // The grabber pulls the sheet down to close it (hooks/useSheetDrag.js),
-  // under the same rule as the backdrop and Escape: never mid-request.
+  // Like the backdrop and Escape: never mid-request.
   const { handleProps: grabProps } = useSheetDrag(onClose, { enabled: !busy, sheetRef });
 
   if (!target) return null;
@@ -93,8 +88,7 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
     setBusy(true);
     try {
       await reportContent({ contentType, contentId, reportedUserId: userId, reason, details });
-      // The confirmation now carries the block as its primary action, so the whole
-      // journey is one flow.
+      // The confirmation carries the block as its primary action.
       if (contentId) onReported?.({ contentType, contentId, flockId: target.flockId ?? null });
       if (userId) {
         setMode('reported');
@@ -144,28 +138,21 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
   return (
     <div
       onClick={() => { if (!busy) onClose?.(); }}
-      // `kb-lift` (index.css): the details box and Submit report are at the
-      // bottom of this sheet, and with the WebView's resize off the keyboard
-      // covered both. The lift is the keyboard's height less the home
-      // indicator strip, which is why the sheet below pads by
-      // var(--safe-bottom): without it Submit would end that strip's depth
-      // under the keys.
+      // The lift is the keyboard's height less the home indicator strip, so the sheet pads by
+      // var(--safe-bottom), or Submit would end under the keys.
       className="kb-lift"
-      // Above the venue sheet (9998): a report can be raised from a review, a deal or an event
-      // inside it.
+      // Above the venue sheet (9998): a report can be raised from inside it.
       style={{ position: 'absolute', inset: 0, zIndex: 10000, backgroundColor: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}
     >
       <div
         ref={sheetRef}
         role="dialog"
         aria-modal="true"
-        // Announces only what the sheet actually offers.
+        // Only what the sheet offers.
         aria-label={userId ? `Report or block ${who}` : `Report ${who}`}
         onClick={(e) => e.stopPropagation()}
         style={{ width: '100%', maxWidth: '440px', backgroundColor: 'var(--bg-card-solid)', borderTopLeftRadius: '20px', borderTopRightRadius: '20px', overflow: 'hidden', boxShadow: '0 -8px 30px rgba(0,0,0,0.25)', animation: 'sheetRise 280ms cubic-bezier(0.2, 0.8, 0.2, 1)', fontFamily: FONT, paddingBottom: 'var(--safe-bottom)' }}
       >
-        {/* The grabber, and a strip the width of the sheet around it to take
-            hold of, 24px tall so a thumb can find it. */}
         <div aria-hidden="true" className="sheet-grab" {...grabProps} style={{ padding: '10px 0' }}>
           <div style={{ width: '38px', height: '4px', borderRadius: '2px', backgroundColor: 'var(--border-default)', margin: '0 auto' }} />
         </div>
@@ -187,14 +174,13 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
 
         {mode === 'report' && (
           <div style={{ padding: '4px 16px 20px' }}>
-            {/* No line under the question. */}
             <h3 style={{ fontSize: 'var(--t-body)', fontWeight: '700', color: 'var(--text-primary)', margin: '6px 0 14px' }}>Why are you reporting this?</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
               {REASONS.map(r => (
                 <button key={r.value} aria-pressed={reason === r.value} onClick={() => setReason(r.value)} style={{ width: '100%', padding: '12px 14px', textAlign: 'left', borderRadius: 'var(--r-md)', border: reason === r.value ? '2px solid var(--text-primary)' : '1px solid var(--border-default)', backgroundColor: reason === r.value ? 'var(--bg-hover)' : 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer', fontFamily: FONT }}>{r.label}</button>
               ))}
             </div>
-            {/* fontSize 16px, and it is not a style preference. */}
+            {/* 16px, or iOS zooms the page on focus. */}
             <textarea value={details} onChange={(e) => setDetails(e.target.value)} maxLength={1000} aria-label="Add details (optional)" placeholder="Add details (optional)" rows={3} style={{ width: '100%', boxSizing: 'border-box', padding: '12px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-hover)', color: 'var(--text-primary)', fontSize: '16px', resize: 'none', outline: 'none', marginBottom: '14px', fontFamily: 'inherit' }} />
             <div style={{ display: 'flex', gap: '10px' }}>
               <button onClick={() => setMode('menu')} disabled={busy} style={ghostBtn}>Back</button>
