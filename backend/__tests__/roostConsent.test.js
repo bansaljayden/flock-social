@@ -4,8 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'roost-consent-test-secret';
 process.env.GEMINI_API_KEY = 'test-gemini-key';
@@ -40,15 +40,7 @@ const app = express();
 app.use(express.json());
 app.use('/api/ai', aiRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const api = serve(app);
 
 let nextUserId = 7000;
 test.beforeEach(() => {
@@ -58,8 +50,7 @@ test.beforeEach(() => {
 });
 
 async function call(method, urlPath) {
-  const res = await fetch(`${base}${urlPath}`, { method, headers: { 'Content-Type': 'application/json' } });
-  return { status: res.status, body: await res.json() };
+  return api.call(method, urlPath);
 }
 
 test('Allow records a time, and a repeated Allow keeps the first one', async () => {

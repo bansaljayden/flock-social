@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const express = require('express');
-const http = require('node:http');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'roost-prompt-examples-test-secret';
 process.env.ADVISOR_PHRASING_ENABLED = 'true';
@@ -166,20 +166,10 @@ advisorPhrasing.__setGenAIForTests({
 const app = express();
 app.use(express.json());
 app.use('/api/venue/advisor', advisorRouter);
-const server = http.createServer(app);
-let base;
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => server.close(resolve)));
+const api = serve(app);
 
 async function post(route, body) {
-  const res = await fetch(`${base}/api/venue/advisor/${route}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  return { status: res.status, body: await res.json() };
+  return api.call('POST', `/api/venue/advisor/${route}`, body);
 }
 
 // ── Reading the prompts ─────────────────────────────────────────────────────

@@ -2,8 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'roost-biggest-night-test-secret';
 // Set BEFORE requiring the router: venueDashboard captures the key at load.
@@ -90,15 +90,7 @@ const venueDashboardRouter = require('../routes/venueDashboard');
 const app = express();
 app.use(express.json());
 app.use('/api/venue-dashboard', venueDashboardRouter);
-const server = http.createServer(app);
-let base;
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  global.fetch = realFetch;
-  server.close(resolve);
-}));
+const api = serve(app);
 
 // A curve: the given hours open (baseline 50) on the given weekdays (0 is Sunday).
 function curve(hoursByDay) {
@@ -115,7 +107,7 @@ async function weekFor(id, rows, { fail = false } = {}) {
   curveRows = rows;
   curveFails = fail;
   forecastCalls = [];
-  const res = await fetch(`${base}/api/venue-dashboard/intelligence`);
+  const res = await fetch(`${api.base}/api/venue-dashboard/intelligence`);
   const body = await res.json();
   assert.strictEqual(res.status, 200, JSON.stringify(body));
   assert.strictEqual(body.available, true, JSON.stringify(body));
