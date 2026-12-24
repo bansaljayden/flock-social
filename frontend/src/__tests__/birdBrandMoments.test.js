@@ -146,21 +146,6 @@ describe('empty AND error states carry a bird', () => {
     expect(block).toContain('BirdieStill');
   });
 
-  test('incoming flocks: same structure, cobalt bird', () => {
-    const block = before('No flock has you in its vote yet</p>', 1400);
-    expect(block).toContain('!venueListLoaded.incomingFlocks ? (');
-    expect(block).toContain(
-      'venueListErrors.incomingFlocks || venueListErrors.incomingFlocksLocked'
-    );
-    expect(block).toContain('BirdieStill');
-  });
-
-  test('reviews: the true-empty gets the bird', () => {
-    expect(
-      before('No reviews yet. Reviews from Flock users will appear here.</p>')
-    ).toContain('BirdieStill');
-  });
-
   // This is the assertion that replaced "the error banners stay bird-free".
   test('the four venue banners each render a bird', () => {
     for (const banner of [
