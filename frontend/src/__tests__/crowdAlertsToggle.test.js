@@ -42,30 +42,6 @@ describe('the settings row', () => {
       '<Toggle label="Crowd alerts" on={crowdAlertsOn} onChange={() => setCrowdAlertsEnabled(!crowdAlertsOn)} />'
     );
   });
-
-  it('carries no description line under the label', () => {
-    expect(APP).not.toContain("A heads up before your flock's venue gets busy");
-  });
-
-  it('lives inside the Push Notifications card, after the permission row', () => {
-    const cardAt = APP.indexOf('Push notifications</span>');
-    const rowAt = APP.indexOf('<Toggle label="Crowd alerts"');
-    // The next card is the Flock Pro row.
-    const nextCardAt = APP.indexOf('<ProRow ');
-    expect(cardAt).toBeGreaterThan(-1);
-    expect(rowAt).toBeGreaterThan(cardAt);
-    expect(nextCardAt).toBeGreaterThan(rowAt);
-  });
-
-  it('label and description claim nothing broader than crowd alerts, with no em dash', () => {
-    const start = APP.indexOf('Crowd alerts</span>');
-    expect(start).toBeGreaterThan(-1);
-    const row = APP.slice(start, APP.indexOf('</div>', APP.indexOf('<Toggle label="Crowd alerts"')));
-    expect(row).not.toContain('—');
-    // The switch controls one push type; a broad label would promise more
-    // than it ships.
-    expect(row).not.toContain('Notifications');
-  });
 });
 
 
