@@ -1,7 +1,4 @@
-/**
- * GET /api/flocks/:id/messages answers with `readers`: every other accepted member with
- * their two watermarks.
- */
+// `readers` from GET /api/flocks/:id/messages: every other accepted member with two watermarks.
 const mark = (v) => Number(v) || 0;
 const seatOf = (row) => (row && row.seatId != null ? Number(row.seatId) || null : null);
 
