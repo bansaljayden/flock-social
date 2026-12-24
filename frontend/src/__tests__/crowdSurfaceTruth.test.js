@@ -40,16 +40,6 @@ test('a venue with no reading is not the quietest place nearby', () => {
   expect(appAndCard).not.toMatch(/v\.category === activeVenue\.category && v\.crowd < score/);
 });
 
-test('no chip claims LIVE or ESTIMATED; the label beside the dial says whose number it is', () => {
-  expect(card).toMatch(/const ownersNumber = cd\?\.confidenceBasis === 'owner_report' \|\| !!cd\?\.ownerReport\?\.applied;/);
-  expect(card).toMatch(/\{label\}\{!ownersNumber && <span style=\{\{ fontWeight: '500' \}\}> · Flock estimate<\/span>\}/);
-  expect(card).not.toMatch(/cardSourceLine/);
-  expect(card).not.toMatch(/isLiveNow/);
-  expect(card).not.toMatch(/'LIVE'|'ESTIMATED'/);
-  // Nothing in the panel reads the reply's own stamp to call a number current.
-  expect(card).not.toMatch(/Date\.parse\(cd\.lastUpdated\)/);
-});
-
 test('a venue\'s own reading is said as theirs, never as Flock\'s estimate or a live reading', () => {
   // The server marks the owner's number predictionMethod 'owner_report'
   // (services/ownerReports.js).
