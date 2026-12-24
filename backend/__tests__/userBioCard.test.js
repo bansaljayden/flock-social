@@ -2,8 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-user-bio-card';
 
@@ -105,12 +105,7 @@ const app = express();
 app.use(express.json());
 app.use('/api/users', require('../routes/users'));
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => server.close(resolve)));
+const api = serve(app);
 test.after(() => {
   pool.query = realQuery;
   return pool.end().catch(() => {});
@@ -118,7 +113,7 @@ test.after(() => {
 test.beforeEach(reset);
 
 function call(path, asId) {
-  return fetch(base + path, {
+  return fetch(api.base + path, {
     headers: { Authorization: `Bearer ${signUserToken(USERS[asId])}` },
   });
 }
