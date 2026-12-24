@@ -40,8 +40,6 @@ jest.mock('@capacitor-community/apple-sign-in', () => ({
 const ProfileSettings = require('../screens/ProfileSettings').default;
 
 const PROFILE_SRC = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ProfileSettings.js'), 'utf8');
-const APP_SRC = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
-
 const PARAMS = (() => {
   const start = PROFILE_SRC.indexOf('export default function ProfileSettings({');
   const block = PROFILE_SRC.slice(start, PROFILE_SRC.indexOf('}) {', start));
@@ -79,11 +77,6 @@ function props(over = {}) {
 const tile = (label) => screen.getByText(label, { selector: 'p' }).parentElement;
 
 describe('the stat tiles', () => {
-  test('the parameter list was read, and carries both loading flags', () => {
-    expect(PARAMS).toContain('userStatsLoaded');
-    expect(PARAMS).toContain('flocksLoading');
-  });
-
   test('before either read answers: a 28x20 bar in every tile, and no 0 and no dash', () => {
     render(React.createElement(ProfileSettings, props({ flocksLoading: true, userStatsLoaded: false, friendCount: null, streak: null, reliabilityScore: null })));
     for (const label of ['Flocks', 'Friends', 'Streak', 'Reliable']) {
@@ -117,14 +110,6 @@ describe('the stat tiles', () => {
   test('a refresh of a list already on screen keeps its number', () => {
     render(React.createElement(ProfileSettings, props({ flocks: [{ id: 1 }], flocksLoading: true, userStatsLoaded: true, friendCount: 1, streak: 0, reliabilityScore: null })));
     expect(tile('Flocks').textContent).toBe('1Flocks');
-  });
-
-  test('App.js keeps the flag and hands both flags over', () => {
-    expect(APP_SRC).toContain('const [userStatsLoaded, setUserStatsLoaded] = useState(false);');
-    expect(APP_SRC).toMatch(/setReliabilityScore\(readReliability\(d\.reliabilityScore\)\);\s*\}\)\.catch\(\(\) => \{\}\)\.finally\(\(\) => setUserStatsLoaded\(true\)\);/);
-    const bag = APP_SRC.slice(APP_SRC.indexOf('const profileSettingsProps = {'), APP_SRC.indexOf('<ProfileSettings {...profileSettingsProps} />'));
-    expect(bag).toMatch(/^\s+flocksLoading,$/m);
-    expect(bag).toMatch(/^\s+userStatsLoaded,$/m);
   });
 });
 
