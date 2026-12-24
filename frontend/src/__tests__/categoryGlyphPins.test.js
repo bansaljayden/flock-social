@@ -7,6 +7,7 @@ import { render, screen } from '@testing-library/react';
 import ExploreScreen from '../screens/ExploreScreen';
 import { glyphPaths, glyphSvgGroup, categorizeVenueTypes, glyphCategoryFor, CategoryGlyph } from '../lib/categoryGlyph';
 import Icons from '../components/ui/Icons';
+import { exploreProps } from './helpers/screenProps.cjs';
 
 const fs = require('fs');
 const path = require('path');
@@ -53,21 +54,8 @@ test('one rule says what kind of place a listing is, for the pins and the rows',
 });
 
 test('a search row with no photo draws the glyph in its thumbnail; one with a photo draws it under the photo', () => {
-  const start = EXPLORE_SRC.indexOf('export default function ExploreScreen({');
-  const params = EXPLORE_SRC.slice(start, EXPLORE_SRC.indexOf('}) {', start)).split('\n').map((l) => l.trim())
-    .filter((l) => /^[A-Za-z_]\w*(\s*=.*)?,$/.test(l)).map((l) => l.replace(/\s*=.*$/, '').replace(/,$/, ''));
-  const props = {};
-  for (const name of params) props[name] = jest.fn();
-  const none = () => null;
-  Object.assign(props, {
-    DialogBehavior: none, EmptyMark: none, MapLibreMapView: none, BottomNav: none, SafetyButton: none, SearchInputLocal: none, ListSkeleton: none,
-    renderConsumerVenueCard: none, REVIEW_HIDE_LOCATION_BANNER: false, fmtMoney: String, activeVenue: null, allVenues: [], budgetFilteredVenues: [],
-    budgetStatus: null, category: 'All', categoryExpanded: false, colors: { navyMid: '#2d5a87' }, connectResults: [], connectSearch: '', connectSearchError: '',
-    connectSearching: false, discoverNavOpen: false, eventsSearchQuery: '', eventsSearchTimerRef: { current: null }, featuredEvents: null,
-    featuredEventsError: '', featuredEventsLoading: false, flockMemberLocations: {}, friendStatuses: {}, isDark: false, isExploreVisible: true,
-    locationEnabled: true, locationError: '', locationLoading: false, mapVenuesLoaded: true, pickingVenueForCreate: false, pickingVenueForDm: false,
-    pickingVenueForFlockId: null, sharingLocationForFlock: null, showConnectPanel: false, showEventsView: false, showSearchDropdown: true, tableParty: 2,
-    userLocation: null, venueLoadError: '', venueQuery: 'tor', venueResultsFor: 'tor', venueSearching: false,
+  const props = exploreProps({
+    colors: { navyMid: '#2d5a87' }, showSearchDropdown: true, venueQuery: 'tor', venueResultsFor: 'tor',
     venueResults: [
       { place_id: 'p_chimney', name: 'Tor Chimney and Fireplace', formatted_address: '4095 Ferry Rd', types: ['general_contractor', 'point_of_interest'] },
       { place_id: 'p_torre', name: 'Torre', formatted_address: '2960 Center Valley Pkwy', types: ['mexican_restaurant', 'restaurant'], photo_url: 'https://x.test/torre.jpg' },
