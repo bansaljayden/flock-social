@@ -1,9 +1,9 @@
 const express = require('express');
-const { body, param, query, validationResult } = require('express-validator');
+const { body, param, query } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 // Shape before content — see validators/shape.js.
-const { scalarOnly } = require('../validators/shape');
+const { scalarOnly, rejectInvalid } = require('../validators/shape');
 
 const router = express.Router();
 
@@ -101,10 +101,7 @@ router.get('/', [
   calendarDate(query('end').optional({ nullable: true }), 'end date'),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
     const { start, end } = req.query;
     // Each bound now stands on its own.
     const conditions = ['user_id = $1'];
@@ -144,10 +141,7 @@ router.post('/', [
   scalarOnly(body('color').optional({ nullable: true }), 'color').trim().isLength({ max: 30 }).withMessage(COLOR_TOO_LONG),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
     const { title, date, venue, time, color } = req.body;
     const result = await pool.query(
       `INSERT INTO calendar_events (user_id, title, venue, event_date, time_label, color)
@@ -171,10 +165,7 @@ router.put('/:id', [
   scalarOnly(body('color').optional({ nullable: true }), 'color').trim().isLength({ max: 30 }).withMessage(COLOR_TOO_LONG),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
     const { title, date, venue, time, color } = req.body;
     const result = await pool.query(
       `UPDATE calendar_events SET
@@ -200,10 +191,7 @@ router.put('/:id', [
 // DELETE /api/calendar/:id — delete own event
 router.delete('/:id', [eventId()], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
     const result = await pool.query(
       'DELETE FROM calendar_events WHERE id = $1 AND user_id = $2 RETURNING id',
       [req.params.id, req.user.id]
