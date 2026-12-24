@@ -1,16 +1,14 @@
-// A live reading (venue_sensor_update) carries one interval's door count.
+// A live reading carries one interval's door count.
 
 const AVERAGED = ['thermal_headcount', 'occupancy', 'occupancy_low', 'occupancy_high', 'dwell_minutes', 'noise_db'];
 
-// A number, or a numeric STRING: the history endpoint returns its rows as node-pg reads
-// them, and noise_db there is a Postgres numeric, which arrives as "70.00".
+// noise_db is a Postgres numeric, which arrives as "70.00".
 const num = (v) => {
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
   return typeof n === 'number' && Number.isFinite(n) ? n : null;
 };
 
-// Same local hour. The server buckets on date_trunc('hour'), which agrees with
-// a local hour in every whole-hour time zone.
+// The server buckets on date_trunc('hour').
 export function sameHour(tsA, tsB) {
   const a = new Date(tsA);
   const b = new Date(tsB);
@@ -19,8 +17,7 @@ export function sameHour(tsA, tsB) {
     && a.getDate() === b.getDate() && a.getHours() === b.getHours();
 }
 
-// The hour's exact [sum, non-null count] for one averaged figure, as the history endpoint
-// sends it in `totals`, or null when the bucket has none.
+// [sum, non-null count] from the endpoint's `totals`, or null.
 function totalsOf(bucket, key) {
   const t = bucket && bucket.totals && bucket.totals[key];
   if (!Array.isArray(t) || t.length !== 2) return null;
@@ -43,8 +40,7 @@ function bucketOf(payload) {
   return bucket;
 }
 
-// `history` with `payload` folded in: added to the current hour's bucket, or
-// appended as a new one, keeping at most `cap` buckets.
+// Into the current hour's bucket, or a new one, keeping at most `cap`.
 export function foldSensorReading(history, payload, cap) {
   const list = Array.isArray(history) ? history : [];
   const last = list[list.length - 1];
@@ -66,8 +62,7 @@ export function foldSensorReading(history, payload, cap) {
       merged[key] = rounded(key, sum / seen);
       continue;
     }
-    // A bucket with no totals (an older server): the running average, as
-    // before.
+    // No totals (an older server): the running average.
     const avg = num(last[key]);
     merged[key] = rounded(key, avg === null ? x : (avg * n + x) / (n + 1));
   }
