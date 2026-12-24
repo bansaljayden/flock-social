@@ -105,7 +105,6 @@ describe('no exit from the DM thread can skip the clear', () => {
 
 describe('the DM header stopped claiming online unconditionally', () => {
   test('the three-state connection read exists and feeds the header', () => {
-    expect(SCREEN_SOURCE).toMatch(/const readConnection = \(\) => \{/);
     expect(SCREEN_SOURCE).toMatch(/\{connectionState !== 'online' && <div/);
     expect(SCREEN_SOURCE).toMatch(/connectionState === 'offline' \? 'You are offline' : 'reconnecting\.\.\.'/);
     // And the word is gone altogether: under the other person's name it read

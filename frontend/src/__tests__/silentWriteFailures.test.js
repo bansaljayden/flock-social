@@ -87,7 +87,7 @@ describe('a vote that did not save', () => {
 /** The DM does not vote over REST. */
 describe('a DM venue vote that never left the device', () => {
   const SOCKET = codeOnly(fs.readFileSync(path.join(__dirname, '..', 'services', 'socket.js'), 'utf8'));
-  const dmVotes = () => region(APP, 'const commitDmVote = ', 'const readConnection');
+  const dmVotes = () => region(APP, 'const commitDmVote = ', 'const connectionState');
 
   test('the emit answers whether it emitted, like every other send in socket.js', () => {
     const fn = region(SOCKET, 'export function dmVoteVenue', 'export function onDmNewVote');

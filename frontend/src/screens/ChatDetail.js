@@ -2,13 +2,14 @@
 import React from 'react';
 import { budgetQuestionFor } from '../lib/nestTime';
 import { useStableFn } from '../components/chat/useStableFn';
-import { leaveFlock as apiLeaveFlock, createBillSplit, createFlockInviteLink, getFlockMessageImage, getPaymentLinks, ghostCommit, lockBudget, resetBudget, sendBillReminder, sendBudgetReminder, settleShare, submitBudget, unsettleShare, getBillSplit, isOffline as isDeviceOffline, userMessage } from '../services/api';
-import { getSocket, leaveFlock } from '../services/socket';
+import { highlightMatches, PhotoViewer, useConnectionState, usePhotoViewer } from '../components/chat/threadParts';
+import { leaveFlock as apiLeaveFlock, createBillSplit, createFlockInviteLink, getFlockMessageImage, getPaymentLinks, ghostCommit, lockBudget, resetBudget, sendBillReminder, sendBudgetReminder, settleShare, submitBudget, unsettleShare, getBillSplit, userMessage } from '../services/api';
+import { leaveFlock } from '../services/socket';
 import NotifyAsk, { turnOnNotifications } from '../components/ui/NotifyAsk';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 // The vote sheet's loading rows and the photo viewer's wait.
-import { SkeletonBar, SkeletonBlock, SkeletonStatus } from '../components/ui/Skeleton';
+import { SkeletonBar, SkeletonStatus } from '../components/ui/Skeleton';
 
 
 import {
@@ -55,7 +56,6 @@ import { MAX_SEATS, etaMinutes, formatEta } from '../lib/travel';
 import { formatDistanceAway } from '../lib/distance';
 /* See the block at its call below. */
 import useKeyboardComposer from '../hooks/useKeyboardComposer';
-import { holdStatusBarOverDark } from '../services/systemBars';
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 import useSheetDrag from '../hooks/useSheetDrag';
 import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
@@ -67,22 +67,7 @@ import { readFlockDraft, keepFlockDraft, flockDraftGeneration } from '../lib/flo
 import { localeTime } from '../lib/localeFormat';
 import { samePlace, withMyVoteOn, withoutMyVote, withPlansPlace } from '../lib/venuePick';
 import { initialOf } from '../lib/initialOf';
-import { photoFailure } from '../lib/fullPhoto';
 
-
-/** A search term marked inside a message body. */
-const highlightMatches = (text, query) => (
-  String(text)
-    .split(new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'))
-    .map((part, pi) => (
-      part.toLowerCase() === query.toLowerCase()
-        ? <mark key={pi} style={{ background: 'var(--search-highlight)', color: 'inherit', borderRadius: '2px', padding: '0 1px' }}>{part}</mark>
-        : part
-    ))
-);
-
-/* How often the header re-reads whether the socket is actually up. */
-const SOCKET_SAMPLE_MS = 2000;
 
 /** A person's first name, by the one rule the whole feature uses. */
 const firstNameOf = (name) => {
@@ -485,28 +470,10 @@ export default function ChatDetail({
     // The "+" at the right of the input bar.
     const [plusOpen, setPlusOpen] = React.useState(false);
 
-    const [imageViewer, setImageViewer] = React.useState(null);
-    // Keyed on open or shut, not on the photo, so a load that swaps { loading } for { src
-    // } does not flicker the bar.
-    const imageViewerOpen = !!imageViewer;
-    React.useEffect(() => (imageViewerOpen ? holdStatusBarOverDark() : undefined), [imageViewerOpen]);
-    const openImageViewer = (m) => {
-      if (m.image) { setImageViewer({ src: m.image }); return; }
-      setImageViewer({ loading: true, id: m.id, thumb: m.thumb || m.thumb_url || null });
-      getFlockMessageImage(flock.id, m.id)
-        .then((d) => setImageViewer((prev) => (prev && prev.loading && prev.id === m.id ? { src: d.image } : prev)))
-        .catch((err) => setImageViewer((prev) => (prev && prev.loading && prev.id === m.id ? photoFailure(err, m) : prev)));
-    };
+    const photo = usePhotoViewer('image', (id) => getFlockMessageImage(flock.id, id));
 
     const [composerHasRealText, setComposerHasRealText] = React.useState(false);
-    // "The device says" is api.js isOffline(), the answer request() acts on, not navigator.onLine,
-    // which a WebView can hold at false on a network that works.
-    const readConnection = () => {
-      if (getSocket()?.connected) return 'online';
-      if (isDeviceOffline()) return 'offline';
-      return 'reconnecting';
-    };
-    const [connectionState, setConnectionState] = React.useState(readConnection);
+    const connectionState = useConnectionState();
 
     /* Declared up here with the other hooks because the row that uses it is built below a
        conditional return and hooks cannot go there. */
@@ -536,21 +503,6 @@ export default function ChatDetail({
       cache[key] = stored;
       return stored;
     }, [nudgeDismissed]);
-    React.useEffect(() => {
-      const sample = () => setConnectionState(readConnection());
-      sample();
-      const id = setInterval(sample, SOCKET_SAMPLE_MS);
-      // The two events that change the answer between samples, so airplane
-      // mode is named the moment it happens rather than up to two seconds late.
-      window.addEventListener('online', sample);
-      window.addEventListener('offline', sample);
-      return () => {
-        clearInterval(id);
-        window.removeEventListener('online', sample);
-        window.removeEventListener('offline', sample);
-      };
-    }, []);
-
     // The composer is uncontrolled and its text lives in a ref in App.js that the
     // one-to-one DM composer reads too, and only the back arrow ever cleared it.
     const leaveChatScreen = () => {
@@ -585,7 +537,7 @@ export default function ChatDetail({
     // Only a row somebody can reply to (canQuote). MessageRow already takes no
     // swipe on any other, and the check here is what the menu's Reply makes.
     const stableSwipeReply = useStableFn((m) => { const row = originalRow(m); if (canQuote(row)) setFlockReplyingTo(row); });
-    const stableOpenImage = useStableFn((m) => openImageViewer(originalRow(m)));
+    const stableOpenImage = useStableFn((m) => photo.open(originalRow(m)));
     const stableReactionTap = useStableFn((emoji, m) => addReactionToMessage(flock.id, m.id, emoji));
 
     /* The block at its one caller, a few hundred lines down, has the reasoning. */
@@ -628,7 +580,7 @@ export default function ChatDetail({
     const [replacedLinkUrl, setReplacedLinkUrl] = React.useState('');
     // A notification tapped for this same chat: what was open over it closes.
     React.useEffect(() => {
-      setImageViewer(null);
+      photo.close();
       setPlusOpen(false);
       setActionsRect(null);
       setCancelPlanStep((step) => (step === 'working' ? step : null));
@@ -1768,35 +1720,7 @@ export default function ChatDetail({
           />
         )}
 
-        {/* Live location sharing banner */}
-        {imageViewer && (
-          <div className="modal-backdrop" style={{ position: 'fixed', inset: 0, zIndex: 400, backgroundColor: 'rgba(6,16,31,0.92)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-          <DialogBehavior onClose={() => setImageViewer(null)} label="Photo" />
-            <button aria-label="Close photo" className="hit44" onClick={() => setImageViewer(null)} style={{ position: 'absolute', top: 'calc(var(--safe-top) + 14px)', right: '14px', width: '40px', height: '40px', borderRadius: 'var(--r-pill)', border: 'none', background: 'rgba(255,255,255,0.16)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1 }}>{Icons.x('white', 18)}</button>
-            {imageViewer.src ? (
-              <img src={imageViewer.src} alt="Full size" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 'var(--r-sm)' }} />
-            ) : imageViewer.error ? (
-              <div style={{ textAlign: 'center' }}>
-                <p role="status" style={{ color: 'white', fontSize: 'var(--t-body)', margin: 0 }}>{imageViewer.error}</p>
-                {imageViewer.retry && (
-                  <button type="button" className="hit44" onClick={() => openImageViewer(imageViewer.retry)} style={{ marginTop: '14px', minHeight: '44px', padding: '8px 16px', borderRadius: 'var(--r-sm)', border: '1px solid rgba(255,255,255,0.5)', background: 'transparent', color: 'white', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
-                )}
-              </div>
-            ) : (
-              /* A row with no thumbnail gets a photo-sized block in the dark tone. */
-              <>
-                <span className="sr-only" role="status">Loading the full photo</span>
-                <div aria-busy="true" style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  {imageViewer.thumb ? (
-                    <img src={imageViewer.thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: 'var(--r-sm)', filter: 'blur(4px)' }} />
-                  ) : (
-                    <SkeletonBlock dark width="min(80vw, 320px)" height="min(80vw, 320px)" radius="var(--r-sm)" />
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-        )}
+        <PhotoViewer photo={photo} DialogBehavior={DialogBehavior} />
 
         {locBannerAsk && (
           /* The band style the venue and budget bands use: the card fill, a hairline
@@ -1984,7 +1908,7 @@ export default function ChatDetail({
                 );
               })()}
               {(actionsMessage.image || actionsMessage.thumb) && (
-                <button aria-label="View photo full size" className="hit44" onClick={() => { closeMessageActions(); openImageViewer(actionsMessage); }} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '6px', display: 'flex', alignItems: 'center', borderRadius: 'var(--r-sm)' }} title="View photo">{Icons.eye(colors.textSecondary, 15)}</button>
+                <button aria-label="View photo full size" className="hit44" onClick={() => { closeMessageActions(); photo.open(actionsMessage); }} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '6px', display: 'flex', alignItems: 'center', borderRadius: 'var(--r-sm)' }} title="View photo">{Icons.eye(colors.textSecondary, 15)}</button>
               )}
               {/* Not on a row already being unsent: one request per message. */}
               {actionsMessage.sender === 'You' && typeof actionsMessage.id === 'number' && actionsMessage.id <= 2147483647 && !actionsMessage.unsending && (
