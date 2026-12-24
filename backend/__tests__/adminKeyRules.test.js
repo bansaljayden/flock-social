@@ -1,5 +1,4 @@
 'use strict';
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
@@ -29,7 +28,6 @@ test.after(() => {
 // to trip on.
 const KEY = keys.generateAdminKey();
 const own = { id: 7, scopes: ['admin'] };
-
 
 test('a key is the prefix and 32 random bytes in base64url, and no two are alike', () => {
   assert.match(KEY, /^flk_admin_[A-Za-z0-9_-]{43}$/);
@@ -71,7 +69,6 @@ test('a bearer is a key attempt exactly when it starts with the prefix, read the
     assert.strictEqual(keys.adminKeyBearer(req(h)), null, String(h));
   }
 });
-
 
 test('every route on the list is reachable with the admin scope, and only by its own method', () => {
   for (const r of keys.ADMIN_KEY_ROUTES) {
@@ -144,7 +141,6 @@ test('the path is judged lower case with one trailing slash dropped, as Express 
   assert.strictEqual(at('/API/Admin', '/MONEY/'), '/api/admin/money');
   assert.strictEqual(keys.keyRouteDecision('GET', at('/API/Admin', '/MONEY/'), own).allowed, true);
 });
-
 
 test('a mint names the key and may say how many days it lives: 90 by default, 1 to 180', () => {
   assert.deepStrictEqual(keys.readMintBody({ name: 'PC tools' }), { name: 'PC tools', days: 90 });
@@ -233,7 +229,6 @@ test('a session is fresh for minting within the window after its sign-in, and an
   assert.strictEqual(keys.isFreshSession({ tokenIssuedAt: at + 5 }, now), true, 'a sign-in a moment ahead is clock skew');
   assert.strictEqual(keys.isFreshSession({ tokenIssuedAt: null }, now), false);
 });
-
 
 // The shape server.js mounts: a catch-all at /api that authenticates everything
 // reaching it, the admin router after it, and a user router.
